@@ -31,7 +31,11 @@
       # The libraries the engine loads, which `.#full` puts on the loader path
       # so the compositor can `dlopen` it.
       engineRuntimeLibs = engine.runtimeLibs;
-      binaries = import ./distro/nix/binaries.nix { inherit pkgs; };
+      # Built incrementally outside the sandbox, on this fork alone.
+      binaries = (import ./nix/local-build.nix { inherit pkgs; }).incrementalRust {
+        name = "cargo";
+      } sandboxedBinaries;
+      sandboxedBinaries = import ./distro/nix/binaries.nix { inherit pkgs; };
       domicile = import ./distro/nix/package.nix {
         inherit pkgs self engine binaries workspace;
       };
@@ -196,7 +200,7 @@
         # hashes after a lockfile change.
         node-modules = workspace.nodeModules;
         shell-modules = workspace.shellModules;
-        test-client = import ./platform/core/compositor/test-client.nix { inherit binaries; };
+        test-client = import ./platform/core/compositor/test-client.nix { binaries = sandboxedBinaries; };
       };
 
       # The nixpkgs this flake builds with, so scripts take tools such as

@@ -27,12 +27,26 @@
       pkgs = import nixpkgs { inherit system; overlays = [ (import ./distro/nix/bun.nix) ]; };
 
       workspace = import ./distro/nix/workspace.nix { inherit pkgs; };
-      engine = import ./distro/nix/engine.nix { inherit pkgs; };
+      localBuild = import ./nix/local-build.nix { inherit pkgs; };
+      # The published engine, which runs none of this fork's engine changes.
+      publishedEngine = import ./distro/nix/engine.nix { inherit pkgs; };
+      # This tree's engine, built incrementally outside the sandbox.
+      engine = publishedEngine.overrideAttrs {
+        version = "local";
+        src = localBuild.engineFiles;
+        unpackPhase = ''
+          runHook preUnpack
+          cp -r --no-preserve=ownership "$src" unpacked
+          chmod -R u+w unpacked
+          cd unpacked
+          runHook postUnpack
+        '';
+      };
       # The libraries the engine loads, which `.#full` puts on the loader path
       # so the compositor can `dlopen` it.
       engineRuntimeLibs = engine.runtimeLibs;
       # Built incrementally outside the sandbox, on this fork alone.
-      binaries = (import ./nix/local-build.nix { inherit pkgs; }).incrementalRust {
+      binaries = localBuild.incrementalRust {
         name = "cargo";
       } sandboxedBinaries;
       sandboxedBinaries = import ./distro/nix/binaries.nix { inherit pkgs; };
@@ -186,6 +200,7 @@
       packages.${system} = desktops // {
         # Domicile alone, for users with their own shell.
         inherit domicile engine;
+        published-engine = publishedEngine;
         # The shell builder on its own, for `DOMICILE_BUILDER`.
         builder = pkgs.writeShellScript "domicile-builder" ''
           exec ${domicile}/libexec/domicile/builder "$@"

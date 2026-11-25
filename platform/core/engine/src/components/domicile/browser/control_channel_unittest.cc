@@ -68,6 +68,10 @@ class FakeClient : public mojom::ControlChannelClient {
     heard_.push_back(locked ? "locked true" : "locked false");
     locked_.SetValue();
   }
+  void PointerMoved(const std::optional<gfx::PointF>& at) override {
+    heard_.push_back(at ? "pointer " + at->ToString() : "pointer off");
+    pointer_moved_.SetValue();
+  }
 
   void AppTitled(const std::string&, const std::string&) override {}
   void AppDesktopId(const std::string&, const std::string&) override {}
@@ -251,6 +255,9 @@ class FakeClient : public mojom::ControlChannelClient {
                          bool) override {}
   void ShellConfig(const std::string&) override {}
   void FocusChanged(const std::string&) override {}
+  void WindowKeyDelivered(const std::string& app_id) override {
+    heard_.push_back("key delivered " + app_id);
+  }
   void FocusRequested(const std::string&) override {}
   void System(const std::string& message) override {
     heard_.push_back("system " + message);
@@ -266,6 +273,7 @@ class FakeClient : public mojom::ControlChannelClient {
 
   std::vector<std::string> heard_;
   base::test::TestFuture<void> locked_;
+  base::test::TestFuture<void> pointer_moved_;
   base::test::TestFuture<void> replaced_;
 
  private:
@@ -849,6 +857,109 @@ TEST_F(ControlChannelTest, TheBrowserProfilesReachTheBrowserWithThePage) {
   SetBrowserProfilesSink(BrowserProfilesSink());
 }
 
+// The shell page's focus owner hears the lock with the page it came for, so
+// it can take the keys from a browser window's page before one hears the
+// passphrase.
+TEST_F(ControlChannelTest, TheLockReachesTheBrowserWithThePage) {
+  base::test::TestFuture<Page, bool> heard;
+  SetDeskLockedSink(heard.GetRepeatingCallback<const Page&, bool>());
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  Say("{\"type\":\"locked\",\"locked\":true}\n");
+
+  const auto [page, locked] = heard.Take();
+  EXPECT_EQ(page, Page{});
+  EXPECT_TRUE(locked);
+  EXPECT_TRUE(client_.locked_.Wait());
+  SetDeskLockedSink(DeskLockedSink());
+}
+
+// The desk's focus owner holds which window has the keys, in the browser, so
+// it hears every word that moves them: the shell's own asks, the compositor's
+// moves, an inhibitor, and a window closing, with the frame whose channel
+// heard it.
+TEST_F(ControlChannelTest, WhatMovesTheKeysReachesTheBrowserWithThePage) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page& page, const DeskFocusLine& line) {
+        EXPECT_EQ(page, Page{});
+        heard.push_back(line);
+      }));
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1");
+  control_->FocusChrome();
+  control_.FlushForTesting();
+
+  Say("{\"type\":\"focus_changed\",\"app_id\":\"app-2\"}\n"
+      "{\"type\":\"focus_changed\"}\n"
+      "{\"type\":\"app_inhibits_shortcuts\",\"app_id\":\"app-2\","
+      "\"inhibits\":true}\n"
+      "{\"type\":\"app_closed\",\"app_id\":\"app-2\"}\n"
+      "{\"type\":\"locked\",\"locked\":false}\n");
+  EXPECT_TRUE(client_.locked_.Wait());
+
+  using Kind = DeskFocusLine::Kind;
+  EXPECT_EQ(heard,
+            (std::vector<DeskFocusLine>{
+                {.kind = Kind::kShellFocused, .window = "app-1"},
+                {.kind = Kind::kShellFocused},
+                {.kind = Kind::kCompositorFocused, .window = "app-2"},
+                {.kind = Kind::kCompositorFocused},
+                {.kind = Kind::kInhibits, .window = "app-2", .inhibits = true},
+                {.kind = Kind::kClosed, .window = "app-2"},
+            }));
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// The owner sends a window's keys and focus from the browser, through the
+// channel of the page it owns, so they reach the compositor in input order.
+TEST_F(ControlChannelTest, ThePagesChannelIsFoundByItsPage) {
+  ASSERT_NE(ControlChannel::ForPage(Page{}), nullptr);
+  EXPECT_EQ(ControlChannel::ForPage(Page{.process = 1, .frame = 2}), nullptr);
+  control_.reset();
+  base::RunLoop().RunUntilIdle();
+  EXPECT_EQ(ControlChannel::ForPage(Page{}), nullptr);
+}
+
+// The owner decided the focus it sends, so it does not hear it back as the
+// shell's ask.
+TEST_F(ControlChannelTest, TheOwnersFocusReachesTheCompositorOnly) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->SendFocus("app-1");
+  channel->SendKey("app-1", 30, true);
+  channel->SendFocus("");
+
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","type":"focus_app"})");
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+  EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
+  EXPECT_TRUE(heard.empty());
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// The owner sends a window's keys from the browser, so the page hears from it
+// that the window got one: `domicile-key-delivered` on the window's `<app>`.
+TEST_F(ControlChannelTest, AKeyTheOwnerDeliveredReachesThePage) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->TellKeyDelivered("app-1");
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(client_.heard_,
+            (std::vector<std::string>{"key delivered app-1"}));
+}
+
 // A compositor that exits takes its windows and the page's system calls with
 // it. The page hears each window close and each call end, then dials the next
 // compositor and hears that it changed. See "A compositor restart" in
@@ -1041,6 +1152,37 @@ TEST_F(ControlChannelTest, WhereThePointerIsComesFromTheBrowser) {
   base::test::TestFuture<const std::optional<gfx::PointF>&> off;
   control_->PointerPosition(off.GetCallback());
   EXPECT_EQ(off.Get(), std::nullopt);
+}
+
+// A page hears the pointer's moves only while it watches them, and hears where
+// the pointer is as soon as it starts.
+TEST_F(ControlChannelTest, APageHearsThePointerOnlyWhileItWatches) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+  DeskPointer::Get().MovedTo({.at = gfx::PointF(1, 2)});
+  EXPECT_EQ(Heard(), R"({"at":[1.0,2.0],"type":"desk_pointer"})");
+
+  control_->WatchPointer(true);
+  EXPECT_TRUE(client_.pointer_moved_.WaitAndClear());
+  DeskPointer::Get().MovedTo({.at = gfx::PointF(3, 4)});
+  EXPECT_TRUE(client_.pointer_moved_.WaitAndClear());
+  EXPECT_EQ(Heard(), R"({"at":[3.0,4.0],"type":"desk_pointer"})");
+
+  // The moves while it does not watch would arrive before the answer to
+  // watching again, which comes down the same pipe.
+  control_->WatchPointer(false);
+  DeskPointer::Get().MovedTo({.at = gfx::PointF(5, 6)});
+  EXPECT_EQ(Heard(), R"({"at":[5.0,6.0],"type":"desk_pointer"})");
+  DeskPointer::Get().MovedTo({});
+  EXPECT_EQ(Heard(), R"({"type":"desk_pointer"})");
+  control_->WatchPointer(true);
+  EXPECT_TRUE(client_.pointer_moved_.WaitAndClear());
+  control_->WatchPointer(false);
+
+  EXPECT_EQ(client_.heard_,
+            (std::vector<std::string>{"pointer 1,2", "pointer 3,4",
+                                      "pointer off"}));
 }
 
 // A window's ask to lock or confine the pointer reaches the page, `null`

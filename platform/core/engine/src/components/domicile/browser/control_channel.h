@@ -114,6 +114,40 @@ using BrowserProfilesSink =
     base::RepeatingCallback<void(const Page&, const BrowserProfiles&)>;
 void SetBrowserProfilesSink(BrowserProfilesSink sink);
 
+// How the desk's lock reaches the shell page's focus owner, with the shell
+// frame whose channel heard it, before the page hears it. Process-wide as
+// BrowserProfilesSink: //chrome sets it once with SetDeskLockedSink, before
+// any channel; a test sets one and gives it back with a null sink. See
+// chrome/browser/domicile/domicile_desk_focus.h.
+using DeskLockedSink = base::RepeatingCallback<void(const Page&, bool)>;
+void SetDeskLockedSink(DeskLockedSink sink);
+
+// What a shell page's channel tells the desk's focus owner, which holds which
+// window has the keys. See chrome/browser/domicile/domicile_desk_focus.h.
+struct DeskFocusLine {
+  enum class Kind {
+    // The shell gave `window` the keys (`focusApp`), or took them (empty).
+    kShellFocused,
+    // The compositor moved its keyboard to `window`, or to the shell (empty).
+    kCompositorFocused,
+    // `window` holds a shortcuts inhibitor, or let it go (`inhibits`).
+    kInhibits,
+    // `window` left the desk.
+    kClosed,
+  };
+  Kind kind = Kind::kShellFocused;
+  std::string window;
+  bool inhibits = false;
+
+  friend bool operator==(const DeskFocusLine&, const DeskFocusLine&) = default;
+};
+
+// How those words reach the owner, with the shell frame whose channel heard
+// them. Process-wide as DeskLockedSink, and set the same way.
+using DeskFocusSink =
+    base::RepeatingCallback<void(const Page&, const DeskFocusLine&)>;
+void SetDeskFocusSink(DeskFocusSink sink);
+
 // How the desk's spell checking reaches the browser's profiles. Process-wide
 // as BrowserProfilesSink: //chrome sets it once with SetSpellcheckSink, before
 // any channel; a test sets one and gives it back with a null sink. See
@@ -198,6 +232,7 @@ class ControlChannel : public mojom::ControlChannel {
   void ConfinePointer(const std::vector<gfx::RectF>& boxes,
                       ConfinePointerCallback confined) override;
   void PointerPosition(PointerPositionCallback answer) override;
+  void WatchPointer(bool watching) override;
   void CloseApp(const std::string& app_id) override;
   void TakeOver(const std::string& app_id) override;
   void GiveBack(const std::string& app_id) override;
@@ -227,6 +262,18 @@ class ControlChannel : public mojom::ControlChannel {
   void UngrabModifierTap(mojom::TapModifier modifier) override;
   void KeyboardWindowInhibitsShortcuts(bool inhibits) override;
   void Key(const std::string& app_id, uint32_t keycode, bool pressed) override;
+
+  // The channel of shell frame `page`, or null. On this channel's sequence
+  // only: the desk's focus owner posts here to reach it.
+  static ControlChannel* ForPage(const Page& page);
+  // From the desk's focus owner, which decided it: gives `app_id` the
+  // keyboard, or the shell (empty), and does not tell the owner back.
+  void SendFocus(const std::string& app_id);
+  // From the owner: a key for `app_id`'s window.
+  void SendKey(const std::string& app_id, uint32_t keycode, bool pressed);
+  // From the owner: tells the page that `app_id`'s window got a key press
+  // that types.
+  void TellKeyDelivered(const std::string& app_id);
   void PointerMotion(const std::string& app_id,
                      double x,
                      double y,
@@ -253,6 +300,9 @@ class ControlChannel : public mojom::ControlChannel {
                    bool stop_y) override;
 
  private:
+  // Tells the desk's focus owner `line`, if the browser set a sink.
+  void TellDeskFocus(const DeskFocusLine& line);
+
   // THE SOCKET IS EXPECTED TO BE MISSING AT FIRST, AND THAT IS THE LAUNCH
   // ORDER RATHER THAN A FAULT. The browser has to be running before the
   // compositor can connect to it as a producer, so the shell is loaded -- and
@@ -366,6 +416,10 @@ class ControlChannel : public mojom::ControlChannel {
   DeskFaults::ListenerId faults_;
   // And with the process's DeskPointer.
   DeskPointer::ListenerId pointer_;
+  // Whether the page hears the pointer's moves, and the place it heard last.
+  // See WatchPointer.
+  bool pointer_watched_ = false;
+  std::optional<gfx::PointF> told_pointer_;
   // And with the process's DeskGestures, which forgets this page's grabs with
   // it: a reloaded shell grabs its gestures again.
   DeskGestures::ChannelId gestures_;

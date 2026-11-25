@@ -1,0 +1,793 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: the shell answers each press on its ack
+
+The shell page's focus owner (patch 0315) has to know what a press on
+the shell did before it moves the focus or sends the keys typed after
+it. Only the shell's document knows: a menu drawn over a window keeps
+the focus, the window under it takes it. So the answer travels with the
+press itself, and the owner holds the keys until it arrives.
+
+- The owner numbers a press that landed on the shell. The number goes
+  on the press's ui::LatencyInfo as the widget's RenderInputRouter sends
+  it (a mouse down, touch start or tap; SetDomicileNextPress). It is
+  browser-only and stays on the browser's copy of the event, which its
+  ack carries back.
+- Blink records the answer while it handles the press
+  (WidgetBaseInputHandler::DomicilePressAnswered, from
+  core/html/domicile/domicile_focus_policy.h; the first answer counts),
+  and WidgetInputHandler.DispatchEvent's reply carries it
+  (DomicilePressAnswer).
+- InputRouterImpl hands the answer of a numbered press to the owner,
+  and RenderWidgetHostImpl and RenderInputRouter report the press's ack,
+  answered or not, whatever path acknowledged it. A press acknowledged
+  without an answer keeps the focus.
+- A tap starts and lands a press of its own in
+  RenderWidgetHostInputEventRouter: Blink focuses a field on the tap,
+  not on the touch that began it.
+
+Pages without an owner number nothing and behave as upstream.
+---
+diff --git a/components/input/input_router_client.h b/components/input/input_router_client.h
+index 90cfa90563731..6e5f4c40d6ae6 100644
+--- a/components/input/input_router_client.h
++++ b/components/input/input_router_client.h
+@@ -137,6 +137,12 @@
+   virtual void OnUnconfirmedTapConvertedToTap() = 0;
+ 
+   virtual DispatchToRendererCallback GetDispatchToRendererCallback() = 0;
++
++  // Domicile: the renderer said what it did with press `press`, which the
++  // desk's focus owner numbered. See ui::LatencyInfo::domicile_press.
++  virtual void DomicilePressAnswered(
++      uint64_t press,
++      blink::mojom::DomicilePressAnswerPtr answer) {}
+ };
+ 
+ }  // namespace input
+diff --git a/components/input/input_router_impl.cc b/components/input/input_router_impl.cc
+index d0140d4a01cb3..9288875238a4a 100644
+--- a/components/input/input_router_impl.cc
++++ b/components/input/input_router_impl.cc
+@@ -663,7 +663,8 @@
+         .Run(input_event, DispatchToRendererResult::kNotDispatched);
+     if (filtered_state != blink::mojom::InputEventResultState::kUnknown) {
+       std::move(callback).Run(blink::mojom::InputEventResultSource::kBrowser,
+-                              latency_info, filtered_state, nullptr, nullptr);
++                              latency_info, filtered_state, nullptr, nullptr,
++                              nullptr);
+     }
+     return;
+   }
+@@ -684,7 +685,8 @@
+                const ui::LatencyInfo& latency,
+                blink::mojom::InputEventResultState state,
+                blink::mojom::DidOverscrollParamsPtr overscroll,
+-               blink::mojom::TouchActionOptionalPtr touch_action) {
++               blink::mojom::TouchActionOptionalPtr touch_action,
++               blink::mojom::DomicilePressAnswerPtr domicile_press) {
+               // Filter source to ensure only valid values are sent from the
+               // renderer.
+               if (source == blink::mojom::InputEventResultSource::kBrowser) {
+@@ -695,7 +697,8 @@
+ 
+               std::move(callback).Run(source, latency, state,
+                                       std::move(overscroll),
+-                                      std::move(touch_action));
++                                      std::move(touch_action),
++                                      std::move(domicile_press));
+             },
+             std::move(callback), weak_this_);
+     {
+@@ -742,7 +745,8 @@
+ 
+     std::move(callback).Run(
+         blink::mojom::InputEventResultSource::kBrowser, latency_info,
+-        blink::mojom::InputEventResultState::kIgnored, nullptr, nullptr);
++        blink::mojom::InputEventResultState::kIgnored, nullptr, nullptr,
++        nullptr);
+   }
+   // Ensure that the associated PendingTask for the WidgetInputHandler is
+   // recorded when tasking long-running chrome tasks. This is needed to
+@@ -757,7 +761,8 @@
+     const ui::LatencyInfo& latency,
+     blink::mojom::InputEventResultState state,
+     blink::mojom::DidOverscrollParamsPtr overscroll,
+-    blink::mojom::TouchActionOptionalPtr touch_action) {
++    blink::mojom::TouchActionOptionalPtr touch_action,
++    blink::mojom::DomicilePressAnswerPtr domicile_press) {
+   TRACE_EVENT2("input", "InputRouterImpl::KeyboardEventHandled", "type",
+                WebInputEvent::GetName(event.event.GetType()), "ack",
+                InputEventResultStateToString(state));
+@@ -780,7 +785,8 @@
+     const ui::LatencyInfo& latency,
+     blink::mojom::InputEventResultState state,
+     blink::mojom::DidOverscrollParamsPtr overscroll,
+-    blink::mojom::TouchActionOptionalPtr touch_action) {
++    blink::mojom::TouchActionOptionalPtr touch_action,
++    blink::mojom::DomicilePressAnswerPtr domicile_press) {
+   TRACE_EVENT2("input", "InputRouterImpl::MouseEventHandled", "type",
+                WebInputEvent::GetName(event.event.GetType()), "ack",
+                InputEventResultStateToString(state));
+@@ -788,6 +794,11 @@
+   if (source != blink::mojom::InputEventResultSource::kBrowser)
+     client_->DecrementInFlightEventCount(source);
+   event.latency.AddNewLatencyFrom(latency);
++  // Domicile: see ui::LatencyInfo::domicile_press.
++  if (domicile_press && event.latency.domicile_press()) {
++    client_->DomicilePressAnswered(event.latency.domicile_press(),
++                                   std::move(domicile_press));
++  }
+   std::move(event_result_callback).Run(event, source, state);
+ }
+ 
+@@ -797,7 +808,8 @@
+     const ui::LatencyInfo& latency,
+     blink::mojom::InputEventResultState state,
+     blink::mojom::DidOverscrollParamsPtr overscroll,
+-    blink::mojom::TouchActionOptionalPtr touch_action) {
++    blink::mojom::TouchActionOptionalPtr touch_action,
++    blink::mojom::DomicilePressAnswerPtr domicile_press) {
+   int64_t trace_id = latency.trace_id();
+   TRACE_EVENT("input,benchmark,latencyInfo", "LatencyInfo.Flow",
+               [&](perfetto::EventContext ctx) {
+@@ -822,6 +834,12 @@
+       OnSetCompositorAllowedTouchAction(touch_action->touch_action);
+   }
+ 
++  // Domicile: see ui::LatencyInfo::domicile_press.
++  if (domicile_press && touch_event.latency.domicile_press()) {
++    client_->DomicilePressAnswered(touch_event.latency.domicile_press(),
++                                   std::move(domicile_press));
++  }
++
+   // TODO(crbug.com/40623448): find a proper way to stop the timeout monitor.
+   bool should_stop_timeout_monitor = true;
+   // |touch_event_queue_| will forward to OnTouchEventAck when appropriate.
+@@ -836,7 +854,8 @@
+     const ui::LatencyInfo& latency,
+     blink::mojom::InputEventResultState state,
+     blink::mojom::DidOverscrollParamsPtr overscroll,
+-    blink::mojom::TouchActionOptionalPtr touch_action) {
++    blink::mojom::TouchActionOptionalPtr touch_action,
++    blink::mojom::DomicilePressAnswerPtr domicile_press) {
+   int64_t trace_id = latency.trace_id();
+   TRACE_EVENT("input,benchmark,latencyInfo", "LatencyInfo.Flow",
+               [&](perfetto::EventContext ctx) {
+@@ -857,6 +876,12 @@
+     DidOverscroll(std::move(overscroll));
+   }
+ 
++  // Domicile: see ui::LatencyInfo::domicile_press.
++  if (domicile_press && gesture_event.latency.domicile_press()) {
++    client_->DomicilePressAnswered(gesture_event.latency.domicile_press(),
++                                   std::move(domicile_press));
++  }
++
+   // |gesture_event_queue_| will forward to OnGestureEventAck when appropriate.
+   gesture_event_queue_.ProcessGestureAck(
+       source, state, gesture_event.event.GetType(), latency);
+@@ -869,7 +894,8 @@
+     const ui::LatencyInfo& latency,
+     blink::mojom::InputEventResultState state,
+     blink::mojom::DidOverscrollParamsPtr overscroll,
+-    blink::mojom::TouchActionOptionalPtr touch_action) {
++    blink::mojom::TouchActionOptionalPtr touch_action,
++    blink::mojom::DomicilePressAnswerPtr domicile_press) {
+   TRACE_EVENT2("input", "InputRouterImpl::MouseWheelEventHandled", "type",
+                WebInputEvent::GetName(event.event.GetType()), "ack",
+                InputEventResultStateToString(state));
+diff --git a/components/input/input_router_impl.h b/components/input/input_router_impl.h
+index 016e12288ec35..ffb64931a48b2 100644
+--- a/components/input/input_router_impl.h
++++ b/components/input/input_router_impl.h
+@@ -213,27 +213,31 @@
+       const ui::LatencyInfo& latency,
+       blink::mojom::InputEventResultState state,
+       blink::mojom::DidOverscrollParamsPtr overscroll,
+-      blink::mojom::TouchActionOptionalPtr touch_action);
++      blink::mojom::TouchActionOptionalPtr touch_action,
++      blink::mojom::DomicilePressAnswerPtr domicile_press);
+   void MouseEventHandled(const MouseEventWithLatencyInfo& event,
+                          MouseEventCallback event_result_callback,
+                          blink::mojom::InputEventResultSource source,
+                          const ui::LatencyInfo& latency,
+                          blink::mojom::InputEventResultState state,
+                          blink::mojom::DidOverscrollParamsPtr overscroll,
+-                         blink::mojom::TouchActionOptionalPtr touch_action);
++                         blink::mojom::TouchActionOptionalPtr touch_action,
++                         blink::mojom::DomicilePressAnswerPtr domicile_press);
+   void TouchEventHandled(const TouchEventWithLatencyInfo& touch_event,
+                          blink::mojom::InputEventResultSource source,
+                          const ui::LatencyInfo& latency,
+                          blink::mojom::InputEventResultState state,
+                          blink::mojom::DidOverscrollParamsPtr overscroll,
+-                         blink::mojom::TouchActionOptionalPtr touch_action);
++                         blink::mojom::TouchActionOptionalPtr touch_action,
++                         blink::mojom::DomicilePressAnswerPtr domicile_press);
+   void GestureEventHandled(
+       const GestureEventWithLatencyInfo& gesture_event,
+       blink::mojom::InputEventResultSource source,
+       const ui::LatencyInfo& latency,
+       blink::mojom::InputEventResultState state,
+       blink::mojom::DidOverscrollParamsPtr overscroll,
+-      blink::mojom::TouchActionOptionalPtr touch_action);
++      blink::mojom::TouchActionOptionalPtr touch_action,
++      blink::mojom::DomicilePressAnswerPtr domicile_press);
+   void MouseWheelEventHandled(
+       const MouseWheelEventWithLatencyInfo& event,
+       MouseWheelEventQueueClient::MouseWheelEventHandledCallback callback,
+@@ -241,7 +245,8 @@
+       const ui::LatencyInfo& latency,
+       blink::mojom::InputEventResultState state,
+       blink::mojom::DidOverscrollParamsPtr overscroll,
+-      blink::mojom::TouchActionOptionalPtr touch_action);
++      blink::mojom::TouchActionOptionalPtr touch_action,
++      blink::mojom::DomicilePressAnswerPtr domicile_press);
+ 
+   // Called when a touch timeout-affecting bit has changed, in turn toggling the
+   // touch ack timeout feature of the |touch_event_queue_| as appropriate. Input
+diff --git a/components/input/render_input_router.cc b/components/input/render_input_router.cc
+index f50634d22e0b0..d747d6952d59b 100644
+--- a/components/input/render_input_router.cc
++++ b/components/input/render_input_router.cc
+@@ -635,6 +635,9 @@
+     const input::TouchEventWithLatencyInfo& event,
+     blink::mojom::InputEventResultSource ack_source,
+     blink::mojom::InputEventResultState ack_result) {
++  if (const uint64_t press = event.latency.domicile_press()) {
++    delegate_->DomicilePressAcked(press);
++  }
+   latency_tracker_->OnInputEventAck(event.event, &event.latency, ack_result);
+   delegate_->NotifyObserversOfInputEventAcks(ack_source, ack_result,
+                                              event.event);
+@@ -661,6 +664,9 @@
+     blink::mojom::InputEventResultState ack_result) {
+   TRACE_EVENT1("input", "RenderInputRouter::OnGestureEventAck", "type",
+                blink::WebInputEvent::GetName(event.event.GetType()));
++  if (const uint64_t press = event.latency.domicile_press()) {
++    delegate_->DomicilePressAcked(press);
++  }
+   latency_tracker_->OnInputEventAck(event.event, &event.latency, ack_result);
+   delegate_->NotifyObserversOfInputEventAcks(ack_source, ack_result,
+                                              event.event);
+@@ -714,6 +720,11 @@
+       touch_with_latency.event, &touch_with_latency.latency,
+       &touch_with_latency.event.GetModifiableEventLatencyMetadata());
+ 
++  // Domicile: see SetDomicileNextPress.
++  if (touch_with_latency.event.GetType() ==
++      blink::WebInputEvent::Type::kTouchStart) {
++    touch_with_latency.latency.set_domicile_press(TakeDomicileNextPress());
++  }
+   {
+     ScopedDispatchToRendererCallback dispatch_callback(
+         GetDispatchToRendererCallback());
+@@ -722,6 +733,12 @@
+   }
+ }
+ 
++void RenderInputRouter::DomicilePressAnswered(
++    uint64_t press,
++    blink::mojom::DomicilePressAnswerPtr answer) {
++  delegate_->DomicilePressAnswered(press, answer->takes, answer->window);
++}
++
+ std::unique_ptr<RenderInputRouterIterator>
+ RenderInputRouter::GetEmbeddedRenderInputRouters() {
+   return delegate_->GetEmbeddedRenderInputRouters();
+@@ -783,6 +800,13 @@
+       // shows the end of a scroll sequence and resets is_in_gesture_scroll_.
+     }
+   }
++  // Domicile: see SetDomicileNextPress.
++  if (gesture_event.GetType() == blink::WebInputEvent::Type::kGestureTap) {
++    GestureEventWithLatencyInfo tap(gesture_with_latency);
++    tap.latency.set_domicile_press(TakeDomicileNextPress());
++    input_router()->SendGestureEvent(tap, dispatch_callback);
++    return;
++  }
+   input_router()->SendGestureEvent(gesture_with_latency, dispatch_callback);
+ }
+ 
+diff --git a/components/input/render_input_router.h b/components/input/render_input_router.h
+index b326f67b723f2..de70942b87dc3 100644
+--- a/components/input/render_input_router.h
++++ b/components/input/render_input_router.h
+@@ -113,6 +113,9 @@
+   gfx::Size GetRootWidgetViewportSize() override;
+   void OnUnconfirmedTapConvertedToTap() override;
+   void OnInputRouterActive() override;
++  void DomicilePressAnswered(
++      uint64_t press,
++      blink::mojom::DomicilePressAnswerPtr answer) override;
+ 
+   // InputRouterImplClient overrides.
+   blink::mojom::InputEventResultState FilterInputEvent(
+@@ -157,6 +160,15 @@
+ 
+   void ForwardGestureEvent(const blink::WebGestureEvent& gesture_event);
+ 
++  // Domicile: the number the desk's focus owner gave the press about to be
++  // forwarded here. The next mouse down, touch start or tap this router sends
++  // carries it on its latency, and takes it. 0 for none.
++  void SetDomicileNextPress(uint64_t press) { domicile_next_press_ = press; }
++  // The number not yet taken, and forgets it.
++  uint64_t TakeDomicileNextPress() {
++    return std::exchange(domicile_next_press_, 0);
++  }
++
+   // Retrieve an iterator over any RenderInputRouters that are
+   // immediately embedded within this one. This does not return
+   // RenderInputRouters that are embedded indirectly (i.e. nested within
+@@ -297,6 +309,8 @@
+ 
+   raw_ptr<RenderInputRouterDelegate> delegate_;
+ 
++  uint64_t domicile_next_press_ = 0;
++
+   mojo::Remote<viz::mojom::InputTargetClient> input_target_client_;
+   mojo::Remote<blink::mojom::RenderInputRouterClient> client_remote_;
+   scoped_refptr<base::SingleThreadTaskRunner> task_runner_;
+diff --git a/components/input/render_input_router_delegate.h b/components/input/render_input_router_delegate.h
+index 55e352924b5f2..fc58860b94250 100644
+--- a/components/input/render_input_router_delegate.h
++++ b/components/input/render_input_router_delegate.h
+@@ -6,6 +6,7 @@
+ #define COMPONENTS_INPUT_RENDER_INPUT_ROUTER_DELEGATE_H_
+ 
+ #include <memory>
++#include <string>
+ 
+ #include "cc/trees/render_frame_metadata.h"
+ #include "components/viz/common/resources/peak_gpu_memory_tracker.h"
+@@ -102,6 +103,14 @@
+ 
+   // Called when the input router becomes active.
+   virtual void OnInputRouterActive() = 0;
++
++  // Domicile: press `press`, which the desk's focus owner numbered, was
++  // answered by its renderer, and acknowledged, answered or not. See
++  // ui::LatencyInfo::domicile_press.
++  virtual void DomicilePressAnswered(uint64_t press,
++                                     bool takes,
++                                     const std::string& window) {}
++  virtual void DomicilePressAcked(uint64_t press) {}
+ };
+ 
+ }  // namespace input
+diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
+index fb3640fddd1c7..18678e2025737 100644
+--- a/components/input/render_widget_host_input_event_router.cc
++++ b/components/input/render_widget_host_input_event_router.cc
+@@ -1948,7 +1948,21 @@
+         ->input_router()
+         ->ForceSetTouchActionAuto();
+   }
++  // Domicile: a tap moves the focus as a press does: Blink focuses a field on
++  // the tap, not on the touch that began it. Its target is known, so it lands
++  // at once. See RenderWidgetHostViewInput::DomicilePressStarted.
++  std::unique_ptr<RenderWidgetHostViewInput::DomicilePressTicket>
++      domicile_press;
++  if (gesture_event.GetType() == blink::WebInputEvent::Type::kGestureTap) {
++    domicile_press = root_view->DomicilePressStarted();
++    if (domicile_press) {
++      domicile_press->Landed(touchscreen_gesture_target_.get(),
++                             point_in_target);
++    }
++  }
+   touchscreen_gesture_target_->ProcessGestureEvent(event, latency);
++  // The keys that waited on the tap go after it.
++  domicile_press.reset();
+ 
+   if (gesture_event.GetType() ==
+       blink::WebInputEvent::Type::kGestureFlingStart) {
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index d2b12c6428f53..7a9791fe9b6e5 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -1868,6 +1868,11 @@
+   GetRenderInputRouter()->DispatchInputEventWithLatencyInfo(
+       mouse_with_latency.event, &mouse_with_latency.latency,
+       &mouse_with_latency.event.GetModifiableEventLatencyMetadata());
++  // Domicile: see RenderInputRouter::SetDomicileNextPress.
++  if (mouse_with_latency.event.GetType() == WebInputEvent::Type::kMouseDown) {
++    mouse_with_latency.latency.set_domicile_press(
++        GetRenderInputRouter()->TakeDomicileNextPress());
++  }
+   {
+     input::ScopedDispatchToRendererCallback dispatch_callback(
+         GetRenderInputRouter()->GetDispatchToRendererCallback());
+@@ -2854,10 +2859,27 @@
+          new_content_rendering_timeout_->IsRunning();
+ }
+ 
++void RenderWidgetHostImpl::DomicilePressAnswered(uint64_t press,
++                                                 bool takes,
++                                                 const std::string& window) {
++  if (DomicileFocusOwner* owner = DomicileFocusOwnerFor(this)) {
++    owner->PressAnswered(press, takes, window);
++  }
++}
++
++void RenderWidgetHostImpl::DomicilePressAcked(uint64_t press) {
++  if (DomicileFocusOwner* owner = DomicileFocusOwnerFor(this)) {
++    owner->PressAcked(press);
++  }
++}
++
+ void RenderWidgetHostImpl::OnMouseEventAck(
+     const input::MouseEventWithLatencyInfo& mouse_event,
+     blink::mojom::InputEventResultSource ack_source,
+     blink::mojom::InputEventResultState ack_result) {
++  if (const uint64_t press = mouse_event.latency.domicile_press()) {
++    DomicilePressAcked(press);
++  }
+   GetRenderInputRouter()->GetLatencyTracker()->OnInputEventAck(
+       mouse_event.event, &mouse_event.latency, ack_result);
+   NotifyObserversOfInputEventAcks(ack_source, ack_result, mouse_event.event);
+diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
+index e200a681eeaf9..cf8b2b5c19310 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.h
++++ b/content/browser/renderer_host/render_widget_host_impl.h
+@@ -422,6 +422,10 @@
+       blink::mojom::InputEventResultSource ack_source,
+       blink::mojom::InputEventResultState ack_result,
+       const blink::WebInputEvent& event) override;
++  void DomicilePressAnswered(uint64_t press,
++                             bool takes,
++                             const std::string& window) override;
++  void DomicilePressAcked(uint64_t press) override;
+   bool PreHandleGestureEvent(const blink::WebGestureEvent& event) override;
+   TouchEmulatorImpl* GetTouchEmulator(bool create_if_necessary) override;
+   std::unique_ptr<viz::PeakGpuMemoryTracker> MakePeakGpuMemoryTracker(
+diff --git a/third_party/blink/public/mojom/input/input_handler.mojom b/third_party/blink/public/mojom/input/input_handler.mojom
+index 0d4e067d85549..0e93ad591885a 100644
+--- a/third_party/blink/public/mojom/input/input_handler.mojom
++++ b/third_party/blink/public/mojom/input/input_handler.mojom
+@@ -233,6 +233,15 @@
+   cc.mojom.TouchAction touch_action;
+ };
+ 
++// Domicile: what the desk shell's document did with a press, by its own hit
++// test. The browser holds the keys typed after the press until it has this.
++struct DomicilePressAnswer {
++  // Whether the press took the focus.
++  bool takes;
++  // The window whose keys the press is for, or empty.
++  string window;
++};
++
+ // Types related to sending edit commands to the renderer.
+ struct EditCommand {
+   string name;
+@@ -603,7 +612,8 @@
+           ui.mojom.LatencyInfo updated_latency,
+           blink.mojom.InputEventResultState state,
+           DidOverscrollParams? overscroll,
+-          TouchActionOptional? touch_action);
++          TouchActionOptional? touch_action,
++          DomicilePressAnswer? domicile_press);
+ 
+   // Sends a non-blocking input event to the render widget. The behaviour
+   // of this API is the same as DispatchEvent just that there is no callback
+diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+index c2567e37ce75e..55924408ee3fd 100644
+--- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
++++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+@@ -4891,6 +4891,11 @@
+   widget_base_->ProcessTouchAction(touch_action);
+ }
+ 
++void WebFrameWidgetImpl::DomicilePressAnswered(bool takes,
++                                               const String& window) {
++  widget_base_->input_handler().DomicilePressAnswered(takes, window);
++}
++
+ void WebFrameWidgetImpl::SetPanAction(mojom::blink::PanAction pan_action) {
+   if (!widget_base_->widget_input_handler_manager()) {
+     return;
+diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+index 65132fcd521c6..69f80ec39999f 100644
+--- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
++++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+@@ -728,6 +728,8 @@
+ 
+   void ShowVirtualKeyboardOnElementFocus();
+   void ProcessTouchAction(WebTouchAction touch_action);
++  // Domicile: see WidgetBaseInputHandler::DomicilePressAnswered.
++  void DomicilePressAnswered(bool takes, const String& window);
+   void SetPanAction(mojom::blink::PanAction pan_action);
+ 
+   // Called to update whether low latency input mode is enabled or not.
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
+index 51f8997c20b3f..ffc6bdb69826b 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
++++ b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
+@@ -161,6 +161,10 @@
+ 
+   std::optional<WebTouchAction>& touch_action() { return touch_action_; }
+ 
++  mojom::blink::DomicilePressAnswerPtr& domicile_press() {
++    return domicile_press_;
++  }
++
+   Vector<WidgetBaseInputHandler::InjectScrollGestureParams>&
+   injected_scroll_params() {
+     return injected_scroll_params_;
+@@ -177,6 +181,8 @@
+ 
+   std::optional<WebTouchAction> touch_action_;
+ 
++  mojom::blink::DomicilePressAnswerPtr domicile_press_;
++
+   // Used to hold a sequence of parameters corresponding to scroll gesture
+   // events that should be injected once the current input event is done
+   // being processed.
+@@ -297,7 +303,8 @@
+       if (callback) {
+         std::move(callback).Run(GetAckResult(processed), swap_latency_info,
+                                 std::move(handling_state.event_overscroll()),
+-                                std::move(handling_state.touch_action()));
++                                std::move(handling_state.touch_action()),
++                                std::move(handling_state.domicile_press()));
+       }
+       return true;
+     }
+@@ -447,7 +454,8 @@
+   if (callback) {
+     std::move(callback).Run(GetAckResult(processed), swap_latency_info,
+                             std::move(handling_state.event_overscroll()),
+-                            std::move(handling_state.touch_action()));
++                            std::move(handling_state.touch_action()),
++                            std::move(handling_state.domicile_press()));
+   } else {
+     DCHECK(!handling_state.event_overscroll())
+         << "Unexpected overscroll for un-acked event";
+@@ -659,6 +667,15 @@
+   return true;
+ }
+ 
++void WidgetBaseInputHandler::DomicilePressAnswered(bool takes,
++                                                   const String& window) {
++  if (!handling_input_state_ || handling_input_state_->domicile_press()) {
++    return;
++  }
++  handling_input_state_->domicile_press() =
++      mojom::blink::DomicilePressAnswer::New(takes, window);
++}
++
+ bool WidgetBaseInputHandler::ProcessTouchAction(WebTouchAction touch_action) {
+   if (!handling_input_state_)
+     return false;
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
+index 349a4dde561de..f24b600fa3179 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
++++ b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
+@@ -14,6 +14,7 @@
+ #include "third_party/blink/public/common/input/web_coalesced_input_event.h"
+ #include "third_party/blink/public/common/input/web_gesture_event.h"
+ #include "third_party/blink/public/mojom/input/input_event_result.mojom-blink.h"
++#include "third_party/blink/public/mojom/input/input_handler.mojom-blink.h"
+ #include "third_party/blink/public/platform/web_input_event_result.h"
+ #include "third_party/blink/public/platform/web_touch_action.h"
+ #include "third_party/blink/renderer/platform/platform_export.h"
+@@ -54,7 +55,8 @@
+       mojom::InputEventResultState ack_state,
+       const ui::LatencyInfo& latency_info,
+       std::unique_ptr<InputHandlerProxy::DidOverscrollParams>,
+-      std::optional<WebTouchAction>)>;
++      std::optional<WebTouchAction>,
++      mojom::blink::DomicilePressAnswerPtr)>;
+ 
+   // Handle input events from the input event provider. `metrics` contains
+   // information used in reporting latency metrics in case the event causes
+@@ -77,6 +79,11 @@
+   // to the browser.
+   bool ProcessTouchAction(WebTouchAction touch_action);
+ 
++  // Domicile: what the press being handled did to the desk's focus, for its
++  // ack. The first answer for an event counts. See
++  // core/html/domicile/domicile_focus_policy.h.
++  void DomicilePressAnswered(bool takes, const String& window);
++
+   // Process the new cursor and returns true if it has changed from the last
+   // cursor.
+   bool DidChangeCursor(const ui::Cursor& cursor);
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc
+index db54a6566ac86..52bd62d02de35 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc
++++ b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc
+@@ -90,7 +90,8 @@
+     mojom::blink::InputEventResultState result_state,
+     const ui::LatencyInfo& latency_info,
+     mojom::blink::DidOverscrollParamsPtr overscroll_params,
+-    std::optional<cc::TouchAction> touch_action) {
++    std::optional<cc::TouchAction> touch_action,
++    mojom::blink::DomicilePressAnswerPtr domicile_press) {
+   int64_t trace_id = latency_info.trace_id();
+   TRACE_EVENT("input,benchmark,latencyInfo", "LatencyInfo.Flow",
+               [&](perfetto::EventContext ctx) {
+@@ -105,7 +106,8 @@
+       result_state, std::move(overscroll_params),
+       touch_action
+           ? mojom::blink::TouchActionOptional::New(touch_action.value())
+-          : nullptr);
++          : nullptr,
++      std::move(domicile_press));
+ }
+ 
+ mojom::blink::InputEventResultState InputEventDispositionToAck(
+@@ -167,7 +169,8 @@
+   if (callback) {
+     std::move(callback).Run(
+         mojom::blink::InputEventResultSource::kMainThread, ui::LatencyInfo(),
+-        mojom::blink::InputEventResultState::kNotConsumed, nullptr, nullptr);
++        mojom::blink::InputEventResultState::kNotConsumed, nullptr, nullptr,
++        nullptr);
+   }
+ }
+ 
+@@ -422,18 +425,24 @@
+     HandledEventCallback handled_callback) {
+   DCHECK(main_thread_task_runner_->BelongsToCurrentThread());
+   WidgetBaseInputHandler::HandledEventCallback blink_callback = base::BindOnce(
+-      [](HandledEventCallback callback,
++      [](scoped_refptr<WidgetInputHandlerManager> manager,
++         HandledEventCallback callback,
+          blink::mojom::InputEventResultState ack_state,
+          const ui::LatencyInfo& latency_info,
+          std::unique_ptr<InputHandlerProxy::DidOverscrollParams>
+              overscroll_params,
+-         std::optional<cc::TouchAction> touch_action) {
++         std::optional<cc::TouchAction> touch_action,
++         mojom::blink::DomicilePressAnswerPtr domicile_press) {
+         if (!callback)
+           return;
++        // Runs DidHandleInputEventSentToMain at once, which takes it.
++        manager->domicile_press_ = std::move(domicile_press);
+         std::move(callback).Run(ack_state, latency_info,
+                                 ToDidOverscrollParams(overscroll_params.get()),
+                                 touch_action);
++        manager->domicile_press_.reset();
+       },
++      scoped_refptr<WidgetInputHandlerManager>(this),
+       std::move(handled_callback));
+   widget_->input_handler().HandleInputEvent(event, std::move(metrics),
+                                             std::move(blink_callback));
+@@ -776,7 +785,7 @@
+             mojom::blink::InputEventResultSource::kMainThread,
+             ui::LatencyInfo(),
+             mojom::blink::InputEventResultState::kNotConsumed, nullptr,
+-            nullptr);
++            nullptr, nullptr);
+       }
+       return;
+     }
+@@ -971,7 +980,7 @@
+       std::move(callback).Run(mojom::blink::InputEventResultSource::kMainThread,
+                               event->latency_info(),
+                               mojom::blink::InputEventResultState::kNotConsumed,
+-                              nullptr, nullptr);
++                              nullptr, nullptr, nullptr);
+     }
+     return;
+   }
+@@ -1001,7 +1010,7 @@
+         .Run(mojom::blink::InputEventResultSource::kMainThread,
+              ui::LatencyInfo(),
+              mojom::blink::InputEventResultState::kNotConsumed, nullptr,
+-             nullptr);
++             nullptr, nullptr);
+     return;
+   }
+ 
+@@ -1150,7 +1159,8 @@
+         ToDidOverscrollParams(overscroll_params.get()),
+         touch_action
+             ? mojom::blink::TouchActionOptional::New(touch_action.value())
+-            : nullptr);
++            : nullptr,
++        nullptr);
+   }
+ }
+ 
+@@ -1160,8 +1170,10 @@
+     const ui::LatencyInfo& latency_info,
+     std::unique_ptr<blink::InputHandlerProxy::DidOverscrollParams>
+         overscroll_params,
+-    std::optional<cc::TouchAction> touch_action) {
++    std::optional<cc::TouchAction> touch_action,
++    mojom::blink::DomicilePressAnswerPtr domicile_press) {
+   DCHECK(main_thread_task_runner_->BelongsToCurrentThread());
++  domicile_press_ = std::move(domicile_press);
+   DidHandleInputEventSentToMain(
+       std::move(callback), std::nullopt, ack_state, latency_info,
+       ToDidOverscrollParams(overscroll_params.get()), touch_action);
+@@ -1174,6 +1186,12 @@
+     const ui::LatencyInfo& latency_info,
+     mojom::blink::DidOverscrollParamsPtr overscroll_params,
+     std::optional<cc::TouchAction> touch_action_from_main) {
++  // Domicile: the answer of the event the main thread just handled, if this
++  // is its ack. See domicile_press_. Only the main thread touches it.
++  mojom::blink::DomicilePressAnswerPtr domicile_press;
++  if (main_thread_task_runner_->BelongsToCurrentThread()) {
++    domicile_press = std::move(domicile_press_);
++  }
+   if (!callback)
+     return;
+ 
+@@ -1214,7 +1232,8 @@
+     compositor_thread_default_task_runner_->PostTask(
+         FROM_HERE, base::BindOnce(CallCallback, std::move(callback), ack_state,
+                                   latency_info, std::move(overscroll_params),
+-                                  touch_action_for_ack));
++                                  touch_action_for_ack,
++                                  std::move(domicile_press)));
+   } else {
+     // Otherwise call the callback immediately.
+     std::move(callback).Run(
+@@ -1224,7 +1243,8 @@
+         latency_info, ack_state, std::move(overscroll_params),
+         touch_action_for_ack ? mojom::blink::TouchActionOptional::New(
+                                    touch_action_for_ack.value())
+-                             : nullptr);
++                             : nullptr,
++        std::move(domicile_press));
+   }
+ }
+ 
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h
+index d1e7d07f0e97d..acd189a050d5c 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h
++++ b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h
+@@ -294,7 +294,8 @@
+       const ui::LatencyInfo& latency_info,
+       std::unique_ptr<blink::InputHandlerProxy::DidOverscrollParams>
+           overscroll_params,
+-      std::optional<cc::TouchAction> touch_action);
++      std::optional<cc::TouchAction> touch_action,
++      mojom::blink::DomicilePressAnswerPtr domicile_press);
+ 
+   void ObserveGestureEventOnInputHandlingThread(
+       const WebGestureEvent& gesture_event,
+@@ -355,6 +356,11 @@
+   // only be accessed on the compositor thread!
+   std::optional<cc::TouchAction> compositor_allowed_touch_action_;
+ 
++  // Domicile: the answer of the event the main thread just handled, from
++  // WidgetBaseInputHandler, on its way to the ack DidHandleInputEventSentToMain
++  // sends, which runs before anything else is handled.
++  mojom::blink::DomicilePressAnswerPtr domicile_press_;
++
+   // Callback used to respond to the WaitForInputProcessed Mojo message. This
+   // callback is set from and must be invoked from the Mojo-bound thread (i.e.
+   // the InputThreadTaskRunner thread), it will invoke the Mojo reply.
+diff --git a/ui/latency/latency_info.h b/ui/latency/latency_info.h
+index 6d3dcf60220b5..06a37e3ad0f83 100644
+--- a/ui/latency/latency_info.h
++++ b/ui/latency/latency_info.h
+@@ -176,6 +176,12 @@
+   void set_gesture_scroll_id(int64_t id) { gesture_scroll_id_ = id; }
+   int64_t touch_trace_id() const { return touch_trace_id_; }
+   void set_touch_trace_id(int64_t id) { touch_trace_id_ = id; }
++  // Domicile: the number the desk's focus owner gave this press, which waits
++  // for its renderer's answer, or 0. In the browser only: it stays on the
++  // browser's copy of the event, which its ack carries back, and is never sent
++  // to a renderer. See content/public/browser/domicile_focus_owner.h.
++  uint64_t domicile_press() const { return domicile_press_; }
++  void set_domicile_press(uint64_t press) { domicile_press_ = press; }
+ 
+  private:
+   void AddLatencyNumberWithTimestampImpl(LatencyComponentType component,
+@@ -204,6 +210,7 @@
+   // TouchMoves to TouchEnd. Used for TBMv3 metrics as in the same way as
+   // gesture_scroll_id_.
+   int64_t touch_trace_id_ = 0;
++  uint64_t domicile_press_ = 0;
+ 
+ #if BUILDFLAG(USE_BLINK)
+   friend struct IPC::ParamTraits<ui::LatencyInfo>;
+--
+2.50.1

@@ -1,10 +1,11 @@
 //! The system calls a locked desktop still runs, so a lock screen can show the
-//! battery and Bluetooth and adjust the brightness and volume, and the
-//! brightness follows the room.
+//! battery and Bluetooth, adjust the brightness and volume, and show and
+//! control what plays, and the brightness follows the room.
 //!
 //! [`READOUTS`] lists each call that `@domicile-desktop/system-battery`,
-//! `system-backlight`, `system-audio` and `system-bluetooth` make, field by
-//! field. Anything else is refused while locked. See `docs/LOCK.md`.
+//! `system-backlight`, `system-audio`, `system-bluetooth` and `system-media`
+//! make, field by field. Anything else is refused while locked. See
+//! `docs/LOCK.md`.
 //!
 //! `platform/core/protocol/wire/lock-screen-readouts.jsonl` records the
 //! calls the libraries send; their tests and this crate's check against it.
@@ -20,6 +21,13 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const BLUEZ: &str = "org.bluez";
 const SENSOR_PROXY: &str = "net.hadess.SensorProxy";
 const SENSORS: &str = "/net/hadess/SensorProxy";
+const BUS_DAEMON: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+const MPRIS: &str = "org.mpris.MediaPlayer2";
+const MPRIS_PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
+/// Every MPRIS player's bus name starts with this.
+const PLAYERS: &str = "org.mpris.MediaPlayer2.";
 
 /// One word of an argv, or one value of a D-Bus body.
 #[derive(Clone, Copy)]
@@ -30,22 +38,27 @@ enum Word {
     Name,
     /// A whole number: ASCII digits in an argv, an unsigned integer in a body.
     Whole,
+    /// A well-known bus name that starts with this prefix and has at least one
+    /// more element. See [`is_name_elements`].
+    Under(&'static str),
 }
 
 /// A call a lock screen's readouts make.
 enum Readout {
     Call {
-        destination: &'static str,
+        bus: Bus,
+        destination: Word,
         path: &'static str,
         interface: &'static str,
         member: &'static str,
         signature: &'static str,
         body: &'static [Word],
     },
-    /// A match on the system bus. Each field must equal the request's; `None`
-    /// matches only a request that leaves the field out.
+    /// A match. Each field must equal the request's; `None` matches only a
+    /// request that leaves the field out.
     Match {
-        sender: &'static str,
+        bus: Bus,
+        sender: Option<&'static str>,
         path: Option<&'static str>,
         interface: Option<&'static str>,
         member: Option<&'static str>,
@@ -60,12 +73,14 @@ enum Readout {
 /// `pactl`'s environment: `system-audio` reads its output in the C locale.
 const C_LOCALE: &[(&str, &str)] = &[("LC_ALL", "C")];
 
-/// Every call a locked desktop runs. All are on the system bus or run from
-/// `PATH`, so a page names no service or program of its own.
+/// Every call a locked desktop runs. A system bus call names its service, and
+/// a spawn runs from `PATH`, so a page names no service or program of its own.
+/// On the session bus, a call reaches only the bus itself or an MPRIS player.
 const READOUTS: &[Readout] = &[
     // The battery's charge. Reads UPower's combined device; changes nothing.
     Readout::Call {
-        destination: UPOWER,
+        bus: Bus::System,
+        destination: Word::Is(UPOWER),
         path: DISPLAY_DEVICE,
         interface: PROPERTIES,
         member: "GetAll",
@@ -74,7 +89,8 @@ const READOUTS: &[Readout] = &[
     },
     // Changes to the battery's charge. Hears one service's one signal.
     Readout::Match {
-        sender: UPOWER,
+        bus: Bus::System,
+        sender: Some(UPOWER),
         path: Some(DISPLAY_DEVICE),
         interface: Some(PROPERTIES),
         member: Some("PropertiesChanged"),
@@ -92,7 +108,8 @@ const READOUTS: &[Readout] = &[
     // Sets a backlight, as the keyboard's brightness keys may. logind allows
     // only the session's own seat, and only a device that exists.
     Readout::Call {
-        destination: "org.freedesktop.login1",
+        bus: Bus::System,
+        destination: Word::Is("org.freedesktop.login1"),
         path: "/org/freedesktop/login1/session/auto",
         interface: "org.freedesktop.login1.Session",
         member: "SetBrightness",
@@ -102,7 +119,8 @@ const READOUTS: &[Readout] = &[
     // The ambient light sensor, for automatic brightness: iio-sensor-proxy's
     // properties, a claim that keeps it reading, and changes to them.
     Readout::Call {
-        destination: SENSOR_PROXY,
+        bus: Bus::System,
+        destination: Word::Is(SENSOR_PROXY),
         path: SENSORS,
         interface: PROPERTIES,
         member: "GetAll",
@@ -110,7 +128,8 @@ const READOUTS: &[Readout] = &[
         body: &[Word::Is(SENSOR_PROXY)],
     },
     Readout::Call {
-        destination: SENSOR_PROXY,
+        bus: Bus::System,
+        destination: Word::Is(SENSOR_PROXY),
         path: SENSORS,
         interface: SENSOR_PROXY,
         member: "ClaimLight",
@@ -118,7 +137,8 @@ const READOUTS: &[Readout] = &[
         body: &[],
     },
     Readout::Match {
-        sender: SENSOR_PROXY,
+        bus: Bus::System,
+        sender: Some(SENSOR_PROXY),
         path: Some(SENSORS),
         interface: Some(PROPERTIES),
         member: Some("PropertiesChanged"),
@@ -159,7 +179,8 @@ const READOUTS: &[Readout] = &[
     // Bluetooth adapters, connected devices and their batteries. Reads BlueZ's
     // objects; pairing, connecting, power and scanning stay refused.
     Readout::Call {
-        destination: BLUEZ,
+        bus: Bus::System,
+        destination: Word::Is(BLUEZ),
         path: "/",
         interface: "org.freedesktop.DBus.ObjectManager",
         member: "GetManagedObjects",
@@ -168,8 +189,76 @@ const READOUTS: &[Readout] = &[
     },
     // Changes to them. Hears BlueZ's signals only.
     Readout::Match {
-        sender: BLUEZ,
+        bus: Bus::System,
+        sender: Some(BLUEZ),
         path: None,
+        interface: None,
+        member: None,
+    },
+    // The session bus's names, to find the media players among them.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Is(BUS_DAEMON),
+        path: BUS_PATH,
+        interface: BUS_DAEMON,
+        member: "ListNames",
+        signature: "",
+        body: &[],
+    },
+    // Names that come and go, so a player that starts or quits is seen.
+    Readout::Match {
+        bus: Bus::Session,
+        sender: Some(BUS_DAEMON),
+        path: Some(BUS_PATH),
+        interface: Some(BUS_DAEMON),
+        member: Some("NameOwnerChanged"),
+    },
+    // What a player plays: its name, track, status and position. Reads only.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Under(PLAYERS),
+        path: MPRIS_PATH,
+        interface: PROPERTIES,
+        member: "GetAll",
+        signature: "s",
+        body: &[Word::OneOf(&[MPRIS, MPRIS_PLAYER])],
+    },
+    // Play or pause, next and previous, as the keyboard's media keys may.
+    // Seeking, opening a URI and quitting stay refused.
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Under(PLAYERS),
+        path: MPRIS_PATH,
+        interface: MPRIS_PLAYER,
+        member: "PlayPause",
+        signature: "",
+        body: &[],
+    },
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Under(PLAYERS),
+        path: MPRIS_PATH,
+        interface: MPRIS_PLAYER,
+        member: "Next",
+        signature: "",
+        body: &[],
+    },
+    Readout::Call {
+        bus: Bus::Session,
+        destination: Word::Under(PLAYERS),
+        path: MPRIS_PATH,
+        interface: MPRIS_PLAYER,
+        member: "Previous",
+        signature: "",
+        body: &[],
+    },
+    // A player's changes and seeks. Any client may own a name under
+    // `org.mpris.MediaPlayer2.`, so a sender would narrow nothing; the path
+    // does.
+    Readout::Match {
+        bus: Bus::Session,
+        sender: None,
+        path: Some(MPRIS_PATH),
         interface: None,
         member: None,
     },
@@ -184,6 +273,7 @@ fn fits(readout: &Readout, request: &SystemRequest) -> bool {
     match (readout, request) {
         (
             Readout::Call {
+                bus,
                 destination,
                 path,
                 interface,
@@ -192,40 +282,43 @@ fn fits(readout: &Readout, request: &SystemRequest) -> bool {
                 body,
             },
             SystemRequest::DbusCall {
-                bus: Bus::System,
+                bus: on,
                 destination: called,
                 path: at,
-                interface: on,
+                interface: through,
                 member: calling,
                 signature: typed,
                 body: with,
             },
         ) => {
-            called == destination
+            on == bus
+                && word_fits(*destination, called)
                 && at == path
-                && on == interface
+                && through == interface
                 && calling == member
                 && typed == signature
                 && body_fits(body, with)
         }
         (
             Readout::Match {
+                bus,
                 sender,
                 path,
                 interface,
                 member,
             },
             SystemRequest::DbusMatch {
-                bus: Bus::System,
-                sender: Some(from),
+                bus: on,
+                sender: from,
                 path: at,
-                interface: on,
+                interface: through,
                 member: heard,
             },
         ) => {
-            from == sender
+            on == bus
+                && from.as_deref() == *sender
                 && at.as_deref() == *path
-                && on.as_deref() == *interface
+                && through.as_deref() == *interface
                 && heard.as_deref() == *member
         }
         (
@@ -254,7 +347,27 @@ fn word_fits(word: Word, arg: &str) -> bool {
         Word::OneOf(words) => words.contains(&arg),
         Word::Name => !arg.is_empty(),
         Word::Whole => !arg.is_empty() && arg.bytes().all(|byte| byte.is_ascii_digit()),
+        Word::Under(prefix) => {
+            arg.len() <= MAX_NAME && arg.strip_prefix(prefix).is_some_and(is_name_elements)
+        }
     }
+}
+
+/// The D-Bus specification's longest bus name.
+const MAX_NAME: usize = 255;
+
+/// Whether `rest` is the dot-separated elements of a well-known bus name: each
+/// one non-empty, of `[A-Za-z0-9_-]`, and not starting with a digit.
+fn is_name_elements(rest: &str) -> bool {
+    rest.split('.').all(|element| {
+        element
+            .bytes()
+            .next()
+            .is_some_and(|first| !first.is_ascii_digit())
+            && element
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    })
 }
 
 /// Whether `body`, JSON text, holds one value per word that fits it.

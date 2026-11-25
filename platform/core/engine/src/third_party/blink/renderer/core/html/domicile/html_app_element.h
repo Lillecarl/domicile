@@ -59,6 +59,9 @@ class CORE_EXPORT AppInputClient : public Supplement<LocalDOMWindow> {
   // A press on `app`, which shows `app_id`: ask the shell whether its window
   // takes the keyboard, and give it the keyboard unless the shell says no.
   virtual void AppPressed(HTMLAppElement& app, const String& app_id) = 0;
+  // The window whose keys a press on an `<app>` showing `app_id` is for: a
+  // popup's toplevel, or the window itself.
+  virtual String KeyboardWindowOf(const String& app_id) const = 0;
   // Where the pointer is over `app_id`: `point` within an element `size` big,
   // both in the element's own CSS pixels. `moved` is whether the pointer moved
   // on the screen; see `HTMLAppElement::ForwardMotion`.
@@ -82,6 +85,9 @@ class CORE_EXPORT AppInputClient : public Supplement<LocalDOMWindow> {
                                 uint32_t button,
                                 bool pressed) = 0;
   virtual void AppPointerLeave(const String& app_id) = 0;
+  // An `<app>` showing `app_id` left the page a task ago. A window with no
+  // `<app>` left shows nowhere, so its keys go back to the page.
+  virtual void AppLeftPage(const String& app_id) = 0;
   virtual void AppPointerPinch(const String& app_id,
                                const ui::NativePinch& pinch) = 0;
   // A finger on `app_id`'s window. `id` names the point while it is down;

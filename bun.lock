@@ -489,6 +489,27 @@
         "typescript": "catalog:",
       },
     },
+    "platform/system/media": {
+      "name": "@domicile-desktop/system-media",
+      "version": "0.0.0",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-react": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "react": "catalog:",
+        "typescript": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+      },
+    },
     "platform/system/network": {
       "name": "@domicile-desktop/system-network",
       "version": "1.2.0",
@@ -2504,6 +2525,8 @@
     "@domicile-desktop/system-battery": ["@domicile-desktop/system-battery@workspace:platform/system/battery"],
 
     "@domicile-desktop/system-bluetooth": ["@domicile-desktop/system-bluetooth@workspace:platform/system/bluetooth"],
+
+    "@domicile-desktop/system-media": ["@domicile-desktop/system-media@workspace:platform/system/media"],
 
     "@domicile-desktop/system-network": ["@domicile-desktop/system-network@workspace:platform/system/network"],
 

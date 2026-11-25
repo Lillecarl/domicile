@@ -106,6 +106,17 @@ TOGETHER=(
   guard-popup-blocking
   guard-webview-framing
   guard-agent-input-keeps-focus
+  guard-webview-page-focus
+  guard-webview-press-keeps-focus
+  guard-focus-app-then-key
+  guard-focus-page-then-key
+  guard-focus-stale-app
+  guard-focus-app-gone
+  guard-focus-touch-scroll
+  guard-focus-chrome-button
+  guard-focus-field-keeps
+  guard-focus-locked-page
+  guard-focus-overlay-keeps
   guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script

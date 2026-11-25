@@ -7,7 +7,6 @@
 #include <optional>
 
 #include "base/time/time.h"
-#include "components/domicile/common/forwarded_keys.h"
 #include "components/domicile/common/held_chords.h"
 #include "components/domicile/common/warp_landing.h"
 #include "components/domicile/mojom/browser_windows.mojom-blink.h"
@@ -122,6 +121,7 @@ class MODULES_EXPORT DomicileHost final
 
   // AppInputClient:
   void AppPressed(HTMLAppElement& app, const String& app_id) override;
+  String KeyboardWindowOf(const String& app_id) const override;
   void AppPointerMotion(const String& app_id,
                         const gfx::PointF& point,
                         const gfx::SizeF& size,
@@ -135,6 +135,7 @@ class MODULES_EXPORT DomicileHost final
                         uint32_t button,
                         bool pressed) override;
   void AppPointerLeave(const String& app_id) override;
+  void AppLeftPage(const String& app_id) override;
   void AppPointerPinch(const String& app_id, const ui::NativePinch&) override;
   void AppTouch(const String& app_id,
                 AppTouchPhase phase,
@@ -219,6 +220,7 @@ class MODULES_EXPORT DomicileHost final
   ScriptPromise<IDLNullable<DOMPointReadOnly>> pointerPosition(
       ScriptState*,
       ExceptionState&);
+  void watchPointer(bool watching, ExceptionState&);
   void setAppBounds(ScriptState*,
                     const String& app_id,
                     double x,
@@ -475,6 +477,7 @@ class MODULES_EXPORT DomicileHost final
   const FrozenArray<DomicileInstalledExtension>* installedExtensions() const;
   std::optional<bool> idle() const;
   std::optional<bool> locked() const;
+  DOMPointReadOnly* watchedPointer() const { return watched_pointer_.Get(); }
   std::optional<V8DomicileTheme> theme() const;
   std::optional<V8DomicileTheme> windowsTheme() const;
   std::optional<bool> altKey() const;
@@ -553,12 +556,14 @@ class MODULES_EXPORT DomicileHost final
   void ThemeChanged(domicile::mojom::blink::Theme theme) override;
   void Idle(bool idle) override;
   void Locked(bool locked) override;
+  void PointerMoved(const std::optional<gfx::PointF>& at) override;
   void WindowsThemeChanged(domicile::mojom::blink::Theme theme) override;
   void AppearanceChanged(const String& accent_color,
                          bool high_contrast,
                          bool reduced_motion) override;
   void ShellConfig(const String& config) override;
   void FocusChanged(const String& app_id) override;
+  void WindowKeyDelivered(const String& app_id) override;
   void FocusRequested(const String& app_id) override;
   void System(const String& message) override;
   void PortalRequests(const String& message) override;
@@ -705,26 +710,14 @@ class MODULES_EXPORT DomicileHost final
   // `shortcutrelease` for each held chord it lets go.
   void ReleaseChords(const DomicilePress& up);
 
-  // The keyboard's routing, which was `keyboard-input.ts`. A key is delivered
-  // to this document and never to an element -- a client is a surface, not a
-  // browsing context -- so each is sent to `keyboard_app_`.
-  //
-  // Give `app_id` the keyboard: here, and in the compositor's seat.
+  // Asks for the compositor's keyboard for `app_id`. The browser's focus owner
+  // sends a window's keys; see chrome/browser/domicile/domicile_desk_focus.h.
   void FocusAppKeyboard(const String& app_id);
-  // And take it back to the page.
+  // And asks for it back for the page.
   void FocusChromeKeyboard();
-  // Which window a press is for, or null for the page. A window whose <app>
-  // has left the page gives the keyboard back: see the .cc.
-  String KeyboardTarget();
-  void ForwardKeyDown(Event* event);
-  void ForwardKeyUp(Event* event);
   // A press off every <app> takes the keyboard back to the page, unless the
   // shell says the press was for the window after all.
   void ReleaseKeyboardOffApp(Event* event);
-  // Every key this page forwarded and has not heard come up, released. Takes
-  // the event that says the page stopped hearing them, and reads nothing of it.
-  void ReleaseHeldKeys(Event*);
-  void ReleaseIntoGuest(Event* event);
   // The window a popup belongs to, however many popups deep; a toplevel is
   // its own.
   String WindowOf(const String& app_id) const;
@@ -793,6 +786,8 @@ class MODULES_EXPORT DomicileHost final
   Member<FrozenArray<DomicileInstalledExtension>> installed_extensions_;
   std::optional<bool> idle_;
   std::optional<bool> locked_;
+  bool pointer_watched_ = false;
+  Member<DOMPointReadOnly> watched_pointer_;
   std::optional<V8DomicileTheme> theme_;
   std::optional<V8DomicileTheme> windows_theme_;
   std::optional<bool> alt_key_;
@@ -917,12 +912,6 @@ class MODULES_EXPORT DomicileHost final
   String keyboard_app_;
   // What `TellWhetherTheKeyboardWindowInhibits` last told the browser.
   bool told_inhibits_ = false;
-  // The window each forwarded press was sent for, until the key comes up. A
-  // release is owed for every press wherever the keyboard has moved since: the
-  // seat's state outlives every window, and a lock key left down latches. And
-  // the keys whose press the engine took as a grabbed chord, until they come
-  // up: their release is the desktop's too.
-  domicile::ForwardedKeys<String> forwarded_keys_;
   // What RouteInput() listens with.
   HeapVector<Member<NativeEventListener>> input_listeners_;
 };

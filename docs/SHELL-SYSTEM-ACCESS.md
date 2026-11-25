@@ -101,7 +101,8 @@ export const Shell = async (root, domicile) => {
   sends it again for the next compositor. Changes in between are not heard: a
   watch's or match's `items` stream `Listened.Missed()` once the next
   compositor starts it, and a reader reads again. `system-battery`,
-  `system-bluetooth`, `system-network`, the tray menu and the icon theme do.
+  `system-bluetooth`, `system-media`, `system-network`, the tray menu and the
+  icon theme do.
   `system-backlight` starts `udevadm` again and reads; `system-audio`
   resubscribes.
   See [ENGINE-FORK.md](architecture/ENGINE-FORK.md#a-compositor-restart).
@@ -150,6 +151,7 @@ const inbox = await domicile.browser.fetch(
 | `@domicile-desktop/system-audio` | `pactl` and `parec` |
 | `@domicile-desktop/system-network` | NetworkManager, iwd or wpa_supplicant over D-Bus; `iwctl` to join a new network on iwd |
 | `@domicile-desktop/system-bluetooth` | BlueZ over D-Bus |
+| `@domicile-desktop/system-media` | MPRIS media players over the session bus |
 | `@domicile-desktop/system-apps` | the launcher's search over `apps`, icon themes and bookmarks |
 | `@domicile-desktop/sdk/file-preview` | a launcher's file preview: directory entries, text, audio tags and cover |
 | `@domicile-desktop/sdk/dbusmenu` | a tray item's `com.canonical.dbusmenu` menu, on the item's own bus name |
@@ -220,8 +222,9 @@ that trust from reaching anything else.
     - a read, stat, listing or watch of an absolute path under `/sys` with no
       `..`
     - the calls `system-battery`, `system-backlight` and `system-audio` make,
-      and `system-bluetooth`'s watch, matched field by field, so a lock screen
-      shows the battery and Bluetooth and sets the brightness and volume
+      `system-bluetooth`'s watch, and `system-media`'s watch and play, pause
+      and skip, matched field by field, so a lock screen shows the battery,
+      Bluetooth and what plays, and sets the brightness and volume
       ([LOCK.md](LOCK.md#lock-screen-readouts))
     - `shell_commands`, `answer_shell_command` and `window_requests`, so a page reloaded while
       locked hears them after unlock

@@ -78,6 +78,15 @@ export type Keyboard = {
    * nothing. Bind it to a chord grabbed `whileInhibited`.
    */
   switchShortcutsInhibitor: System["switchShortcutsInhibitor"];
+  /**
+   * Be the desktop's on-screen keyboard: hear the editor it types into. See
+   * {@link System.screenKeyboard}.
+   */
+  screen: System["screenKeyboard"];
+  /** Type into the editor {@link Keyboard.screen} hears. */
+  typeOnScreen: System["typeOnScreen"];
+  /** Tap a key by its XKB keysym name, such as `Return`. */
+  tapOnScreen: System["tapOnScreen"];
   on: On<KeyboardListeners>;
 };
 
@@ -95,7 +104,15 @@ export type KeyboardHost = Pick<
 
 export const keyboard = (
   host: KeyboardHost,
-  calls: Pick<System, "keymaps" | "selectKeymap" | "switchShortcutsInhibitor">,
+  calls: Pick<
+    System,
+    | "keymaps"
+    | "screenKeyboard"
+    | "selectKeymap"
+    | "switchShortcutsInhibitor"
+    | "tapOnScreen"
+    | "typeOnScreen"
+  >,
 ): Keyboard => ({
   grab: (chord, { whileInhibited = false, longestTap } = {}) => {
     // Left off unless set, as a grab by an older shell is.
@@ -121,8 +138,11 @@ export const keyboard = (
         listener(shortcutOf(event)),
       ),
   }),
+  screen: () => calls.screenKeyboard(),
   selectKeymap: (choice) => calls.selectKeymap(choice),
   switchShortcutsInhibitor: (action) => calls.switchShortcutsInhibitor(action),
+  tapOnScreen: (key) => calls.tapOnScreen(key),
+  typeOnScreen: (typed) => calls.typeOnScreen(typed),
   ungrab: (chord) => {
     host.ungrabShortcut(chord);
   },

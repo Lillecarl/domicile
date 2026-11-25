@@ -12,11 +12,16 @@ import type { FloatingOptions } from "@domicile-desktop/manganese-window-managem
 import { floatingRulesSchema } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import type { Shell as ShellModule } from "@domicile-desktop/sdk/shell";
+import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import {
   applyTheme,
   DEFAULT_THEME,
 } from "@domicile-desktop/sdk-component-library/theme-core";
 import { mount } from "@domicile-desktop/sdk-react/mount";
+import { lockScreenReadouts as audio } from "@domicile-desktop/system-audio/lock-screen";
+import { lockScreenReadouts as backlight } from "@domicile-desktop/system-backlight/lock-screen";
+import { lockScreenReadouts as battery } from "@domicile-desktop/system-battery/lock-screen";
+import { lockScreenReadouts as bluetooth } from "@domicile-desktop/system-bluetooth/lock-screen";
 import { Manganese } from "./Manganese";
 import { rememberedTheme } from "./theme/remembered-theme";
 
@@ -76,6 +81,17 @@ export type ManganeseOptions = {
   readonly wallpapers?: WallpapersOptions;
 };
 
+/**
+ * The calls a locked desktop runs for manganese's lock screen bar: the
+ * battery, brightness, volume and Bluetooth.
+ */
+const LOCK_SCREEN_READOUTS = [...battery, ...backlight, ...audio, ...bluetooth];
+
+const logLockReadoutsFailure = (error: unknown): void => {
+  // biome-ignore lint/suspicious/noConsole: the desktop keeps the list it had, and the lock screen shows less
+  console.error("could not set the lock screen readouts", error);
+};
+
 /** Build a `Shell` that mounts manganese with `options`. */
 export const runManganese = (options: ManganeseOptions = {}): ShellModule => {
   // Parsed when the config is built, so a bad bookmark or pattern fails it.
@@ -99,6 +115,20 @@ export const runManganese = (options: ManganeseOptions = {}): ShellModule => {
     // the theme (`theme.mode`) and corrects this guess. Defaults to dark, as
     // `theme.mode` does.
     applyTheme(rememberedTheme() ?? DEFAULT_THEME);
+    // A page reloaded while locked is refused; the list it sent before stays.
+    domicile.session
+      .setLockReadouts(LOCK_SCREEN_READOUTS)
+      .then((set) => {
+        set.match({
+          Err: (error) => {
+            if (error.kind !== SystemErrorKind.Locked) {
+              logLockReadoutsFailure(error);
+            }
+          },
+          Ok: () => undefined,
+        });
+      })
+      .catch(logLockReadoutsFailure);
     mount(App)(root, domicile);
   };
 };

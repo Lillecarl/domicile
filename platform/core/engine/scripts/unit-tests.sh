@@ -18,10 +18,10 @@ ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 . "$ROOT/platform/core/engine/scripts/lib-engine-guard.sh"
 require_engine_out
 
-FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDiffTest.*:EngineEventQueueTest.*:ShortcutRegistryTest.*:ShellURLLoaderFactoryTest.*:ShellDocumentTest.*:ShellSourceTest.*:CursorShapeTest.*:CommandProtocolTest.*:DomicileDisplayListTest.*:DomicileKeyboardLayoutTest.*:ShellWindowsTest.*:ShellWindowPlacesTest.*:ShellWindowsToFitTest.*:LineFramerTest.*:DesktopPrefsTest.*:ProtectionSettingsTest.*:AdBlockerTest.*:AdBlockRequestTypeTest.*:CosmeticStylesheetTest.*:LinkTrackingTest.*:DeviceDetailsTest.*:SitePrivacyTest.*:SurfaceCropTest.*:SurfaceTransformTest.*:SurfaceAlphaTest.*:ExtensionInstallerTest.*:ExtensionMenuTest.*:ExtensionSettingsTest.*:ExtensionTrayEntryTest.*:DeskTabsTest.*:StalledPercentTest.*:DeskGeometryTest.*:DomicileDisplayRegionsTest.*:DomicileDeskTargeterTest.*:PlaceholderStageTest.*:SystemCallTest.*:PortalRequestTest.*:FileChoiceTest.*:DisplayCaptureTest.*:CapturedFourccTest.*:DisplayCaptureTargetTest.*:HeldChordsTest.*:ForwardedKeysTest.*:SitePermissionsTest.*:ControlChannelTest.*:DeviceChoicesTest.*:SurfaceFramesTest.*:SurfaceHoldsTest.*:GuestDialogsTest.*:DownloadTallyTest.*:SurfaceSubmitsTest.*:SurfaceBacklogTest.*:PrivatePagesTest.*:ShellOriginTest.*:AppRootsTest.*:AppChannelTest.*:AppDocumentTest.*:WebViewUrlTest.*:ShellFetchTest.*:BrowserWindowCaptureTargetTest.*:BrowserWindowListingTest.*:ShellWindowWaitTest.*:ShellSwapTest.*:DeskCursorThemeSourceTest.*:XCursorThemeTest.*:XCursorThemeDirectoryTest.*:SyncedFrameTest.*:RenderProcessTest.*:ShellDeathTest.*:ProbeWaitTest.*:ScreenCaptureTest.*:ScreenChoiceTest.*:WebViewPartitionTest.*:WillNavigateTest.*:DeskActivityTest.*:DeskActivityReporterTest.*:DeskPointerTest.*:PointerWarpTest.*:PageMatchesTest.*:ForceDarkTest.*:HiddenFromCapturesTest.*:LocaleFallbackTest.*:DomicileLcdTextActivationTest.*:RtkitTest.*:DeskGesturesTest.*:NativeGestureSequenceTest.*:EdgeSwipeTest.*:DeskPointerHidingTest.*:PointerHidingTest.*:InputMethodLinesTest.*:AgentInputLinesTest.*:AgentSeatTakeoverTest.*:AgentClipboardsTest.*:DeskModifierTapsTest.*:TapModifierOfTest.*:IdentityDialogTest.*:PictureInPictureVideosTest.*:BufferColorTest.*:ElectronProtocolTest.*:ElectronAppTest.*:ElectronSessionEventsTest.*:ElectronPageCallTest.*:ElectronPageReportsTest.*:ElectronInputTest.*:ElectronPermissionForTest.*:ElectronSchemesTest.*:ContextBridgeTest.*:ContextMenuTest.*:UnacceleratedMotionTest.*:WarpLandingTest.*:PointerConfinementBoxesTest.*:BrowserProfilesTest.*:UnfocusedWebViewsTest.*:HistoryMenuTest.*:ShellDevServerTest.*:ShellDevServerLoadTest.*:ShellDevServerGoneTest.*:ForCaptureToolsTest.*:DeskDragTest.*:DomicileMonitorTwinActivationTest.*:CursorDisplayTest.*:DomicileHiddenPageTilesTest.*:ChannelDisconnectOrderTest.*:BrokerSocketTest.*:ShaderEffectCompileTest.*:ShaderFilterTest.*:ShaderEffectsTest.*:ShadedImageFilterTest.*:ShaderEffectsHostTest.*:MeshVerticesTest.*:MeshEffectBoundsTest.*:AdBlockerScriptletsTest.*:AdBlockerDecideTest.*:AdBlockerCspTest.*:AdBlockerListExpiryTest.*:AdBlockerIncludesTest.*:PrivateAreasTest.*:BeginFrameTimeTest.*:WindowFrameTest.*:FenceWaitsTest.*'
+FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDiffTest.*:EngineEventQueueTest.*:ShortcutRegistryTest.*:ShellURLLoaderFactoryTest.*:ShellDocumentTest.*:ShellSourceTest.*:CursorShapeTest.*:CommandProtocolTest.*:DomicileDisplayListTest.*:DomicileKeyboardLayoutTest.*:ShellWindowsTest.*:ShellWindowPlacesTest.*:ShellWindowsToFitTest.*:LineFramerTest.*:DesktopPrefsTest.*:ProtectionSettingsTest.*:AdBlockerTest.*:AdBlockRequestTypeTest.*:CosmeticStylesheetTest.*:LinkTrackingTest.*:DeviceDetailsTest.*:SitePrivacyTest.*:SurfaceCropTest.*:SurfaceTransformTest.*:SurfaceAlphaTest.*:ExtensionInstallerTest.*:ExtensionMenuTest.*:ExtensionSettingsTest.*:ExtensionTrayEntryTest.*:DeskTabsTest.*:StalledPercentTest.*:DeskGeometryTest.*:DomicileDisplayRegionsTest.*:DomicileDeskTargeterTest.*:PlaceholderStageTest.*:SystemCallTest.*:PortalRequestTest.*:FileChoiceTest.*:DisplayCaptureTest.*:CapturedFourccTest.*:DisplayCaptureTargetTest.*:HeldChordsTest.*:ForwardedKeysTest.*:SitePermissionsTest.*:ControlChannelTest.*:DeviceChoicesTest.*:SurfaceFramesTest.*:SurfaceHoldsTest.*:GuestDialogsTest.*:DownloadTallyTest.*:SurfaceSubmitsTest.*:SurfaceBacklogTest.*:PrivatePagesTest.*:ShellOriginTest.*:AppRootsTest.*:AppChannelTest.*:AppDocumentTest.*:WebViewUrlTest.*:ShellFetchTest.*:BrowserWindowCaptureTargetTest.*:BrowserWindowListingTest.*:ShellWindowWaitTest.*:ShellSwapTest.*:DeskCursorThemeSourceTest.*:XCursorThemeTest.*:XCursorThemeDirectoryTest.*:SyncedFrameTest.*:RenderProcessTest.*:ShellDeathTest.*:ProbeWaitTest.*:ScreenCaptureTest.*:ScreenChoiceTest.*:WebViewPartitionTest.*:WillNavigateTest.*:DeskActivityTest.*:DeskActivityReporterTest.*:DeskPointerTest.*:PointerWarpTest.*:PageMatchesTest.*:ForceDarkTest.*:HiddenFromCapturesTest.*:LocaleFallbackTest.*:DomicileLcdTextActivationTest.*:RtkitTest.*:DeskGesturesTest.*:NativeGestureSequenceTest.*:EdgeSwipeTest.*:DeskPointerHidingTest.*:PointerHidingTest.*:InputMethodLinesTest.*:AgentInputLinesTest.*:AgentSeatTakeoverTest.*:AgentClipboardsTest.*:DeskModifierTapsTest.*:TapModifierOfTest.*:IdentityDialogTest.*:PictureInPictureVideosTest.*:BufferColorTest.*:ElectronProtocolTest.*:ElectronAppTest.*:ElectronSessionEventsTest.*:ElectronPageCallTest.*:ElectronPageReportsTest.*:ElectronInputTest.*:ElectronPermissionForTest.*:ElectronSchemesTest.*:ContextBridgeTest.*:ContextMenuTest.*:UnacceleratedMotionTest.*:WarpLandingTest.*:PointerConfinementBoxesTest.*:BrowserProfilesTest.*:UnfocusedWebViewsTest.*:HistoryMenuTest.*:ShellDevServerTest.*:ShellDevServerLoadTest.*:ShellDevServerGoneTest.*:ForCaptureToolsTest.*:DeskDragTest.*:DomicileMonitorTwinActivationTest.*:CursorDisplayTest.*:DomicileHiddenPageTilesTest.*:ChannelDisconnectOrderTest.*:BrokerSocketTest.*:ShaderEffectCompileTest.*:ShaderFilterTest.*:ShaderEffectsTest.*:ShadedImageFilterTest.*:ShaderEffectsHostTest.*:MeshVerticesTest.*:MeshEffectBoundsTest.*:AdBlockerScriptletsTest.*:AdBlockerDecideTest.*:AdBlockerCspTest.*:AdBlockerListExpiryTest.*:AdBlockerIncludesTest.*:PrivateAreasTest.*:BeginFrameTimeTest.*:WindowFrameTest.*:FenceWaitsTest.*:DeskFocusTest.*:WindowKeysTest.*:DeskFocusInterleavingTest.*:DeskFocusOwnerTest.*'
 
-# Every suite in the filter, counted rather than estimated: FrameSinkBroker 59,
-# WindowDiff 7, EngineEventQueue 9, ShortcutRegistry 17, ShellURLLoaderFactory
+# Every suite in the filter, counted rather than estimated: FrameSinkBroker 80,
+# WindowDiff 7, EngineEventQueue 9, ShortcutRegistry 20, ShellURLLoaderFactory
 # 16, ShellDocument 13, ShellSource 6, CursorShape 3, CommandProtocol 87,
 # DomicileDisplayList 13, DomicileKeyboardLayout 3, ShellWindows 10,
 # ShellWindowPlaces 8, LineFramer 4, DesktopPrefs 1, SurfaceCrop 3,
@@ -31,7 +31,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # SystemCall 6, PortalRequest 3, FileChoice 13, DisplayCapture 9,
 # CapturedFourcc 1, DisplayCaptureTarget 4, HeldChords 6, ForwardedKeys 5,
 # SitePermissions 12,
-# ControlChannel 32, DeviceChoices 9, SurfaceFrames 8, SurfaceHolds 6,
+# ControlChannel 50, DeviceChoices 9, SurfaceFrames 8, SurfaceHolds 6,
 # GuestDialogs 6, DownloadTally 6, SurfaceSubmits 5, SurfaceBacklog 4,
 # PrivatePages 3, ShellOrigin 4, AppRoots 4, AppChannel 3, AppDocument 3,
 # WebViewUrl 5, ShellFetch 22, BrowserWindowCaptureTarget 3, BrowserWindowListing 3, ShellWindowWait 4, ShellSwap 12,
@@ -55,8 +55,60 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # AdBlocker 31, AdBlockRequestType 1, AgentClipboards 6, CosmeticStylesheet 3, SitePrivacy 7,
 # LinkTracking 4, DeviceDetails 4, AdBlockerScriptlets 3, AdBlockerDecide 7,
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3,
-# BeginFrameTime 5, WindowFrame 2, FenceWaits 4.
+# BeginFrameTime 5, WindowFrame 2, FenceWaits 4, DeskFocus 45, DeskFocusInterleaving 7, DeskFocusOwner 15, WindowKeys 13.
 #
+# 1359, and it was 1358 — a page hearing the pointer only while it watches
+# it is one ControlChannel case. Before that
+# 1358, and it was 1351 — the second review of the desk's focus is two
+# DeskFocus cases (a new compositor's window ids, a waiting focus of a window
+# off the page), four DeskFocusOwner cases (a key held behind a press when
+# the page lost focus, a new compositor, a new channel, a move of the
+# compositor's own that overtook a send) and one DeskFocusInterleaving case
+# (the owner and a compositor that reads late agree once quiet). Before that
+# 1351, and it was 1307 — the desk's review round is five DeskFocus cases
+# (one serial counter for every desk, a closed window kept shut, a press
+# landed out of order), eight DeskFocusOwner cases (the compositor's word of
+# the owner's own move or of where its keyboard already is, a lock, a held
+# chord's serial, a key a press releases, a key held when the page loses
+# focus, whether the keys' window inhibits, a press the shell answers too
+# late) and one WindowKeys case. The
+# FrameSinkBroker and ControlChannel counts had drifted below their sources,
+# 80 and 50. Before that
+# 1307, and it was 1303 — the compositor hearing each move of its keyboard
+# once, from the owner alone, and in input order, is one DeskFocusInterleaving
+# case and three DeskFocusOwner cases. Before that
+# 1303, and it was 1294 — a key going before a later step moves the focus,
+# an ask or a compositor focus waiting behind the keys typed before it, and two
+# asks for one press decided in the order they came, are four DeskFocus cases.
+# Before that
+# 1291, and it was 1286 — the focus owner played random interleavings of
+# presses, answers, acks, keys and lines is five DeskFocusInterleaving cases.
+# Before that
+# 1294, and it was 1291 — a chord grabbed `whileInhibited` passing a window's
+# shortcuts inhibitor is three ShortcutRegistry cases. Before that
+# 1291, and it was 1286 — a shell page that shows the window with the keys
+# nowhere any more, heard by the browser, is three FrameSinkBroker cases and
+# two DeskFocus cases. Before that
+# 1286, and it was 1285 — a chord reaching the shell with the serial it was
+# matched at is one ControlChannel case. Before that
+# 1285, and it was 1282 — the shell's asks for the keys going to the focus
+# owner, which refuses a stale one, are three ControlChannel cases. Before that
+# 1282, and it was 1272 — a focus request decided by the serial of the input
+# that made it is ten DeskFocus cases. Before that
+# 1272, and it was 1269 — what moves a window's keys reaches the browser's
+# focus owner, which finds the page's channel and sends through it: three
+# ControlChannel cases. Before that
+# 1269, and it was 1257 — where a key goes while a native window may hold the
+# keyboard is twelve WindowKeys cases. Before that
+# 1257, and it was 1250 — a press on the shell settles by the shell's own hit
+# test, and the owner holds the window that hears the keys: DeskFocus has 22
+# cases, and the 15 it had are gone or rewritten among them. Before that
+# 1250, and it was 1247 — a locked desk is two DeskFocus cases and one
+# ControlChannel case. Before that
+# 1247, and it was 1243 — where on the shell a press takes the focus is four
+# DeskFocus cases. Before that
+# 1243, and it was 1234 — when a press moves a desk's focus is nine DeskFocus
+# cases. Before that
 # 1234, and it was 1233 — the engine waiting for an shm copy's fence itself
 # is four FenceWaits cases, less the two FrameSinkBroker ones and the
 # SurfaceSubmits one of the browser fencing it. Before that 1233, and it
@@ -436,7 +488,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1234
+FLOOR=1359
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

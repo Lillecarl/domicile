@@ -147,10 +147,12 @@ $ domicile screenshot --fit 1280 desk.png
 A point in the PNG is a point for `pointer`, scaled by `place.size` over
 `width` and `height`.
 
-## `domicile pointer [--agent <session>] <x>,<y> [click|double-click|right-click|middle-click]`
+## `domicile pointer [--agent <session>] <x>,<y> [click|double-click|right-click|middle-click|back-click|forward-click]`
 
 Move the pointer to `<x>,<y>`, in logical pixels from the desk's top-left
-corner, then click the left, right or middle button there.
+corner, then click the left, right or middle button there, or a side
+button: `back-click` and `forward-click` are the buttons a browser goes back
+and forward with.
 
 `--agent` sends it on agent `<session>`'s own pointer and keyboard instead of
 the user's, as `pointer`, `drag`, `scroll`, `key`, `type` and `focus-window`
@@ -538,6 +540,25 @@ ID  KIND         CONNECTION  VENDOR:PRODUCT  NAME
 
 Lock the desktop now, as its lock timeout does. The compositor owns the lock,
 so this works with any shell that draws a lock screen.
+
+## `domicile lock-readouts`
+
+Print the calls a locked desktop still runs for its lock screen, as a JSON
+array: D-Bus calls, D-Bus matches and programs, as the shell set them while
+the desktop was unlocked. `[]` means a locked desktop runs none. It works while
+locked too, so you can audit what a locked desktop runs. See
+[LOCK-READOUTS-FROM-THE-SHELL.md](architecture/LOCK-READOUTS-FROM-THE-SHELL.md).
+
+```json
+[
+  {
+    "match": {
+      "bus": "system",
+      "sender": "org.bluez"
+    }
+  }
+]
+```
 
 ## `domicile focus-window [--agent <session>] <id>`
 

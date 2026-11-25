@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Mon, 7 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a touchscreen with only multitouch axes is a
+ touchscreen
+
+EventDeviceInfo::HasTouchscreen asked for ABS_X and ABS_Y. A type B
+multitouch driver need not report them: the Fairphone 4's
+himax-touchscreen has ABS_MT_POSITION_X and ABS_MT_POSITION_Y, slots
+and INPUT_PROP_DIRECT, and no single-touch axes. udev tags it
+ID_INPUT_TOUCHSCREEN and libinput reads it, but the engine listed it as
+"other" and opened no converter, so touches reached nothing.
+
+TouchEventConverterEvdev already takes its ranges from the multitouch
+axes when the device has slots. A touchpad still is none: it carries
+INPUT_PROP_POINTER, so HasDirect is false.
+---
+ ui/events/ozone/evdev/event_device_info.cc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/ui/events/ozone/evdev/event_device_info.cc b/ui/events/ozone/evdev/event_device_info.cc
+--- a/ui/events/ozone/evdev/event_device_info.cc
++++ b/ui/events/ozone/evdev/event_device_info.cc
+@@ -909,7 +909,7 @@ bool EventDeviceInfo::HasTablet() const {
+ }
+
+ bool EventDeviceInfo::HasTouchscreen() const {
+-  return HasAbsXY() && HasDirect();
++  return (HasAbsXY() || HasMTAbsXY()) && HasDirect();
+ }
+
+ bool EventDeviceInfo::HasStylusSwitch() const {
+--
+2.47.0
+

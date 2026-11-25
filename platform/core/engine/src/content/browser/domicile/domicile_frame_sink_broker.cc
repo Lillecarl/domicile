@@ -27,6 +27,8 @@
 #include "components/domicile/browser/external_surface_provider.h"
 #include "components/domicile/browser/frame_sink_broker.h"
 #include "components/domicile/browser/shell_origin.h"
+#include "components/domicile/browser/shortcut_registry.h"
+#include "components/domicile/browser/window_left_page.h"
 #include "components/domicile/mojom/frame_sink_broker.mojom.h"
 #include "content/browser/compositor/surface_utils.h"
 #include "content/browser/domicile/domicile_desk.h"
@@ -35,6 +37,7 @@
 #include "components/viz/common/gpu/raster_context_provider.h"
 #include "components/viz/common/resources/shared_image_format.h"
 #include "content/public/browser/browser_thread.h"
+#include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/gpu_data_manager_observer.h"
 #include "content/public/browser/gpu_utils.h"
 #include "content/public/browser/render_frame_host.h"
@@ -558,6 +561,8 @@ class DomicileBrowserService : public content::GpuDataManagerObserver,
     // NoDestructor.
     ui::DeviceDataManager::GetInstance()->AddObserver(this);
     InputDevicesChanged();
+    // The desk's focus owner takes the keys from a window nobody sees.
+    broker_.SetLeftPageCallback(base::BindRepeating(&domicile::WindowLeftPage));
     const base::CommandLine& command_line =
         *base::CommandLine::ForCurrentProcess();
     // Only on DRM or a headless desk. A nested run's screen is the host's
@@ -600,8 +605,9 @@ class DomicileBrowserService : public content::GpuDataManagerObserver,
 
   void Bind(
       mojo::PendingReceiver<domicile::mojom::ExternalSurfaceProvider> receiver,
-      uint32_t renderer_client_id) {
-    provider_.Bind(std::move(receiver), renderer_client_id);
+      uint32_t renderer_client_id,
+      const domicile::Page& page) {
+    provider_.Bind(std::move(receiver), renderer_client_id, page);
   }
 
  private:
@@ -703,9 +709,11 @@ void BindDomicileExternalSurfaceProvider(
   } else {
     // A frame sink's client id is its renderer's process id; see
     // RenderProcessHostImpl::CreateEmbeddedFrameSinkProvider.
+    const GlobalRenderFrameHostId id = frame->GetGlobalId();
     GetDomicileBrowserService().Bind(
         std::move(receiver),
-        base::checked_cast<uint32_t>(frame->GetProcess()->GetDeprecatedID()));
+        base::checked_cast<uint32_t>(frame->GetProcess()->GetDeprecatedID()),
+        domicile::Page{id.child_id.value(), id.frame_routing_id});
   }
 }
 

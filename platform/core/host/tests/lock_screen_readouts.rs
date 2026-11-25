@@ -1,12 +1,13 @@
-//! The system calls a locked desktop still runs, so a lock screen can show the
-//! battery, brightness, volume and Bluetooth: each call the libraries record
-//! sending, and the near misses that stay refused.
+//! The lists the `system-*` libraries export for a lock screen: each passes
+//! the rules, admits each call its library records sending, and refuses the
+//! near misses.
 
 use std::collections::BTreeMap;
 use std::fs;
 
-use domicile_host::system::{reach, Reach};
-use domicile_protocol::{Bus, SystemRequest};
+use domicile_host::lock_screen_readouts::Readouts;
+use domicile_host::system::{self, Reach};
+use domicile_protocol::{Bus, LockReadout, SystemRequest};
 
 const UPOWER: &str = "org.freedesktop.UPower";
 const DISPLAY_DEVICE: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
@@ -121,19 +122,73 @@ const RECORDED: &str = concat!(
     "/../protocol/wire/lock-screen-readouts.jsonl"
 );
 
+/// The list each library exports; see `platform/core/protocol/wire/README.md`.
+const LISTS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../protocol/wire/lock-screen-readout-lists.jsonl"
+);
+
 #[derive(serde::Deserialize)]
 struct Recorded {
     library: String,
     request: SystemRequest,
 }
 
+#[derive(serde::Deserialize)]
+struct Exported {
+    library: String,
+    readouts: Vec<LockReadout>,
+}
+
+fn exported() -> Vec<Exported> {
+    fs::read_to_string(LISTS)
+        .expect("the exported lists")
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("an exported list"))
+        .collect()
+}
+
+/// Every library's list, as a shell that shows all four sends it.
+fn sdk() -> Readouts {
+    let all = exported()
+        .into_iter()
+        .flat_map(|list| list.readouts)
+        .collect();
+    Readouts::checked(all).expect("the SDK's lists pass the rules")
+}
+
+/// What `request` reaches on a desktop locked with [`sdk`]'s list.
+fn reach(request: &SystemRequest) -> Reach {
+    system::reach(request, &sdk())
+}
+
 #[test]
-fn every_call_the_libraries_send_is_a_readout() {
+fn each_library_list_passes_the_rules() {
+    for Exported { library, readouts } in exported() {
+        if let Err(refused) = Readouts::checked(readouts) {
+            panic!("{library}: {refused}");
+        }
+    }
+}
+
+#[test]
+fn every_call_a_library_sends_is_in_its_own_list() {
+    let lists: BTreeMap<String, Readouts> = exported()
+        .into_iter()
+        .map(|list| (list.library, Readouts::checked(list.readouts).unwrap()))
+        .collect();
     let recorded = fs::read_to_string(RECORDED).expect("the recorded readouts");
     let mut libraries = Vec::new();
     for line in recorded.lines() {
         let Recorded { library, request } = serde_json::from_str(line).expect("a recorded call");
-        assert_eq!(reach(&request), Reach::Readout, "{library}: {line}");
+        let list = lists
+            .get(&library)
+            .unwrap_or_else(|| panic!("{library} exports no list"));
+        assert_eq!(
+            system::reach(&request, list),
+            Reach::Readout,
+            "{library}: {line}"
+        );
         libraries.push(library);
     }
     libraries.dedup();
@@ -143,9 +198,23 @@ fn every_call_the_libraries_send_is_a_readout() {
             "system-battery",
             "system-backlight",
             "system-audio",
-            "system-bluetooth"
+            "system-bluetooth",
+            "system-media"
         ]
     );
+}
+
+#[test]
+fn with_no_list_nothing_is_a_readout() {
+    let recorded = fs::read_to_string(RECORDED).expect("the recorded readouts");
+    for line in recorded.lines() {
+        let Recorded { request, .. } = serde_json::from_str(line).expect("a recorded call");
+        assert_eq!(
+            system::reach(&request, &Readouts::none()),
+            Reach::Acts,
+            "{line}"
+        );
+    }
 }
 
 /// Why a request is a near miss, and the change that makes it one.

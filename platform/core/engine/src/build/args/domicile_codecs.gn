@@ -12,3 +12,9 @@
 # release. guard-video-codecs.sh checks it.
 proprietary_codecs = true
 ffmpeg_branding = "Chrome"
+
+# Widevine, the DRM that Spotify, Netflix and most streaming sites play
+# through. The CDM itself is proprietary and neither built nor shipped: the
+# engine loads a component CDM the user installs, through Chromium's hint
+# file `<user data dir>/WidevineCdm/latest-component-updated-widevine-cdm`.
+enable_widevine = true

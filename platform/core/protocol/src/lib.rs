@@ -559,6 +559,11 @@ pub enum ChromeMessage {
     /// `domicile idle-time`.
     WhichIdleTime,
 
+    /// Report the calls a locked desktop still runs for its lock screen.
+    /// Answered with [`HostMessage::LockReadouts`] on this connection only.
+    /// Sent by `domicile lock-readouts`.
+    WhichLockReadouts,
+
     /// Hear about `topics` on this connection until it closes: each topic's
     /// answer at once ([`HostMessage::WindowList`], [`HostMessage::DisplayList`],
     /// [`HostMessage::InputList`], [`HostMessage::Status`]), then again
@@ -915,6 +920,19 @@ pub enum HostMessage {
         /// `docs/architecture/WINDOW-COMPOSITING.md#synced-frames`.
         #[serde(default, skip_serializing_if = "is_frame_zero")]
         frame: u32,
+        /// The window this one is a dialog for, when the client set one
+        /// before drawing (`xdg_toplevel.set_parent`). Here and not in a
+        /// [`HostMessage::AppTransientFor`] after this message: a chrome hears
+        /// each message on its own, and would place the dialog before it
+        /// heard of the parent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transient_for: Option<String>,
+        /// The window was open before the chrome said `hello`: the chrome
+        /// hears of it again, as a page that started again does, and not of
+        /// a window that opened. A shell that focuses new windows leaves it
+        /// alone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        already_open: bool,
     },
 
     /// Each browser window's identifier on `ext-foreign-toplevel-list-v1`, by
@@ -1035,8 +1053,8 @@ pub enum HostMessage {
     /// The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or
     /// `None` for none, sent whenever it changes.
     ///
-    /// Sent right after [`HostMessage::AppAppeared`] when set before the first
-    /// frame. When the parent closes, its children take its own parent, as
+    /// One set before the first frame comes in [`HostMessage::AppAppeared`]
+    /// instead. When the parent closes, its children take its own parent, as
     /// xdg-shell says.
     AppTransientFor {
         app_id: String,
@@ -1135,6 +1153,11 @@ pub enum HostMessage {
         /// compositor started on a headless desk.
         local_seconds: u64,
     },
+
+    /// Answers [`ChromeMessage::WhichLockReadouts`] on the asking connection
+    /// only: the list [`SystemRequest::SetLockReadouts`] last set, in its
+    /// order, or none when no list was set.
+    LockReadouts { readouts: Vec<LockReadout> },
 
     /// Answers [`ChromeMessage::ActOnWindow`] on the asking connection only:
     /// why it was not done, or nothing when it was.
@@ -2211,6 +2234,10 @@ pub enum PointerButton {
     Left,
     Right,
     Middle,
+    /// The side button a browser goes back with.
+    Back,
+    /// The side button a browser goes forward with.
+    Forward,
 }
 
 /// A rectangle of the desktop, in logical pixels.
@@ -2984,6 +3011,32 @@ pub enum SystemRequest {
     /// Answered with [`SystemReply::Set`], or [`SystemErrorKind::NotFound`]
     /// for a name the config does not have. Lasts until the desktop restarts.
     SelectKeymap { keymap: KeymapChoice },
+    /// Be the seat's input method, an on-screen keyboard: answered with
+    /// [`SystemReply::Started`], then a [`SystemEvent::KeyboardField`] at once
+    /// and whenever the focused editor changes. While any page listens, the
+    /// compositor's own input method holds the seat;
+    /// [`SystemErrorKind::AlreadyExists`] when another one does. [`SystemRequest::Unwatch`] ends it. See
+    /// `docs/architecture/TEXT-INPUT.md#on-screen-keyboard`.
+    ScreenKeyboard,
+    /// What the on-screen keyboard did to the focused editor, applied
+    /// together: delete `delete`'s bytes before and after the cursor, commit
+    /// `commit`, then show `preedit`. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::NotFound`] when no page holds
+    /// [`SystemRequest::ScreenKeyboard`].
+    ScreenKeyboardInput {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preedit: Option<Preedit>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        commit: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delete: Option<[u32; 2]>,
+    },
+    /// Tap the key that types the XKB keysym named `key`, such as `Return` or
+    /// `BackSpace`, on the user's seat, as [`EmulatedInput::Key`] does: for
+    /// what is no text, and for editors that take no input method. A held key
+    /// is the page's taps, repeated. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::Locked`] while the desk is locked.
+    ScreenKeyboardKey { key: String },
     /// Activate, deactivate or toggle the shortcuts inhibitor of the window
     /// with the keyboard, as sway's `seat shortcuts_inhibitor` does: the way
     /// back to the desktop from a VM. Answered with [`SystemReply::Set`]. A
@@ -3022,6 +3075,68 @@ pub enum SystemRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         display: Option<String>,
     },
+    /// Replace the calls a locked desktop still runs for its lock screen with
+    /// `readouts`. Answered with [`SystemReply::Set`];
+    /// [`SystemErrorKind::InvalidInput`] naming the first entry the rules
+    /// refuse, and the list in force stays; [`SystemErrorKind::Locked`] while
+    /// locked; [`SystemErrorKind::PermissionDenied`] to an app. See
+    /// `docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md`.
+    SetLockReadouts { readouts: Vec<LockReadout> },
+}
+
+/// One kind of call a locked desktop still runs, and the arguments it takes.
+/// See [`SystemRequest::SetLockReadouts`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum LockReadout {
+    /// A [`SystemRequest::DbusCall`], one word per argument of `signature`.
+    Call {
+        bus: Bus,
+        destination: ReadoutWord,
+        path: String,
+        interface: String,
+        member: String,
+        signature: String,
+        #[serde(default)]
+        body: Vec<ReadoutWord>,
+    },
+    /// A [`SystemRequest::DbusMatch`] with exactly these fields.
+    Match {
+        bus: Bus,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sender: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        interface: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member: Option<String>,
+    },
+    /// A [`SystemRequest::Spawn`] of `argv` with no `cwd` or `stdin`, and
+    /// exactly `env`.
+    Spawn {
+        argv: Vec<ReadoutWord>,
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+    },
+}
+
+/// What one argument of a [`LockReadout`] may be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadoutWord {
+    /// Exactly this string.
+    Is(String),
+    /// One of these strings.
+    OneOf(Vec<String>),
+    /// Any non-empty string: free text from the lock screen.
+    Name,
+    /// A whole number from 0 to this: ASCII digits in an argv, an unsigned
+    /// integer in a body.
+    Whole(u64),
+    /// A well-known bus name below this prefix, which ends in `.`. Only as a
+    /// call's destination.
+    Under(String),
 }
 
 /// What [`SystemRequest::ShortcutsInhibitor`] does to the inhibitor.
@@ -3377,6 +3492,9 @@ pub enum SystemEvent {
     /// window's app id for a Wayland inhibitor, the application for a portal
     /// one, for the shell to name. Empty when nothing does.
     IdleHolds { holders: Vec<String> },
+    /// The editor an on-screen keyboard types into: its purpose, hints,
+    /// surrounding text and cursor, or `enabled: false` when none has focus.
+    KeyboardField { field: TextField },
     /// A D-Bus signal a match named, its body written as
     /// [`SystemReply::Returned`]'s is.
     Signal {

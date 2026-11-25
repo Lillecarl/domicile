@@ -639,6 +639,7 @@ struct DialogRole;
 /// An open `--dialog`: a second toplevel drawn once in [`POPUP_COLOR`].
 struct Dialog {
     surface: wl_surface::WlSurface,
+    xdg: xdg_surface::XdgSurface,
     toplevel: xdg_toplevel::XdgToplevel,
     /// Its buffer and backing file, created at its first configure.
     drawn: Option<(wl_buffer::WlBuffer, std::fs::File)>,
@@ -1959,6 +1960,7 @@ fn open_dialog(client: &mut Client, handle: &QueueHandle<Client>) {
     surface.commit();
     client.dialog = Some(Dialog {
         surface,
+        xdg,
         toplevel,
         drawn: None,
     });
@@ -2400,16 +2402,25 @@ impl Dispatch<xdg_surface::XdgSurface, DialogRole> for Client {
     }
 }
 
-// The dialog keeps its size and is never closed by a check.
+// The dialog keeps its size. It closes when the compositor asks, as an app's
+// dialog does on its close button, and the window stays.
 impl Dispatch<xdg_toplevel::XdgToplevel, DialogRole> for Client {
     fn event(
-        _: &mut Client,
+        client: &mut Client,
         _: &xdg_toplevel::XdgToplevel,
-        _: xdg_toplevel::Event,
+        event: xdg_toplevel::Event,
         _: &DialogRole,
         _: &Connection,
         _: &QueueHandle<Client>,
     ) {
+        if let xdg_toplevel::Event::Close = event {
+            if let Some(dialog) = client.dialog.take() {
+                crate::say!(dialog.toplevel.id(), "closed");
+                dialog.toplevel.destroy();
+                dialog.xdg.destroy();
+                dialog.surface.destroy();
+            }
+        }
     }
 }
 

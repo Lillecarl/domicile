@@ -8,12 +8,18 @@ use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use domicile_host::lock_screen_readouts::Readouts;
 use domicile_host::priority;
-use domicile_host::system::{locked_out, reach, refused_to_an_app, Handled, Reach, System};
+use domicile_host::system::{locked_out, refused_to_an_app, Handled, Reach, System};
 use domicile_protocol::{
     Bus, FileType, HostMessage, PreviewedWindow, Signal, Stream, SystemEnd, SystemErrorKind,
     SystemEvent, SystemReply, SystemRequest,
 };
+
+/// What `request` reaches on a locked desktop whose shell listed no readouts.
+fn reach(request: &SystemRequest) -> Reach {
+    domicile_host::system::reach(request, &Readouts::none())
+}
 
 /// How long a test waits for the next message before failing.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -2649,6 +2655,190 @@ mod dbus {
             Reach::Acts
         );
         assert!(locked_out(1, &call("Greet", "", "[]")).is_some());
+    }
+
+    /// A lock readout's call, against a service that also answers as the bus
+    /// with `owners`, each well-known name's unique owner.
+    mod while_locked {
+        use std::collections::BTreeMap;
+
+        use zbus::message::Header;
+
+        use super::*;
+
+        struct Bus {
+            owners: BTreeMap<String, String>,
+        }
+
+        #[zbus::interface(name = "org.freedesktop.DBus")]
+        impl Bus {
+            fn get_name_owner(&self, name: &str) -> zbus::fdo::Result<String> {
+                self.owners
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| zbus::fdo::Error::NameHasNoOwner(name.into()))
+            }
+
+            fn list_names(&self) -> Vec<String> {
+                self.owners.keys().cloned().collect()
+            }
+        }
+
+        /// The service, which says which name each call was sent to.
+        struct Echo;
+
+        #[zbus::interface(name = "com.domicile_desktop.Test")]
+        impl Echo {
+            fn greet(&self, #[zbus(header)] header: Header<'_>) -> String {
+                header
+                    .destination()
+                    .map(|name| name.to_string())
+                    .unwrap_or_default()
+            }
+        }
+
+        fn locked(home: &Path, owners: &[(&str, &str)]) -> (System, Receiver<HostMessage>) {
+            let owners: BTreeMap<String, String> = owners
+                .iter()
+                .map(|(name, owner)| (name.to_string(), owner.to_string()))
+                .collect();
+            let (told, heard) = channel();
+            let system = System::new(home.to_path_buf(), Vec::new(), ours(), move |message| {
+                let _ = told.send(message);
+            })
+            .connecting_with({
+                let kept: Services = Arc::default();
+                move |_bus| {
+                    let (ours, theirs) = UnixStream::pair()?;
+                    let owners = owners.clone();
+                    let serving = std::thread::spawn(move || {
+                        zbus::block_on(
+                            Builder::unix_stream(theirs)
+                                .server(zbus::Guid::generate())
+                                .p2p()
+                                .serve_at("/org/freedesktop/DBus", Bus { owners })
+                                .serve_at("/test", Echo)
+                                .build(),
+                        )
+                    });
+                    let client = zbus::block_on(Builder::unix_stream(ours).p2p().build())?;
+                    kept.lock()
+                        .unwrap()
+                        .push(serving.join().expect("the service starts")?);
+                    Ok(client)
+                }
+            });
+            (system, heard)
+        }
+
+        fn greet(destination: &str) -> SystemRequest {
+            SystemRequest::DbusCall {
+                bus: domicile_protocol::Bus::Session,
+                destination: destination.into(),
+                path: "/test".into(),
+                interface: "com.domicile_desktop.Test".into(),
+                member: "Greet".into(),
+                signature: "".into(),
+                body: "[]".into(),
+            }
+        }
+
+        #[test]
+        fn a_call_goes_to_the_unique_name_that_owns_its_destination() {
+            let home = tempfile::tempdir().unwrap();
+            let (system, heard) = locked(home.path(), &[("org.example.Player", ":1.7")]);
+
+            system.handle_readout_after(1, greet("org.example.Player"), || {});
+
+            assert_eq!(
+                reply(&heard, 1),
+                SystemReply::Returned {
+                    signature: "s".into(),
+                    body: r#"[":1.7"]"#.into(),
+                }
+            );
+        }
+
+        /// Bus activation starts a service only for a well-known name, and
+        /// the call is never sent to one.
+        #[test]
+        fn a_call_to_a_service_that_is_not_running_fails_unsent() {
+            let home = tempfile::tempdir().unwrap();
+            let (system, heard) = locked(home.path(), &[]);
+
+            system.handle_readout_after(1, greet("org.example.Player"), || {});
+
+            assert_eq!(failure(reply(&heard, 1)), SystemErrorKind::Dbus);
+        }
+
+        #[test]
+        fn a_call_to_a_service_that_also_keeps_the_secrets_is_refused() {
+            let home = tempfile::tempdir().unwrap();
+            let (system, heard) = locked(
+                home.path(),
+                &[
+                    ("org.gnome.keyring", ":1.5"),
+                    ("org.freedesktop.secrets", ":1.5"),
+                    ("org.example.Player", ":1.7"),
+                ],
+            );
+
+            system.handle_readout_after(1, greet("org.gnome.keyring"), || {});
+            system.handle_readout_after(2, greet("org.example.Player"), || {});
+
+            let mut replies = [next(&heard), next(&heard)].map(|message| match message {
+                HostMessage::SystemReply { id, reply } => (id, reply),
+                other => panic!("expected a reply, heard {other:?}"),
+            });
+            replies.sort_by_key(|(id, _)| *id);
+            let [(_, keyring), (_, player)] = replies;
+            assert_eq!(failure(keyring), SystemErrorKind::Locked);
+            assert!(matches!(player, SystemReply::Returned { .. }), "{player:?}");
+        }
+    }
+
+    #[test]
+    fn a_lock_readout_list_is_checked_before_the_desktop_takes_it() {
+        let home = tempfile::tempdir().unwrap();
+        let (told, heard) = channel();
+        let (took, taken) = channel();
+        let system = System::new(
+            home.path().to_path_buf(),
+            Vec::new(),
+            ours(),
+            move |message| {
+                let _ = told.send(message);
+            },
+        )
+        .setting_lock_readouts_with(move |readouts| {
+            let _ = took.send(readouts.entries().len());
+            Ok(())
+        });
+        let pactl = |program: &str| {
+            serde_json::from_value(serde_json::json!({"spawn": {"argv": [{"is": program}]}}))
+                .unwrap()
+        };
+
+        system.handle(
+            1,
+            SystemRequest::SetLockReadouts {
+                readouts: vec![pactl("pactl"), pactl("sh")],
+            },
+        );
+        assert_eq!(failure(reply(&heard, 1)), SystemErrorKind::InvalidInput);
+        assert!(
+            taken.try_recv().is_err(),
+            "a refused list is not taken in part"
+        );
+
+        system.handle(
+            2,
+            SystemRequest::SetLockReadouts {
+                readouts: vec![pactl("pactl")],
+            },
+        );
+        assert_eq!(reply(&heard, 2), SystemReply::Set);
+        assert_eq!(taken.try_recv(), Ok(1));
     }
 }
 

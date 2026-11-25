@@ -18,9 +18,9 @@ use domicile_control::{
 use domicile_host::system::DisplayPower;
 use domicile_protocol::{
     focused_window, AgentReach, ChromeMessage, ConfigOverride, DeskRect, DeskShot, DesktopStatus,
-    DisplayChange, EmulatedInput, KnownAgents, ListedDisplay, ListedInput, ListedWindow, LogLevels,
-    MonitorInfo, ShellBinding, ShellCommandHelp, Theme, WatchTopic, WindowAct, WindowKind,
-    SHELL_WINDOW,
+    DisplayChange, EmulatedInput, KnownAgents, ListedDisplay, ListedInput, ListedWindow,
+    LockReadout, LogLevels, MonitorInfo, ShellBinding, ShellCommandHelp, Theme, WatchTopic,
+    WindowAct, WindowKind, SHELL_WINDOW,
 };
 use serde::{Deserialize, Serialize};
 
@@ -370,6 +370,12 @@ pub struct IdleTimes {
 /// [`crate::compositor_socket::idle_time`] in a desktop; a closure in tests.
 pub type AskIdleTime<'a> = &'a dyn Fn() -> Result<IdleTimes, String>;
 
+/// Asks the compositor for the calls a locked desktop still runs.
+///
+/// [`crate::compositor_socket::lock_readouts`] in a desktop; a closure in
+/// tests.
+pub type ListLockReadouts<'a> = &'a dyn Fn() -> Result<Vec<LockReadout>, String>;
+
 /// Asks the compositor for the agents it knows.
 ///
 /// [`crate::compositor_socket::agents`] in a desktop; a closure in tests.
@@ -452,6 +458,7 @@ pub struct Desktop<'a> {
     pub shell_bindings: ListShellBindings<'a>,
     pub inputs: ListInputs<'a>,
     pub idle_time: AskIdleTime<'a>,
+    pub lock_readouts: ListLockReadouts<'a>,
     pub agents: ListAgents<'a>,
     pub stop_agent: StoppingAgents<'a>,
     pub forget_agent: ForgettingAgents<'a>,
@@ -773,6 +780,10 @@ pub fn answer(line: &str, desktop: &Desktop) -> String {
                 seconds,
                 local_seconds,
             },
+            Err(why) => Response::Refused { why },
+        }),
+        Ok(Request::LockReadouts) => to_line(&match (desktop.lock_readouts)() {
+            Ok(readouts) => Response::LockReadouts { readouts },
             Err(why) => Response::Refused { why },
         }),
         Ok(Request::Agents) => to_line(&match (desktop.agents)() {

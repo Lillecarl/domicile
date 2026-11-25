@@ -225,6 +225,48 @@ export type DbusMatch = {
   member?: string;
 };
 
+/**
+ * What one argument of a {@link LockReadout} may be: exactly a string, one of
+ * several, any non-empty text, a whole number from 0 to a bound, or, only as
+ * a call's destination, a well-known bus name below a prefix that ends in `.`.
+ */
+export type ReadoutWord =
+  | { readonly is: string }
+  | { readonly oneOf: readonly string[] }
+  | "name"
+  | { readonly whole: number }
+  | { readonly under: string };
+
+/**
+ * One kind of call a locked desktop still runs for its lock screen, and the
+ * arguments it takes. The compositor refuses a list that breaks its rules;
+ * what the rules allow, the list's author answers for. Prefer the lists the
+ * `system-*` libraries export. See
+ * docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md.
+ */
+export type LockReadout =
+  | {
+      readonly call: {
+        bus: Bus;
+        destination: ReadoutWord;
+        path: string;
+        interface: string;
+        member: string;
+        /** Empty, the default, for no arguments. */
+        signature?: string;
+        /** One word per argument of `signature`. */
+        body?: readonly ReadoutWord[];
+      };
+    }
+  | { readonly match: DbusMatch }
+  | {
+      readonly spawn: {
+        argv: readonly ReadoutWord[];
+        /** Only `LANG`, `LC_*` and `TZ`. */
+        env?: Readonly<Record<string, string>>;
+      };
+    };
+
 export type DbusSignal = DbusBody & {
   sender: string;
   path: string;

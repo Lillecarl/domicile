@@ -146,8 +146,8 @@ fingers spreading, toggles the launcher.
   the window from where the pointer is. A browser window under the pointer
   gets nothing: Chrome has no use for them.
 - **A shortcuts inhibitor passes gesture bindings through,** as it does keys.
-  While the window with the keyboard holds one, each page tells
-  `DeskGestures` (`KeyboardWindowInhibitsShortcuts`), and its grabs take
+  While the window with the keyboard holds one, each page's focus owner
+  tells `DeskGestures` (`DeskFocusOwner::TellInhibits`), and its grabs take
   nothing. A bound swipe or hold then goes the unbound way, to the window
   under the pointer; a bound pinch goes to the page under the pointer and an
   edge swipe to nobody, since neither is forwarded. The owner is picked at

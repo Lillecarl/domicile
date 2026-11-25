@@ -40,6 +40,29 @@ export const appNameSchema = z.object({
   name: z.string(),
 });
 
+/** The text around a field's cursor, in [`TextField`]. */
+export const surroundingSchema = z.object({
+  anchor: z.number().int().min(0).max(4_294_967_295),
+  cursor: z.number().int().min(0).max(4_294_967_295),
+  text: z.string(),
+});
+
+/** The browser's focused text field, in [`ChromeMessage::TextInput`]. */
+export const textFieldSchema = z.object({
+  cursor: z
+    .array(z.number().int().min(-2_147_483_648).max(2_147_483_647))
+    .min(4)
+    .max(4)
+    .nullish()
+    .transform((value) => value ?? undefined),
+  enabled: z.boolean(),
+  hint: z.number().int().min(0).max(4_294_967_295).prefault(0),
+  purpose: z.number().int().min(0).max(4_294_967_295).prefault(0),
+  surrounding: surroundingSchema
+    .nullish()
+    .transform((value) => value ?? undefined),
+});
+
 /** An agent let in now. */
 export const connectedAgentSchema = z.object({
   agent: z.string(),
@@ -386,6 +409,10 @@ export const systemEventSchema = z.union([
   z.object({
     holders: z.array(z.string()),
     kind: z.literal("idle_holds"),
+  }),
+  z.object({
+    field: textFieldSchema,
+    kind: z.literal("keyboard_field"),
   }),
   z.object({
     body: z.string(),

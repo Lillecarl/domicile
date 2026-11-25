@@ -23,11 +23,11 @@ use domicile_launch::recent_log::Said;
 use domicile_launch::shell_path::{Shell, ShellFiles};
 use domicile_log::journal::Priority;
 use domicile_protocol::{
-    focused_window, AdaptiveSync, ChromeMessage, ConfigKey, ConfigOverride, DeskRect, DeskShot,
-    DesktopStatus, DisplayChange, DisplayHdr, DisplayInfo, DisplayTransform, EmulatedInput,
-    InputConnection, InputKind, ListedDisplay, ListedInput, ListedView, ListedWindow, LogLevel,
-    LogLevels, MonitorInfo, ShellBinding, ShellCommandHelp, Subsystem, Theme, WindowAct,
-    WindowKind,
+    focused_window, AdaptiveSync, Bus, ChromeMessage, ConfigKey, ConfigOverride, DeskRect,
+    DeskShot, DesktopStatus, DisplayChange, DisplayHdr, DisplayInfo, DisplayTransform,
+    EmulatedInput, InputConnection, InputKind, ListedDisplay, ListedInput, ListedView,
+    ListedWindow, LockReadout, LogLevel, LogLevels, MonitorInfo, ShellBinding, ShellCommandHelp,
+    Subsystem, Theme, WindowAct, WindowKind,
 };
 
 #[test]
@@ -873,6 +873,25 @@ fn a_desktop_asked_its_displays_or_windows_asks_the_compositor() {
         Response::IdleTime {
             seconds: 42,
             local_seconds: 90
+        }
+    );
+    let readout = LockReadout::Match {
+        bus: Bus::System,
+        sender: Some("org.bluez".to_string()),
+        path: None,
+        interface: None,
+        member: None,
+    };
+    assert_eq!(
+        reply_to(
+            "{\"type\":\"lock_readouts\"}",
+            &Desktop {
+                lock_readouts: &|| Ok(vec![readout.clone()]),
+                ..nothing_dialed()
+            },
+        ),
+        Response::LockReadouts {
+            readouts: vec![readout]
         }
     );
     let status = DesktopStatus {
@@ -1743,6 +1762,7 @@ fn nothing_dialed() -> Desktop<'static> {
         shell_bindings: &|| panic!("only shell_bindings lists the shell's bindings"),
         inputs: &|| panic!("only inputs lists the input devices"),
         idle_time: &|| panic!("only idle_time asks how long nobody has been here"),
+        lock_readouts: &|| panic!("only lock_readouts lists the lock readouts"),
         agents: &|| panic!("only agents lists the agents"),
         stop_agent: &|_| panic!("only stop_agent stops an agent"),
         forget_agent: &|_| panic!("only forget_agent forgets an agent"),

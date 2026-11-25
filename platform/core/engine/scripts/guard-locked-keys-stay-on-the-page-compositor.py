@@ -6,6 +6,12 @@ It answers `hello` with a `welcome`, opens one window, `term`, says `term` has
 the keyboard, and says whether the desk is locked: locked unless `--unlocked`.
 It prints every line the browser writes -- `said: {...}` -- which is what the
 guard reads.
+
+The engine takes the keyboard back to the shell when the desk locks
+(`focus_chrome`). This stand-in answers the first one by saying `term` has the
+keyboard still, as a compositor that kept a window focused through the lock
+would: that is the case the guard asks about. Only the first, so the two do
+not trade the keyboard for ever.
 """
 
 import argparse
@@ -57,6 +63,7 @@ def serve(path, locked):
         print("a channel connected", flush=True)
         with connection:
             remainder = b""
+            insisted = False
             while True:
                 chunk = connection.recv(65536)
                 if not chunk:
@@ -65,8 +72,12 @@ def serve(path, locked):
                 while b"\n" in remainder:
                     line, remainder = remainder.split(b"\n", 1)
                     print("said: %s" % line.decode("utf-8", "replace"), flush=True)
-                    if json.loads(line).get("type") == "hello":
+                    kind = json.loads(line).get("type")
+                    if kind == "hello":
                         greet(connection, locked)
+                    elif kind == "focus_chrome" and locked and not insisted:
+                        insisted = True
+                        send(connection, {"type": "focus_changed", "app_id": "term"})
         print("the channel went away", flush=True)
 
 

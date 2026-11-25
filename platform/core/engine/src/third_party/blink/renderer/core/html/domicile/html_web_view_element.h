@@ -283,6 +283,10 @@ class CORE_EXPORT HTMLWebViewElement final
    * Overrides SetFocused because Document::SetFocusedElement always calls it,
    * whatever route focus took. Patch 0011 makes the base's SetFocused callable
    * from a subclass.
+   *
+   * The embedder's page taking the focus back (FocusType::kPage) neither
+   * focuses the guest nor dispatches the event: the guest did not take focus.
+   * guard-webview-page-focus.sh checks this.
    */
   void SetFocused(bool received,
                   mojom::blink::FocusType,

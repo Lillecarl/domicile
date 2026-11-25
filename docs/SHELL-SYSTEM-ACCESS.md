@@ -101,7 +101,8 @@ export const Shell = async (root, domicile) => {
   sends it again for the next compositor. Changes in between are not heard: a
   watch's or match's `items` stream `Listened.Missed()` once the next
   compositor starts it, and a reader reads again. `system-battery`,
-  `system-bluetooth`, `system-network`, the tray menu and the icon theme do.
+  `system-bluetooth`, `system-media`, `system-network`, the tray menu and the
+  icon theme do.
   `system-backlight` starts `udevadm` again and reads; `system-audio`
   resubscribes.
   See [ENGINE-FORK.md](architecture/ENGINE-FORK.md#a-compositor-restart).
@@ -150,6 +151,7 @@ const inbox = await domicile.browser.fetch(
 | `@domicile-desktop/system-audio` | `pactl` and `parec` |
 | `@domicile-desktop/system-network` | NetworkManager, iwd or wpa_supplicant over D-Bus; `iwctl` to join a new network on iwd |
 | `@domicile-desktop/system-bluetooth` | BlueZ over D-Bus |
+| `@domicile-desktop/system-media` | MPRIS media players over the session bus |
 | `@domicile-desktop/system-apps` | the launcher's search over `apps`, icon themes and bookmarks |
 | `@domicile-desktop/sdk/file-preview` | a launcher's file preview: directory entries, text, audio tags and cover |
 | `@domicile-desktop/sdk/dbusmenu` | a tray item's `com.canonical.dbusmenu` menu, on the item's own bus name |
@@ -172,6 +174,7 @@ recorded output.
 | Launching apps (`spawn`) | a client outlives a shell reload and runs on the compositor's Wayland display |
 | Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../shells/manganese/clipboard/docs/CLIPBOARD.md)) |
 | The screen's color temperature (`set_color_temperature`) | only the engine reaches the display's gamma ramp ([Night light](DISPLAYS.md#night-light-and-gamma-control)) |
+| The lock screen readouts (`set_lock_readouts`) | the lock must hold the list a page reloaded while locked cannot change ([LOCK-READOUTS-FROM-THE-SHELL.md](architecture/LOCK-READOUTS-FROM-THE-SHELL.md)) |
 | Theme (`theme`, `windowsTheme`) | clients read it from the portal's `Settings`; the compositor switches them only after every chrome captures its old frame |
 
 ## Wire
@@ -180,7 +183,8 @@ recorded output.
   call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`, `watch`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `shell_commands`, `answer_shell_command`, `send_shell`,
   `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`,
-  `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `set_color_temperature`)
+  `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `set_color_temperature`,
+  `set_lock_readouts`)
   or
   drives one running under the same `id` (`unwatch`, `stdin`, `close_stdin`,
   `kill`, `agent_did`). `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
@@ -220,8 +224,9 @@ that trust from reaching anything else.
     - a read, stat, listing or watch of an absolute path under `/sys` with no
       `..`
     - the calls `system-battery`, `system-backlight` and `system-audio` make,
-      and `system-bluetooth`'s watch, matched field by field, so a lock screen
-      shows the battery and Bluetooth and sets the brightness and volume
+      `system-bluetooth`'s watch, and `system-media`'s watch and play, pause
+      and skip, matched field by field, so a lock screen shows the battery,
+      Bluetooth and what plays, and sets the brightness and volume
       ([LOCK.md](LOCK.md#lock-screen-readouts))
     - `shell_commands`, `answer_shell_command` and `window_requests`, so a page reloaded while
       locked hears them after unlock

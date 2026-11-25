@@ -28,6 +28,10 @@
 # - `DOMICILE_WORKSPACE_MODULES`: the builder's production modules, installed
 #   already. Without it they are installed here, which needs the network the
 #   flake's build has not got.
+# - `DOMICILE_DOCS_FROM`: a `domicile` this machine runs, which writes the man
+#   pages and tab completion. The staged one; a cross build's cannot run here.
+# - `DOMICILE_BUILD_BUN`: a bun this machine runs, which lays out the
+#   workspace. <bun>, which is shipped; a cross build's cannot run here.
 set -euo pipefail
 
 [ "$#" -eq 6 ] || {
@@ -83,6 +87,7 @@ for module in "${APP_MODULES[@]}"; do
   need "$WORKSPACE/apps/$module/.vite/app/$module.js" "built $module app"
 done
 need "$BUN" "bun"
+BUILD_BUN="${DOMICILE_BUILD_BUN:-$BUN}"
 
 rm -rf "$STAGE"
 mkdir -p "$USR/bin" "$LIBEXEC/shells" "$LIBEXEC/app-modules"
@@ -93,10 +98,11 @@ for program in "${PROGRAMS[@]}"; do
 done
 
 # `man domicile` and `man domicile-<command>`.
-"$USR/bin/domicile" help --man "$USR/share/man/man1"
+DOCS_FROM="${DOMICILE_DOCS_FROM:-$USR/bin/domicile}"
+"$DOCS_FROM" help --man "$USR/share/man/man1"
 
 # Tab completion for each shell.
-"$ROOT/distro/install-completions.sh" "$USR/bin/domicile" "$USR/share"
+"$ROOT/distro/install-completions.sh" "$DOCS_FROM" "$USR/share"
 
 # Unmodified. On a distribution, `libEGL.so.1` and the GSettings schemas are on
 # the default paths, so the engine needs no wrapper. The flake's engine has one
@@ -119,12 +125,12 @@ if [ -n "${DOMICILE_WORKSPACE_MODULES:-}" ]; then
   cp -a "$DOMICILE_WORKSPACE_MODULES" "$LIBEXEC/workspace"
   chmod -R u+w "$LIBEXEC/workspace"
 else
-  "$ROOT/distro/shell-workspace.sh" modules "$BUN" "$WORKSPACE" "$LIBEXEC/workspace"
+  "$ROOT/distro/shell-workspace.sh" modules "$BUILD_BUN" "$WORKSPACE" "$LIBEXEC/workspace"
 fi
-"$ROOT/distro/shell-workspace.sh" files "$BUN" "$WORKSPACE" "$LIBEXEC/workspace"
+"$ROOT/distro/shell-workspace.sh" files "$BUILD_BUN" "$WORKSPACE" "$LIBEXEC/workspace"
 # A release ships the versions changesets gave the packages.
 if [ "${DOMICILE_RELEASE:-}" != 1 ]; then
-  mapfile -t SHIPPED < <("$ROOT/distro/workspace-manifests.sh" "$BUN" "$LIBEXEC/workspace")
+  mapfile -t SHIPPED < <("$ROOT/distro/workspace-manifests.sh" "$BUILD_BUN" "$LIBEXEC/workspace")
   "$ROOT/distro/stamp-version.sh" "$REV" "${SHIPPED[@]/#/$LIBEXEC/workspace/}" >/dev/null
 fi
 

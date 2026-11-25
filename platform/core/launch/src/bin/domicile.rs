@@ -53,9 +53,9 @@ use domicile_launch::components::{
 };
 use domicile_launch::compositor_socket::{
     act_on_window, agents, ask_for_window, complete_shell, config_overrides, configure_display,
-    displays, emulate, forget_agent, idle_time, inputs, launch, lock, monitors, open_link,
-    power_displays, screen_record, screenshot, send_shell, set_log_levels, shell_bindings,
-    shell_commands, shoot_desk, status, stop_agent, theme, windows,
+    displays, emulate, forget_agent, idle_time, inputs, launch, lock, lock_readouts, monitors,
+    open_link, power_displays, screen_record, screenshot, send_shell, set_log_levels,
+    shell_bindings, shell_commands, shoot_desk, status, stop_agent, theme, windows,
 };
 use domicile_launch::config_check::check;
 use domicile_launch::config_path::{config_file, ConfigFile};
@@ -1289,6 +1289,7 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
         | Response::ShellBindings { .. }
         | Response::Inputs { .. }
         | Response::IdleTime { .. }
+        | Response::LockReadouts { .. }
         | Response::Agents { .. } => Err(format!(
             "the desktop answered {answer:?}, which no command asks for"
         )),
@@ -1747,6 +1748,8 @@ fn listed(listing: Listing, json: bool) -> Result<ExitCode, String> {
             },
             true,
         ) => as_json(&serde_json::json!({ "seconds": seconds, "local_seconds": local_seconds })),
+        // A list of nested calls has no table form.
+        (Response::LockReadouts { readouts }, _) => as_json(&readouts),
         (Response::Agents { agents }, false) => agents_table(out(), &agents),
         (Response::Agents { agents }, true) => as_json(&agents),
         (Response::Refused { why }, _) => return Ok(fail(&why)),
@@ -2930,6 +2933,9 @@ fn answer_a_command(
                     idle_time: &|| {
                         idle_time(chrome, Some(ANSWER_WITHIN)).map_err(|why| why.to_string())
                     },
+                    lock_readouts: &|| {
+                        lock_readouts(chrome, Some(ANSWER_WITHIN)).map_err(|why| why.to_string())
+                    },
                     agents: &|| agents(chrome, Some(ANSWER_WITHIN)).map_err(|why| why.to_string()),
                     stop_agent: &|session| {
                         stop_agent(chrome, session, Some(ANSWER_WITHIN))
@@ -3220,6 +3226,8 @@ struct SaidSession {
     is_the_session: bool,
     scope_clients: bool,
     manager: Mutex<Option<zbus::Connection>>,
+    /// The session's variables that naming this desktop replaced.
+    before: Vec<String>,
     /// This run's control socket and the session it took over, once said.
     took_over: Mutex<Option<(PathBuf, Vec<String>)>>,
 }
@@ -3229,22 +3237,28 @@ impl SaidSession {
     /// any component starts; see `graphical_session::name`.
     fn new(platform: &str) -> Self {
         let is_the_session = platform == "drm";
+        let (manager, before) = match is_the_session.then(Self::named).flatten() {
+            Some((manager, before)) => (Some(manager), before),
+            None => (None, Vec::new()),
+        };
         SaidSession {
             is_the_session,
             scope_clients: is_the_session && Self::a_user_manager_answers(),
-            manager: Mutex::new(is_the_session.then(Self::named).flatten()),
+            manager: Mutex::new(manager),
+            before,
             took_over: Mutex::new(None),
         }
     }
 
-    /// Exports the desktop's name. Says why on stderr when it cannot.
-    fn named() -> Option<zbus::Connection> {
+    /// Exports the desktop's name, and returns the variables it replaced. Says
+    /// why on stderr when it cannot.
+    fn named() -> Option<(zbus::Connection, Vec<String>)> {
         let named = notification::session_bus().and_then(|manager| {
-            graphical_session::name(&manager)?;
-            Ok(manager)
+            let before = graphical_session::name(&manager)?;
+            Ok((manager, before))
         });
         match named {
-            Ok(manager) => Some(manager),
+            Ok(named) => Some(named),
             Err(why) => {
                 launcher_log::error(&format!(
                     "the user manager was not told this desktop's name before the \
@@ -3287,7 +3301,7 @@ impl SaidSession {
     /// Registers the desktop that just came up.
     fn say(&self, places: &Runtime) {
         if self.is_the_session {
-            match Self::said(places) {
+            match Self::said(places, &self.before) {
                 Ok((manager, earlier)) => {
                     *self.manager.lock().expect("nothing panics holding it") = Some(manager);
                     self.took_over
@@ -3303,11 +3317,15 @@ impl SaidSession {
         }
     }
 
-    fn said(places: &Runtime) -> Result<(zbus::Connection, Vec<String>), String> {
+    fn said(
+        places: &Runtime,
+        before: &[String],
+    ) -> Result<(zbus::Connection, Vec<String>), String> {
         let session = published(places)?;
         let manager = notification::session_bus().map_err(|why| why.to_string())?;
-        let earlier = graphical_session::begin(&manager, &session.wayland_display, &places.control)
-            .map_err(|why| why.to_string())?;
+        let earlier =
+            graphical_session::begin(&manager, &session.wayland_display, &places.control, before)
+                .map_err(|why| why.to_string())?;
         Ok((manager, earlier))
     }
 }

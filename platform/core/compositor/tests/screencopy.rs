@@ -167,6 +167,31 @@ fn a_wlr_screencopy_client_before_version_3_is_offered_one_buffer() {
     }
 }
 
+/// A version 3 client is offered one shm buffer and at most one dmabuf,
+/// each sent once as the protocol says, before `buffer_done`. `wf-recorder`
+/// 0.6 copies on every `buffer` event: a second one makes its second copy a
+/// protocol error.
+#[test]
+fn a_wlr_screencopy_client_at_version_3_is_offered_each_buffer_type_once() {
+    let compositor = started();
+    let (mut queue, mut copier) = connected(&compositor, 3);
+    let handle = queue.handle();
+
+    let manager = copier.wlr.clone().expect("zwlr_screencopy_manager_v1");
+    manager.capture_output(0, copier.output(), &handle, ());
+    while !copier.described {
+        queue
+            .blocking_dispatch(&mut copier)
+            .expect("the frame described");
+    }
+    assert_eq!(copier.offers, [(640, 480, 640 * 4)], "one shm buffer");
+    assert!(
+        copier.dmabuf_offers <= 1,
+        "{} dmabufs",
+        copier.dmabuf_offers
+    );
+}
+
 /// An ext capture copies into a buffer the session offered, and fails into
 /// one it did not. After the monitor changes size, the session offers the new
 /// size, and a buffer of the old one fails.
@@ -507,6 +532,8 @@ struct Copier {
     wlr_frame: Option<ZwlrScreencopyFrameV1>,
     /// Each shm buffer the wlr frame offered: width, height and stride.
     offers: Vec<(u32, u32, u32)>,
+    /// How many `linux_dmabuf` events the wlr frame sent.
+    dmabuf_offers: usize,
     described: bool,
     /// Whether the wlr frame sent `flags`.
     flagged: bool,
@@ -697,6 +724,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, ()> for Copier {
                 stride,
                 ..
             } => copier.offers.push((width, height, stride)),
+            zwlr_screencopy_frame_v1::Event::LinuxDmabuf { .. } => copier.dmabuf_offers += 1,
             zwlr_screencopy_frame_v1::Event::BufferDone => copier.described = true,
             zwlr_screencopy_frame_v1::Event::Flags { .. } => copier.flagged = true,
             zwlr_screencopy_frame_v1::Event::Damage {

@@ -1,7 +1,8 @@
 {"type":"welcome","protocol_version":1}
 {"type":"modifiers","alt":true,"ctrl":false,"shift":true,"logo":false}
 {"type":"app_appeared","app_id":"app-1","title":null,"desktop_id":null,"size":[400.0,300.0],"dialog":true,"client_frame":true,"owner":{"pid":4242,"uid":1000,"gid":1000,"pidfd_inode":null,"sandbox":null},"toplevel_id":"Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa"}
-{"type":"app_appeared","app_id":"app-2","title":"kitty","desktop_id":"kitty","size":[800.0,600.0],"dialog":false,"client_frame":false,"owner":{"pid":4343,"uid":1000,"gid":100,"pidfd_inode":5021,"sandbox":{"engine":"org.flatpak","app_id":"org.gnome.Nautilus","instance_id":"3"}},"toplevel_id":"kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA","frame":3}
+{"type":"app_appeared","app_id":"app-2","title":"kitty","desktop_id":"kitty","size":[800.0,600.0],"dialog":false,"client_frame":false,"owner":{"pid":4343,"uid":1000,"gid":100,"pidfd_inode":5021,"sandbox":{"engine":"org.flatpak","app_id":"org.gnome.Nautilus","instance_id":"3"}},"toplevel_id":"kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA","frame":3,"already_open":true}
+{"type":"app_appeared","app_id":"app-3","title":null,"desktop_id":null,"size":[240.0,236.0],"dialog":true,"client_frame":false,"owner":{"pid":4242,"uid":1000,"gid":1000,"pidfd_inode":null,"sandbox":null},"toplevel_id":"Qe5rT8yU1iO4pA7sD0fG3hJ6kL9zX2cV","transient_for":"app-2"}
 {"type":"browser_toplevel_ids","toplevel_ids":{"3":"Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE","7":"aU2iO9pE4rT7yW1qZ5xC8vB3nM6lK0jH"}}
 {"type":"app_titled","app_id":"app-2","title":"~/src"}
 {"type":"app_desktop_id","app_id":"app-2","desktop_id":"org.wezfurlong.wezterm"}
@@ -34,6 +35,7 @@
 {"type":"shell_binding_list","bindings":[{"mode":"default","chord":"Meta+Left","action":"send-shell focus left"}]}
 {"type":"input_list","inputs":[{"id":9,"name":"Logitech MX Master 3","kind":"mouse","connection":"bluetooth","sys_path":"/sys/devices/input9","vendor":1133,"product":16514}]}
 {"type":"idle_time","seconds":42,"local_seconds":42}
+{"type":"lock_readouts","readouts":[{"call":{"bus":"system","destination":{"is":"org.freedesktop.UPower"},"path":"/org/freedesktop/UPower/devices/DisplayDevice","interface":"org.freedesktop.DBus.Properties","member":"GetAll","signature":"s","body":[{"is":"org.freedesktop.UPower.Device"}]}},{"match":{"bus":"system","sender":"org.freedesktop.UPower","member":"PropertiesChanged"}},{"spawn":{"argv":[{"is":"pactl"},{"is":"--"},{"is":"set-sink-volume"},"name",{"whole":98304}],"env":{"LC_ALL":"C"}}}]}
 {"type":"window_acted","refused":"the desktop is locked"}
 {"type":"display_configured","refused":"no monitor HDMI-A-9 is plugged in; domicile list-displays lists them"}
 {"type":"log_levels_set","refused":"the levels make no filter: invalid filter directive"}

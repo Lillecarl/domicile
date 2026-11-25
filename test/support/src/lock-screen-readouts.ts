@@ -1,6 +1,8 @@
-// The lock screen's recorded system requests, and a host that records what a
-// library sends, so each library's tests check it sends exactly its lines.
-// See platform/core/protocol/wire/README.md.
+// The lock screen's recorded system requests and each library's exported
+// list, and a host that records what a library sends, so each library's tests
+// check it sends exactly its lines and exports exactly its list. The
+// compositor's tests check each list admits its library's lines. See
+// platform/core/protocol/wire/README.md.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -10,6 +12,30 @@ const FIXTURE = path.join(
   import.meta.dir,
   "../../../platform/core/protocol/wire/lock-screen-readouts.jsonl",
 );
+
+const LISTS = path.join(
+  import.meta.dir,
+  "../../../platform/core/protocol/wire/lock-screen-readout-lists.jsonl",
+);
+
+/** The list recorded as `library`'s export, as `set_lock_readouts` carries it. */
+export const exportedReadouts = (library: string): unknown[] => {
+  const lists = readFileSync(LISTS, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => listSchema.parse(JSON.parse(line)))
+    .filter((list) => list.library === library);
+  const [list] = lists;
+  if (list === undefined || lists.length > 1) {
+    throw new Error(`${library} has ${lists.length.toString()} recorded lists`);
+  }
+  return list.readouts;
+};
+
+const listSchema = z.object({
+  library: z.string(),
+  readouts: z.array(z.unknown()),
+});
 
 /** Calls that end or quiet something already running. */
 const STOPS: readonly string[] = ["unwatch", "kill", "close_stdin"];

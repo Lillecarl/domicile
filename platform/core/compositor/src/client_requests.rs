@@ -184,6 +184,18 @@ pub enum ClientRequest {
         refresh_mhz: u32,
         scale: Scale,
     },
+    /// The first page became the on-screen keyboard (`on`), or the last
+    /// stopped. See [`DomicileCompositor::claim_the_screen_keyboard`].
+    ClaimScreenKeyboard {
+        on: bool,
+    },
+    /// What a page's on-screen keyboard typed. See
+    /// [`DomicileCompositor::type_on_screen`].
+    TypeOnScreen {
+        preedit: Option<domicile_protocol::Preedit>,
+        commit: Option<String>,
+        delete: Option<[u32; 2]>,
+    },
     /// The page switched the keymap. See
     /// [`DomicileCompositor::switch_the_keymap`].
     SelectKeymap {
@@ -710,6 +722,8 @@ impl DomicileCompositor {
                         // would take focus back.
                         debug!(app_id = %id, "keyboard focus -> a window with no surface; the chrome keeps it");
                     }
+                } else {
+                    debug!("keyboard focus -> the chrome");
                 }
                 // Fall back to the chrome, so the keyboard always has a holder.
                 let surface = requested.or_else(|| {
@@ -854,13 +868,16 @@ impl DomicileCompositor {
                 // [`crate::which_engine`]. Rejoin before announcing windows, so
                 // each has a frame sink again.
                 self.rejoin_the_engine(served_by);
+                // Before the windows, so the page hears an agent's window held
+                // as it hears of it, as at its first frame
+                // (`agents_window_appeared`).
+                self.tell_the_chromes_the_seats(true);
                 // Catch up the new page on state it would otherwise only learn
                 // on the next change.
                 announce_open_apps(&self.hub);
                 // An empty clipboard is a valid message, so the normal
                 // broadcast works.
                 self.tell_the_chromes_the_clipboard();
-                self.tell_the_chromes_the_seats(true);
                 // A shell that reloaded while the screens were dark would
                 // otherwise assume someone is present.
                 self.tell_a_new_chrome_whether_anybody_is_here();
@@ -924,6 +941,12 @@ impl DomicileCompositor {
                 // The page let go of it while the resize was in flight.
                 Resized::Gone => debug!(id, "resize: a virtual monitor that is gone"),
             },
+            ClientRequest::ClaimScreenKeyboard { on } => self.claim_the_screen_keyboard(on),
+            ClientRequest::TypeOnScreen {
+                preedit,
+                commit,
+                delete,
+            } => self.type_on_screen(preedit, commit, delete),
             ClientRequest::SelectKeymap { keymap } => self.switch_the_keymap(&keymap),
             ClientRequest::SwitchShortcutsInhibitor { action } => {
                 self.switch_the_shortcuts_inhibitor(action);

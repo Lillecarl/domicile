@@ -2028,6 +2028,12 @@ export type DomicileWindow = {
    */
   readonly transientFor: string | null;
   /**
+   * The window was open before this page started: the page heard of it in
+   * the compositor's catch-up, as after a reload, and not as it opened. A
+   * shell that gives each new window the keyboard leaves this one alone.
+   */
+  readonly alreadyOpen: boolean;
+  /**
    * The page anchor the client asked to lay the window out at
    * (domicile_toplevel_anchor_v1), following every change; null for none, and
    * for a popup. The name means what the shell says it does. A shell with no

@@ -12,6 +12,7 @@
 #include "base/strings/utf_offset_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/bind_post_task.h"
+#include "ui/base/ime/character_composer.h"
 #include "ui/base/ime/composition_text.h"
 #include "ui/base/ime/ime_text_span.h"
 #include "ui/base/ime/linux/linux_input_method_context.h"
@@ -117,7 +118,8 @@ class DrmInputMethod::Context : public LinuxInputMethodContext {
           LinuxInputMethodContextDelegate* delegate)
       : owner_(std::move(owner)),
         delegate_(delegate),
-        widget_(delegate->GetClientWindowKey()) {}
+        widget_(delegate->GetClientWindowKey()),
+        composer_(CharacterComposer::PreeditStringMode::kAlwaysEnabled) {}
 
   Context(const Context&) = delete;
   Context& operator=(const Context&) = delete;
@@ -166,7 +168,7 @@ class DrmInputMethod::Context : public LinuxInputMethodContext {
     if (IsPassed(key_event) || !owner_) {
       return false;
     }
-    return owner_->TakesKey(this, key_event);
+    return owner_->TakesKey(this, key_event) || ComposedByChromium(key_event);
   }
 
   bool IsPeekKeyEvent(const KeyEvent& key_event) override { return false; }
@@ -203,13 +205,17 @@ class DrmInputMethod::Context : public LinuxInputMethodContext {
     Changed();
   }
 
-  void Reset() override { preediting_ = false; }
+  void Reset() override {
+    composer_.Reset();
+    preediting_ = false;
+  }
 
   void UpdateFocus(bool has_client,
                    TextInputType old_type,
                    const TextInputClientAttributes& new_client_attributes,
                    TextInputClient::FocusReason reason) override {
     focused_ = has_client;
+    composer_.Reset();
     preediting_ = false;
     field_ = DeskTextField();
     field_.enabled =
@@ -226,6 +232,27 @@ class DrmInputMethod::Context : public LinuxInputMethodContext {
   }
 
  private:
+  // Dead keys and compose sequences with no desk input method running, as
+  // Chromium's Wayland context does them. Without it a page hears the dead
+  // key and the letter apart, and no accent.
+  bool ComposedByChromium(const KeyEvent& key_event) {
+    if (key_event.type() != EventType::kKeyPressed ||
+        !composer_.FilterKeyPress(key_event)) {
+      return false;
+    }
+    DeskPreedit preedit;
+    preedit.text = base::UTF16ToUTF8(composer_.preedit_string());
+    preedit.cursor_begin = -1;
+    preedit.cursor_end = -1;
+    DeskComposition composition;
+    composition.preedit = std::move(preedit);
+    if (!composer_.composed_character().empty()) {
+      composition.commit = base::UTF16ToUTF8(composer_.composed_character());
+    }
+    Apply(composition);
+    return true;
+  }
+
   void Changed() {
     if (owner_) {
       owner_->Changed(this);
@@ -262,6 +289,7 @@ class DrmInputMethod::Context : public LinuxInputMethodContext {
   bool focused_ = false;
   // Whether the field shows a preedit this put there.
   bool preediting_ = false;
+  CharacterComposer composer_;
 };
 
 DrmInputMethod::Held::Held(gfx::AcceleratedWidget widget,

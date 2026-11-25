@@ -135,10 +135,34 @@ class DeskFocus {
 
   // The shell asks to give `window` the keys, or its own document (empty),
   // having handled every input up to `serial`. Granted unless a press that
-  // focused settled after that input. A request for a press still settling
-  // is decided right after that press, before any input after it; any other
+  // focused settled after that input. A request for a press or an event still
+  // settling is decided right after it, before any input after it; any other
   // after the inputs that came before it. `Next` gives the grant.
   void Request(std::string window, Serial serial);
+
+  // The shell hears event `serial`, which it may answer by moving the focus:
+  // a window opened or closed. Keys after it wait until the shell handled it
+  // (`EventHandled`), so they go where its answer sent the focus.
+  void ShellEvent(Serial serial);
+
+  // The key that is going now, `key`, is an event the shell handles: a chord
+  // it claimed, or a key for its own document. Its event waits as
+  // ShellEvent's, before every input that waits, and so do `released`, keys
+  // after it that `Next` gave back and that have not gone.
+  void KeyEvent(Serial key, const std::deque<KeyId>& released);
+
+  // Whether the shell's own document hears the keys: no window and no guest.
+  bool ShellHasKeys() const;
+
+  // The shell handled event `serial`: every ask it made for it came before.
+  // Nothing for an event no longer waiting.
+  void EventHandled(Serial serial);
+
+  // Whether event `serial` still waits.
+  bool EventWaits(Serial serial) const;
+
+  // The shell's document went away: it handles no event that waits.
+  void EventsGone();
 
   // The compositor moved its keyboard to `window`, or to the shell (empty),
   // on its own: a window opened, or the one with the keys closed. A guest
@@ -180,6 +204,12 @@ class DeskFocus {
     Serial serial = 0;
   };
 
+  // An event the shell hears, until it handled it.
+  struct EventMark {
+    Serial serial = 0;
+    bool handled = false;
+  };
+
   struct RequestMark {
     std::string window;
     Serial serial = 0;
@@ -196,9 +226,11 @@ class DeskFocus {
   void Focused(std::string window);
   void Hold(Holder holder, std::string window);
 
-  // Unsettled presses, and the keys, requests and lines behind them, oldest
-  // first. Between calls to `Next`, empty or starting with an unsettled press.
-  std::deque<std::variant<PressMark, KeyId, RequestMark, CompositorMark>>
+  // Unsettled presses and events, and the keys, requests and lines behind
+  // them, oldest first. Between calls to `Next`, empty or starting with an
+  // unsettled press or event.
+  std::deque<
+      std::variant<PressMark, KeyId, RequestMark, CompositorMark, EventMark>>
       waiting_;
   std::set<std::string> closed_;
   // The serial of the newest press that settled and focused.

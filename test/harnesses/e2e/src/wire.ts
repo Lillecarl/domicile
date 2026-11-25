@@ -2834,6 +2834,7 @@ export const hostMessageSchema = z.union([
     type: z.literal("modifiers"),
   }),
   z.object({
+    already_open: z.boolean().optional(),
     app_id: z.string(),
     client_frame: z.boolean(),
     desktop_id: z
@@ -2849,6 +2850,10 @@ export const hostMessageSchema = z.union([
       .nullish()
       .transform((value) => value ?? undefined),
     toplevel_id: z.string(),
+    transient_for: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
     type: z.literal("app_appeared"),
   }),
   z.object({

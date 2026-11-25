@@ -147,10 +147,12 @@ $ domicile screenshot --fit 1280 desk.png
 A point in the PNG is a point for `pointer`, scaled by `place.size` over
 `width` and `height`.
 
-## `domicile pointer [--agent <session>] <x>,<y> [click|double-click|right-click|middle-click]`
+## `domicile pointer [--agent <session>] <x>,<y> [click|double-click|right-click|middle-click|back-click|forward-click]`
 
 Move the pointer to `<x>,<y>`, in logical pixels from the desk's top-left
-corner, then click the left, right or middle button there.
+corner, then click the left, right or middle button there, or a side
+button: `back-click` and `forward-click` are the buttons a browser goes back
+and forward with.
 
 `--agent` sends it on agent `<session>`'s own pointer and keyboard instead of
 the user's, as `pointer`, `drag`, `scroll`, `key`, `type` and `focus-window`

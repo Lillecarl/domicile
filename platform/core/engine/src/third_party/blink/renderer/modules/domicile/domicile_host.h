@@ -508,7 +508,10 @@ class MODULES_EXPORT DomicileHost final
                    bool client_frame,
                    domicile::mojom::blink::WindowOwnerPtr owner,
                    const String& toplevel_id,
-                   uint32_t frame) override;
+                   uint32_t frame,
+                   const String& transient_for,
+                   bool already_open,
+                   uint64_t serial) override;
   void AppResized(const String& app_id, double width, double height) override;
   void AppMinSize(const String& app_id, double width, double height) override;
   void AppMaxSize(const String& app_id, double width, double height) override;
@@ -520,7 +523,7 @@ class MODULES_EXPORT DomicileHost final
                    double height,
                    bool grab,
                    Vector<domicile::mojom::blink::AppFramePtr> frames) override;
-  void AppClosed(const String& app_id) override;
+  void AppClosed(const String& app_id, uint64_t serial) override;
   void AppCursor(const String& app_id,
                  domicile::mojom::blink::CursorShape cursor,
                  domicile::mojom::blink::AppCursorImagePtr image) override;
@@ -714,9 +717,13 @@ class MODULES_EXPORT DomicileHost final
   void FocusAppKeyboard(const String& app_id);
   // And asks for it back for the page.
   void FocusChromeKeyboard();
-  // Records the serial of a chord, gesture or tap the browser sent.
+  // Records the serial of a chord, gesture, tap or window event the browser
+  // sent.
   void Handled(uint64_t serial);
   uint64_t NewestSerial() const;
+  // Tells the browser the page handled event `serial`, once its listeners
+  // returned: the keys after it wait for this. Nothing for 0.
+  void EventDone(uint64_t serial);
   // A press off every <app> takes the keyboard back to the page, unless the
   // shell says the press was for the window after all.
   void ReleaseKeyboardOffApp(Event* event);

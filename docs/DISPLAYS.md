@@ -30,6 +30,12 @@ How the compositor arranges the monitors the engine scans out on. Overview:
 A profile names the displays it is for. The first profile whose displays are
 all plugged in wins. This is kanshi's model.
 
+A profile can name a virtual monitor (`virtual-<n>`, see
+[CASTING-TO-TVS.md](CASTING-TO-TVS.md)) to place it, as on a headless desk.
+Profiles are first matched against every display, virtual ones included. When
+none names them all, they are matched against the monitors alone, and each
+virtual monitor extends that desk (`screens::matched`).
+
 ```json
 {
   "output": {

@@ -100,6 +100,7 @@ use domicile_launch::restart::{
     keep_the_parts_up, renderer_unavailable, restarts, Attempt, Ending, PartAttempt, Policy,
     Started, CLEANLY,
 };
+use domicile_launch::run_dir;
 use domicile_launch::serving::serve;
 use domicile_launch::session::Session;
 use domicile_launch::shell_path::{Shell, ShellFiles};
@@ -2055,7 +2056,7 @@ fn desktop(shell: Option<&str>, flag: Option<&Path>) -> Result<ExitCode, String>
         .map_err(|why| format!("cannot claim a profile beside {}: {why}", kept.display()))?;
 
     // A per-run directory for sockets, so concurrent desktops do not collide.
-    let runtime = tempdir().map_err(|why| format!("no runtime directory: {why}"))?;
+    let runtime = run_dir::create().map_err(|why| format!("no runtime directory: {why}"))?;
     let control = address(env("XDG_RUNTIME_DIR").as_deref(), std::process::id());
 
     let platform = platform(
@@ -3418,18 +3419,4 @@ fn data_of(browser: &Path) -> Result<PathBuf, String> {
         .and_then(Path::parent)
         .map(|installation| installation.join("share"))
         .ok_or_else(|| format!("{} is in no installation of its own", browser.display()))
-}
-
-/// Creates this run's directory under `XDG_RUNTIME_DIR` (mode 700), or the
-/// temp directory as a fallback.
-///
-/// The temp directory is world-readable, so there the sockets' own permissions
-/// protect them.
-fn tempdir() -> std::io::Result<std::path::PathBuf> {
-    let base = std::env::var("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| std::env::temp_dir());
-    let mine = base.join(format!("domicile-{}", std::process::id()));
-    std::fs::create_dir_all(&mine)?;
-    Ok(mine)
 }

@@ -641,6 +641,7 @@ const wireAnswer = (answer: PortalAnswer): WireAnswer => {
               },
             }),
         ...(answer.seconds === undefined ? {} : { seconds: answer.seconds }),
+        ...(answer.silent ? { silent: true } : {}),
         sources: answer.sources.map((source) => wireSource(source)),
       };
     case PortalAnswerKind.Stop:

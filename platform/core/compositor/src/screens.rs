@@ -12,7 +12,9 @@
 //! [`Screens::reloaded_into`] and [`Screens::replugged_into`] pick the source.
 //! See `docs/DISPLAYS.md`. Kept free of Smithay so it can be unit tested.
 
-use domicile_config::{ConfigError, Connected, Desk, Desktop, InputConfig, Layout, OutputConfig};
+use domicile_config::{
+    ConfigError, Connected, Desk, Desktop, DisplayOverride, InputConfig, Layout, OutputConfig,
+};
 use domicile_eis::barriers::Zone;
 use domicile_protocol::{
     AdaptiveSync as WireAdaptiveSync, DisplayHdr, DisplayInfo, DisplayTransform, MonitorInfo, Scale,
@@ -405,8 +407,8 @@ impl Screens {
     /// The outputs a matched profile makes of the engine's displays.
     ///
     /// The profile sets position, scale and rotation. The panel's own
-    /// properties come from the engine's reading. Virtual displays, which no
-    /// profile names, extend the desk; see [`Screens::extended_onto`].
+    /// properties come from the engine's reading. Virtual displays the profile
+    /// does not name extend the desk; see [`Screens::extended_onto`].
     pub fn from_the_layout(
         layout: &Layout,
         displays: &[Display],
@@ -498,6 +500,14 @@ impl Screens {
         let added: Vec<(&Display, f64, (u32, u32))> = displays
             .iter()
             .filter(|display| display.is_virtual())
+            // A profile that names a virtual monitor has placed it, or left it
+            // dark.
+            .filter(|display| {
+                !self
+                    .scanout
+                    .iter()
+                    .any(|connector| connector.id == display.id)
+            })
             .map(|display| {
                 let scale = virtuals
                     .iter()
@@ -618,6 +628,7 @@ impl Screens {
                         output.logical.1,
                     ),
                     scale: output.scale,
+                    framerate: crate::casting::framerate_of(output.refresh_mhz),
                 })
             })
             .collect();
@@ -637,6 +648,7 @@ impl Screens {
                 .iter()
                 .map(|output| output.scale)
                 .fold(f64::MIN, f64::max),
+            framerate: crate::casting::MAX_FRAMERATE,
         }]
     }
 
@@ -684,6 +696,22 @@ impl Screens {
             .iter()
             .find_map(|connector| engine_pixel_on(connector, point))
             .unwrap_or(point)
+    }
+
+    /// Engine pixels per desktop pixel at desktop point `point`, by the
+    /// [`Screens::scanout`] connector whose desk holds it, as
+    /// [`Screens::engine_pixel_of`] scales it; 1 on no connector's desk.
+    pub fn engine_scale_at(&self, (x, y): (f64, f64)) -> f64 {
+        self.scanout
+            .iter()
+            .find(|connector| {
+                connector.desk.is_some_and(|desk| {
+                    let (left, top) = (f64::from(desk.position.0), f64::from(desk.position.1));
+                    (left..left + f64::from(desk.size.0)).contains(&x)
+                        && (top..top + f64::from(desk.size.1)).contains(&y)
+                })
+            })
+            .map_or(1.0, |connector| connector.scale)
     }
 
     /// The desktop a reloaded config makes, or `None` to keep this one.
@@ -771,7 +799,7 @@ impl Screens {
         if output.desktop().is_some() {
             Ok(None)
         } else {
-            Ok(match output.layout(&connected(displays, vendors))? {
+            Ok(match output.layout(&matched(output, displays, vendors))? {
                 Some(layout) => Some(Screens::from_the_layout(
                     &layout, displays, vendors, virtuals,
                 )),
@@ -926,12 +954,77 @@ pub fn name_of(display: &Display) -> String {
     }
 }
 
-/// The engine's displays under the names a config matches. A virtual display
-/// is none of them: it lives only as long as its cast.
+/// The engine's monitors under the names a config matches, virtual ones left
+/// out.
 pub(crate) fn connected(displays: &[Display], vendors: &Vendors) -> Vec<Connected> {
+    listed(
+        displays.iter().filter(|display| !display.is_virtual()),
+        vendors,
+    )
+}
+
+/// Every engine display under the names a config matches, virtual monitors
+/// included.
+pub(crate) fn every_display(displays: &[Display], vendors: &Vendors) -> Vec<Connected> {
+    listed(displays.iter(), vendors)
+}
+
+/// The virtual monitors alone, under the names a config matches.
+pub(crate) fn virtual_monitors(displays: &[Display], vendors: &Vendors) -> Vec<Connected> {
+    listed(
+        displays.iter().filter(|display| display.is_virtual()),
+        vendors,
+    )
+}
+
+/// The displays `output`'s profiles are matched against.
+///
+/// Every display when a profile names them all, virtual monitors included:
+/// that places a headless desk's monitors, or a TV beside the desk. Otherwise
+/// the monitors alone, so a profile still matches while a TV comes and goes
+/// with its cast, and the TV extends the desk ([`Screens::extended_onto`]).
+pub(crate) fn matched(
+    output: &OutputConfig,
+    displays: &[Display],
+    vendors: &Vendors,
+) -> Vec<Connected> {
+    let every = every_display(displays, vendors);
+    if output.matches(&every) {
+        every
+    } else {
+        connected(displays, vendors)
+    }
+}
+
+/// `output` with `overrides`, `domicile configure-display`'s changes, laid
+/// over the profile they apply to.
+///
+/// A change to a virtual monitor makes a profile that names it, so it is laid
+/// over every display. Any other is laid over the displays `output` matches
+/// ([`matched`]), so a TV that comes and goes with its cast still extends the
+/// desk.
+pub(crate) fn overridden(
+    output: &OutputConfig,
+    overrides: &[DisplayOverride],
+    displays: &[Display],
+    vendors: &Vendors,
+) -> Result<OutputConfig, ConfigError> {
+    let virtuals = virtual_monitors(displays, vendors);
+    let changes_a_virtual = overrides.iter().any(|change| {
+        virtuals
+            .iter()
+            .any(|display| display.is_named(&change.display))
+    });
+    let laid_over = if changes_a_virtual {
+        every_display(displays, vendors)
+    } else {
+        matched(output, displays, vendors)
+    };
+    output.overridden(&laid_over, overrides)
+}
+
+fn listed<'a>(displays: impl Iterator<Item = &'a Display>, vendors: &Vendors) -> Vec<Connected> {
     displays
-        .iter()
-        .filter(|display| !display.is_virtual())
         .map(|display| Connected {
             name: name_of(display),
             description: display.description.clone(),
@@ -1568,6 +1661,7 @@ mod tests {
                 display: 0,
                 desk: (0, 0, 1280, 800),
                 scale: 2.0,
+                framerate: 60,
             }]
         );
     }
@@ -2867,17 +2961,148 @@ mod tests {
         assert_eq!(placed.size(), (1920, 3740));
     }
 
+    const SCATTERED_PANES: &str = r#"
+{
+  "output": {
+    "profiles": [
+      {
+        "name": "scattered",
+        "displays": [
+          { "display": "virtual-1", "position": [-700, 500] },
+          { "display": "virtual-2", "position": [0, 300], "scale": 2 }
+        ]
+      }
+    ]
+  }
+}
+"#;
+
     #[test]
-    fn a_profile_cannot_name_a_virtual_monitor() {
-        // Profiles describe the monitors on the desk. A TV comes and goes
-        // with its cast, so naming one would make the profile match only
-        // while casting.
+    fn a_profile_places_a_headless_desks_virtual_monitors() {
+        let displays = [
+            a_pane(1, (0, 0), (600, 400)),
+            a_pane(2, (600, 0), (1280, 720)),
+        ];
+
+        let placed = Screens::nested()
+            .replugged_into(&displays, &output(SCATTERED_PANES), &unspelled(), &[])
+            .expect("the profile should be applicable")
+            .expect("a matched profile defines the desktop");
+
+        assert_eq!(
+            placed
+                .outputs()
+                .map(|output| (output.name.as_str(), output.position, output.logical))
+                .collect::<Vec<_>>(),
+            vec![
+                ("virtual-1", (0, 200), (600, 400)),
+                ("virtual-2", (700, 0), (640, 360)),
+            ],
+            "each once, where the profile put it"
+        );
+        assert_eq!(placed.size(), (1340, 600));
+        assert_eq!(
+            placed
+                .scanout()
+                .iter()
+                .map(|connector| (connector.id, connector.desk.map(|desk| desk.position)))
+                .collect::<Vec<_>>(),
+            vec![
+                (VirtualDisplay::id_of(1), Some((0, 200))),
+                (VirtualDisplay::id_of(2), Some((700, 0))),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_profile_can_place_a_tv_beside_the_monitors() {
         let mut displays = plugged_in();
         displays.push(a_tv());
+        let beside = r#"{ "output": { "profiles": [ { "name": "tv", "displays": [
+            { "display": "drm-1", "position": [0, 0] },
+            { "display": "virtual-1", "position": [2880, 0] }
+        ] } ] } }"#;
 
-        assert!(connected(&displays, &unspelled())
+        let placed = Screens::nested()
+            .replugged_into(&displays, &output(beside), &unspelled(), &[])
+            .expect("the profile should be applicable")
+            .expect("a matched profile defines the desktop");
+
+        assert_eq!(
+            placed
+                .outputs()
+                .map(|output| (output.name.as_str(), output.position))
+                .collect::<Vec<_>>(),
+            vec![("drm-1", (0, 0)), ("virtual-1", (2880, 0))]
+        );
+    }
+
+    #[test]
+    fn a_profile_naming_a_tv_does_not_match_the_monitors_alone() {
+        // The TV comes and goes with its cast; without it, the engine's
+        // reading stands.
+        let beside = r#"{ "output": { "profiles": [ { "name": "tv", "displays": [
+            { "display": "drm-1", "position": [0, 0] },
+            { "display": "virtual-1", "position": [2880, 0] }
+        ] } ] } }"#;
+
+        assert!(!output(beside).matches(&every_display(&plugged_in(), &unspelled())));
+    }
+
+    #[test]
+    fn configure_display_finds_a_virtual_monitor() {
+        let displays = [a_pane(1, (0, 0), (600, 400))];
+
+        assert!(every_display(&displays, &unspelled())
             .iter()
-            .all(|connected| connected.name != "virtual-1"));
+            .any(|display| display.is_named("virtual-1")));
+    }
+
+    #[test]
+    fn a_change_to_a_virtual_monitor_places_it() {
+        // Laid over the monitors alone, which a headless desk has none of,
+        // the change would name nothing.
+        let displays = [
+            a_pane(1, (0, 0), (600, 400)),
+            a_pane(2, (600, 0), (1280, 720)),
+        ];
+        let doubled = [DisplayOverride {
+            display: "virtual-2".to_string(),
+            scale: Some(2.0),
+            ..DisplayOverride::default()
+        }];
+
+        let laid_out = overridden(&output("{}"), &doubled, &displays, &unspelled())
+            .expect("the change should apply");
+        let placed = Screens::nested()
+            .replugged_into(&displays, &laid_out, &unspelled(), &[])
+            .expect("the profile should be applicable")
+            .expect("the change makes a profile");
+
+        assert_eq!(
+            placed
+                .outputs()
+                .map(|output| (output.name.as_str(), output.logical))
+                .collect::<Vec<_>>(),
+            vec![("virtual-1", (600, 400)), ("virtual-2", (640, 360))]
+        );
+    }
+
+    #[test]
+    fn a_change_to_a_monitor_leaves_a_tv_extending_the_desk() {
+        let mut displays = plugged_in();
+        displays.push(a_tv());
+        let doubled = [DisplayOverride {
+            display: "drm-1".to_string(),
+            scale: Some(2.0),
+            ..DisplayOverride::default()
+        }];
+
+        let laid_out = overridden(&output("{}"), &doubled, &displays, &unspelled())
+            .expect("the change should apply");
+
+        assert!(laid_out.matches(&connected(&displays, &unspelled())));
+        assert!(!laid_out.matches(&every_display(&displays, &unspelled())));
     }
 
     #[test]

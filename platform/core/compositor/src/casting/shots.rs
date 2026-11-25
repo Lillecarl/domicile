@@ -82,6 +82,39 @@ pub fn window(
     compose(size, &layers, Some(renderer)).map_err(|why| why.to_string())
 }
 
+/// The most pixels a point a subsurface raises a window's shot to. A video
+/// scaled down into a small subsurface can show hundreds of pixels a point;
+/// no monitor shows more than 4.
+const MOST_PIXELS_A_POINT: f64 = 4.0;
+
+/// The size and pixels a point of a window's shot: its own frame, `own`
+/// pixels at `own_density` pixels a point, scaled to the densest of its
+/// surfaces' `densities`, up to [`MOST_PIXELS_A_POINT`]. Waydroid stretches a
+/// one-pixel buffer under an Android window's content, so the window's own
+/// frame alone gives a one-pixel shot.
+pub fn shot_size(
+    own: (u32, u32),
+    own_density: (f64, f64),
+    densities: impl IntoIterator<Item = (f64, f64)>,
+) -> ((u32, u32), (f64, f64)) {
+    let density = densities.into_iter().fold(own_density, |most, each| {
+        (
+            most.0.max(each.0.min(MOST_PIXELS_A_POINT)),
+            most.1.max(each.1.min(MOST_PIXELS_A_POINT)),
+        )
+    });
+    let across = |pixels: u32, own: f64, most: f64| {
+        ((f64::from(pixels) / own) * most).round().max(1.0) as u32
+    };
+    (
+        (
+            across(own.0, own_density.0, density.0),
+            across(own.1, own_density.1, density.1),
+        ),
+        density,
+    )
+}
+
 /// The part of `shown`'s buffer that is the surface, with the whole buffer
 /// spelled out.
 pub fn sampled(shown: &Shown) -> Sampled {
@@ -97,6 +130,27 @@ pub fn surfaces(app_id: &str, children: &HashMap<String, Vec<Child>>) -> Vec<Str
     while let Some(surface) = found.get(next) {
         let own = children.get(surface).map_or(&[][..], Vec::as_slice);
         found.extend(own.iter().map(|child| child.app_id.clone()));
+        next += 1;
+    }
+    found
+}
+
+/// `app_id` and the subsurfaces a shot of it shows: those that have `drawn`
+/// a frame, under a parent that shows, as [`stack`] places them.
+pub fn shown_surfaces(
+    app_id: &str,
+    children: &HashMap<String, Vec<Child>>,
+    drawn: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut found = vec![app_id.to_string()];
+    let mut next = 0;
+    while let Some(surface) = found.get(next) {
+        let own = children.get(surface).map_or(&[][..], Vec::as_slice);
+        found.extend(
+            own.iter()
+                .filter(|child| drawn(&child.app_id))
+                .map(|child| child.app_id.clone()),
+        );
         next += 1;
     }
     found
@@ -270,6 +324,46 @@ mod tests {
     use super::*;
     use crate::casting::gpu::Snapshot;
 
+    #[test]
+    fn a_window_over_a_stretched_pixel_is_shot_at_its_contents_density() {
+        // Waydroid: a 1x1 buffer stretched over 393x774 points, under
+        // content drawn at 2.75 pixels a point.
+        let own = (1.0 / 393.0, 1.0 / 774.0);
+        assert_eq!(
+            shot_size((1, 1), own, [(2.75, 2.75)]),
+            ((1081, 2129), (2.75, 2.75))
+        );
+        // A window that draws itself keeps its own size.
+        assert_eq!(
+            shot_size((800, 600), (2.0, 2.0), [(1.0, 1.0)]),
+            ((800, 600), (2.0, 2.0))
+        );
+        // A 4K video scaled into a 10x10 point subsurface draws no finer
+        // than a monitor can show.
+        assert_eq!(
+            shot_size((1280, 720), (1.0, 1.0), [(384.0, 216.0)]),
+            ((5120, 2880), (4.0, 4.0))
+        );
+    }
+
+    #[test]
+    fn a_shot_shows_the_drawn_subsurfaces_under_shown_parents() {
+        let child = |app_id: &str| Child {
+            app_id: app_id.into(),
+            position: (0.0, 0.0),
+            size: (1.0, 1.0),
+            above: true,
+        };
+        let children = HashMap::from([
+            ("app".to_string(), vec![child("video"), child("undrawn")]),
+            ("undrawn".to_string(), vec![child("in-undrawn")]),
+        ]);
+
+        let shown = shown_surfaces("app", &children, |app_id| app_id != "undrawn");
+
+        assert_eq!(shown, ["app", "video"]);
+    }
+
     /// A 2x1 monitor at 1x, and a 1x1 one at 2x to its right.
     fn screens() -> [Screen; 2] {
         [
@@ -278,12 +372,14 @@ mod tests {
                 display: 1,
                 desk: (0, 0, 2, 1),
                 scale: 1.0,
+                framerate: 60,
             },
             Screen {
                 name: "drm-2".into(),
                 display: 2,
                 desk: (2, -1, 1, 1),
                 scale: 2.0,
+                framerate: 60,
             },
         ]
     }

@@ -17,6 +17,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -602,10 +603,29 @@ fn answer(
         });
     let names = zbus::block_on(zbus::fdo::DBusProxy::new(&connection))?;
     let mut acquired = zbus::block_on(names.receive_name_acquired_with_args(&[(0, BUS_NAME)]))?;
+    let mut frontends =
+        zbus::block_on(names.receive_name_owner_changed_with_args(&[(0, FRONTEND_NAME)]))?;
+    let restart_left = Arc::new(AtomicBool::new(false));
     let saying = connection.clone();
+    let arming = Arc::clone(&restart_left);
     thread::spawn(move || {
         for _ in std::iter::from_fn(|| zbus::block_on(acquired.next())) {
             say_which_desktop(&saying, &environment);
+            // A desk in another session's window leaves that session's
+            // frontend alone.
+            if !environment.is_empty() {
+                arming.store(true, Ordering::SeqCst);
+                restart_a_frontend_that_missed_this_backend(&saying, &arming);
+            }
+        }
+    });
+    let watching = connection.clone();
+    thread::spawn(move || {
+        for changed in std::iter::from_fn(|| zbus::block_on(frontends.next())) {
+            let owned = changed.args().is_ok_and(|args| args.new_owner().is_some());
+            if owned {
+                restart_a_frontend_that_missed_this_backend(&watching, &restart_left);
+            }
         }
     });
     crate::bus_names::take(&connection, BUS_NAME, in_a_window)?;
@@ -940,6 +960,76 @@ fn say_which_desktop(connection: &zbus::Connection, environment: &[(&str, String
 
 /// The portal frontend's systemd user unit.
 const FRONTEND_UNIT: &str = "xdg-desktop-portal.service";
+
+/// The portal frontend's bus name.
+const FRONTEND_NAME: &str = "org.freedesktop.portal.Desktop";
+
+/// Restarts a frontend that loaded before this backend took its name, at most
+/// once each time `restart_left` is set.
+///
+/// The frontend copies ScreenCast's `version` from this backend once, when it
+/// loads, and mirrors `AvailableCursorModes` only for a version of 2 or more
+/// (xdg-desktop-portal 1.22, `screen_cast_new`). One that loaded first, as when
+/// the engine D-Bus activates it at login, reports version 0 and no cursor
+/// modes until it exits, and refuses every `cursor_mode`: OBS gets
+/// "Unavailable cursor mode 1" and no picker shows. The frontend owns its name
+/// only after it has loaded, so it is checked each time the name gets an
+/// owner. The once keeps a backend that really answers 0 from a restart loop.
+fn restart_a_frontend_that_missed_this_backend(
+    connection: &zbus::Connection,
+    restart_left: &AtomicBool,
+) {
+    if !missed_this_backend(frontend_screen_cast_version(connection)) {
+        return;
+    }
+    if !restart_left.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    let restarted = zbus::block_on(zbus::Proxy::new(
+        connection,
+        "org.freedesktop.systemd1",
+        "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager",
+    ))
+    .and_then(|systemd| {
+        zbus::block_on(
+            systemd.call::<_, _, OwnedObjectPath>("TryRestartUnit", &(FRONTEND_UNIT, "replace")),
+        )
+    });
+    match restarted {
+        Ok(_) => debug!("restarted the portal frontend, which had loaded before this backend"),
+        Err(why) => warn!(
+            %why,
+            "the portal frontend loaded before this backend, so screen casts that ask for a \
+             cursor mode fail, and it could not be restarted"
+        ),
+    }
+}
+
+/// The running frontend's ScreenCast `version`: `None` when no frontend runs
+/// or it has no ScreenCast. Never starts one.
+fn frontend_screen_cast_version(connection: &zbus::Connection) -> Option<u32> {
+    let properties = zbus::block_on(zbus::Proxy::new(
+        connection,
+        FRONTEND_NAME,
+        OBJECT_PATH,
+        "org.freedesktop.DBus.Properties",
+    ))
+    .ok()?;
+    let version: OwnedVariant = zbus::block_on(properties.call_with_flags(
+        "Get",
+        zbus::proxy::MethodFlags::NO_AUTO_START,
+        &("org.freedesktop.portal.ScreenCast", "version"),
+    ))
+    .ok()??;
+    u32::try_from(&*version).ok()
+}
+
+/// Whether a frontend whose ScreenCast reports `version` loaded before this
+/// backend: the frontend reports 0 only for a backend it could not read.
+fn missed_this_backend(version: Option<u32>) -> bool {
+    version == Some(0)
+}
 
 /// Restarts a portal frontend that started under another desktop's name.
 ///
@@ -2020,6 +2110,22 @@ mod tests {
             b"HOME=/home/ada\0XDG_CURRENT_DESKTOP=domicile\0PATH=/bin\0"
         ));
         assert!(names_this_desktop(b"XDG_CURRENT_DESKTOP=sway:Domicile"));
+    }
+
+    #[test]
+    fn a_frontend_that_read_screen_casts_version_is_left_running() {
+        assert!(!missed_this_backend(Some(5)));
+        assert!(!missed_this_backend(Some(1)));
+    }
+
+    #[test]
+    fn a_frontend_that_loaded_before_this_backend_is_restarted() {
+        assert!(missed_this_backend(Some(0)));
+    }
+
+    #[test]
+    fn no_frontend_or_one_without_screen_cast_is_left_alone() {
+        assert!(!missed_this_backend(None));
     }
 
     #[test]

@@ -97,6 +97,8 @@ struct Told {
   std::optional<std::string> devtools_agent;
   std::string devtools_method;
   std::optional<base::DictValue> devtools_params;
+  // Passed to AnswerCommand as CommandActions::debug_insecure.
+  bool debug_insecure = false;
   std::optional<int> min_log_level;
   std::string vmodule;
 };
@@ -524,7 +526,8 @@ std::string Answer(std::string_view line,
                  .send_devtools = send_devtools,
                  .set_log_levels = set_log_levels,
                  .list_browser_windows = list_browser_windows,
-                 .find_private_areas = find_private_areas},
+                 .find_private_areas = find_private_areas,
+                 .debug_insecure = told->debug_insecure},
                 base::BindOnce([](std::string* out,
                                   std::string line) { *out = std::move(line); },
                                &told->reply));
@@ -1875,6 +1878,78 @@ TEST(CommandProtocolTest, SendsADevToolsMethodForAnAgentSeat) {
                           &told)),
             "devtools");
   EXPECT_EQ(told.devtools_agent, "agent-3");
+}
+
+TEST(CommandProtocolTest, RefusesRuntimeEvaluateWithoutDebugInsecure) {
+  Told told;
+  const std::string reply =
+      Answer(R"({"type":"devtools","version":1,"window":"shell",)"
+             R"("method":"Runtime.evaluate","params":{"expression":"1"}})",
+             &told);
+  EXPECT_EQ(TypeOf(reply), "refused");
+  EXPECT_THAT(WhyOf(reply), HasSubstr("not a method agents get"));
+  EXPECT_TRUE(told.devtools_method.empty());
+}
+
+TEST(CommandProtocolTest, SendsRuntimeEvaluateWithDebugInsecure) {
+  Told told;
+  told.debug_insecure = true;
+  EXPECT_EQ(TypeOf(Answer(R"({"type":"devtools","version":1,"window":"shell",)"
+                          R"("method":"Runtime.evaluate",)"
+                          R"("params":{"expression":"1"}})",
+                          &told)),
+            "devtools");
+  EXPECT_EQ(told.devtools_window, "shell");
+  EXPECT_EQ(told.devtools_method, "Runtime.evaluate");
+
+  // A refusal then names it among what devtools sends.
+  Told refused;
+  refused.debug_insecure = true;
+  const std::string reply =
+      Answer(R"({"type":"devtools","version":1,"window":"shell",)"
+             R"("method":"Runtime.callFunctionOn"})",
+             &refused);
+  EXPECT_EQ(TypeOf(reply), "refused");
+  EXPECT_THAT(WhyOf(reply), HasSubstr("Page.reload, Runtime.evaluate"));
+}
+
+// What the agent's input gives the page is the agent's: a file chooser or a
+// copy it starts. A tap and a swipe carry no `type`.
+TEST(CommandProtocolTest, APressAKeyATapOrASwipeGivesUserActivation) {
+  base::DictValue pressed;
+  pressed.Set("type", "mousePressed");
+  base::DictValue moved;
+  moved.Set("type", "mouseMoved");
+  base::DictValue key_down;
+  key_down.Set("type", "keyDown");
+  base::DictValue key_up;
+  key_up.Set("type", "keyUp");
+
+  EXPECT_TRUE(GivesUserActivation("Input.dispatchMouseEvent", pressed));
+  EXPECT_FALSE(GivesUserActivation("Input.dispatchMouseEvent", moved));
+  EXPECT_TRUE(GivesUserActivation("Input.dispatchKeyEvent", key_down));
+  EXPECT_FALSE(GivesUserActivation("Input.dispatchKeyEvent", key_up));
+  EXPECT_TRUE(
+      GivesUserActivation("Input.synthesizeTapGesture", base::DictValue()));
+  EXPECT_TRUE(
+      GivesUserActivation("Input.synthesizeScrollGesture", base::DictValue()));
+  EXPECT_FALSE(GivesUserActivation("Page.reload", base::DictValue()));
+}
+
+// A tap or a swipe, each a whole gesture, so a page made for fingers can be
+// driven.
+TEST(CommandProtocolTest, SendsATapAndASwipe) {
+  for (const std::string method :
+       {"Input.synthesizeTapGesture", "Input.synthesizeScrollGesture"}) {
+    Told told;
+    EXPECT_EQ(TypeOf(Answer(base::StrCat({R"({"type":"devtools","version":1,)",
+                                          R"("window":"w1","method":")",
+                                          method, R"("})"}),
+                            &told)),
+              "devtools")
+        << method;
+    EXPECT_EQ(told.devtools_method, method);
+  }
 }
 
 // `domicile devtools` by hand names no seat.

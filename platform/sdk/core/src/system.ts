@@ -188,6 +188,41 @@ export type Subprocess = {
   kill: (signal?: Signal) => void;
 };
 
+/** A terminal's size in character cells. */
+export type TerminalSize = {
+  cols: number;
+  rows: number;
+};
+
+export type TerminalOptions = Omit<SpawnOptions, "stdin"> & {
+  /** Its size at the start; {@link TerminalProcess.resize} changes it. */
+  size: TerminalSize;
+};
+
+/**
+ * A process on a pseudo-terminal of its own, its controlling terminal: what
+ * a terminal emulator runs. It reads what {@link TerminalProcess.write}
+ * types and writes everything to {@link TerminalProcess.output}.
+ */
+export type TerminalProcess = {
+  output: ReadableStream<Uint8Array>;
+  /**
+   * Settles when the process exits, after the output it wrote, even while a
+   * program it left in the background holds the terminal.
+   */
+  exited: Promise<Result<Exit, SystemError>>;
+  /** Type `data` on the terminal, as keys pressed. */
+  write: (data: Uint8Array | string) => void;
+  /** Its foreground process group gets `SIGWINCH`. */
+  resize: (size: TerminalSize) => void;
+  /**
+   * Signals the process's own group. Its foreground job may be another
+   * group: {@link Signal.Hup} is what closing a terminal sends a shell,
+   * which passes it on to its jobs.
+   */
+  kill: (signal?: Signal) => void;
+};
+
 export enum Bus {
   Session,
   System,
@@ -399,6 +434,31 @@ export type ScreenshotKept = ReturnType<
 
 /** A watch's `items` hear the absolute path of each change. */
 export type Watch = Listening<Listened<string>>;
+
+/** A button of the pointer {@link System.lendPointer} lends. */
+export type PointerButton = "left" | "right" | "middle" | "back" | "forward";
+
+/**
+ * The user's pointer, lent to the page, as a touchpad it draws needs: one
+ * more pointing device. Each call sends at once. Distances are logical
+ * pixels; the desk accelerates none of them, so the page sends the motion it
+ * wants. A distance that is not finite throws a `RangeError`.
+ */
+export type LentPointer = {
+  /** Move the pointer by `dx`, `dy`. */
+  move: (dx: number, dy: number) => void;
+  press: (button: PointerButton) => void;
+  release: (button: PointerButton) => void;
+  /** Smooth scrolling; positive is down and right. */
+  scroll: (dx: number, dy: number) => void;
+  /** Give the pointer back: every button it holds comes up. */
+  giveBack: () => void;
+  /**
+   * `Ok` after {@link LentPointer.giveBack}. `Err` when it went with its
+   * compositor; the next one does not have it.
+   */
+  ended: Promise<Result<"given back", SystemError>>;
+};
 
 /** A monitor for {@link System.addVirtualMonitor} to add. */
 export type VirtualMonitorMode = {

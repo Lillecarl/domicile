@@ -387,6 +387,9 @@ void InjectInput(const domicile::mojom::DeskInput& input) {
     case domicile::mojom::DeskInputKind::kKey:
       kind = ui::DomicileDeskInput::Kind::kKey;
       break;
+    case domicile::mojom::DeskInputKind::kMotion:
+      kind = ui::DomicileDeskInput::Kind::kMotion;
+      break;
   }
   ui::OzonePlatform::GetInstance()->InjectDomicileInput({.kind = kind,
                                                          .x = input.x,

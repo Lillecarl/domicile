@@ -80,10 +80,12 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - The engine adds a `DisplaySnapshot` of type `NETWORK` for each to the DRM
   reading, with connector `virtual-<n>`. `DrmScreen` lists it like any
   display; `ModesetParamsFromSnapshots` skips it, so no CRTC lights.
-- `Screens` places it on the other monitors' top edge, centered, whatever
-  profile matched, moving them down to make room. Several sit in one row. The
+- A profile that names it (`virtual-<n>`) places it. Otherwise `Screens`
+  places it on the other monitors' top edge, centered, whatever profile
+  matched, moving them down to make room. Several sit in one row. The
   engine only lays out a row, so the compositor sends the layout itself. A
-  headless desk of virtual monitors alone stays the engine's row.
+  headless desk of virtual monitors alone stays the engine's row, unless a
+  profile names them.
 - A tty session only. Nested, the window is the desktop, so Extend is
   unavailable.
 - The browser opens a desk window on it as on any display. Its GPU window has
@@ -109,6 +111,13 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 - Mirroring captures through webrtc's PipeWire capturer, which asks the
   portal (patch `0128`). The engine's portal app id is not its own pick, so
   `engineCast` claims the next ScreenCast request from any app.
+- A cast that names its monitor, as Extend does, skips the portal: viz
+  captures the monitor's root window (`DisplaySource` in
+  `domicile_cast_sinks.cc`). The compositor lists a new virtual monitor
+  before this browser's screen and root window take its bounds, so the cast
+  waits up to 10 seconds for them. It never falls back to the portal: no
+  claim waits there, so the shell would refuse the request and the cast
+  would end.
 - Each cast's desktop has a new screen id. webrtc keeps the portal's restore
   token per id, so a reused id would restore the last pick and never ask the
   shell.

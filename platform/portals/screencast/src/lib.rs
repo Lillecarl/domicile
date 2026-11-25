@@ -346,8 +346,8 @@ impl ScreenCast {
         // canceled after the pick's answer, not before (see
         // `AFTER_THE_PICK`).
         let mut picker_up = None;
-        let picked = match self.recalled(&selected, &open, &monitors) {
-            Some(picked) => picked,
+        let (picked, silent) = match self.recalled(&selected, &open, &monitors) {
+            Some(picked) => (picked, false),
             None if same_share(
                 selected.types,
                 selected.restore.as_deref(),
@@ -396,8 +396,9 @@ impl ScreenCast {
                             sources,
                             microphone: None,
                             seconds: None,
+                            silent,
                         } => match chosen(&sources, &open, &selected) {
-                            Some(picked) => picked,
+                            Some(picked) => (picked, silent),
                             None => {
                                 warn!(?sources, "the shell picked sources that cannot be cast");
                                 return (2, HashMap::new());
@@ -417,13 +418,13 @@ impl ScreenCast {
             connection: connection.clone(),
             handle: session_handle.clone(),
         };
-        let Some(streams) = self.cast(&picked, selected.cursor, &ending).await else {
+        let Some(streams) = self.cast(&picked, selected.cursor, silent, &ending).await else {
             return (2, HashMap::new());
         };
         {
             let mut picks = self.picks.lock().unwrap();
             for ((stream, node), candidate) in streams.iter().zip(&picked) {
-                picks.insert(*node, pick(*stream, candidate));
+                picks.insert(*node, pick(*stream, candidate, silent));
             }
         }
         let capture = self.queue.begin(
@@ -568,21 +569,24 @@ impl ScreenCast {
         &self,
         picked: &[Candidate],
         cursor: CursorMode,
+        silent: bool,
         ending: &Ending,
     ) -> Option<Vec<(StreamId, u32)>> {
         let started: Vec<_> = picked
             .iter()
             .map(|candidate| {
                 let (ready, node) = reply();
-                let stream = self.casting.start(
-                    candidate.source.clone(),
-                    candidate.part,
-                    cursor,
-                    |stream| {
-                        ending.started(stream);
-                        listener(stream, ready, ending.clone())
-                    },
-                );
+                let listen = |stream| {
+                    ending.started(stream);
+                    listener(stream, ready, ending.clone())
+                };
+                let source = candidate.source.clone();
+                let stream = if silent {
+                    self.casting
+                        .start_silent(source, candidate.part, cursor, listen)
+                } else {
+                    self.casting.start(source, candidate.part, cursor, listen)
+                };
                 (stream, node)
             })
             .collect();
@@ -1043,9 +1047,10 @@ fn asked_for(selected: &Selected, source: &Source) -> bool {
     selected.types & types != 0
 }
 
-/// What `stream` of `candidate` shows.
-fn pick(stream: StreamId, candidate: &Candidate) -> Pick {
+/// What `stream` of `candidate` shows, with no sound when `silent`.
+fn pick(stream: StreamId, candidate: &Candidate, silent: bool) -> Pick {
     let sound = match &candidate.source {
+        _ if silent => None,
         Source::Window(id) => candidate.process.map(|process| Heard::Window {
             id: id.clone(),
             process,
@@ -1526,6 +1531,7 @@ mod tests {
                 sources,
                 microphone: None,
                 seconds: None,
+                silent: false,
             },
         );
         starting.join().expect("Start returned")
@@ -2126,6 +2132,7 @@ mod tests {
                     }],
                     microphone,
                     seconds,
+                    silent: false,
                 },
             );
 
@@ -2162,6 +2169,7 @@ mod tests {
                 }],
                 microphone: None,
                 seconds: None,
+                silent: false,
             },
         );
 
@@ -2202,6 +2210,7 @@ mod tests {
                 }],
                 microphone: None,
                 seconds: None,
+                silent: false,
             },
         );
         assert_eq!(first.join().expect("Start returned").0, 0);

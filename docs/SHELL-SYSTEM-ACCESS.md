@@ -101,6 +101,11 @@ export const Shell = async (root, domicile) => {
 - A spawned program leads its own session, with no controlling terminal, so
   one that prompts on a terminal, as `git` does, fails rather than stopping
   the compositor. `kill` reaches everything it started.
+- `processes.terminal(argv, { size })` runs a program on a pseudo-terminal of
+  its own instead, as its controlling terminal: what a terminal emulator runs.
+  It writes everything to one `output` stream, `write` types on the terminal,
+  and `resize` sets its size in cells. `exited` settles when the program
+  exits, even while a job it left in the background holds the terminal.
 - A reload starts every library from nothing: each reads its state again, so a
   readout is empty until its first reply.
 - A compositor restart keeps the page. A call it had open fails
@@ -192,7 +197,8 @@ recorded output.
   `set_lock_readouts`)
   or
   drives one running under the same `id` (`unwatch`, `stdin`, `close_stdin`,
-  `kill`, `agent_did`). `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
+  `resize_terminal`, `kill`, `agent_did`). `spawn` takes an optional
+  `terminal: { cols, rows }`. `agent` is `domicile agent`'s, and its session gets an `agent_reach` event when the user changes it; see [AGENTS.md](AGENTS.md). `read_file` takes an
   optional byte range, `offset` and `length`.
 - Compositor to page: one `system_reply` per call that starts something
   (`failed` included), then for a watch or process any number of
@@ -245,7 +251,8 @@ that trust from reaching anything else.
       like `select_keymap`; their text reaches no editor and their keys are
       refused while locked
     - `set_color_temperature`, so the night light keeps its schedule
-  - `stdin` is dropped; `unwatch`, `close_stdin` and `kill` are allowed
+  - `stdin` and `resize_terminal` are dropped; `unwatch`, `close_stdin` and
+    `kill` are allowed
   - processes and watches started before the lock keep running
 - **Lifetime:** a page's processes, watches, matches and virtual monitors end
   when its connection closes, so a reload or `domicile load-shell` leaks

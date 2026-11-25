@@ -13,7 +13,7 @@ use domicile_host::priority;
 use domicile_host::system::{locked_out, refused_to_an_app, Handled, Reach, System};
 use domicile_protocol::{
     Bus, FileType, HostMessage, PreviewedWindow, Signal, Stream, SystemEnd, SystemErrorKind,
-    SystemEvent, SystemReply, SystemRequest,
+    SystemEvent, SystemReply, SystemRequest, TerminalSize,
 };
 
 /// What `request` reaches on a locked desktop whose shell listed no readouts.
@@ -96,6 +96,7 @@ fn spawn(argv: &[&str]) -> SystemRequest {
         cwd: None,
         env: BTreeMap::new(),
         stdin: false,
+        terminal: None,
     }
 }
 
@@ -319,6 +320,7 @@ mod processes {
                 cwd: None,
                 env: BTreeMap::from([("GREETING".into(), "hello".into())]),
                 stdin: false,
+                terminal: None,
             },
         );
 
@@ -388,6 +390,7 @@ mod processes {
                 cwd: None,
                 env: BTreeMap::from([("PAGE_WINS".into(), "page".into())]),
                 stdin: false,
+                terminal: None,
             },
         );
 
@@ -407,6 +410,7 @@ mod processes {
                 cwd: None,
                 env: BTreeMap::new(),
                 stdin: true,
+                terminal: None,
             },
         );
         assert_eq!(reply(&heard, 1), SystemReply::Started);
@@ -419,6 +423,126 @@ mod processes {
         system.handle(1, SystemRequest::CloseStdin);
 
         assert_eq!(run_out(&heard, 1), ("hi".into(), "".into(), exited(0)));
+    }
+
+    #[test]
+    fn a_process_on_a_terminal_reads_its_size_and_hears_a_resize() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+
+        system.handle(
+            1,
+            SystemRequest::Spawn {
+                argv: vec![
+                    "sh".into(),
+                    "-c".into(),
+                    "stty -echo; stty size; read _; stty size >&2".into(),
+                ],
+                cwd: None,
+                env: BTreeMap::new(),
+                stdin: false,
+                terminal: Some(TerminalSize { cols: 91, rows: 17 }),
+            },
+        );
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        // Echo is off and the first size out before the resize and the line.
+        match next(&heard) {
+            HostMessage::SystemEvent {
+                id: 1,
+                event:
+                    SystemEvent::Output {
+                        stream: Stream::Stdout,
+                        data,
+                    },
+            } => assert_eq!(STANDARD.decode(&data).unwrap(), b"17 91\r\n"),
+            other => panic!("expected the first size, heard {other:?}"),
+        }
+        system.handle(
+            1,
+            SystemRequest::ResizeTerminal {
+                size: TerminalSize {
+                    cols: 120,
+                    rows: 40,
+                },
+            },
+        );
+        system.handle(
+            1,
+            SystemRequest::Stdin {
+                data: "Z28K".into(),
+            },
+        );
+
+        // Everything is the terminal's, stderr too, and it writes CR LF.
+        assert_eq!(
+            run_out(&heard, 1),
+            ("40 120\r\n".into(), "".into(), exited(0))
+        );
+    }
+
+    #[test]
+    fn a_process_on_a_terminal_hears_a_hang_up_when_its_page_goes() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+        let mark = home.path().join("hung-up");
+
+        system.handle(
+            1,
+            SystemRequest::Spawn {
+                argv: vec![
+                    "sh".into(),
+                    "-c".into(),
+                    "trap 'echo hup > \"$MARK\"; exit 0' HUP; echo ready; \
+                     while :; do sleep 0.1; done"
+                        .into(),
+                ],
+                cwd: None,
+                env: BTreeMap::from([("MARK".into(), mark.display().to_string())]),
+                stdin: false,
+                terminal: Some(TerminalSize { cols: 80, rows: 24 }),
+            },
+        );
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        assert!(matches!(
+            next(&heard),
+            HostMessage::SystemEvent {
+                event: SystemEvent::Output { .. },
+                ..
+            }
+        ));
+        drop(system);
+
+        // The trap runs in the child, which says nothing when it is done.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !mark.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read_to_string(&mark).unwrap(), "hup\n");
+    }
+
+    #[test]
+    fn a_resize_of_a_process_without_a_terminal_is_malformed() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+
+        system.handle(1, spawn(&["sleep", "100"]));
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ResizeTerminal {
+                    size: TerminalSize { cols: 1, rows: 1 },
+                },
+            ),
+            Handled::Malformed
+        );
+        system.handle(
+            1,
+            SystemRequest::Kill {
+                signal: Signal::Kill,
+            },
+        );
+        run_out(&heard, 1);
     }
 
     #[test]
@@ -2936,6 +3060,166 @@ mod dbus {
         );
         assert_eq!(reply(&heard, 2), SystemReply::Set);
         assert_eq!(taken.try_recv(), Ok(1));
+    }
+}
+
+/// The user's pointer, lent to a page that draws a touchpad.
+mod lent_pointer {
+    use std::sync::mpsc::Sender;
+
+    use domicile_host::system::PointerLease;
+    use domicile_protocol::{Delta, PointerButton, PointerInput, SystemEnd};
+
+    use super::*;
+
+    fn by(dx: f64, dy: f64) -> PointerInput {
+        PointerInput::Move {
+            dx: Delta::try_from(dx).unwrap(),
+            dy: Delta::try_from(dy).unwrap(),
+        }
+    }
+
+    /// Says on `sent` what it is sent, and on `gone` when it drops, as the
+    /// compositor lets go of its buttons.
+    struct Lease {
+        sent: Sender<Vec<PointerInput>>,
+        gone: Sender<()>,
+    }
+
+    impl PointerLease for Lease {
+        fn send(&self, input: &[PointerInput]) {
+            self.sent.send(input.to_vec()).unwrap();
+        }
+    }
+
+    impl Drop for Lease {
+        fn drop(&mut self) {
+            // A test that ends with the pointer lent has stopped listening.
+            let _ = self.gone.send(());
+        }
+    }
+
+    struct Lent {
+        sent: Receiver<Vec<PointerInput>>,
+        gone: Receiver<()>,
+    }
+
+    fn lending(system: System) -> (System, Lent) {
+        let (sent_one, sent) = channel();
+        let (dropped, gone) = channel();
+        let system = system.lending_the_pointer_with(move || {
+            Ok(Box::new(Lease {
+                sent: sent_one.clone(),
+                gone: dropped.clone(),
+            }))
+        });
+        (system, Lent { sent, gone })
+    }
+
+    #[test]
+    fn a_page_moves_and_clicks_the_pointer_until_it_stops() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+
+        system.handle(1, SystemRequest::ScreenPointer);
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+
+        let click = [
+            by(12.5, -3.0),
+            PointerInput::Button {
+                button: PointerButton::Left,
+                pressed: true,
+            },
+            PointerInput::Button {
+                button: PointerButton::Left,
+                pressed: false,
+            },
+        ];
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ScreenPointerInput {
+                    input: click.to_vec()
+                }
+            ),
+            Handled::Done
+        );
+        assert_eq!(lent.sent.recv().unwrap(), click.to_vec());
+        assert!(lent.gone.try_recv().is_err(), "lent while it runs");
+
+        system.handle(1, SystemRequest::Unwatch);
+
+        assert_eq!(
+            next(&heard),
+            HostMessage::SystemEnd {
+                id: 1,
+                end: SystemEnd::Stopped,
+            }
+        );
+        lent.gone.recv().unwrap();
+    }
+
+    #[test]
+    fn a_page_that_goes_away_gives_the_pointer_back() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+        system.handle(1, SystemRequest::ScreenPointer);
+        reply(&heard, 1);
+
+        drop(system);
+
+        lent.gone.recv().unwrap();
+    }
+
+    #[test]
+    fn input_with_no_pointer_lent_reaches_nothing() {
+        let (system, _heard) = system_in(&std::env::temp_dir());
+        let (system, lent) = lending(system);
+
+        assert_eq!(
+            system.handle(
+                1,
+                SystemRequest::ScreenPointerInput {
+                    input: vec![by(1.0, 1.0)]
+                }
+            ),
+            Handled::NothingRunning
+        );
+        assert!(lent.sent.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_desktop_that_lends_no_pointer_says_so() {
+        let (system, heard) = system_in(&std::env::temp_dir());
+
+        system.handle(1, SystemRequest::ScreenPointer);
+
+        let SystemReply::Failed { error } = reply(&heard, 1) else {
+            panic!("lent a pointer it has not got");
+        };
+        assert_eq!(error.message, "this desktop lends no pointer");
+    }
+
+    /// It clicks whatever is under the pointer, so the lock refuses it and
+    /// an app never gets it.
+    #[test]
+    fn the_pointer_acts_and_is_the_shells_alone() {
+        let input = SystemRequest::ScreenPointerInput {
+            input: vec![by(1.0, 0.0)],
+        };
+        assert_eq!(reach(&SystemRequest::ScreenPointer), Reach::Acts);
+        assert_eq!(reach(&input), Reach::Acts);
+        let Some(HostMessage::SystemReply {
+            reply: SystemReply::Failed { error },
+            ..
+        }) = locked_out(1, &SystemRequest::ScreenPointer)
+        else {
+            panic!("lent while locked");
+        };
+        assert_eq!(error.kind, SystemErrorKind::Locked);
+        assert_eq!(locked_out(1, &input), None, "dropped, not answered");
+        assert!(refused_to_an_app(1, &SystemRequest::ScreenPointer).is_some());
+        assert!(refused_to_an_app(1, &input).is_some());
     }
 }
 

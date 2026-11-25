@@ -505,7 +505,13 @@ export const deskRectSchema = z.object({
 });
 
 /** A pointer button. */
-export const pointerButtonSchema = z.enum(["left", "right", "middle"]);
+export const pointerButtonSchema = z.enum([
+  "left",
+  "right",
+  "middle",
+  "back",
+  "forward",
+]);
 
 /** One event of a [`ChromeMessage::Emulate`]. */
 export const emulatedInputSchema = z.union([
@@ -712,6 +718,12 @@ export const textFieldSchema = z.object({
 /** Which StatusNotifierItem action a tray click requests. */
 export const trayActionSchema = z.enum(["primary", "secondary", "context"]);
 
+/** A terminal's size in character cells, for [`SystemRequest::Spawn`]. */
+export const terminalSizeSchema = z.object({
+  cols: z.number().int().min(0).max(65_535),
+  rows: z.number().int().min(0).max(65_535),
+});
+
 /** A signal for [`SystemRequest::Kill`]. */
 export const signalSchema = z.enum([
   "hup",
@@ -824,6 +836,31 @@ export const windowStateSchema = z.enum([
  * and above zero: a message with any other scale does not parse.
  */
 export const scaleSchema = z.number();
+
+/**
+ * A distance in logical pixels. Always finite: a message with any other
+ * distance does not parse.
+ */
+export const deltaSchema = z.number();
+
+/** One event of a [`SystemRequest::ScreenPointerInput`]. */
+export const pointerInputSchema = z.union([
+  z.object({
+    dx: deltaSchema,
+    dy: deltaSchema,
+    kind: z.literal("move"),
+  }),
+  z.object({
+    button: pointerButtonSchema,
+    kind: z.literal("button"),
+    pressed: z.boolean(),
+  }),
+  z.object({
+    dx: deltaSchema,
+    dy: deltaSchema,
+    kind: z.literal("scroll"),
+  }),
+]);
 
 /** Which keymap [`SystemRequest::SelectKeymap`] switches to. */
 export const keymapChoiceSchema = z.union([
@@ -1000,6 +1037,9 @@ export const systemRequestSchema = z.union([
       .transform((value) => value ?? undefined),
     env: z.record(z.string(), z.string()).prefault({}),
     stdin: z.boolean().prefault(false),
+    terminal: terminalSizeSchema
+      .nullish()
+      .transform((value) => value ?? undefined),
   }),
   z.object({
     call: z.literal("stdin"),
@@ -1007,6 +1047,10 @@ export const systemRequestSchema = z.union([
   }),
   z.object({
     call: z.literal("close_stdin"),
+  }),
+  z.object({
+    call: z.literal("resize_terminal"),
+    size: terminalSizeSchema,
   }),
   z.object({
     call: z.literal("kill"),
@@ -1140,6 +1184,13 @@ export const systemRequestSchema = z.union([
     refresh_mhz: z.number().int().min(0).max(4_294_967_295),
     scale: scaleSchema.prefault(1),
     width: z.number().int().min(0).max(4_294_967_295),
+  }),
+  z.object({
+    call: z.literal("screen_pointer"),
+  }),
+  z.object({
+    call: z.literal("screen_pointer_input"),
+    input: z.array(pointerInputSchema),
   }),
   z.object({
     agent: z.string(),
@@ -1326,6 +1377,7 @@ export const portalAnswerSchema = z.union([
       .max(4_294_967_295)
       .nullish()
       .transform((value) => value ?? undefined),
+    silent: z.boolean().optional(),
     sources: z.array(castPickSchema),
   }),
   z.object({

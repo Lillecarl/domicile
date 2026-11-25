@@ -253,16 +253,32 @@ $ domicile devtools --window Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE DOM.getContentQuad
 Only the methods an agent needs to read and drive a page go through:
 `Accessibility.getFullAXTree`, `getPartialAXTree` and `queryAXTree`;
 `DOM.focus`, `getBoxModel`, `getContentQuads` and `scrollIntoViewIfNeeded`;
-`Input.dispatchKeyEvent`, `dispatchMouseEvent` and `insertText`; and `Page.captureScreenshot`,
-`getLayoutMetrics`, `getNavigationHistory`, `navigate` (to http and https
-only), `navigateToHistoryEntry` and `reload`. The engine answers its own
+`Input.dispatchKeyEvent`, `dispatchMouseEvent`, `insertText`,
+`synthesizeTapGesture` and `synthesizeScrollGesture` (a tap or a swipe as a
+finger makes it); and `Page.captureScreenshot`, `getLayoutMetrics`,
+`getNavigationHistory`, `navigate` (to http and https only),
+`navigateToHistoryEntry` and `reload`. The engine answers its own
 methods too: `Domicile.loading` answers `{"loading": true}` from a
 navigation's start until the page stops loading, `Domicile.close` closes the
 window as the shell's close does, and `Domicile.fileChooser` and
-`Domicile.chooseFiles` answer a file chooser an agent opened. Nothing reads cookies or
-storage or runs script. Private windows and native windows are refused, and
+`Domicile.chooseFiles` answer a file chooser an agent opened. Unless the
+engine runs with `--domicile-debug-insecure` (below), nothing reads cookies
+or storage or runs script. Private windows and native windows are refused, and
 so is navigating or reloading the shell's page. A page
 that does not answer in 10 seconds is refused too.
+
+For shell development, start the desktop with
+`DOMICILE_ENGINE_ARGS=--domicile-debug-insecure`. `Runtime.evaluate` then goes
+through too, so a script runs in the shell's page or any other page that is
+not private:
+
+```
+$ domicile devtools --window shell Runtime.evaluate '{"expression":"1 + 1","returnByValue":true}'
+{"result":{"description":"2","type":"number","value":2}}
+```
+
+Any program that can reach the desktop's socket can then run script in your
+pages. The engine logs an error at start that says so. Never set it on the desktop you use day to day.
 
 ## `domicile screen-record [options]`
 

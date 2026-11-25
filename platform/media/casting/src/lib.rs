@@ -182,6 +182,8 @@ pub enum Request {
         most_pixels: Option<u64>,
         cursor: CursorMode,
         consumer: Consumer,
+        /// Whether the stream carries no sound, whatever its source plays.
+        silent: bool,
         listener: Listener,
     },
     Stop {
@@ -237,6 +239,18 @@ impl Casting {
         self.start_at_most(source, part, None, cursor, listener)
     }
 
+    /// [`Casting::start`], with no sound: the stream names no sound node,
+    /// whatever its source plays.
+    pub fn start_silent(
+        &self,
+        source: Source,
+        part: Option<Rect>,
+        cursor: CursorMode,
+        listener: impl FnOnce(StreamId) -> Listener,
+    ) -> StreamId {
+        self.begin(source, part, None, cursor, true, listener)
+    }
+
     /// [`Casting::start`], with a monitor or region scaled down to at most
     /// `most_pixels` when it has more.
     pub fn start_at_most(
@@ -247,6 +261,18 @@ impl Casting {
         cursor: CursorMode,
         listener: impl FnOnce(StreamId) -> Listener,
     ) -> StreamId {
+        self.begin(source, part, most_pixels, cursor, false, listener)
+    }
+
+    fn begin(
+        &self,
+        source: Source,
+        part: Option<Rect>,
+        most_pixels: Option<u64>,
+        cursor: CursorMode,
+        silent: bool,
+        listener: impl FnOnce(StreamId) -> Listener,
+    ) -> StreamId {
         let stream = StreamId(self.next.fetch_add(1, Ordering::Relaxed));
         self.send(Request::Start {
             stream,
@@ -255,6 +281,7 @@ impl Casting {
             most_pixels,
             cursor,
             consumer: Consumer::Pipewire,
+            silent,
             listener: listener(stream),
         });
         stream
@@ -271,6 +298,7 @@ impl Casting {
             most_pixels: None,
             cursor,
             consumer: Consumer::Client,
+            silent: true,
             listener: Box::new(|_| {}),
         });
         stream

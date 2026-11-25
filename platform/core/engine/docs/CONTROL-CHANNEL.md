@@ -525,6 +525,8 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
   before and after. It attaches a DevTools client of its own for the one
   method and detaches once answered, so DevTools the user has open keeps
   working. Only `kDevToolsMethods` in `command_protocol.h` go through, and
+  `kDebugInsecureDevToolsMethods` when the engine runs with
+  `--domicile-debug-insecure` (`Runtime.evaluate`), and
   `Page.navigate` only to http and https; a private window is refused, and so
   is a page that does not answer within 10 seconds.
 - `private_areas` is `domicile screenshot --hide-private`'s, which an

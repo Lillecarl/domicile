@@ -58,9 +58,10 @@ in {
     # /run/opengl-driver, with Domicile's own glibc. A driver built against a
     # newer glibc does not load, and the desktop would draw without the
     # graphics card. So the system build loads it the same way first, and
-    # fails saying how to fix it.
+    # fails saying how to fix it. Local: it takes the whole package, which a
+    # remote builder would be sent first for a second of work.
     system.checks = lib.mkIf config.hardware.graphics.enable [
-      (pkgs.runCommand "domicile-loads-the-graphics-driver" {} ''
+      (pkgs.runCommandLocal "domicile-loads-the-graphics-driver" {} ''
         ${cfg.package}/libexec/domicile/graphics-probe \
           ${config.hardware.graphics.package}/lib/libEGL_mesa.so.0 \
           ${config.hardware.graphics.package}/lib/gbm/dri_gbm.so || {

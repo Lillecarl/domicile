@@ -39,7 +39,7 @@ case "$WHOLE_SUITE" in
 esac
 
 SUITES=(
-  DrmScreenTest:47
+  DrmScreenTest:49
   DrmModesetTest:41
   DrmVtSwitcherTest:20
   DrmSleepTest:2
@@ -77,7 +77,7 @@ SUITES=(
   WaylandPointerTest:19
   WaylandPointerGesturesTest:2
   WaylandKeyboardWithoutKeymapTest:1
-  HeadlessDeskTest:6
+  HeadlessDeskTest:10
   HeadlessDeskInputTest:10
   HeadlessDeskCursorsTest:4
   DrmColorCommitTest:3

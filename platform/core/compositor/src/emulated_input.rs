@@ -3,11 +3,12 @@
 
 use std::time::Duration;
 
-use domicile_protocol::{EmulatedInput, PointerButton};
+use domicile_host::system::PointerLease;
+use domicile_protocol::{EmulatedInput, PointerButton, PointerInput};
 use smithay::input::keyboard::xkb;
 
 use crate::keymap::Keyboard;
-use domicile_eis::Emulated;
+use domicile_eis::{Emulated, Emulator};
 
 /// One event for an [`domicile_eis::Emulator`].
 #[derive(Debug, Clone, PartialEq)]
@@ -124,6 +125,36 @@ fn code(button: PointerButton) -> u32 {
     }
 }
 
+/// The event that sends `input` from a page's lent pointer.
+pub fn lent(input: PointerInput) -> Emulated {
+    match input {
+        PointerInput::Move { dx, dy } => Emulated::Motion {
+            dx: dx.get(),
+            dy: dy.get(),
+        },
+        PointerInput::Button { button, pressed } => Emulated::Button {
+            button: code(button),
+            pressed,
+        },
+        PointerInput::Scroll { dx, dy } => Emulated::Scroll {
+            dx: dx.get(),
+            dy: dy.get(),
+        },
+    }
+}
+
+/// The user's pointer, lent to a page as one more pointing device. The lock
+/// refuses its events while the desk is locked, as every emulated event's.
+pub struct LentPointer(pub Emulator);
+
+impl PointerLease for LentPointer {
+    fn send(&self, input: &[PointerInput]) {
+        for event in input {
+            self.0.send(lent(*event));
+        }
+    }
+}
+
 /// The keysym XKB names `key`, ignoring case when no name matches exactly.
 fn named(key: &str) -> Result<u32, String> {
     let exact = xkb::keysym_from_name(key, xkb::KEYSYM_NO_FLAGS);
@@ -149,6 +180,36 @@ mod tests {
 
     fn us() -> Keyboard {
         Keyboard::compiled(&Keymap::default()).unwrap()
+    }
+
+    #[test]
+    fn a_lent_pointer_moves_clicks_and_scrolls_as_it_is_told() {
+        let delta = |d: f64| domicile_protocol::Delta::try_from(d).unwrap();
+
+        assert_eq!(
+            lent(PointerInput::Move {
+                dx: delta(3.5),
+                dy: delta(-2.0)
+            }),
+            Emulated::Motion { dx: 3.5, dy: -2.0 }
+        );
+        assert_eq!(
+            lent(PointerInput::Button {
+                button: PointerButton::Right,
+                pressed: true
+            }),
+            Emulated::Button {
+                button: 0x111,
+                pressed: true
+            }
+        );
+        assert_eq!(
+            lent(PointerInput::Scroll {
+                dx: delta(0.0),
+                dy: delta(30.0)
+            }),
+            Emulated::Scroll { dx: 0.0, dy: 30.0 }
+        );
     }
 
     #[test]

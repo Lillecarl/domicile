@@ -143,7 +143,7 @@ const build = (host: DomicileHost): Domicile => {
         hostEvent(host, "compositorreplaced", () => listener()),
     }),
     pictureInPicture: pictureInPicture(host),
-    pointer: pointer(host),
+    pointer: pointer(host, calls),
     portals: portals(host, calls),
     processes: processes(host, calls),
     seats: seats(host),

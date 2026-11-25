@@ -746,6 +746,7 @@ impl From<DeskInput> for RawDeskInput {
     fn from(input: DeskInput) -> RawDeskInput {
         let (kind, x, y, code, pressed) = match input {
             DeskInput::Pointer { x, y } => (abi::DOMICILE_DESK_INPUT_POINTER, x, y, 0, false),
+            DeskInput::Motion { dx, dy } => (abi::DOMICILE_DESK_INPUT_MOTION, dx, dy, 0, false),
             DeskInput::Button { code, pressed } => {
                 (abi::DOMICILE_DESK_INPUT_BUTTON, 0.0, 0.0, code, pressed)
             }
@@ -3499,6 +3500,16 @@ mod tests {
                 x: 0.0,
                 y: 0.0,
                 code: 30,
+                pressed: 0
+            }
+        );
+        assert_eq!(
+            RawDeskInput::from(DeskInput::Motion { dx: 3.0, dy: -4.5 }),
+            RawDeskInput {
+                kind: abi::DOMICILE_DESK_INPUT_MOTION,
+                x: 3.0,
+                y: -4.5,
+                code: 0,
                 pressed: 0
             }
         );

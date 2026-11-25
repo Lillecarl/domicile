@@ -484,6 +484,9 @@ typedef enum DomicileDeskInputKind {
   DOMICILE_DESK_INPUT_SCROLL = 2,
   // Key `code`, an evdev code such as KEY_A, went down or up.
   DOMICILE_DESK_INPUT_KEY = 3,
+  // The pointer moved by `x`, `y` desk pixels from wherever it is, as one
+  // more mouse's motion: right and down are positive.
+  DOMICILE_DESK_INPUT_MOTION = 4,
 } DomicileDeskInputKind;
 
 // One event of emulated input, for `domicile_input_inject`. Points are in

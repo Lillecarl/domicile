@@ -1,0 +1,1343 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Fri, 18 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a camera's MJPEG decodes on the GPU with VA-API
+
+On desktop Linux, the video capture service decodes a USB camera's MJPEG
+frames with libyuv on the CPU. On a Surface Pro 3 (Haswell, i965), a
+1920x1080 MJPEG camera at 30 fps costs 50-75% of one CPU core in the
+video capture utility process. The i965 driver lists
+VAProfileJPEGBaseline/VLD, so the GPU can do this work.
+
+ChromeOS already decodes these frames on the GPU:
+VideoCaptureJpegDecoderImpl in the capture service sends each frame to
+chromeos_camera::mojom::MjpegDecodeAccelerator, which the GPU process
+serves with VaapiMjpegDecodeAccelerator. This patch builds that path on
+Linux when use_vaapi is set:
+
+- VaapiMjpegDecodeAccelerator and the MJPEG decode service build on
+  Linux with VA-API.
+- GpuService.CreateJpegDecodeAccelerator, AcceleratorFactory and
+  VideoCaptureService.InjectGpuDependencies use the new mojom feature
+  enable_mjpeg_decode_accelerator in place of is_chromeos.
+- The decoder sources move into //media/capture:capture_jpeg_decoder,
+  because video/chromeos/BUILD.gn is ChromeOS-only.
+- The browser injects the GPU accelerator factory into the capture
+  service, and VideoCaptureDeviceClient uses the GPU decoder for MJPEG.
+- The kAcceleratedMjpegDecodeLinux feature (enabled by default) and
+  --disable-accelerated-mjpeg-decode turn it off. When the GPU decoder
+  fails, the client goes back to libyuv as before.
+
+The JPEG encoder, the camera HAL, the in-process launcher, the V4L2
+GPU memory buffer path and the VSync-driven decoding stay ChromeOS-only.
+---
+diff --git a/components/chromeos_camera/BUILD.gn b/components/chromeos_camera/BUILD.gn
+--- a/components/chromeos_camera/BUILD.gn
++++ b/components/chromeos_camera/BUILD.gn
+@@ -6,7 +6,9 @@
+ import("//media/gpu/args.gni")
+ import("//testing/test.gni")
+ 
+-assert(is_chromeos)
++# DOMICILE: desktop Linux uses the MJPEG decoder for USB cameras through
++# VA-API. The encoder and the tests stay ChromeOS-only.
++assert(is_chromeos || (is_linux && use_vaapi))
+ 
+ source_set("jpeg_encode_accelerator") {
+   sources = [
+@@ -27,7 +29,10 @@
+ }
+ 
+ source_set("mojo_mjpeg_decode_accelerator") {
+-  visibility = [ "//media/capture/video/chromeos" ]
++  visibility = [
++    "//media/capture:capture_jpeg_decoder",
++    "//media/capture/video/chromeos",
++  ]
+ 
+   sources = [
+     "mojo_mjpeg_decode_accelerator.cc",
+@@ -147,7 +152,7 @@
+   ]
+ }
+ 
+-if (use_linux_video_acceleration) {
++if (is_chromeos && use_linux_video_acceleration) {
+   test("jpeg_encode_accelerator_unittest") {
+     deps = [
+       ":jpeg_encode_accelerator",
+@@ -184,37 +189,39 @@
+   }
+ }
+ 
+-test("jpeg_decode_accelerator_unittest") {
+-  deps = [
+-    ":mjpeg_decode_accelerator",
+-    ":mjpeg_decode_accelerator_service",
+-    "//base",
+-    "//base/test:test_support",
+-    "//components/viz/common/resources:shared_image_format",
+-    "//media:test_support",
+-    "//media/gpu",
+-    "//media/gpu:buildflags",
+-    "//media/gpu/test:helpers",
+-    "//media/gpu/test:local_gpu_memory_buffer_manager",
+-    "//media/gpu/test:test_helpers",
+-    "//mojo/core/embedder",
+-    "//testing/gtest",
+-    "//third_party/libyuv",
+-    "//ui/base",
+-    "//ui/gfx",
+-    "//ui/gfx:test_support",
+-    "//ui/gfx/geometry",
+-    "//ui/gl",
+-    "//ui/gl:test_support",
+-  ]
+-  configs += [ "//third_party/libyuv:libyuv_config" ]
+-  sources = [ "mjpeg_decode_accelerator_unittest.cc" ]
+-  data = [ "//media/test/data/peach_pi-1280x720.jpg" ]
+-  if (use_vaapi) {
+-    deps += [ "//media/gpu/vaapi:common" ]
+-  }
++if (is_chromeos) {
++  test("jpeg_decode_accelerator_unittest") {
++    deps = [
++      ":mjpeg_decode_accelerator",
++      ":mjpeg_decode_accelerator_service",
++      "//base",
++      "//base/test:test_support",
++      "//components/viz/common/resources:shared_image_format",
++      "//media:test_support",
++      "//media/gpu",
++      "//media/gpu:buildflags",
++      "//media/gpu/test:helpers",
++      "//media/gpu/test:local_gpu_memory_buffer_manager",
++      "//media/gpu/test:test_helpers",
++      "//mojo/core/embedder",
++      "//testing/gtest",
++      "//third_party/libyuv",
++      "//ui/base",
++      "//ui/gfx",
++      "//ui/gfx:test_support",
++      "//ui/gfx/geometry",
++      "//ui/gl",
++      "//ui/gl:test_support",
++    ]
++    configs += [ "//third_party/libyuv:libyuv_config" ]
++    sources = [ "mjpeg_decode_accelerator_unittest.cc" ]
++    data = [ "//media/test/data/peach_pi-1280x720.jpg" ]
++    if (use_vaapi) {
++      deps += [ "//media/gpu/vaapi:common" ]
++    }
+ 
+-  if (use_ozone) {
+-    deps += [ "//ui/ozone" ]
++    if (use_ozone) {
++      deps += [ "//ui/ozone" ]
++    }
+   }
+ }
+diff --git a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
+--- a/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
++++ b/components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.cc
+@@ -98,7 +98,7 @@
+ 
+ MojoMjpegDecodeAcceleratorService::~MojoMjpegDecodeAcceleratorService() {
+   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+-#if defined(ARCH_CPU_X86_FAMILY)
++#if defined(ARCH_CPU_X86_FAMILY) && BUILDFLAG(IS_CHROMEOS)
+   if (base::FeatureList::IsEnabled(media::kVSyncMjpegDecoding)) {
+     set_begin_frame_cb_.Run(std::nullopt);
+     vsync_driven_decoding_ = false;
+@@ -143,7 +143,7 @@
+     return;
+   }
+ 
+-#if defined(ARCH_CPU_X86_FAMILY)
++#if defined(ARCH_CPU_X86_FAMILY) && BUILDFLAG(IS_CHROMEOS)
+   if (base::FeatureList::IsEnabled(media::kVSyncMjpegDecoding)) {
+     vsync_driven_decoding_ = true;
+     set_begin_frame_cb_.Run(base::BindRepeating(
+diff --git a/components/media_effects/test/fake_video_capture_service.h b/components/media_effects/test/fake_video_capture_service.h
+--- a/components/media_effects/test/fake_video_capture_service.h
++++ b/components/media_effects/test/fake_video_capture_service.h
+@@ -7,7 +7,9 @@
+ 
+ #include <string>
+ 
++#include "build/build_config.h"
+ #include "components/media_effects/test/fake_video_source_provider.h"
++#include "media/gpu/buildflags.h"
+ #include "services/video_capture/public/mojom/video_capture_service.mojom.h"
+ 
+ namespace media_effects {
+@@ -50,11 +52,13 @@
+   void OnGpuInfoUpdate(const CHROME_LUID& luid) override {}
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   void InjectGpuDependencies(
+       mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
+           accelerator_factory) override {}
++#endif
+ 
++#if BUILDFLAG(IS_CHROMEOS)
+   void ConnectToCameraAppDeviceBridge(
+       mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge>) override {}
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
+--- a/components/viz/service/BUILD.gn
++++ b/components/viz/service/BUILD.gn
+@@ -541,6 +541,11 @@
+     deps += [ "//media/gpu/vaapi" ]
+   }
+ 
++  # DOMICILE: desktop Linux serves camera MJPEG decoding with VA-API.
++  if (is_linux && use_vaapi) {
++    deps += [ "//components/chromeos_camera:mjpeg_decode_accelerator_service" ]
++  }
++
+   if (enable_vulkan) {
+     deps += [ "//gpu/vulkan" ]
+ 
+diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/service/gl/gpu_service_impl.cc
+--- a/components/viz/service/gl/gpu_service_impl.cc
++++ b/components/viz/service/gl/gpu_service_impl.cc
+@@ -92,10 +92,13 @@
+ #include "media/base/android/media_codec_util.h"
+ #endif
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ #include "components/chromeos_camera/gpu_mjpeg_decode_accelerator_factory.h"
+-#include "components/chromeos_camera/mojo_jpeg_encode_accelerator_service.h"
+ #include "components/chromeos_camera/mojo_mjpeg_decode_accelerator_service.h"
++#endif
++
++#if BUILDFLAG(IS_CHROMEOS)
++#include "components/chromeos_camera/mojo_jpeg_encode_accelerator_service.h"
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+ #if BUILDFLAG(IS_WIN)
+@@ -144,12 +147,12 @@
+ constexpr char kGpuInitializationEvent[] = "GpuInitialization";
+ 
+ bool IsAcceleratedJpegDecodeSupported() {
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   return chromeos_camera::GpuMjpegDecodeAcceleratorFactory::
+       IsAcceleratedJpegDecodeSupported();
+ #else
+   return false;
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ }
+ 
+ void RunGetPeakGpuMemoryUsageCallbackOnMainThread(
+@@ -609,7 +612,7 @@
+   priority_changed_callback_ = std::move(callback);
+ }
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ void GpuServiceImpl::CreateJpegDecodeAccelerator(
+     mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
+         jda_receiver) {
+@@ -620,7 +623,9 @@
+           &GpuServiceImpl::SetMjpegDecodeAcceleratorBeginFrameCB,
+           base::Unretained(this)));
+ }
++#endif
+ 
++#if BUILDFLAG(IS_CHROMEOS)
+ void GpuServiceImpl::CreateJpegEncodeAccelerator(
+     mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
+         jea_receiver) {
+diff --git a/components/viz/service/gl/gpu_service_impl.h b/components/viz/service/gl/gpu_service_impl.h
+--- a/components/viz/service/gl/gpu_service_impl.h
++++ b/components/viz/service/gl/gpu_service_impl.h
+@@ -43,6 +43,7 @@
+ #include "gpu/ipc/service/gpu_config.h"
+ #include "gpu/ipc/service/x_util.h"
+ #include "gpu/vulkan/buildflags.h"
++#include "media/gpu/buildflags.h"
+ #include "media/media_buildflags.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "mojo/public/cpp/bindings/receiver.h"
+@@ -193,10 +194,12 @@
+   void OnDiskCacheHandleDestoyed(
+       const gpu::GpuDiskCacheHandle& handle) override;
+   void CloseChannel(int32_t client_id) override;
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   void CreateJpegDecodeAccelerator(
+       mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
+           jda_receiver) override;
++#endif
++#if BUILDFLAG(IS_CHROMEOS)
+   void CreateJpegEncodeAccelerator(
+       mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
+           jea_receiver) override;
+diff --git a/components/viz/test/BUILD.gn b/components/viz/test/BUILD.gn
+--- a/components/viz/test/BUILD.gn
++++ b/components/viz/test/BUILD.gn
+@@ -122,6 +122,7 @@
+     "//components/vrp_flags:buildflags",
+     "//gpu/ipc:gl_in_process_context",
+     "//media:media_buildflags",
++    "//media/gpu:buildflags",
+   ]
+ 
+   if (enable_vulkan) {
+diff --git a/components/viz/test/stub_gpu_service.cc b/components/viz/test/stub_gpu_service.cc
+--- a/components/viz/test/stub_gpu_service.cc
++++ b/components/viz/test/stub_gpu_service.cc
+@@ -42,10 +42,12 @@
+ void StubGpuService::GetPeakMemoryUsage(uint32_t sequence_num,
+                                         GetPeakMemoryUsageCallback callback) {}
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ void StubGpuService::CreateJpegDecodeAccelerator(
+     mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
+         jda_receiver) {}
++#endif
++#if BUILDFLAG(IS_CHROMEOS)
+ void StubGpuService::CreateJpegEncodeAccelerator(
+     mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
+         jea_receiver) {}
+diff --git a/components/viz/test/stub_gpu_service.h b/components/viz/test/stub_gpu_service.h
+--- a/components/viz/test/stub_gpu_service.h
++++ b/components/viz/test/stub_gpu_service.h
+@@ -10,6 +10,7 @@
+ #include "base/clang_profiling_buildflags.h"
+ #include "build/build_config.h"
+ #include "components/vrp_flags/buildflags.h"
++#include "media/gpu/buildflags.h"
+ #include "media/media_buildflags.h"
+ #include "services/viz/privileged/mojom/gl/gpu_service.mojom.h"
+ 
+@@ -44,10 +45,12 @@
+   void StartPeakMemoryMonitor(uint32_t sequence_num) override;
+   void GetPeakMemoryUsage(uint32_t sequence_num,
+                           GetPeakMemoryUsageCallback callback) override;
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   void CreateJpegDecodeAccelerator(
+       mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
+           jda_receiver) override;
++#endif
++#if BUILDFLAG(IS_CHROMEOS)
+   void CreateJpegEncodeAccelerator(
+       mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
+           jea_receiver) override;
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -2600,12 +2600,18 @@
+     ]
+   }
+ 
+-  # ChromeOS also defines linux but their memory-monitors conflict.
+-  if (is_chromeos) {
++  # DOMICILE: desktop Linux hands camera MJPEG decoding to the GPU process too.
++  if (is_chromeos || (is_linux && use_vaapi)) {
+     sources += [
+       "gpu/chromeos/delegate_to_browser_gpu_service_accelerator_factory.cc",
+       "gpu/chromeos/video_capture_dependencies.cc",
+       "gpu/chromeos/video_capture_dependencies.h",
++    ]
++  }
++
++  # ChromeOS also defines linux but their memory-monitors conflict.
++  if (is_chromeos) {
++    sources += [
+       "handwriting/handwriting_recognition_service_impl_cros.cc",
+       "handwriting/handwriting_recognition_service_impl_cros.h",
+       "handwriting/handwriting_recognizer_impl_cros.cc",
+diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.cc b/content/browser/gpu/chromeos/video_capture_dependencies.cc
+--- a/content/browser/gpu/chromeos/video_capture_dependencies.cc
++++ b/content/browser/gpu/chromeos/video_capture_dependencies.cc
+@@ -32,6 +32,7 @@
+   }
+ }
+ 
++#if BUILDFLAG(IS_CHROMEOS)
+ // static
+ void VideoCaptureDependencies::CreateJpegEncodeAccelerator(
+     mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
+@@ -52,5 +53,6 @@
+     LOG(ERROR) << "No GpuProcessHost";
+   }
+ }
++#endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+ }  // namespace content
+diff --git a/content/browser/gpu/chromeos/video_capture_dependencies.h b/content/browser/gpu/chromeos/video_capture_dependencies.h
+--- a/content/browser/gpu/chromeos/video_capture_dependencies.h
++++ b/content/browser/gpu/chromeos/video_capture_dependencies.h
+@@ -5,6 +5,7 @@
+ #ifndef CONTENT_BROWSER_GPU_CHROMEOS_VIDEO_CAPTURE_DEPENDENCIES_H_
+ #define CONTENT_BROWSER_GPU_CHROMEOS_VIDEO_CAPTURE_DEPENDENCIES_H_
+ 
++#include "build/build_config.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "services/viz/privileged/mojom/gl/gpu_service.mojom.h"
+ 
+@@ -16,9 +17,11 @@
+   static void CreateJpegDecodeAccelerator(
+       mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>
+           accelerator);
++#if BUILDFLAG(IS_CHROMEOS)
+   static void CreateJpegEncodeAccelerator(
+       mojo::PendingReceiver<chromeos_camera::mojom::JpegEncodeAccelerator>
+           accelerator);
++#endif  // BUILDFLAG(IS_CHROMEOS)
+ };
+ 
+ }  // namespace content
+diff --git a/content/browser/renderer_host/media/service_video_capture_provider.cc b/content/browser/renderer_host/media/service_video_capture_provider.cc
+--- a/content/browser/renderer_host/media/service_video_capture_provider.cc
++++ b/content/browser/renderer_host/media/service_video_capture_provider.cc
+@@ -28,22 +28,22 @@
+ #include "mojo/public/cpp/bindings/self_owned_receiver.h"
+ #include "services/video_capture/public/mojom/video_capture_service.mojom.h"
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ #include "content/public/browser/chromeos/delegate_to_browser_gpu_service_accelerator_factory.h"
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+ namespace {
+ 
+ using GetSourceInfosResult =
+     video_capture::mojom::VideoSourceProvider::GetSourceInfosResult;
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ std::unique_ptr<video_capture::mojom::AcceleratorFactory>
+ CreateAcceleratorFactory() {
+   return std::make_unique<
+       content::DelegateToBrowserGpuServiceAcceleratorFactory>();
+ }
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+ }  // anonymous namespace
+ 
+@@ -94,7 +94,7 @@
+   const base::RepeatingClosure stop_callback_;
+ };
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ ServiceVideoCaptureProvider::ServiceVideoCaptureProvider(
+     base::RepeatingCallback<void(const std::string&)> emit_log_message_cb)
+     : ServiceVideoCaptureProvider(base::NullCallback(),
+@@ -106,12 +106,12 @@
+     : create_accelerator_factory_cb_(std::move(create_accelerator_factory_cb)),
+       emit_log_message_cb_(std::move(emit_log_message_cb)),
+       launcher_has_connected_to_source_provider_(false) {
+-#else   // BUILDFLAG(IS_CHROMEOS)
++#else
+ ServiceVideoCaptureProvider::ServiceVideoCaptureProvider(
+     base::RepeatingCallback<void(const std::string&)> emit_log_message_cb)
+     : emit_log_message_cb_(std::move(emit_log_message_cb)),
+       launcher_has_connected_to_source_provider_(false) {
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+   if (features::IsVideoCaptureServiceEnabledForOutOfProcess()) {
+     service_process_observer_.emplace(
+         GetUIThreadTaskRunner({}),
+@@ -250,7 +250,7 @@
+   time_of_last_connect_ = base::TimeTicks::Now();
+ 
+   auto ui_task_runner = GetUIThreadTaskRunner({});
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
+       accelerator_factory;
+   if (!create_accelerator_factory_cb_)
+@@ -261,7 +261,7 @@
+       accelerator_factory.InitWithNewPipeAndPassReceiver());
+   GetVideoCaptureService().InjectGpuDependencies(
+       std::move(accelerator_factory));
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+ #if BUILDFLAG(IS_WIN)
+   // Pass active gpu info.
+diff --git a/content/browser/renderer_host/media/service_video_capture_provider.h b/content/browser/renderer_host/media/service_video_capture_provider.h
+--- a/content/browser/renderer_host/media/service_video_capture_provider.h
++++ b/content/browser/renderer_host/media/service_video_capture_provider.h
+@@ -16,6 +16,7 @@
+ #include "content/common/content_export.h"
+ #include "content/public/browser/gpu_data_manager_observer.h"
+ #include "content/public/browser/service_process_host.h"
++#include "media/gpu/buildflags.h"
+ #include "services/video_capture/public/mojom/video_capture_service.mojom.h"
+ 
+ namespace content {
+@@ -35,7 +36,7 @@
+   explicit ServiceVideoCaptureProvider(
+       base::RepeatingCallback<void(const std::string&)> emit_log_message_cb);
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   using CreateAcceleratorFactoryCallback = base::RepeatingCallback<
+       std::unique_ptr<video_capture::mojom::AcceleratorFactory>()>;
+   // Lets clients provide a custom factory method for creating instances of
+@@ -43,7 +44,7 @@
+   ServiceVideoCaptureProvider(
+       CreateAcceleratorFactoryCallback create_accelerator_factory_cb,
+       base::RepeatingCallback<void(const std::string&)> emit_log_message_cb);
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+   ~ServiceVideoCaptureProvider() override;
+ 
+@@ -110,9 +111,9 @@
+   void OnLostConnectionToSourceProvider();
+   void OnServiceConnectionClosed(ReasonForDisconnect reason);
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   CreateAcceleratorFactoryCallback create_accelerator_factory_cb_;
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+   base::RepeatingCallback<void(const std::string&)> emit_log_message_cb_;
+ 
+   base::WeakPtr<RefCountedVideoSourceProvider> weak_service_connection_;
+diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
+--- a/content/public/browser/BUILD.gn
++++ b/content/public/browser/BUILD.gn
+@@ -6,6 +6,7 @@
+ import("//content/common/features.gni")
+ import("//content/public/common/features.gni")
+ import("//device/vr/buildflags/buildflags.gni")
++import("//media/gpu/args.gni")
+ import("//media/media_options.gni")
+ import("//third_party/blink/public/public_features.gni")
+ import("//third_party/protobuf/proto_library.gni")
+@@ -750,9 +751,13 @@
+     public_deps += [ "//media/mojo/mojom" ]
+   }
+ 
++  if (is_chromeos || (is_linux && use_vaapi)) {
++    sources +=
++        [ "chromeos/delegate_to_browser_gpu_service_accelerator_factory.h" ]
++  }
++
+   if (is_chromeos) {
+     sources += [
+-      "chromeos/delegate_to_browser_gpu_service_accelerator_factory.h",
+       "lock_screen_storage.h",
+       "tts_controller_delegate_chromeos.cc",
+       "tts_controller_delegate_chromeos.h",
+diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
+--- a/media/base/media_switches.cc
++++ b/media/base/media_switches.cc
+@@ -1487,6 +1487,10 @@
+ #endif  // BUILDFLAG(IS_FUCHSIA)
+ 
+ #if BUILDFLAG(IS_LINUX)
++// Decodes MJPEG camera frames in the GPU process with VA-API, as ChromeOS does,
++// instead of with libyuv in the video capture process.
++BASE_FEATURE(kAcceleratedMjpegDecodeLinux, base::FEATURE_ENABLED_BY_DEFAULT);
++
+ // Enable vaapi/v4l2 video decoding on linux. This is already enabled by default
+ // on chromeos, but needs an experiment on linux.
+ BASE_FEATURE(kAcceleratedVideoDecodeLinux,
+@@ -2006,6 +2010,8 @@
+   }
+ #if BUILDFLAG(IS_CHROMEOS)
+   return true;
++#elif BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI)
++  return base::FeatureList::IsEnabled(kAcceleratedMjpegDecodeLinux);
+ #else
+   return false;
+ #endif
+diff --git a/media/base/media_switches.h b/media/base/media_switches.h
+--- a/media/base/media_switches.h
++++ b/media/base/media_switches.h
+@@ -449,6 +449,7 @@
+ #endif  // BUILDFLAG(IS_FUCHSIA)
+ 
+ #if BUILDFLAG(IS_LINUX)
++MEDIA_EXPORT BASE_DECLARE_FEATURE(kAcceleratedMjpegDecodeLinux);
+ MEDIA_EXPORT BASE_DECLARE_FEATURE(kAcceleratedVideoDecodeLinux);
+ MEDIA_EXPORT BASE_DECLARE_FEATURE(kAcceleratedVideoDecodeLinuxGL);
+ MEDIA_EXPORT BASE_DECLARE_FEATURE(kAcceleratedVideoEncodeLinux);
+diff --git a/media/capture/BUILD.gn b/media/capture/BUILD.gn
+--- a/media/capture/BUILD.gn
++++ b/media/capture/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/ui.gni")
++import("//media/gpu/args.gni")
+ import("//media/media_options.gni")
+ import("//testing/test.gni")
+ 
+@@ -54,6 +55,7 @@
+ # Target which allows breakout of platform-specific BUILD.gn files.
+ source_set("capture_device_specific") {
+   visibility = [
++    ":capture_jpeg_decoder",
+     ":capture_lib",
+     "//media/capture/video/android",
+     "//media/capture/video/apple",
+@@ -198,6 +200,10 @@
+     deps += [ "video/linux" ]
+   }
+ 
++  if (is_chromeos || (is_linux && use_vaapi)) {
++    public_deps += [ ":capture_jpeg_decoder" ]
++  }
++
+   if (is_chromeos) {
+     public_deps += [ "video/chromeos" ]
+     data_deps = [ "video/chromeos:mojo_policies" ]
+@@ -208,6 +214,42 @@
+   }
+ }
+ 
++if (is_chromeos || (is_linux && use_vaapi)) {
++  # Decodes MJPEG camera frames through the GPU process. These sources live
++  # under video/chromeos, whose BUILD.gn is ChromeOS-only; desktop Linux uses
++  # them with VA-API.
++  source_set("capture_jpeg_decoder") {
++    visibility = [
++      ":capture_lib",
++      "//media/capture/video/chromeos",
++    ]
++    defines = [ "CAPTURE_IMPLEMENTATION" ]
++    sources = [
++      "video/chromeos/camera_trace_utils.cc",
++      "video/chromeos/camera_trace_utils.h",
++      "video/chromeos/scoped_video_capture_jpeg_decoder.cc",
++      "video/chromeos/scoped_video_capture_jpeg_decoder.h",
++      "video/chromeos/video_capture_jpeg_decoder.h",
++      "video/chromeos/video_capture_jpeg_decoder_impl.cc",
++      "video/chromeos/video_capture_jpeg_decoder_impl.h",
++    ]
++
++    public_deps = [
++      ":capture_base",
++      ":capture_device_specific",
++      "//base",
++      "//components/chromeos_camera:mojo_mjpeg_decode_accelerator",
++      "//components/chromeos_camera/common",
++      "//gpu/config",
++    ]
++
++    deps = [
++      "//media",
++      "//mojo/public/cpp/bindings",
++    ]
++  }
++}
++
+ source_set("capture_gpu_channel") {
+   defines = [ "CAPTURE_IMPLEMENTATION" ]
+   sources = []
+diff --git a/media/capture/video/chromeos/BUILD.gn b/media/capture/video/chromeos/BUILD.gn
+--- a/media/capture/video/chromeos/BUILD.gn
++++ b/media/capture/video/chromeos/BUILD.gn
+@@ -38,8 +38,6 @@
+     "camera_metadata_utils.h",
+     "camera_sw_privacy_switch_state_observer.cc",
+     "camera_sw_privacy_switch_state_observer.h",
+-    "camera_trace_utils.cc",
+-    "camera_trace_utils.h",
+     "capture_metadata_dispatcher.h",
+     "display_rotation_observer.cc",
+     "display_rotation_observer.h",
+@@ -55,8 +53,6 @@
+     "request_builder.h",
+     "request_manager.cc",
+     "request_manager.h",
+-    "scoped_video_capture_jpeg_decoder.cc",
+-    "scoped_video_capture_jpeg_decoder.h",
+     "stream_buffer_manager.cc",
+     "stream_buffer_manager.h",
+     "system_event_monitor_impl.cc",
+@@ -73,9 +69,6 @@
+     "video_capture_device_factory_chromeos.h",
+     "video_capture_features_chromeos.cc",
+     "video_capture_features_chromeos.h",
+-    "video_capture_jpeg_decoder.h",
+-    "video_capture_jpeg_decoder_impl.cc",
+-    "video_capture_jpeg_decoder_impl.h",
+   ]
+ 
+   public_deps = [
+@@ -83,6 +76,7 @@
+     "//media/capture:capture_base",
+     "//media/capture:capture_device_specific",
+     "//media/capture:capture_gpu_channel",
++    "//media/capture:capture_jpeg_decoder",
+     "//media/capture:capture_switches",
+     "//media/capture/video/chromeos/public",
+   ]
+diff --git a/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h b/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h
+--- a/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h
++++ b/media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h
+@@ -18,15 +18,21 @@
+ #include "base/sequence_checker.h"
+ #include "base/synchronization/waitable_event.h"
+ #include "base/task/sequenced_task_runner.h"
++#include "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom.h"
+ #include "components/chromeos_camera/mojo_mjpeg_decode_accelerator.h"
+ #include "gpu/config/gpu_info.h"
+ #include "media/capture/capture_export.h"
+-#include "media/capture/video/chromeos/video_capture_device_factory_chromeos.h"
+ #include "media/capture/video/chromeos/video_capture_jpeg_decoder.h"
+ #include "media/capture/video/video_capture_device_factory.h"
++#include "mojo/public/cpp/bindings/pending_receiver.h"
+ 
+ namespace media {
+ 
++// DOMICILE: declared here, not only in video_capture_device_factory_chromeos.h,
++// so that desktop Linux can build this decoder without the ChromeOS factory.
++using MojoMjpegDecodeAcceleratorFactoryCB = base::RepeatingCallback<void(
++    mojo::PendingReceiver<chromeos_camera::mojom::MjpegDecodeAccelerator>)>;
++
+ // Implementation of media::VideoCaptureJpegDecoder that delegates to a
+ // chromeos_camera::mojom::MjpegDecodeAccelerator. When a frame is received in
+ // DecodeCapturedData(), it is copied to |in_shared_region_| for IPC transport
+diff --git a/media/capture/video/video_capture_device_client.cc b/media/capture/video/video_capture_device_client.cc
+--- a/media/capture/video/video_capture_device_client.cc
++++ b/media/capture/video/video_capture_device_client.cc
+@@ -37,9 +37,9 @@
+ #include "third_party/abseil-cpp/absl/cleanup/cleanup.h"
+ #include "third_party/libyuv/include/libyuv.h"
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ #include "media/capture/video/chromeos/video_capture_jpeg_decoder.h"
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+ namespace {
+ 
+@@ -292,7 +292,7 @@
+   const int buffer_id_;
+ };
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ VideoCaptureDeviceClient::VideoCaptureDeviceClient(
+     std::unique_ptr<VideoFrameReceiver> receiver,
+     scoped_refptr<VideoCaptureBufferPool> buffer_pool,
+@@ -306,14 +306,16 @@
+       base::BindOnce(&VideoFrameReceiver::OnStartedUsingGpuDecode,
+                      base::Unretained(receiver_.get()));
+ }
+-#else
++#endif
++
++#if !BUILDFLAG(IS_CHROMEOS)
+ VideoCaptureDeviceClient::VideoCaptureDeviceClient(
+     std::unique_ptr<VideoFrameReceiver> receiver,
+     scoped_refptr<VideoCaptureBufferPool> buffer_pool)
+     : receiver_(std::move(receiver)),
+       buffer_pool_(std::move(buffer_pool)),
+       last_captured_pixel_format_(PIXEL_FORMAT_UNKNOWN) {}
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif  // !BUILDFLAG(IS_CHROMEOS)
+ 
+ VideoCaptureDeviceClient::~VideoCaptureDeviceClient() {
+   DFAKE_SCOPED_RECURSIVE_LOCK(call_from_producer_);
+@@ -367,7 +369,7 @@
+     OnLog("Pixel format: " + VideoPixelFormatToString(format.pixel_format));
+     last_captured_pixel_format_ = format.pixel_format;
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+     if (format.pixel_format == PIXEL_FORMAT_MJPEG &&
+         optional_jpeg_decoder_factory_callback_) {
+       external_jpeg_decoder_ =
+@@ -375,7 +377,7 @@
+       CHECK(external_jpeg_decoder_);
+       external_jpeg_decoder_->Initialize();
+     }
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+   }
+ 
+   if (!format.IsValid()) {
+@@ -428,7 +430,7 @@
+   const gfx::ColorSpace color_space = OverrideColorSpaceForLibYuvConversion(
+       data_color_space, format.pixel_format);
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   if (external_jpeg_decoder_) {
+     const VideoCaptureJpegDecoder::STATUS status =
+         external_jpeg_decoder_->GetStatus();
+@@ -444,7 +446,7 @@
+       return;
+     }
+   }
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+   // libyuv::ConvertToI420 uses Rec601 to convert RGB to YUV.
+   if (libyuv::ConvertToI420(
+diff --git a/media/capture/video/video_capture_device_client.h b/media/capture/video/video_capture_device_client.h
+--- a/media/capture/video/video_capture_device_client.h
++++ b/media/capture/video/video_capture_device_client.h
+@@ -21,6 +21,7 @@
+ #include "media/capture/capture_export.h"
+ #include "media/capture/video/video_capture_device.h"
+ #include "media/capture/video/video_frame_receiver.h"
++#include "media/gpu/buildflags.h"
+ 
+ namespace gpu {
+ class ClientSharedImage;
+@@ -55,15 +56,18 @@
+ class CAPTURE_EXPORT VideoCaptureDeviceClient
+     : public VideoCaptureDevice::Client {
+  public:
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   VideoCaptureDeviceClient(
+       std::unique_ptr<VideoFrameReceiver> receiver,
+       scoped_refptr<VideoCaptureBufferPool> buffer_pool,
+       VideoCaptureJpegDecoderFactoryCB jpeg_decoder_factory_callback);
+-#else
++#endif
++#if !BUILDFLAG(IS_CHROMEOS)
++  // DOMICILE: also on Linux with VA-API, for callers that decode MJPEG on the
++  // CPU.
+   VideoCaptureDeviceClient(std::unique_ptr<VideoFrameReceiver> receiver,
+                            scoped_refptr<VideoCaptureBufferPool> buffer_pool);
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+   VideoCaptureDeviceClient(const VideoCaptureDeviceClient&) = delete;
+   VideoCaptureDeviceClient& operator=(const VideoCaptureDeviceClient&) = delete;
+@@ -170,11 +174,11 @@
+   const std::unique_ptr<VideoFrameReceiver> receiver_;
+   std::vector<int> buffer_ids_known_by_receiver_;
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   VideoCaptureJpegDecoderFactoryCB optional_jpeg_decoder_factory_callback_;
+   std::unique_ptr<VideoCaptureJpegDecoder> external_jpeg_decoder_;
+   base::OnceClosure on_started_using_gpu_cb_;
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+   // The pool of shared-memory buffers used for capturing.
+   const scoped_refptr<VideoCaptureBufferPool> buffer_pool_;
+diff --git a/media/gpu/vaapi/BUILD.gn b/media/gpu/vaapi/BUILD.gn
+--- a/media/gpu/vaapi/BUILD.gn
++++ b/media/gpu/vaapi/BUILD.gn
+@@ -101,18 +101,22 @@
+     "//skia",
+   ]
+ 
++  # DOMICILE: desktop Linux decodes USB camera MJPEG with VA-API too.
++  sources += [
++    "vaapi_mjpeg_decode_accelerator.cc",
++    "vaapi_mjpeg_decode_accelerator.h",
++  ]
++  deps += [ "//components/chromeos_camera:mjpeg_decode_accelerator" ]
++
+   if (is_chromeos) {
+     sources += [
+       "vaapi_jpeg_encode_accelerator.cc",
+       "vaapi_jpeg_encode_accelerator.h",
+-      "vaapi_mjpeg_decode_accelerator.cc",
+-      "vaapi_mjpeg_decode_accelerator.h",
+     ]
+ 
+     deps += [
+       "//chromeos/components/cdm_factory_daemon:cdm_factory_daemon_gpu",
+       "//components/chromeos_camera:jpeg_encode_accelerator",
+-      "//components/chromeos_camera:mjpeg_decode_accelerator",
+     ]
+   }
+ }
+diff --git a/services/video_capture/device_factory_impl.cc b/services/video_capture/device_factory_impl.cc
+--- a/services/video_capture/device_factory_impl.cc
++++ b/services/video_capture/device_factory_impl.cc
+@@ -86,11 +86,21 @@
+                              this,
+                              &DeviceFactoryImpl::RecordCollision),
+       weak_factory_(this) {}
+-#else
++#elif BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI)
++DeviceFactoryImpl::DeviceFactoryImpl(
++    std::unique_ptr<media::VideoCaptureSystem> capture_system,
++    media::MojoMjpegDecodeAcceleratorFactoryCB jpeg_decoder_factory_callback,
++    scoped_refptr<base::SequencedTaskRunner> jpeg_decoder_task_runner)
++    : capture_system_(std::move(capture_system)),
++      jpeg_decoder_factory_callback_(std::move(jpeg_decoder_factory_callback)),
++      jpeg_decoder_task_runner_(std::move(jpeg_decoder_task_runner)) {}
++#endif  // BUILDFLAG(IS_CHROMEOS)
++
++#if !BUILDFLAG(IS_CHROMEOS)
+ DeviceFactoryImpl::DeviceFactoryImpl(
+     std::unique_ptr<media::VideoCaptureSystem> capture_system)
+     : capture_system_(std::move(capture_system)) {}
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif  // !BUILDFLAG(IS_CHROMEOS)
+ 
+ DeviceFactoryImpl::~DeviceFactoryImpl() = default;
+ 
+@@ -192,7 +202,7 @@
+   std::unique_ptr<media::VideoCaptureDevice> media_device =
+       device_status.ReleaseDevice();
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   device_entry = std::make_unique<DeviceMediaToMojoAdapter>(
+       std::move(media_device), jpeg_decoder_factory_callback_,
+       jpeg_decoder_task_runner_);
+diff --git a/services/video_capture/device_factory_impl.h b/services/video_capture/device_factory_impl.h
+--- a/services/video_capture/device_factory_impl.h
++++ b/services/video_capture/device_factory_impl.h
+@@ -12,6 +12,7 @@
+ #include "build/build_config.h"
+ #include "media/capture/video/video_capture_device_client.h"
+ #include "media/capture/video/video_capture_system.h"
++#include "media/gpu/buildflags.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "services/video_capture/device_factory.h"
+@@ -19,7 +20,9 @@
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "media/capture/video/chromeos/video_capture_device_factory_chromeos.h"
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#elif BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI)
++#include "media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h"
++#endif
+ 
+ namespace video_capture {
+ 
+@@ -31,14 +34,17 @@
+ // same media::VideoCaptureDevice at the same time.
+ class DeviceFactoryImpl : public DeviceFactory {
+  public:
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   DeviceFactoryImpl(
+       std::unique_ptr<media::VideoCaptureSystem> capture_system,
+       media::MojoMjpegDecodeAcceleratorFactoryCB jpeg_decoder_factory_callback,
+       scoped_refptr<base::SequencedTaskRunner> jpeg_decoder_task_runner);
+-#else
++#endif
++#if !BUILDFLAG(IS_CHROMEOS)
++  // DOMICILE: also on Linux with VA-API, for callers without GPU dependencies,
++  // such as tests. MJPEG then decodes on the CPU.
+   DeviceFactoryImpl(std::unique_ptr<media::VideoCaptureSystem> capture_system);
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+   DeviceFactoryImpl(const DeviceFactoryImpl&) = delete;
+   DeviceFactoryImpl& operator=(const DeviceFactoryImpl&) = delete;
+@@ -88,10 +94,12 @@
+   std::map<std::string, std::unique_ptr<DeviceMediaToMojoAdapter>>
+       active_devices_by_id_;
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   const media::MojoMjpegDecodeAcceleratorFactoryCB
+       jpeg_decoder_factory_callback_;
+   scoped_refptr<base::SequencedTaskRunner> jpeg_decoder_task_runner_;
++#endif
++#if BUILDFLAG(IS_CHROMEOS)
+   base::DelayTimer collision_delay_timer_;
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+diff --git a/services/video_capture/device_media_to_mojo_adapter.cc b/services/video_capture/device_media_to_mojo_adapter.cc
+--- a/services/video_capture/device_media_to_mojo_adapter.cc
++++ b/services/video_capture/device_media_to_mojo_adapter.cc
+@@ -19,7 +19,7 @@
+ #include "mojo/public/cpp/bindings/callback_helpers.h"
+ #include "services/video_capture/public/cpp/receiver_mojo_to_media_adapter.h"
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ #include "media/capture/video/chromeos/scoped_video_capture_jpeg_decoder.h"
+ #include "media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h"
+ #elif BUILDFLAG(IS_WIN)
+@@ -31,7 +31,7 @@
+ using ScopedCaptureTrace =
+     media::TypedScopedAsyncTrace<media::TraceCategory::kVideoAndImageCapture>;
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ std::unique_ptr<media::VideoCaptureJpegDecoder> CreateGpuJpegDecoder(
+     scoped_refptr<base::SequencedTaskRunner> decoder_task_runner,
+     media::MojoMjpegDecodeAcceleratorFactoryCB jpeg_decoder_factory_callback,
+@@ -43,7 +43,7 @@
+           std::move(decode_done_cb), std::move(send_log_message_cb)),
+       decoder_task_runner);
+ }
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+ void TakePhotoCallbackTrampoline(
+     media::VideoCaptureDevice::TakePhotoCallback callback,
+@@ -56,7 +56,7 @@
+ 
+ namespace video_capture {
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ DeviceMediaToMojoAdapter::DeviceMediaToMojoAdapter(
+     std::unique_ptr<media::VideoCaptureDevice> device,
+     media::MojoMjpegDecodeAcceleratorFactoryCB jpeg_decoder_factory_callback,
+@@ -64,7 +64,9 @@
+     : device_(std::move(device)),
+       jpeg_decoder_factory_callback_(std::move(jpeg_decoder_factory_callback)),
+       jpeg_decoder_task_runner_(std::move(jpeg_decoder_task_runner)) {}
+-#elif BUILDFLAG(IS_WIN)
++#endif
++
++#if BUILDFLAG(IS_WIN)
+ DeviceMediaToMojoAdapter::DeviceMediaToMojoAdapter(
+     std::unique_ptr<media::VideoCaptureDevice> device,
+     media::VideoCaptureDeviceFactory* factory)
+@@ -73,11 +75,11 @@
+       dxgi_device_manager_(factory ? factory->GetDxgiDeviceManager()
+                                    : nullptr) {}
+ 
+-#else
++#elif !BUILDFLAG(IS_CHROMEOS)
+ DeviceMediaToMojoAdapter::DeviceMediaToMojoAdapter(
+     std::unique_ptr<media::VideoCaptureDevice> device)
+     : device_(std::move(device)), device_started_(false) {}
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+ DeviceMediaToMojoAdapter::~DeviceMediaToMojoAdapter() {
+   DCHECK(thread_checker_.CalledOnValidThread());
+@@ -182,6 +184,22 @@
+               video_frame_receiver)),
+           base::BindPostTaskToCurrentDefault(base::BindRepeating(
+               &media::VideoFrameReceiver::OnLog, video_frame_receiver))));
++#elif BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI)
++  // DOMICILE: the one-argument constructor leaves the factory unset, and then
++  // MJPEG decodes on the CPU.
++  media::VideoCaptureJpegDecoderFactoryCB jpeg_decoder_factory;
++  if (jpeg_decoder_factory_callback_) {
++    jpeg_decoder_factory = base::BindOnce(
++        &CreateGpuJpegDecoder, jpeg_decoder_task_runner_,
++        jpeg_decoder_factory_callback_,
++        base::BindPostTaskToCurrentDefault(base::BindRepeating(
++            &media::VideoFrameReceiver::OnFrameReadyInBuffer,
++            video_frame_receiver)),
++        base::BindPostTaskToCurrentDefault(base::BindRepeating(
++            &media::VideoFrameReceiver::OnLog, video_frame_receiver)));
++  }
++  auto device_client = std::make_unique<media::VideoCaptureDeviceClient>(
++      std::move(media_receiver), buffer_pool, std::move(jpeg_decoder_factory));
+ #else   // BUILDFLAG(IS_CHROMEOS)
+   auto device_client = std::make_unique<media::VideoCaptureDeviceClient>(
+       std::move(media_receiver), buffer_pool);
+diff --git a/services/video_capture/device_media_to_mojo_adapter.h b/services/video_capture/device_media_to_mojo_adapter.h
+--- a/services/video_capture/device_media_to_mojo_adapter.h
++++ b/services/video_capture/device_media_to_mojo_adapter.h
+@@ -12,6 +12,7 @@
+ #include "media/capture/video/video_capture_device_client.h"
+ #include "media/capture/video/video_capture_device_factory.h"
+ #include "media/capture/video_capture_types.h"
++#include "media/gpu/buildflags.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "services/video_capture/device.h"
+ #include "services/video_capture/public/mojom/device.mojom.h"
+@@ -20,6 +21,8 @@
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "media/capture/video/chromeos/video_capture_device_factory_chromeos.h"
+ #include "media/capture/video/chromeos/video_capture_jpeg_decoder.h"
++#elif BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI)
++#include "media/capture/video/chromeos/video_capture_jpeg_decoder_impl.h"
+ #elif BUILDFLAG(IS_WIN)
+ #include "media/capture/video/win/video_capture_device_factory_win.h"
+ #endif
+@@ -32,18 +35,21 @@
+ // media::VideoCaptureDevice.
+ class DeviceMediaToMojoAdapter : public Device {
+  public:
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   DeviceMediaToMojoAdapter(
+       std::unique_ptr<media::VideoCaptureDevice> device,
+       media::MojoMjpegDecodeAcceleratorFactoryCB jpeg_decoder_factory_callback,
+       scoped_refptr<base::SequencedTaskRunner> jpeg_decoder_task_runner);
+-#elif BUILDFLAG(IS_WIN)
++#endif
++#if BUILDFLAG(IS_WIN)
+   DeviceMediaToMojoAdapter(std::unique_ptr<media::VideoCaptureDevice> device,
+                            media::VideoCaptureDeviceFactory* factory);
+-#else
++#elif !BUILDFLAG(IS_CHROMEOS)
++  // DOMICILE: also on Linux with VA-API, for callers without GPU dependencies,
++  // such as tests. MJPEG then decodes on the CPU.
+   DeviceMediaToMojoAdapter(
+       std::unique_ptr<media::VideoCaptureDevice> device);
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+   ~DeviceMediaToMojoAdapter() override;
+ 
+   // Device implementation.
+@@ -80,11 +86,11 @@
+       bool start_in_process);
+ 
+   const std::unique_ptr<media::VideoCaptureDevice> device_;
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   const media::MojoMjpegDecodeAcceleratorFactoryCB
+       jpeg_decoder_factory_callback_;
+   scoped_refptr<base::SequencedTaskRunner> jpeg_decoder_task_runner_;
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+   std::unique_ptr<ReceiverMojoToMediaAdapter> receiver_;
+   bool device_started_ = false;
+ #if BUILDFLAG(IS_WIN)
+diff --git a/services/video_capture/public/cpp/mock_video_capture_service.cc b/services/video_capture/public/cpp/mock_video_capture_service.cc
+--- a/services/video_capture/public/cpp/mock_video_capture_service.cc
++++ b/services/video_capture/public/cpp/mock_video_capture_service.cc
+@@ -17,12 +17,12 @@
+   DoConnectToVideoSourceProvider(std::move(receiver));
+ }
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ void MockVideoCaptureService::InjectGpuDependencies(
+     mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
+         accelerator_factory) {
+   DoInjectGpuDependencies(std::move(accelerator_factory));
+ }
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+ }  // namespace video_capture
+diff --git a/services/video_capture/public/cpp/mock_video_capture_service.h b/services/video_capture/public/cpp/mock_video_capture_service.h
+--- a/services/video_capture/public/cpp/mock_video_capture_service.h
++++ b/services/video_capture/public/cpp/mock_video_capture_service.h
+@@ -6,6 +6,7 @@
+ #define SERVICES_VIDEO_CAPTURE_PUBLIC_CPP_MOCK_VIDEO_CAPTURE_SERVICE_H_
+ 
+ #include "build/build_config.h"
++#include "media/gpu/buildflags.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "services/video_capture/public/mojom/video_capture_service.mojom.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+@@ -22,7 +23,7 @@
+       mojo::PendingReceiver<video_capture::mojom::VideoSourceProvider> receiver)
+       override;
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   void InjectGpuDependencies(
+       mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
+           accelerator_factory) override;
+@@ -31,7 +32,9 @@
+       DoInjectGpuDependencies,
+       void(mojo::PendingRemote<video_capture::mojom::AcceleratorFactory>
+                accelerator_factory));
++#endif
+ 
++#if BUILDFLAG(IS_CHROMEOS)
+   void ConnectToCameraAppDeviceBridge(
+       mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge>) override {}
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+diff --git a/services/video_capture/public/mojom/BUILD.gn b/services/video_capture/public/mojom/BUILD.gn
+--- a/services/video_capture/public/mojom/BUILD.gn
++++ b/services/video_capture/public/mojom/BUILD.gn
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//media/gpu/args.gni")
+ import("//mojo/public/tools/bindings/mojom.gni")
+ 
+ mojom("mojom") {
+@@ -32,6 +33,15 @@
+       "//media/capture/video/chromeos/mojom:cros_camera",
+     ]
+   }
++
++  # DOMICILE: desktop Linux decodes camera MJPEG on the GPU with VA-API.
++  enabled_features = []
++  if (is_chromeos || (is_linux && use_vaapi)) {
++    enabled_features += [ "enable_mjpeg_decode_accelerator" ]
++  }
++  if (is_linux && use_vaapi) {
++    deps += [ "//components/chromeos_camera/common" ]
++  }
+ }
+ 
+ mojom("constants") {
+diff --git a/services/video_capture/public/mojom/video_capture_service.mojom b/services/video_capture/public/mojom/video_capture_service.mojom
+--- a/services/video_capture/public/mojom/video_capture_service.mojom
++++ b/services/video_capture/public/mojom/video_capture_service.mojom
+@@ -8,7 +8,7 @@
+ import "services/video_capture/public/mojom/testing_controls.mojom";
+ import "services/video_capture/public/mojom/video_source_provider.mojom";
+ 
+-[EnableIf=is_chromeos]
++[EnableIf=enable_mjpeg_decode_accelerator]
+ import "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom";
+ [EnableIf=is_chromeos]
+ import "media/capture/video/chromeos/mojom/camera_app.mojom";
+@@ -16,7 +16,7 @@
+ [EnableIf=is_win]
+ import "gpu/ipc/common/luid.mojom";
+ 
+-[EnableIf=is_chromeos]
++[EnableIf=enable_mjpeg_decode_accelerator]
+ interface AcceleratorFactory {
+   // Creates a new JpegDecodeAccelerator and binds it to |jda|.
+   CreateJpegDecodeAccelerator(
+@@ -43,7 +43,7 @@
+ // decoding will be performed without gpu acceleration.
+ [ServiceSandbox=kVideoCaptureSandbox]
+ interface VideoCaptureService  {
+-  [EnableIf=is_chromeos]
++  [EnableIf=enable_mjpeg_decode_accelerator]
+   InjectGpuDependencies(pending_remote<AcceleratorFactory> accelerator_factory);
+ 
+   // Binds a bridge for Chrome OS camera app and device.
+diff --git a/services/video_capture/video_capture_service_impl.cc b/services/video_capture/video_capture_service_impl.cc
+--- a/services/video_capture/video_capture_service_impl.cc
++++ b/services/video_capture/video_capture_service_impl.cc
+@@ -70,7 +70,7 @@
+     return gpu_io_task_runner_;
+   }
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   void InjectGpuDependencies(
+       mojo::PendingRemote<mojom::AcceleratorFactory> accelerator_factory_info) {
+     DCHECK(gpu_io_task_runner_->RunsTasksInCurrentSequence());
+@@ -86,7 +86,7 @@
+       return;
+     accelerator_factory_->CreateJpegDecodeAccelerator(std::move(receiver));
+   }
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+  private:
+   // Task runner for operating |accelerator_factory_| and
+@@ -97,9 +97,9 @@
+   // operated on.
+   scoped_refptr<base::SequencedTaskRunner> gpu_io_task_runner_;
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   mojo::Remote<mojom::AcceleratorFactory> accelerator_factory_;
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ 
+   base::WeakPtrFactory<GpuDependenciesContext> weak_factory_for_gpu_io_thread_{
+       this};
+@@ -320,7 +320,7 @@
+ #endif
+ }
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+ void VideoCaptureServiceImpl::InjectGpuDependencies(
+     mojo::PendingRemote<mojom::AcceleratorFactory> accelerator_factory) {
+   LazyInitializeGpuDependenciesContext();
+@@ -329,7 +329,9 @@
+                                 gpu_dependencies_context_->GetWeakPtr(),
+                                 std::move(accelerator_factory)));
+ }
++#endif
+ 
++#if BUILDFLAG(IS_CHROMEOS)
+ void VideoCaptureServiceImpl::ConnectToCameraAppDeviceBridge(
+     mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge> receiver) {
+   LazyInitializeDeviceFactory();
+@@ -392,7 +394,7 @@
+   auto video_capture_system = std::make_unique<media::VideoCaptureSystemImpl>(
+       std::move(media_device_factory));
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   device_factory_ = std::make_unique<VirtualDeviceEnabledDeviceFactory>(
+       std::make_unique<DeviceFactoryImpl>(
+           std::move(video_capture_system),
+@@ -403,7 +405,7 @@
+ #else
+   device_factory_ = std::make_unique<VirtualDeviceEnabledDeviceFactory>(
+       std::make_unique<DeviceFactoryImpl>(std::move(video_capture_system)));
+-#endif  // BUILDFLAG(IS_CHROMEOS)
++#endif
+ }
+ 
+ void VideoCaptureServiceImpl::LazyInitializeVideoSourceProvider() {
+diff --git a/services/video_capture/video_capture_service_impl.h b/services/video_capture/video_capture_service_impl.h
+--- a/services/video_capture/video_capture_service_impl.h
++++ b/services/video_capture/video_capture_service_impl.h
+@@ -13,6 +13,7 @@
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/threading/thread.h"
+ #include "build/build_config.h"
++#include "media/gpu/buildflags.h"
+ #include "media/media_buildflags.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+@@ -54,9 +55,11 @@
+   ~VideoCaptureServiceImpl() override;
+ 
+   // mojom::VideoCaptureService implementation.
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || (BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_VAAPI))
+   void InjectGpuDependencies(mojo::PendingRemote<mojom::AcceleratorFactory>
+                                  accelerator_factory) override;
++#endif
++#if BUILDFLAG(IS_CHROMEOS)
+   void ConnectToCameraAppDeviceBridge(
+       mojo::PendingReceiver<cros::mojom::CameraAppDeviceBridge> receiver)
+       override;
+diff --git a/services/viz/privileged/mojom/gl/BUILD.gn b/services/viz/privileged/mojom/gl/BUILD.gn
+--- a/services/viz/privileged/mojom/gl/BUILD.gn
++++ b/services/viz/privileged/mojom/gl/BUILD.gn
+@@ -58,6 +58,14 @@
+     enabled_features += [ "enable_arc_media" ]
+   }
+ 
++  # DOMICILE: desktop Linux decodes camera MJPEG in the GPU process too.
++  if (is_chromeos || (is_linux && use_vaapi)) {
++    enabled_features += [ "enable_mjpeg_decode_accelerator" ]
++  }
++  if (is_linux && use_vaapi) {
++    public_deps += [ "//components/chromeos_camera/common" ]
++  }
++
+   if (enable_vrp_flags) {
+     enabled_features += [ "enable_vrp_flags" ]
+     public_deps += [ "//components/vrp_flags:mojom" ]
+diff --git a/services/viz/privileged/mojom/gl/gpu_service.mojom b/services/viz/privileged/mojom/gl/gpu_service.mojom
+--- a/services/viz/privileged/mojom/gl/gpu_service.mojom
++++ b/services/viz/privileged/mojom/gl/gpu_service.mojom
+@@ -43,7 +43,7 @@
+ [EnableIf=is_chromeos]
+ import "components/chromeos_camera/common/jpeg_encode_accelerator.mojom";
+ 
+-[EnableIf=is_chromeos]
++[EnableIf=enable_mjpeg_decode_accelerator]
+ import "components/chromeos_camera/common/mjpeg_decode_accelerator.mojom";
+ 
+ [EnableIf=is_win]
+@@ -106,7 +106,7 @@
+   CloseChannel(int32 client_id);
+ 
+   // Creates a new MjpegDecodeAccelerator and binds it to |jda|.
+-  [EnableIf=is_chromeos]
++  [EnableIf=enable_mjpeg_decode_accelerator]
+   CreateJpegDecodeAccelerator(
+       pending_receiver<chromeos_camera.mojom.MjpegDecodeAccelerator> jda);
+ 

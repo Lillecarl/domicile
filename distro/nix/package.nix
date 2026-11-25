@@ -5,7 +5,10 @@
 # Only what a store needs is added here: the engine and the bun modules come
 # from their own derivations, and the programs Domicile runs are found by
 # store path.
-{ pkgs, self, engine, binaries, workspace }:
+#
+# `buildPackages`: what a cross build runs on the build machine: `domicile`
+# for the man pages and tab completion, and bun to lay out the workspace.
+{ pkgs, self, engine, binaries, workspace, buildPackages ? null }:
 let
   rev = self.rev or self.dirtyRev;
 
@@ -36,6 +39,7 @@ pkgs.stdenv.mkDerivation {
     DOMICILE_PREFIX="$out" \
       DOMICILE_LINK_ENGINE=1 \
       DOMICILE_WORKSPACE_MODULES=${workspace.shellModules} \
+      ${pkgs.lib.optionalString (buildPackages != null) "DOMICILE_DOCS_FROM=${buildPackages.binaries}/bin/domicile DOMICILE_BUILD_BUN=${buildPackages.bun}/bin/bun"} \
       distro/stage.sh ${binaries}/bin ${engine} ${pkgs.bun}/bin/bun "$PWD" ${rev} "$TMPDIR/stage"
     mv "$TMPDIR/stage$out" "$out"
     # What `domicile trace` records the engine with. A distribution package

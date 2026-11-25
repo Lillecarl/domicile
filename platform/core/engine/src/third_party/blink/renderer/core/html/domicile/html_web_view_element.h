@@ -162,6 +162,10 @@ class CORE_EXPORT HTMLWebViewElement final
   // Whether the page keeps the screens on, from WakeLockChanged.
   bool wakeLock() const { return wake_lock_; }
 
+  // Whether the page is frozen. See RemoteFrameView::VisibilityChanged.
+  bool frozen() const { return frozen_; }
+  void setFrozen(bool frozen);
+
   // Why the page's renderer went away, or empty while it runs, and its exit
   // code. See RenderProcessChanged in
   // components/domicile/mojom/web_view_guest.mojom.
@@ -283,6 +287,10 @@ class CORE_EXPORT HTMLWebViewElement final
    * Overrides SetFocused because Document::SetFocusedElement always calls it,
    * whatever route focus took. Patch 0011 makes the base's SetFocused callable
    * from a subclass.
+   *
+   * The embedder's page taking the focus back (FocusType::kPage) neither
+   * focuses the guest nor dispatches the event: the guest did not take focus.
+   * guard-webview-page-focus.sh checks this.
    */
   void SetFocused(bool received,
                   mojom::blink::FocusType,
@@ -551,6 +559,8 @@ class CORE_EXPORT HTMLWebViewElement final
   // Whether the window's page was unloaded while this was not rendered.
   // Showing a page loads it, so this has no frame until it is rendered.
   bool shows_when_rendered_ = false;
+
+  bool frozen_ = false;
 
   // The browser's last reports. Defaults match a fresh guest, for which the
   // browser sends nothing. `security_` is empty, not "neutral", until the

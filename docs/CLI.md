@@ -151,10 +151,12 @@ $ domicile screenshot --fit 1280 desk.png
 A point in the PNG is a point for `pointer`, scaled by `place.size` over
 `width` and `height`.
 
-## `domicile pointer [--agent <session>] <x>,<y> [click|double-click|right-click|middle-click]`
+## `domicile pointer [--agent <session>] <x>,<y> [click|double-click|right-click|middle-click|back-click|forward-click]`
 
 Move the pointer to `<x>,<y>`, in logical pixels from the desk's top-left
-corner, then click the left, right or middle button there.
+corner, then click the left, right or middle button there, or a side
+button: `back-click` and `forward-click` are the buttons a browser goes back
+and forward with.
 
 `--agent` sends it on agent `<session>`'s own pointer and keyboard instead of
 the user's, as `pointer`, `drag`, `scroll`, `key`, `type` and `focus-window`
@@ -251,7 +253,8 @@ $ domicile devtools --window Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE DOM.getContentQuad
 Only the methods an agent needs to read and drive a page go through:
 `Accessibility.getFullAXTree`, `getPartialAXTree` and `queryAXTree`;
 `DOM.focus`, `getBoxModel`, `getContentQuads` and `scrollIntoViewIfNeeded`;
-`Input.dispatchKeyEvent`, `dispatchMouseEvent` and `insertText`; and `Page.captureScreenshot`,
+`Input.dispatchKeyEvent`, `dispatchMouseEvent`, `insertText`,
+`synthesizeTapGesture` and `synthesizeScrollGesture`, a tap or a swipe as a finger makes it; and `Page.captureScreenshot`,
 `getLayoutMetrics`, `getNavigationHistory`, `navigate` (to http and https
 only), `navigateToHistoryEntry` and `reload`. The engine answers its own
 methods too: `Domicile.loading` answers `{"loading": true}` from a
@@ -261,6 +264,20 @@ window as the shell's close does, and `Domicile.fileChooser` and
 storage or runs script. Private windows and native windows are refused, and
 so is navigating or reloading the shell's page. A page
 that does not answer in 10 seconds is refused too.
+
+For shell development, start the desktop with
+`DOMICILE_ENGINE_ARGS=--domicile-debug-insecure`. `Runtime.evaluate` then goes
+through too, so a script runs in the shell's page or any other page that is
+not private:
+
+```
+$ domicile devtools --window shell Runtime.evaluate '{"expression":"1 + 1","returnByValue":true}'
+{"result":{"description":"2","type":"number","value":2}}
+```
+
+Any program that can reach the desktop's socket can then run script in your
+pages. The engine logs a warning at start. Never set it on the desktop you
+use day to day.
 
 ## `domicile screen-record`
 
@@ -542,6 +559,25 @@ ID  KIND         CONNECTION  VENDOR:PRODUCT  NAME
 
 Lock the desktop now, as its lock timeout does. The compositor owns the lock,
 so this works with any shell that draws a lock screen.
+
+## `domicile lock-readouts`
+
+Print the calls a locked desktop still runs for its lock screen, as a JSON
+array: D-Bus calls, D-Bus matches and programs, as the shell set them while
+the desktop was unlocked. `[]` means a locked desktop runs none. It works while
+locked too, so you can audit what a locked desktop runs. See
+[LOCK-READOUTS-FROM-THE-SHELL.md](architecture/LOCK-READOUTS-FROM-THE-SHELL.md).
+
+```json
+[
+  {
+    "match": {
+      "bus": "system",
+      "sender": "org.bluez"
+    }
+  }
+]
+```
 
 ## `domicile focus-window [--agent <session>] <id>`
 

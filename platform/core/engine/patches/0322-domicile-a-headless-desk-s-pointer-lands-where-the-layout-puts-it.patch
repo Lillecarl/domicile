@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Sun, 13 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a headless desk's pointer lands where the layout
+ puts it
+
+A headless desk's injected pointer is in the engine's pixel row. The
+shell's window took it at that pixel less its own origin, which is right
+only while the row is the desk. A profile that places virtual monitors
+elsewhere on the desk, or a scaled one, moved every click off its screen.
+
+DeliverToDesk now maps the pixel through the layout's desk rectangles,
+as DRM does for a real pointer (PointerInWindow). drm_pointer_crossing
+moves to its own source set so headless can use it.
+---
+diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
+--- a/ui/ozone/platform/drm/BUILD.gn
++++ b/ui/ozone/platform/drm/BUILD.gn
+@@ -25,6 +25,22 @@
+ 
+ visibility = [ "//ui/ozone/*" ]
+ 
++# DOMICILE: where a pointer is on the desk a profile lays out. Apart from
++# `gbm`, so a headless desk maps its injected pointer the same way.
++source_set("pointer_crossing") {
++  sources = [
++    "domicile/drm_pointer_crossing.cc",
++    "domicile/drm_pointer_crossing.h",
++  ]
++  public_deps = [ "//ui/ozone:platform_headers" ]
++  deps = [
++    "//base",
++    "//ui/display",
++    "//ui/gfx",
++    "//ui/gfx/geometry",
++  ]
++}
++
+ source_set("gbm") {
+   sources = [
+     "client_native_pixmap_factory_drm.cc",
+@@ -65,8 +81,6 @@
+     "domicile/drm_modeset.h",
+     "domicile/drm_pointer_confinement.cc",
+     "domicile/drm_pointer_confinement.h",
+-    "domicile/drm_pointer_crossing.cc",
+-    "domicile/drm_pointer_crossing.h",
+     "domicile/drm_pointer_targets.cc",
+     "domicile/drm_pointer_targets.h",
+     "domicile/drm_screen.cc",
+@@ -176,6 +190,7 @@
+   public_deps = [ "//ui/ozone:platform_headers" ]
+ 
+   deps = [
++    ":pointer_crossing",
+     "//base",
+     "//build/config/linux/libdrm",
+     "//components/viz/common/resources:shared_image_format",
+@@ -367,6 +382,7 @@
+ 
+   deps = [
+     ":gbm",
++    ":pointer_crossing",
+     "//base/test:test_support",
+     "//components/viz/common/resources:shared_image_format",
+     "//skia",
+@@ -444,6 +460,7 @@
+ 
+   deps = [
+     ":gbm",
++    ":pointer_crossing",
+     "//base/test:test_support",
+     "//build/config/linux/libdrm",
+     "//skia",
+diff --git a/ui/ozone/platform/headless/BUILD.gn b/ui/ozone/platform/headless/BUILD.gn
+--- a/ui/ozone/platform/headless/BUILD.gn
++++ b/ui/ozone/platform/headless/BUILD.gn
+@@ -59,6 +59,7 @@
+     "//ui/gl",
+     "//ui/ozone:ozone_base",
+     "//ui/ozone/common",
++    "//ui/ozone/platform/drm:pointer_crossing",
+     "//ui/platform_window",
+   ]
+ 
+diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/platform/headless/ozone_platform_headless.cc
+--- a/ui/ozone/platform/headless/ozone_platform_headless.cc
++++ b/ui/ozone/platform/headless/ozone_platform_headless.cc
+@@ -241,10 +241,12 @@
+     // Before the list changes, so its observers read the new connectors.
+     connectors_ = std::move(desk.connectors);
+     desk_screen_->SetDomicileDesk(desk.displays);
++    desk_displays_ = std::move(desk.displays);
+   }
+ 
+   // DOMICILE: hands an injected event, located in desk pixels, to the
+-  // shell's window. Dropped before the shell has one.
++  // shell's window, where the layout puts that pixel on the desk. Dropped
++  // before the shell has one.
+   void DeliverToDesk(Event* event) {
+     HeadlessWindow* window =
+         window_manager_ ? window_manager_->GetWindow(desk_host_) : nullptr;
+@@ -253,10 +255,11 @@
+     }
+     if (event->IsLocatedEvent()) {
+       LocatedEvent* located = event->AsLocatedEvent();
+-      const gfx::Rect bounds = window->GetBoundsInPixels();
+-      const gfx::Vector2dF origin(bounds.x(), bounds.y());
+-      located->set_location_f(located->location_f() - origin);
+-      located->set_root_location_f(located->root_location_f() - origin);
++      const gfx::PointF in_host =
++          DeskHostPointOf(desk_displays_, layout_, window->GetBoundsInPixels(),
++                          located->root_location_f());
++      located->set_location_f(in_host);
++      located->set_root_location_f(in_host);
+     }
+     window->DispatchDomicileEvent(event);
+   }
+@@ -280,6 +283,8 @@
+   std::vector<DomicileVirtualDisplay> virtual_;
+   std::vector<DomicileDisplayLayout> layout_;
+   base::flat_map<int64_t, std::string> connectors_;
++  // DOMICILE: the desk's displays as `ShowDesk` last made them.
++  std::vector<display::Display> desk_displays_;
+   // DOMICILE: the shell's window, and the desk's emulated pointer and keyboard,
+   // made by `InitializeUI` with the desk switch.
+   gfx::AcceleratedWidget desk_host_ = gfx::kNullAcceleratedWidget;
+-- 
+2.47.0

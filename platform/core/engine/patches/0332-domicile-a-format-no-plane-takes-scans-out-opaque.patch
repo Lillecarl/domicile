@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Mon, 12 Oct 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a format no plane takes scans out opaque
+
+On a Surface Pro 3 (Haswell GT3, i915, Mesa crocus 26.3) the desk drew
+on a tty but the screen stayed black. The engine logged once:
+
+  Not scanning out a DRM_FORMAT_ARGB8888 buffer (2160x1440, modifier
+  72057594037927937) allocated or imported without GBM_BO_USE_SCANOUT
+
+Haswell's primary and sprite planes take XR24 but not AR24, and its
+cursor plane takes AR24 only linear. The kernel adds a framebuffer only
+in a format and modifier some plane takes, so it refuses an X-tiled AR24
+framebuffer with EINVAL and takes XR24 on the same buffer (measured with
+drmModeAddFB2WithModifiers). `DrmFramebuffer::AddFramebuffer` adds the
+AR24 framebuffer first and fails, so every scanout allocation fails,
+`DrmThread` falls back to buffers without GBM_BO_USE_SCANOUT, and patch
+0112 skips them: the screen keeps the modeset buffer.
+
+`ForceUsingOpaqueFormatWorkaround` already answers this for Gen 9.5,
+which takes XR30 but not AR30: it registers only the opaque format when no
+plane takes the one with alpha. It covered the four 10-bit formats and
+ignored the modifier. It now covers every format with an opaque twin,
+and asks whether some plane takes the format laid out as the buffer's
+modifier, as the kernel does. A plane without IN_FORMATS lists no
+modifiers, so it counts as taking any layout, which keeps such drivers as
+they were. Where a plane takes the format, nothing changes.
+
+`DrmFramebufferOpaqueTest` (in src/) covers Haswell's planes, a format a plane
+takes, and planes without modifier lists.
+---
+diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
+index c67d65de87..876d886e43 100644
+--- a/ui/ozone/platform/drm/BUILD.gn
++++ b/ui/ozone/platform/drm/BUILD.gn
+@@ -318,6 +318,7 @@ source_set("gbm_unittests") {
+     "domicile/drm_sleep_unittest.cc",
+     "domicile/drm_vt_switcher_unittest.cc",
+     "domicile/edid_name_unittest.cc",
++    "domicile/drm_framebuffer_opaque_unittest.cc",
+     "domicile/gbm_pixmap_scanout_unittest.cc",
+     "gpu/drm_device_unittest.cc",
+     "gpu/drm_gpu_display_manager_unittest.cc",
+diff --git a/ui/ozone/platform/drm/gpu/drm_framebuffer.cc b/ui/ozone/platform/drm/gpu/drm_framebuffer.cc
+index 7131cc101b..148e05e4d9 100644
+--- a/ui/ozone/platform/drm/gpu/drm_framebuffer.cc
++++ b/ui/ozone/platform/drm/gpu/drm_framebuffer.cc
+@@ -6,7 +6,9 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <memory>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/compiler_specific.h"
+ #include "base/logging.h"
+@@ -14,29 +16,54 @@ bool APlaneScansOut(const HardwareDisplayPlaneManager& plane_manager,
+ #include "ui/gfx/linux/gbm_buffer.h"
+ #include "ui/ozone/platform/drm/common/drm_util.h"
+ #include "ui/ozone/platform/drm/gpu/drm_device.h"
++#include "ui/ozone/platform/drm/gpu/hardware_display_plane.h"
+ #include "ui/ozone/platform/drm/gpu/hardware_display_plane_manager.h"
+ 
+ namespace ui {
+ 
+ namespace {
+ 
++// DOMICILE: whether some plane scans out `drm_fourcc` laid out as `modifier`.
++// The kernel takes a framebuffer only in such a format and modifier. A plane
++// with no IN_FORMATS lists no modifiers, so it is taken to scan out any.
++bool APlaneScansOut(const HardwareDisplayPlaneManager& plane_manager,
++                    uint32_t drm_fourcc,
++                    uint64_t modifier) {
++  for (const std::unique_ptr<HardwareDisplayPlane>& plane :
++       plane_manager.planes()) {
++    if (!std::ranges::contains(plane->supported_formats(), drm_fourcc)) {
++      continue;
++    }
++    if (modifier == DRM_FORMAT_MOD_INVALID) {
++      return true;
++    }
++    const std::vector<uint64_t> modifiers =
++        plane->ModifiersForFormat(drm_fourcc);
++    if (modifiers.empty() || std::ranges::contains(modifiers, modifier)) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ // Some Display Controllers (e.g. Intel Gen 9.5) don't support AR/B30
+ // framebuffers, only XR/B30; this function indicates if an opaque format should
+ // be used instead of the non-opaque |buffer_format| for AddFramebuffer2().
++//
++// DOMICILE: the same holds for 8 bits and per modifier. Haswell's primary and
++// sprite planes take XR24 but not AR24, and its cursor plane takes AR24 only
++// linear, so the kernel refuses an X-tiled AR24 framebuffer. Without this,
++// every scanout allocation there fails, `DrmThread` falls back to buffers
++// display cannot read, and the screen stays black.
+ bool ForceUsingOpaqueFormatWorkaround(
+     const scoped_refptr<DrmDevice>& drm_device,
+-    uint32_t drm_fourcc) {
+-  constexpr uint32_t kHighBitDepthARGBFormats[] = {
+-      DRM_FORMAT_ARGB2101010, DRM_FORMAT_ABGR2101010, DRM_FORMAT_RGBA1010102,
+-      DRM_FORMAT_BGRA1010102};
+-  const bool is_high_bit_depth_format_with_alpha =
+-      std::ranges::contains(kHighBitDepthARGBFormats, drm_fourcc);
+-  if (!is_high_bit_depth_format_with_alpha)
++    uint32_t drm_fourcc,
++    uint32_t opaque_fourcc,
++    uint64_t modifier) {
++  if (opaque_fourcc == drm_fourcc || !drm_device->plane_manager()) {
+     return false;
+-
+-  const std::vector<uint32_t>& supported_formats =
+-      drm_device->plane_manager()->GetSupportedFormats();
+-  return !std::ranges::contains(supported_formats, drm_fourcc);
++  }
++  return !APlaneScansOut(*drm_device->plane_manager(), drm_fourcc, modifier);
+ }
+ 
+ }  // namespace
+@@ -59,7 +86,8 @@ scoped_refptr<DrmFramebuffer> DrmFramebuffer::AddFramebuffer(
+   const auto si_format = GetSharedImageFormatFromFourCCFormat(params.format);
+   const uint32_t opaque_format = GetFourCCFormatForOpaqueFramebuffer(si_format);
+   const auto drm_format =
+-      ForceUsingOpaqueFormatWorkaround(drm_device, params.format)
++      ForceUsingOpaqueFormatWorkaround(drm_device, params.format,
++                                       opaque_format, params.modifier)
+           ? opaque_format
+           : params.format;
+ 

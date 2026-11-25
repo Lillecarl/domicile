@@ -466,6 +466,9 @@ pub fn somebody_is_here(
         | ClientRequest::ChangeConfig { .. }
         // A key or a click, which already counted.
         | ClientRequest::SelectKeymap { .. }
+        // The touch on the keyboard, which already counted.
+        | ClientRequest::ClaimScreenKeyboard { .. }
+        | ClientRequest::TypeOnScreen { .. }
         | ClientRequest::SwitchShortcutsInhibitor { .. }
         | ClientRequest::SetWhitePoint { .. }
         // Turning the screens off is not a hand stirring.

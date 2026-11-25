@@ -53,6 +53,7 @@ const AtomicString&
 Installedextensionschanged();               // "installedextensionschanged"
 const AtomicString& Idlechanged();          // "idlechanged"
 const AtomicString& Lockedchanged();        // "lockedchanged"
+const AtomicString& Watchedpointerchanged();  // "watchedpointerchanged"
 const AtomicString& Themechanged();         // "themechanged"
 const AtomicString& Windowsthemechanged();  // "windowsthemechanged"
 const AtomicString& Modifierschanged();     // "modifierschanged"

@@ -225,6 +225,48 @@ export type DbusMatch = {
   member?: string;
 };
 
+/**
+ * What one argument of a {@link LockReadout} may be: exactly a string, one of
+ * several, any non-empty text, a whole number from 0 to a bound, or, only as
+ * a call's destination, a well-known bus name below a prefix that ends in `.`.
+ */
+export type ReadoutWord =
+  | { readonly is: string }
+  | { readonly oneOf: readonly string[] }
+  | "name"
+  | { readonly whole: number }
+  | { readonly under: string };
+
+/**
+ * One kind of call a locked desktop still runs for its lock screen, and the
+ * arguments it takes. The compositor refuses a list that breaks its rules;
+ * what the rules allow, the list's author answers for. Prefer the lists the
+ * `system-*` libraries export. See
+ * docs/architecture/LOCK-READOUTS-FROM-THE-SHELL.md.
+ */
+export type LockReadout =
+  | {
+      readonly call: {
+        bus: Bus;
+        destination: ReadoutWord;
+        path: string;
+        interface: string;
+        member: string;
+        /** Empty, the default, for no arguments. */
+        signature?: string;
+        /** One word per argument of `signature`. */
+        body?: readonly ReadoutWord[];
+      };
+    }
+  | { readonly match: DbusMatch }
+  | {
+      readonly spawn: {
+        argv: readonly ReadoutWord[];
+        /** Only `LANG`, `LC_*` and `TZ`. */
+        env?: Readonly<Record<string, string>>;
+      };
+    };
+
 export type DbusSignal = DbusBody & {
   sender: string;
   path: string;
@@ -320,6 +362,31 @@ export type ScreenshotKept = ReturnType<
 
 /** A watch's `items` hear the absolute path of each change. */
 export type Watch = Listening<Listened<string>>;
+
+/** A button of the pointer {@link System.lendPointer} lends. */
+export type PointerButton = "left" | "right" | "middle" | "back" | "forward";
+
+/**
+ * The user's pointer, lent to the page, as a touchpad it draws needs: one
+ * more pointing device. Each call sends at once. Distances are logical
+ * pixels; the desk accelerates none of them, so the page sends the motion it
+ * wants. A distance that is not finite throws a `RangeError`.
+ */
+export type LentPointer = {
+  /** Move the pointer by `dx`, `dy`. */
+  move: (dx: number, dy: number) => void;
+  press: (button: PointerButton) => void;
+  release: (button: PointerButton) => void;
+  /** Smooth scrolling; positive is down and right. */
+  scroll: (dx: number, dy: number) => void;
+  /** Give the pointer back: every button it holds comes up. */
+  giveBack: () => void;
+  /**
+   * `Ok` after {@link LentPointer.giveBack}. `Err` when it went with its
+   * compositor; the next one does not have it.
+   */
+  ended: Promise<Result<"given back", SystemError>>;
+};
 
 /** A monitor for {@link System.addVirtualMonitor} to add. */
 export type VirtualMonitorMode = {

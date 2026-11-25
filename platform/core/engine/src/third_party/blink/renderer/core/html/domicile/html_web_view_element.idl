@@ -129,6 +129,13 @@
   // signals a change.
   readonly attribute boolean wakeLock;
 
+  // Whether the page is frozen: it hears it is hidden and stops drawing, while
+  // this element keeps drawing the page's last frame, scaled with the element.
+  // For windows a shell animates but need not keep live, such as under an
+  // overview. Set it while the page is shown: a page hidden for a while may
+  // have no frame left to draw.
+  attribute boolean frozen;
+
   // Why the page's renderer went away: "clean-exit", "abnormal-exit",
   // "killed", "crashed", "oom", "launch-failed" or "memory-eviction". Empty
   // while the page has a renderer. reload() or a new `src` starts a new one.

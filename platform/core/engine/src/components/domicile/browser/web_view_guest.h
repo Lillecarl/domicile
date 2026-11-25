@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1726,6 +1727,11 @@ class WebViewGuest : public mojom::WebViewGuest,
   // of their own. Each leaves when the page is answered.
   std::map<int, std::unique_ptr<ScreenChoice>> screen_choices_;
   int next_screen_choice_ = 0;
+
+  // The cameras and microphones the shell let the current page capture, by
+  // the requesting origin. CheckMediaAccessPermission answers yes for them.
+  std::set<std::pair<url::Origin, blink::mojom::MediaStreamType>>
+      given_captures_;
 
   // Invalidated when the page links another icon or commits, so a read of
   // the last one reports nothing.

@@ -11,6 +11,8 @@
 
 #include "base/containers/flat_map.h"
 #include "ui/display/display.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/ozone/public/ozone_platform.h"
 
 namespace ui {
@@ -41,6 +43,15 @@ struct HeadlessDesk {
 HeadlessDesk HeadlessDeskOf(const display::Display& placeholder,
                             const std::vector<DomicileVirtualDisplay>& virtuals,
                             const std::vector<DomicileDisplayLayout>& layout);
+
+// Returns where a pointer at `location`, in the desk's pixels, is in the
+// window whose bounds are `host`, as DRM's `PointerInWindow` answers: through
+// each display's place on the desk in `layout`. The pixel row `displays` sit
+// in says nothing about that place once a profile has moved them.
+gfx::PointF DeskHostPointOf(const std::vector<display::Display>& displays,
+                            const std::vector<DomicileDisplayLayout>& layout,
+                            const gfx::Rect& host,
+                            const gfx::PointF& location);
 
 }  // namespace ui
 

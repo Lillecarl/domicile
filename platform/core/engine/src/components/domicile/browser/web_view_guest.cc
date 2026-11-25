@@ -3139,6 +3139,7 @@ void WebViewGuest::PrimaryPageChanged(content::Page& page) {
   ReportFavicon(GURL());
   ReportDescription(std::string());
   ReportSitePermissions();
+  given_captures_.clear();
 }
 
 namespace {
@@ -3352,7 +3353,33 @@ void WebViewGuest::RequestMediaAccessPermission(
         web_contents, request, std::move(callback));
     return;
   }
-  Media().Request(*web_contents, request, std::move(callback));
+  // Chrome stores no permission for a page that is not a site, such as an
+  // app's domicile:// page, so Media().Check() says no even to a page the
+  // shell just let capture, and enumerateDevices() then hides every device's
+  // id and name. The guest keeps what it gave until the page changes.
+  Media().Request(
+      *web_contents, request,
+      base::BindOnce(
+          [](base::WeakPtr<WebViewGuest> guest, const url::Origin& origin,
+             content::MediaResponseCallback callback,
+             const blink::mojom::StreamDevicesSet& devices,
+             blink::mojom::MediaStreamRequestResult result,
+             std::unique_ptr<content::MediaStreamUI> ui) {
+            if (guest &&
+                result == blink::mojom::MediaStreamRequestResult::OK) {
+              for (const blink::mojom::StreamDevicesPtr& each :
+                   devices.stream_devices) {
+                for (const std::optional<blink::MediaStreamDevice>& device :
+                     {each->audio_device, each->video_device}) {
+                  if (device.has_value()) {
+                    guest->given_captures_.emplace(origin, device->type);
+                  }
+                }
+              }
+            }
+            std::move(callback).Run(devices, result, std::move(ui));
+          },
+          GetWeakPtr(), request.url_origin, std::move(callback)));
 }
 
 std::optional<std::string> WebViewGuest::NamedWindowSource(
@@ -3376,7 +3403,8 @@ bool WebViewGuest::CheckMediaAccessPermission(
     content::RenderFrameHost* render_frame_host,
     const url::Origin& security_origin,
     blink::mojom::MediaStreamType type) {
-  return Media().Check(*render_frame_host, security_origin, type);
+  return given_captures_.contains({security_origin, type}) ||
+         Media().Check(*render_frame_host, security_origin, type);
 }
 
 void WebViewGuest::ReportZoom() {

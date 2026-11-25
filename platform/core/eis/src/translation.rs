@@ -92,6 +92,10 @@ pub enum DeskInput {
     /// The pointer moved to a desktop point. The seat turns it into the
     /// engine pixel its monitor draws it at, as it sends it.
     Pointer { x: f64, y: f64 },
+    /// The pointer moved by `dx`, `dy` desktop pixels from wherever the
+    /// engine's cursor is, as one more mouse's motion. The seat turns it into
+    /// the engine pixels of the cursor's monitor.
+    Motion { dx: f64, dy: f64 },
     /// An evdev button code.
     Button { code: u32, pressed: bool },
     /// In logical units: one wheel detent is [`DETENT`].
@@ -114,9 +118,20 @@ pub struct Input {
     buttons: BTreeSet<u32>,
     /// The finger that is down, which is the left button.
     finger: Option<u32>,
+    /// A pointer lent to the shell, as a touchpad it draws: its motion moves
+    /// the user's own pointer from where it is, so it keeps no point of its own.
+    lent: bool,
 }
 
 impl Input {
+    /// A lent pointer's input: see [`Eis::lend_the_pointer`](crate::Eis::lend_the_pointer).
+    pub fn lent() -> Input {
+        Input {
+            lent: true,
+            ..Input::default()
+        }
+    }
+
     /// The requests for one event.
     pub fn translate(&mut self, emulated: Emulated, desk: &Desk) -> Vec<SeatInput> {
         match emulated {
@@ -222,6 +237,8 @@ impl Input {
     /// input.
     pub fn for_the_engine(&mut self, emulated: Emulated, desk: &Desk) -> Vec<DeskInput> {
         match emulated {
+            // Only the engine knows where its cursor is.
+            Emulated::Motion { dx, dy } if self.lent => vec![DeskInput::Motion { dx, dy }],
             Emulated::Motion { dx, dy } => {
                 let from = self.pointer.unwrap_or_else(|| desk.middle());
                 let to = desk.held(from, Point::new(from.x + dx, from.y + dy));
@@ -648,6 +665,36 @@ mod tests {
             ]
         );
         assert_eq!(input.let_go(), [], "and lets go once");
+    }
+
+    #[test]
+    fn for_the_engine_a_lent_pointer_moves_the_engines_cursor_by_its_motion() {
+        let mut input = Input::lent();
+        assert_eq!(
+            input.for_the_engine(Emulated::Motion { dx: 5.0, dy: -20.0 }, &desk()),
+            [DeskInput::Motion { dx: 5.0, dy: -20.0 }]
+        );
+        assert_eq!(
+            input.for_the_engine(
+                Emulated::Button {
+                    button: BTN_LEFT,
+                    pressed: true
+                },
+                &desk()
+            ),
+            [DeskInput::Button {
+                code: BTN_LEFT,
+                pressed: true
+            }]
+        );
+        assert_eq!(
+            input.let_go_of_the_engine(),
+            [DeskInput::Button {
+                code: BTN_LEFT,
+                pressed: false
+            }],
+            "and lets go of what it holds"
+        );
     }
 
     #[test]

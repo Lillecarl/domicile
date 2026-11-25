@@ -29,6 +29,8 @@
 #include "third_party/blink/renderer/core/execution_context/execution_context.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
+#include "third_party/blink/renderer/core/frame/remote_frame.h"
+#include "third_party/blink/renderer/core/frame/remote_frame_view.h"
 #include "third_party/blink/renderer/core/html/domicile/domicile_context_menu_event.h"
 #include "third_party/blink/renderer/core/html/domicile/domicile_device_request_event.h"
 #include "third_party/blink/renderer/core/html/domicile/domicile_dialog_event.h"
@@ -301,6 +303,19 @@ void HTMLWebViewElement::DidRecalcStyle(const StyleRecalcChange change) {
   ShowSoonIfUnloaded();
 }
 
+void HTMLWebViewElement::setFrozen(bool frozen) {
+  if (frozen_ == frozen) {
+    return;
+  }
+  frozen_ = frozen;
+  // Without a guest frame yet, the frame reads `frozen_` once it attaches.
+  if (auto* remote = DynamicTo<RemoteFrame>(ContentFrame())) {
+    if (RemoteFrameView* view = remote->View()) {
+      view->FrozenChanged();
+    }
+  }
+}
+
 bool HTMLWebViewElement::IsRendered() const {
   const LayoutObject* layout = GetLayoutObject();
   return layout && layout->Style().Visibility() == EVisibility::kVisible;
@@ -392,6 +407,18 @@ void HTMLWebViewElement::SetFocused(bool received,
                                     BlurEventBehavior blur_event_behavior) {
   // Logged first and unconditionally, so a log shows whether this ran at all.
   LOG(INFO) << "domicile: <webview> SetFocused received=" << received;
+
+  // The embedder's page took the focus back, and the guest did not take it.
+  // The browser focuses the embedder after its window.focus(), and Blink then
+  // restores the focused element, which for a frame owner focuses its frame.
+  // Here that would hand the focus straight back to the guest. The guest is
+  // another WebContents, and the browser focuses it when it should.
+  // guard-webview-page-focus.sh checks this.
+  if (received && type == mojom::blink::FocusType::kPage) {
+    // What HTMLFrameElementBase::SetFocused does before it focuses the frame.
+    HTMLFrameOwnerElement::SetFocused(received, type, blur_event_behavior);
+    return;
+  }
 
   HTMLFrameElementBase::SetFocused(received, type, blur_event_behavior);
   if (received) {

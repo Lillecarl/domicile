@@ -522,12 +522,23 @@ inline constexpr std::string_view kDevToolsMethods[] = {
     "Input.dispatchKeyEvent",
     "Input.dispatchMouseEvent",
     "Input.insertText",
+    // A whole gesture each: `devtools` sends every method on a session of its
+    // own, and Input.dispatchTouchEvent needs its touchStart on the same one.
+    "Input.synthesizeScrollGesture",
+    "Input.synthesizeTapGesture",
     "Page.captureScreenshot",
     "Page.getLayoutMetrics",
     "Page.getNavigationHistory",
     "Page.navigate",
     "Page.navigateToHistoryEntry",
     "Page.reload",
+};
+
+// What `devtools` also sends when the engine runs with
+// --domicile-debug-insecure, for shell developers. Runtime.evaluate runs any
+// script in the page, so an agent never gets it otherwise.
+inline constexpr std::string_view kDebugInsecureDevToolsMethods[] = {
+    "Runtime.evaluate",
 };
 
 // Runs once with a `devtools` method's result, or why there is none: no such
@@ -606,6 +617,9 @@ struct CommandActions {
   SetLogLevels set_log_levels;
   ListBrowserWindowLayouts list_browser_windows;
   FindPrivateAreas find_private_areas;
+  // Whether --domicile-debug-insecure is on: `devtools` then also sends
+  // kDebugInsecureDevToolsMethods.
+  bool debug_insecure = false;
 };
 
 // Receives the reply line, including its trailing newline.

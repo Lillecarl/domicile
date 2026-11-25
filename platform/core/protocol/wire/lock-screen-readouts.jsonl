@@ -16,3 +16,11 @@
 {"library":"system-audio","request":{"call":"spawn","argv":["pactl","-f","json","list"],"env":{"LC_ALL":"C"},"stdin":false}}
 {"library":"system-bluetooth","request":{"call":"dbus_match","bus":"system","sender":"org.bluez"}}
 {"library":"system-bluetooth","request":{"call":"dbus_call","bus":"system","destination":"org.bluez","path":"/","interface":"org.freedesktop.DBus.ObjectManager","member":"GetManagedObjects","signature":"","body":"[]"}}
+{"library":"system-media","request":{"call":"dbus_match","bus":"session","sender":"org.freedesktop.DBus","path":"/org/freedesktop/DBus","interface":"org.freedesktop.DBus","member":"NameOwnerChanged"}}
+{"library":"system-media","request":{"call":"dbus_match","bus":"session","path":"/org/mpris/MediaPlayer2"}}
+{"library":"system-media","request":{"call":"dbus_call","bus":"session","destination":"org.freedesktop.DBus","path":"/org/freedesktop/DBus","interface":"org.freedesktop.DBus","member":"ListNames","signature":"","body":"[]"}}
+{"library":"system-media","request":{"call":"dbus_call","bus":"session","destination":"org.mpris.MediaPlayer2.mpv","path":"/org/mpris/MediaPlayer2","interface":"org.freedesktop.DBus.Properties","member":"GetAll","signature":"s","body":"[\"org.mpris.MediaPlayer2\"]"}}
+{"library":"system-media","request":{"call":"dbus_call","bus":"session","destination":"org.mpris.MediaPlayer2.mpv","path":"/org/mpris/MediaPlayer2","interface":"org.freedesktop.DBus.Properties","member":"GetAll","signature":"s","body":"[\"org.mpris.MediaPlayer2.Player\"]"}}
+{"library":"system-media","request":{"call":"dbus_call","bus":"session","destination":"org.mpris.MediaPlayer2.mpv","path":"/org/mpris/MediaPlayer2","interface":"org.mpris.MediaPlayer2.Player","member":"PlayPause","signature":"","body":"[]"}}
+{"library":"system-media","request":{"call":"dbus_call","bus":"session","destination":"org.mpris.MediaPlayer2.mpv","path":"/org/mpris/MediaPlayer2","interface":"org.mpris.MediaPlayer2.Player","member":"Next","signature":"","body":"[]"}}
+{"library":"system-media","request":{"call":"dbus_call","bus":"session","destination":"org.mpris.MediaPlayer2.mpv","path":"/org/mpris/MediaPlayer2","interface":"org.mpris.MediaPlayer2.Player","member":"Previous","signature":"","body":"[]"}}

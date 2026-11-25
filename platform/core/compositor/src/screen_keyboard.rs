@@ -1,0 +1,305 @@
+//! The shell's on-screen keyboard as the seat's input method. See
+//! `docs/architecture/TEXT-INPUT.md#on-screen-keyboard`.
+//!
+//! While a page listens (`SystemRequest::ScreenKeyboard`), the compositor
+//! connects a stand-in to its own display, as it does for the browser's
+//! editor (`chrome_editor.rs`): a client with the seat's `zwp_input_method_v2`.
+//! Smithay activates it for the editor with the keyboard, a native window or
+//! the browser's stand-in, so:
+//!
+//! - each `done` goes to the pages as the editor's [`TextField`], and a
+//!   `deactivate` as `enabled: false`;
+//! - what a page types goes to the editor as delete-surrounding, commit and
+//!   preedit, then `commit`.
+//!
+//! It never grabs the keyboard, so a hardware keyboard types as it did, and
+//! the browser's keys never wait for it.
+
+use std::io;
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+
+use domicile_protocol::{Preedit, Surrounding, TextField};
+use smithay::reexports::calloop::{
+    generic::Generic, Interest, LoopHandle, Mode, PostAction, RegistrationToken,
+};
+use smithay::reexports::wayland_server::backend::{ClientId, DisconnectReason};
+use smithay::reexports::wayland_server::{Client as ServerClient, DisplayHandle};
+use tracing::debug;
+use wayland_client::protocol::{wl_registry, wl_seat};
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
+use wayland_protocols_misc::zwp_input_method_v2::client::{
+    zwp_input_method_manager_v2::ZwpInputMethodManagerV2,
+    zwp_input_method_v2::{self, ZwpInputMethodV2},
+};
+
+use crate::clients::ClientState;
+use crate::{CalloopData, DomicileCompositor};
+
+/// The stand-in input method and its connection, while a page is the keyboard.
+pub struct ScreenKeyboard {
+    connection: Connection,
+    queue: EventQueue<StandIn>,
+    stand_in: StandIn,
+    /// The stand-in, as the display knows it.
+    client: ServerClient,
+    /// The loop's reader of the connection, removed with it.
+    source: RegistrationToken,
+}
+
+#[derive(Default)]
+struct StandIn {
+    seat: Option<wl_seat::WlSeat>,
+    manager: Option<ZwpInputMethodManagerV2>,
+    input_method: Option<ZwpInputMethodV2>,
+    /// The editor's state since `activate`, applied at `done`.
+    pending: TextField,
+    active: bool,
+    /// `done`s heard, the serial `commit` names.
+    serial: u32,
+    /// The editor at each `done`, for the pages.
+    heard: Vec<TextField>,
+}
+
+impl ScreenKeyboard {
+    /// Connects the stand-in to `display`, and has `handle`'s loop read what
+    /// the compositor sends it.
+    fn connect(
+        display: &mut DisplayHandle,
+        handle: &LoopHandle<'static, CalloopData>,
+    ) -> io::Result<ScreenKeyboard> {
+        let (ours, theirs) = UnixStream::pair()?;
+        // The chrome's, so it sees the privileged input method manager.
+        let client = display.insert_client(ours, Arc::new(ClientState::chrome()))?;
+        let connection = Connection::from_socket(theirs).map_err(io::Error::other)?;
+        let queue = connection.new_event_queue();
+        connection.display().get_registry(&queue.handle(), ());
+        connection.flush().map_err(io::Error::other)?;
+        let fd = connection.backend().poll_fd().try_clone_to_owned()?;
+        let source = handle
+            .insert_source(
+                Generic::new(fd, Interest::READ, Mode::Level),
+                |_, _, data: &mut CalloopData| {
+                    data.state.hear_the_screen_keyboard();
+                    Ok(PostAction::Continue)
+                },
+            )
+            .map_err(|err| io::Error::other(err.error))?;
+        debug!("the on-screen keyboard's input method connected");
+        Ok(ScreenKeyboard {
+            connection,
+            queue,
+            stand_in: StandIn::default(),
+            client,
+            source,
+        })
+    }
+
+    /// The stand-in, as the display knows it.
+    pub fn client_id(&self) -> ClientId {
+        self.client.id()
+    }
+
+    /// Reads what the compositor sent the stand-in, and returns the editor at
+    /// each `done` since the last read.
+    fn hear(&mut self) -> Vec<TextField> {
+        if let Some(guard) = self.queue.prepare_read() {
+            if let Err(err) = guard.read() {
+                if !matches!(&err, wayland_client::backend::WaylandError::Io(io) if io.kind() == io::ErrorKind::WouldBlock)
+                {
+                    tracing::error!(%err, "the on-screen keyboard's input method lost its connection");
+                }
+            }
+        }
+        if let Err(err) = self.queue.dispatch_pending(&mut self.stand_in) {
+            tracing::error!(%err, "the on-screen keyboard's input method could not read its events");
+        }
+        let handle = self.queue.handle();
+        self.stand_in.set_up(&handle);
+        self.flush();
+        std::mem::take(&mut self.stand_in.heard)
+    }
+
+    /// Sends what a page typed to the active editor, applied together.
+    fn send(&mut self, preedit: Option<Preedit>, commit: Option<String>, delete: Option<[u32; 2]>) {
+        let StandIn {
+            input_method: Some(input_method),
+            active: true,
+            serial,
+            ..
+        } = &self.stand_in
+        else {
+            debug!("the on-screen keyboard typed with no editor active; dropped");
+            return;
+        };
+        if let Some([before, after]) = delete {
+            input_method.delete_surrounding_text(before, after);
+        }
+        if let Some(text) = commit {
+            input_method.commit_string(text);
+        }
+        if let Some(Preedit {
+            text,
+            cursor_begin,
+            cursor_end,
+        }) = preedit
+        {
+            input_method.set_preedit_string(text, cursor_begin, cursor_end);
+        }
+        input_method.commit(*serial);
+        self.flush();
+    }
+
+    fn flush(&self) {
+        if let Err(err) = self.connection.flush() {
+            tracing::error!(%err, "the on-screen keyboard's input method could not send");
+        }
+    }
+}
+
+impl StandIn {
+    /// Takes the seat's input method once the globals are bound.
+    fn set_up(&mut self, handle: &QueueHandle<StandIn>) {
+        if self.input_method.is_some() {
+            return;
+        }
+        let (Some(manager), Some(seat)) = (&self.manager, &self.seat) else {
+            return;
+        };
+        self.input_method = Some(manager.get_input_method(seat, handle, ()));
+    }
+}
+
+impl DomicileCompositor {
+    /// A page started being the on-screen keyboard (`on`), or the last one
+    /// stopped.
+    pub fn claim_the_screen_keyboard(&mut self, on: bool) {
+        match (on, self.screen_keyboard.is_some()) {
+            (true, false) => {
+                let mut display = self.display_handle.clone();
+                match ScreenKeyboard::connect(&mut display, &self.loop_handle) {
+                    Ok(keyboard) => self.screen_keyboard = Some(keyboard),
+                    Err(err) => {
+                        tracing::error!(%err, "the on-screen keyboard's input method would not connect");
+                    }
+                }
+            }
+            (false, true) => {
+                let keyboard = self.screen_keyboard.take().expect("matched above");
+                self.loop_handle.remove(keyboard.source);
+                self.display_handle
+                    .backend_handle()
+                    .kill_client(keyboard.client.id(), DisconnectReason::ConnectionClosed);
+                debug!("the on-screen keyboard's input method disconnected");
+                self.hub.screen_keyboard.tell(TextField::default());
+            }
+            _ => {}
+        }
+    }
+
+    /// Reads the stand-in and tells the pages each editor it heard.
+    pub fn hear_the_screen_keyboard(&mut self) {
+        let Some(keyboard) = self.screen_keyboard.as_mut() else {
+            return;
+        };
+        for field in keyboard.hear() {
+            self.hub.screen_keyboard.tell(field);
+        }
+    }
+
+    /// What a page's keyboard typed, for the active editor.
+    pub fn type_on_screen(
+        &mut self,
+        preedit: Option<Preedit>,
+        commit: Option<String>,
+        delete: Option<[u32; 2]>,
+    ) {
+        match self.screen_keyboard.as_mut() {
+            Some(keyboard) => keyboard.send(preedit, commit, delete),
+            None => debug!("the on-screen keyboard typed after the last page stopped; dropped"),
+        }
+    }
+}
+
+impl Dispatch<wl_registry::WlRegistry, ()> for StandIn {
+    fn event(
+        stand_in: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        (): &(),
+        _: &Connection,
+        handle: &QueueHandle<Self>,
+    ) {
+        let wl_registry::Event::Global {
+            name, interface, ..
+        } = event
+        else {
+            return;
+        };
+        match interface.as_str() {
+            "wl_seat" if stand_in.seat.is_none() => {
+                stand_in.seat = Some(registry.bind(name, 5, handle, ()));
+            }
+            "zwp_input_method_manager_v2" => {
+                stand_in.manager = Some(registry.bind(name, 1, handle, ()));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZwpInputMethodV2, ()> for StandIn {
+    fn event(
+        stand_in: &mut Self,
+        _: &ZwpInputMethodV2,
+        event: zwp_input_method_v2::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_input_method_v2::Event::Activate => {
+                stand_in.pending = TextField {
+                    enabled: true,
+                    ..TextField::default()
+                };
+                stand_in.active = true;
+            }
+            zwp_input_method_v2::Event::Deactivate => {
+                stand_in.pending = TextField::default();
+                stand_in.active = false;
+            }
+            zwp_input_method_v2::Event::SurroundingText {
+                text,
+                cursor,
+                anchor,
+            } => {
+                stand_in.pending.surrounding = Some(Surrounding {
+                    text,
+                    cursor,
+                    anchor,
+                });
+            }
+            zwp_input_method_v2::Event::ContentType { hint, purpose } => {
+                stand_in.pending.hint = match hint {
+                    wayland_client::WEnum::Value(hint) => hint.bits(),
+                    wayland_client::WEnum::Unknown(bits) => bits,
+                };
+                stand_in.pending.purpose = purpose.into();
+            }
+            zwp_input_method_v2::Event::Done => {
+                stand_in.serial = stand_in.serial.wrapping_add(1);
+                stand_in.heard.push(stand_in.pending.clone());
+            }
+            zwp_input_method_v2::Event::Unavailable => {
+                tracing::warn!(
+                    "another input method holds the seat; the on-screen keyboard types nothing"
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+wayland_client::delegate_noop!(StandIn: ignore wl_seat::WlSeat);
+wayland_client::delegate_noop!(StandIn: ignore ZwpInputMethodManagerV2);

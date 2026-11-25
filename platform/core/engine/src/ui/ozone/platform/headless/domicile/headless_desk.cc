@@ -14,6 +14,7 @@
 #include "ui/gfx/display_color_spaces.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/ozone/platform/drm/domicile/drm_pointer_crossing.h"
 
 namespace ui {
 namespace {
@@ -75,6 +76,30 @@ HeadlessDesk HeadlessDeskOf(
          base::NumberToString(one.id & std::numeric_limits<int64_t>::max())});
   }
   return desk;
+}
+
+gfx::PointF DeskHostPointOf(const std::vector<display::Display>& displays,
+                            const std::vector<DomicileDisplayLayout>& layout,
+                            const gfx::Rect& host,
+                            const gfx::PointF& location) {
+  // `PointerInWindow` tells windows apart by widget; a headless desk's own
+  // are not at hand here, so each display gets a stand-in.
+  std::vector<PointerScreen> screens;
+  gfx::AcceleratedWidget to = gfx::kNullAcceleratedWidget;
+  for (const display::Display& one : displays) {
+    const gfx::AcceleratedWidget stand_in =
+        static_cast<gfx::AcceleratedWidget>(screens.size() + 1);
+    screens.push_back(PointerScreen{.window = stand_in,
+                                    .bounds_in_screen = one.bounds(),
+                                    .rotation = one.rotation()});
+    if (one.bounds().origin() == host.origin()) {
+      to = stand_in;
+    }
+  }
+  if (to == gfx::kNullAcceleratedWidget) {
+    return location - host.OffsetFromOrigin();
+  }
+  return PointerInWindow(screens, layout, location, to);
 }
 
 }  // namespace ui

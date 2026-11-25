@@ -63,6 +63,12 @@ inline constexpr char kDomicileCommandSocketSwitch[] =
 inline constexpr char kDomicileElectronSocketSwitch[] =
     "domicile-electron-socket";
 
+// Lets `devtools` on the command socket send Runtime.evaluate, so a shell
+// developer can run script in the shell's page. Off unless passed: the
+// supervisor passes it only for DOMICILE_ENGINE_ARGS, never on its own.
+inline constexpr char kDomicileDebugInsecureSwitch[] =
+    "domicile-debug-insecure";
+
 // Path to the shell's JavaScript module. There is no manifest: the shell
 // provides everything through its exports once running.
 inline constexpr char kDomicileShellModuleSwitch[] = "domicile-shell-module";

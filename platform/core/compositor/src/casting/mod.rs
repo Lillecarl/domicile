@@ -43,7 +43,7 @@ mod test_pattern;
 
 pub use captures::Capturer;
 pub use cursor::Sprite;
-pub use negotiation::{Offered, Pixel, MAX_FRAMERATE};
+pub use negotiation::{framerate_of, Offered, Pixel, MAX_FRAMERATE};
 pub use producer::{fourcc, BufferId, StreamFormat, Target, ToPipewire, ToWayland};
 pub use region::Screen;
 pub use shots::Shown;

@@ -97,6 +97,8 @@ struct Told {
   std::optional<std::string> devtools_agent;
   std::string devtools_method;
   std::optional<base::DictValue> devtools_params;
+  // Passed to AnswerCommand as CommandActions::debug_insecure.
+  bool debug_insecure = false;
   std::optional<int> min_log_level;
   std::string vmodule;
 };
@@ -524,7 +526,8 @@ std::string Answer(std::string_view line,
                  .send_devtools = send_devtools,
                  .set_log_levels = set_log_levels,
                  .list_browser_windows = list_browser_windows,
-                 .find_private_areas = find_private_areas},
+                 .find_private_areas = find_private_areas,
+                 .debug_insecure = told->debug_insecure},
                 base::BindOnce([](std::string* out,
                                   std::string line) { *out = std::move(line); },
                                &told->reply));
@@ -1875,6 +1878,29 @@ TEST(CommandProtocolTest, SendsADevToolsMethodForAnAgentSeat) {
                           &told)),
             "devtools");
   EXPECT_EQ(told.devtools_agent, "agent-3");
+}
+
+TEST(CommandProtocolTest, RefusesRuntimeEvaluateWithoutDebugInsecure) {
+  Told told;
+  const std::string reply =
+      Answer(R"({"type":"devtools","version":1,"window":"shell",)"
+             R"("method":"Runtime.evaluate","params":{"expression":"1"}})",
+             &told);
+  EXPECT_EQ(TypeOf(reply), "refused");
+  EXPECT_THAT(WhyOf(reply), HasSubstr("not a method agents get"));
+  EXPECT_TRUE(told.devtools_method.empty());
+}
+
+TEST(CommandProtocolTest, SendsRuntimeEvaluateWithDebugInsecure) {
+  Told told;
+  told.debug_insecure = true;
+  EXPECT_EQ(TypeOf(Answer(R"({"type":"devtools","version":1,"window":"shell",)"
+                          R"("method":"Runtime.evaluate",)"
+                          R"("params":{"expression":"1"}})",
+                          &told)),
+            "devtools");
+  EXPECT_EQ(told.devtools_window, "shell");
+  EXPECT_EQ(told.devtools_method, "Runtime.evaluate");
 }
 
 // `domicile devtools` by hand names no seat.

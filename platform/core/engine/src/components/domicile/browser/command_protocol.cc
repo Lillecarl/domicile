@@ -1052,7 +1052,10 @@ void Answer(const command_wire::CommandDevtools& command,
         "\"agent-3\", or left out"));
     return;
   }
-  if (!std::ranges::contains(kDevToolsMethods, command.method)) {
+  if (!std::ranges::contains(kDevToolsMethods, command.method) &&
+      !(actions.debug_insecure &&
+        std::ranges::contains(kDebugInsecureDevToolsMethods,
+                              command.method))) {
     std::move(reply).Run(RefusedCommand(base::StrCat(
         {"\"", command.method, "\" is not a method agents get; devtools sends ",
          base::JoinString(kDevToolsMethods, ", ")})));

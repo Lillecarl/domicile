@@ -5,10 +5,15 @@
 
 #include <cmath>
 
+#include "base/time/time.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/events/keycodes/dom/keycode_converter.h"
+#include "ui/events/ozone/evdev/cursor_delegate_evdev.h"
+#include "ui/events/ozone/evdev/device_event_dispatcher_evdev.h"
+#include "ui/events/pointer_details.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "ui/ozone/public/system_input_injector.h"
 
 namespace ui {
@@ -52,6 +57,9 @@ void InjectDeskInput(SystemInputInjector& injector,
     case DomicileDeskInput::Kind::kPointer:
       injector.MoveCursorTo(gfx::PointF(input.x, input.y));
       return;
+    case DomicileDeskInput::Kind::kMotion:
+      // MoveDeskPointerBy's: the injector has no relative move.
+      return;
     case DomicileDeskInput::Kind::kButton:
       if (const EventFlags button = ButtonFlag(input.code); button != EF_NONE) {
         injector.InjectMouseButton(button, input.pressed);
@@ -69,6 +77,18 @@ void InjectDeskInput(SystemInputInjector& injector,
       }
       return;
   }
+}
+
+void MoveDeskPointerBy(
+    CursorDelegateEvdev& cursor,
+    base::FunctionRef<void(const MouseMoveEventParams&)> dispatch,
+    const gfx::Vector2dF& delta) {
+  cursor.MoveCursor(delta);
+  // Flags carry no buttons: evdev's dispatcher adds the ones held.
+  gfx::Vector2dF moved = delta;
+  dispatch(MouseMoveEventParams(ED_UNKNOWN_DEVICE, EF_NONE, cursor.GetLocation(),
+                                &moved, PointerDetails(EventPointerType::kMouse),
+                                base::TimeTicks::Now()));
 }
 
 }  // namespace ui

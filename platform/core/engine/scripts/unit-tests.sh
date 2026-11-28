@@ -56,6 +56,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # LinkTracking 4, DeviceDetails 4, AdBlockerScriptlets 3, AdBlockerDecide 7,
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3.
 #
+# 1222, and it was 1221 — a page hearing the pointer only while it watches
+# it is one ControlChannel case. Before that
 # 1221, and it was 1214 — the lists' `$popup` and `$popunder` rules are seven
 # AdBlocker cases. Before that
 # 1214, and it was 1209 — tab groups are five DeskTabs cases. Before that
@@ -427,7 +429,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1221
+FLOOR=1222
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

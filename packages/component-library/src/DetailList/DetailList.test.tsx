@@ -1,13 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, jest } from "bun:test";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
-import {
-  render,
-  screen,
-  waitForElementToBeRemoved,
-} from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DetailList } from "./DetailList";
+
+/** How long a copy button shows its check. */
+const COPIED_MS = 1500;
 
 loadEmittedStylesheet(
   document,
@@ -88,6 +87,10 @@ describe(DetailList, () => {
   });
 
   describe("interactions", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it("copies the line its button sits on", async () => {
       render(
         <DetailList
@@ -107,17 +110,29 @@ describe(DetailList, () => {
     });
 
     it("says it copied, for a moment", async () => {
+      jest.useFakeTimers();
+      const user = userEvent.setup({
+        advanceTimers: jest.advanceTimersByTime,
+      });
       render(
         <DetailList rows={[["Gateway", "10.42.0.1", { copyable: true }]]} />,
       );
-      await userEvent.click(
-        screen.getByRole("button", { name: "Copy 10.42.0.1" }),
-      );
-      await screen.findByRole("button", { name: "Copied 10.42.0.1" });
-      await waitForElementToBeRemoved(
-        () => screen.queryByRole("button", { name: "Copied 10.42.0.1" }),
-        { timeout: 3000 },
-      );
+      await user.click(screen.getByRole("button", { name: "Copy 10.42.0.1" }));
+      // The copy answers in a promise.
+      await act(() => Promise.resolve());
+
+      expect(
+        screen.getByRole("button", { name: "Copied 10.42.0.1" }),
+      ).toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(COPIED_MS - 1);
+      });
+      expect(
+        screen.getByRole("button", { name: "Copied 10.42.0.1" }),
+      ).toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
       expect(
         screen.getByRole("button", { name: "Copy 10.42.0.1" }),
       ).toBeInTheDocument();

@@ -2001,9 +2001,12 @@ describe("PortalDialogs", () => {
       const notes = await screen.findByRole("radio", {
         name: "Firefox: Notes",
       });
-      expect(
-        within(notes).getByRole("presentation").getAttribute("src"),
-      ).toStartWith("data:image/svg+xml");
+      // The app's icon loads after the radio carries the app's name.
+      await waitFor(() => {
+        expect(
+          within(notes).getByRole("presentation").getAttribute("src"),
+        ).toStartWith("data:image/svg+xml");
+      });
       expect(
         screen.getByRole("radio", { name: "Untitled window" }),
       ).toBeInTheDocument();
@@ -2781,10 +2784,13 @@ describe("PortalDialogs", () => {
       expect(
         await screen.findByText("Input capture: Firefox — keyboard, pointer"),
       ).toBeInTheDocument();
-      expect(screen.getByRole("presentation")).toHaveAttribute(
-        "src",
-        "data:image/svg+xml;base64,PHN2Zy8+",
-      );
+      // The app's icon loads after its name.
+      await waitFor(() => {
+        expect(screen.getByRole("presentation")).toHaveAttribute(
+          "src",
+          "data:image/svg+xml;base64,PHN2Zy8+",
+        );
+      });
     });
 
     it("leaves screen casts out when the shell shows them", () => {
@@ -2964,9 +2970,12 @@ describe("screen cast", () => {
       "data:image/png;base64,AA==",
     );
     const notes = await screen.findByRole("radio", { name: "Firefox: Notes" });
-    expect(
-      within(notes).getByRole("presentation").getAttribute("src"),
-    ).toStartWith("data:image/svg+xml");
+    // The app's icon loads after the radio carries the app's name.
+    await waitFor(() => {
+      expect(
+        within(notes).getByRole("presentation").getAttribute("src"),
+      ).toStartWith("data:image/svg+xml");
+    });
     const windows = radiosNamed("Windows", [
       "Firefox: Notes",
       "Untitled window",

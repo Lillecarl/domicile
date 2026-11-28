@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { restOn } from "../__test__/rest-on";
 import { standaloneThemeSource } from "./standalone-theme-source";
 import { ThemeProvider } from "./ThemeProvider";
 import { ThemeSwitch } from "./ThemeSwitch";
@@ -38,12 +39,12 @@ describe(ThemeSwitch, () => {
           })}
         />,
       );
-      await userEvent.hover(
+      await restOn(
         screen.getByRole("button", { name: "Light theme — click for dark" }),
       );
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("Light theme — click for dark");
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "Light theme — click for dark",
+      );
     });
 
     it("calls the context's flip when clicked", async () => {

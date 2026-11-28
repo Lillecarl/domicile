@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 
+import { afterByHand } from "./after-by-hand";
 import type { Found } from "./useFound";
 import { useFound } from "./useFound";
 
@@ -83,17 +84,33 @@ describe("useFound", () => {
     // A half-built index returns partial results, and nothing signals when
     // more are found, so the hook polls.
     const home = host();
-    const { result } = renderHook(() => useFound(home.search, "plan"));
+    const again = afterByHand();
+    const { result } = renderHook(() =>
+      useFound(home.search, "plan", again.after),
+    );
 
     await home.answers(0, [], true);
-    await waitFor(
-      () => {
-        expect(home.asked()).toStrictEqual(["plan", "plan"]);
-      },
-      { timeout: 2000 },
-    );
+    expect(home.asked()).toStrictEqual(["plan"]);
+    again.end();
+    expect(home.asked()).toStrictEqual(["plan", "plan"]);
     await home.answers(1, ["Notes/plan.org"]);
 
     expect(result.current.files).toStrictEqual(["Notes/plan.org"]);
+  });
+
+  it("stops asking again once the box says something else", async () => {
+    // A poll for the old query would replace the new query's answer.
+    const home = host();
+    const again = afterByHand();
+    const { rerender } = renderHook(
+      ({ query }) => useFound(home.search, query, again.after),
+      { initialProps: { query: "plan" } },
+    );
+
+    await home.answers(0, [], true);
+    rerender({ query: "plans" });
+    again.end();
+
+    expect(home.asked()).toStrictEqual(["plan", "plans"]);
   });
 });

@@ -43,6 +43,8 @@ import { css } from "../styled-system/css";
 import { hstack, vstack } from "../styled-system/patterns";
 import { AppGlancePreview } from "./AppGlancePreview";
 import { AudioPreview } from "./AudioPreview";
+import type { After } from "./after";
+import { afterMs } from "./after";
 import type { AppGlance } from "./app-glance";
 import type { Choice } from "./choices";
 import {
@@ -78,7 +80,7 @@ const PLACEHOLDER = `${PROMPT}. Try !yt, !wiki or !gh.`;
  * How long the highlight must rest on a row before it is previewed. Long
  * enough to skip previews while typing, short enough to feel immediate.
  */
-const PREVIEW_SETTLE_MS = 200;
+const PREVIEW_SETTLE = afterMs(200);
 
 /** `WheelEvent.DOM_DELTA_PIXEL`. */
 const DOM_DELTA_PIXEL = 0;
@@ -129,6 +131,8 @@ type Props = {
   searchApps: SearchApps;
   /** The screen to open on: the one with keyboard focus. */
   screen: string;
+  /** Waits for the highlight to rest on a row before previewing it. */
+  settle?: After;
 };
 
 /** Search home for files matching a query. */
@@ -166,6 +170,7 @@ export const Launcher = memo(
     screen,
     search,
     searchApps,
+    settle = PREVIEW_SETTLE,
   }: Props) => (
     <ModalDialog
       // Keyboard-driven, so no close button; Escape closes it.
@@ -207,6 +212,7 @@ export const Launcher = memo(
         preview={preview}
         search={search}
         searchApps={searchApps}
+        settle={settle}
       />
     </ModalDialog>
   ),
@@ -221,6 +227,7 @@ type QueryProps = {
   preview: Preview;
   search: Search;
   searchApps: SearchApps;
+  settle: After;
 };
 
 /**
@@ -238,6 +245,7 @@ const Query = ({
   preview,
   search,
   searchApps,
+  settle,
 }: QueryProps) => {
   const listId = useId();
   const [query, setQuery] = useState(fromPrivate ? `${PRIVATE_TAG} ` : "");
@@ -259,7 +267,7 @@ const Query = ({
   const shown = useSettled(
     chosen,
     chosen === undefined ? undefined : keyOf(chosen),
-    PREVIEW_SETTLE_MS,
+    settle,
   );
   const box = useRef<HTMLInputElement>(null);
   const pane = useRef<HTMLElement>(null);

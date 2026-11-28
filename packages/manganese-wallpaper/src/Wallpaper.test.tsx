@@ -405,29 +405,41 @@ describe("Wallpaper", () => {
   it("comes back round to the first photograph at the end of the rotation", () => {
     // On wrap-around the incoming photograph is earlier in the document, so
     // stacking must come from the role, not document order. Checked per theme
-    // because the rotations can differ in length.
+    // because the rotations can differ in length. Short rotations, since each
+    // tick renders the wallpaper.
+    const photos = {
+      dark: [
+        "https://example.com/a.jpg",
+        "https://example.com/b.jpg",
+        "https://example.com/c.jpg",
+      ],
+      light: ["https://example.com/d.jpg", "https://example.com/e.jpg"],
+    };
     for (const theme of THEMES) {
       jest.useFakeTimers();
       const { container, unmount } = render(
-        <Wallpaper files={NO_FILES} order={inOrder} theme={theme} />,
+        <Wallpaper
+          files={NO_FILES}
+          order={inOrder}
+          photos={photos}
+          theme={theme}
+        />,
         {
           wrapper: OnOneScreen,
         },
       );
-      const length = DEFAULT_WALLPAPERS[theme].length;
+      const rotation = photos[theme];
 
       // Each photograph loads while it is next.
-      for (let tick = 0; tick < length; tick++) {
+      for (const _photo of rotation) {
         loadPhotos(container);
         act(() => {
           jest.advanceTimersByTime(DWELL_MS);
         });
       }
 
-      expect(layer(container, theme, "current")).toEqual([photo(theme, 0)]);
-      expect(layer(container, theme, "previous")).toEqual([
-        photo(theme, length - 1),
-      ]);
+      expect(layer(container, theme, "current")).toEqual(rotation.slice(0, 1));
+      expect(layer(container, theme, "previous")).toEqual(rotation.slice(-1));
       unmount();
       jest.useRealTimers();
     }

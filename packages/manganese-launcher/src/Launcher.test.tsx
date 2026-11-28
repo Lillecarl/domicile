@@ -16,6 +16,7 @@ import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr/GithubLogo";
 import { GoogleLogoIcon } from "@phosphor-icons/react/dist/ssr/GoogleLogo";
 import { YoutubeLogoIcon } from "@phosphor-icons/react/dist/ssr/YoutubeLogo";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -26,6 +27,8 @@ import {
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { After } from "./after";
+import { afterByHand } from "./after-by-hand";
 import type { AppGlance } from "./app-glance";
 import { GlanceTone } from "./app-glance";
 import type { Bookmark, DesktopEntry } from "./found-apps";
@@ -80,8 +83,14 @@ const searchingApps =
   };
 
 /**
- * Fake host search over `files`, returning at most 200 matches like the
- * compositor: every word, any order, any case.
+ * How many matches the fake host sends. The compositor sends 200; fewer keep a
+ * test that goes past the limit from drawing hundreds of rows.
+ */
+const SENT = 10;
+
+/**
+ * Fake host search over `files`, returning at most {@link SENT} matches like
+ * the compositor: every word, any order, any case.
  */
 const searching =
   (files: readonly string[], indexing: boolean) => (query: string) => {
@@ -93,7 +102,7 @@ const searching =
       words.every((word) => path.toLowerCase().includes(word)),
     );
     return Promise.resolve({
-      files: matched.slice(0, 200),
+      files: matched.slice(0, SENT),
       indexing,
       matched: matched.length,
     });
@@ -137,6 +146,15 @@ const opensFile = (path: string): Promise<boolean> =>
   Promise.resolve(!path.endsWith(".kra"));
 
 /**
+ * Settles the highlight as soon as it moves, so a test of what a preview shows
+ * waits for the preview and not for a timer.
+ */
+const AT_ONCE: After = (then) => {
+  then();
+  return () => undefined;
+};
+
+/**
  * Render the open panel over those files, recording launches.
  *
  * Use with `using`, so the panel unmounts when the test returns. `afterEach`
@@ -150,6 +168,7 @@ const launcher = (
   bookmarks: readonly Bookmark[] = [],
   fromPrivate = false,
   glances: ReadonlyMap<string, AppGlance> = new Map(),
+  settle: After = AT_ONCE,
 ) => {
   previewed.length = 0;
   const launched: Launch[] = [];
@@ -172,6 +191,7 @@ const launcher = (
       screen={SCREEN}
       search={searching(files, indexing)}
       searchApps={searchingApps(apps, bookmarks)}
+      settle={settle}
     />,
     { wrapper: OnOneScreen },
   );
@@ -202,6 +222,17 @@ loadEmittedStylesheet(
 );
 
 const previewPane = () => screen.getByRole("region", { name: "Preview" });
+
+/**
+ * Waits for the highlight to reach the row whose text is `row`. The row's
+ * rest has started by then, since it starts as the highlight is drawn.
+ */
+const highlighted = (row: string) =>
+  waitFor(() => {
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe(
+      row,
+    );
+  });
 
 // Learned bookmark icons persist, so clear them before each test.
 beforeEach(() => {
@@ -307,7 +338,7 @@ describe("Launcher", () => {
   });
 
   it("springs from the button that opened it", () => {
-    render(
+    const { unmount } = render(
       <Launcher
         fromPrivate={false}
         onClosed={() => undefined}
@@ -326,6 +357,8 @@ describe("Launcher", () => {
     );
 
     expect(screen.getByRole("dialog")).toHaveAttribute("data-origin");
+    // Before the host's answer, which would update it outside `act`.
+    unmount();
   });
 
   it("opens wide enough for roomy rows beside a preview", () => {
@@ -1015,9 +1048,23 @@ describe("Launcher", () => {
 
     it("waits for the typing to settle before it asks", async () => {
       // Avoids a preview load per keystroke.
-      using panel = launcher();
+      const rest = afterByHand();
+      using panel = launcher(
+        FILES,
+        false,
+        [],
+        [],
+        false,
+        new Map(),
+        rest.after,
+      );
 
       await panel.user.type(panel.box(), "today");
+      await highlighted("Notestoday.org");
+      expect(previewed).toStrictEqual([]);
+      act(() => {
+        rest.end();
+      });
       await within(previewPane()).findByText("contents of Notes/today.org");
 
       expect(previewed).toStrictEqual(["Notes/today.org"]);
@@ -1345,17 +1392,34 @@ describe("Launcher", () => {
 
     it("keeps the last preview until the highlight settles on another row", async () => {
       // The old preview stays until the next settles, with no flash between.
-      using panel = launcher();
+      const rest = afterByHand();
+      using panel = launcher(
+        FILES,
+        false,
+        [],
+        [],
+        false,
+        new Map(),
+        rest.after,
+      );
 
       await panel.user.type(panel.box(), "notes");
+      await highlighted("Notes/2026april.org");
+      act(() => {
+        rest.end();
+      });
       await within(previewPane()).findByText(
         "contents of Notes/2026/april.org",
       );
       await panel.user.keyboard("{ArrowDown}");
+      await highlighted("Notestoday.org");
 
       expect(previewPane()).toHaveTextContent(
         "contents of Notes/2026/april.org",
       );
+      act(() => {
+        rest.end();
+      });
       expect(
         await within(previewPane()).findByText("contents of Notes/today.org"),
       ).toBeInTheDocument();
@@ -1436,11 +1500,11 @@ describe("Launcher", () => {
 
   it("draws what the host sent and counts everything it matched", async () => {
     // The host sends only the first matches; the count shows the total.
-    const home = Array.from({ length: 500 }, (_, at) => `file-${String(at)}`);
+    const home = Array.from({ length: 25 }, (_, at) => `file-${String(at)}`);
     using panel = launcher(home);
 
-    expect(await panel.rows()).toHaveLength(200);
-    expect(screen.getByText("500 matched")).toBeInTheDocument();
+    expect(await panel.rows()).toHaveLength(SENT);
+    expect(screen.getByText("25 matched")).toBeInTheDocument();
   });
 
   it("keeps the arrow keys inside the rows it drew", async () => {

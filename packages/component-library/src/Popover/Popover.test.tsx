@@ -17,6 +17,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 
 import { choose } from "../__test__/choose";
+import { restOn } from "../__test__/rest-on";
 import { springTransition } from "../__test__/spring-transition";
 import { Button } from "../Button/Button";
 import { Select } from "../Select/Select";
@@ -232,11 +233,11 @@ describe(Popover, () => {
           </Popover>,
         );
 
-        await userEvent.hover(screen.getByRole("button", { name: "Details" }));
+        await restOn(screen.getByRole("button", { name: "Details" }));
 
-        expect(
-          await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-        ).toHaveTextContent("Connection details");
+        expect(screen.getByRole("tooltip")).toHaveTextContent(
+          "Connection details",
+        );
       });
 
       it("still opens when its trigger is pressed", async () => {

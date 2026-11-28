@@ -2,13 +2,16 @@ import { superseded } from "@domicile-desktop/manganese-host/superseded";
 import type { DomicileFileSearch } from "@domicile-desktop/sdk/domicile-host";
 import { useEffect, useState } from "react";
 
+import type { After } from "./after";
+import { afterMs } from "./after";
+
 /**
  * How often to repeat a query while the host's index is still building.
  *
  * Indexing a home takes seconds and nothing signals new results, so the hook
  * polls. One second fills the list visibly without searching every frame.
  */
-const ASK_AGAIN_MS = 1000;
+const ASK_AGAIN = afterMs(1000);
 
 /** The host's search result. */
 export type Found = DomicileFileSearch;
@@ -30,19 +33,20 @@ const NOTHING_YET: Found = { files: [], indexing: false, matched: 0 };
 export const useFound = (
   search: (query: string) => Promise<Found>,
   query: string,
+  again: After = ASK_AGAIN,
 ): Found => {
   const [found, setFound] = useState<Found>(NOTHING_YET);
 
   useEffect(() => {
     let current = true;
-    let again: ReturnType<typeof setTimeout> | undefined;
+    let stopAsking: (() => void) | undefined;
     const ask = () => {
       search(query)
         .then(({ files, indexing, matched }) => {
           if (current) {
             setFound({ files, indexing, matched });
             if (indexing) {
-              again = setTimeout(ask, ASK_AGAIN_MS);
+              stopAsking = again(ask);
             }
           }
         })
@@ -57,9 +61,9 @@ export const useFound = (
     ask();
     return () => {
       current = false;
-      clearTimeout(again);
+      stopAsking?.();
     };
-  }, [search, query]);
+  }, [again, search, query]);
 
   return found;
 };

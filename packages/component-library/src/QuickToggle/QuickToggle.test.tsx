@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { restOn } from "../__test__/rest-on";
 import { QuickToggle } from "./QuickToggle";
 
 describe(QuickToggle, () => {
@@ -48,11 +49,9 @@ describe(QuickToggle, () => {
       />,
     );
 
-    await userEvent.hover(screen.getByRole("button", { name: "Keep awake" }));
+    await restOn(screen.getByRole("button", { name: "Keep awake" }));
 
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Kept on by Firefox");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Kept on by Firefox");
   });
 
   it("ignores presses while disabled", () => {

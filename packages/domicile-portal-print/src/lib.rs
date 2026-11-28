@@ -12,9 +12,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use domicile_host::cups::{Cups, Offered};
-use domicile_host::print_settings::{page_setup, settings as gtk_settings, Preset};
-use domicile_host::save_to_pdf;
+use domicile_printing::cups::{Cups, Offered};
+use domicile_printing::print_settings::{page_setup, settings as gtk_settings, Preset};
+use domicile_printing::save_to_pdf;
 use domicile_protocol::{PortalAnswer, PortalKind, PrintDialog, PrintOptions, Printer};
 use tracing::debug;
 use zbus::object_server::ObjectServer;
@@ -383,8 +383,8 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    use domicile_host::cups::Endpoint;
-    use domicile_host::ipp::{self, Attribute, Group, Message, Value};
+    use domicile_printing::cups::Endpoint;
+    use domicile_printing::ipp::{self, Attribute, Group, Message, Value};
     use domicile_protocol::{PortalAnswer, PortalKind, PortalRequest, PrintDialog};
     use zbus::{ObjectPath, Variant};
 

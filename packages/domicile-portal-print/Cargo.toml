@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 domicile-host = { path = "../domicile-host" }
 domicile-portal = { path = "../domicile-portal" }
+domicile-printing = { path = "../domicile-printing" }
 domicile-protocol = { path = "../domicile-protocol" }
 tracing = "0.1"
 zbus.workspace = true

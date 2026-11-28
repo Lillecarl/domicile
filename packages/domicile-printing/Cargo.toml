@@ -1,0 +1,17 @@
+[package]
+name = "domicile-printing"
+description = "Printing for the Print portal: CUPS over IPP, the shell's print options, and saving to PDF."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-protocol = { path = "../domicile-protocol" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

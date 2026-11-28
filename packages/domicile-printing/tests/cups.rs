@@ -5,8 +5,8 @@ use std::os::unix::net::UnixListener;
 use std::sync::mpsc::{channel, Receiver};
 use std::thread;
 
-use domicile_host::cups::{Cups, CupsError, Endpoint};
-use domicile_host::ipp::{self, Attribute, Group, Message, Value};
+use domicile_printing::cups::{Cups, CupsError, Endpoint};
+use domicile_printing::ipp::{self, Attribute, Group, Message, Value};
 use domicile_protocol::{PageRange, PrintOptions, Sides};
 
 /// A request the fake server heard, and the data after it.

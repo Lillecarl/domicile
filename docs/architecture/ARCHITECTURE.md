@@ -118,6 +118,8 @@ engine or Smithay:
   `dynamic-launcher`, `email`, `file-chooser`, `inhibit`, `lockdown`,
   `notification`, `print`, `settings`, `usb` and `wallpaper`. The
   compositor's `portals/` serves them on its bus name.
+- `domicile-printing`: printing for the Print portal: CUPS over IPP, the
+  shell's print options, and saving to PDF.
 - `domicile-agents`: the agents the desk lets in, such as one connected
   through `domicile mcp`, and the dialog that asks the user first. See
   [AGENTS.md](../AGENTS.md).
@@ -146,7 +148,7 @@ Outside the default members (needs Smithay and native Wayland; build in
     `Access` and `AppChooser`, which the shell draws; RemoteDesktop,
     Clipboard and InputCapture sessions; `ScreenCast`, which casts the
     windows, monitors or region the shell's picker chose; and `Print`, which sends jobs to CUPS
-    over IPP through `domicile_host::cups`. See [PORTALS.md](../PORTALS.md).
+    over IPP through `domicile_printing::cups`. See [PORTALS.md](../PORTALS.md).
   - `eis.rs` serves EIS, the emulated input the RemoteDesktop and
     InputCapture portals hand out. Its input takes the engine's input path,
     so the lock refuses it.

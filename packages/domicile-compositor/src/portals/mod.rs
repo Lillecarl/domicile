@@ -25,12 +25,12 @@ use domicile_config::{LockdownConfig, ThemeConfig};
 use domicile_host::app_names::application_dirs;
 use domicile_host::cast_grants::Grants;
 use domicile_host::clipboard::Contents;
-use domicile_host::cups::Cups;
 use domicile_host::data_dirs::data_dirs;
 use domicile_host::links::Links;
 use domicile_host::mime_apps::{default_handler, lists};
 use domicile_host::portal_notifications::Invoked;
 use domicile_host::system::Kept;
+use domicile_printing::cups::Cups;
 use domicile_protocol::{
     BoundShortcut, Capturing, PortalAnswer, PortalRequest, PortalWallpaper, PreviewedWindow,
     SystemError, Theme,

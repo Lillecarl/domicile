@@ -1,0 +1,68 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+//
+// Generated from `domicile-protocol/wire/protocol.schema.json` by
+// `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
+// `packages/domicile-protocol`, write its schema afresh (see
+// `tests/schema.rs` there) and run `bun run generate` in `packages/chrome-sdk`.
+//
+// The wire's closed sets of names as they cross between the engine's
+// processes. Numbered by position, in the Rust enums' order.
+
+module domicile.mojom;
+
+// The cursors a client can ask for. `domicile_protocol::CursorShape`'s
+// variants in its order.
+enum CursorShape {
+  kNone,
+  kDefault,
+  kContextMenu,
+  kHelp,
+  kPointer,
+  kProgress,
+  kWait,
+  kCell,
+  kCrosshair,
+  kText,
+  kVerticalText,
+  kAlias,
+  kCopy,
+  kMove,
+  kNoDrop,
+  kNotAllowed,
+  kGrab,
+  kGrabbing,
+  kEResize,
+  kNResize,
+  kNeResize,
+  kNwResize,
+  kSResize,
+  kSeResize,
+  kSwResize,
+  kWResize,
+  kEwResize,
+  kNsResize,
+  kNeswResize,
+  kNwseResize,
+  kColResize,
+  kRowResize,
+  kAllScroll,
+  kZoomIn,
+  kZoomOut,
+};
+
+// Which way up a monitor is. `domicile_protocol::DisplayTransform`'s
+// variants in its order.
+enum DisplayTransform {
+  kNormal,
+  kRotate90,
+  kRotate180,
+  kRotate270,
+};
+
+// Whether the desktop is drawn dark or light. `domicile_protocol::Theme`'s
+// variants in its order.
+enum Theme {
+  kDark,
+  kLight,
+};

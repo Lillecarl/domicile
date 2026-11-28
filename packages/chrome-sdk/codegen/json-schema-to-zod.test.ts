@@ -138,6 +138,17 @@ export const configSchema = z.strictObject({
     ).toBe('z.union([z.literal("on"), z.array(z.string())])');
   });
 
+  it("writes a union of names as one enum, in its order", () => {
+    expect(
+      schemaOf({
+        oneOf: [
+          { enum: ["normal", "rotate-180"], type: "string" },
+          { const: "rotate-90", type: "string" },
+        ],
+      }),
+    ).toBe('z.enum(["normal", "rotate-180", "rotate-90"])');
+  });
+
   it("throws on a reference cycle, which it cannot order", () => {
     expect(() =>
       emit(

@@ -15,6 +15,7 @@ import {
   objectOf as objectOfKind,
   propertyName,
   references,
+  stringsOf,
   usedBy,
 } from "./json-schema-writer";
 
@@ -169,9 +170,19 @@ const definitionWriter = (
   const definition = (name: string, schema: JsonSchema): string =>
     `${jsDoc(schema.description?.split("\n") ?? [], "")}export const ${schemaName(name)} = ${zodOf(schema, "")};`;
 
-  /** `schema`, reading `null` as unset if it allows it. */
+  /**
+   * `schema`, reading `null` as unset if it allows it. A union of strings is
+   * one `z.enum`, which a caller can list.
+   */
   const zodOf = (schema: JsonSchema, indent: string): string => {
-    const variants = alternatives(schema, indent);
+    const strings = stringsOf(schema);
+    return strings !== undefined && strings.length > 1
+      ? WRITER.enumOf(strings).join("")
+      : unionOf(alternatives(schema, indent));
+  };
+
+  /** One of `variants`, reading `null` as unset if one of them is it. */
+  const unionOf = (variants: readonly string[]): string => {
     const values = variants.filter((variant) => variant !== NULL);
     return values.length === variants.length
       ? union(values)

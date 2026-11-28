@@ -13,16 +13,8 @@
  * The cursors a client can ask the chrome to show over its window.
  *
  * The `wp_cursor_shape_v1` shapes, named by the CSS `cursor` keyword the
- * chrome assigns, plus `none` for a hidden cursor. The same set is defined by
- * `domicile_protocol::CursorShape`, `components/domicile/common/cursor_shape.h`
- * and `cursorShapeSchema` in `@domicile-desktop/sdk`.
- *
- * An enum, not a DOMString, so the bindings reject unknown values. CSS ignores
- * an unknown cursor keyword, so a bad value would otherwise show the wrong
- * cursor with no error.
- *
- * Keep the values in the same order as the other lists:
- * `scripts/test-cursor-shapes-agree.sh` compares all four as sequences.
+ * chrome assigns, plus `none` for a hidden cursor. An enum, not a
+ * DOMString, so the bindings refuse a name CSS would silently ignore.
  */
 export type DomicileCursorShape =
   | "none"
@@ -91,16 +83,9 @@ export type DomicilePictureInPictureAction =
 /**
  * The desktop's light or dark theme.
  *
- * One of four copies of this set: `domicile_protocol::Theme`,
- * `components/domicile/common/theme.h`, this enum, and `themeSchema` in
- * `@domicile-desktop/sdk`.
- *
  * An enum rather than a `DOMString` because `setTheme()` takes it, so the
- * bindings reject an invalid value at the call. There is no `system` value:
- * the compositor owns the theme.
- *
- * Keep the order in sync with the other copies. `mojom::Theme` is numbered by
- * position, and `scripts/test-themes-agree.sh` compares the order.
+ * bindings refuse an invalid value at the call. There is no `system`
+ * value: the compositor owns the theme.
  */
 export type DomicileTheme = "dark" | "light";
 

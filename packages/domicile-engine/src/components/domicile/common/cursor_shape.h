@@ -8,61 +8,24 @@
 #include <string_view>
 
 #include "base/notreached.h"
+#include "components/domicile/common/wire_enums.h"
 
 // The cursors a client can request, and the codec from wire names to shapes.
 //
 // The shapes of `wp_cursor_shape_v1`, named by their CSS `cursor` keyword,
-// plus `none` for a hidden cursor. The same set as
-// `domicile_protocol::CursorShape` in the compositor and `cursorShapeSchema`
-// in `@domicile-desktop/sdk`.
+// plus `none` for a hidden cursor: `DOMICILE_CURSOR_SHAPES` in `wire_enums.h`,
+// generated, with `mojom::CursorShape`, `domicile_cursor_shape.idl` and the
+// SDK's `cursorShapeSchema`, from `domicile_protocol::CursorShape`.
 //
 // An enum rather than a string, because CSS silently ignores an unknown
 // cursor keyword. Per docs/guidelines/DISCRIMINATED_UNIONS.md, the wire string
 // is decoded here, at the boundary in `ControlChannel::DispatchLine`.
 //
-// An X-macro generates both directions (browser decode, Blink encode) from one
-// list so they cannot disagree. The templates let the list serve both
+// The one list generates both directions (browser decode, Blink encode) so
+// they cannot disagree. The templates let the list serve both
 // `domicile::mojom::CursorShape` and its `-blink` variant.
 //
 // `cursor_shape_unittest.cc` checks the list against the mojom's `kMaxValue`.
-
-// Order matches `domicile_protocol::CursorShape` and `mojom::CursorShape`.
-#define DOMICILE_CURSOR_SHAPES(X) \
-  X(kNone, "none")                \
-  X(kDefault, "default")          \
-  X(kContextMenu, "context-menu") \
-  X(kHelp, "help")                \
-  X(kPointer, "pointer")          \
-  X(kProgress, "progress")        \
-  X(kWait, "wait")                \
-  X(kCell, "cell")                \
-  X(kCrosshair, "crosshair")      \
-  X(kText, "text")                \
-  X(kVerticalText, "vertical-text") \
-  X(kAlias, "alias")              \
-  X(kCopy, "copy")                \
-  X(kMove, "move")                \
-  X(kNoDrop, "no-drop")           \
-  X(kNotAllowed, "not-allowed")   \
-  X(kGrab, "grab")                \
-  X(kGrabbing, "grabbing")        \
-  X(kEResize, "e-resize")         \
-  X(kNResize, "n-resize")         \
-  X(kNeResize, "ne-resize")       \
-  X(kNwResize, "nw-resize")       \
-  X(kSResize, "s-resize")         \
-  X(kSeResize, "se-resize")       \
-  X(kSwResize, "sw-resize")       \
-  X(kWResize, "w-resize")         \
-  X(kEwResize, "ew-resize")       \
-  X(kNsResize, "ns-resize")       \
-  X(kNeswResize, "nesw-resize")   \
-  X(kNwseResize, "nwse-resize")   \
-  X(kColResize, "col-resize")     \
-  X(kRowResize, "row-resize")     \
-  X(kAllScroll, "all-scroll")     \
-  X(kZoomIn, "zoom-in")           \
-  X(kZoomOut, "zoom-out")
 
 namespace domicile {
 

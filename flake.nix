@@ -869,7 +869,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-k+HgFewIm4yUi2aJ1c1qc4scng8z68jBKUSS565/uIg=";
+        outputHash = "sha256-daAZ4gpwlwI+I8FMIkU3N4bMbk991e2z8oxBFLAa//Y=";
       };
 
 

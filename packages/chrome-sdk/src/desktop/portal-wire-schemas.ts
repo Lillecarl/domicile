@@ -44,10 +44,7 @@ export const agentActionSchema = z.object({
 });
 
 /** Who draws a window. */
-export const windowKindSchema = z.union([
-  z.literal("native"),
-  z.literal("browser"),
-]);
+export const windowKindSchema = z.enum(["native", "browser"]);
 
 /** A window an agent may be let reach. */
 export const agentWindowSchema = z.object({
@@ -278,10 +275,10 @@ export const pageRangeSchema = z.object({
 export const printQualitySchema = z.enum(["draft", "normal", "high"]);
 
 /** IPP's `sides`. */
-export const sidesSchema = z.union([
-  z.enum(["one_sided"]),
-  z.literal("two_sided_long_edge"),
-  z.literal("two_sided_short_edge"),
+export const sidesSchema = z.enum([
+  "one_sided",
+  "two_sided_long_edge",
+  "two_sided_short_edge",
 ]);
 
 /** A print job's options. An absent option is the printer's default. */
@@ -328,11 +325,7 @@ export const fileFilterSchema = z.object({
 });
 
 /** Which `FileChooser` method asked. */
-export const fileChooserModeSchema = z.union([
-  z.literal("open"),
-  z.literal("save"),
-  z.literal("save_files"),
-]);
+export const fileChooserModeSchema = z.enum(["open", "save", "save_files"]);
 
 /**
  * A file chooser, in the shell's terms: the compositor has turned the

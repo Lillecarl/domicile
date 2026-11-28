@@ -841,8 +841,8 @@ void ControlChannel::SetDevicePixelRatio(double ratio) {
 //
 // Through the wire name for the reason `AppCursor` goes through one on the way
 // in: the only mapping in either direction is the X-macro in
-// components/domicile/common/theme.h, so the list stays singular and
-// scripts/test-themes-agree.sh can read every writing of it.
+// components/domicile/common/theme.h, so the list stays singular and is the
+// one generated from `domicile_protocol::Theme`.
 void ControlChannel::SetTheme(mojom::Theme theme) {
   base::DictValue message = Typed("set_theme");
   message.Set("theme", std::string(ThemeToWire(theme)));

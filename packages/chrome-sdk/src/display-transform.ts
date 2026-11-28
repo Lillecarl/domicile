@@ -1,7 +1,7 @@
 // Display rotations: the four `wl_output.transform` rotations, named as the
-// config file writes them. Mirrors `domicile_protocol::DisplayTransform`;
-// `packages/domicile-engine/tests/test-display-transforms-agree.sh` checks that all copies match in
-// membership and order.
+// config file writes them. Generated, as `wire-enums.ts`, from
+// `domicile_protocol::DisplayTransform`, with the engine's lists of the same
+// set.
 //
 // Rotations count counterclockwise, as in `wl_output`, kanshi and sway:
 // `rotate-90` suits a panel mounted a quarter turn clockwise.
@@ -11,17 +11,14 @@
 // An unknown name falls back to `normal` rather than failing: it arrives as
 // part of the whole desktop, and failing would drop every display.
 //
-// A separate module because `protocol.ts` (the wire) and shells reading
+// A separate module because the desktop's displays and shells reading
 // `DomicileDisplay.transform` both parse it.
 
-import { z } from "zod";
+import type { z } from "zod";
 
-export const displayTransformSchema = z.enum([
-  "normal",
-  "rotate-90",
-  "rotate-180",
-  "rotate-270",
-]);
+import { displayTransformSchema } from "./wire-enums";
+
+export { displayTransformSchema };
 
 /** How a display's content is rotated. */
 export type DisplayTransform = z.infer<typeof displayTransformSchema>;

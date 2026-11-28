@@ -867,7 +867,7 @@ void DomicileHost::setAppBounds(ScriptState*, const String& app_id, double x,
 // THROUGH THE WIRE NAME, for the reason `AppCursor` below reads one: the only
 // mapping between `DomicileTheme` and `mojom::Theme` in either direction is
 // the X-macro in components/domicile/common/theme.h, so the list stays
-// singular and scripts/test-themes-agree.sh can read every writing of it.
+// singular and is the one generated from `domicile_protocol::Theme`.
 //
 // No argument guard, and nothing to guard: the bindings have already refused
 // anything that is not one of the two, which is what the enum in
@@ -2084,10 +2084,10 @@ void DomicileHost::AppCursor(
   // enum and `DomicileCursorShape` are two spellings of the same closed set,
   // and the obvious conversion between them is a 35-arm switch -- a third
   // hand-written list, which is one more than can be kept honest and which
-  // `scripts/test-cursor-shapes-agree.sh` could not read. Going via the string
-  // instead means the only mapping either direction is the X-macro in
+  // nothing would generate. Going via the string instead means the only
+  // mapping either direction is the X-macro in
   // components/domicile/common/cursor_shape.h, and every list that exists is
-  // one that script compares.
+  // generated from `domicile_protocol::CursorShape`.
   //
   // The `CHECK` is unreachable rather than defensive: `Create` is refusing a
   // name that is not a shape, and the name came from `CursorShapeToWire` over

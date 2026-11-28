@@ -15,7 +15,7 @@
 # Both halves of the browser end are checked, since either alone compiles: the
 # channel passes the keymap on, and the receiver reaches the layout engine.
 #
-# Needs no engine build, like `test-cursor-shapes-agree.sh`.
+# Needs no engine build.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"

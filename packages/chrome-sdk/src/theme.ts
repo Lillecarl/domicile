@@ -8,13 +8,14 @@
 // Unknown values are rejected, not defaulted, so a typo cannot flip the
 // theme.
 //
-// The same list exists in `domicile-config`, `domicile-protocol`, the
-// engine's `theme.h`, `mojom::Theme` and `domicile_theme.idl`.
-// `packages/domicile-engine/tests/test-themes-agree.sh` checks they match in members and order.
+// Generated, as `wire-enums.ts`, from `domicile_protocol::Theme`, with the
+// engine's `theme.h` list, `mojom::Theme` and `domicile_theme.idl`.
 
-import { z } from "zod";
+import type { z } from "zod";
 
-export const themeSchema = z.enum(["dark", "light"]);
+import { themeSchema } from "./wire-enums";
+
+export { themeSchema };
 
 /** The desktop theme. */
 export type Theme = z.infer<typeof themeSchema>;

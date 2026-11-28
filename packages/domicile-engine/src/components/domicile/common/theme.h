@@ -8,23 +8,20 @@
 #include <string_view>
 
 #include "base/notreached.h"
+#include "components/domicile/common/wire_enums.h"
 
 // The desktop's light or dark theme and its wire-name codec.
 //
-// Must match `domicile_protocol::Theme`, `domicile_config::ThemeMode` and
-// `themeSchema` in `@domicile-desktop/sdk`.
+// The set is `DOMICILE_THEMES` in `wire_enums.h`: generated, with
+// `mojom::Theme`, `domicile_theme.idl` and the SDK's `themeSchema`, from
+// `domicile_protocol::Theme`.
 //
 // There is no `system` value: Domicile is the system, so there is no higher
 // preference to follow. The compositor exposes this value to other apps
 // through the settings portal.
 //
-// One x-macro list drives both directions so they cannot disagree. Callers
+// The one list drives both directions so they cannot disagree. Callers
 // drop a message with an unknown name, keeping the current theme.
-
-// The closed set. Order matches `mojom::Theme` and `domicile_protocol::Theme`.
-#define DOMICILE_THEMES(X) \
-  X(kDark, "dark")         \
-  X(kLight, "light")
 
 namespace domicile {
 

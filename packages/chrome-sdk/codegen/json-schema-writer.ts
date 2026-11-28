@@ -73,6 +73,31 @@ export const alternativesOf = (
 };
 
 /**
+ * The strings `schema` allows, in its order, when it allows only strings: an
+ * `enum`, a `const`, or a union of them, as serde writes a unit-only enum.
+ * Undefined for any other schema.
+ */
+export const stringsOf = (
+  schema: JsonSchema,
+): readonly string[] | undefined => {
+  const variants = schema.oneOf ?? schema.anyOf;
+  if (schema.$ref !== undefined || schema.properties !== undefined) {
+    return undefined;
+  } else if (schema.enum !== undefined) {
+    return schema.enum;
+  } else if (schema.const !== undefined) {
+    return [schema.const];
+  } else if (variants === undefined) {
+    return undefined;
+  } else {
+    const each = variants.map(stringsOf);
+    return each.every((strings) => strings !== undefined)
+      ? each.flat()
+      : undefined;
+  }
+};
+
+/**
  * `variant` with the properties its union names for every variant, as serde
  * writes an enum flattened into a struct: the struct's fields beside each
  * variant's own.

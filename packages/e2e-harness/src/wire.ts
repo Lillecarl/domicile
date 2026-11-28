@@ -38,33 +38,25 @@ export const accountDialogSchema = z.object({
 });
 
 /** What an input the browser saw came from. See [`ChromeMessage::Activity`]. */
-export const activityKindSchema = z.union([
-  z.literal("key"),
-  z.literal("pointer"),
-  z.literal("pointer_motion"),
-  z.literal("touch"),
-  z.literal("other"),
+export const activityKindSchema = z.enum([
+  "key",
+  "pointer",
+  "pointer_motion",
+  "touch",
+  "other",
 ]);
 
 /**
  * How a profile's pages block ads and trackers, in
  * [`BrowserProtections`].
  */
-export const adBlockingSchema = z.union([
-  z.literal("standard"),
-  z.literal("strict"),
-  z.literal("off"),
-]);
+export const adBlockingSchema = z.enum(["standard", "strict", "off"]);
 
 /**
  * Whether a monitor scans out with a variable refresh rate (adaptive sync,
  * FreeSync, G-Sync Compatible). See `docs/DISPLAYS.md#adaptive-sync`.
  */
-export const adaptiveSyncSchema = z.union([
-  z.literal("unsupported"),
-  z.literal("off"),
-  z.literal("on"),
-]);
+export const adaptiveSyncSchema = z.enum(["unsupported", "off", "on"]);
 
 /** One thing an agent did, as it says it. */
 export const agentActionSchema = z.object({
@@ -73,10 +65,7 @@ export const agentActionSchema = z.object({
 });
 
 /** Who draws a window. */
-export const windowKindSchema = z.union([
-  z.literal("native"),
-  z.literal("browser"),
-]);
+export const windowKindSchema = z.enum(["native", "browser"]);
 
 /** A window an agent may be let reach. */
 export const agentWindowSchema = z.object({
@@ -474,23 +463,19 @@ export const pointerAxisSourceSchema = z.enum([
  * is nothing to follow. Clients follow this value through the settings
  * portal; see `domicile-portal-settings`.
  */
-export const themeSchema = z.union([z.literal("dark"), z.literal("light")]);
+export const themeSchema = z.enum(["dark", "light"]);
 
 /** What a [`ChromeMessage::Watch`] hears about. */
-export const watchTopicSchema = z.union([
-  z.literal("windows"),
-  z.literal("displays"),
-  z.literal("inputs"),
-  z.literal("status"),
-  z.literal("config-overrides"),
+export const watchTopicSchema = z.enum([
+  "windows",
+  "displays",
+  "inputs",
+  "status",
+  "config-overrides",
 ]);
 
 /** What a [`ChromeMessage::ActOnWindow`] does to a window. */
-export const windowActSchema = z.union([
-  z.literal("focus"),
-  z.literal("close"),
-  z.literal("kill"),
-]);
+export const windowActSchema = z.enum(["focus", "close", "kill"]);
 
 /** A rectangle of the desktop, in logical pixels. */
 export const deskRectSchema = z.object({
@@ -553,11 +538,11 @@ export const emulatedInputSchema = z.union([
  *
  * Renamed per variant because serde's kebab-case would write `rotate270`.
  */
-export const displayTransformSchema = z.union([
-  z.literal("normal"),
-  z.literal("rotate-90"),
-  z.literal("rotate-180"),
-  z.literal("rotate-270"),
+export const displayTransformSchema = z.enum([
+  "normal",
+  "rotate-90",
+  "rotate-180",
+  "rotate-270",
 ]);
 
 /**
@@ -706,11 +691,7 @@ export const textFieldSchema = z.object({
 });
 
 /** Which StatusNotifierItem action a tray click requests. */
-export const trayActionSchema = z.union([
-  z.literal("primary"),
-  z.literal("secondary"),
-  z.literal("context"),
-]);
+export const trayActionSchema = z.enum(["primary", "secondary", "context"]);
 
 /** A signal for [`SystemRequest::Kill`]. */
 export const signalSchema = z.enum([
@@ -753,16 +734,14 @@ export const shellCommandHelpSchema = z.object({
  * [`SystemRequest::SetWindowStates`]. A client bound below `xdg_wm_base`
  * version 2 is sent `maximized` in place of tiled states.
  */
-export const windowStateSchema = z.union([
-  z.enum([
-    "tiled_left",
-    "tiled_right",
-    "tiled_top",
-    "tiled_bottom",
-    "maximized",
-    "fullscreen",
-  ]),
-  z.literal("resizing"),
+export const windowStateSchema = z.enum([
+  "tiled_left",
+  "tiled_right",
+  "tiled_top",
+  "tiled_bottom",
+  "maximized",
+  "fullscreen",
+  "resizing",
 ]);
 
 /**
@@ -1070,10 +1049,10 @@ export const pageRangeSchema = z.object({
 export const printQualitySchema = z.enum(["draft", "normal", "high"]);
 
 /** IPP's `sides`. */
-export const sidesSchema = z.union([
-  z.enum(["one_sided"]),
-  z.literal("two_sided_long_edge"),
-  z.literal("two_sided_short_edge"),
+export const sidesSchema = z.enum([
+  "one_sided",
+  "two_sided_long_edge",
+  "two_sided_short_edge",
 ]);
 
 /** A print job's options. An absent option is the printer's default. */
@@ -1678,10 +1657,7 @@ export const desktopStatusSchema = z.object({
 });
 
 /** What a path is. */
-export const fileTypeSchema = z.union([
-  z.enum(["file", "directory", "symlink"]),
-  z.literal("other"),
-]);
+export const fileTypeSchema = z.enum(["file", "directory", "symlink", "other"]);
 
 /** One entry of a directory. */
 export const dirEntrySchema = z.object({
@@ -1693,11 +1669,7 @@ export const dirEntrySchema = z.object({
  * Whether a monitor is driven in HDR10: BT.2020 primaries with the PQ
  * transfer function. See `docs/COLOR.md`.
  */
-export const displayHdrSchema = z.union([
-  z.literal("unsupported"),
-  z.literal("off"),
-  z.literal("on"),
-]);
+export const displayHdrSchema = z.enum(["unsupported", "off", "on"]);
 
 /**
  * One display, in logical units (CSS pixels).
@@ -1727,10 +1699,7 @@ export const displayInfoSchema = z.object({
 });
 
 /** [`SiteAccess`] other than a list of sites. */
-export const siteAccessModeSchema = z.union([
-  z.literal("on_click"),
-  z.literal("all_sites"),
-]);
+export const siteAccessModeSchema = z.enum(["on_click", "all_sites"]);
 
 /**
  * Which sites an extension runs on: a mode, or only the hosts listed (each
@@ -1783,11 +1752,7 @@ export const fileFilterSchema = z.object({
 });
 
 /** Which `FileChooser` method asked. */
-export const fileChooserModeSchema = z.union([
-  z.literal("open"),
-  z.literal("save"),
-  z.literal("save_files"),
-]);
+export const fileChooserModeSchema = z.enum(["open", "save", "save_files"]);
 
 /**
  * A file chooser, in the shell's terms: the compositor has turned the
@@ -1892,10 +1857,7 @@ export const ownerSchema = z.object({
 });
 
 /** What a client asked the pointer to do over its window. */
-export const pointerConstraintSchema = z.union([
-  z.literal("lock"),
-  z.literal("confine"),
-]);
+export const pointerConstraintSchema = z.enum(["lock", "confine"]);
 
 /** A rectangle of a window's surface, in its surface-local units. */
 export const surfaceRectSchema = z.object({
@@ -2005,22 +1967,22 @@ export const listedWindowSchema = z.object({
 });
 
 /** How an input device is attached. See [`ListedInput`]. */
-export const inputConnectionSchema = z.union([
-  z.enum(["usb", "bluetooth", "unknown"]),
-  z.literal("internal"),
+export const inputConnectionSchema = z.enum([
+  "usb",
+  "bluetooth",
+  "unknown",
+  "internal",
 ]);
 
 /** What an input device is. See [`ListedInput`]. */
-export const inputKindSchema = z.union([
-  z.enum([
-    "keyboard",
-    "mouse",
-    "touchpad",
-    "touchscreen",
-    "pointing-stick",
-    "tablet",
-  ]),
-  z.literal("other"),
+export const inputKindSchema = z.enum([
+  "keyboard",
+  "mouse",
+  "touchpad",
+  "touchscreen",
+  "pointing-stick",
+  "tablet",
+  "other",
 ]);
 
 /**
@@ -2072,10 +2034,7 @@ export const notificationActionSchema = z.object({
 });
 
 /** A notification's `urgency` hint. */
-export const urgencySchema = z.union([
-  z.enum(["low", "normal"]),
-  z.literal("critical"),
-]);
+export const urgencySchema = z.enum(["low", "normal", "critical"]);
 
 /** One notification. */
 export const notificationSchema = z.object({
@@ -2120,20 +2079,18 @@ export const knownAgentsSchema = z.object({
 });
 
 /** The kinds of [`SystemError`] a shell can act on. */
-export const systemErrorKindSchema = z.union([
-  z.enum([
-    "not_found",
-    "permission_denied",
-    "already_exists",
-    "not_a_directory",
-    "is_a_directory",
-    "other",
-  ]),
-  z.literal("invalid_input"),
-  z.literal("locked"),
-  z.literal("dbus"),
-  z.literal("canceled"),
-  z.literal("compositor_gone"),
+export const systemErrorKindSchema = z.enum([
+  "not_found",
+  "permission_denied",
+  "already_exists",
+  "not_a_directory",
+  "is_a_directory",
+  "other",
+  "invalid_input",
+  "locked",
+  "dbus",
+  "canceled",
+  "compositor_gone",
 ]);
 
 /** Why a system call failed. */
@@ -2226,10 +2183,10 @@ export const systemReplySchema = z.union([
 export const streamSchema = z.enum(["stdout", "stderr"]);
 
 /** Why the lock did not take a passphrase. See `docs/LOCK.md`. */
-export const unlockRefusalSchema = z.union([
-  z.literal("wrong_passphrase"),
-  z.literal("unverifiable"),
-  z.literal("too_soon"),
+export const unlockRefusalSchema = z.enum([
+  "wrong_passphrase",
+  "unverifiable",
+  "too_soon",
 ]);
 
 /**

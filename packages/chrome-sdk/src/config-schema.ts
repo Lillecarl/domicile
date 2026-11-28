@@ -19,11 +19,7 @@ export const accentColorSchema = z
  * How a profile's pages block ads and trackers. See
  * [`Protections::block_ads_and_trackers`].
  */
-export const adBlockingSchema = z.union([
-  z.literal("standard"),
-  z.literal("strict"),
-  z.literal("off"),
-]);
+export const adBlockingSchema = z.enum(["standard", "strict", "off"]);
 
 /**
  * Agents that drive the desktop, such as Claude Code. See
@@ -199,11 +195,11 @@ export const displayConfigSchema = z.strictObject({
  *
  * Renamed per variant because serde's kebab-case would write `rotate270`.
  */
-export const displayTransformSchema = z.union([
-  z.literal("normal"),
-  z.literal("rotate-90"),
-  z.literal("rotate-180"),
-  z.literal("rotate-270"),
+export const displayTransformSchema = z.enum([
+  "normal",
+  "rotate-90",
+  "rotate-180",
+  "rotate-270",
 ]);
 
 /**
@@ -256,10 +252,7 @@ export const electronConfigSchema = z.strictObject({
 });
 
 /** [`SiteAccess`] other than a list of hosts. */
-export const siteAccessModeSchema = z.union([
-  z.literal("on_click"),
-  z.literal("all_sites"),
-]);
+export const siteAccessModeSchema = z.enum(["on_click", "all_sites"]);
 
 /**
  * Which sites an extension runs on: `"on_click"`, `"all_sites"`, or a list
@@ -541,7 +534,7 @@ export const startupConfigSchema = z.strictObject({
  * is nothing to follow. Clients follow this value through the settings
  * portal; see `domicile-portal-settings`.
  */
-export const themeSchema = z.union([z.literal("dark"), z.literal("light")]);
+export const themeSchema = z.enum(["dark", "light"]);
 
 /**
  * How the desktop is themed.

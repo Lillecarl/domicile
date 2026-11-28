@@ -14,9 +14,8 @@ namespace {
 
 using Shape = mojom::CursorShape;
 
-// `domicile_protocol::CursorShape`, this header's list and `mojom::CursorShape`
-// must name the same set. Only a test checks that: a missing wire name does not
-// fail the build, it silently drops a cursor at runtime.
+// `wire_enums.h`'s list and `mojom::CursorShape` are both generated from
+// `domicile_protocol::CursorShape`. These check the codec reads them as one.
 
 TEST(CursorShapeTest, AWireNameBecomesTheShapeItNames) {
   // A sample of easy-to-mistype names. `ne-resize` and `nesw-resize` are

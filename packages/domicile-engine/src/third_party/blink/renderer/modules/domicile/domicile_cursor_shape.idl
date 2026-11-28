@@ -1,20 +1,16 @@
 // Copyright 2026 Connor Prussin
 // SPDX-License-Identifier: MIT
+//
+// Generated from `domicile-protocol/wire/protocol.schema.json` by
+// `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
+// `packages/domicile-protocol`, write its schema afresh (see
+// `tests/schema.rs` there) and run `bun run generate` in `packages/chrome-sdk`.
 
 // The cursors a client can ask the chrome to show over its window.
 //
 // The `wp_cursor_shape_v1` shapes, named by the CSS `cursor` keyword the
-// chrome assigns, plus `none` for a hidden cursor. The same set is defined by
-// `domicile_protocol::CursorShape`, `components/domicile/common/cursor_shape.h`
-// and `cursorShapeSchema` in `@domicile-desktop/sdk`.
-//
-// An enum, not a DOMString, so the bindings reject unknown values. CSS ignores
-// an unknown cursor keyword, so a bad value would otherwise show the wrong
-// cursor with no error.
-//
-// Keep the values in the same order as the other lists:
-// `scripts/test-cursor-shapes-agree.sh` compares all four as sequences.
-
+// chrome assigns, plus `none` for a hidden cursor. An enum, not a
+// DOMString, so the bindings refuse a name CSS would silently ignore.
 enum DomicileCursorShape {
   "none",
   "default",

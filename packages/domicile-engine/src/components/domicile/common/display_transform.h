@@ -8,28 +8,22 @@
 #include <string_view>
 
 #include "base/notreached.h"
+#include "components/domicile/common/wire_enums.h"
 
 // A monitor's rotation and its wire-name codec.
 //
-// The four `wl_output.transform` rotations. Must match
-// `domicile_protocol::DisplayTransform`, `domicile_config::Transform` and
-// `displayTransformSchema` in `@domicile-desktop/sdk`.
+// The four `wl_output.transform` rotations, as `DOMICILE_DISPLAY_TRANSFORMS`
+// in `wire_enums.h` lists them: generated, with `mojom::DisplayTransform` and
+// the SDK's `displayTransformSchema`, from
+// `domicile_protocol::DisplayTransform`.
 //
 // Each name is the counterclockwise turn the content takes to appear upright,
 // per the `wl_output` convention: `rotate-90` is for an output rotated 90
 // degrees clockwise. A page applies it as written.
 //
-// One x-macro list drives both directions so they cannot disagree. Callers
+// The one list drives both directions so they cannot disagree. Callers
 // fall back to `kNormal` on an unknown name, because dropping the whole
 // desktop description would leave the shell with no screens.
-
-// The closed set. Order matches `mojom::DisplayTransform` and
-// `domicile_protocol::DisplayTransform`.
-#define DOMICILE_DISPLAY_TRANSFORMS(X) \
-  X(kNormal, "normal")                 \
-  X(kRotate90, "rotate-90")            \
-  X(kRotate180, "rotate-180")          \
-  X(kRotate270, "rotate-270")
 
 namespace domicile {
 

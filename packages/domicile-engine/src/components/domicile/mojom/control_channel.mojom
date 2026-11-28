@@ -3,6 +3,7 @@
 
 module domicile.mojom;
 
+import "components/domicile/mojom/wire_enums.mojom";
 import "mojo/public/mojom/base/time.mojom";
 import "ui/gfx/geometry/mojom/geometry.mojom";
 
@@ -115,83 +116,27 @@ struct Gesture {
   GestureEdge? edge;
 };
 
-// What a client asked the chrome to show over its own surface.
+// CursorShape, DisplayTransform and Theme are in wire_enums.mojom, generated
+// from `domicile_protocol`'s JSON Schema with the codecs' lists in
+// components/domicile/common/wire_enums.h.
 //
-// An enum rather than the string it arrives as. `wp_cursor_shape_v1`'s shapes
-// are a closed set, the compositor already has them as one
-// (`domicile_protocol::CursorShape`), and carrying them across here as text
-// meant nothing between the socket and the page ever asked whether a name
-// named anything -- and an unknown CSS keyword is a no-op rather than an
-// error, so the symptom was an arrow where a hand should be with nothing said.
-// The wire names live in components/domicile/common/cursor_shape.h, which is
-// the codec both ends of this go through.
-enum CursorShape {
-  kNone,
-  kDefault,
-  kContextMenu,
-  kHelp,
-  kPointer,
-  kProgress,
-  kWait,
-  kCell,
-  kCrosshair,
-  kText,
-  kVerticalText,
-  kAlias,
-  kCopy,
-  kMove,
-  kNoDrop,
-  kNotAllowed,
-  kGrab,
-  kGrabbing,
-  kEResize,
-  kNResize,
-  kNeResize,
-  kNwResize,
-  kSResize,
-  kSeResize,
-  kSwResize,
-  kWResize,
-  kEwResize,
-  kNsResize,
-  kNeswResize,
-  kNwseResize,
-  kColResize,
-  kRowResize,
-  kAllScroll,
-  kZoomIn,
-  kZoomOut,
-};
-
-// Which way up a monitor is bolted to the desk.
+// Enums rather than the strings they arrive as. Each set is closed at both
+// ends of the wire, and carrying them across here as text meant nothing
+// between the socket and the page ever asked whether a name named anything --
+// and an unknown CSS keyword is a no-op rather than an error, so the symptom
+// was an arrow where a hand should be with nothing said. The codecs both ends
+// go through are components/domicile/common/cursor_shape.h,
+// display_transform.h and theme.h. Theme is the one that crosses in BOTH
+// directions, because the shell has a toggle on it.
 //
-// Named for the counterclockwise turn the content takes rather than the one
-// the panel did, which is the `wl_output` convention and the config file's: an
-// output rotated a quarter turn clockwise needs its content turned a quarter
-// turn counterclockwise to come out upright, and kRotate90 is that turn.
-enum DisplayTransform {
-  kNormal,
-  kRotate90,
-  kRotate180,
-  kRotate270,
-};
-
-// Which way round the desktop is drawn.
+// DisplayTransform is named for the counterclockwise turn the content takes
+// rather than the one the panel did, which is the `wl_output` convention and
+// the config file's: an output rotated a quarter turn clockwise needs its
+// content turned a quarter turn counterclockwise to come out upright, and
+// kRotate90 is that turn.
 //
-// An enum rather than the string it arrives as, for the reason CursorShape
-// above is one: the set is closed at both ends of the wire, and carrying it
-// across here as text would mean nothing between the socket and the page ever
-// asked whether a name named anything. The wire names live in
-// components/domicile/common/theme.h, which is the codec both directions go
-// through -- and this is the one type here that crosses in BOTH, because the
-// shell has a toggle on it.
-//
-// TWO MEMBERS, AND NO kSystem. "Follow the system" is what a program running
-// on a desktop offers; this engine paints the desktop.
-enum Theme {
-  kDark,
-  kLight,
-};
+// Theme has TWO MEMBERS, AND NO kSystem. "Follow the system" is what a program
+// running on a desktop offers; this engine paints the desktop.
 
 // One screen of the desktop.
 //

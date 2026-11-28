@@ -218,7 +218,10 @@ source_set("electron_schemes") {
 source_set("cursor_shape") {
   sources = [ "common/cursor_shape.h" ]
 
-  public_deps = [ "//base" ]
+  public_deps = [
+    ":wire_enums",
+    "//base",
+  ]
 }
 
 # Which way up a monitor is, and the wire names for it. The same shape as
@@ -229,7 +232,10 @@ source_set("cursor_shape") {
 source_set("display_transform") {
   sources = [ "common/display_transform.h" ]
 
-  public_deps = [ "//base" ]
+  public_deps = [
+    ":wire_enums",
+    "//base",
+  ]
 }
 
 # Which way round the desktop is drawn, and the wire names for it. The same
@@ -241,7 +247,17 @@ source_set("display_transform") {
 source_set("theme") {
   sources = [ "common/theme.h" ]
 
-  public_deps = [ "//base" ]
+  public_deps = [
+    ":wire_enums",
+    "//base",
+  ]
+}
+
+# The lists :cursor_shape, :display_transform and :theme expand, generated
+# from `domicile_protocol`'s JSON Schema by the SDK's `codegen/generate-wire.ts`
+# alongside `mojom/wire_enums.mojom`.
+source_set("wire_enums") {
+  sources = [ "common/wire_enums.h" ]
 }
 
 # Which LocalSurfaceId shows a synced frame. Wanted by the engine library,

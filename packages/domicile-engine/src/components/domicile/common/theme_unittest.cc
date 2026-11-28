@@ -14,8 +14,8 @@ namespace {
 
 using Mode = mojom::Theme;
 
-// `domicile_protocol::Theme`, `domicile_config::ThemeMode`, this header's list
-// and `mojom::Theme` must name the same set. Only a test checks that.
+// `wire_enums.h`'s list and `mojom::Theme` are both generated from
+// `domicile_protocol::Theme`. These check the codec reads them as one.
 
 TEST(ThemeTest, AWireNameBecomesTheThemeItNames) {
   EXPECT_EQ(ThemeFromWire<Mode>("dark"), Mode::kDark);

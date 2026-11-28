@@ -14,10 +14,9 @@ namespace {
 
 using Turn = mojom::DisplayTransform;
 
-// `domicile_protocol::DisplayTransform`, `domicile_config::Transform`, this
-// header's list and `mojom::DisplayTransform` must name the same set. Only a
-// test checks that: a missing wire name does not fail the build, it silently
-// draws a monitor at the wrong rotation.
+// `wire_enums.h`'s list and `mojom::DisplayTransform` are both generated from
+// `domicile_protocol::DisplayTransform`. These check the codec reads them as
+// one.
 
 TEST(DisplayTransformTest, AWireNameBecomesTheTurnItNames) {
   // Swapping `rotate-90` and `rotate-270` would draw the desktop upside down

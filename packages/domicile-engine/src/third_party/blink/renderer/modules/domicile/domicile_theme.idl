@@ -1,19 +1,16 @@
 // Copyright 2026 Connor Prussin
 // SPDX-License-Identifier: MIT
+//
+// Generated from `domicile-protocol/wire/protocol.schema.json` by
+// `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
+// `packages/domicile-protocol`, write its schema afresh (see
+// `tests/schema.rs` there) and run `bun run generate` in `packages/chrome-sdk`.
 
 // The desktop's light or dark theme.
 //
-// One of four copies of this set: `domicile_protocol::Theme`,
-// `components/domicile/common/theme.h`, this enum, and `themeSchema` in
-// `@domicile-desktop/sdk`.
-//
 // An enum rather than a `DOMString` because `setTheme()` takes it, so the
-// bindings reject an invalid value at the call. There is no `system` value:
-// the compositor owns the theme.
-//
-// Keep the order in sync with the other copies. `mojom::Theme` is numbered by
-// position, and `scripts/test-themes-agree.sh` compares the order.
-
+// bindings refuse an invalid value at the call. There is no `system`
+// value: the compositor owns the theme.
 enum DomicileTheme {
   "dark",
   "light",

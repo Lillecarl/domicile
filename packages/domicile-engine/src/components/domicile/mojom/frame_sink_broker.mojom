@@ -4,6 +4,7 @@
 module domicile.mojom;
 
 import "components/domicile/mojom/control_channel.mojom";
+import "components/domicile/mojom/wire_enums.mojom";
 import "services/viz/public/mojom/compositing/compositor_frame_sink.mojom";
 import "services/viz/public/mojom/compositing/frame_sink_id.mojom";
 import "services/viz/public/mojom/compositing/local_surface_id.mojom";

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use tracing::{error, info};
 
-use domicile_host::data_dirs::data_dirs;
 use domicile_host::electron_entries::write_electron_entries;
+use domicile_xdg::data_dirs::data_dirs;
 
 /// Writes the entries for `apps` into `out`, from the entries this
 /// compositor's data directories hold, less `out`'s own.

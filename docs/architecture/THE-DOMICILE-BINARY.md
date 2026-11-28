@@ -86,7 +86,7 @@ temp directory. The modules that spawn processes or bind sockets stay thin.
 | `arguments` | yes | the compositor's command line; every value explicit, no defaults |
 | `config_path` | yes | which config file a run uses: `--config`, the default location, or none, and which case it was |
 | `config_watch` | no | watches the config's directory and reports edits |
-| `open` | yes | `open`: a web link browses; a file, folder or other link runs its type's default, supertypes counted (`domicile_host::mime_apps`, `domicile_host::shared_mime_info`) |
+| `open` | yes | `open`: a web link browses; a file, folder or other link runs its type's default, supertypes counted (`domicile_xdg::mime_apps`, `domicile_xdg::shared_mime_info`) |
 | `install_app` | no | `install-app`: fetches the page, its manifest and icon through an injected fetch, and writes the entry and icon under the data home |
 | `uninstall_app` | no | `uninstall-app`: removes the entry and icons named after the start URL, or whose entry was installed from the URL, without the network |
 | `web_app` | yes | the page's manifest link, and the name, start URL and icon a manifest gives |

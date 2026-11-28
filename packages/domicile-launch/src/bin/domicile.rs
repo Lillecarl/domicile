@@ -24,9 +24,6 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use domicile_host::data_dirs::data_dirs;
-use domicile_host::desk_terminal;
-use domicile_host::mime_apps::lists;
 use domicile_launch::accessibility::{self, AtSpi, Element};
 use domicile_launch::agent_lending::{admit, forward_actions, DECIDING_WITHIN};
 use domicile_launch::app_entry::app_entry;
@@ -120,6 +117,9 @@ use domicile_launch::trace::{self, producer_socket};
 use domicile_launch::uninstall_app::uninstall_app;
 use domicile_launch::version::engine as engine_version;
 use domicile_protocol::{LogLevels, Theme, WatchTopic, WindowKind};
+use domicile_xdg::data_dirs::data_dirs;
+use domicile_xdg::desk_terminal;
+use domicile_xdg::mime_apps::lists;
 
 /// How long each startup milestone may take. A debug build on a loaded
 /// machine takes seconds.

@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use domicile_protocol::{Bus, SystemRequest, TrayAction, TrayItem};
 
 use crate::data_url::data_url;
-use crate::icon_theme;
 use crate::png::png;
+use domicile_xdg::icon_theme;
 
 /// The object path of an item registered by bus name alone.
 const ITEM_PATH: &str = "/StatusNotifierItem";

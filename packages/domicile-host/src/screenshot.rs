@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use domicile_protocol::ShotRect;
 
 use crate::fresh_file::fresh_file;
-use crate::user_dirs::user_dir;
+use domicile_xdg::user_dirs::user_dir;
 
 /// A frame of the desk: premultiplied `Bgra`, rows packed.
 #[derive(Debug, Clone, PartialEq, Eq)]

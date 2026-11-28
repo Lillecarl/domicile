@@ -7,7 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-domicile-host = { path = "../domicile-host" }
+domicile-xdg = { path = "../domicile-xdg" }
 tracing = "0.1"
 zbus.workspace = true
 

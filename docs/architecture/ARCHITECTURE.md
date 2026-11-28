@@ -118,6 +118,9 @@ engine or Smithay:
   `dynamic-launcher`, `email`, `file-chooser`, `inhibit`, `lockdown`,
   `notification`, `print`, `settings`, `usb` and `wallpaper`. The
   compositor's `portals/` serves them on its bus name.
+- `domicile-xdg`: the freedesktop.org specifications the desk reads:
+  desktop entries and application names, `mimeapps.list` and the shared
+  MIME info, icon themes, autostart entries and the XDG directories.
 - `domicile-printing`: printing for the Print portal: CUPS over IPP, the
   shell's print options, and saving to PDF.
 - `domicile-agents`: the agents the desk lets in, such as one connected

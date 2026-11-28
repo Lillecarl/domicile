@@ -41,7 +41,7 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
   - Named icons are looked up at 16 pixels, scale 2, in the item's
     `IconThemePath`, then in the config's `theme.icon_theme`, its parents and
     `hicolor` (`status`, `apps`, `devices`, `panel`), as
-    `domicile_host::icon_theme` reads their `index.theme`. A reload that
+    `domicile_xdg::icon_theme` reads their `index.theme`. A reload that
     changes the theme redraws every icon. Notification icons use the same
     lookup.
   - Pixmaps are encoded as uncompressed (stored-deflate) PNGs, with no new

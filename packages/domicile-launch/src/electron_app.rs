@@ -12,7 +12,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use domicile_host::mime_apps::launch_command;
+use domicile_xdg::mime_apps::launch_command;
 
 use crate::electron_wrapper::compiled_wrapper_command;
 
@@ -304,7 +304,7 @@ pub fn app_icon(target: &str, resources: &Path, application_dirs: &[PathBuf]) ->
     let named_by_path = target.contains('/');
     if !named_by_path {
         let id = target.strip_suffix(".desktop").unwrap_or(target);
-        return domicile_host::app_names::app(id, application_dirs).icon;
+        return domicile_xdg::app_names::app(id, application_dirs).icon;
     }
     let program = Path::new(target).file_name().map_or_else(
         || target.to_string(),
@@ -317,7 +317,7 @@ pub fn app_icon(target: &str, resources: &Path, application_dirs: &[PathBuf]) ->
     match package {
         Some(package) => {
             let icon =
-                domicile_host::app_names::app(&program, &[package.join("share/applications")]).icon;
+                domicile_xdg::app_names::app(&program, &[package.join("share/applications")]).icon;
             icon_file(package, &icon).unwrap_or(icon)
         }
         None => program,

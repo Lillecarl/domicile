@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 domicile-scene = { path = "../domicile-scene" }
 domicile-protocol = { path = "../domicile-protocol" }
+domicile-xdg = { path = "../domicile-xdg" }
 thiserror.workspace = true
 serde.workspace = true
 serde_json = "1"
@@ -23,8 +24,6 @@ png.workspace = true
 base64.workspace = true
 # File URIs and `mailto:` links (see `src/uri.rs`).
 percent-encoding.workspace = true
-# Matches `mime/globs2` file name globs (see `src/shared_mime_info.rs`).
-globset.workspace = true
 
 [dev-dependencies]
 # A D-Bus service on a socket pair, so the tests need no bus daemon.

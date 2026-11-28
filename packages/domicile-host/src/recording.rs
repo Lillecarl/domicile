@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::screenshot::Taken;
-use crate::user_dirs::user_dir;
+use domicile_xdg::user_dirs::user_dir;
 
 /// `Screen recordings` in the videos folder `user_dirs` (the contents of
 /// `user-dirs.dirs`) names, else in `~/Videos`.

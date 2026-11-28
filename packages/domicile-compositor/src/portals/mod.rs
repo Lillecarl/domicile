@@ -22,12 +22,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use domicile_config::{LockdownConfig, ThemeConfig};
-use domicile_host::app_names::application_dirs;
 use domicile_host::cast_grants::Grants;
 use domicile_host::clipboard::Contents;
-use domicile_host::data_dirs::data_dirs;
 use domicile_host::links::Links;
-use domicile_host::mime_apps::{default_handler, lists};
 use domicile_host::portal_notifications::Invoked;
 use domicile_host::system::Kept;
 use domicile_printing::cups::Cups;
@@ -35,6 +32,9 @@ use domicile_protocol::{
     BoundShortcut, Capturing, PortalAnswer, PortalRequest, PortalWallpaper, PreviewedWindow,
     SystemError, Theme,
 };
+use domicile_xdg::app_names::application_dirs;
+use domicile_xdg::data_dirs::data_dirs;
+use domicile_xdg::mime_apps::{default_handler, lists};
 use tracing::{debug, warn};
 use zbus::connection::Builder;
 use zbus::export::ordered_stream::OrderedStreamExt;
@@ -1001,7 +1001,7 @@ fn mail_client(spawn: impl Fn(&[String]) + Send + Sync + 'static, links: Links) 
             home.as_deref(),
             CURRENT_DESKTOP,
         );
-        let terminal = domicile_host::desk_terminal::current();
+        let terminal = domicile_xdg::desk_terminal::current();
         let handler = default_handler(
             &["x-scheme-handler/mailto"],
             &lists,

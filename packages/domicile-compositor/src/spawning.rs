@@ -11,9 +11,9 @@ use std::thread;
 use std::os::fd::AsFd as _;
 use tracing::{debug, warn};
 
-use domicile_host::desk_terminal;
 use domicile_host::priority;
 use domicile_host::system::Environment;
+use domicile_xdg::desk_terminal;
 
 use crate::grepped;
 use crate::launches::Launches;

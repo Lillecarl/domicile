@@ -594,7 +594,7 @@ impl System {
 
     /// This system, setting `live`'s variables, read as each process starts,
     /// after its fixed environment. The desk's terminal is one; see
-    /// [`crate::desk_terminal`].
+    /// [`domicile_xdg::desk_terminal`].
     pub fn with_live_environment(
         mut self,
         live: impl Fn() -> Environment + Send + Sync + 'static,

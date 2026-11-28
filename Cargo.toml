@@ -29,6 +29,7 @@ members = [
     "packages/domicile-miracast",
     "packages/domicile-recorder",
     "packages/domicile-relay",
+    "packages/domicile-xdg",
 ]
 
 # domicile-compositor needs Smithay and native Wayland libraries, so plain
@@ -62,6 +63,7 @@ default-members = [
     "packages/domicile-test-client",
     "packages/domicile-miracast",
     "packages/domicile-relay",
+    "packages/domicile-xdg",
 ]
 
 [workspace.package]

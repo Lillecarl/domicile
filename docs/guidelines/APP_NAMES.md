@@ -4,7 +4,7 @@ Show a person an application's name, never its id: `Claude`, not
 `com.anthropic.Claude`.
 
 - **Name it from its desktop entry**, through the one library for your side:
-  - Rust: `domicile_host::app_names`'s `app`, which also gives the icon.
+  - Rust: `domicile_xdg::app_names`'s `app`, which also gives the icon.
   - Shell pages: the component library's `useApps`, built on
     `@domicile-desktop/system-apps/describe-apps`.
 - Both find an entry the same way: its desktop file id, else its

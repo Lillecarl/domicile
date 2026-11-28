@@ -3,16 +3,16 @@
 //! A web address opens in a browser window of the desktop, whatever
 //! `mimeapps.list` says. Anything else runs the application its type's
 //! default names: the type's own default, then its supertypes' (see
-//! `domicile_host::shared_mime_info`), then an entry that declares one of
-//! them. See `domicile_host::mime_apps::default_handler`.
+//! `domicile_xdg::shared_mime_info`), then an entry that declares one of
+//! them. See `domicile_xdg::mime_apps::default_handler`.
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
-use domicile_host::mime_apps::{default_handler, Handler};
-use domicile_host::shared_mime_info::{aliases, content_type, supertypes};
 use domicile_host::uri::percent_decoded;
+use domicile_xdg::mime_apps::{default_handler, Handler};
+use domicile_xdg::shared_mime_info::{aliases, content_type, supertypes};
 
 use crate::address::{has_scheme, url_for};
 
@@ -27,10 +27,10 @@ pub struct Places {
     /// their `mime/` and applications from their `applications/`.
     pub data_dirs: Vec<PathBuf>,
     /// The `mimeapps.list` files, highest priority first; see
-    /// `domicile_host::mime_apps::lists`.
+    /// `domicile_xdg::mime_apps::lists`.
     pub lists: Vec<PathBuf>,
     /// The desk's terminal, which `Terminal=true` applications run in, or
-    /// none to skip them. See `domicile_host::desk_terminal`.
+    /// none to skip them. See `domicile_xdg::desk_terminal`.
     pub terminal: Option<Vec<String>>,
 }
 
@@ -272,7 +272,7 @@ fn handler(
     target: &str,
     mimes: &[&str],
     places: &Places,
-) -> Result<domicile_host::mime_apps::Handler, OpenError> {
+) -> Result<domicile_xdg::mime_apps::Handler, OpenError> {
     let applications: Vec<PathBuf> = places
         .data_dirs
         .iter()

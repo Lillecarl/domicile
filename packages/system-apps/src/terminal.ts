@@ -1,5 +1,5 @@
 // The terminal the desk's config names, which `Terminal=true` applications
-// such as htop and vim run in. See `domicile_host::desk_terminal`.
+// such as htop and vim run in. See `domicile_xdg::desk_terminal`.
 
 import type { Option, Result } from "@cprussin/option-result";
 import { None, Some } from "@cprussin/option-result";

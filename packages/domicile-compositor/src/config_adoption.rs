@@ -137,7 +137,7 @@ impl DomicileCompositor {
         *self.hub.config_overrides.lock().unwrap() = self.overrides_on_the_wire();
         self.hub.outbound.watched();
         // Processes started after the change get the new terminal.
-        domicile_host::desk_terminal::set(self.config.current().terminal.clone());
+        domicile_xdg::desk_terminal::set(self.config.current().terminal.clone());
         let restated = Restatement::between(was, self.config.current());
         let rebuilt = self.output_settings().and_then(|output| {
             self.screens.reloaded_into(

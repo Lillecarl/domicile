@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use domicile_host::shared_mime_info::{aliases, content_type, supertypes};
+use domicile_xdg::shared_mime_info::{aliases, content_type, supertypes};
 
 /// A directory holding `files`, as relative paths and bytes.
 fn written(files: &[(&str, &[u8])]) -> tempfile::TempDir {

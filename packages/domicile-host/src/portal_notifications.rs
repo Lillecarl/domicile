@@ -7,8 +7,8 @@
 //! goes back to the portal with its target. See
 //! `docs/PORTALS.md`.
 
-use crate::app_names::App;
 use crate::notifications::{Hints, Icon, Notifications, Notified, Notify, DEFAULT_ACTION};
+use domicile_xdg::app_names::App;
 
 /// An `AddNotification` call, parsed. `T` is an action's target.
 #[derive(Debug, Clone, PartialEq)]

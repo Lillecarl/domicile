@@ -10,6 +10,7 @@ rust-version.workspace = true
 domicile-config = { path = "../domicile-config" }
 # Which application opens a file or link, for `domicile open`.
 domicile-host = { path = "../domicile-host" }
+domicile-xdg = { path = "../domicile-xdg" }
 # The chrome protocol, which `domicile screenshot` speaks to the compositor.
 domicile-protocol = { path = "../domicile-protocol" }
 # The relay's wire, which `domicile mcp --relay` dials.

@@ -33,8 +33,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use domicile_host::app_names::{app, application_dirs};
-use domicile_host::mime_apps::launch_command;
 use domicile_host::notifications::{Application, Hints, Image, Notifications, Notified, Notify};
 use domicile_host::portal_notifications::{
     Action, Button, Invoked, PortalNotification, PortalNotifications, Priority,
@@ -42,6 +40,8 @@ use domicile_host::portal_notifications::{
 use domicile_host::tray::TrayIcons;
 use domicile_portal_notification::History;
 use domicile_protocol::Notification;
+use domicile_xdg::app_names::{app, application_dirs};
+use domicile_xdg::mime_apps::launch_command;
 use tracing::{debug, warn};
 use zbus::object_server::InterfaceRef;
 use zbus::object_server::SignalEmitter;
@@ -635,7 +635,7 @@ struct Starting {
 impl Starting {
     /// Start the application `desktop_entry` names, handing it `token`.
     fn start(&self, desktop_entry: &str, token: &str) {
-        let terminal = domicile_host::desk_terminal::current();
+        let terminal = domicile_xdg::desk_terminal::current();
         match launch_command(desktop_entry, &self.applications, terminal.as_deref()) {
             Some(command) => (self.launch)(&command, token),
             None => warn!(

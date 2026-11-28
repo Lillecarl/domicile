@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use domicile_host::data_dirs::data_dirs;
+use domicile_xdg::data_dirs::data_dirs;
 
 #[test]
 fn the_data_home_comes_before_the_data_dirs() {

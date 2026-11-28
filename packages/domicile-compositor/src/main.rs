@@ -215,13 +215,13 @@ use crate::surface_commit::{LastBuffer, Role};
 use crate::windows::SizeLimits;
 use domicile_config::{ConfigError, ConfigStore, Written};
 use domicile_host::clipboard::{Contents, History};
-use domicile_host::data_dirs::data_dirs;
 use domicile_host::keymaps::Listed;
 use domicile_host::priority;
 use domicile_host::theme_turnover::Turnover;
 use domicile_launch::arguments::arguments;
 use domicile_launch::handshake::{silence, Handshake, WAIT_FOR_A_PAGE};
 use domicile_launch::session::{publish, Session};
+use domicile_xdg::data_dirs::data_dirs;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_v1::ZwlrGammaControlV1;
 
@@ -892,7 +892,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     let config = written.config().clone();
     // Every process started from here on is told it; see `desk_terminal`.
-    domicile_host::desk_terminal::set(config.terminal.clone());
+    domicile_xdg::desk_terminal::set(config.terminal.clone());
     // Before any client starts, so the launcher's first listing has them.
     if let Some(out) = &arguments.electron_entries {
         electron_apps::write_the_electron_entries(out, &config.electron.apps);

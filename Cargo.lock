@@ -516,6 +516,7 @@ dependencies = [
  "domicile-scene",
  "domicile-test-chrome",
  "domicile-test-client",
+ "domicile-xdg",
  "libc",
  "libloading 0.9.1",
  "notify",
@@ -559,7 +560,7 @@ dependencies = [
  "base64",
  "domicile-protocol",
  "domicile-scene",
- "globset",
+ "domicile-xdg",
  "libc",
  "notify",
  "percent-encoding",
@@ -580,6 +581,7 @@ dependencies = [
  "domicile-host",
  "domicile-protocol",
  "domicile-relay",
+ "domicile-xdg",
  "ed25519-dalek",
  "libc",
  "notify",
@@ -658,8 +660,8 @@ dependencies = [
 name = "domicile-portal-background"
 version = "0.0.0"
 dependencies = [
- "domicile-host",
  "domicile-portal",
+ "domicile-xdg",
  "tempfile",
  "tracing",
  "zbus",
@@ -836,6 +838,15 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-scanner",
  "zbus",
+]
+
+[[package]]
+name = "domicile-xdg"
+version = "0.0.0"
+dependencies = [
+ "globset",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

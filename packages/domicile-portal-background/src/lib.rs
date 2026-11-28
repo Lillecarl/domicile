@@ -5,13 +5,13 @@
 //! background through `domicile-portal-access`'s `Access`, so this backend has
 //! no dialog of its own. It reports each window's application, tells the user
 //! through a notification when one keeps running without a window, and writes
-//! autostart entries (`domicile_host::autostart`).
+//! autostart entries (`domicile_xdg::autostart`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use domicile_host::app_names::app;
+use domicile_xdg::app_names::app;
 use zbus::object_server::InterfaceRef;
 use zbus::object_server::SignalEmitter;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
@@ -115,7 +115,7 @@ impl Background {
             );
             return false;
         };
-        domicile_host::autostart::set(
+        domicile_xdg::autostart::set(
             config_home,
             &app_id,
             enable,

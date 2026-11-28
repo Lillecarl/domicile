@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use domicile_host::mime_apps::{default_handler, launch_command, lists};
+use domicile_xdg::mime_apps::{default_handler, launch_command, lists};
 
 /// A directory holding `files`, as relative paths and text.
 fn written(files: &[(&str, &str)]) -> tempfile::TempDir {

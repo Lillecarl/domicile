@@ -7,9 +7,9 @@ import { WifiSlashIcon } from "@phosphor-icons/react/dist/ssr/WifiSlash";
 import type { RefCallback } from "react";
 import { useState } from "react";
 
-import { css } from "../../styled-system/css";
-import { center, flex } from "../../styled-system/patterns";
-import type { PageProblem as Problem } from "../usePageProblem";
+import { css } from "../styled-system/css";
+import { center, flex } from "../styled-system/patterns";
+import type { PageProblem as Problem } from "./usePageProblem";
 
 type Props = {
   problem: Problem;

@@ -16,8 +16,8 @@ import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import { ShieldIcon } from "@phosphor-icons/react/dist/ssr/Shield";
 import { ShieldSlashIcon } from "@phosphor-icons/react/dist/ssr/ShieldSlash";
 import { useState } from "react";
-import { css } from "../../styled-system/css";
-import { hstack, vstack } from "../../styled-system/patterns";
+import { css } from "../styled-system/css";
+import { hstack, vstack } from "../styled-system/patterns";
 import type { PageProtection, SitePrivacy } from "./useSitePrivacy";
 
 /** Where a change made here is kept. */

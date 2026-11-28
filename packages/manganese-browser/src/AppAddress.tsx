@@ -1,6 +1,6 @@
 import type { ConnectionSafety } from "@domicile-desktop/manganese-address/connection-safety";
-import { css } from "../../styled-system/css";
-import { hstack } from "../../styled-system/patterns";
+import { css } from "../styled-system/css";
+import { hstack } from "../styled-system/patterns";
 import { siteOf } from "./app-origin";
 import { ConnectionIndicator } from "./ConnectionIndicator";
 

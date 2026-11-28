@@ -293,8 +293,8 @@ stale state.
 | `zoom` | `domicile-zoom-change` | Zoom factor; 1 is 100% |
 | `favicon` | `domicile-favicon-change` | Icon URL, or `""` |
 | `description` | `domicile-description-change` | The page's `<meta name="description">`, trimmed, or `""` |
-| `targetUrl` | `domicile-target-url-change` | The link under the pointer, or `""`. The engine draws no status bubble; manganese's is `browser/LinkTarget.tsx` |
-| `tooltip`, `tooltipX`, `tooltipY` | `domicile-tooltip-change` | The tooltip under the pointer, such as a `title`, or `""`, and where the pointer was when it appeared, in the element's CSS pixels. A new one appears after Chrome's 500 ms delay. The engine draws no tooltip; manganese's is `browser/PageTooltip.tsx` |
+| `targetUrl` | `domicile-target-url-change` | The link under the pointer, or `""`. The engine draws no status bubble; manganese's is `manganese-browser/LinkTarget.tsx` |
+| `tooltip`, `tooltipX`, `tooltipY` | `domicile-tooltip-change` | The tooltip under the pointer, such as a `title`, or `""`, and where the pointer was when it appeared, in the element's CSS pixels. A new one appears after Chrome's 500 ms delay. The engine draws no tooltip; manganese's is `manganese-browser/PageTooltip.tsx` |
 | `findMatches`, `findActiveMatch` | `domicile-find-change` | Find-in-page results |
 | `contentWidth`, `contentHeight` | `domicile-content-size-change` | The size an `extensionpopup` view's page sized itself to |
 | `pageFullscreen` | `domicile-page-fullscreen-change` | Whether the page is fullscreen; see [Fullscreen](#fullscreen) |
@@ -459,7 +459,7 @@ Draw the context menu yourself:
   its own context menus, so its window fires no `domicile-context-menu`.
 - An Electron app's windows and views fire no `domicile-context-menu`
   either: their app draws their menus, as on Electron.
-- Manganese's `browser/page-menu.ts` builds Chrome's menu from the event.
+- Manganese's `manganese-browser/page-menu.ts` builds Chrome's menu from the event.
 
 Desktop chords from `bindKeys` still work while a guest has focus. They arrive
 as a `keyboard.on("shortcut")` event. `domicile.keyboard.grab` grabs a chord by name without
@@ -514,7 +514,7 @@ title bar page with the whole chat in a view under it.
 - The app hears the size you give each page, its window's and its views', and
   lays itself out again, so a view you draw at another size still fits.
 - Manganese draws each view where its app asks
-  (`packages/manganese-window-management/src/browser/PageViews.tsx`).
+  (`packages/manganese-browser/src/PageViews.tsx`).
 
 ```js
 for (const view of domicile.browser.views ?? []) {
@@ -914,7 +914,7 @@ frame.addEventListener(WEBVIEW_FILE_CHOOSER_EVENT, (event) => {
   [Downloads](#downloads).
 - **A ready-made picker:** `@domicile-desktop/component-library/FilePicker`
   takes a `FileRequest`. Manganese builds one from the event in
-  `window-management/browser/file-request.ts`. It asks before a save
+  `manganese-browser/file-request.ts`. It asks before a save
   replaces a file.
 
 ## Downloads
@@ -1023,7 +1023,7 @@ frame.addEventListener(WEBVIEW_PERMISSION_REQUEST_EVENT, (event) => {
     window, and `monitor` for a monitor or region.
 
 Manganese draws both in the address bar's site permissions panel
-(`window-management/browser/SitePermissions.tsx`).
+(`manganese-browser/SitePermissions.tsx`).
 
 ## Ads and trackers
 
@@ -1118,7 +1118,7 @@ frame.addEventListener(WEBVIEW_DEVICE_REQUEST_EVENT, (event) => {
 - **`domicile-device-request-withdrawn`:** the browser dropped the request,
   for example on navigation. Stop showing it.
 
-Manganese draws it over the page (`window-management/browser/DeviceAsk.tsx`),
+Manganese draws it over the page (`manganese-page-requests/DeviceAsk.tsx`),
 and above an extension's popup.
 
 ## Dialogs
@@ -1178,7 +1178,7 @@ frame.addEventListener(WEBVIEW_DIALOG_EVENT, (event) => {
   on navigation. Stop showing it.
 
 Manganese draws it over the page it pauses
-(`window-management/browser/PageDialog.tsx`), and over an extension's popup.
+(`manganese-page-requests/PageDialog.tsx`), and over an extension's popup.
 
 ## Links for applications
 
@@ -1511,4 +1511,4 @@ frame.addEventListener(WEBVIEW_PAGE_FAILURE_CHANGE_EVENT, () => {
   (`domicile-render-process-change`); `reload()` brings it back.
 
 Manganese draws these over the page
-(`manganese-window-management/src/browser/PageProblem.tsx`).
+(`manganese-browser/src/PageProblem.tsx`).

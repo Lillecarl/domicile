@@ -16,8 +16,8 @@ import type {
   WebViewPermissionSetting,
 } from "@domicile-desktop/sdk/webview-element";
 import { useCallback, useEffect, useState } from "react";
-import { css } from "../../styled-system/css";
-import { hstack, vstack } from "../../styled-system/patterns";
+import { css } from "../styled-system/css";
+import { hstack, vstack } from "../styled-system/patterns";
 import type { MediaDeviceChoice, MediaDevices } from "./media-devices";
 
 type Props = {

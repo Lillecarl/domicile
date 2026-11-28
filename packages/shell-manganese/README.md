@@ -23,7 +23,8 @@ your own.
 | [`manganese-host`](../manganese-host/README.md) | The desktop as React context, one value per desktop, shared watches |
 | [`manganese-bar`](../manganese-bar/README.md) | The top bar and the context its items read |
 | `manganese-bar-module-*` | One bar item each: `launcher-button`, `tray`, `workspace-switcher`, `clock`, `mode`, `keymap`, `theme-switch`, `idle-inhibitor`, `brightness`, `volume`, `bluetooth`, `network`, `battery`, `notifications`, `sharing`, and `gmail`, which no default bar has. The hardware items also export their quick settings parts as `quick-settings` |
-| [`manganese-window-management`](../manganese-window-management/README.md) | Tiling, floating, workspaces, keybindings and commands, window chrome |
+| [`manganese-window-management`](../manganese-window-management/README.md) | Tiling, floating, workspaces, keybindings and commands, window frames, title bars and tabs |
+| [`manganese-browser`](../manganese-browser/README.md) | A browser window's address bar, menus, find bar, zoom and site permissions |
 | [`manganese-launcher`](../manganese-launcher/README.md) | The launcher |
 | [`manganese-notifications`](../manganese-notifications/README.md) | Toasts and the drawer |
 | [`manganese-clipboard`](../manganese-clipboard/README.md) | Clipboard history |

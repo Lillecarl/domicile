@@ -7,7 +7,7 @@ import { QuestionIcon } from "@phosphor-icons/react/dist/ssr/Question";
 import { WarningIcon } from "@phosphor-icons/react/dist/ssr/Warning";
 import { WarningOctagonIcon } from "@phosphor-icons/react/dist/ssr/WarningOctagon";
 import type { ReactElement } from "react";
-import { css } from "../../styled-system/css";
+import { css } from "../styled-system/css";
 
 type Props = {
   /** The browser's security state for the shown page. */

@@ -4,6 +4,7 @@
     "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/manganese-address": "workspace:*",
     "@domicile-desktop/manganese-bar": "workspace:*",
+    "@domicile-desktop/manganese-browser": "workspace:*",
     "@domicile-desktop/manganese-host": "workspace:*",
     "@domicile-desktop/manganese-page-requests": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
@@ -13,7 +14,7 @@
     "react": "catalog:",
     "zod": "catalog:"
   },
-  "description": "Manganese's window management: sway's layout tree, tiling, floating, workspaces, keybindings and the windows' chrome.",
+  "description": "Manganese's window management: sway's layout tree, tiling, floating, workspaces, keybindings, and the windows' frames, title bars and tabs.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
     "@domicile-desktop/test-support": "workspace:*",
@@ -31,8 +32,6 @@
   },
   "exports": {
     "./agent-workspaces": "./src/agent-workspaces.ts",
-    "./browser/AppMenuBar": "./src/browser/AppMenuBar.tsx",
-    "./browser/browser-command": "./src/browser/browser-command.ts",
     "./client-icons": "./src/client-icons.ts",
     "./direction": "./src/direction.ts",
     "./floating/floating-rules": "./src/floating/floating-rules.ts",

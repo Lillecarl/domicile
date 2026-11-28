@@ -43,8 +43,8 @@ grep -q "under the next dist-tag" "$OUT/log" &&
 
 MANGANESE=(
   manganese manganese-host manganese-address manganese-bar manganese-page-requests
-  manganese-window-management manganese-launcher manganese-notifications
-  manganese-clipboard manganese-wallpaper manganese-lock
+  manganese-browser manganese-window-management manganese-launcher
+  manganese-notifications manganese-clipboard manganese-wallpaper manganese-lock
 )
 for module in battery bluetooth brightness clock launcher-button mode network notifications sharing theme-switch tray volume workspace-switcher; do
   MANGANESE+=("manganese-bar-module-$module")

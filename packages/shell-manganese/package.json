@@ -3,6 +3,7 @@
     "@cprussin/option-result": "catalog:",
     "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/manganese-bar": "workspace:*",
+    "@domicile-desktop/manganese-browser": "workspace:*",
     "@domicile-desktop/manganese-bar-module-battery": "workspace:*",
     "@domicile-desktop/manganese-bar-module-bluetooth": "workspace:*",
     "@domicile-desktop/manganese-bar-module-brightness": "workspace:*",

@@ -2,8 +2,8 @@ import { AnimatedMinusIcon } from "@domicile-desktop/component-library/AnimatedM
 import { AnimatedPlusIcon } from "@domicile-desktop/component-library/AnimatedPlusIcon";
 import { Button } from "@domicile-desktop/component-library/Button";
 
-import { css } from "../../styled-system/css";
-import { hstack } from "../../styled-system/patterns";
+import { css } from "../styled-system/css";
+import { hstack } from "../styled-system/patterns";
 import {
   isFullyZoomedIn,
   isFullyZoomedOut,

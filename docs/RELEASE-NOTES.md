@@ -53,6 +53,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - Panda CSS 2: a shell that runs Panda with the component library's preset or manganese's config needs `@pandacss/dev@2`, and `@domicile-desktop/manganese/css`'s generated entry points are `index.js` files. [Shell packaging](SHELL-PACKAGING.md#panda-with-manganeses-tokens)
 - `domicile close-window`, `kill-window`, `accessibility`, `accessibility-act` and `devtools` take the window as `--window <id>`, not a positional argument, and the MCP server's `close_window` takes `window`, not `id`. An agent's `send_shell` acts on the agent's own window, never the user's focus, so it refuses a command that acts on the desk, such as `workspace 2`, and no longer waits for the user to step away. [The domicile command](CLI.md#a-window-by-its-id-or-the-focus)
 - `@domicile-desktop/system-audio`'s `Timing` takes `reopenMaxMs`: with no sound server, the watch waits twice as long before each try, up to it.
+- Manganese's browser UI is its own package, `@domicile-desktop/manganese-browser`. Import `AppMenuBar` and `BROWSER_KEYS` from `@domicile-desktop/manganese-browser/AppMenuBar` and `@domicile-desktop/manganese-browser/browser-command`, not `@domicile-desktop/manganese-window-management/browser/…`.
 
 ### Fixes
 

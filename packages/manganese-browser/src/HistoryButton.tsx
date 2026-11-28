@@ -6,7 +6,7 @@ import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ClockC
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/ssr/GlobeSimple";
 import type { MouseEvent, ReactElement } from "react";
 import { useState } from "react";
-import { css } from "../../styled-system/css";
+import { css } from "../styled-system/css";
 import type { PageHistoryChoice, PageHistoryEntry } from "./page-history";
 import { useLongPress } from "./useLongPress";
 

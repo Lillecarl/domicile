@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { ConnectionSafety } from "@domicile-desktop/manganese-address/connection-safety";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { css } from "../../styled-system/css";
+import { css } from "../styled-system/css";
 import { AddressBar } from "./AddressBar";
 import type { PageHistoryChoice } from "./page-history";
 

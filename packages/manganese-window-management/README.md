@@ -1,6 +1,6 @@
 # @domicile-desktop/manganese-window-management
 
-Manganese's window management: sway's layout tree, tiling, floating, workspaces, keybindings and the windows' chrome.
+Manganese's window management: sway's layout tree, tiling, floating, workspaces, keybindings, and the windows' frames, title bars and tabs.
 
 ## Exports
 

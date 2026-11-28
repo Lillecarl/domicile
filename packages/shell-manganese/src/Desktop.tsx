@@ -33,6 +33,7 @@ import { useTray } from "@domicile-desktop/manganese-bar-module-tray/useTray";
 import { useTrayOrder } from "@domicile-desktop/manganese-bar-module-tray/useTrayOrder";
 import { useTrayPins } from "@domicile-desktop/manganese-bar-module-tray/useTrayPins";
 import { useVolumeKeys } from "@domicile-desktop/manganese-bar-module-volume/useVolumeKeys";
+import { BROWSER_KEYS } from "@domicile-desktop/manganese-browser/browser-command";
 import { Clipboard } from "@domicile-desktop/manganese-clipboard/Clipboard";
 import { useClipboard } from "@domicile-desktop/manganese-clipboard/useClipboard";
 import { sharedIconTheme } from "@domicile-desktop/manganese-host/followed-icon-theme";
@@ -64,7 +65,6 @@ import { useWallpapers } from "@domicile-desktop/manganese-wallpaper/useWallpape
 import { Wallpaper } from "@domicile-desktop/manganese-wallpaper/Wallpaper";
 import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpapers";
 import { workspacesAgentsAreOn } from "@domicile-desktop/manganese-window-management/agent-workspaces";
-import { BROWSER_KEYS } from "@domicile-desktop/manganese-window-management/browser/browser-command";
 import { desktopClientIcons } from "@domicile-desktop/manganese-window-management/client-icons";
 import type { Direction } from "@domicile-desktop/manganese-window-management/direction";
 import type { FloatingRules } from "@domicile-desktop/manganese-window-management/floating/floating-rules";

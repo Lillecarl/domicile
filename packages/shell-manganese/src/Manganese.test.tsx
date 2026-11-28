@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { BROWSER_KEYS } from "@domicile-desktop/manganese-browser/browser-command";
 import { applicationsConfigSchema } from "@domicile-desktop/manganese-launcher/applications-config";
-import { BROWSER_KEYS } from "@domicile-desktop/manganese-window-management/browser/browser-command";
 import { floatingRulesSchema } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
 
 import { exec } from "@domicile-desktop/manganese-window-management/keyboard/commands";

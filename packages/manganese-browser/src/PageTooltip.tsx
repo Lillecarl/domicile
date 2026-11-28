@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { css } from "../../styled-system/css";
-import { usePageTooltip } from "../usePageTooltip";
+import { css } from "../styled-system/css";
+import { usePageTooltip } from "./usePageTooltip";
 
 type Props = {
   /**

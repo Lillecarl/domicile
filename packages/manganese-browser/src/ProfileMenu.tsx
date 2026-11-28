@@ -12,8 +12,8 @@ import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";
 import { PushPinIcon } from "@phosphor-icons/react/dist/ssr/PushPin";
 import type { CSSProperties } from "react";
 import { useState } from "react";
-import { css } from "../../styled-system/css";
-import { hstack } from "../../styled-system/patterns";
+import { css } from "../styled-system/css";
+import { hstack } from "../styled-system/patterns";
 import { inkOn } from "./profile-ink";
 import type { PinnedSite, ProfileExtension } from "./useBrowserProfile";
 

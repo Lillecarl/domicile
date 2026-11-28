@@ -1,3 +1,4 @@
+import { useProfileMark } from "@domicile-desktop/manganese-browser/useBrowserProfile";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { Seat } from "@domicile-desktop/sdk/desktop/seats";
 import type { ReactNode } from "react";
@@ -9,11 +10,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-
 import { AgentSeats } from "./AgentSeats";
 import { AppWindow } from "./AppWindow";
 import { BrowserWindow } from "./BrowserWindow";
-import { useProfileMark } from "./browser/useBrowserProfile";
 import type { Direction } from "./direction";
 import { FocusGlow } from "./FocusGlow";
 import { FloatBorder } from "./floating/FloatBorder";

@@ -1,6 +1,6 @@
 import type { Point } from "@domicile-desktop/component-library/ContextMenu";
 import { ContextMenu } from "@domicile-desktop/component-library/ContextMenu";
-import { AppMenuEntries } from "@domicile-desktop/manganese-window-management/browser/AppMenuBar";
+import { AppMenuEntries } from "@domicile-desktop/manganese-browser/AppMenuBar";
 import type { AppMenuEntry } from "@domicile-desktop/sdk/app-menu";
 import { MenuEntryKind } from "@domicile-desktop/sdk/dbusmenu";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";

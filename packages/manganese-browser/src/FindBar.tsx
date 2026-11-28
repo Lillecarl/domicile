@@ -5,9 +5,9 @@ import { Input } from "@domicile-desktop/component-library/Input";
 import type { KeyboardEvent, Ref } from "react";
 import { useState } from "react";
 
-import { css } from "../../styled-system/css";
-import { hstack } from "../../styled-system/patterns";
-import { useFindResult } from "../useFindResult";
+import { css } from "../styled-system/css";
+import { hstack } from "../styled-system/patterns";
+import { useFindResult } from "./useFindResult";
 
 /** The accessible name of the bar and its box. */
 const NAME = "Find in page";

@@ -2,6 +2,57 @@
 
 import { FilePicker } from "@domicile-desktop/component-library/FilePicker";
 import { desktopFolders } from "@domicile-desktop/component-library/folders";
+import { AddressBar } from "@domicile-desktop/manganese-browser/AddressBar";
+import { AppAddress } from "@domicile-desktop/manganese-browser/AppAddress";
+import { AppMenuBar } from "@domicile-desktop/manganese-browser/AppMenuBar";
+import { AppPopupMenu } from "@domicile-desktop/manganese-browser/AppPopupMenu";
+import { leftOrigin } from "@domicile-desktop/manganese-browser/app-origin";
+import {
+  BrowserCommand,
+  browserCommandFor,
+} from "@domicile-desktop/manganese-browser/browser-command";
+import { FindBar } from "@domicile-desktop/manganese-browser/FindBar";
+import { LinkTarget } from "@domicile-desktop/manganese-browser/LinkTarget";
+import { mediaDeviceChoiceFor } from "@domicile-desktop/manganese-browser/media-devices";
+import { PageMenu } from "@domicile-desktop/manganese-browser/PageMenu";
+import { PagePopup } from "@domicile-desktop/manganese-browser/PagePopup";
+import { PageProblem } from "@domicile-desktop/manganese-browser/PageProblem";
+import { PageTooltip } from "@domicile-desktop/manganese-browser/PageTooltip";
+import { PageViews } from "@domicile-desktop/manganese-browser/PageViews";
+import { pageHistoryFor } from "@domicile-desktop/manganese-browser/page-history";
+import {
+  choosePageCommand,
+  pageMenuFor,
+} from "@domicile-desktop/manganese-browser/page-menu";
+import { useAppMenuBar } from "@domicile-desktop/manganese-browser/useAppMenuBar";
+import { useAppMessageBox } from "@domicile-desktop/manganese-browser/useAppMessageBox";
+import { useAppPopupMenu } from "@domicile-desktop/manganese-browser/useAppPopupMenu";
+import { useAppWindowLooks } from "@domicile-desktop/manganese-browser/useAppWindowLooks";
+import { useAppWindowState } from "@domicile-desktop/manganese-browser/useAppWindowState";
+import {
+  useBrowserProfile,
+  usePinnedSite,
+  useProfileExtensions,
+} from "@domicile-desktop/manganese-browser/useBrowserProfile";
+import { useFileRequest } from "@domicile-desktop/manganese-browser/useFileRequest";
+import { useHistoryAvailability } from "@domicile-desktop/manganese-browser/useHistoryAvailability";
+import { useLoading } from "@domicile-desktop/manganese-browser/useLoading";
+import { useLoadProgress } from "@domicile-desktop/manganese-browser/useLoadProgress";
+import { usePageDescription } from "@domicile-desktop/manganese-browser/usePageDescription";
+import { usePageFullscreen } from "@domicile-desktop/manganese-browser/usePageFullscreen";
+import { usePageIcon } from "@domicile-desktop/manganese-browser/usePageIcon";
+import { usePageMenu } from "@domicile-desktop/manganese-browser/usePageMenu";
+import { usePageProblem } from "@domicile-desktop/manganese-browser/usePageProblem";
+import { useShownPage } from "@domicile-desktop/manganese-browser/useShownPage";
+import { useSitePermissions } from "@domicile-desktop/manganese-browser/useSitePermissions";
+import { useSitePrivacy } from "@domicile-desktop/manganese-browser/useSitePrivacy";
+import { useZoom } from "@domicile-desktop/manganese-browser/useZoom";
+import { useZoomPopup } from "@domicile-desktop/manganese-browser/useZoomPopup";
+import { ZoomPanel } from "@domicile-desktop/manganese-browser/ZoomPanel";
+import {
+  zoomedIn,
+  zoomedOut,
+} from "@domicile-desktop/manganese-browser/zoom-steps";
 import { AppMessageBox } from "@domicile-desktop/manganese-page-requests/AppMessageBox";
 import { DeviceAsk } from "@domicile-desktop/manganese-page-requests/DeviceAsk";
 import { ExternalAppAsk } from "@domicile-desktop/manganese-page-requests/ExternalAppAsk";
@@ -44,57 +95,15 @@ import {
 } from "react";
 import { css, cx } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";
-import { AddressBar } from "./browser/AddressBar";
-import { AppAddress } from "./browser/AppAddress";
-import { AppMenuBar } from "./browser/AppMenuBar";
-import { AppPopupMenu } from "./browser/AppPopupMenu";
-import { leftOrigin } from "./browser/app-origin";
-import { BrowserCommand, browserCommandFor } from "./browser/browser-command";
-import { FindBar } from "./browser/FindBar";
-import { LinkTarget } from "./browser/LinkTarget";
-import { mediaDeviceChoiceFor } from "./browser/media-devices";
-import { PageMenu } from "./browser/PageMenu";
-import { PagePopup } from "./browser/PagePopup";
-import { PageProblem } from "./browser/PageProblem";
-import { PageTooltip } from "./browser/PageTooltip";
-import { PageViews } from "./browser/PageViews";
-import { pageHistoryFor } from "./browser/page-history";
-import { choosePageCommand, pageMenuFor } from "./browser/page-menu";
-import { useAppMenuBar } from "./browser/useAppMenuBar";
-import { useAppMessageBox } from "./browser/useAppMessageBox";
-import { useAppPopupMenu } from "./browser/useAppPopupMenu";
-import { useAppWindowLooks } from "./browser/useAppWindowLooks";
-import { useAppWindowState } from "./browser/useAppWindowState";
-import {
-  useBrowserProfile,
-  usePinnedSite,
-  useProfileExtensions,
-} from "./browser/useBrowserProfile";
-import { useFileRequest } from "./browser/useFileRequest";
-import { usePageMenu } from "./browser/usePageMenu";
-import { useSitePermissions } from "./browser/useSitePermissions";
-import { useSitePrivacy } from "./browser/useSitePrivacy";
-import { useZoomPopup } from "./browser/useZoomPopup";
-import { ZoomPanel } from "./browser/ZoomPanel";
-import { zoomedIn, zoomedOut } from "./browser/zoom-steps";
 import { endsOwnAnimation } from "./own-animation";
 import { CROSSING } from "./placement";
 import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
 import { SlidingScreen } from "./sliding-screen";
-import { useHistoryAvailability } from "./useHistoryAvailability";
-import { useLoading } from "./useLoading";
-import { useLoadProgress } from "./useLoadProgress";
 import { useLowered } from "./useLowered";
-import { usePageDescription } from "./usePageDescription";
-import { usePageFullscreen } from "./usePageFullscreen";
-import { usePageIcon } from "./usePageIcon";
-import { usePageProblem } from "./usePageProblem";
 import { useReclaimFocus } from "./useReclaimFocus";
 import type { Settler } from "./useSettling";
 import { UPRIGHT, useSettling } from "./useSettling";
-import { useShownPage } from "./useShownPage";
-import { useZoom } from "./useZoom";
 import type { WindowMotion } from "./window-motion";
 import { isLeaving, isMoving, isSlidingIn } from "./window-motion";
 import {

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
-import type { PageProblem as Problem } from "../usePageProblem";
 import { PageProblem } from "./PageProblem";
+import type { PageProblem as Problem } from "./usePageProblem";
 
 const failure = (
   kind: "network" | "http" | "certificate" | "warning",

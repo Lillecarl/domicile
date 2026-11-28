@@ -1,3 +1,5 @@
+/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+
 import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { WEBVIEW_GUEST_FOCUS_EVENT } from "@domicile-desktop/sdk/webview-element";
@@ -8,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { css } from "../../styled-system/css";
+import { css } from "../styled-system/css";
 
 type Props = {
   domicile: Pick<Domicile, "browser">;

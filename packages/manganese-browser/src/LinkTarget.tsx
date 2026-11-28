@@ -1,5 +1,5 @@
-import { css } from "../../styled-system/css";
-import { useTargetUrl } from "../useTargetUrl";
+import { css } from "../styled-system/css";
+import { useTargetUrl } from "./useTargetUrl";
 
 type Props = {
   /**

@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "base/base64.h"
@@ -25,6 +26,7 @@
 #include "base/notreached.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/types/expected.h"
 #include "base/values.h"
 #include "components/domicile/browser/desk_lock.h"
 #include "components/domicile/browser/desk_pointer_hiding.h"
@@ -35,6 +37,7 @@
 #include "components/domicile/common/cursor_shape.h"
 #include "components/domicile/common/display_transform.h"
 #include "components/domicile/common/domicile_scheme.h"
+#include "components/domicile/common/host_lines.h"
 #include "components/domicile/common/theme.h"
 #include "net/base/net_errors.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -476,131 +479,48 @@ base::ListValue Size(double width, double height) {
   return size;
 }
 
-// A number the compositor wrote, whichever way it wrote it.
-//
-// Not GetIfInt: the compositor's sizes are f64, and serde renders 800.0 with
-// the decimal point, which a JSON reader types as a double. Asking for an int
-// gets nothing and the size arrives as zero -- which is exactly the "opened
-// windows at nothing at all" failure the absent-size handling above exists to
-// prevent, arriving through the type instead of through the absence.
-double Number(const base::Value& value) {
-  if (std::optional<double> number = value.GetIfDouble()) {
-    return *number;
+// A window's owner, as the wire says it. The wire's integers are already in
+// their types' ranges: the generated reader refuses a line whose are not.
+mojom::WindowOwnerPtr OwnerOf(wire::Owner owner) {
+  mojom::WindowSandboxPtr sandbox;
+  if (owner.sandbox) {
+    sandbox = mojom::WindowSandbox::New(std::move(owner.sandbox->engine),
+                                        std::move(owner.sandbox->app_id),
+                                        std::move(owner.sandbox->instance_id));
   }
-  return 0.0;
+  return mojom::WindowOwner::New(owner.pid, owner.uid, owner.gid,
+                                 owner.pidfd_inode, std::move(sandbox));
 }
 
-mojom::WindowSandboxPtr SandboxOf(const base::DictValue* sandbox);
-
-// A window's owner, or null for a message with none or a malformed one. The
-// uid, gid and inode go through a double because base::Value's whole numbers
-// are a signed int, which a uid above 2^31 does not fit.
-mojom::WindowOwnerPtr OwnerOf(const base::DictValue* owner) {
-  if (!owner) {
-    return nullptr;
-  }
-  const std::optional<int> pid = owner->FindInt("pid");
-  const std::optional<double> uid = owner->FindDouble("uid");
-  const std::optional<double> gid = owner->FindDouble("gid");
-  if (!pid || !uid || !gid) {
-    return nullptr;
-  }
-  std::optional<uint64_t> pidfd_inode;
-  if (std::optional<double> inode = owner->FindDouble("pidfd_inode")) {
-    pidfd_inode = static_cast<uint64_t>(*inode);
-  }
-  return mojom::WindowOwner::New(*pid, static_cast<uint32_t>(*uid),
-                                 static_cast<uint32_t>(*gid), pidfd_inode,
-                                 SandboxOf(owner->FindDict("sandbox")));
-}
-
-// A client's own cursor image from `app_cursor`'s `image`, or null for none or
-// one missing a part. A PNG is passed on as the compositor encoded it; the
-// page's cursor decodes it, as it does any CSS cursor image.
-mojom::AppCursorImagePtr CursorImageOf(const base::DictValue* image) {
-  if (!image) {
-    return nullptr;
-  }
-  const std::string* png = image->FindString("png");
-  const base::ListValue* hotspot = image->FindList("hotspot");
-  const std::optional<int> scale = image->FindInt("scale");
-  if (!png || !hotspot || hotspot->size() != 2 || !(*hotspot)[0].is_int() ||
-      !(*hotspot)[1].is_int() || !scale || *scale < 1) {
-    return nullptr;
-  }
-  return mojom::AppCursorImage::New(*png, (*hotspot)[0].GetInt(),
-                                    (*hotspot)[1].GetInt(), *scale);
-}
-
-// A message's synced `frame`, 0 when absent. A whole number from base::Value
-// is a signed int, which a frame counted at 60 a second fills in a year.
-uint32_t FrameOf(const base::DictValue& message) {
-  return static_cast<uint32_t>(
-      std::max(message.FindInt("frame").value_or(0), 0));
-}
-
-// The synced frames a move shows with. An entry with no app or a negative
-// frame is dropped: the page keeps the frame it shows.
-std::vector<mojom::AppFramePtr> FramesOf(const base::ListValue* frames) {
+// The synced frames a move shows with, none when it names none.
+std::vector<mojom::AppFramePtr> FramesOf(
+    std::optional<std::vector<wire::AppFrame>> frames) {
   std::vector<mojom::AppFramePtr> told;
-  if (!frames) {
-    return told;
-  }
-  for (const base::Value& entry : *frames) {
-    const base::DictValue* frame = entry.GetIfDict();
-    if (!frame) {
-      continue;
-    }
-    const std::string* app_id = frame->FindString("app_id");
-    const std::optional<int> number = frame->FindInt("frame");
-    if (app_id && number && *number >= 0) {
-      told.push_back(
-          mojom::AppFrame::New(*app_id, static_cast<uint32_t>(*number)));
-    }
+  for (wire::AppFrame& frame : frames.value_or(std::vector<wire::AppFrame>())) {
+    told.push_back(mojom::AppFrame::New(std::move(frame.app_id), frame.frame));
   }
   return told;
 }
 
-// A string the sandbox engine may leave unset.
-std::optional<std::string> Unset(const std::string* value) {
-  return value ? std::make_optional(*value) : std::nullopt;
+// The `mojom` enum of a generated one, by its wire name: both are the
+// schema's names (`wire_enums.h`), so every name is found.
+template <typename Mojom, typename Wire>
+Mojom MojomOf(Wire value,
+              std::optional<Mojom> (*from_wire)(std::string_view name)) {
+  const std::optional<Mojom> named = from_wire(wire::NameOf(value));
+  CHECK(named) << "domicile: `" << wire::NameOf(value)
+               << "` is in the protocol's schema and not in wire_enums.h; "
+                  "run `bun run generate` in packages/chrome-sdk.";
+  return *named;
 }
 
-// A window's sandbox, or null for an unsandboxed client.
-mojom::WindowSandboxPtr SandboxOf(const base::DictValue* sandbox) {
-  if (!sandbox) {
-    return nullptr;
-  }
-  return mojom::WindowSandbox::New(Unset(sandbox->FindString("engine")),
-                                   Unset(sandbox->FindString("app_id")),
-                                   Unset(sandbox->FindString("instance_id")));
-}
-
-// Which way up a monitor is, by the name the compositor wrote.
-//
-// A missing field and a name nothing matches both come out kNormal, and NOT
-// because it is the tidy default. A cursor nobody knows is worth dropping the
-// message over -- `cursor_shape.h` says why -- but this message is the whole
-// desktop, and refusing it over one unreadable field would leave the shell
-// with no screens rather than with a monitor the wrong way up. `normal` is
-// the arrangement that is right whenever there is nothing to turn, and it is
-// what a page produces if it never hears of transforms at all, so it is what
-// a page gets when this cannot tell.
-mojom::DisplayTransform TransformNamed(const std::string* named) {
-  if (!named) {
-    return mojom::DisplayTransform::kNormal;
-  }
-  return DisplayTransformFromWire<mojom::DisplayTransform>(*named).value_or(
-      mojom::DisplayTransform::kNormal);
-}
-
-// The wire's adaptive sync or HDR state, or `unsupported` for one this
-// browser has no name for, which asks nothing of a shell.
-std::string SupportNamed(const std::string* named) {
-  if (named && (*named == "off" || *named == "on")) {
-    return *named;
-  }
-  return "unsupported";
+// Whether `line` is for this process rather than the page, which is heard
+// before the page has given this channel somewhere to send what it reads.
+bool ForThisProcess(const wire::HostLine& line) {
+  return std::holds_alternative<wire::HostLineKeymap>(line) ||
+         std::holds_alternative<wire::HostLineForceDark>(line) ||
+         std::holds_alternative<wire::HostLineSpellcheck>(line) ||
+         std::holds_alternative<wire::HostLineInputMethod>(line);
 }
 
 // `key` in `message`, if it is a list of strings and nothing else. One entry
@@ -1294,6 +1214,395 @@ void ControlChannel::Track(const base::DictValue& message) {
   calls_.Heard(message);
 }
 
+// THE ONE LINE ON THIS SOCKET THAT IS NOT THE PAGE'S, and one that is handled
+// before `client_` is looked at for that reason. What the compositor is
+// describing is how this *process* reads a keyboard: without it the browser's
+// own KeyboardLayoutEngine has no keymap at all, and a shell is a page nobody
+// can type into. See components/domicile/browser/keyboard_layout.h, which is
+// where the whole of why lives.
+//
+// Nothing goes on to the page, and nothing should: the compositor already
+// resolves the modifiers against this keymap before it sends them, so a
+// document holding 40 kilobytes of xkb has nothing to do with it.
+template <>
+void ControlChannel::Handle(wire::HostLineKeymap line) {
+  keymap_sink_.Run(line.keymap);
+}
+
+// For this process too, like `keymap`: the pages it draws dark. See
+// components/domicile/browser/force_dark.h.
+template <>
+void ControlChannel::Handle(wire::HostLineForceDark line) {
+  force_dark_sink_.Run(std::move(line.sites));
+}
+
+// For this process too, like `force_dark`: how the browser's profiles check
+// spelling. See chrome/browser/domicile/domicile_spellcheck.h.
+template <>
+void ControlChannel::Handle(wire::HostLineSpellcheck line) {
+  if (SpellcheckSlot().is_null()) {
+    // //chrome sets the sink before the shell can bind a channel, as
+    // `browser_profiles`'.
+    LOG(ERROR) << "domicile: the compositor sent `spellcheck` and this "
+                  "engine has nowhere to put it. Spelling is checked as it "
+                  "was.";
+    return;
+  }
+  SpellcheckSlot().Run(SpellcheckSettings{
+      .enabled = line.enabled, .languages = std::move(line.languages)});
+}
+
+// THE INPUT METHOD'S, for this process like `keymap`: the compositor is the
+// editor of the field focused in it on the desk's input method. See
+// ui/base/ime/domicile/desk_input_method.h.
+template <>
+void ControlChannel::Handle(wire::HostLineInputMethod line) {
+  ui::DeskInputMethod::Get().SetComposing(line.composing);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineWelcome line) {
+  if (std::cmp_not_equal(line.protocol_version, kProtocolVersion)) {
+    LOG(ERROR) << "domicile: the compositor speaks protocol version "
+               << line.protocol_version << " and this engine speaks "
+               << kProtocolVersion
+               << ". They were built from different revisions; the desktop "
+                  "will misbehave in ways that look like bugs.";
+  }
+}
+
+// A null title is a window saying it has no name, not a malformed line.
+template <>
+void ControlChannel::Handle(wire::HostLineAppTitled line) {
+  client_->AppTitled(line.app_id, line.title.value_or(std::string()));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppDesktopId line) {
+  client_->AppDesktopId(line.app_id, line.desktop_id);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppInhibitsShortcuts line) {
+  client_->AppInhibitsShortcuts(line.app_id, line.inhibits);
+}
+
+// The desktop id is null when the client set none, like the title.
+template <>
+void ControlChannel::Handle(wire::HostLineAppAppeared line) {
+  client_->AppAppeared(line.app_id, line.title.value_or(std::string()),
+                       line.desktop_id.value_or(std::string()), line.size[0],
+                       line.size[1], line.dialog, line.client_frame,
+                       OwnerOf(std::move(line.owner)), line.toplevel_id,
+                       line.frame.value_or(0));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineBrowserToplevelIds line) {
+  client_->BrowserToplevelIds(line.toplevel_ids);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppMinSize line) {
+  client_->AppMinSize(line.app_id, line.size[0], line.size[1]);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppMaxSize line) {
+  client_->AppMaxSize(line.app_id, line.size[0], line.size[1]);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLinePopupPlaced line) {
+  client_->PopupPlaced(line.app_id, line.parent, line.position[0],
+                       line.position[1], line.size[0], line.size[1], line.grab,
+                       FramesOf(std::move(line.frames)));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppResized line) {
+  client_->AppResized(line.app_id, line.size[0], line.size[1]);
+}
+
+// Null is a window that is no dialog, as a null title is one with no name.
+template <>
+void ControlChannel::Handle(wire::HostLineAppTransientFor line) {
+  client_->AppTransientFor(line.app_id,
+                           line.transient_for.value_or(std::string()));
+}
+
+// Null is a window with no anchor, as `transient_for` is one with no parent.
+template <>
+void ControlChannel::Handle(wire::HostLineAppAnchored line) {
+  client_->AppAnchored(line.app_id, line.anchor.value_or(std::string()));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppLaunchedFrom line) {
+  client_->AppLaunchedFrom(line.app_id, line.from);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppUrgent line) {
+  client_->AppUrgent(line.app_id, line.urgent);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppClosed line) {
+  client_->AppClosed(line.app_id);
+}
+
+// A cursor the client drew itself is passed on as the compositor encoded it;
+// the page's cursor decodes it, as it does any CSS cursor image. The shape is
+// one of a closed set the reader has already checked: an unknown name is a
+// compositor newer than this engine, and the one thing that must not happen is
+// a shape being invented for it. See components/domicile/common/cursor_shape.h.
+template <>
+void ControlChannel::Handle(wire::HostLineAppCursor line) {
+  mojom::AppCursorImagePtr image;
+  if (line.image) {
+    image = mojom::AppCursorImage::New(std::move(line.image->png),
+                                       line.image->hotspot[0],
+                                       line.image->hotspot[1],
+                                       line.image->scale);
+  }
+  client_->AppCursor(
+      line.app_id,
+      MojomOf(line.cursor, &CursorShapeFromWire<mojom::CursorShape>),
+      std::move(image));
+}
+
+// No constraint is `null`; no region is the whole window.
+template <>
+void ControlChannel::Handle(wire::HostLineAppPointerConstraint line) {
+  std::optional<mojom::PointerConstraint> constraint;
+  if (line.constraint) {
+    switch (*line.constraint) {
+      case wire::PointerConstraint::kLock:
+        constraint = mojom::PointerConstraint::kLock;
+        break;
+      case wire::PointerConstraint::kConfine:
+        constraint = mojom::PointerConstraint::kConfine;
+        break;
+    }
+  }
+  std::optional<std::vector<gfx::RectF>> region;
+  if (line.region) {
+    region.emplace();
+    for (const wire::SurfaceRect& box : *line.region) {
+      // A box that is not one is a compositor bug, so the line is dropped
+      // rather than read as some other region.
+      if (box.width < 0 || box.height < 0) {
+        LOG(ERROR) << "domicile: the compositor sent a pointer region box "
+                      "with a negative side; dropped.";
+        return;
+      }
+      region->emplace_back(box.x, box.y, box.width, box.height);
+    }
+  }
+  client_->AppPointerConstraint(line.app_id, constraint, std::move(region));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppPresented line) {
+  client_->AppPresented(line.app_id);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineAppSuspended line) {
+  client_->AppSuspended(line.app_id, line.suspended);
+}
+
+// `logo` is what Wayland calls the key the web calls Meta.
+template <>
+void ControlChannel::Handle(wire::HostLineModifiers line) {
+  DeliverModifiers(Modifiers{line.alt, line.ctrl, line.shift, line.logo});
+}
+
+// Sent on even when it lists none, because an empty desktop is an answer: a
+// page told nothing and a page told there are no screens are different
+// states, and only the second can be rendered.
+template <>
+void ControlChannel::Handle(wire::HostLineDisplays line) {
+  std::vector<mojom::DisplayInfoPtr> displays;
+  displays.reserve(line.displays.size());
+  for (wire::DisplayInfo& display : line.displays) {
+    displays.push_back(mojom::DisplayInfo::New(
+        std::move(display.name), display.position[0], display.position[1],
+        display.size[0], display.size[1], display.scale, display.mode[0],
+        display.mode[1], display.refresh_mhz,
+        std::string(wire::NameOf(display.adaptive_sync)),
+        std::string(wire::NameOf(display.hdr)), display.peak_luminance,
+        display.sdr_white,
+        MojomOf(display.transform,
+                &DisplayTransformFromWire<mojom::DisplayTransform>)));
+  }
+  client_->Displays(std::move(displays));
+}
+
+// Sent on even when it is empty, for the reason `displays` is: a query that
+// matched nothing is an answer, and a launcher that never heard one would
+// wait for a line the compositor has already sent.
+template <>
+void ControlChannel::Handle(wire::HostLineFoundFiles line) {
+  client_->Files(line.query, std::move(line.files), line.matched,
+                 line.indexing);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineTheme line) {
+  client_->ThemeChanged(MojomOf(line.theme, &ThemeFromWire<mojom::Theme>));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineWindowsTheme line) {
+  const mojom::Theme theme = MojomOf(line.theme, &ThemeFromWire<mojom::Theme>);
+  // The engine's own color scheme, which is what a site's
+  // `prefers-color-scheme` reads. Here rather than on `theme`, because the
+  // shell captures the frame its wipe starts from in between: a site turned on
+  // `theme` would be in that frame already turned.
+  theme_sink_.Run(theme);
+  client_->WindowsThemeChanged(theme);
+}
+
+// Only the accent may be absent: that is the config leaving it to the shell.
+template <>
+void ControlChannel::Handle(wire::HostLineAppearance line) {
+  // The pointer's theme stops in this process, which draws the pointer on a
+  // tty. Absent is Chromium's own art; a theme of no size is refused, as is
+  // hiding the pointer after no time at all.
+  if ((line.cursor && line.cursor->size < 1) ||
+      (line.cursor_hiding && line.cursor_hiding->after_ms &&
+       *line.cursor_hiding->after_ms < 1)) {
+    LOG(ERROR) << "domicile: the compositor sent an `appearance` with a "
+                  "pointer of no size, or one hidden after no time; dropped.";
+    return;
+  }
+  std::optional<ui::DeskCursorTheme> cursor_theme;
+  if (line.cursor) {
+    cursor_theme = ui::DeskCursorTheme{.name = std::move(line.cursor->name),
+                                       .size = line.cursor->size};
+  }
+  // When to hide the pointer stops here too. Absent never hides it.
+  PointerHidingSettings hiding;
+  if (line.cursor_hiding) {
+    hiding = PointerHidingSettings{
+        .after = line.cursor_hiding->after_ms
+                     ? std::make_optional(
+                           base::Milliseconds(*line.cursor_hiding->after_ms))
+                     : std::nullopt,
+        .when_typing = line.cursor_hiding->when_typing};
+  }
+  cursor_theme_sink_.Run(std::move(cursor_theme));
+  DeskPointerHiding::Get().Set(hiding);
+  client_->AppearanceChanged(std::move(line.accent_color), line.high_contrast,
+                             line.reduced_motion);
+}
+
+// Sent on even when it is empty, for the reason `displays` and `files` are: a
+// desktop nothing has been copied on is an answer.
+template <>
+void ControlChannel::Handle(wire::HostLineClipboard line) {
+  std::vector<mojom::ClipboardEntryPtr> entries;
+  entries.reserve(line.entries.size());
+  for (wire::ClipboardEntry& entry : line.entries) {
+    entries.push_back(mojom::ClipboardEntry::New(
+        entry.id, entry.image, std::move(entry.preview),
+        entry.thumbnail.value_or(std::string()), entry.current));
+  }
+  client_->Clipboard(std::move(entries));
+}
+
+// Sent on even when empty, as the clipboard is: no agent is an answer.
+template <>
+void ControlChannel::Handle(wire::HostLineSeats line) {
+  std::vector<mojom::AgentSeatPtr> seats;
+  seats.reserve(line.seats.size());
+  for (wire::AgentSeat& seat : line.seats) {
+    std::optional<gfx::PointF> pointer;
+    if (seat.pointer) {
+      pointer = gfx::PointF((*seat.pointer)[0], (*seat.pointer)[1]);
+    }
+    seats.push_back(mojom::AgentSeat::New(
+        std::move(seat.id), std::move(seat.name), pointer,
+        std::move(seat.focused), std::move(seat.holds), std::move(seat.taken)));
+  }
+  client_->Seats(std::move(seats));
+}
+
+// The picture and the menu are optional -- the compositor leaves them out for
+// an item with none -- and are carried as empty. Sent on even when it is
+// empty, for `clipboard`'s reason.
+template <>
+void ControlChannel::Handle(wire::HostLineTray line) {
+  std::vector<mojom::TrayItemPtr> items;
+  items.reserve(line.items.size());
+  for (wire::TrayItem& item : line.items) {
+    items.push_back(mojom::TrayItem::New(
+        std::move(item.id), std::move(item.title),
+        item.icon.value_or(std::string()), std::move(item.bus),
+        item.menu.value_or(std::string()), item.item_is_menu));
+  }
+  client_->Tray(std::move(items));
+}
+
+// The picture, the timeout and the browser window are optional -- the
+// compositor leaves out a picture it could not draw, a timeout left to the
+// shell, and the window of anything no browser window's page sent -- and are
+// carried as empty, -1 and empty. Sent on even when it is empty, for
+// `clipboard`'s reason.
+template <>
+void ControlChannel::Handle(wire::HostLineNotifications line) {
+  std::vector<mojom::NotificationPtr> items;
+  items.reserve(line.items.size());
+  for (wire::Notification& item : line.items) {
+    std::vector<mojom::NotificationActionPtr> actions;
+    for (wire::NotificationAction& action : item.actions) {
+      actions.push_back(mojom::NotificationAction::New(
+          std::move(action.key), std::move(action.label)));
+    }
+    // One past two billion milliseconds is a month, which is as good as
+    // never, and fits the page's int32.
+    const int32_t timeout_ms =
+        item.timeout_ms
+            ? static_cast<int32_t>(std::min<uint32_t>(*item.timeout_ms,
+                                                      2'000'000'000u))
+            : -1;
+    items.push_back(mojom::Notification::New(
+        item.id, std::move(item.app_name), std::move(item.summary),
+        std::move(item.body), item.icon.value_or(std::string()),
+        std::string(wire::NameOf(item.urgency)), std::move(actions),
+        item.clickable, timeout_ms, static_cast<double>(item.time),
+        item.browser_window.value_or(std::string())));
+  }
+  client_->Notifications(std::move(items));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineIdle line) {
+  client_->Idle(line.idle);
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineLocked line) {
+  // Written down before the page hears it, so the home is shut to
+  // domicile://home/ no later than the page learns the desk is locked.
+  DeskLock::Set(line.locked);
+  client_->Locked(line.locked);
+}
+
+// No app means the chrome itself has focus, which is a state rather than a
+// missing field.
+template <>
+void ControlChannel::Handle(wire::HostLineFocusChanged line) {
+  client_->FocusChanged(line.app_id.value_or(std::string()));
+}
+
+template <>
+void ControlChannel::Handle(wire::HostLineFocusRequested line) {
+  client_->FocusRequested(line.app_id);
+}
+
 void ControlChannel::DispatchLine(const std::string& line,
                                   bool from_compositor) {
   if (line.empty()) {
@@ -1326,36 +1635,7 @@ void ControlChannel::DispatchLine(const std::string& line,
     }
   }
 
-  // THE ONE MESSAGE ON THIS SOCKET THAT IS NOT THE PAGE'S, and the one that is
-  // handled before `client_` is looked at for that reason. What the compositor
-  // is describing is how this *process* reads a keyboard: without it the
-  // browser's own KeyboardLayoutEngine has no keymap at all, and a shell is a
-  // page nobody can type into. See
-  // components/domicile/browser/keyboard_layout.h, which is where the whole of
-  // why lives.
-  //
-  // Nothing goes on to the page, and nothing should: the compositor already
-  // resolves the modifiers against this keymap before it sends them, so a
-  // document holding 40 kilobytes of xkb has nothing to do with it.
-  if (*type == "keymap") {
-    const std::string* keymap = message.FindString("keymap");
-    if (keymap) {
-      keymap_sink_.Run(*keymap);
-    } else {
-      // Said, unlike every other arm here, which drops a malformed message and
-      // moves on. Those cost one window or one cursor; this one costs the
-      // whole keyboard, and it costs it the way this bug arrived in the first
-      // place -- with every log on both sides reporting a desktop that is
-      // fine.
-      LOG(ERROR) << "domicile: the compositor sent a `keymap` message with no "
-                    "keymap in it. The layout engine keeps what it had, which "
-                    "on this platform is nothing, and printable keys will "
-                    "carry no character.";
-    }
-    return;
-  }
-
-  // THE OTHER ONE THAT IS NOT THE PAGE'S, for the keymap's reason: what it
+  // NOT THE PAGE'S, for `keymap`'s reason (see its Handle): what it
   // configures is this process's profile, which installs the extensions the
   // desk's config names. See components/domicile/browser/extension_installer.h.
   // Logged when malformed, like `keymap`: dropped quietly, the desk would run
@@ -1416,44 +1696,6 @@ void ControlChannel::DispatchLine(const std::string& line,
     return;
   }
 
-  // For this process too, like `extensions`: the pages it draws dark. See
-  // components/domicile/browser/force_dark.h.
-  if (*type == "force_dark") {
-    std::optional<std::vector<std::string>> sites = Strings(message, "sites");
-    if (sites) {
-      force_dark_sink_.Run(std::move(*sites));
-    } else {
-      LOG(ERROR) << "domicile: the compositor sent a `force_dark` message "
-                    "whose `sites` is not a list of strings. Pages keep the "
-                    "sites they had.";
-    }
-    return;
-  }
-
-  // For this process too, like `force_dark`: how the browser's profiles check
-  // spelling. See chrome/browser/domicile/domicile_spellcheck.h.
-  if (*type == "spellcheck") {
-    const std::optional<bool> enabled = message.FindBool("enabled");
-    std::optional<std::vector<std::string>> languages =
-        Strings(message, "languages");
-    if (!enabled || !languages) {
-      LOG(ERROR) << "domicile: the compositor sent a `spellcheck` message "
-                    "whose `enabled` is not true or false, or whose "
-                    "`languages` is not a list of strings. Spelling is "
-                    "checked as it was.";
-    } else if (SpellcheckSlot().is_null()) {
-      // //chrome sets the sink before the shell can bind a channel, as
-      // `browser_profiles`'.
-      LOG(ERROR) << "domicile: the compositor sent `spellcheck` and this "
-                    "engine has nowhere to put it. Spelling is checked as it "
-                    "was.";
-    } else {
-      SpellcheckSlot().Run(SpellcheckSettings{
-          .enabled = *enabled, .languages = std::move(*languages)});
-    }
-    return;
-  }
-
   // AN AGENT SEAT'S, for this process like `keymap`: the compositor hands
   // the browser an agent's input over the shell's page, which the browser
   // delivers to the page under it. Every page's channel hears it, and the
@@ -1482,17 +1724,11 @@ void ControlChannel::DispatchLine(const std::string& line,
     return;
   }
 
-  // THE INPUT METHOD'S, for this process like `keymap`: the compositor is
-  // the editor of the field focused in it on the desk's input method. Every
-  // page's channel hears these, and the desk's input method keeps the first
-  // of each serial. See ui/base/ime/domicile/desk_input_method.h. Nothing
-  // goes on to the page: what was composed reaches it as typing.
-  if (*type == "input_method") {
-    if (const std::optional<bool> composing = message.FindBool("composing")) {
-      ui::DeskInputMethod::Get().SetComposing(*composing);
-    }
-    return;
-  }
+  // THE INPUT METHOD'S, for this process like `keymap`: what was composed in
+  // the field focused on the desk's input method. Every page's channel hears
+  // these, and the desk's input method keeps the first of each serial. See
+  // ui/base/ime/domicile/desk_input_method.h. Nothing goes on to the page:
+  // what was composed reaches it as typing.
   if (*type == "composition") {
     if (std::optional<HeardComposition> heard = ReadComposition(message)) {
       ui::DeskInputMethod::Get().Compose(heard->serial,
@@ -1514,662 +1750,36 @@ void ControlChannel::DispatchLine(const std::string& line,
     return;
   }
 
-  // Everything below is relayed to the page, so it waits for the page to give
-  // this channel somewhere. Until then they are held: the compositor answers
-  // `hello` with the desk's state, and that answer can arrive before the
-  // page's SetClient does. SetClient replays them.
+  // The rest of what the generated reader reads (`host_lines.h`). A line that
+  // is not what the protocol's schema says is said, not dropped quietly: the
+  // compositor and this engine read one schema, so it is a bug on one side.
+  // A key the schema does not name is a newer compositor's, and is ignored.
+  if (wire::ReadsHostLine(*type)) {
+    base::expected<wire::HostLine, std::string> read =
+        wire::ReadHostLine(message);
+    if (!read.has_value()) {
+      LOG(ERROR) << "domicile: the compositor sent a `" << *type
+                 << "` this engine cannot read (" << read.error()
+                 << "); dropped.";
+      return;
+    }
+    // What is relayed to the page waits for the page to give this channel
+    // somewhere. Until then it is held: the compositor answers `hello` with
+    // the desk's state, and that answer can arrive before the page's
+    // SetClient does. SetClient replays it.
+    if (!client_ && !ForThisProcess(*read)) {
+      held_.push_back(line);
+      return;
+    }
+    std::visit([this](auto&& read_line) { Handle(std::move(read_line)); },
+               std::move(*read));
+    return;
+  }
+
+  // Everything below is relayed to the page as it arrived, so it is held
+  // until SetClient for the reason the lines above are.
   if (!client_) {
     held_.push_back(line);
-    return;
-  }
-
-  if (*type == "welcome") {
-    const std::optional<int> version = message.FindInt("protocol_version");
-    if (version && *version != kProtocolVersion) {
-      LOG(ERROR) << "domicile: the compositor speaks protocol version "
-                 << *version << " and this engine speaks " << kProtocolVersion
-                 << ". They were built from different revisions; the desktop "
-                    "will misbehave in ways that look like bugs.";
-    }
-    return;
-  }
-
-  if (*type == "app_titled") {
-    const std::string* app_id = message.FindString("app_id");
-    if (!app_id) {
-      return;
-    }
-    // A null title is a window saying it has no name, not a malformed message.
-    // Requiring the string dropped the whole thing, so a shell went on showing
-    // the name a window had stopped using -- and `app_appeared` two branches
-    // down already reads the same field the other way, which is the reading
-    // that matches the wire.
-    const std::string* title = message.FindString("title");
-    client_->AppTitled(*app_id, title ? *title : std::string());
-    return;
-  }
-
-  if (*type == "app_desktop_id") {
-    const std::string* app_id = message.FindString("app_id");
-    const std::string* desktop_id = message.FindString("desktop_id");
-    if (app_id && desktop_id) {
-      client_->AppDesktopId(*app_id, *desktop_id);
-    }
-    return;
-  }
-
-  if (*type == "app_inhibits_shortcuts") {
-    const std::string* app_id = message.FindString("app_id");
-    const std::optional<bool> inhibits = message.FindBool("inhibits");
-    if (app_id && inhibits) {
-      client_->AppInhibitsShortcuts(*app_id, *inhibits);
-    }
-    return;
-  }
-
-  if (*type == "app_appeared") {
-    const std::string* app_id = message.FindString("app_id");
-    if (!app_id) {
-      return;
-    }
-    const std::string* title = message.FindString("title");
-    // Null when the client set none, like the title.
-    const std::string* desktop_id = message.FindString("desktop_id");
-    const base::ListValue* size = message.FindList("size");
-    const std::optional<bool> dialog = message.FindBool("dialog");
-    const std::optional<bool> client_frame = message.FindBool("client_frame");
-    const std::string* toplevel_id = message.FindString("toplevel_id");
-    if (size && size->size() == 2u && dialog && client_frame && toplevel_id) {
-      client_->AppAppeared(*app_id, title ? *title : std::string(),
-                           desktop_id ? *desktop_id : std::string(),
-                           Number((*size)[0]), Number((*size)[1]), *dialog,
-                           *client_frame, OwnerOf(message.FindDict("owner")),
-                           *toplevel_id, FrameOf(message));
-    }
-    return;
-  }
-
-  if (*type == "browser_toplevel_ids") {
-    const base::DictValue* listed = message.FindDict("toplevel_ids");
-    if (!listed) {
-      return;
-    }
-    base::flat_map<std::string, std::string> toplevel_ids;
-    for (const auto [window, toplevel_id] : *listed) {
-      if (!toplevel_id.is_string()) {
-        return;
-      }
-      toplevel_ids.emplace(window, toplevel_id.GetString());
-    }
-    client_->BrowserToplevelIds(toplevel_ids);
-    return;
-  }
-
-  if (*type == "app_min_size" || *type == "app_max_size") {
-    const std::string* app_id = message.FindString("app_id");
-    const base::ListValue* size = message.FindList("size");
-    if (app_id && size && size->size() == 2u) {
-      if (*type == "app_min_size") {
-        client_->AppMinSize(*app_id, Number((*size)[0]), Number((*size)[1]));
-      } else {
-        client_->AppMaxSize(*app_id, Number((*size)[0]), Number((*size)[1]));
-      }
-    }
-    return;
-  }
-
-  if (*type == "popup_placed") {
-    const std::string* app_id = message.FindString("app_id");
-    const std::string* parent = message.FindString("parent");
-    const base::ListValue* position = message.FindList("position");
-    const base::ListValue* size = message.FindList("size");
-    const std::optional<bool> grab = message.FindBool("grab");
-    if (app_id && parent && position && position->size() == 2u && size &&
-        size->size() == 2u && grab) {
-      client_->PopupPlaced(*app_id, *parent, Number((*position)[0]),
-                           Number((*position)[1]), Number((*size)[0]),
-                           Number((*size)[1]), *grab,
-                           FramesOf(message.FindList("frames")));
-    }
-    return;
-  }
-
-  if (*type == "app_resized") {
-    const std::string* app_id = message.FindString("app_id");
-    const base::ListValue* size = message.FindList("size");
-    if (app_id && size && size->size() == 2u) {
-      client_->AppResized(*app_id, Number((*size)[0]), Number((*size)[1]));
-    }
-    return;
-  }
-
-  if (*type == "app_transient_for") {
-    const std::string* app_id = message.FindString("app_id");
-    if (!app_id) {
-      return;
-    }
-    // Null is a window that is no dialog, as `title` is one with no name.
-    const std::string* transient_for = message.FindString("transient_for");
-    client_->AppTransientFor(*app_id,
-                             transient_for ? *transient_for : std::string());
-    return;
-  }
-
-  if (*type == "app_anchored") {
-    const std::string* app_id = message.FindString("app_id");
-    if (!app_id) {
-      return;
-    }
-    // Null is a window with no anchor, as `transient_for` is one with no
-    // parent.
-    const std::string* anchor = message.FindString("anchor");
-    client_->AppAnchored(*app_id, anchor ? *anchor : std::string());
-    return;
-  }
-
-  if (*type == "app_launched_from") {
-    const std::string* app_id = message.FindString("app_id");
-    const std::string* from = message.FindString("from");
-    if (app_id && from) {
-      client_->AppLaunchedFrom(*app_id, *from);
-    }
-    return;
-  }
-
-  if (*type == "app_urgent") {
-    const std::string* app_id = message.FindString("app_id");
-    const std::optional<bool> urgent = message.FindBool("urgent");
-    if (app_id && urgent) {
-      client_->AppUrgent(*app_id, *urgent);
-    }
-    return;
-  }
-
-  if (*type == "app_closed") {
-    if (const std::string* app_id = message.FindString("app_id")) {
-      client_->AppClosed(*app_id);
-    }
-    return;
-  }
-
-  if (*type == "app_cursor") {
-    const std::string* app_id = message.FindString("app_id");
-    const std::string* cursor = message.FindString("cursor");
-    if (!app_id || !cursor) {
-      return;
-    }
-    // THE CLOSED SET, ASKED ABOUT HERE AND NOWHERE ELSE. This used to copy the
-    // string through to the page, where an unknown CSS keyword is a no-op and
-    // the symptom is an arrow instead of a hand with nothing said anywhere.
-    // See components/domicile/common/cursor_shape.h.
-    const std::optional<mojom::CursorShape> shape =
-        CursorShapeFromWire<mojom::CursorShape>(*cursor);
-    if (!shape) {
-      // Dropped with a name, like every other unrecognized message on this
-      // channel: a cursor this build does not know is a compositor newer than
-      // it rather than a broken stream, and the one thing that must not happen
-      // is a shape being invented for it.
-      LOG(WARNING) << "domicile: the compositor asked for a cursor named '"
-                   << *cursor
-                   << "', which is not one of the shapes this engine knows; "
-                      "the request was dropped.";
-      return;
-    }
-    client_->AppCursor(*app_id, *shape,
-                       CursorImageOf(message.FindDict("image")));
-    return;
-  }
-
-  if (*type == "app_pointer_constraint") {
-    const std::string* app_id = message.FindString("app_id");
-    if (!app_id) {
-      return;
-    }
-    // `null` for none; a name this build does not know is dropped, as an
-    // unknown cursor is, rather than read as one it does.
-    const base::Value* named = message.Find("constraint");
-    std::optional<mojom::PointerConstraint> constraint;
-    if (named && named->is_string()) {
-      if (named->GetString() == "lock") {
-        constraint = mojom::PointerConstraint::kLock;
-      } else if (named->GetString() == "confine") {
-        constraint = mojom::PointerConstraint::kConfine;
-      } else {
-        LOG(WARNING) << "domicile: the compositor offered a pointer "
-                        "constraint named '"
-                     << named->GetString()
-                     << "', which this engine does not know; dropped.";
-        return;
-      }
-    } else if (named && !named->is_none()) {
-      return;
-    }
-    // `null` for the whole window. A box that is not one is a compositor bug,
-    // so the message is dropped rather than read as some other region.
-    std::optional<std::vector<gfx::RectF>> region;
-    if (const base::ListValue* boxes = message.FindList("region")) {
-      region.emplace();
-      for (const base::Value& box : *boxes) {
-        const base::DictValue* sides = box.GetIfDict();
-        const std::optional<int> x = sides ? sides->FindInt("x") : std::nullopt;
-        const std::optional<int> y = sides ? sides->FindInt("y") : std::nullopt;
-        const std::optional<int> width =
-            sides ? sides->FindInt("width") : std::nullopt;
-        const std::optional<int> height =
-            sides ? sides->FindInt("height") : std::nullopt;
-        if (!x || !y || !width || !height || *width < 0 || *height < 0) {
-          LOG(ERROR) << "domicile: the compositor sent a pointer region box "
-                        "that is not one; dropped.";
-          return;
-        }
-        region->emplace_back(*x, *y, *width, *height);
-      }
-    }
-    client_->AppPointerConstraint(*app_id, constraint, std::move(region));
-    return;
-  }
-
-  if (*type == "app_presented") {
-    if (const std::string* app_id = message.FindString("app_id")) {
-      client_->AppPresented(*app_id);
-    }
-    return;
-  }
-
-  if (*type == "app_suspended") {
-    const std::string* app_id = message.FindString("app_id");
-    const std::optional<bool> suspended = message.FindBool("suspended");
-    if (app_id && suspended) {
-      client_->AppSuspended(*app_id, *suspended);
-    }
-    return;
-  }
-
-  // `logo` is what Wayland calls the key the web calls Meta.
-  if (*type == "modifiers") {
-    DeliverModifiers(Modifiers{message.FindBool("alt").value_or(false),
-                               message.FindBool("ctrl").value_or(false),
-                               message.FindBool("shift").value_or(false),
-                               message.FindBool("logo").value_or(false)});
-    return;
-  }
-
-  if (*type == "displays") {
-    const base::ListValue* described = message.FindList("displays");
-    if (!described) {
-      return;
-    }
-    std::vector<mojom::DisplayInfoPtr> displays;
-    displays.reserve(described->size());
-    for (const base::Value& entry : *described) {
-      const base::DictValue* display = entry.GetIfDict();
-      if (!display) {
-        continue;
-      }
-      const std::string* name = display->FindString("name");
-      const base::ListValue* position = display->FindList("position");
-      const base::ListValue* size = display->FindList("size");
-      if (!name || !position || position->size() != 2u || !size ||
-          size->size() != 2u) {
-        continue;
-      }
-      // The mode is OPTIONAL where the rest is required, and the two are
-      // required for different reasons. A display with no name or no
-      // rectangle is not a display and is dropped; a display with no mode is
-      // one from a host that predates the field, and 0x0 is what it gets --
-      // harmless, because nothing divides by it.
-      const base::ListValue* mode = display->FindList("mode");
-      const bool moded = mode && mode->size() == 2u;
-      const std::string* transform = display->FindString("transform");
-      // Optional like the mode, and for the same reason: zero is unknown.
-      const std::optional<double> refresh = display->FindDouble("refresh_mhz");
-      // Optional too: a host that predates it has no adaptive sync.
-      const std::string* adaptive_sync = display->FindString("adaptive_sync");
-      // As is HDR, and a luminance it leaves out is unreported.
-      const std::string* hdr = display->FindString("hdr");
-      const auto luminance = [display](std::string_view key) {
-        const std::optional<double> nits = display->FindDouble(key);
-        return nits && *nits > 0 ? static_cast<uint32_t>(*nits) : 0u;
-      };
-      displays.push_back(mojom::DisplayInfo::New(
-          *name, static_cast<int32_t>(Number((*position)[0])),
-          static_cast<int32_t>(Number((*position)[1])),
-          static_cast<uint32_t>(Number((*size)[0])),
-          static_cast<uint32_t>(Number((*size)[1])),
-          static_cast<uint32_t>(display->FindInt("scale").value_or(1)),
-          moded ? static_cast<uint32_t>(Number((*mode)[0])) : 0u,
-          moded ? static_cast<uint32_t>(Number((*mode)[1])) : 0u,
-          refresh && *refresh > 0 ? static_cast<uint32_t>(*refresh) : 0u,
-          SupportNamed(adaptive_sync), SupportNamed(hdr),
-          luminance("peak_luminance"), luminance("sdr_white"),
-          TransformNamed(transform)));
-    }
-    // Sent even when every entry was malformed, because an empty desktop is an
-    // answer: a page told nothing and a page told there are no screens are
-    // different states, and only the second can be rendered.
-    client_->Displays(std::move(displays));
-    return;
-  }
-
-  if (*type == "found_files") {
-    const std::string* query = message.FindString("query");
-    const base::ListValue* found = message.FindList("files");
-    const std::optional<int> matched = message.FindInt("matched");
-    const std::optional<bool> indexing = message.FindBool("indexing");
-    // All four or nothing: an answer without its query cannot be told from
-    // the answer to a keystroke ago, and one without its count or its flag
-    // would be drawn as a claim it did not make.
-    if (!query || !found || !matched || *matched < 0 || !indexing) {
-      return;
-    }
-    std::vector<std::string> files;
-    files.reserve(found->size());
-    for (const base::Value& entry : *found) {
-      const std::string* path = entry.GetIfString();
-      if (path) {
-        files.push_back(*path);
-      }
-    }
-    // Sent even when it is empty, for the reason `displays` above is: a query
-    // that matched nothing is an answer, and a launcher that never heard one
-    // would wait for a message the compositor has already sent.
-    client_->Files(*query, std::move(files), static_cast<uint32_t>(*matched),
-                   *indexing);
-    return;
-  }
-
-  if (*type == "theme") {
-    // REFUSED RATHER THAN DEFAULTED, which is the opposite of what `displays`
-    // does above and is deliberate. A theme defaulted to dark is not a missing
-    // reading -- it is a *decision*, and one that would repaint a desk
-    // somebody had just put into light. The desk is already painting in one
-    // of the two, which is a better answer than the other one picked by a name
-    // nothing here knows.
-    const std::string* named = message.FindString("theme");
-    if (!named) {
-      return;
-    }
-    const std::optional<mojom::Theme> theme =
-        ThemeFromWire<mojom::Theme>(*named);
-    if (!theme) {
-      return;
-    }
-    client_->ThemeChanged(*theme);
-    return;
-  }
-
-  if (*type == "windows_theme") {
-    // Refused rather than defaulted, for `theme`'s reason above.
-    const std::string* named = message.FindString("theme");
-    if (!named) {
-      return;
-    }
-    const std::optional<mojom::Theme> theme =
-        ThemeFromWire<mojom::Theme>(*named);
-    if (!theme) {
-      return;
-    }
-    // The engine's own color scheme, which is what a site's
-    // `prefers-color-scheme` reads. Here rather than on `theme`, because the
-    // shell captures the frame its wipe starts from in between: a site
-    // turned on `theme` would be in that frame already turned.
-    theme_sink_.Run(*theme);
-    client_->WindowsThemeChanged(*theme);
-    return;
-  }
-
-  if (*type == "appearance") {
-    // Refused rather than defaulted, for `theme`'s reason above. Only the
-    // accent may be absent: that is the config leaving it to the shell.
-    const std::optional<bool> high_contrast = message.FindBool("high_contrast");
-    const std::optional<bool> reduced_motion =
-        message.FindBool("reduced_motion");
-    if (!high_contrast || !reduced_motion) {
-      return;
-    }
-    // The pointer's theme stops in this process, which draws the pointer on a
-    // tty. Absent is Chromium's own art; a theme without its size is refused.
-    std::optional<ui::DeskCursorTheme> cursor_theme;
-    if (const base::DictValue* cursor = message.FindDict("cursor")) {
-      const std::string* name = cursor->FindString("name");
-      const std::optional<int> size = cursor->FindInt("size");
-      if (!name || !size || *size < 1) {
-        return;
-      }
-      cursor_theme = ui::DeskCursorTheme{.name = *name, .size = *size};
-    }
-    // When to hide the pointer stops here too. Absent never hides it.
-    // `after_ms` is read as a double: one past INT32_MAX does not fit
-    // base::Value's int.
-    PointerHidingSettings hiding;
-    if (const base::DictValue* cursor_hiding =
-            message.FindDict("cursor_hiding")) {
-      const std::optional<double> after_ms =
-          cursor_hiding->FindDouble("after_ms");
-      const std::optional<bool> when_typing =
-          cursor_hiding->FindBool("when_typing");
-      if ((after_ms && *after_ms < 1) || !when_typing) {
-        return;
-      }
-      hiding = PointerHidingSettings{
-          .after = after_ms ? std::make_optional(base::Milliseconds(*after_ms))
-                            : std::nullopt,
-          .when_typing = *when_typing};
-    }
-    cursor_theme_sink_.Run(std::move(cursor_theme));
-    DeskPointerHiding::Get().Set(hiding);
-    const std::string* accent_color = message.FindString("accent_color");
-    client_->AppearanceChanged(
-        accent_color ? std::make_optional(*accent_color) : std::nullopt,
-        *high_contrast, *reduced_motion);
-    return;
-  }
-
-  if (*type == "clipboard") {
-    const base::ListValue* history = message.FindList("entries");
-    if (!history) {
-      return;
-    }
-    std::vector<mojom::ClipboardEntryPtr> entries;
-    entries.reserve(history->size());
-    for (const base::Value& row : *history) {
-      const base::DictValue* entry = row.GetIfDict();
-      if (!entry) {
-        continue;
-      }
-      // A row with no id is one nothing could ask for again, and a row with no
-      // preview is one nothing could draw -- so a malformed one is dropped
-      // rather than carried with a zero in it, which would be a row that
-      // pastes whatever the compositor happens to hold as entry 0.
-      std::optional<int> id = entry->FindInt("id");
-      std::optional<bool> image = entry->FindBool("image");
-      const std::string* preview = entry->FindString("preview");
-      std::optional<bool> current = entry->FindBool("current");
-      if (!id || !image || !preview || !current) {
-        continue;
-      }
-      // Absent for a row with no picture, as a tray item's `icon` is.
-      const std::string* thumbnail = entry->FindString("thumbnail");
-      entries.push_back(mojom::ClipboardEntry::New(
-          static_cast<uint32_t>(*id), *image, *preview,
-          thumbnail ? *thumbnail : std::string(), *current));
-    }
-    // Sent even when it is empty, for the reason `displays` and `files` are: a
-    // desktop nothing has been copied on is an answer, and a panel that never
-    // heard one would wait for a message that has already been sent.
-    client_->Clipboard(std::move(entries));
-    return;
-  }
-
-  if (*type == "seats") {
-    const base::ListValue* listed = message.FindList("seats");
-    if (!listed) {
-      return;
-    }
-    // The window ids a seat lists, skipping anything that is not one.
-    auto ids = [](const base::DictValue& seat, std::string_view key) {
-      std::vector<std::string> ids;
-      if (const base::ListValue* list = seat.FindList(key)) {
-        for (const base::Value& id : *list) {
-          if (const std::string* named = id.GetIfString()) {
-            ids.push_back(*named);
-          }
-        }
-      }
-      return ids;
-    };
-    std::vector<mojom::AgentSeatPtr> seats;
-    seats.reserve(listed->size());
-    for (const base::Value& row : *listed) {
-      const base::DictValue* seat = row.GetIfDict();
-      if (!seat) {
-        continue;
-      }
-      // A seat with no id is one no window could name as its holder.
-      const std::string* id = seat->FindString("id");
-      const std::string* name = seat->FindString("name");
-      if (!id || !name) {
-        continue;
-      }
-      std::optional<gfx::PointF> pointer;
-      if (const base::ListValue* at = seat->FindList("pointer");
-          at && at->size() == 2u) {
-        pointer = gfx::PointF(Number((*at)[0]), Number((*at)[1]));
-      }
-      const std::string* focused = seat->FindString("focused");
-      seats.push_back(mojom::AgentSeat::New(
-          *id, *name, pointer,
-          focused ? std::make_optional(*focused) : std::nullopt,
-          ids(*seat, "holds"), ids(*seat, "taken")));
-    }
-    // Sent even when empty, as the clipboard is: no agent is an answer.
-    client_->Seats(std::move(seats));
-    return;
-  }
-
-  if (*type == "tray") {
-    const base::ListValue* listed = message.FindList("items");
-    if (!listed) {
-      return;
-    }
-    std::vector<mojom::TrayItemPtr> items;
-    items.reserve(listed->size());
-    for (const base::Value& row : *listed) {
-      const base::DictValue* item = row.GetIfDict();
-      if (!item) {
-        continue;
-      }
-      // An icon with no id or bus is one no click could reach, and one with no
-      // title is one nothing could label: dropped, like a clipboard row
-      // missing either half, as is one that does not say whether it is only a
-      // menu. The picture and the menu are optional -- the compositor leaves
-      // them out for an item with none -- and are carried as empty.
-      const std::string* id = item->FindString("id");
-      const std::string* title = item->FindString("title");
-      const std::string* bus = item->FindString("bus");
-      const std::optional<bool> item_is_menu = item->FindBool("item_is_menu");
-      if (!id || !title || !bus || !item_is_menu) {
-        continue;
-      }
-      const std::string* icon = item->FindString("icon");
-      const std::string* menu = item->FindString("menu");
-      items.push_back(mojom::TrayItem::New(
-          *id, *title, icon ? *icon : std::string(), *bus,
-          menu ? *menu : std::string(), *item_is_menu));
-    }
-    // Sent even when it is empty, for `clipboard`'s reason: a tray with
-    // nothing in it is an answer.
-    client_->Tray(std::move(items));
-    return;
-  }
-
-  if (*type == "notifications") {
-    const base::ListValue* listed = message.FindList("items");
-    if (!listed) {
-      return;
-    }
-    std::vector<mojom::NotificationPtr> items;
-    items.reserve(listed->size());
-    for (const base::Value& row : *listed) {
-      const base::DictValue* item = row.GetIfDict();
-      if (!item) {
-        continue;
-      }
-      // A notification with no id is one nothing could clear, and one missing
-      // what it says or when is one nothing could draw: dropped, as a tray
-      // icon missing its id or title is. The picture, the timeout and the
-      // browser window are optional -- the compositor leaves out a picture it
-      // could not draw, a timeout left to the shell, and the window of
-      // anything no browser window's page sent -- and are carried as empty,
-      // -1 and empty.
-      std::optional<int> id = item->FindInt("id");
-      const std::string* app_name = item->FindString("app_name");
-      const std::string* summary = item->FindString("summary");
-      const std::string* body = item->FindString("body");
-      const std::string* urgency = item->FindString("urgency");
-      const base::ListValue* offered = item->FindList("actions");
-      std::optional<bool> clickable = item->FindBool("clickable");
-      std::optional<double> time = item->FindDouble("time");
-      if (!id || !app_name || !summary || !body || !urgency || !offered ||
-          !clickable || !time) {
-        continue;
-      }
-      std::vector<mojom::NotificationActionPtr> actions;
-      for (const base::Value& button : *offered) {
-        const base::DictValue* action = button.GetIfDict();
-        const std::string* key = action ? action->FindString("key") : nullptr;
-        const std::string* label =
-            action ? action->FindString("label") : nullptr;
-        if (key && label) {
-          actions.push_back(mojom::NotificationAction::New(*key, *label));
-        }
-      }
-      const std::string* icon = item->FindString("icon");
-      // Read as a double: the timeout is a u32 on the wire, and one past two
-      // billion milliseconds is a month, which is as good as never.
-      std::optional<double> timeout_ms = item->FindDouble("timeout_ms");
-      const std::string* browser_window = item->FindString("browser_window");
-      items.push_back(mojom::Notification::New(
-          static_cast<uint32_t>(*id), *app_name, *summary, *body,
-          icon ? *icon : std::string(), *urgency, std::move(actions),
-          *clickable,
-          timeout_ms ? static_cast<int32_t>(std::min(*timeout_ms, 2.0e9)) : -1,
-          *time, browser_window ? *browser_window : std::string()));
-    }
-    // Sent even when it is empty, for `clipboard`'s reason.
-    client_->Notifications(std::move(items));
-    return;
-  }
-
-  if (*type == "idle") {
-    // DROPPED RATHER THAN DEFAULTED, for the reason `theme` above is and
-    // more sharply: a missing field here has no reading to fall back on that
-    // is not a guess about which way the desk went, and a guess that came out
-    // false would clear a shell's lock screen over a desk nobody is at. A
-    // message this cannot read is one to say nothing about.
-    std::optional<bool> idle = message.FindBool("idle");
-    if (!idle) {
-      return;
-    }
-    client_->Idle(*idle);
-    return;
-  }
-
-  if (*type == "locked") {
-    // DROPPED RATHER THAN DEFAULTED, for `idle` above's reason at its sharpest:
-    // a missing field here has no reading that is not a guess about whether this
-    // desk is listening, and a guess that came out false would clear a shell's
-    // lock screen over a desk that has stopped delivering input -- a desktop
-    // that looks open, takes a password into a text field nothing will ever see,
-    // and is not.
-    std::optional<bool> locked = message.FindBool("locked");
-    if (!locked) {
-      return;
-    }
-    // Written down before the page hears it, so the home is shut to
-    // domicile://home/ no later than the page learns the desk is locked.
-    DeskLock::Set(*locked);
-    client_->Locked(*locked);
     return;
   }
 
@@ -2198,24 +1808,6 @@ void ControlChannel::DispatchLine(const std::string& line,
     // a second reader of that shape. The parse above has already refused a
     // line that is not a JSON object.
     client_->ShellConfig(line);
-    return;
-  }
-
-  if (*type == "focus_changed") {
-    // Empty app_id means the chrome itself has focus, which is a state rather
-    // than a missing field.
-    const std::string* app_id = message.FindString("app_id");
-    client_->FocusChanged(app_id ? *app_id : std::string());
-    return;
-  }
-
-  if (*type == "focus_requested") {
-    // Unlike focus_changed, a missing app_id is malformed rather than an
-    // answer: nothing but a client asks for the keyboard.
-    const std::string* app_id = message.FindString("app_id");
-    if (app_id) {
-      client_->FocusRequested(*app_id);
-    }
     return;
   }
 

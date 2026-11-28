@@ -332,6 +332,10 @@ class ControlChannel : public mojom::ControlChannel {
   void DispatchLine(const std::string& line, bool from_compositor);
   // What `line` says of a window or a call, kept for OnHungUp.
   void Track(const base::DictValue& message);
+  // One line the generated reader read (`common/host_lines.h`), handed on.
+  // Specialized for each in the .cc.
+  template <typename Line>
+  void Handle(Line line);
 
   const std::string socket_path_;
   const KeymapSink keymap_sink_;

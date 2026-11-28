@@ -56,9 +56,13 @@ const COPYRIGHT = [
   "SPDX-License-Identifier: MIT",
 ];
 
+/** A generated engine file's leading comment's lines. */
+export const withCopyright = (header: readonly string[]): readonly string[] =>
+  withoutTrailingBlanks([...COPYRIGHT, "", ...header]);
+
 /** A generated engine file's leading comment. */
 const leading = (header: readonly string[]): string =>
-  headerComment(withoutTrailingBlanks([...COPYRIGHT, "", ...header]));
+  headerComment(withCopyright(header));
 
 const withoutTrailingBlanks = (lines: readonly string[]): readonly string[] =>
   lines.at(-1) === "" ? withoutTrailingBlanks(lines.slice(0, -1)) : lines;

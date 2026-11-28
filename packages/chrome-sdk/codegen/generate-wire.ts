@@ -1,8 +1,9 @@
 // Writes the other sides of the chrome socket from `domicile-protocol`'s JSON
 // Schema, `wire/protocol.schema.json`: the e2e harness's Zod schemas of every
 // line, the SDK's of the lines its portal functions read and write and of the
-// wire's closed sets of names, and the engine's copies of those sets (see
-// `wire-enums.ts`).
+// wire's closed sets of names, the engine's copies of those sets (see
+// `wire-enums.ts`), and the engine's reader of the compositor's lines (see
+// `wire-cpp.ts`).
 //
 //   bun run generate                           # in packages/chrome-sdk
 //   bun codegen/generate-wire.ts <directory>   # each file into <directory>
@@ -18,8 +19,10 @@ import type { RootSchema } from "./json-schema";
 import { parseRootSchema } from "./json-schema";
 import { jsonSchemaToTypeScript } from "./json-schema-to-typescript";
 import { jsonSchemaToZod } from "./json-schema-to-zod";
+import type { ReaderOptions } from "./wire-cpp";
+import { readerOfLines } from "./wire-cpp";
 import type { WireEnum } from "./wire-enums";
-import { cppLists, idlEnum, mojomEnums } from "./wire-enums";
+import { cppLists, idlEnum, mojomEnums, withCopyright } from "./wire-enums";
 
 const ROOT = path.resolve(import.meta.dir, "../../..");
 const SCHEMA = path.join(
@@ -62,6 +65,63 @@ const THEME: WireEnum = {
 const WIRE_ENUMS = [CURSOR_SHAPE, DISPLAY_TRANSFORM, THEME];
 
 const ENGINE = "packages/domicile-engine/src";
+
+/**
+ * The compositor's lines the engine's control channel reads into C++ structs.
+ * The rest it relays to the page as they arrived, or reads with its own
+ * parsers (`extension_settings.cc`, `browser_profiles.cc`,
+ * `agent_input_lines.cc`, `input_method_lines.cc`).
+ */
+const HOST_LINES: Omit<ReaderOptions, "header"> = {
+  name: "HostLine",
+  path: "components/domicile/common/host_lines.h",
+  reads: [
+    "keymap",
+    "force_dark",
+    "spellcheck",
+    "input_method",
+    "welcome",
+    "app_titled",
+    "app_desktop_id",
+    "app_inhibits_shortcuts",
+    "app_appeared",
+    "browser_toplevel_ids",
+    "app_min_size",
+    "app_max_size",
+    "popup_placed",
+    "app_resized",
+    "app_transient_for",
+    "app_anchored",
+    "app_launched_from",
+    "app_urgent",
+    "app_closed",
+    "app_cursor",
+    "app_pointer_constraint",
+    "app_presented",
+    "app_suspended",
+    "modifiers",
+    "displays",
+    "found_files",
+    "theme",
+    "windows_theme",
+    "appearance",
+    "clipboard",
+    "seats",
+    "tray",
+    "notifications",
+    "idle",
+    "locked",
+    "focus_changed",
+    "focus_requested",
+  ],
+  union: "HostMessage",
+};
+
+const HOST_LINES_ABOUT = [
+  "The compositor's lines the control channel reads, as structs, and their",
+  "reader. A key it does not know is ignored, as is an enum's name in a field",
+  "with a default, so a newer compositor can add either.",
+];
 const BLINK_MODULE = `${ENGINE}/third_party/blink/renderer/modules/domicile`;
 
 type Output = {
@@ -140,6 +200,20 @@ const OUTPUTS: readonly Output[] = [
     ],
     target: `${ENGINE}/components/domicile/mojom/wire_enums.mojom`,
     write: (root, header) => mojomEnums(root, WIRE_ENUMS, header),
+  },
+  {
+    about: HOST_LINES_ABOUT,
+    target: `${ENGINE}/${HOST_LINES.path}`,
+    write: (root, header) =>
+      readerOfLines(root, { ...HOST_LINES, header: withCopyright(header) })
+        .header,
+  },
+  {
+    about: HOST_LINES_ABOUT,
+    target: `${ENGINE}/${HOST_LINES.path.replace(/\.h$/, ".cc")}`,
+    write: (root, header) =>
+      readerOfLines(root, { ...HOST_LINES, header: withCopyright(header) })
+        .source,
   },
   {
     about: [],

@@ -7,10 +7,11 @@
 # only source of a keyboard layout for the DRM/Ozone browser. See
 # `packages/domicile-engine/src/components/domicile/browser/keyboard_layout.h`.
 #
-# serde derives the tag and field name in Rust; the C++ spells them as string
-# literals. `wire/host-messages.jsonl` ties Rust to TypeScript but not to C++.
-# An unknown `type` is dropped without a log, so drift means a desktop that
-# cannot type, with clean logs.
+# serde derives the tag and field name in Rust, and the C++ struct the channel
+# reads it into is generated from the protocol's schema
+# (`common/host_lines.h`). What is checked here is that the channel reads that
+# struct and hands its field on: a line read and handed to nothing means a
+# desktop that cannot type, with clean logs.
 #
 # Both halves of the browser end are checked, since either alone compiles: the
 # channel passes the keymap on, and the receiver reaches the layout engine.
@@ -47,16 +48,16 @@ KEYMAP_LINE="$(grep -c '"type":"keymap"' "$FIXTURE" || true)"
 KEY="$(sed -n 's/.*"type":"keymap","\([a-z_]*\)":.*/\1/p' "$FIXTURE" | head -1)"
 [ -n "$KEY" ] || fail "cannot read the keymap payload's field name out of $FIXTURE"
 
-# The browser's end: the tag it dispatches on, and the field it reads.
-grep -q '\*type == "keymap"' "$CHANNEL" || fail \
-  "$CHANNEL does not dispatch on \`keymap\`" \
-  "The compositor writes that tag (see $FIXTURE). A tag the browser has no" \
-  "arm for is dropped silently, and the symptom is a desktop nobody can" \
-  "type into with nothing in either log."
+# The browser's end: the struct it handles, and the field it reads.
+ARM="$(awk '/ControlChannel::Handle\(wire::HostLineKeymap line\)/,/^}$/' "$CHANNEL")"
+[ -n "$ARM" ] || fail \
+  "$CHANNEL does not handle \`keymap\`" \
+  "The compositor writes that tag (see $FIXTURE). A line the browser has no" \
+  "arm for is dropped, and the symptom is a desktop nobody can type into."
 
-grep -q "FindString(\"$KEY\")" "$CHANNEL" || fail \
+grep -qF "line.$KEY" <<<"$ARM" || fail \
   "$CHANNEL does not read the \`$KEY\` field the compositor sends" \
-  "An absent field reads as no keymap, and the arm does nothing at all."
+  "The arm would hand on nothing, and the layout engine has no keymap."
 
 # `keymap_sink_` carries the keymap from the IO thread to the UI thread's
 # layout engine. Without it the arm parses the message and drops it.

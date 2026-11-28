@@ -34,11 +34,11 @@ fail() {
 # is updated first, and windows (including sites) only after every chrome has
 # captured the frame its wipe transition starts from. Updating sites on
 # `theme` would put them in that frame already changed.
-awk '/\*type == "windows_theme"/,/^  }$/' "$CHANNEL" | grep -q 'theme_sink_.Run' || fail \
+awk '/ControlChannel::Handle\(wire::HostLineWindowsTheme line\)/,/^}$/' "$CHANNEL" | grep -q 'theme_sink_.Run' || fail \
   "$CHANNEL's \`windows_theme\` arm does not run theme_sink_" \
   "The page hears the theme; the engine's NativeTheme does not, and every" \
   "site keeps the scheme the process started with."
-if awk '/\*type == "theme"/,/^  }$/' "$CHANNEL" | grep -q 'theme_sink_.Run'; then
+if awk '/ControlChannel::Handle\(wire::HostLineTheme line\)/,/^}$/' "$CHANNEL" | grep -q 'theme_sink_.Run'; then
   fail \
     "$CHANNEL's \`theme\` arm runs theme_sink_" \
     "Sites would turn before the shell captured its old frame, and the wipe" \

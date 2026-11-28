@@ -260,6 +260,18 @@ source_set("wire_enums") {
   sources = [ "common/wire_enums.h" ]
 }
 
+# The compositor's lines :control_channel reads, as structs, and their reader,
+# generated from `domicile_protocol`'s JSON Schema by the SDK's
+# `codegen/generate-wire.ts`. //base only, so its tests need no browser.
+source_set("host_lines") {
+  sources = [
+    "common/host_lines.cc",
+    "common/host_lines.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
 # Which LocalSurfaceId shows a synced frame. Wanted by the engine library,
 # which submits at it, and Blink's <app>, which embeds it.
 source_set("synced_frame") {
@@ -1820,6 +1832,7 @@ source_set("control_channel") {
     ":desk_pointer_hiding",
     ":display_transform",
     ":extension_installer",
+    ":host_lines",
     ":agent_input_lines",
     ":input_method_lines",
     ":line_framer",
@@ -1936,6 +1949,7 @@ source_set("unit_tests") {
     "common/display_transform_unittest.cc",
     "common/edge_swipe_unittest.cc",
     "common/forwarded_keys_unittest.cc",
+    "common/host_lines_unittest.cc",
     "common/held_chords_unittest.cc",
     "common/locale_fallback_unittest.cc",
     "common/native_gesture_sequence_unittest.cc",
@@ -1999,6 +2013,7 @@ source_set("unit_tests") {
     ":extension_tray_entry",
     ":file_choice",
     ":force_dark",
+    ":host_lines",
     ":spellcheck_settings",
     ":forwarded_keys",
     ":guest_dialogs",

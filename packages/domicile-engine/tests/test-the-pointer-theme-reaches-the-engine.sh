@@ -34,10 +34,12 @@ grep -q '"type":"appearance",.*"cursor":{"name":"[^"]*","size":[0-9]*}' \
   "no appearance line with a cursor {name, size} in $FIXTURE" \
   "The names below are checked against that line."
 
-ARM="$(awk '/\*type == "appearance"/,/^  }$/' "$CHANNEL")"
-for read in 'FindDict("cursor")' 'FindString("name")' 'FindInt("size")' \
+# The C++ structs' members are the schema's keys (`common/host_lines.h` is
+# generated from it), so the names are the fixture's.
+ARM="$(awk '/ControlChannel::Handle\(wire::HostLineAppearance line\)/,/^}$/' "$CHANNEL")"
+for read in 'line.cursor' 'line.cursor->name' 'line.cursor->size' \
   'cursor_theme_sink_.Run'; do
-  grep -qF "$read" <<<"$ARM" || fail \
+  grep -qF -- "$read" <<<"$ARM" || fail \
     "$CHANNEL's \`appearance\` arm has no $read" \
     "The browser would read no theme, and the pointer stays Chromium's own."
 done

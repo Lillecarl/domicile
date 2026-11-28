@@ -102,7 +102,10 @@ export const stringsOf = (
  * writes an enum flattened into a struct: the struct's fields beside each
  * variant's own.
  */
-const withShared = (union: JsonSchema, variant: JsonSchema): JsonSchema =>
+export const withShared = (
+  union: JsonSchema,
+  variant: JsonSchema,
+): JsonSchema =>
   union.properties === undefined
     ? variant
     : {

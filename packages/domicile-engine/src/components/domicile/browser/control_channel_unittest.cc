@@ -387,13 +387,15 @@ TEST_F(ControlChannelTest, AWindowReachesThePageWithItsSizeAndHints) {
   Say("{\"type\":\"app_appeared\",\"app_id\":\"app-1\",\"toplevel_id\":"
       "\"t1\",\"title\":"
       "\"pinentry\",\"desktop_id\":null,\"size\":[400.0,300.0],"
-      "\"dialog\":true,\"client_frame\":true}\n"
+      "\"dialog\":true,\"client_frame\":true,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000}}\n"
       "{\"type\":\"locked\",\"locked\":false}\n");
   EXPECT_TRUE(client_.locked_.Wait());
 
   EXPECT_EQ(client_.heard_,
             (std::vector<std::string>{
-                "appeared app-1 as t1 pinentry  400x300 dialog client_frame",
+                "appeared app-1 as t1 pinentry  400x300 dialog client_frame "
+                "owner 7/1000/1000/none",
                 "locked false"}));
 }
 
@@ -404,7 +406,8 @@ TEST_F(ControlChannelTest, AWindowWithoutItsToplevelIdIsDropped) {
   control_.FlushForTesting();
   Say("{\"type\":\"app_appeared\",\"app_id\":\"app-1\",\"title\":"
       "\"a\",\"desktop_id\":null,\"size\":[400.0,300.0],"
-      "\"dialog\":false,\"client_frame\":false}\n"
+      "\"dialog\":false,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000}}\n"
       "{\"type\":\"locked\",\"locked\":false}\n");
   EXPECT_TRUE(client_.locked_.Wait());
 
@@ -473,20 +476,26 @@ TEST_F(ControlChannelTest, AWindowReachesThePageWithItsOwner) {
 }
 
 // A move names the synced frames it shows with, and a window that appeared
-// before the page names its own. A malformed frame is dropped, not shown as
-// frame 0.
+// before the page names its own. A move with a malformed frame is dropped,
+// not shown at frame 0.
 TEST_F(ControlChannelTest, TheFramesAMoveShowsWithReachThePage) {
   control_->SetClient(client_.BindRemote());
   control_.FlushForTesting();
   Say("{\"type\":\"app_appeared\",\"app_id\":\"app-2\",\"toplevel_id\":"
       "\"t2\",\"title\":"
       "\"a\",\"desktop_id\":null,\"size\":[400.0,300.0],"
-      "\"dialog\":false,\"client_frame\":false,\"frame\":3}\n"
+      "\"dialog\":false,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000},\"frame\":3}\n"
       "{\"type\":\"popup_placed\",\"app_id\":\"app-3\",\"parent\":"
       "\"app-2\",\"position\":[12.0,48.0],\"size\":[180.0,240.0],"
       "\"grab\":false,\"frames\":[{\"app_id\":\"app-2\",\"frame\":4},"
-      "{\"app_id\":\"app-3\",\"frame\":1},{\"app_id\":\"app-9\"},"
-      "{\"app_id\":\"app-9\",\"frame\":-1}]}\n"
+      "{\"app_id\":\"app-3\",\"frame\":1}]}\n"
+      "{\"type\":\"popup_placed\",\"app_id\":\"app-3\",\"parent\":"
+      "\"app-2\",\"position\":[12.0,48.0],\"size\":[180.0,240.0],"
+      "\"grab\":false,\"frames\":[{\"app_id\":\"app-9\"}]}\n"
+      "{\"type\":\"popup_placed\",\"app_id\":\"app-3\",\"parent\":"
+      "\"app-2\",\"position\":[12.0,48.0],\"size\":[180.0,240.0],"
+      "\"grab\":false,\"frames\":[{\"app_id\":\"app-9\",\"frame\":-1}]}\n"
       "{\"type\":\"popup_placed\",\"app_id\":\"app-3\",\"parent\":"
       "\"app-2\",\"position\":[12.0,48.0],\"size\":[180.0,240.0],"
       "\"grab\":false}\n"
@@ -495,7 +504,8 @@ TEST_F(ControlChannelTest, TheFramesAMoveShowsWithReachThePage) {
 
   EXPECT_EQ(client_.heard_,
             (std::vector<std::string>{
-                "appeared app-2 as t2 a  400x300 frame 3",
+                "appeared app-2 as t2 a  400x300 owner 7/1000/1000/none "
+                "frame 3",
                 "placed app-3 over app-2 app-2@4 app-3@1",
                 "placed app-3 over app-2", "locked false"}));
 }
@@ -586,8 +596,9 @@ TEST_F(ControlChannelTest, ALaunchNamesWhereItStarted) {
   EXPECT_EQ(Heard(), R"({"command":["foot"],"type":"spawn"})");
 }
 
-// A cursor a client drew reaches the page with its PNG, hotspot and scale. A
-// named one, or an image missing a part, reaches it as the shape alone.
+// A cursor a client drew reaches the page with its PNG, hotspot and scale,
+// and a named one as the shape alone. One whose image is missing a part is
+// dropped.
 TEST_F(ControlChannelTest, ACursorAClientDrewReachesThePage) {
   control_->SetClient(client_.BindRemote());
   control_.FlushForTesting();
@@ -603,8 +614,7 @@ TEST_F(ControlChannelTest, ACursorAClientDrewReachesThePage) {
 
   EXPECT_EQ(client_.heard_,
             (std::vector<std::string>{"cursor app-1 image iVBO at 3,4 x2",
-                                      "cursor app-1", "cursor app-1",
-                                      "locked false"}));
+                                      "cursor app-1", "locked false"}));
 }
 
 // A window taking and giving back a shortcuts inhibitor reaches the page,
@@ -806,11 +816,13 @@ TEST_F(ControlChannelTest, ACompositorThatHangsUpEndsWhatItHadAndIsReplaced) {
   Say("{\"type\":\"app_appeared\",\"app_id\":\"app-1\",\"toplevel_id\":"
       "\"t1\",\"title\":"
       "\"a\",\"desktop_id\":null,\"size\":[400.0,300.0],"
-      "\"dialog\":false,\"client_frame\":false}\n"
+      "\"dialog\":false,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000}}\n"
       "{\"type\":\"app_appeared\",\"app_id\":\"app-2\",\"toplevel_id\":"
       "\"t2\",\"title\":"
       "\"b\",\"desktop_id\":null,\"size\":[400.0,300.0],"
-      "\"dialog\":false,\"client_frame\":false}\n"
+      "\"dialog\":false,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000}}\n"
       "{\"type\":\"app_closed\",\"app_id\":\"app-2\"}\n"
       "{\"type\":\"system_reply\",\"id\":3,\"reply\":"
       "{\"kind\":\"started\"}}\n"
@@ -1025,14 +1037,15 @@ TEST_F(ControlChannelTest, APointerRegionReachesThePage) {
                 "locked false"}));
 }
 
-// Which clipboard row is current reaches the page, and a row that does not
-// say is dropped.
+// Which clipboard row is current reaches the page, and a list with a row that
+// does not say is dropped whole: it is a compositor bug, not a newer one.
 TEST_F(ControlChannelTest, TheCurrentClipboardRowReachesThePage) {
   control_->SetClient(client_.BindRemote());
   control_.FlushForTesting();
   Say("{\"type\":\"clipboard\",\"entries\":["
       "{\"id\":3,\"image\":false,\"preview\":\"now\",\"current\":true},"
-      "{\"id\":2,\"image\":false,\"preview\":\"before\",\"current\":false},"
+      "{\"id\":2,\"image\":false,\"preview\":\"before\",\"current\":false}]}\n"
+      "{\"type\":\"clipboard\",\"entries\":["
       "{\"id\":1,\"image\":false,\"preview\":\"unsaid\"}]}\n"
       "{\"type\":\"locked\",\"locked\":false}\n");
   EXPECT_TRUE(client_.locked_.Wait());
@@ -1042,7 +1055,8 @@ TEST_F(ControlChannelTest, TheCurrentClipboardRowReachesThePage) {
                                       "clipboard 2 'before'", "locked false"}));
 }
 
-// An agent's seat reaches the page, and a seat with no id is dropped.
+// An agent's seat reaches the page, and a list with a seat with no id is
+// dropped whole.
 TEST_F(ControlChannelTest, AnAgentsSeatReachesThePage) {
   control_->SetClient(client_.BindRemote());
   control_.FlushForTesting();
@@ -1050,7 +1064,8 @@ TEST_F(ControlChannelTest, AnAgentsSeatReachesThePage) {
       "{\"id\":\"agent-3\",\"name\":\"Claude Code\",\"pointer\":[1100.5,"
       "240],\"focused\":\"app-2\",\"holds\":[\"app-2\",\"app-4\"],"
       "\"taken\":[\"app-5\"]},"
-      "{\"id\":\"agent-4\",\"name\":\"Codex\",\"holds\":[],\"taken\":[]},"
+      "{\"id\":\"agent-4\",\"name\":\"Codex\",\"holds\":[],\"taken\":[]}]}\n"
+      "{\"type\":\"seats\",\"seats\":["
       "{\"name\":\"nobody\",\"holds\":[],\"taken\":[]}]}\n"
       "{\"type\":\"locked\",\"locked\":false}\n");
   EXPECT_TRUE(client_.locked_.Wait());

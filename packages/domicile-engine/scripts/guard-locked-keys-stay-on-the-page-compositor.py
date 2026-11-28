@@ -31,6 +31,7 @@ def greet(connection, locked):
             "size": [400, 200],
             "dialog": False,
             "client_frame": False,
+            "owner": {"pid": 4343, "uid": 1000, "gid": 1000},
             "toplevel_id": "term-listed",
         },
         {"type": "focus_changed", "app_id": "term"},

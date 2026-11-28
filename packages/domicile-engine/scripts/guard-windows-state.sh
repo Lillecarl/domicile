@@ -178,8 +178,8 @@ wanted = [
             toplevelId="second-listed", heldBy="agent-3"),
     default(appId="menu", parent="second", x=10, y=20, width=120, height=90, grab=True,
             frame=1),
-    default(appId="late", title="Late", width=200, height=100, toplevelId="late-listed",
-            heldBy="agent-3"),
+    default(appId="late", title="Late", width=200, height=100, pid=4343, uid=1000,
+            gid=1000, sandboxed=False, toplevelId="late-listed", heldBy="agent-3"),
 ]
 
 # THE CURSOR ARMS FIRST, AND IN THIS ORDER. An unknown name reaching the page

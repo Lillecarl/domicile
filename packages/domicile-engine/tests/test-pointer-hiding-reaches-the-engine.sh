@@ -34,10 +34,12 @@ grep -q '"type":"appearance",.*"cursor_hiding":{"after_ms":[0-9]*,"when_typing":
   "no appearance line with a cursor_hiding {after_ms, when_typing} in $FIXTURE" \
   "The names below are checked against that line."
 
-ARM="$(awk '/\*type == "appearance"/,/^  }$/' "$CHANNEL")"
-for read in 'FindDict("cursor_hiding")' 'FindDouble("after_ms")' \
-  'FindBool("when_typing")' 'DeskPointerHiding::Get().Set'; do
-  grep -qF "$read" <<<"$ARM" || fail \
+# The C++ structs' members are the schema's keys (`common/host_lines.h` is
+# generated from it), so the names are the fixture's.
+ARM="$(awk '/ControlChannel::Handle\(wire::HostLineAppearance line\)/,/^}$/' "$CHANNEL")"
+for read in 'line.cursor_hiding' 'cursor_hiding->after_ms' 'cursor_hiding->when_typing' \
+  'DeskPointerHiding::Get().Set'; do
+  grep -qF -- "$read" <<<"$ARM" || fail \
     "$CHANNEL's \`appearance\` arm has no $read" \
     "The browser would read no settings, and the pointer never hides."
 done

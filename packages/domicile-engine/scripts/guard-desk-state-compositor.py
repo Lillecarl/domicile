@@ -31,8 +31,6 @@ SEQUENCE = [
          "menu": "/MenuBar", "item_is_menu": False},
         {"id": "sync", "title": "Sync", "bus": "org.kde.StatusNotifierItem-7-1",
          "item_is_menu": True},
-        # No bus: nothing could reach it, so the browser drops it.
-        {"id": "lost", "title": "Lost"},
     ]},
     {"type": "modifiers", "alt": True, "ctrl": False, "shift": True, "logo": False},
     # Stops in the browser process, which logs the theme it was given.

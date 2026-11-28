@@ -11,6 +11,8 @@
 #include "gpu/command_buffer/common/constants.h"
 #include "gpu/command_buffer/common/sync_token.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace domicile {
 namespace {
@@ -18,6 +20,16 @@ namespace {
 SurfaceSubmit SubmitOf(uint64_t buffer) {
   SurfaceSubmit submit;
   submit.buffer = buffer;
+  return submit;
+}
+
+// A submit of `buffer` with one subsurface `y` logical pixels down.
+SurfaceSubmit SubmitWithChildAt(uint64_t buffer, float y) {
+  SurfaceSubmit submit = SubmitOf(buffer);
+  submit.children = {{.surface = 2,
+                      .position = gfx::PointF(0, y),
+                      .size = gfx::SizeF(80, 40),
+                      .above = true}};
   return submit;
 }
 
@@ -91,6 +103,20 @@ TEST(SurfaceSubmitsTest, ARefusedFenceComesBackRefused) {
   EXPECT_EQ(BuffersOf(submits.Push(SubmitOf(2))), std::vector<uint64_t>{2});
 }
 
+// A window's frame draws the subsurfaces committed with it, however long its
+// fence takes: the next commit's are for the next frame.
+TEST(SurfaceSubmitsTest, ASubmitHeldForItsFenceKeepsItsSubsurfaces) {
+  SurfaceSubmits submits;
+  const uint64_t ticket = submits.Hold(SubmitWithChildAt(1, 8));
+  submits.Push(SubmitWithChildAt(2, 16));
+
+  const std::vector<SurfaceSubmit> ready = submits.Fenced(ticket, TokenOf(7));
+
+  ASSERT_EQ(ready.size(), 2u);
+  EXPECT_EQ(ready[0].children, SubmitWithChildAt(1, 8).children);
+  EXPECT_EQ(ready[1].children, SubmitWithChildAt(2, 16).children);
+}
+
 TEST(SurfaceBacklogTest, ASubmitGoesAtOnceWhileVizHasRoom) {
   SurfaceBacklog backlog;
   const SurfaceBacklog::Offered offered =
@@ -116,6 +142,18 @@ TEST(SurfaceBacklogTest, ASubmitWaitsWhileVizIsBehind) {
   EXPECT_EQ(taken->buffer, 1u);
   EXPECT_FALSE(backlog.holding());
   EXPECT_FALSE(backlog.Take(0).has_value());
+}
+
+// A frame held while viz is behind still draws its own commit's
+// subsurfaces, not those set for a commit still to come.
+TEST(SurfaceBacklogTest, ASubmitHeldForVizKeepsItsSubsurfaces) {
+  SurfaceBacklog backlog;
+  backlog.Offer(SubmitWithChildAt(1, 8), SurfaceBacklog::kMostInViz);
+
+  const std::optional<SurfaceSubmit> taken = backlog.Take(0);
+
+  ASSERT_TRUE(taken.has_value());
+  EXPECT_EQ(taken->children, SubmitWithChildAt(1, 8).children);
 }
 
 // Viz would show only the newest at its next draw.

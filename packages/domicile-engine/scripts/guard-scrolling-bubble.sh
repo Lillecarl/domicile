@@ -294,6 +294,24 @@ annotate_from "guard-scrolling-bubble: $FAILURE" "$COMP_LOG"
 echo "the frames, first and last:" >&2
 head -5 "$FRAMES_LOG" | sed 's/^/  /' >&2
 tail -5 "$FRAMES_LOG" | sed 's/^/  /' >&2
+# The first and last frames are often fine: a lag shows in a few between.
+echo "the frames with the bubble off its stripe, by number (at most 20):" >&2
+awk -v bubble="#$BUBBLE" -v stripe="#$STRIPE" '
+  /^frame / {
+    frames++
+    at_bubble = ""
+    at_stripe = ""
+    for (i = 1; i < NF; i++) {
+      if ($(i + 1) != "at") continue
+      split($(i + 2), place, ",")
+      if ($i == bubble) at_bubble = place[2]
+      if ($i == stripe) at_stripe = place[2]
+    }
+    if (at_bubble == "") next
+    apart = at_bubble - at_stripe
+    if (at_stripe == "" || apart < -1 || apart > 1) print "  " frames ": " $0
+  }
+' "$FRAMES_LOG" | head -20 >&2
 echo "the reader said:" >&2
 tail -10 "$READER_LOG" | sed 's/^/  /' >&2
 echo "the page said:" >&2

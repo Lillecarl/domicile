@@ -12,9 +12,24 @@
 #include "base/containers/circular_deque.h"
 #include "components/domicile/engine/surface_transform.h"
 #include "gpu/command_buffer/common/sync_token.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace domicile {
+
+// One of a surface's subsurfaces, as the compositor set it
+// (domicile_surface_set_children): logical pixels from the top left of the
+// surface's crop.
+struct Subsurface {
+  // A DomicileSurfaceId.
+  uint32_t surface = 0;
+  gfx::PointF position;
+  gfx::SizeF size;
+  bool above = false;
+
+  friend bool operator==(const Subsurface&, const Subsurface&) = default;
+};
 
 // One wl_surface.commit for the engine to send viz.
 struct SurfaceSubmit {
@@ -36,6 +51,10 @@ struct SurfaceSubmit {
   gpu::SyncToken sync_token;
   // The browser refused the acquire fence, so viz must not sample the buffer.
   bool fence_refused = false;
+  // The subsurfaces set when it was submitted, bottom to top. Its frame draws
+  // these, not any set while it waited for its fence or for viz: those go
+  // with a later commit's frame.
+  std::vector<Subsurface> children;
 };
 
 // A surface's submits, held in order behind any whose acquire fence the

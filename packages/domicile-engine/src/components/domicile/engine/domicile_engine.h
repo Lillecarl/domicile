@@ -973,7 +973,8 @@ typedef struct DomicileSubsurface {
 
 // Sets `surface`'s subsurfaces, bottom to top, which its frames draw with it:
 // each frame embeds each subsurface's newest frame at its place. Replaces the
-// last set; applies from the surface's next frame.
+// last set; applies from the surface's next submit. A frame submitted before
+// draws the set before it, even when it reaches viz later.
 //
 // A subsurface takes frames once the engine embeds it, which it reports as
 // `configure` with its size in device pixels. Submit to it at the newest box.
@@ -985,8 +986,9 @@ DOMICILE_ENGINE_EXPORT void domicile_surface_set_children(
     uint32_t count);
 
 // Sends `surface`'s last frame again, to show subsurfaces set since with no
-// new buffer of its own. Does nothing while a newer frame of it is on its
-// way, which shows them. The frame answers no `frame_done` or `presented`.
+// new buffer of its own. While a frame of it is on its way, which draws the
+// subsurfaces of its own commit, it waits for that frame to go up. The frame
+// answers no `frame_done` or `presented`.
 DOMICILE_ENGINE_EXPORT void domicile_surface_redraw(DomicileEngine* engine,
                                                     DomicileSurfaceId surface);
 

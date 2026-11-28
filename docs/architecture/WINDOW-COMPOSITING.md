@@ -63,8 +63,10 @@ extension popups and other bubbles as them.
   the newest box, as a popup's do.
 - **The parent embeds it.** `domicile_surface_set_children` lists a surface's
   subsurfaces, bottom to top, in logical pixels from the top left of its crop.
-  The parent's next frame registers each one as its child sink with the
-  browser (`FrameSinkBroker::EmbedFrameSink`), allocates its `LocalSurfaceId`,
+  Each submit keeps the list set before it, so a frame held for its fence or
+  while viz is behind draws its own commit's subsurfaces, not the next
+  commit's. The parent's next frame registers each one as its child sink with
+  the browser (`FrameSinkBroker::EmbedFrameSink`), allocates its `LocalSurfaceId`,
   and draws it with a `viz::SurfaceDrawQuad`. The engine then reports the
   subsurface's `configure`, after which it takes frames.
 - **A change without a parent buffer** (a desync subsurface resized, hidden or

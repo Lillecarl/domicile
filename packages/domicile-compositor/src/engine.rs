@@ -1064,7 +1064,8 @@ impl Engine {
     }
 
     /// Sets `surface`'s subsurfaces, bottom to top, which its frames draw
-    /// with it from its next frame (`domicile_surface_set_children`). Each
+    /// with it from its next submit (`domicile_surface_set_children`). A
+    /// frame already submitted keeps the ones set before it. Each
     /// is placed in logical pixels from the top left of `surface`'s crop.
     ///
     /// A subsurface takes frames once the engine embeds it, which it reports
@@ -1087,8 +1088,9 @@ impl Engine {
     }
 
     /// Sends `surface`'s last frame again, to show subsurfaces set since with
-    /// no new buffer of its own (`domicile_surface_redraw`). The frame
-    /// answers no [`Event::FrameDone`] or [`Event::Presented`].
+    /// no new buffer of its own (`domicile_surface_redraw`). While a frame
+    /// is on its way, it waits for that frame to go up. The frame answers no
+    /// [`Event::FrameDone`] or [`Event::Presented`].
     pub fn redraw(&self, surface: SurfaceId) {
         let f = match self.function(
             |library| &library.domicile_surface_redraw,

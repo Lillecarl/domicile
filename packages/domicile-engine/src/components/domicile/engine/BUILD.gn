@@ -222,6 +222,7 @@ source_set("surface_submits_unit_tests") {
     ":surface_submits",
     "//gpu/command_buffer/common",
     "//testing/gtest",
+    "//ui/gfx/geometry",
   ]
 }
 

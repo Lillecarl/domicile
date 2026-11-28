@@ -128,16 +128,6 @@ void EnsureMojoInitialized() {
   (void)initialized;
 }
 
-// One of a surface's subsurfaces, as the compositor last set it
-// (domicile_surface_set_children): logical pixels from the top left of the
-// surface's crop.
-struct Subsurface {
-  DomicileSurfaceId surface = 0;
-  gfx::PointF position;
-  gfx::SizeF size;
-  bool above = false;
-};
-
 class Surface;
 
 // Finds a surface by its id, or null once it is gone.
@@ -238,20 +228,39 @@ class Surface : public mojom::SurfaceObserver,
     Send(submits_.Push(AtFrame(submit)));
   }
 
-  // Its frames from the next one on embed `children`, bottom to top.
+  // Its frames from the next submit on embed `children`, bottom to top. A
+  // submit already made keeps the ones set before it, even while it waits
+  // for its fence or for viz.
   void SetChildren(std::vector<Subsurface> children) {
     children_ = std::move(children);
-    children_changed_ = true;
   }
 
-  // Sends the last frame again, to show the subsurfaces set since. A newer
-  // frame on its way shows them, so it waits for that one instead.
+  // Sends the last frame again, to show the subsurfaces set since. A frame
+  // still on its way keeps the subsurfaces of its own commit, so the redraw
+  // waits for it to go up and then goes, unless a newer submit shows them.
   void Redraw() {
-    if (!last_sent_.has_value() || !submits_.empty() || backlog_.holding() ||
-        !buffers_.contains(last_sent_->buffer)) {
+    if (!submits_.empty() || backlog_.holding()) {
+      redraw_owed_ = true;
       return;
     }
-    SubmitNow(*last_sent_, /*redraw=*/true);
+    if (!last_sent_.has_value() || !buffers_.contains(last_sent_->buffer)) {
+      return;
+    }
+    SurfaceSubmit redrawn = *last_sent_;
+    redrawn.children = children_;
+    SubmitNow(redrawn, /*redraw=*/true);
+  }
+
+  // Sends a redraw asked for while frames were on their way, once they all
+  // went up, if the last of them did not show the subsurfaces set since.
+  void RedrawIfOwed() {
+    if (!redraw_owed_ || !submits_.empty() || backlog_.holding()) {
+      return;
+    }
+    redraw_owed_ = false;
+    if (last_sent_.has_value() && last_sent_->children != children_) {
+      Redraw();
+    }
   }
 
   // The surfaces a frame of `parent`'s embeds this one by, drawn at `size`
@@ -300,11 +309,14 @@ class Surface : public mojom::SurfaceObserver,
   }
 
  private:
-  // Stamped when queued, not when sent, so a submit held behind a fence keeps
-  // the frame it was made in.
+  // Stamped when queued, not when sent, so a submit held behind a fence or
+  // for viz keeps the frame it was made in and the subsurfaces committed
+  // with it. Stamped when sent, a held window frame would draw the next
+  // commit's subsurfaces over its own content.
   SurfaceSubmit AtFrame(const SurfaceSubmit& submit) const {
     SurfaceSubmit stamped = submit;
     stamped.frame = frame_;
+    stamped.children = children_;
     return stamped;
   }
 
@@ -326,6 +338,7 @@ class Surface : public mojom::SurfaceObserver,
         SubmitNow(*offered.send);
       }
     }
+    RedrawIfOwed();
   }
 
   // Reports a frame viz never sees as discarded, and as done when `answer`,
@@ -380,15 +393,17 @@ class Surface : public mojom::SurfaceObserver,
     const bool opaque = !iter->second.has_alpha;
 
     // A frame whose subsurfaces moved or changed redraws all of itself.
-    const bool whole = damage.IsEmpty() || children_changed_ || redraw;
-    children_changed_ = false;
+    const bool children_changed =
+        !last_sent_.has_value() || last_sent_->children != submit.children;
+    const bool whole = damage.IsEmpty() || children_changed || redraw;
     auto pass = viz::CompositorRenderPass::Create();
     pass->SetNew(viz::CompositorRenderPassId{1}, rect, whole ? rect : damage,
                  gfx::Transform());
     std::vector<viz::SurfaceRange> embedded;
     // Viz draws a pass's quads front to back, so the subsurfaces over the
     // window come first and those under it last.
-    AppendChildren(*pass, shown.scale * shown.zoom, /*above=*/true, embedded);
+    AppendChildren(*pass, submit.children, shown.scale * shown.zoom,
+                   /*above=*/true, embedded);
 
     // Drawn in the buffer's orientation, then turned onto the box.
     const domicile::BufferQuad placed =
@@ -414,7 +429,8 @@ class Surface : public mojom::SurfaceObserver,
                  /*nearest_neighbor=*/false, /*secure_output_only=*/false,
                  gfx::ProtectedVideoType::kClear,
                  /*is_tex_coords_normalized=*/true);
-    AppendChildren(*pass, shown.scale * shown.zoom, /*above=*/false, embedded);
+    AppendChildren(*pass, submit.children, shown.scale * shown.zoom,
+                   /*above=*/false, embedded);
 
     viz::CompositorFrame frame;
     frame.metadata.begin_frame_ack =
@@ -449,15 +465,16 @@ class Surface : public mojom::SurfaceObserver,
     last_sent_ = submit;
   }
 
-  // Appends a quad embedding each subsurface `above` the window or under it,
-  // topmost first, at `scale` device pixels per logical one: the box shown's
-  // scale times its zoom. Each one's surface range
-  // goes in `embedded`.
+  // Appends a quad embedding each of `children` `above` the window or under
+  // it, topmost first, at `scale` device pixels per logical one: the box
+  // shown's scale times its zoom. Each one's surface range goes in
+  // `embedded`.
   void AppendChildren(viz::CompositorRenderPass& pass,
+                      const std::vector<Subsurface>& children,
                       float scale,
                       bool above,
                       std::vector<viz::SurfaceRange>& embedded) {
-    for (auto child = children_.rbegin(); child != children_.rend(); ++child) {
+    for (auto child = children.rbegin(); child != children.rend(); ++child) {
       Surface* surface = find_.Run(child->surface);
       if (child->above != above || !surface) {
         continue;
@@ -546,6 +563,7 @@ class Surface : public mojom::SurfaceObserver,
     const std::optional<SurfaceSubmit> held = backlog_.Take(frames_.InViz());
     if (held.has_value()) {
       SubmitNow(*held);
+      RedrawIfOwed();
     }
   }
   // Viz takes the next frame once it acks this one, so the compositor answers
@@ -680,10 +698,10 @@ class Surface : public mojom::SurfaceObserver,
   SurfaceSubmits submits_;
   SurfaceBacklog backlog_;
 
-  // The subsurfaces its frames embed, bottom to top.
+  // The subsurfaces its next submit embeds, bottom to top.
   std::vector<Subsurface> children_;
-  // Whether they changed since the last frame, which then redraws whole.
-  bool children_changed_ = false;
+  // A Redraw came while a frame was on its way (RedrawIfOwed).
+  bool redraw_owed_ = false;
   // The last frame sent, for Redraw.
   std::optional<SurfaceSubmit> last_sent_;
 

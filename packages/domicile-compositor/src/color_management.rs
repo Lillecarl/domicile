@@ -32,7 +32,7 @@ use smithay::reexports::wayland_server::{
 };
 use smithay::wayland::compositor::{with_states, Cacheable};
 
-use crate::engine::{Chromaticity, Color, Hdr, HdrState};
+use crate::engine::{abi, Chromaticity, Color, Hdr, HdrState};
 use crate::screens::Screens;
 use crate::DomicileCompositor;
 
@@ -97,10 +97,10 @@ impl Named {
     /// `DOMICILE_PRIMARIES_*`.
     fn engine(self) -> u32 {
         match self {
-            Named::Srgb => 0,
-            Named::Bt2020 => 1,
-            Named::DisplayP3 => 2,
-            Named::AdobeRgb => 3,
+            Named::Srgb => abi::DOMICILE_PRIMARIES_SRGB,
+            Named::Bt2020 => abi::DOMICILE_PRIMARIES_BT2020,
+            Named::DisplayP3 => abi::DOMICILE_PRIMARIES_DISPLAY_P3,
+            Named::AdobeRgb => abi::DOMICILE_PRIMARIES_ADOBE_RGB,
         }
     }
 }
@@ -157,13 +157,13 @@ impl Transfer {
     /// `DOMICILE_TRANSFER_*`.
     fn engine(self) -> u32 {
         match self {
-            Transfer::Srgb => 0,
-            Transfer::Gamma22 => 1,
-            Transfer::Bt1886 => 2,
-            Transfer::ExtLinear => 3,
-            Transfer::Pq => 4,
-            Transfer::Hlg => 5,
-            Transfer::WindowsScrgb => 6,
+            Transfer::Srgb => abi::DOMICILE_TRANSFER_SRGB,
+            Transfer::Gamma22 => abi::DOMICILE_TRANSFER_GAMMA22,
+            Transfer::Bt1886 => abi::DOMICILE_TRANSFER_BT1886,
+            Transfer::ExtLinear => abi::DOMICILE_TRANSFER_EXT_LINEAR,
+            Transfer::Pq => abi::DOMICILE_TRANSFER_PQ,
+            Transfer::Hlg => abi::DOMICILE_TRANSFER_HLG,
+            Transfer::WindowsScrgb => abi::DOMICILE_TRANSFER_SCRGB,
         }
     }
 

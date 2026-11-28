@@ -43,4 +43,8 @@ jobs:
 
       # Bun is here only to run turbo.
       - uses: oven-sh/setup-bun@v2
-      - run: bun run turbo run test:rust
+      # The pull request's base, whose engine pin
+      # `rust-engine-abi-only-grows.sh` compares the ABI against.
+      - env:
+          DOMICILE_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bun run turbo run test:rust

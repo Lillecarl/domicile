@@ -21,9 +21,10 @@ use crate::eis::DeskInput;
 use domicile_config::Desk;
 use domicile_host::clipboard::{Contents, TEXT_MIMES};
 use domicile_protocol::{DisplayTransform, InputConnection, InputKind, ListedInput, Scale};
-use libloading::{Library, Symbol};
 use smithay::utils::Transform as BufferTransform;
 use thiserror::Error;
+
+pub(crate) mod abi;
 
 /// The default library name, looked up on `LD_LIBRARY_PATH`.
 pub const LIBRARY: &str = "libdomicile_engine.so";
@@ -52,12 +53,13 @@ pub enum EngineError {
         source: libloading::Error,
     },
 
-    #[error("{path} loaded but has no {symbol}: it is not {LIBRARY}, or it is an older one than this compositor was built against")]
+    #[error("{path} loaded but has no {symbol} ({reason}): it is not {LIBRARY}, or it is an older one than this compositor was built against")]
     Symbol {
         path: PathBuf,
         symbol: &'static str,
-        #[source]
-        source: libloading::Error,
+        /// What `dlsym` said, kept as text because the library keeps the
+        /// error.
+        reason: String,
     },
 
     #[error("{LIBRARY} would not join the browser at {socket}: the engine is not running, or it was started without --domicile-broker-socket={socket}")]
@@ -80,29 +82,19 @@ pub enum EngineError {
 
 /// `DomicileSubsurface`: one of a surface's subsurfaces, in logical pixels
 /// from the top left of the surface's crop.
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Subsurface {
-    pub surface: SurfaceId,
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    /// Nonzero when it is drawn over the surface, zero when under it.
-    pub above: u8,
-}
+pub type Subsurface = abi::DomicileSubsurface;
 
 /// One plane of a client's dmabuf, from `zwp_linux_buffer_params_v1.add`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Plane {
-    pub fd: c_int,
-    pub offset: u32,
-    pub stride: u32,
-}
+pub type Plane = abi::DomicileDmabufPlane;
 
-/// The most planes `zwp_linux_dmabuf_v1` and `DomicileDmabuf` allow.
-pub const MAX_PLANES: usize = 4;
+/// The most planes `zwp_linux_dmabuf_v1` and `DomicileDmabuf` allow: the
+/// length of the header's `planes` array.
+pub const MAX_PLANES: usize = length_of(|dmabuf: &Dmabuf| &dmabuf.planes);
+
+/// The length of the array `field` picks.
+const fn length_of<T, const N: usize>(_field: fn(&Dmabuf) -> &[T; N]) -> usize {
+    N
+}
 
 /// The DRM fourccs the engine imports, matching `FormatFromFourcc` in
 /// `packages/domicile-engine/src/components/domicile/browser/brokered_frame_sink.cc`.
@@ -120,56 +112,18 @@ pub const FOURCCS: [u32; 7] = [
 /// `DomicileShmBuffer`: a window in shared memory, for an engine that
 /// composites on the CPU. One plane at offset 0. The fd is borrowed for the
 /// call.
-#[repr(C)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShmBuffer {
-    pub fd: c_int,
-    pub width: u32,
-    pub height: u32,
-    pub stride: u32,
-    pub fourcc: u32,
-}
+pub type ShmBuffer = abi::DomicileShmBuffer;
 
 /// `DomicileChromaticity`: a CIE 1931 xy chromaticity.
-#[repr(C)]
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Chromaticity {
-    pub x: f32,
-    pub y: f32,
-}
+pub type Chromaticity = abi::DomicileChromaticity;
 
 /// `DomicileColor`: how a surface's pixels encode color, from its
 /// `wp_image_description_v1`. Luminances are in cd/m²; zero is unset. Built by
 /// [`crate::color_management::Description::engine_color`].
-#[repr(C)]
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Color {
-    /// `DOMICILE_PRIMARIES_*`.
-    pub primaries: u32,
-    /// `DOMICILE_TRANSFER_*`.
-    pub transfer: u32,
-    pub reference_luminance: f32,
-    pub has_mastering: u32,
-    pub mastering_red: Chromaticity,
-    pub mastering_green: Chromaticity,
-    pub mastering_blue: Chromaticity,
-    pub mastering_white: Chromaticity,
-    pub mastering_min_luminance: f32,
-    pub mastering_max_luminance: f32,
-    pub max_cll: f32,
-    pub max_fall: f32,
-}
+pub type Color = abi::DomicileColor;
 
 /// `DomicileDmabuf`: a client's buffer. The fds are borrowed for the call.
-#[repr(C)]
-pub struct Dmabuf {
-    pub width: u32,
-    pub height: u32,
-    pub fourcc: u32,
-    pub modifier: u64,
-    pub plane_count: u32,
-    pub planes: [Plane; MAX_PLANES],
-}
+pub type Dmabuf = abi::DomicileDmabuf;
 
 impl Dmabuf {
     /// Converts a descriptor to the ABI struct.
@@ -591,9 +545,6 @@ pub struct Shown {
     pub swap_end: Option<Duration>,
 }
 
-/// `DOMICILE_PRESENTED_DISCARDED`.
-const PRESENTED_DISCARDED: u32 = 0x8000_0000;
-
 /// Which clipboard a copy is on. Crosses the ABI as [`Clipboard::as_raw`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clipboard {
@@ -607,8 +558,8 @@ impl Clipboard {
     /// The ABI value, as `DomicileClipboard` in the C header defines it.
     fn as_raw(self) -> u32 {
         match self {
-            Clipboard::Copy => 0,
-            Clipboard::Primary => 1,
+            Clipboard::Copy => abi::DOMICILE_CLIPBOARD_COPY,
+            Clipboard::Primary => abi::DOMICILE_CLIPBOARD_PRIMARY,
         }
     }
 }
@@ -619,109 +570,34 @@ impl Clipboard {
 /// user's clipboard.
 fn clipboard_from(raw: u32) -> Clipboard {
     match raw {
-        0 => Clipboard::Copy,
-        1 => Clipboard::Primary,
+        abi::DOMICILE_CLIPBOARD_COPY => Clipboard::Copy,
+        abi::DOMICILE_CLIPBOARD_PRIMARY => Clipboard::Primary,
         _ => panic!("the engine named a clipboard this compositor has no name for: {raw}"),
     }
 }
 
-#[repr(C)]
-struct Callbacks {
-    user_data: *mut c_void,
-    configure: Option<extern "C" fn(*mut c_void, SurfaceId, u32, u32)>,
-    released: Option<extern "C" fn(*mut c_void, SurfaceId, BufferId)>,
-    displays: Option<extern "C" fn(*mut c_void, *const RawDisplay, u32)>,
-    copied: Option<extern "C" fn(*mut c_void, u32, *const c_char, usize)>,
-    configure_at: Option<extern "C" fn(*mut c_void, SurfaceId, u32, u32, f64)>,
-    captured: Option<extern "C" fn(*mut c_void, CaptureId, u64, *const RawCapturedFrame)>,
-    capture_ended: Option<extern "C" fn(*mut c_void, CaptureId)>,
-    configure_box: Option<extern "C" fn(*mut c_void, SurfaceId, u32, u32, f64, u64)>,
-    copied_items: Option<extern "C" fn(*mut c_void, u32, *const RawClipboardItem, u32)>,
-    frame_done: Option<extern "C" fn(*mut c_void, SurfaceId, u64)>,
-    presented: Option<extern "C" fn(*mut c_void, SurfaceId, u64, i64, i64, u32)>,
-    imported: Option<extern "C" fn(*mut c_void, SurfaceId, Request, BufferId)>,
-    connected_displays: Option<extern "C" fn(*mut c_void, *const RawConnectedDisplay, u32)>,
-    disconnected: Option<extern "C" fn(*mut c_void)>,
-    compositing: Option<extern "C" fn(*mut c_void, c_int)>,
-    ramped_displays: Option<extern "C" fn(*mut c_void, *const RawRampedDisplay, u32)>,
-    moded_displays: Option<extern "C" fn(*mut c_void, *const RawModedDisplay, u32)>,
-    browser_windows: Option<extern "C" fn(*mut c_void, *const RawBrowserWindow, u32)>,
-    adaptive_displays: Option<extern "C" fn(*mut c_void, *const RawAdaptiveDisplay, u32)>,
-    configure_zoomed: Option<extern "C" fn(*mut c_void, SurfaceId, u32, u32, f64, f64, u64)>,
-    hdr_displays: Option<extern "C" fn(*mut c_void, *const RawHdrDisplay, u32)>,
-    listed_browser_windows: Option<extern "C" fn(*mut c_void, *const RawListedBrowserWindow, u32)>,
-    input_devices: Option<extern "C" fn(*mut c_void, *const RawInputDevice, u32)>,
-    capture_failed: Option<extern "C" fn(*mut c_void, CaptureId, *const c_char)>,
-    viewed_browser_windows: Option<
-        extern "C" fn(
-            *mut c_void,
-            *const RawListedBrowserWindow,
-            u32,
-            *const RawBrowserWindowView,
-            u32,
-        ),
-    >,
-    showing: Option<extern "C" fn(*mut c_void, SurfaceId, c_int)>,
-    presented_timed: Option<extern "C" fn(*mut c_void, SurfaceId, u64, i64, i64, u32, i64, i64)>,
-}
+/// `DomicileEngineCallbacks`.
+type Callbacks = abi::DomicileEngineCallbacks;
 
-/// `DomicileInputDevice`, laid out as in the C header. Its strings are
+/// `DomicileInputDevice`. Its strings are
 /// borrowed for the call it crosses in, and never null.
-#[repr(C)]
-struct RawInputDevice {
-    name: *const c_char,
-    sys_path: *const c_char,
-    id: i32,
-    vendor_id: u16,
-    product_id: u16,
-    /// A `DomicileInputDeviceKind`.
-    kind: u8,
-    /// A `DomicileInputDeviceConnection`.
-    connection: u8,
-}
+type RawInputDevice = abi::DomicileInputDevice;
 
-/// `DomicileBrowserWindow`, laid out as in the C header. Its strings are
+/// `DomicileBrowserWindow`. Its strings are
 /// borrowed for the call it crosses in, and never null.
-#[repr(C)]
-struct RawBrowserWindow {
-    id: *const c_char,
-    title: *const c_char,
-    app_id: *const c_char,
-}
+type RawBrowserWindow = abi::DomicileBrowserWindow;
 
-/// `DomicileListedBrowserWindow`, laid out as in the C header: a
+/// `DomicileListedBrowserWindow`: a
 /// [`RawBrowserWindow`] plus its address and whether it is private.
-#[repr(C)]
-struct RawListedBrowserWindow {
-    id: *const c_char,
-    title: *const c_char,
-    app_id: *const c_char,
-    url: *const c_char,
-    off_the_record: u8,
-}
+type RawListedBrowserWindow = abi::DomicileListedBrowserWindow;
 
-/// `DomicileBrowserWindowView`, laid out as in the C header: a view the
+/// `DomicileBrowserWindowView`: a view the
 /// window at index `window` of the same call holds.
-#[repr(C)]
-struct RawBrowserWindowView {
-    id: *const c_char,
-    window: u32,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-}
+type RawBrowserWindowView = abi::DomicileBrowserWindowView;
 
-/// `DomicileClipboardItem`, laid out as in the C header: one type a copy can be
+/// `DomicileClipboardItem`: one type a copy can be
 /// pasted as. Borrowed for the call it crosses in.
-#[repr(C)]
-struct RawClipboardItem {
-    /// A nul-terminated MIME type. Never null.
-    mime_type: *const c_char,
-    /// `length` bytes; null only when `length` is zero.
-    data: *const u8,
-    length: usize,
-}
+type RawClipboardItem = abi::DomicileClipboardItem;
 
 /// Contents as `DomicileClipboardItem`s, with the storage the records point
 /// into.
@@ -797,10 +673,7 @@ fn contents_from(items: &[RawClipboardItem]) -> Contents {
 }
 
 /// The engine's opaque handle.
-#[repr(C)]
-struct Handle {
-    _private: [u8; 0],
-}
+type Handle = abi::DomicileEngine;
 
 /// A loaded engine, connected to the browser.
 ///
@@ -810,7 +683,7 @@ struct Handle {
 pub struct Engine {
     handle: *mut Handle,
     events: Box<RefCell<Vec<Event>>>,
-    library: Library,
+    library: abi::EngineLibrary,
     path: PathBuf,
     /// Whether the missing-crop warning was logged. Logged once because
     /// submit runs every frame.
@@ -821,177 +694,57 @@ pub struct Engine {
     said_it_cannot_turn: Cell<bool>,
 }
 
-/// `DomicileDisplay`, laid out as in the C header. 48 bytes, including 4 of
-/// tail padding.
-// `Default` is for tests. Its null name is refused by `displays_from`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C)]
-struct RawDisplay {
-    id: i64,
-    /// The panel's name, borrowed for the callback. Never null; checked in
-    /// [`displays_from`].
-    name: *const std::ffi::c_char,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    physical_width_mm: i32,
-    physical_height_mm: i32,
-    refresh_mhz: i32,
-}
+/// `DomicileDisplay`.
+type RawDisplay = abi::DomicileDisplay;
 
-/// `DomicileConnectedDisplay`, laid out as in the C header. 56 bytes, no
-/// padding.
-#[derive(Clone, Copy, Debug)]
-#[repr(C)]
-struct RawConnectedDisplay {
-    display: RawDisplay,
-    /// The connector's name, borrowed for the callback. Never null; checked
-    /// in [`connected_displays_from`].
-    connector: *const std::ffi::c_char,
-}
+/// `DomicileConnectedDisplay`.
+type RawConnectedDisplay = abi::DomicileConnectedDisplay;
 
-/// `DomicileRampedDisplay`, laid out as in the C header. 64 bytes, including
-/// 4 of tail padding.
-#[derive(Clone, Copy, Debug)]
-#[repr(C)]
-struct RawRampedDisplay {
-    connected: RawConnectedDisplay,
-    gamma_size: u32,
-}
+/// `DomicileRampedDisplay`.
+type RawRampedDisplay = abi::DomicileRampedDisplay;
 
-/// `DomicileDisplayMode`, laid out as in the C header. 12 bytes, no padding.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C)]
-struct RawMode {
-    width: i32,
-    height: i32,
-    refresh_mhz: i32,
-}
+/// `DomicileDisplayMode`.
+#[cfg(test)]
+type RawMode = abi::DomicileDisplayMode;
 
-/// `DomicileModedDisplay`, laid out as in the C header. 80 bytes, including 4
-/// of tail padding.
-#[derive(Clone, Copy, Debug)]
-#[repr(C)]
-struct RawModedDisplay {
-    ramped: RawRampedDisplay,
-    /// `mode_count` modes, borrowed for the callback. May be null when
-    /// `mode_count` is zero.
-    modes: *const RawMode,
-    mode_count: u32,
-}
+/// `DomicileModedDisplay`.
+type RawModedDisplay = abi::DomicileModedDisplay;
 
-/// `DomicileModedLayout`, laid out as in the C header. 64 bytes, including 4
-/// of tail padding.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[repr(C)]
-struct RawModedLayout {
-    layout: RawLayout,
-    /// Zero for the native mode.
-    mode_width: i32,
-    mode_height: i32,
-    /// Zero for the default rate.
-    refresh_mhz: i32,
-}
+/// `DomicileModedLayout`.
+type RawModedLayout = abi::DomicileModedLayout;
 
-/// `DomicileAdaptiveDisplay`, laid out as in the C header. 88 bytes,
-/// including 4 of tail padding.
-#[derive(Clone, Copy, Debug)]
-#[repr(C)]
-struct RawAdaptiveDisplay {
-    moded: RawModedDisplay,
-    /// A `DOMICILE_ADAPTIVE_SYNC_*` value.
-    adaptive_sync: i32,
-}
+/// `DomicileAdaptiveDisplay`.
+type RawAdaptiveDisplay = abi::DomicileAdaptiveDisplay;
 
-/// `DomicileHdrDisplay`, laid out as in the C header. 112 bytes, including 4
-/// of tail padding.
-#[derive(Clone, Copy, Debug)]
-#[repr(C)]
-struct RawHdrDisplay {
-    adaptive: RawAdaptiveDisplay,
-    /// A `DOMICILE_HDR_*` value.
-    hdr: i32,
-    /// In cd/m², zero where unreported.
-    max_luminance: f32,
-    max_average_luminance: f32,
-    min_luminance: f32,
-    sdr_white_nits: f32,
-}
+/// `DomicileHdrDisplay`.
+type RawHdrDisplay = abi::DomicileHdrDisplay;
 
-/// `DomicileHdrLayout`, laid out as in the C header. 80 bytes, no padding.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[repr(C)]
-struct RawHdrLayout {
-    adaptive: RawAdaptiveLayout,
-    /// Nonzero to ask for HDR10.
-    hdr: i32,
-    /// In cd/m².
-    sdr_white_nits: f32,
-}
+/// `DomicileHdrLayout`.
+type RawHdrLayout = abi::DomicileHdrLayout;
 
-/// `DomicileAdaptiveLayout`, laid out as in the C header. 72 bytes, including
-/// 4 of tail padding.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[repr(C)]
-struct RawAdaptiveLayout {
-    moded: RawModedLayout,
-    /// Nonzero to ask for a variable refresh rate.
-    adaptive_sync: i32,
-}
+/// `DomicileAdaptiveLayout`.
+type RawAdaptiveLayout = abi::DomicileAdaptiveLayout;
 
-/// `DomicileDisplayLayout`, laid out as in the C header. 48 bytes, no
-/// padding.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[repr(C)]
-struct RawLayout {
-    id: i64,
-    /// Nonzero to light this connector.
-    enabled: i32,
-    x: i32,
-    y: i32,
-    /// `DomicileDisplayTransform`: the `wl_output` order, normal first.
-    transform: u32,
-    scale: f64,
-    /// The display's place on the logical desktop. Zeros for a dark display.
-    desk_x: i32,
-    desk_y: i32,
-    desk_width: i32,
-    desk_height: i32,
-}
+/// `DomicileDisplayLayout`.
+type RawLayout = abi::DomicileDisplayLayout;
 
-/// `DomicileVirtualDisplay`, laid out as in the C header. 32 bytes, with four
-/// of padding before `name`.
-#[repr(C)]
-struct RawVirtualDisplay {
-    id: i64,
-    width: i32,
-    height: i32,
-    refresh_mhz: i32,
-    /// The name, borrowed for the call.
-    name: *const c_char,
-}
+/// `DomicileVirtualDisplay`.
+type RawVirtualDisplay = abi::DomicileVirtualDisplay;
 
-/// `DomicileDeskInput`, laid out as in the C header. 32 bytes, with four of
-/// padding before `x`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[repr(C)]
-struct RawDeskInput {
-    /// `DomicileDeskInputKind`: 0 pointer, 1 button, 2 scroll, 3 key.
-    kind: u32,
-    x: f64,
-    y: f64,
-    code: u32,
-    pressed: u32,
-}
+/// `DomicileDeskInput`.
+type RawDeskInput = abi::DomicileDeskInput;
 
 impl From<DeskInput> for RawDeskInput {
     fn from(input: DeskInput) -> RawDeskInput {
         let (kind, x, y, code, pressed) = match input {
-            DeskInput::Pointer { x, y } => (0, x, y, 0, false),
-            DeskInput::Button { code, pressed } => (1, 0.0, 0.0, code, pressed),
-            DeskInput::Scroll { dx, dy } => (2, dx, dy, 0, false),
-            DeskInput::Key { code, pressed } => (3, 0.0, 0.0, code, pressed),
+            DeskInput::Pointer { x, y } => (abi::DOMICILE_DESK_INPUT_POINTER, x, y, 0, false),
+            DeskInput::Button { code, pressed } => {
+                (abi::DOMICILE_DESK_INPUT_BUTTON, 0.0, 0.0, code, pressed)
+            }
+            DeskInput::Scroll { dx, dy } => (abi::DOMICILE_DESK_INPUT_SCROLL, dx, dy, 0, false),
+            DeskInput::Key { code, pressed } => {
+                (abi::DOMICILE_DESK_INPUT_KEY, 0.0, 0.0, code, pressed)
+            }
         };
         RawDeskInput {
             kind,
@@ -1003,51 +756,18 @@ impl From<DeskInput> for RawDeskInput {
     }
 }
 
-/// `DomicilePointerTarget`, laid out as in the C header. 16 bytes, no padding.
-#[repr(C)]
-struct RawPointer {
-    /// The device's name, borrowed for the call.
-    device: *const c_char,
-    display_id: i64,
-}
+/// `DomicilePointerTarget`.
+type RawPointer = abi::DomicilePointerTarget;
 
-/// `DomicileCapturedFrame`, laid out as in the C header. The fds are lent for
+/// `DomicileCapturedFrame`. The fds are lent for
 /// the callback.
-#[derive(Clone, Copy)]
-#[repr(C)]
-struct RawCapturedFrame {
-    /// `DomicileCaptureMemory`: 0 a dmabuf, 1 shared memory.
-    memory: u32,
-    width: u32,
-    height: u32,
-    fourcc: u32,
-    modifier: u64,
-    plane_count: u32,
-    planes: [Plane; MAX_PLANES],
-    content_x: i32,
-    content_y: i32,
-    content_width: i32,
-    content_height: i32,
-    damage_x: i32,
-    damage_y: i32,
-    damage_width: i32,
-    damage_height: i32,
-}
+type RawCapturedFrame = abi::DomicileCapturedFrame;
 
-/// `DomicileSpikeCapture`, laid out as in the C header.
+/// `DomicileSpikeCapture`.
 ///
 /// A struct rather than an array because Chromium's `-Wunsafe-buffer-usage`
 /// forbids indexing a bare pointer.
-#[derive(Default)]
-#[repr(C)]
-struct RawCapture {
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    window_width: i32,
-    window_height: i32,
-}
+type RawCapture = abi::DomicileSpikeCapture;
 
 /// Where a color is in the browser's window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1077,10 +797,11 @@ impl Engine {
         let path = library.as_ref().to_path_buf();
         // SAFETY: loading runs the library's initializers, and there is no
         // safe way to `dlopen`.
-        let library = unsafe { Library::new(&path) }.map_err(|source| EngineError::Library {
-            path: path.clone(),
-            source,
-        })?;
+        let library =
+            unsafe { abi::EngineLibrary::new(&path) }.map_err(|source| EngineError::Library {
+                path: path.clone(),
+                source,
+            })?;
 
         let events = Box::new(RefCell::new(Vec::new()));
         let handle = join(&library, &path, &events, socket.as_ref())?;
@@ -1120,8 +841,8 @@ impl Engine {
     fn let_the_old_one_go(&mut self) {
         let handle = std::mem::replace(&mut self.handle, std::ptr::null_mut());
         if !handle.is_null() {
-            if let Ok(f) = self.symbol::<unsafe extern "C" fn(*mut Handle)>(
-                b"domicile_engine_destroy\0",
+            if let Ok(f) = self.function(
+                |library| &library.domicile_engine_destroy,
                 "domicile_engine_destroy",
             ) {
                 // SAFETY: the handle is live, and was replaced with null so
@@ -1133,8 +854,8 @@ impl Engine {
 
     /// The fd to poll. Readable when [`Engine::dispatch`] has work.
     pub fn fd(&self) -> RawFd {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle) -> c_int> = self
-            .symbol(b"domicile_engine_fd\0", "domicile_engine_fd")
+        let f = self
+            .function(|library| &library.domicile_engine_fd, "domicile_engine_fd")
             .expect("the library was checked at load");
         // SAFETY: the handle is live for the life of self.
         unsafe { f(self.handle) }
@@ -1142,8 +863,11 @@ impl Engine {
 
     /// Runs pending work and returns the events the browser sent.
     pub fn dispatch(&self) -> Vec<Event> {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle)> = self
-            .symbol(b"domicile_engine_dispatch\0", "domicile_engine_dispatch")
+        let f = self
+            .function(
+                |library| &library.domicile_engine_dispatch,
+                "domicile_engine_dispatch",
+            )
             .expect("the library was checked at load");
         // SAFETY: as above. The callbacks fire synchronously inside this call,
         // on this thread, and push into `events`.
@@ -1154,8 +878,8 @@ impl Engine {
     /// Whether the engine calls `frame_done` and `presented`. An older one
     /// ignores them, so the compositor answers frame callbacks at commit.
     pub fn reports_frames(&self) -> bool {
-        self.symbol::<unsafe extern "C" fn() -> c_int>(
-            b"domicile_engine_reports_frames\0",
+        self.function(
+            |library| &library.domicile_engine_reports_frames,
             "domicile_engine_reports_frames",
         )
         .is_ok()
@@ -1164,8 +888,10 @@ impl Engine {
     /// Asks the browser to broker a frame sink for a new window.
     pub fn create_surface(&self, app_id: &str) -> Result<SurfaceId, EngineError> {
         let name = CString::new(app_id)?;
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *const c_char) -> SurfaceId> =
-            self.symbol(b"domicile_surface_create\0", "domicile_surface_create")?;
+        let f = self.function(
+            |library| &library.domicile_surface_create,
+            "domicile_surface_create",
+        )?;
         // SAFETY: as above.
         let surface = unsafe { f(self.handle, name.as_ptr()) };
         if surface == 0 {
@@ -1178,11 +904,13 @@ impl Engine {
 
     /// Destroys a window's surface and its frame sink.
     pub fn destroy_surface(&self, surface: SurfaceId) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, SurfaceId)> =
-            match self.symbol(b"domicile_surface_destroy\0", "domicile_surface_destroy") {
-                Ok(symbol) => symbol,
-                Err(_) => return,
-            };
+        let f = match self.function(
+            |library| &library.domicile_surface_destroy,
+            "domicile_surface_destroy",
+        ) {
+            Ok(symbol) => symbol,
+            Err(_) => return,
+        };
         // SAFETY: as above.
         unsafe { f(self.handle, surface) };
     }
@@ -1192,9 +920,12 @@ impl Engine {
     ///
     /// The fds are borrowed; the caller keeps the client's `wl_buffer`.
     pub fn import(&self, surface: SurfaceId, dmabuf: &Dmabuf) -> Option<BufferId> {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, SurfaceId, *const Dmabuf) -> BufferId> =
-            self.symbol(b"domicile_surface_import\0", "domicile_surface_import")
-                .ok()?;
+        let f = self
+            .function(
+                |library| &library.domicile_surface_import,
+                "domicile_surface_import",
+            )
+            .ok()?;
         // SAFETY: as above, and `dmabuf` outlives the call.
         let buffer = unsafe { f(self.handle, surface, dmabuf as *const Dmabuf) };
         (buffer != 0).then_some(buffer)
@@ -1206,7 +937,12 @@ impl Engine {
     ///
     /// The fd is borrowed; the engine duplicates it before returning.
     pub fn import_shm(&self, surface: SurfaceId, buffer: &ShmBuffer) -> Option<BufferId> {
-        let f = self.import_shm_symbol().ok()?;
+        let f = self
+            .function(
+                |library| &library.domicile_surface_import_shm,
+                "domicile_surface_import_shm",
+            )
+            .ok()?;
         // SAFETY: as above, and `buffer` outlives the call.
         let id = unsafe { f(self.handle, surface, buffer as *const ShmBuffer) };
         (id != 0).then_some(id)
@@ -1214,26 +950,21 @@ impl Engine {
 
     /// Whether the engine has [`Engine::import_shm`].
     pub fn imports_shm(&self) -> bool {
-        self.import_shm_symbol().is_ok()
-    }
-
-    #[allow(clippy::type_complexity)] // the C signature, spelled out
-    fn import_shm_symbol(
-        &self,
-    ) -> Result<
-        Symbol<'_, unsafe extern "C" fn(*mut Handle, SurfaceId, *const ShmBuffer) -> BufferId>,
-        EngineError,
-    > {
-        self.symbol(
-            b"domicile_surface_import_shm\0",
+        self.function(
+            |library| &library.domicile_surface_import_shm,
             "domicile_surface_import_shm",
         )
+        .is_ok()
     }
 
     /// Whether the engine has [`Engine::import_in_the_background`]. An older
     /// one has only [`Engine::import`], which blocks the caller.
     pub fn imports_in_the_background(&self) -> bool {
-        self.import_async().is_ok()
+        self.function(
+            |library| &library.domicile_surface_import_async,
+            "domicile_surface_import_async",
+        )
+        .is_ok()
     }
 
     /// Starts importing a client's dmabuf and returns at once. The answer
@@ -1242,23 +973,13 @@ impl Engine {
     /// The fds are borrowed; the engine duplicates them before returning.
     pub fn import_in_the_background(&self, surface: SurfaceId, dmabuf: &Dmabuf, request: Request) {
         let f = self
-            .import_async()
+            .function(
+                |library| &library.domicile_surface_import_async,
+                "domicile_surface_import_async",
+            )
             .expect("the caller checked imports_in_the_background");
         // SAFETY: as above, and `dmabuf` outlives the call.
         unsafe { f(self.handle, surface, dmabuf as *const Dmabuf, request) };
-    }
-
-    #[allow(clippy::type_complexity)] // the C signature, spelled out
-    fn import_async(
-        &self,
-    ) -> Result<
-        Symbol<'_, unsafe extern "C" fn(*mut Handle, SurfaceId, *const Dmabuf, Request)>,
-        EngineError,
-    > {
-        self.symbol(
-            b"domicile_surface_import_async\0",
-            "domicile_surface_import_async",
-        )
     }
 
     /// Tells the browser the contents of a clipboard.
@@ -1270,12 +991,8 @@ impl Engine {
     ///
     /// An engine without `domicile_clipboard_set_items` is told only the text.
     pub fn set_clipboard(&self, clipboard: Clipboard, contents: &Contents) {
-        #[allow(clippy::type_complexity)] // the C signature, spelled out
-        let items: Result<
-            Symbol<unsafe extern "C" fn(*mut Handle, u32, *const RawClipboardItem, u32)>,
-            _,
-        > = self.symbol(
-            b"domicile_clipboard_set_items\0",
+        let items = self.function(
+            |library| &library.domicile_clipboard_set_items,
             "domicile_clipboard_set_items",
         );
         match items {
@@ -1302,11 +1019,13 @@ impl Engine {
     /// on a clipboard. Passed with a length because copied text may contain a
     /// nul.
     fn set_clipboard_text(&self, clipboard: Clipboard, text: &str) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, u32, *const c_char, usize)> =
-            match self.symbol(b"domicile_clipboard_set\0", "domicile_clipboard_set") {
-                Ok(symbol) => symbol,
-                Err(_) => return,
-            };
+        let f = match self.function(
+            |library| &library.domicile_clipboard_set,
+            "domicile_clipboard_set",
+        ) {
+            Ok(symbol) => symbol,
+            Err(_) => return,
+        };
         // SAFETY: as above, and the slice outlives the call because `text`
         // does.
         unsafe {
@@ -1322,7 +1041,11 @@ impl Engine {
     /// Whether the engine has `domicile_surface_sync`. An older one shows
     /// each submit at once, so the compositor cannot sync a move with it.
     pub fn syncs_frames(&self) -> bool {
-        self.surface_sync().is_ok()
+        self.function(
+            |library| &library.domicile_surface_sync,
+            "domicile_surface_sync",
+        )
+        .is_ok()
     }
 
     /// Makes `surface`'s next submit, and each after it, go up at synced
@@ -1331,7 +1054,10 @@ impl Engine {
     /// `docs/architecture/WINDOW-COMPOSITING.md#synced-frames`.
     pub fn sync(&self, surface: SurfaceId, frame: u32) {
         let f = self
-            .surface_sync()
+            .function(
+                |library| &library.domicile_surface_sync,
+                "domicile_surface_sync",
+            )
             .expect("the caller checked syncs_frames");
         // SAFETY: the handle is live for the life of self.
         unsafe { f(self.handle, surface, frame) };
@@ -1344,17 +1070,16 @@ impl Engine {
     /// A subsurface takes frames once the engine embeds it, which it reports
     /// as [`Event::Configure`]; submit to it at [`NEWEST_BOX`].
     pub fn set_children(&self, surface: SurfaceId, children: &[Subsurface]) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, SurfaceId, *const Subsurface, u32)> =
-            match self.symbol(
-                b"domicile_surface_set_children\0",
-                "domicile_surface_set_children",
-            ) {
-                Ok(symbol) => symbol,
-                Err(err) => {
-                    tracing::error!(%err, "subsurfaces cannot be drawn in their windows");
-                    return;
-                }
-            };
+        let f = match self.function(
+            |library| &library.domicile_surface_set_children,
+            "domicile_surface_set_children",
+        ) {
+            Ok(symbol) => symbol,
+            Err(err) => {
+                tracing::error!(%err, "subsurfaces cannot be drawn in their windows");
+                return;
+            }
+        };
         let count = u32::try_from(children.len()).expect("a surface has few subsurfaces");
         // SAFETY: the handle is live for the life of self; `children` is
         // borrowed for the call.
@@ -1365,29 +1090,29 @@ impl Engine {
     /// no new buffer of its own (`domicile_surface_redraw`). The frame
     /// answers no [`Event::FrameDone`] or [`Event::Presented`].
     pub fn redraw(&self, surface: SurfaceId) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, SurfaceId)> =
-            match self.symbol(b"domicile_surface_redraw\0", "domicile_surface_redraw") {
-                Ok(symbol) => symbol,
-                Err(err) => {
-                    tracing::error!(%err, "subsurfaces cannot be drawn in their windows");
-                    return;
-                }
-            };
+        let f = match self.function(
+            |library| &library.domicile_surface_redraw,
+            "domicile_surface_redraw",
+        ) {
+            Ok(symbol) => symbol,
+            Err(err) => {
+                tracing::error!(%err, "subsurfaces cannot be drawn in their windows");
+                return;
+            }
+        };
         // SAFETY: the handle is live for the life of self.
         unsafe { f(self.handle, surface) };
-    }
-
-    fn surface_sync(
-        &self,
-    ) -> Result<Symbol<'_, unsafe extern "C" fn(*mut Handle, SurfaceId, u32)>, EngineError> {
-        self.symbol(b"domicile_surface_sync\0", "domicile_surface_sync")
     }
 
     /// Whether the engine has `domicile_surface_submit_fenced`. An older one
     /// reads a buffer as soon as it is submitted, so the compositor must wait
     /// for its own draw into one first.
     pub fn takes_fences(&self) -> bool {
-        self.submit_fenced().is_ok()
+        self.function(
+            |library| &library.domicile_surface_submit_fenced,
+            "domicile_surface_submit_fenced",
+        )
+        .is_ok()
     }
 
     /// Submits a frame showing the `sampled` part of `buffer`
@@ -1426,7 +1151,10 @@ impl Engine {
         fence: BorrowedFd<'_>,
     ) {
         let f = self
-            .submit_fenced()
+            .function(
+                |library| &library.domicile_surface_submit_fenced,
+                "domicile_surface_submit_fenced",
+            )
             .expect("the caller checked takes_fences");
         let (crop_x, crop_y, crop_width, crop_height) = sampled.crop;
         let (x, y, width, height) = damage;
@@ -1452,37 +1180,6 @@ impl Engine {
         };
     }
 
-    #[allow(clippy::type_complexity)] // the C signature, spelled out
-    fn submit_fenced(
-        &self,
-    ) -> Result<
-        Symbol<
-            '_,
-            unsafe extern "C" fn(
-                *mut Handle,
-                SurfaceId,
-                BufferId,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                u64,
-                u32,
-                c_int,
-            ),
-        >,
-        EngineError,
-    > {
-        self.symbol(
-            b"domicile_surface_submit_fenced\0",
-            "domicile_surface_submit_fenced",
-        )
-    }
-
     /// Submits a buffer the compositor has finished drawing into.
     fn submit_now(
         &self,
@@ -1493,24 +1190,8 @@ impl Engine {
         at_box: u64,
     ) {
         #[allow(clippy::type_complexity)] // the C signature, spelled out
-        let f: Symbol<
-            unsafe extern "C" fn(
-                *mut Handle,
-                SurfaceId,
-                BufferId,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                u64,
-                u32,
-            ),
-        > = match self.symbol(
-            b"domicile_surface_submit_transformed\0",
+        let f = match self.function(
+            |library| &library.domicile_surface_submit_transformed,
             "domicile_surface_submit_transformed",
         ) {
             Ok(symbol) => symbol,
@@ -1558,23 +1239,8 @@ impl Engine {
         at_box: u64,
     ) {
         #[allow(clippy::type_complexity)] // the C signature, spelled out
-        let f: Symbol<
-            unsafe extern "C" fn(
-                *mut Handle,
-                SurfaceId,
-                BufferId,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                u64,
-            ),
-        > = match self.symbol(
-            b"domicile_surface_submit_for_box\0",
+        let f = match self.function(
+            |library| &library.domicile_surface_submit_for_box,
             "domicile_surface_submit_for_box",
         ) {
             Ok(symbol) => symbol,
@@ -1620,22 +1286,8 @@ impl Engine {
         damage: (i32, i32, i32, i32),
     ) {
         #[allow(clippy::type_complexity)] // the C signature, spelled out
-        let f: Symbol<
-            unsafe extern "C" fn(
-                *mut Handle,
-                SurfaceId,
-                BufferId,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-                i32,
-            ),
-        > = match self.symbol(
-            b"domicile_surface_submit_crop\0",
+        let f = match self.function(
+            |library| &library.domicile_surface_submit_crop,
             "domicile_surface_submit_crop",
         ) {
             Ok(symbol) => symbol,
@@ -1671,11 +1323,13 @@ impl Engine {
     /// Submits the whole buffer, for an engine without
     /// `domicile_surface_submit_crop`.
     fn submit_uncropped(&self, surface: SurfaceId, buffer: BufferId, damage: (i32, i32, i32, i32)) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, SurfaceId, BufferId, i32, i32, i32, i32)> =
-            match self.symbol(b"domicile_surface_submit\0", "domicile_surface_submit") {
-                Ok(symbol) => symbol,
-                Err(_) => return,
-            };
+        let f = match self.function(
+            |library| &library.domicile_surface_submit,
+            "domicile_surface_submit",
+        ) {
+            Ok(symbol) => symbol,
+            Err(_) => return,
+        };
         let (x, y, width, height) = damage;
         // SAFETY: as above.
         unsafe { f(self.handle, surface, buffer, x, y, width, height) };
@@ -1690,9 +1344,8 @@ impl Engine {
     /// An engine without `domicile_displays_configure_modes` gets the layout
     /// without its modes, and lights each connector at its native one.
     pub fn configure_displays(&self, connectors: &[Connector]) {
-        type Hdr = unsafe extern "C" fn(*mut Handle, *const RawHdrLayout, u32);
-        if let Ok(f) = self.symbol::<Hdr>(
-            b"domicile_displays_configure_hdr\0",
+        if let Ok(f) = self.function(
+            |library| &library.domicile_displays_configure_hdr,
             "domicile_displays_configure_hdr",
         ) {
             let raw = hdr_layouts_from(connectors);
@@ -1701,9 +1354,8 @@ impl Engine {
             unsafe { f(self.handle, raw.as_ptr(), raw.len() as u32) };
             return;
         }
-        type Adaptive = unsafe extern "C" fn(*mut Handle, *const RawAdaptiveLayout, u32);
-        if let Ok(f) = self.symbol::<Adaptive>(
-            b"domicile_displays_configure_adaptive\0",
+        if let Ok(f) = self.function(
+            |library| &library.domicile_displays_configure_adaptive,
             "domicile_displays_configure_adaptive",
         ) {
             let raw = adaptive_layouts_from(connectors);
@@ -1712,9 +1364,8 @@ impl Engine {
             unsafe { f(self.handle, raw.as_ptr(), raw.len() as u32) };
             return;
         }
-        type Moded = unsafe extern "C" fn(*mut Handle, *const RawModedLayout, u32);
-        if let Ok(f) = self.symbol::<Moded>(
-            b"domicile_displays_configure_modes\0",
+        if let Ok(f) = self.function(
+            |library| &library.domicile_displays_configure_modes,
             "domicile_displays_configure_modes",
         ) {
             let raw = moded_layouts_from(connectors);
@@ -1723,8 +1374,8 @@ impl Engine {
             unsafe { f(self.handle, raw.as_ptr(), raw.len() as u32) };
             return;
         }
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *const RawLayout, u32)> = match self.symbol(
-            b"domicile_displays_configure\0",
+        let f = match self.function(
+            |library| &library.domicile_displays_configure,
             "domicile_displays_configure",
         ) {
             Ok(symbol) => symbol,
@@ -1742,11 +1393,10 @@ impl Engine {
     /// [`Engine::configure_displays`] like a connector. Off a tty the engine
     /// ignores it.
     pub fn configure_virtual_displays(&self, displays: &[VirtualDisplay]) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *const RawVirtualDisplay, u32)> = match self
-            .symbol(
-                b"domicile_virtual_displays_configure\0",
-                "domicile_virtual_displays_configure",
-            ) {
+        let f = match self.function(
+            |library| &library.domicile_virtual_displays_configure,
+            "domicile_virtual_displays_configure",
+        ) {
             Ok(symbol) => symbol,
             Err(_) => return,
         };
@@ -1775,8 +1425,11 @@ impl Engine {
 
     /// Applies touchpad and relative mouse settings, replacing the previous ones.
     pub fn configure_input(&self, input: &domicile_config::InputConfig) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *const c_char)> = self
-            .symbol(b"domicile_input_configure\0", "domicile_input_configure")
+        let f = self
+            .function(
+                |library| &library.domicile_input_configure,
+                "domicile_input_configure",
+            )
             .expect("the library was checked at load");
         let settings = serde_json::json!({
             "touchpad": input.touchpad,
@@ -1796,11 +1449,10 @@ impl Engine {
     /// The list replaces the last one. A device it does not name covers no
     /// display.
     pub fn configure_pointers(&self, pointers: &[Pointer]) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *const RawPointer, u32)> = match self
-            .symbol(
-                b"domicile_pointers_configure\0",
-                "domicile_pointers_configure",
-            ) {
+        let f = match self.function(
+            |library| &library.domicile_pointers_configure,
+            "domicile_pointers_configure",
+        ) {
             Ok(symbol) => symbol,
             Err(_) => return,
         };
@@ -1830,8 +1482,8 @@ impl Engine {
     /// it: the host session draws the monitors.
     pub fn set_gamma(&self, display: i64, ramp: &[u16]) {
         assert_eq!(ramp.len() % 3, 0, "a gamma ramp has three equal channels");
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, i64, *const u16, u32)> = match self.symbol(
-            b"domicile_displays_set_gamma\0",
+        let f = match self.function(
+            |library| &library.domicile_displays_set_gamma,
             "domicile_displays_set_gamma",
         ) {
             Ok(symbol) => symbol,
@@ -1846,8 +1498,8 @@ impl Engine {
     /// linear light: a night light on a display driven in HDR. An engine
     /// older than `domicile_displays_set_color_matrix` ignores it.
     pub fn set_color_matrix(&self, display: i64, matrix: &[f32; 9]) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, i64, *const f32)> = match self.symbol(
-            b"domicile_displays_set_color_matrix\0",
+        let f = match self.function(
+            |library| &library.domicile_displays_set_color_matrix,
             "domicile_displays_set_color_matrix",
         ) {
             Ok(symbol) => symbol,
@@ -1861,11 +1513,13 @@ impl Engine {
     /// Hands one emulated event to the shell's window, on a headless desk.
     /// Returns false for an engine older than `domicile_input_inject`.
     pub fn inject_input(&self, input: DeskInput) -> bool {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *const RawDeskInput)> =
-            match self.symbol(b"domicile_input_inject\0", "domicile_input_inject") {
-                Ok(symbol) => symbol,
-                Err(_) => return false,
-            };
+        let f = match self.function(
+            |library| &library.domicile_input_inject,
+            "domicile_input_inject",
+        ) {
+            Ok(symbol) => symbol,
+            Err(_) => return false,
+        };
         let raw = RawDeskInput::from(input);
         // SAFETY: as above, and `raw` outlives the call; the engine copies it.
         unsafe { f(self.handle, &raw) };
@@ -1877,11 +1531,10 @@ impl Engine {
     /// in the new color. An engine without `domicile_surface_set_color` draws
     /// every buffer as sRGB.
     pub fn set_surface_color(&self, surface: SurfaceId, color: Option<&Color>) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, SurfaceId, *const Color)> = match self
-            .symbol(
-                b"domicile_surface_set_color\0",
-                "domicile_surface_set_color",
-            ) {
+        let f = match self.function(
+            |library| &library.domicile_surface_set_color,
+            "domicile_surface_set_color",
+        ) {
             Ok(symbol) => symbol,
             Err(_) => return,
         };
@@ -1892,11 +1545,13 @@ impl Engine {
 
     /// Releases an imported buffer after the client destroys its `wl_buffer`.
     pub fn forget(&self, surface: SurfaceId, buffer: BufferId) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, SurfaceId, BufferId)> =
-            match self.symbol(b"domicile_buffer_destroy\0", "domicile_buffer_destroy") {
-                Ok(symbol) => symbol,
-                Err(_) => return,
-            };
+        let f = match self.function(
+            |library| &library.domicile_buffer_destroy,
+            "domicile_buffer_destroy",
+        ) {
+            Ok(symbol) => symbol,
+            Err(_) => return,
+        };
         // SAFETY: as above.
         unsafe { f(self.handle, surface, buffer) };
     }
@@ -1913,11 +1568,10 @@ impl Engine {
         size: (u32, u32),
         max_fps: u32,
     ) -> Result<CaptureId, EngineError> {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, i64, u32, u32, u32) -> CaptureId> = self
-            .symbol(
-                b"domicile_display_capture_start\0",
-                "domicile_display_capture_start",
-            )?;
+        let f = self.function(
+            |library| &library.domicile_display_capture_start,
+            "domicile_display_capture_start",
+        )?;
         // SAFETY: the handle is live for the life of self.
         let capture = unsafe { f(self.handle, display, size.0, size.1, max_fps) };
         match capture {
@@ -1937,11 +1591,10 @@ impl Engine {
         window: &str,
         max_fps: u32,
     ) -> Result<CaptureId, EngineError> {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *const c_char, u32) -> CaptureId> = self
-            .symbol(
-                b"domicile_browser_window_capture_start\0",
-                "domicile_browser_window_capture_start",
-            )?;
+        let f = self.function(
+            |library| &library.domicile_browser_window_capture_start,
+            "domicile_browser_window_capture_start",
+        )?;
         let no_capture = || EngineError::NoBrowserWindowCapture {
             window: window.into(),
         };
@@ -1957,9 +1610,9 @@ impl Engine {
 
     /// Captures at `size` from the next frame on.
     pub fn resize_capture(&self, capture: CaptureId, size: (u32, u32)) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, CaptureId, u32, u32)> = self
-            .symbol(
-                b"domicile_display_capture_resize\0",
+        let f = self
+            .function(
+                |library| &library.domicile_display_capture_resize,
                 "domicile_display_capture_resize",
             )
             .expect("an engine that started a capture can resize it");
@@ -1969,9 +1622,9 @@ impl Engine {
 
     /// Stops a capture and releases every frame of it still held.
     pub fn stop_capture(&self, capture: CaptureId) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, CaptureId)> = self
-            .symbol(
-                b"domicile_display_capture_stop\0",
+        let f = self
+            .function(
+                |library| &library.domicile_display_capture_stop,
                 "domicile_display_capture_stop",
             )
             .expect("an engine that started a capture can stop it");
@@ -1981,9 +1634,9 @@ impl Engine {
 
     /// Gives a captured frame's buffer back to the engine.
     pub fn release_captured(&self, capture: CaptureId, frame: u64) {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, CaptureId, u64)> = self
-            .symbol(
-                b"domicile_captured_frame_release\0",
+        let f = self
+            .function(
+                |library| &library.domicile_captured_frame_release,
                 "domicile_captured_frame_release",
             )
             .expect("an engine that sent a frame can take it back");
@@ -1996,9 +1649,9 @@ impl Engine {
     ///
     /// Lives here because only the compositor holds the browser's invitation.
     pub fn spike_window_center(&self) -> Option<u32> {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, *mut u32) -> bool> = self
-            .symbol(
-                b"domicile_engine_spike_sample_window_center\0",
+        let f = self
+            .function(
+                |library| &library.domicile_engine_spike_sample_window_center,
                 "domicile_engine_spike_sample_window_center",
             )
             .ok()?;
@@ -2012,11 +1665,10 @@ impl Engine {
     pub fn spike_pixel(&self, x: i32, y: i32) -> Option<u32> {
         // A missing symbol means a stale library build; log it, because it
         // would otherwise look like a point outside the window.
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, i32, i32, *mut u32) -> bool> = match self
-            .symbol(
-                b"domicile_engine_spike_sample_pixel\0",
-                "domicile_engine_spike_sample_pixel",
-            ) {
+        let f = match self.function(
+            |library| &library.domicile_engine_spike_sample_pixel,
+            "domicile_engine_spike_sample_pixel",
+        ) {
             Ok(symbol) => symbol,
             Err(err) => {
                 tracing::error!(
@@ -2041,11 +1693,10 @@ impl Engine {
     /// absent (`bounds: None`); negative-control checks rely on the
     /// difference.
     pub fn spike_find(&self, argb: u32) -> Option<Capture> {
-        let f: Symbol<unsafe extern "C" fn(*mut Handle, u32, *mut RawCapture) -> i32> = match self
-            .symbol(
-                b"domicile_engine_spike_find_color\0",
-                "domicile_engine_spike_find_color",
-            ) {
+        let f = match self.function(
+            |library| &library.domicile_engine_spike_find_color,
+            "domicile_engine_spike_find_color",
+        ) {
             Ok(symbol) => symbol,
             Err(err) => {
                 tracing::error!(
@@ -2082,8 +1733,14 @@ impl Engine {
         }
     }
 
-    fn symbol<T>(&self, name: &[u8], readable: &'static str) -> Result<Symbol<'_, T>, EngineError> {
-        symbol(&self.library, &self.path, name, readable)
+    /// One of the library's functions, or why it has none. `pick` names the
+    /// field of [`abi::EngineLibrary`] that holds it.
+    fn function<'library, T>(
+        &'library self,
+        pick: impl FnOnce(&'library abi::EngineLibrary) -> &'library Result<T, libloading::Error>,
+        name: &'static str,
+    ) -> Result<&'library T, EngineError> {
+        function(&self.library, &self.path, pick, name)
     }
 }
 
@@ -2098,7 +1755,7 @@ impl Drop for Engine {
 /// A free function because [`Engine::load`] calls it before an `Engine`
 /// exists.
 fn join(
-    library: &Library,
+    library: &abi::EngineLibrary,
     path: &Path,
     events: &RefCell<Vec<Event>>,
     socket: &Path,
@@ -2134,16 +1791,16 @@ fn join(
         presented_timed: Some(on_presented_timed),
     };
     let socket_c = CString::new(socket.as_os_str().as_encoded_bytes())?;
-    let connect: Symbol<unsafe extern "C" fn(*const c_char, Callbacks) -> *mut Handle> = symbol(
+    let connect = function(
         library,
         path,
-        b"domicile_engine_connect\0",
+        |library| &library.domicile_engine_connect,
         "domicile_engine_connect",
     )?;
-    let _: Symbol<unsafe extern "C" fn(*mut Handle, *const c_char)> = symbol(
+    let _ = function(
         library,
         path,
-        b"domicile_input_configure\0",
+        |library| &library.domicile_input_configure,
         "domicile_input_configure",
     )?;
     // SAFETY: the signature matches domicile_engine.h, the string is
@@ -2158,18 +1815,20 @@ fn join(
     }
 }
 
-fn symbol<'library, T>(
-    library: &'library Library,
+/// The function `pick` names, or an error naming the library that lacks it.
+fn function<'library, T>(
+    library: &'library abi::EngineLibrary,
     path: &Path,
-    name: &[u8],
-    readable: &'static str,
-) -> Result<Symbol<'library, T>, EngineError> {
-    // SAFETY: every caller states a signature that matches domicile_engine.h.
-    unsafe { library.get(name) }.map_err(|source| EngineError::Symbol {
-        path: path.to_path_buf(),
-        symbol: readable,
-        source,
-    })
+    pick: impl FnOnce(&'library abi::EngineLibrary) -> &'library Result<T, libloading::Error>,
+    name: &'static str,
+) -> Result<&'library T, EngineError> {
+    pick(library)
+        .as_ref()
+        .map_err(|source| EngineError::Symbol {
+            path: path.to_path_buf(),
+            symbol: name,
+            reason: source.to_string(),
+        })
 }
 
 /// The callbacks only queue events; they fire inside `dispatch`.
@@ -2364,7 +2023,7 @@ fn captured_from(record: &RawCapturedFrame) -> Result<CapturedFrame, String> {
             .map_err(|why| format!("a captured frame's fd would not duplicate: {why}"))
     };
     let pixels = match record.memory {
-        0 => CapturedPixels::Dmabuf {
+        abi::DOMICILE_CAPTURE_DMABUF => CapturedPixels::Dmabuf {
             modifier: record.modifier,
             planes: lent
                 .iter()
@@ -2377,7 +2036,7 @@ fn captured_from(record: &RawCapturedFrame) -> Result<CapturedFrame, String> {
                 })
                 .collect::<Result<_, String>>()?,
         },
-        1 => {
+        abi::DOMICILE_CAPTURE_SHM => {
             let plane = lent
                 .first()
                 .ok_or("a shared memory frame came with no plane")?;
@@ -2605,14 +2264,14 @@ fn inputs_from(records: &[RawInputDevice]) -> Vec<ListedInput> {
 /// A `DomicileInputDeviceKind`. A kind this compositor does not know is from a
 /// newer engine, and listed as other rather than dropped.
 fn input_kind(kind: u8) -> InputKind {
-    match kind {
-        0 => InputKind::Keyboard,
-        1 => InputKind::Mouse,
-        2 => InputKind::Touchpad,
-        3 => InputKind::Touchscreen,
-        4 => InputKind::PointingStick,
-        5 => InputKind::Tablet,
-        6 => InputKind::Other,
+    match abi::DomicileInputDeviceKind::from(kind) {
+        abi::DOMICILE_INPUT_DEVICE_KEYBOARD => InputKind::Keyboard,
+        abi::DOMICILE_INPUT_DEVICE_MOUSE => InputKind::Mouse,
+        abi::DOMICILE_INPUT_DEVICE_TOUCHPAD => InputKind::Touchpad,
+        abi::DOMICILE_INPUT_DEVICE_TOUCHSCREEN => InputKind::Touchscreen,
+        abi::DOMICILE_INPUT_DEVICE_POINTING_STICK => InputKind::PointingStick,
+        abi::DOMICILE_INPUT_DEVICE_GRAPHICS_TABLET => InputKind::Tablet,
+        abi::DOMICILE_INPUT_DEVICE_OTHER => InputKind::Other,
         unknown => {
             tracing::error!(
                 kind = unknown,
@@ -2625,11 +2284,11 @@ fn input_kind(kind: u8) -> InputKind {
 
 /// A `DomicileInputDeviceConnection`, as [`input_kind`] reads a kind.
 fn input_connection(connection: u8) -> InputConnection {
-    match connection {
-        0 => InputConnection::Unknown,
-        1 => InputConnection::Internal,
-        2 => InputConnection::Usb,
-        3 => InputConnection::Bluetooth,
+    match abi::DomicileInputDeviceConnection::from(connection) {
+        abi::DOMICILE_INPUT_CONNECTION_UNKNOWN => InputConnection::Unknown,
+        abi::DOMICILE_INPUT_CONNECTION_INTERNAL => InputConnection::Internal,
+        abi::DOMICILE_INPUT_CONNECTION_USB => InputConnection::Usb,
+        abi::DOMICILE_INPUT_CONNECTION_BLUETOOTH => InputConnection::Bluetooth,
         unknown => {
             tracing::error!(
                 connection = unknown,
@@ -2714,7 +2373,7 @@ fn shown_from(time_ns: i64, refresh_ns: i64, flags: u32, drawn: Drawn) -> Option
     let nanos = |ns: i64| {
         Duration::from_nanos(u64::try_from(ns).expect("the engine reports no time before boot"))
     };
-    (flags & PRESENTED_DISCARDED == 0).then(|| Shown {
+    (flags & abi::DOMICILE_PRESENTED_DISCARDED == 0).then(|| Shown {
         time: nanos(time_ns),
         refresh: (refresh_ns != 0).then(|| nanos(refresh_ns)),
         kind: flags,
@@ -2866,9 +2525,9 @@ fn hdr_displays_from(records: &[RawHdrDisplay]) -> Vec<Display> {
 /// A `DOMICILE_HDR_*` value. One this compositor has no name for is
 /// unsupported, the state that asks nothing of it.
 fn hdr_state_from(raw: i32) -> HdrState {
-    match raw {
-        1 => HdrState::Off,
-        2 => HdrState::On,
+    match u32::try_from(raw) {
+        Ok(abi::DOMICILE_HDR_OFF) => HdrState::Off,
+        Ok(abi::DOMICILE_HDR_ON) => HdrState::On,
         _ => HdrState::Unsupported,
     }
 }
@@ -2886,9 +2545,9 @@ fn whole(luminance: f32) -> u32 {
 /// A `DOMICILE_ADAPTIVE_SYNC_*` value. One this compositor has no name for is
 /// unsupported, the state that asks nothing of it.
 fn adaptive_sync_from(raw: i32) -> AdaptiveSync {
-    match raw {
-        1 => AdaptiveSync::Off,
-        2 => AdaptiveSync::On,
+    match u32::try_from(raw) {
+        Ok(abi::DOMICILE_ADAPTIVE_SYNC_OFF) => AdaptiveSync::Off,
+        Ok(abi::DOMICILE_ADAPTIVE_SYNC_ON) => AdaptiveSync::On,
         _ => AdaptiveSync::Unsupported,
     }
 }
@@ -2950,14 +2609,14 @@ fn gamma_sizes_from(records: &[RawRampedDisplay]) -> HashMap<i64, u32> {
 /// `wl_output.transform` order.
 fn abi_transform(transform: BufferTransform) -> u32 {
     match transform {
-        BufferTransform::Normal => 0,
-        BufferTransform::_90 => 1,
-        BufferTransform::_180 => 2,
-        BufferTransform::_270 => 3,
-        BufferTransform::Flipped => 4,
-        BufferTransform::Flipped90 => 5,
-        BufferTransform::Flipped180 => 6,
-        BufferTransform::Flipped270 => 7,
+        BufferTransform::Normal => abi::DOMICILE_BUFFER_TRANSFORM_NORMAL,
+        BufferTransform::_90 => abi::DOMICILE_BUFFER_TRANSFORM_ROTATE_90,
+        BufferTransform::_180 => abi::DOMICILE_BUFFER_TRANSFORM_ROTATE_180,
+        BufferTransform::_270 => abi::DOMICILE_BUFFER_TRANSFORM_ROTATE_270,
+        BufferTransform::Flipped => abi::DOMICILE_BUFFER_TRANSFORM_FLIPPED,
+        BufferTransform::Flipped90 => abi::DOMICILE_BUFFER_TRANSFORM_FLIPPED_90,
+        BufferTransform::Flipped180 => abi::DOMICILE_BUFFER_TRANSFORM_FLIPPED_180,
+        BufferTransform::Flipped270 => abi::DOMICILE_BUFFER_TRANSFORM_FLIPPED_270,
     }
 }
 
@@ -2971,10 +2630,10 @@ fn layouts_from(connectors: &[Connector]) -> Vec<RawLayout> {
             x: connector.origin.0,
             y: connector.origin.1,
             transform: match connector.transform {
-                DisplayTransform::Normal => 0,
-                DisplayTransform::Rotate90 => 1,
-                DisplayTransform::Rotate180 => 2,
-                DisplayTransform::Rotate270 => 3,
+                DisplayTransform::Normal => abi::DOMICILE_DISPLAY_TRANSFORM_NORMAL,
+                DisplayTransform::Rotate90 => abi::DOMICILE_DISPLAY_TRANSFORM_ROTATE_90,
+                DisplayTransform::Rotate180 => abi::DOMICILE_DISPLAY_TRANSFORM_ROTATE_180,
+                DisplayTransform::Rotate270 => abi::DOMICILE_DISPLAY_TRANSFORM_ROTATE_270,
             },
             scale: connector.scale,
             desk_x: connector.desk.map_or(0, |desk| desk.position.0),
@@ -3085,83 +2744,6 @@ mod tests {
     use std::os::fd::IntoRawFd as _;
 
     #[test]
-    fn a_captured_frame_is_the_record_the_c_header_declares() {
-        // 16 (four `uint32_t`) + 8 (modifier) + 4 (count) + 48 (four planes)
-        // + 32 (content and damage) + 4 tail padding.
-        assert_eq!(std::mem::size_of::<RawCapturedFrame>(), 112);
-    }
-
-    #[test]
-    fn a_shm_buffer_is_the_five_fields_the_c_header_declares() {
-        assert_eq!(std::mem::size_of::<ShmBuffer>(), 20);
-        assert_eq!(std::mem::offset_of!(ShmBuffer, fourcc), 16);
-    }
-
-    #[test]
-    fn a_subsurface_is_laid_out_as_the_engine_reads_it() {
-        // `DomicileSubsurface`: a u32, padding, four doubles, a u8, padding.
-        assert_eq!(std::mem::size_of::<Subsurface>(), 48);
-        assert_eq!(std::mem::offset_of!(Subsurface, x), 8);
-        assert_eq!(std::mem::offset_of!(Subsurface, above), 40);
-    }
-
-    #[test]
-    fn a_color_is_the_record_the_c_header_declares() {
-        // 2 enums + reference + has_mastering (16), four chromaticities (32),
-        // then four floats (16).
-        assert_eq!(std::mem::size_of::<Color>(), 64);
-        assert_eq!(std::mem::offset_of!(Color, mastering_red), 16);
-        assert_eq!(std::mem::offset_of!(Color, mastering_min_luminance), 48);
-        assert_eq!(std::mem::offset_of!(Color, max_fall), 60);
-    }
-
-    #[test]
-    fn the_callbacks_are_the_user_data_and_twenty_seven_pointers_the_c_header_declares() {
-        // `released` follows `configure`, and `presented_timed` is last, as
-        // in the header.
-        assert_eq!(std::mem::size_of::<Callbacks>(), 28 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, released), 2 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, copied_items), 9 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, frame_done), 10 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, presented), 11 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, imported), 12 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, connected_displays), 13 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, disconnected), 14 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, compositing), 15 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, ramped_displays), 16 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, moded_displays), 17 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, browser_windows), 18 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, adaptive_displays), 19 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, configure_zoomed), 20 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, hdr_displays), 21 * 8);
-        assert_eq!(
-            std::mem::offset_of!(Callbacks, listed_browser_windows),
-            22 * 8
-        );
-        assert_eq!(std::mem::offset_of!(Callbacks, input_devices), 23 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, capture_failed), 24 * 8);
-        assert_eq!(
-            std::mem::offset_of!(Callbacks, viewed_browser_windows),
-            25 * 8
-        );
-        assert_eq!(std::mem::offset_of!(Callbacks, showing), 26 * 8);
-        assert_eq!(std::mem::offset_of!(Callbacks, presented_timed), 27 * 8);
-    }
-
-    #[test]
-    fn an_input_device_is_two_strings_and_its_numbers_as_in_the_c_header() {
-        // 2 strings (16), id (4), vendor and product (4), kind and connection
-        // (2), then tail padding to 8.
-        assert_eq!(std::mem::size_of::<RawInputDevice>(), 32);
-        assert_eq!(std::mem::offset_of!(RawInputDevice, sys_path), 8);
-        assert_eq!(std::mem::offset_of!(RawInputDevice, id), 16);
-        assert_eq!(std::mem::offset_of!(RawInputDevice, vendor_id), 20);
-        assert_eq!(std::mem::offset_of!(RawInputDevice, product_id), 22);
-        assert_eq!(std::mem::offset_of!(RawInputDevice, kind), 24);
-        assert_eq!(std::mem::offset_of!(RawInputDevice, connection), 25);
-    }
-
-    #[test]
     fn a_failed_capture_carries_the_engines_cause() {
         let events = RefCell::new(Vec::new());
         let queue = (&events as *const RefCell<Vec<Event>>) as *mut c_void;
@@ -3233,22 +2815,6 @@ mod tests {
     }
 
     #[test]
-    fn an_hdr_display_is_an_adaptive_display_and_its_luminances() {
-        // 88 (`DomicileAdaptiveDisplay`) + 4 + 4 * 4 + 4 tail padding.
-        assert_eq!(std::mem::size_of::<RawHdrDisplay>(), 112);
-        assert_eq!(std::mem::offset_of!(RawHdrDisplay, hdr), 88);
-        assert_eq!(std::mem::offset_of!(RawHdrDisplay, sdr_white_nits), 104);
-    }
-
-    #[test]
-    fn an_hdr_layout_is_an_adaptive_layout_a_flag_and_a_white() {
-        // 72 (`DomicileAdaptiveLayout`) + 4 + 4.
-        assert_eq!(std::mem::size_of::<RawHdrLayout>(), 80);
-        assert_eq!(std::mem::offset_of!(RawHdrLayout, hdr), 72);
-        assert_eq!(std::mem::offset_of!(RawHdrLayout, sdr_white_nits), 76);
-    }
-
-    #[test]
     fn a_display_says_whether_it_is_in_hdr_and_how_bright_it_gets() {
         let (panel, _name) = named(
             RawDisplay {
@@ -3314,20 +2880,6 @@ mod tests {
     }
 
     #[test]
-    fn an_adaptive_display_is_a_moded_display_and_its_state() {
-        // 80 (`DomicileModedDisplay`) + 4 + 4 tail padding.
-        assert_eq!(std::mem::size_of::<RawAdaptiveDisplay>(), 88);
-        assert_eq!(std::mem::offset_of!(RawAdaptiveDisplay, adaptive_sync), 80);
-    }
-
-    #[test]
-    fn an_adaptive_layout_is_a_moded_layout_and_a_flag() {
-        // 64 (`DomicileModedLayout`) + 4 + 4 tail padding.
-        assert_eq!(std::mem::size_of::<RawAdaptiveLayout>(), 72);
-        assert_eq!(std::mem::offset_of!(RawAdaptiveLayout, adaptive_sync), 64);
-    }
-
-    #[test]
     fn a_display_says_whether_it_scans_out_with_adaptive_sync() {
         let (panel, _name) = named(
             RawDisplay {
@@ -3384,25 +2936,6 @@ mod tests {
         assert_eq!(raw[0].adaptive_sync, 1);
         assert_eq!(raw[1].adaptive_sync, 0);
         assert_eq!(raw[0].moded, moded_layouts_from(&[asking])[0]);
-    }
-
-    #[test]
-    fn a_moded_display_is_a_ramped_display_and_its_modes() {
-        // 64 (`DomicileRampedDisplay`) + 8 (pointer) + 4 (`mode_count`) + 4
-        // tail padding. A mode is three `int32_t`.
-        assert_eq!(std::mem::size_of::<RawMode>(), 12);
-        assert_eq!(std::mem::size_of::<RawModedDisplay>(), 80);
-        assert_eq!(std::mem::offset_of!(RawModedDisplay, modes), 64);
-        assert_eq!(std::mem::offset_of!(RawModedDisplay, mode_count), 72);
-    }
-
-    #[test]
-    fn a_moded_layout_is_a_layout_a_mode_and_a_rate() {
-        // 48 (`DomicileDisplayLayout`) + 12 (three `int32_t`) + 4 tail
-        // padding.
-        assert_eq!(std::mem::size_of::<RawModedLayout>(), 64);
-        assert_eq!(std::mem::offset_of!(RawModedLayout, mode_width), 48);
-        assert_eq!(std::mem::offset_of!(RawModedLayout, refresh_mhz), 56);
     }
 
     #[test]
@@ -3532,25 +3065,6 @@ mod tests {
     }
 
     #[test]
-    fn a_browser_window_is_three_strings_as_in_the_c_header() {
-        assert_eq!(std::mem::size_of::<RawBrowserWindow>(), 3 * 8);
-        assert_eq!(std::mem::offset_of!(RawBrowserWindow, title), 8);
-        assert_eq!(std::mem::offset_of!(RawBrowserWindow, app_id), 16);
-    }
-
-    #[test]
-    fn a_listed_browser_window_is_four_strings_and_a_flag_as_in_the_c_header() {
-        assert_eq!(std::mem::size_of::<RawListedBrowserWindow>(), 5 * 8);
-        assert_eq!(std::mem::offset_of!(RawListedBrowserWindow, title), 8);
-        assert_eq!(std::mem::offset_of!(RawListedBrowserWindow, app_id), 16);
-        assert_eq!(std::mem::offset_of!(RawListedBrowserWindow, url), 24);
-        assert_eq!(
-            std::mem::offset_of!(RawListedBrowserWindow, off_the_record),
-            32
-        );
-    }
-
-    #[test]
     fn the_listed_browser_windows_are_copied_out_of_their_records() {
         let events = RefCell::new(Vec::new());
         let queue = (&events as *const RefCell<Vec<Event>>) as *mut c_void;
@@ -3621,14 +3135,6 @@ mod tests {
                 views: Vec::new(),
             }])]
         );
-    }
-
-    #[test]
-    fn a_browser_window_view_is_a_string_an_index_and_four_numbers_as_in_the_c_header() {
-        assert_eq!(std::mem::size_of::<RawBrowserWindowView>(), 4 * 8);
-        assert_eq!(std::mem::offset_of!(RawBrowserWindowView, window), 8);
-        assert_eq!(std::mem::offset_of!(RawBrowserWindowView, x), 12);
-        assert_eq!(std::mem::offset_of!(RawBrowserWindowView, height), 24);
     }
 
     #[test]
@@ -3802,17 +3308,10 @@ mod tests {
 
     /// The clipboard numbers are part of the ABI.
     #[test]
-    fn each_clipboard_crosses_as_the_number_the_c_header_gives_it() {
-        assert_eq!(Clipboard::Copy.as_raw(), 0);
-        assert_eq!(Clipboard::Primary.as_raw(), 1);
-        assert_eq!(clipboard_from(0), Clipboard::Copy);
-        assert_eq!(clipboard_from(1), Clipboard::Primary);
-    }
-
-    /// `DomicileClipboardItem` is a pointer, a pointer and a `size_t`.
-    #[test]
-    fn a_clipboard_item_is_the_record_the_c_header_declares() {
-        assert_eq!(std::mem::size_of::<RawClipboardItem>(), 24);
+    fn each_clipboard_comes_back_as_the_one_it_crossed_as() {
+        for clipboard in [Clipboard::Copy, Clipboard::Primary] {
+            assert_eq!(clipboard_from(clipboard.as_raw()), clipboard);
+        }
     }
 
     /// What the browser copied, as items, becomes the text and image it holds.
@@ -3874,36 +3373,6 @@ mod tests {
         clipboard_from(2);
     }
 
-    /// Struct size checks mirror the C header's `static_assert`s. They catch
-    /// added or dropped fields, not reorders.
-    #[test]
-    fn a_capture_is_the_six_int32_the_c_header_declares() {
-        assert_eq!(
-            std::mem::size_of::<RawCapture>(),
-            6 * std::mem::size_of::<i32>()
-        );
-    }
-
-    #[test]
-    fn a_display_is_the_one_int64_the_pointer_and_seven_int32_the_c_header_declares() {
-        // 8 (id) + 8 (name) + 28 (seven `int32_t`) + 4 tail padding. A
-        // literal, because padding is part of the ABI.
-        assert_eq!(std::mem::size_of::<RawDisplay>(), 48);
-    }
-
-    #[test]
-    fn a_connected_display_is_a_display_and_a_pointer() {
-        // 48 (`DomicileDisplay`) + 8 (connector). No padding.
-        assert_eq!(std::mem::size_of::<RawConnectedDisplay>(), 56);
-    }
-
-    #[test]
-    fn a_ramped_display_is_a_connected_display_and_a_uint32() {
-        // 56 (`DomicileConnectedDisplay`) + 4 (`gamma_size`) + 4 tail padding.
-        assert_eq!(std::mem::size_of::<RawRampedDisplay>(), 64);
-        assert_eq!(std::mem::offset_of!(RawRampedDisplay, gamma_size), 56);
-    }
-
     #[test]
     fn a_display_with_no_gamma_has_no_gamma_size() {
         let (laptop, _laptop_name) = named(
@@ -3936,24 +3405,11 @@ mod tests {
     }
 
     #[test]
-    fn a_connector_is_the_int64_four_int32s_double_and_desk_the_c_header_declares() {
-        // 8 (id) + 16 (three `int32_t`, one `uint32_t`) + 8 (`double`) + 16
-        // (desk). No padding: the `double` is already aligned.
-        assert_eq!(std::mem::size_of::<RawLayout>(), 48);
-    }
-
-    #[test]
-    fn a_desk_input_is_the_record_the_c_header_declares() {
-        // 4 (kind) + 4 padding + 16 (two `double`s) + 8 (code, pressed).
-        assert_eq!(std::mem::size_of::<RawDeskInput>(), 32);
-    }
-
-    #[test]
-    fn each_desk_input_has_the_kind_the_c_header_numbers() {
+    fn each_desk_input_has_the_kind_the_c_header_names() {
         assert_eq!(
             RawDeskInput::from(DeskInput::Pointer { x: 1.5, y: 2.0 }),
             RawDeskInput {
-                kind: 0,
+                kind: abi::DOMICILE_DESK_INPUT_POINTER,
                 x: 1.5,
                 y: 2.0,
                 code: 0,
@@ -3966,7 +3422,7 @@ mod tests {
                 pressed: true
             }),
             RawDeskInput {
-                kind: 1,
+                kind: abi::DOMICILE_DESK_INPUT_BUTTON,
                 x: 0.0,
                 y: 0.0,
                 code: 0x110,
@@ -3976,7 +3432,7 @@ mod tests {
         assert_eq!(
             RawDeskInput::from(DeskInput::Scroll { dx: 0.0, dy: -15.0 }),
             RawDeskInput {
-                kind: 2,
+                kind: abi::DOMICILE_DESK_INPUT_SCROLL,
                 x: 0.0,
                 y: -15.0,
                 code: 0,
@@ -3989,19 +3445,13 @@ mod tests {
                 pressed: false
             }),
             RawDeskInput {
-                kind: 3,
+                kind: abi::DOMICILE_DESK_INPUT_KEY,
                 x: 0.0,
                 y: 0.0,
                 code: 30,
                 pressed: 0
             }
         );
-    }
-
-    #[test]
-    fn a_virtual_display_is_the_record_the_c_header_declares() {
-        // 8 (id) + 3 * 4 (mode, rate) + 4 padding + 8 (name).
-        assert_eq!(std::mem::size_of::<RawVirtualDisplay>(), 32);
     }
 
     #[test]
@@ -4021,12 +3471,6 @@ mod tests {
         assert!(display(VirtualDisplay::id_of(1)).is_virtual());
         // EDID-derived ids are positive.
         assert!(!display(1).is_virtual());
-    }
-
-    #[test]
-    fn a_pointer_target_is_the_pointer_and_int64_the_c_header_declares() {
-        // 8 (device) + 8 (display id). No padding.
-        assert_eq!(std::mem::size_of::<RawPointer>(), 16);
     }
 
     #[test]

@@ -502,6 +502,7 @@ dependencies = [
  "base64",
  "domicile-agents",
  "domicile-config",
+ "domicile-engine-abi",
  "domicile-host",
  "domicile-launch",
  "domicile-portal",
@@ -560,6 +561,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "domicile-engine-abi"
+version = "0.0.0"
+dependencies = [
+ "bindgen",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

@@ -302,6 +302,22 @@ Callbacks (engine → compositor):
   `ReclaimResources`.
 - `domicile_engine.h` is the full ABI, including the lifetime calls.
 
+### One header, two ships
+
+- The compositor's side of the ABI is generated from the headers
+  (`domicile_engine.h` and `domicile_engine_spike.h`) by bindgen in its build
+  script, with the configuration in `packages/domicile-engine-abi`. No struct,
+  callback, constant or signature is restated in Rust.
+- The compositor and the engine ship separately, and a compositor must work
+  with the engine released before it. So a released struct, constant, typedef
+  or function signature never changes, and `DomicileEngineCallbacks` only grows
+  at the end: an older engine reads the prefix it knows. Removing an item is
+  fine. Add a new struct with a new function or callback instead of changing
+  one.
+- `packages/rust-checks/tests/rust-engine-abi-only-grows.sh` enforces that
+  against the headers of the engine the base commit pins
+  (`engine-release.nix`'s `commit`).
+
 ### Buffer import
 
 The browser imports each dmabuf. The producer submits its own frames.

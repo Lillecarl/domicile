@@ -936,9 +936,9 @@ fn the_desk_pointer_is_a_point_or_nothing_on_the_wire() {
     );
 }
 
-/// The engine writes these lines itself (`AgentInputReachedMessage` and
-/// `PersonInAgentsWindowMessage`), its serial a double: in exponent form
-/// once large, as a clock serial is, and with a `.0` when small.
+/// The engine writes these lines itself (its generated `written_lines.cc`),
+/// its serial an int while it fits one and else a double, in exponent form
+/// once large, as a clock serial is.
 #[test]
 fn the_browser_answers_an_agents_input_on_the_wire() {
     assert_eq!(

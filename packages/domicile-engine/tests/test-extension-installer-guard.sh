@@ -126,10 +126,13 @@ expect "and the stand-in sends that type with those fields" "yes" \
     grep -q '"settings": ' "$STAND_IN" &&
     echo yes || echo no)"
 CHANNEL="$ROOT/packages/domicile-engine/src/components/domicile/browser/control_channel.cc"
+READER="$ROOT/packages/domicile-engine/src/components/domicile/common/host_lines.cc"
 expect "and the engine dispatches on that type and reads those fields" "yes" \
-  "$(grep -q '\*type == "extensions"' "$CHANNEL" &&
-    grep -q 'Strings(message, "web_store")' "$CHANNEL" &&
-    grep -q 'Strings(message, "unpacked")' "$CHANNEL" &&
+  "$(grep -qF 'ControlChannel::Handle(wire::HostLineExtensions line)' "$CHANNEL" &&
+    grep -qF -- '*tag == "extensions"' "$READER" &&
+    grep -qF 'Required(dict, "web_store", out.web_store, at)' "$READER" &&
+    grep -qF 'Required(dict, "unpacked", out.unpacked, at)' "$READER" &&
+    grep -qF 'Required(dict, "settings", out.settings, at)' "$READER" &&
     echo yes || echo no)"
 
 echo

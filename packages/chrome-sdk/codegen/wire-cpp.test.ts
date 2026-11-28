@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
 import type { JsonSchema, RootSchema } from "./json-schema";
-import { enumeratorOf, memberOf, pascal, readerOfLines } from "./wire-cpp";
+import {
+  enumeratorOf,
+  memberOf,
+  pascal,
+  readerOfLines,
+  writerOfLines,
+} from "./wire-cpp";
 
 /** A union of lines, as schemars writes `HostMessage`. */
 const linesOf = (
@@ -130,5 +136,73 @@ describe("readerOfLines", () => {
         ["shown"],
       ),
     ).toThrow("Tree holds itself");
+  });
+});
+
+describe("writerOfLines", () => {
+  const reader = read(PRESENCES, ["shown"]);
+  const written = linesOf(
+    {
+      said: {
+        at: { $ref: "#/$defs/Tilt" },
+        to: { type: ["string", "null"] },
+        words: { items: { type: "string" }, type: "array" },
+      },
+      unwritten: { what: { type: "string" } },
+    },
+    { said: ["at", "words"], unwritten: ["what"] },
+    { Tilt: { enum: ["none", "rotate-90"], type: "string" } },
+  );
+  const write = (beside: boolean) =>
+    writerOfLines(written, {
+      header: ["A test."],
+      lines: [{ name: "TestOut", union: "Line", writes: ["said"] }],
+      path: "components/test/test_out.h",
+      ...(beside
+        ? { beside: { path: "components/test/test_lines.h", reader } }
+        : {}),
+    });
+
+  it("writes each line it names with its tag, and nothing else", () => {
+    const { header, source } = write(false);
+    expect(header).toContain("struct TestOutSaid {");
+    expect(header).not.toContain("TestOutUnwritten");
+    expect(header).toContain(
+      "base::DictValue WriteLine(const TestOutSaid& line);",
+    );
+    expect(source).toContain('dict.Set("type", "said");');
+  });
+
+  it("leaves an absent optional out rather than writing null", () => {
+    const { source } = write(false);
+    expect(source).toContain(
+      '  if (value.to) {\n    dict.Set("to", ValueOf(*value.to));\n  }\n',
+    );
+    expect(source).toContain('  dict.Set("words", ValueOf(value.words));\n');
+  });
+
+  it("reuses a type the reader beside it declares", () => {
+    const alone = write(false);
+    expect(alone.header).toContain("enum class Tilt {");
+    expect(alone.header).toContain("std::string_view NameOf(Tilt value);");
+    expect(alone.header).not.toContain("test_lines.h");
+    const beside = write(true);
+    expect(beside.header).not.toContain("enum class Tilt {");
+    expect(beside.header).not.toContain("NameOf(Tilt");
+    expect(beside.header).toContain('#include "components/test/test_lines.h"');
+  });
+
+  it("writes a line the reader beside it reads with that reader's struct", () => {
+    const { header, source } = writerOfLines(PRESENCES, {
+      beside: { path: "components/test/test_lines.h", reader },
+      header: ["A test."],
+      lines: [{ name: "TestLine", union: "Line", writes: ["shown"] }],
+      path: "components/test/test_out.h",
+    });
+    expect(header).not.toContain("struct TestLineShown {");
+    expect(header).toContain(
+      "base::DictValue WriteLine(const TestLineShown& line);",
+    );
+    expect(source).toContain('dict.Set("type", "shown");');
   });
 });

@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
@@ -108,6 +110,29 @@ bool IsIPv4(std::string_view host) {
          });
 }
 
+// Sets `into`'s site access from the line's. False if a site is no host.
+bool TakeSiteAccess(const wire::SiteAccess& access, ExtensionSettings& into) {
+  if (const auto* mode = std::get_if<wire::SiteAccessMode>(&access)) {
+    switch (*mode) {
+      case wire::SiteAccessMode::kOnClick:
+        into.site_access = SiteAccess::kOnClick;
+        return true;
+      case wire::SiteAccessMode::kAllSites:
+        into.site_access = SiteAccess::kAllSites;
+        return true;
+    }
+    NOTREACHED();
+  }
+  into.site_access = SiteAccess::kSpecificSites;
+  for (const std::string& site : std::get<std::vector<std::string>>(access)) {
+    if (!SitePattern(site)) {
+      return false;
+    }
+    into.sites.push_back(base::ToLowerASCII(site));
+  }
+  return true;
+}
+
 void SetSwitch(base::DictValue& settings,
                const char* key,
                const std::optional<bool>& value) {
@@ -183,6 +208,20 @@ base::DictValue OneExtensionSettingsValue(const ExtensionSettings& settings) {
     }
   }
   return value;
+}
+
+std::optional<ExtensionSettingsMap> ExtensionSettingsOf(
+    const base::flat_map<std::string, wire::ExtensionSettings>& settings) {
+  ExtensionSettingsMap read;
+  for (const auto& [id, line] : settings) {
+    ExtensionSettings& into = read[id];
+    into.file_access = line.file_access;
+    into.user_scripts = line.user_scripts;
+    if (line.site_access && !TakeSiteAccess(*line.site_access, into)) {
+      return std::nullopt;
+    }
+  }
+  return read;
 }
 
 base::DictValue ExtensionSettingsValue(const ExtensionSettingsMap& settings) {

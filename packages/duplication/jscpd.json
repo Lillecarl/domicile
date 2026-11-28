@@ -25,7 +25,9 @@
     "packages/chrome-sdk/src/shell-wire-enums.ts",
     "packages/domicile-engine/src/components/domicile/common/wire_enums.h",
     "packages/domicile-engine/src/components/domicile/common/host_lines.h",
-    "packages/domicile-engine/src/components/domicile/common/host_lines.cc"
+    "packages/domicile-engine/src/components/domicile/common/host_lines.cc",
+    "packages/domicile-engine/src/components/domicile/common/written_lines.h",
+    "packages/domicile-engine/src/components/domicile/common/written_lines.cc"
   ],
   "minLines": 8,
   "minTokens": 70

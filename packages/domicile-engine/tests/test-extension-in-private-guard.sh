@@ -131,11 +131,12 @@ expect "and the guard spells a profile as the wire does" "yes" \
     grep -qF '\"private\": true, \"extensions\": $PRIVATE_EXTENSIONS' "$GUARD" &&
     echo yes || echo no)"
 CHANNEL="$ROOT/packages/domicile-engine/src/components/domicile/browser/control_channel.cc"
-PROFILES="$ROOT/packages/domicile-engine/src/components/domicile/browser/browser_profiles.cc"
+READER="$ROOT/packages/domicile-engine/src/components/domicile/common/host_lines.cc"
 expect "and the engine reads them" "yes" \
-  "$(grep -q '"browser_profiles"' "$CHANNEL" &&
-    grep -q 'FindList("profiles")' "$PROFILES" &&
-    grep -q 'Find("extensions")' "$PROFILES" &&
+  "$(grep -qF 'ControlChannel::Handle(wire::HostLineBrowserProfiles line)' "$CHANNEL" &&
+    grep -qF -- '*tag == "browser_profiles"' "$READER" &&
+    grep -qF 'Required(dict, "profiles", out.profiles, at)' "$READER" &&
+    grep -qF 'Optional(dict, "extensions", out.extensions, at)' "$READER" &&
     echo yes || echo no)"
 
 echo

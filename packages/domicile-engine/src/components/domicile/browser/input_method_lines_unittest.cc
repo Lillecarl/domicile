@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <variant>
 
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
@@ -25,6 +26,29 @@ base::DictValue ImeLineRead(const std::string& line) {
       base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
   EXPECT_TRUE(parsed) << line;
   return parsed ? std::move(*parsed) : base::DictValue();
+}
+
+// `line` through the generated reader as `Line`, or nullopt where it refuses
+// it.
+template <typename Line>
+std::optional<Line> HostLineRead(const base::DictValue& line) {
+  base::expected<wire::HostLine, std::string> read = wire::ReadHostLine(line);
+  if (!read.has_value()) {
+    return std::nullopt;
+  }
+  return std::get<Line>(*read);
+}
+
+std::optional<HeardComposition> ReadComposition(const base::DictValue& line) {
+  const std::optional<wire::HostLineComposition> read =
+      HostLineRead<wire::HostLineComposition>(line);
+  return read ? std::make_optional(CompositionOf(*read)) : std::nullopt;
+}
+
+std::optional<PassedKey> ReadPassedKey(const base::DictValue& line) {
+  const std::optional<wire::HostLineKeyPassed> read =
+      HostLineRead<wire::HostLineKeyPassed>(line);
+  return read ? std::make_optional(PassedKeyOf(*read)) : std::nullopt;
 }
 
 // What the compositor's serde reads: an enabled field with its text, kind and

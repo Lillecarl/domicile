@@ -5,7 +5,8 @@
 # `src/desktop/portal-wire-types.ts`, `src/wire-enums.ts` and
 # `src/shell-wire-enums.ts`, the engine's
 # lists of the same names (`wire_enums.h`, `wire_enums.mojom` and two `.idl`
-# files), and its reader of the compositor's lines (`host_lines.{h,cc}`).
+# files), its reader of the compositor's lines (`host_lines.{h,cc}`) and its
+# writer of its own (`written_lines.{h,cc}`).
 #
 # The schema itself is checked against the Rust types by
 # `domicile-protocol/tests/schema.rs`. A protocol change that is not
@@ -25,6 +26,8 @@ CHECKED_IN=(
   "$ROOT/packages/domicile-engine/src/components/domicile/mojom/wire_enums.mojom"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/host_lines.h"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/host_lines.cc"
+  "$ROOT/packages/domicile-engine/src/components/domicile/common/written_lines.h"
+  "$ROOT/packages/domicile-engine/src/components/domicile/common/written_lines.cc"
   "$ROOT/packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_cursor_shape.idl"
   "$ROOT/packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_theme.idl"
 )

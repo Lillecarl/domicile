@@ -10,7 +10,9 @@
 #include <string_view>
 #include <vector>
 
+#include "base/containers/flat_map.h"
 #include "base/values.h"
+#include "components/domicile/common/host_lines.h"
 
 namespace domicile {
 
@@ -62,6 +64,14 @@ std::optional<ExtensionSettingsMap> ParseExtensionSettings(
 // One extension's settings, as ParseExtensionSettings reads each.
 std::optional<ExtensionSettings> ParseOneExtensionSettings(
     const base::DictValue& settings);
+
+// The settings an `extensions` line names, which the generated reader has
+// already read (`common/host_lines.h`), with each site lowercased. Nothing
+// when a site is no host SitePattern takes, so a bad list changes nothing.
+// The line never sets `in_private`: that is a private browser profile's
+// switch (ExtensionsFor), not the config's.
+std::optional<ExtensionSettingsMap> ExtensionSettingsOf(
+    const base::flat_map<std::string, wire::ExtensionSettings>& settings);
 
 // Spells `settings` as ParseExtensionSettings reads them.
 base::DictValue ExtensionSettingsValue(const ExtensionSettingsMap& settings);

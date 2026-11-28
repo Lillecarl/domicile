@@ -8,6 +8,7 @@
 #include <tuple>
 #include <utility>
 
+#include "base/notreached.h"
 #include "url/gurl.h"
 
 namespace domicile {
@@ -19,106 +20,43 @@ bool IsProfileId(std::string_view id) {
   });
 }
 
-// A list of strings, or nothing when `value` is anything else.
-std::optional<std::vector<std::string>> Strings(const base::ListValue& value) {
-  std::vector<std::string> strings;
-  for (const base::Value& item : value) {
-    if (!item.is_string()) {
-      return std::nullopt;
-    }
-    strings.push_back(item.GetString());
+AdBlockingMode AdBlockingModeOf(wire::AdBlocking mode) {
+  switch (mode) {
+    case wire::AdBlocking::kStandard:
+      return AdBlockingMode::kStandard;
+    case wire::AdBlocking::kStrict:
+      return AdBlockingMode::kStrict;
+    case wire::AdBlocking::kOff:
+      return AdBlockingMode::kOff;
   }
-  return strings;
+  NOTREACHED();
 }
 
-// The config's name for an AdBlockingMode, or nothing for another.
-std::optional<AdBlockingMode> AdBlockingModeOf(const std::string* name) {
-  if (name == nullptr) {
-    return std::nullopt;
-  }
-  if (*name == "standard") {
-    return AdBlockingMode::kStandard;
-  }
-  if (*name == "strict") {
-    return AdBlockingMode::kStrict;
-  }
-  if (*name == "off") {
-    return AdBlockingMode::kOff;
-  }
-  return std::nullopt;
-}
-
-std::optional<BrowserProfile> ParseProfile(const base::Value& value) {
-  const base::DictValue* dict = value.GetIfDict();
-  if (dict == nullptr) {
-    return std::nullopt;
-  }
-  const std::string* id = dict->FindString("id");
-  const std::string* name = dict->FindString("name");
-  const std::string* color = dict->FindString("color");
-  const std::optional<bool> is_private = dict->FindBool("private");
-  if (id == nullptr || !IsProfileId(*id) || name == nullptr ||
-      color == nullptr || !is_private.has_value()) {
-    return std::nullopt;
-  }
-  const base::DictValue* protections = dict->FindDict("protections");
-  if (protections == nullptr) {
-    return std::nullopt;
-  }
-  const std::optional<bool> block_third_party_cookies =
-      protections->FindBool("block_third_party_cookies");
-  const std::optional<bool> global_privacy_control =
-      protections->FindBool("global_privacy_control");
-  const std::optional<bool> hide_local_ip_address =
-      protections->FindBool("hide_local_ip_address");
-  const std::optional<bool> remove_tracking_from_links =
-      protections->FindBool("remove_tracking_from_links");
-  const std::optional<bool> hide_device_details =
-      protections->FindBool("hide_device_details");
-  const std::optional<bool> hide_cookie_banners =
-      protections->FindBool("hide_cookie_banners");
-  const std::optional<AdBlockingMode> block_ads_and_trackers =
-      AdBlockingModeOf(protections->FindString("block_ads_and_trackers"));
-  if (!block_third_party_cookies.has_value() ||
-      !global_privacy_control.has_value() ||
-      !hide_local_ip_address.has_value() ||
-      !remove_tracking_from_links.has_value() ||
-      !hide_device_details.has_value() || !hide_cookie_banners.has_value() ||
-      !block_ads_and_trackers.has_value()) {
-    return std::nullopt;
-  }
-  BrowserProfile profile{
-      .id = *id,
-      .name = *name,
-      .color = *color,
-      .is_private = *is_private,
+BrowserProfile ProfileOf(const wire::BrowserProfile& profile) {
+  const wire::BrowserProtections& protections = profile.protections;
+  return BrowserProfile{
+      .id = profile.id,
+      .name = profile.name,
+      .color = profile.color,
+      .is_private = profile.private_,
+      .extensions = profile.extensions,
       .protections = {
-          .block_third_party_cookies = *block_third_party_cookies,
-          .global_privacy_control = *global_privacy_control,
-          .hide_local_ip_address = *hide_local_ip_address,
-          .remove_tracking_from_links = *remove_tracking_from_links,
-          .hide_device_details = *hide_device_details,
-          .hide_cookie_banners = *hide_cookie_banners,
-          .block_ads_and_trackers = *block_ads_and_trackers,
+          .block_third_party_cookies = protections.block_third_party_cookies,
+          .global_privacy_control = protections.global_privacy_control,
+          .hide_local_ip_address = protections.hide_local_ip_address,
+          .remove_tracking_from_links = protections.remove_tracking_from_links,
+          .hide_device_details = protections.hide_device_details,
+          .hide_cookie_banners = protections.hide_cookie_banners,
+          .block_ads_and_trackers =
+              AdBlockingModeOf(protections.block_ads_and_trackers),
       }};
-  const base::Value* extensions = dict->Find("extensions");
-  if (extensions != nullptr && !extensions->is_none()) {
-    if (!extensions->is_list()) {
-      return std::nullopt;
-    }
-    profile.extensions = Strings(extensions->GetList());
-    if (!profile.extensions.has_value()) {
-      return std::nullopt;
-    }
-  }
-  return profile;
 }
 
 // Whether `profiles` agrees with itself, as the config checks.
 bool Consistent(const BrowserProfiles& profiles) {
   std::set<std::string> ids;
   for (const BrowserProfile& profile : profiles.profiles) {
-    if (!ids.insert(profile.id).second) {
+    if (!IsProfileId(profile.id) || !ids.insert(profile.id).second) {
       return false;
     }
   }
@@ -195,58 +133,20 @@ BrowserProfiles DefaultBrowserProfiles() {
   return profiles;
 }
 
-std::optional<BrowserProfiles> ParseBrowserProfiles(
-    const base::DictValue& message) {
-  const base::ListValue* list = message.FindList("profiles");
-  const std::string* fallback = message.FindString("default_profile");
-  const std::string* fallback_private =
-      message.FindString("default_private_profile");
-  const base::DictValue* sites = message.FindDict("sites");
-  const base::ListValue* block_lists = message.FindList("block_lists");
-  const base::ListValue* block_rules = message.FindList("block_rules");
-  const base::ListValue* cookie_banner_lists =
-      message.FindList("cookie_banner_lists");
-  // A string, or null for none.
-  const base::Value* scriptlet_resources = message.Find("scriptlet_resources");
-  const std::optional<bool> block_in_electron_apps =
-      message.FindBool("block_in_electron_apps");
-  if (!block_in_electron_apps.has_value() || list == nullptr ||
-      fallback == nullptr || fallback_private == nullptr || sites == nullptr ||
-      block_lists == nullptr || block_rules == nullptr ||
-      cookie_banner_lists == nullptr || scriptlet_resources == nullptr ||
-      !(scriptlet_resources->is_string() || scriptlet_resources->is_none())) {
-    return std::nullopt;
-  }
+std::optional<BrowserProfiles> BrowserProfilesOf(
+    const wire::HostLineBrowserProfiles& line) {
   BrowserProfiles profiles;
-  for (const base::Value& item : *list) {
-    std::optional<BrowserProfile> profile = ParseProfile(item);
-    if (!profile.has_value()) {
-      return std::nullopt;
-    }
-    profiles.profiles.push_back(std::move(*profile));
+  for (const wire::BrowserProfile& profile : line.profiles) {
+    profiles.profiles.push_back(ProfileOf(profile));
   }
-  for (const auto [site, id] : *sites) {
-    if (!id.is_string()) {
-      return std::nullopt;
-    }
-    profiles.sites[site] = id.GetString();
-  }
-  std::optional<std::vector<std::string>> lists = Strings(*block_lists);
-  std::optional<std::vector<std::string>> rules = Strings(*block_rules);
-  std::optional<std::vector<std::string>> cookie_lists =
-      Strings(*cookie_banner_lists);
-  if (!lists.has_value() || !rules.has_value() || !cookie_lists.has_value()) {
-    return std::nullopt;
-  }
-  profiles.block_lists = *std::move(lists);
-  profiles.block_rules = *std::move(rules);
-  profiles.cookie_banner_lists = *std::move(cookie_lists);
-  if (scriptlet_resources->is_string()) {
-    profiles.scriptlet_resources = scriptlet_resources->GetString();
-  }
-  profiles.block_in_electron_apps = *block_in_electron_apps;
-  profiles.default_profile = *fallback;
-  profiles.default_private_profile = *fallback_private;
+  profiles.sites = {line.sites.begin(), line.sites.end()};
+  profiles.block_lists = line.block_lists;
+  profiles.block_rules = line.block_rules;
+  profiles.cookie_banner_lists = line.cookie_banner_lists;
+  profiles.scriptlet_resources = line.scriptlet_resources;
+  profiles.block_in_electron_apps = line.block_in_electron_apps;
+  profiles.default_profile = line.default_profile;
+  profiles.default_private_profile = line.default_private_profile;
   if (!Consistent(profiles)) {
     return std::nullopt;
   }

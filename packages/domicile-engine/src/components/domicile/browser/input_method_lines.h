@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "base/values.h"
+#include "components/domicile/common/host_lines.h"
 #include "ui/base/ime/domicile/desk_input_method.h"
 
 namespace domicile {
@@ -33,7 +34,8 @@ struct HeardComposition {
   uint64_t serial = 0;
   ui::DeskComposition composition;
 };
-std::optional<HeardComposition> ReadComposition(const base::DictValue& message);
+// The composition `line` carries, which the generated reader has checked.
+HeardComposition CompositionOf(const wire::HostLineComposition& line);
 
 // `key_passed`: a key the input method did not take.
 struct PassedKey {
@@ -41,7 +43,7 @@ struct PassedKey {
   uint32_t evdev_code = 0;
   bool pressed = false;
 };
-std::optional<PassedKey> ReadPassedKey(const base::DictValue& message);
+PassedKey PassedKeyOf(const wire::HostLineKeyPassed& line);
 
 }  // namespace domicile
 

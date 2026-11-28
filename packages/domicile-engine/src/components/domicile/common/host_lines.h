@@ -38,6 +38,114 @@ struct HostLineKeymap {
   std::string keymap;
 };
 
+// [`SiteAccess`] other than a list of sites.
+enum class SiteAccessMode {
+  kOnClick,
+  kAllSites,
+};
+
+// Which sites an extension runs on: a mode, or only the hosts listed (each
+// also as `*.host` for its subdomains).
+using SiteAccess = std::variant<SiteAccessMode, std::vector<std::string>>;
+
+// One extension's chrome://extensions settings, in
+// [`HostMessage::Extensions`]. Each is left as the user set it when absent.
+struct ExtensionSettings {
+  // Runs on `file://` pages.
+  std::optional<bool> file_access;
+  // Which sites it runs on.
+  std::optional<SiteAccess> site_access;
+  // May use `chrome.userScripts`.
+  std::optional<bool> user_scripts;
+};
+
+// The Chrome extensions to install into the browser windows' profile. See
+// `docs/architecture/EXTENSIONS.md`.
+//
+// `web_store` holds Chrome Web Store ids; `unpacked` holds absolute paths
+// to unpacked extension directories; `settings` holds each extension's
+// chrome://extensions settings by id. Always the full list: the browser
+// removes what it installed and the list no longer names, and puts back
+// Chrome's default for a setting it no longer names. Sent with the
+// handshake and on reloads that change it. Not sent when nothing is
+// configured, because an empty list uninstalls everything.
+struct HostLineExtensions {
+  base::flat_map<std::string, ExtensionSettings> settings;
+  std::vector<std::string> unpacked;
+  std::vector<std::string> web_store;
+};
+
+// How a profile's pages block ads and trackers, in
+// [`BrowserProtections`].
+enum class AdBlocking {
+  kStandard,
+  kStrict,
+  kOff,
+};
+
+// What a [`BrowserProfile`] keeps sites from learning: the config's
+// `browser.profiles.<id>.protections`.
+struct BrowserProtections {
+  // How its pages block ads and trackers.
+  AdBlocking block_ads_and_trackers;
+  // Blocks cookies a page's embedded sites set or read.
+  bool block_third_party_cookies = false;
+  // Sends `Sec-GPC: 1` and sets `navigator.globalPrivacyControl`.
+  bool global_privacy_control = false;
+  // Hides cookie banners with the `cookie_banner_lists`.
+  bool hide_cookie_banners = false;
+  // Farbles what pages read of the device.
+  bool hide_device_details = false;
+  // Keeps WebRTC from telling sites the local network address.
+  bool hide_local_ip_address = false;
+  // Takes the click ids out of links to other sites.
+  bool remove_tracking_from_links = false;
+};
+
+// One browser profile, in [`HostMessage::BrowserProfiles`].
+struct BrowserProfile {
+  // `#rrggbb`.
+  std::string color;
+  // The extension ids it turns on; `None` turns on all of them, or none
+  // for a private profile.
+  std::optional<std::vector<std::string>> extensions;
+  // Names its directory: lowercase letters, digits and `-`.
+  std::string id;
+  std::string name;
+  // Keeps nothing past its last page.
+  bool private_ = false;
+  BrowserProtections protections;
+};
+
+// The browser profiles and the profile each site opens in: the config's
+// `browser`. See `docs/architecture/BROWSER-PROFILES.md`.
+//
+// Always the full set. Sent with the handshake and on reloads that
+// change it. Not sent by a host without a config, whose browser keeps
+// one profile and its private one.
+struct HostLineBrowserProfiles {
+  // Whether Electron apps' web pages are blocked in too, in Standard.
+  bool block_in_electron_apps = false;
+  // The filter lists ads and trackers are blocked with: `https:`
+  // addresses and absolute paths.
+  std::vector<std::string> block_lists;
+  // Filter rules of the user's own, on top of `block_lists`.
+  std::vector<std::string> block_rules;
+  // The filter lists cookie banners are hidden with, as
+  // `block_lists`.
+  std::vector<std::string> cookie_banner_lists;
+  std::string default_private_profile;
+  std::string default_profile;
+  std::vector<BrowserProfile> profiles;
+  // The scriptlets the lists' `##+js(...)` rules run, as
+  // adblock-rust's resources file: an `https:` address, which may
+  // end in `#sha256=` and the file's hash, or an absolute path.
+  // `None` runs none.
+  std::optional<std::string> scriptlet_resources;
+  // Profile ids by site: a host, `*.host`, or a host and path.
+  base::flat_map<std::string, std::string> sites;
+};
+
 // Host names of sites the browser draws dark while the theme is dark.
 //
 // The config's `theme.force_dark`. Always the full list. Sent with the
@@ -61,6 +169,123 @@ struct HostLineSpellcheck {
 // every change. See `docs/architecture/TEXT-INPUT.md`.
 struct HostLineInputMethod {
   bool composing = false;
+};
+
+// The pointer moved to `x`, `y` on the desk, in the shell page's CSS
+// pixels. While a button is down the page it was pressed in keeps the
+// pointer, and a drag that page started goes over the pages under it.
+struct AgentPageInputPointer {
+  double x = 0;
+  double y = 0;
+};
+
+// An evdev button code.
+struct AgentPageInputButton {
+  uint32_t button = 0;
+  bool pressed = false;
+};
+
+// Scrolled by `dx`, `dy` logical pixels, down and right positive.
+struct AgentPageInputScroll {
+  double dx = 0;
+  double dy = 0;
+};
+
+// An evdev key code, into the window the seat's keyboard is in.
+struct AgentPageInputKey {
+  uint32_t keycode = 0;
+  bool pressed = false;
+};
+
+// The seat's keyboard goes to browser window `window`.
+struct AgentPageInputFocus {
+  std::string window;
+};
+
+// The seat's pointer left the browser's pages, for a native window.
+struct AgentPageInputLeave {
+};
+
+// The seat's keyboard left the browser's pages.
+struct AgentPageInputBlur {
+};
+
+// Every button and key the seat holds in the pages comes up.
+struct AgentPageInputLetGo {
+};
+
+// The seat is gone: it lets go, leaves and blurs.
+struct AgentPageInputGone {
+};
+
+// One event of an agent seat's input, in [`HostMessage::AgentInput`].
+// Which one its `kind` names.
+using AgentPageInput = std::variant<
+    AgentPageInputPointer,
+    AgentPageInputButton,
+    AgentPageInputScroll,
+    AgentPageInputKey,
+    AgentPageInputFocus,
+    AgentPageInputLeave,
+    AgentPageInputBlur,
+    AgentPageInputLetGo,
+    AgentPageInputGone>;
+
+// One event of an agent seat's input for the browser's pages: the
+// agent's pointer is over the shell's page rather than a native window,
+// or its keyboard is in a browser window.
+//
+// The browser finds the page at the point and hands it the event without
+// moving the user's pointer or focus, and refuses a point where the
+// shell itself is (agents act on the shell by ref), a window the user
+// is in, and a window in `barred`. It answers each with
+// [`ChromeMessage::AgentInputReached`] of the same `serial`, unless
+// `quiet`. Every page's channel hears it; the browser keeps the first of
+// each serial, which grows across compositor restarts.
+struct HostLineAgentInput {
+  // Browser windows the event must not reach: the user took them
+  // from this agent, or another agent holds them. The browser refuses
+  // the event there, as it does where the user is.
+  std::optional<std::vector<std::string>> barred;
+  AgentPageInput input;
+  std::optional<bool> quiet;
+  // `agent-<session>`, as in [`AgentSeat::id`].
+  std::string seat;
+  uint64_t serial = 0;
+};
+
+// Text being composed, in [`HostMessage::Composition`]: shown in place,
+// with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
+// `text`. Both `-1` hides the cursor.
+struct Preedit {
+  int32_t cursor_begin = 0;
+  int32_t cursor_end = 0;
+  std::string text;
+};
+
+// What the input method did to the browser's focused field, applied
+// together: delete around the cursor, then commit, then show the preedit
+// (`text-input-v3`'s `done`). Read by the browser process and never
+// forwarded to the page.
+//
+// `serial` grows with each composition or passed key, across compositor
+// restarts, so a browser hearing it on several connections applies it
+// once.
+struct HostLineComposition {
+  std::optional<std::string> commit;
+  // Bytes before and after the cursor, in the field's UTF-8 text.
+  std::optional<std::array<uint32_t, 2>> delete_;
+  std::optional<Preedit> preedit;
+  uint64_t serial = 0;
+};
+
+// A key from [`ChromeMessage::KeyForInputMethod`] the input method passed
+// on uncomposed, for the browser to type as it would have. `serial` as in
+// [`HostMessage::Composition`].
+struct HostLineKeyPassed {
+  uint32_t keycode = 0;
+  bool pressed = false;
+  uint64_t serial = 0;
 };
 
 // Response to `Hello`; declares the version the host agreed to speak.
@@ -793,9 +1018,14 @@ struct HostLineFocusRequested {
 // Which one its `type` names.
 using HostLine = std::variant<
     HostLineKeymap,
+    HostLineExtensions,
+    HostLineBrowserProfiles,
     HostLineForceDark,
     HostLineSpellcheck,
     HostLineInputMethod,
+    HostLineAgentInput,
+    HostLineComposition,
+    HostLineKeyPassed,
     HostLineWelcome,
     HostLineAppTitled,
     HostLineAppDesktopId,
@@ -831,6 +1061,8 @@ using HostLine = std::variant<
     HostLineFocusRequested>;
 
 // Each enum's value by its name on the wire.
+std::string_view NameOf(SiteAccessMode value);
+std::string_view NameOf(AdBlocking value);
 std::string_view NameOf(CursorShape value);
 std::string_view NameOf(PointerConstraint value);
 std::string_view NameOf(AdaptiveSync value);

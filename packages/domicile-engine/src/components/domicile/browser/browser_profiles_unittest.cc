@@ -6,10 +6,12 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "base/check.h"
 #include "base/json/json_reader.h"
+#include "base/types/expected.h"
 #include "base/values.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "url/gurl.h"
@@ -22,6 +24,18 @@ base::DictValue Dict(const std::string& json) {
       base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
   CHECK(parsed) << json;
   return *std::move(parsed);
+}
+
+// `message` as a `browser_profiles` line, through the generated reader and on
+// to the profiles it names; nothing where either refuses it.
+std::optional<BrowserProfiles> ReadProfiles(const std::string& message) {
+  base::DictValue line = Dict(message);
+  line.Set("type", "browser_profiles");
+  base::expected<wire::HostLine, std::string> read = wire::ReadHostLine(line);
+  if (!read.has_value()) {
+    return std::nullopt;
+  }
+  return BrowserProfilesOf(std::get<wire::HostLineBrowserProfiles>(*read));
 }
 
 // Each protection on, as the config has it by default.
@@ -64,7 +78,7 @@ std::string Message(const std::string& sites) {
 
 TEST(BrowserProfilesTest, AMessageReadsAsTheConfigWroteIt) {
   std::optional<BrowserProfiles> read =
-      ParseBrowserProfiles(Dict(Message(R"({"github.com/acme":"work"})")));
+      ReadProfiles(Message(R"({"github.com/acme":"work"})"));
 
   ASSERT_TRUE(read.has_value());
   ASSERT_EQ(read->profiles.size(), 3u);
@@ -83,37 +97,37 @@ TEST(BrowserProfilesTest, AMessageReadsAsTheConfigWroteIt) {
 
 TEST(BrowserProfilesTest, AMessageThatContradictsItselfIsRefused) {
   // A site in no profile, and one in the default profile.
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(Message(R"({"acme.com":"office"})"))));
+  EXPECT_FALSE(ReadProfiles(Message(R"({"acme.com":"office"})")));
   EXPECT_FALSE(
-      ParseBrowserProfiles(Dict(Message(R"({"acme.com":"personal"})"))));
+      ReadProfiles(Message(R"({"acme.com":"personal"})")));
   // A private default, and a default private profile that is not private.
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(
+  EXPECT_FALSE(ReadProfiles(
       std::string(R"({"profiles":[{"id":"incognito","name":"P",)"
                   R"("color":"#000000","private":true,"extensions":null,)") +
       kProtections +
       R"(}],"default_profile":"incognito",)"
       R"("default_private_profile":"incognito",)" + kBlocking +
-      R"("sites":{}})")));
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(
+      R"("sites":{}})"));
+  EXPECT_FALSE(ReadProfiles(
       std::string(R"({"profiles":[{"id":"personal","name":"P",)"
                   R"("color":"#000000","private":false,"extensions":null,)") +
       kProtections +
       R"(}],"default_profile":"personal",)"
       R"("default_private_profile":"personal",)" + kBlocking +
-      R"("sites":{}})")));
+      R"("sites":{}})"));
   // An id that is no directory name.
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(
+  EXPECT_FALSE(ReadProfiles(
       std::string(R"({"profiles":[{"id":"../p","name":"P","color":"#000000",)"
                   R"("private":false,"extensions":null,)") +
       kProtections +
       R"(}],"default_profile":"../p",)"
       R"("default_private_profile":"../p",)" + kBlocking +
-      R"("sites":{}})")));
+      R"("sites":{}})"));
 }
 
 TEST(BrowserProfilesTest, EachProfileReadsItsOwnProtections) {
   std::optional<BrowserProfiles> read =
-      ParseBrowserProfiles(Dict(Message("{}")));
+      ReadProfiles(Message("{}"));
 
   ASSERT_TRUE(read.has_value());
   EXPECT_EQ(read->Find("personal")->protections, BrowserProtections{});
@@ -126,7 +140,7 @@ TEST(BrowserProfilesTest, EachProfileReadsItsOwnProtections) {
 
 TEST(BrowserProfilesTest, AMessageReadsTheBlockListsAndRules) {
   std::optional<BrowserProfiles> read =
-      ParseBrowserProfiles(Dict(Message("{}")));
+      ReadProfiles(Message("{}"));
 
   ASSERT_TRUE(read.has_value());
   EXPECT_EQ(read->block_lists, std::vector<std::string>{
@@ -145,19 +159,23 @@ TEST(BrowserProfilesTest, AMessageMayRunNoScriptlets) {
   message.replace(message.find(resources), resources.size(),
                   R"("scriptlet_resources":null)");
 
-  std::optional<BrowserProfiles> read = ParseBrowserProfiles(Dict(message));
+  std::optional<BrowserProfiles> read = ReadProfiles(message);
 
   ASSERT_TRUE(read.has_value());
   EXPECT_EQ(read->scriptlet_resources, std::nullopt);
 }
 
-TEST(BrowserProfilesTest, AMessageWithoutScriptletResourcesIsRefused) {
+// The schema's `scriptlet_resources` may be left out, as `null`.
+TEST(BrowserProfilesTest, AMessageWithoutScriptletResourcesRunsNone) {
   std::string message = Message("{}");
   const std::string resources =
       R"("scriptlet_resources":"/etc/domicile/scriptlets.json",)";
   message.erase(message.find(resources), resources.size());
 
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(message)));
+  std::optional<BrowserProfiles> read = ReadProfiles(message);
+
+  ASSERT_TRUE(read.has_value());
+  EXPECT_EQ(read->scriptlet_resources, std::nullopt);
 }
 
 TEST(BrowserProfilesTest, AMessageWithoutBlockInElectronAppsIsRefused) {
@@ -165,7 +183,7 @@ TEST(BrowserProfilesTest, AMessageWithoutBlockInElectronAppsIsRefused) {
   const std::string electron = R"("block_in_electron_apps":true,)";
   message.erase(message.find(electron), electron.size());
 
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(message)));
+  EXPECT_FALSE(ReadProfiles(message));
 }
 
 TEST(BrowserProfilesTest, AMessageWithoutCookieBannerListsIsRefused) {
@@ -174,7 +192,7 @@ TEST(BrowserProfilesTest, AMessageWithoutCookieBannerListsIsRefused) {
       R"("cookie_banner_lists":["/etc/domicile/cookies.txt"],)";
   message.erase(message.find(lists), lists.size());
 
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(message)));
+  EXPECT_FALSE(ReadProfiles(message));
 }
 
 TEST(BrowserProfilesTest, AnAdBlockingModeTheEngineDoesNotKnowIsRefused) {
@@ -183,7 +201,7 @@ TEST(BrowserProfilesTest, AnAdBlockingModeTheEngineDoesNotKnowIsRefused) {
   message.replace(message.find(standard), standard.size(),
                   R"("block_ads_and_trackers":"everything")");
 
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(message)));
+  EXPECT_FALSE(ReadProfiles(message));
 }
 
 TEST(BrowserProfilesTest, AProfileMissingAProtectionIsRefused) {
@@ -192,7 +210,7 @@ TEST(BrowserProfilesTest, AProfileMissingAProtectionIsRefused) {
   const std::string last = R"(,"hide_cookie_banners":true})";
   message.replace(message.find(last), last.size(), "}");
 
-  EXPECT_FALSE(ParseBrowserProfiles(Dict(message)));
+  EXPECT_FALSE(ReadProfiles(message));
 }
 
 // Every profile gets every extension, so each can switch each one and keep
@@ -253,10 +271,10 @@ TEST(BrowserProfilesTest, TheConfigSwitchesTheExtensionsAProfileNames) {
   EXPECT_FALSE(DefaultSwitch(hidden));
 }
 
-// The profiles of Message(sites), as ParseBrowserProfiles reads them.
+// The profiles of Message(sites), as ReadProfiles reads them.
 BrowserProfiles WithSites(const std::string& sites) {
   std::optional<BrowserProfiles> profiles =
-      ParseBrowserProfiles(Dict(Message(sites)));
+      ReadProfiles(Message(sites));
   CHECK(profiles);
   return *std::move(profiles);
 }

@@ -12,8 +12,8 @@
 #include <vector>
 
 #include "base/functional/function_ref.h"
-#include "base/values.h"
 #include "components/domicile/browser/extension_installer.h"
+#include "components/domicile/common/host_lines.h"
 #include "ui/base/page_transition_types.h"
 
 class GURL;
@@ -111,32 +111,15 @@ struct BrowserProfiles {
 // `private`, as the config's own defaults.
 BrowserProfiles DefaultBrowserProfiles();
 
-// Reads a `browser_profiles` message:
+// The profiles a `browser_profiles` line names, which the generated reader
+// has already read (`common/host_lines.h`).
 //
-//   {"profiles": [{"id": "work", "name": "Work", "color": "#d97706",
-//                  "private": false, "extensions": ["<id>", ...] | null,
-//                  "protections": {"block_third_party_cookies": true,
-//                                  "global_privacy_control": true,
-//                                  "hide_local_ip_address": true,
-//                                  "remove_tracking_from_links": true,
-//                                  "hide_device_details": true,
-//                                  "hide_cookie_banners": true,
-//                                  "block_ads_and_trackers": "standard"}}],
-//    "default_profile": "personal", "default_private_profile": "private",
-//    "sites": {"github.com/acme": "work"},
-//    "block_lists": ["https://easylist.to/easylist/easylist.txt"],
-//    "block_rules": ["||ads.example^"],
-//    "cookie_banner_lists": [
-//        "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"],
-//    "scriptlet_resources": "/etc/domicile/scriptlets.json",
-//    "block_in_electron_apps": false}
-//
-// Nothing when malformed, or when it contradicts itself as the config refuses
-// to: a default that is no profile or is private, a default private profile
-// that is not private, a site in no profile or in the default one, an id that
-// is no directory name, or two profiles with one id.
-std::optional<BrowserProfiles> ParseBrowserProfiles(
-    const base::DictValue& message);
+// Nothing when it contradicts itself as the config refuses to: a default that
+// is no profile or is private, a default private profile that is not private,
+// a site in no profile or in the default one, an id that is no directory
+// name, or two profiles with one id.
+std::optional<BrowserProfiles> BrowserProfilesOf(
+    const wire::HostLineBrowserProfiles& line);
 
 // The sites the user pinned to a profile from a shell, by site, as the engine
 // keeps them beside the config's own (WithPinnedSites).

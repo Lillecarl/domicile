@@ -103,9 +103,38 @@ bool Read(const base::Value& value, bool& out, Path& at) {
 }
 
 bool ReadFields(const base::DictValue& dict, HostLineKeymap& out, Path& at);
+bool Named(std::string_view name, SiteAccessMode& out);
+bool Read(const base::Value& value, SiteAccessMode& out, Path& at);
+bool Read(const base::Value& value, SiteAccess& out, Path& at);
+bool ReadFields(const base::DictValue& dict, ExtensionSettings& out, Path& at);
+bool Read(const base::Value& value, ExtensionSettings& out, Path& at);
+bool ReadFields(const base::DictValue& dict, HostLineExtensions& out, Path& at);
+bool Named(std::string_view name, AdBlocking& out);
+bool Read(const base::Value& value, AdBlocking& out, Path& at);
+bool ReadFields(const base::DictValue& dict, BrowserProtections& out, Path& at);
+bool Read(const base::Value& value, BrowserProtections& out, Path& at);
+bool ReadFields(const base::DictValue& dict, BrowserProfile& out, Path& at);
+bool Read(const base::Value& value, BrowserProfile& out, Path& at);
+bool ReadFields(const base::DictValue& dict, HostLineBrowserProfiles& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineForceDark& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineSpellcheck& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineInputMethod& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputPointer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputButton& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputScroll& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputKey& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputFocus& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputLeave& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputBlur& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputLetGo& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInputGone& out, Path& at);
+bool ReadFields(const base::DictValue& dict, AgentPageInput& out, Path& at);
+bool Read(const base::Value& value, AgentPageInput& out, Path& at);
+bool ReadFields(const base::DictValue& dict, HostLineAgentInput& out, Path& at);
+bool ReadFields(const base::DictValue& dict, Preedit& out, Path& at);
+bool Read(const base::Value& value, Preedit& out, Path& at);
+bool ReadFields(const base::DictValue& dict, HostLineComposition& out, Path& at);
+bool ReadFields(const base::DictValue& dict, HostLineKeyPassed& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineWelcome& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineAppTitled& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineAppDesktopId& out, Path& at);
@@ -335,6 +364,131 @@ bool ReadFields(const base::DictValue& dict, HostLineKeymap& out, Path& at) {
   return Required(dict, "keymap", out.keymap, at);
 }
 
+bool Named(std::string_view name, SiteAccessMode& out) {
+  if (name == "on_click") {
+    out = SiteAccessMode::kOnClick;
+    return true;
+  }
+  if (name == "all_sites") {
+    out = SiteAccessMode::kAllSites;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, SiteAccessMode& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no SiteAccessMode"}));
+}
+
+bool Read(const base::Value& value, SiteAccess& out, Path& at) {
+  if (value.is_string()) {
+    return Read(value, out.emplace<0>(), at);
+  }
+  if (value.is_list()) {
+    return Read(value, out.emplace<1>(), at);
+  }
+  return at.Fail("is none of the values a SiteAccess may be");
+}
+
+bool Read(const base::Value& value, ExtensionSettings& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, ExtensionSettings& out, Path& at) {
+  return Optional(dict, "file_access", out.file_access, at) &&
+         Optional(dict, "site_access", out.site_access, at) &&
+         Optional(dict, "user_scripts", out.user_scripts, at);
+}
+
+bool ReadFields(const base::DictValue& dict, HostLineExtensions& out, Path& at) {
+  return Required(dict, "settings", out.settings, at) &&
+         Required(dict, "unpacked", out.unpacked, at) &&
+         Required(dict, "web_store", out.web_store, at);
+}
+
+bool Named(std::string_view name, AdBlocking& out) {
+  if (name == "standard") {
+    out = AdBlocking::kStandard;
+    return true;
+  }
+  if (name == "strict") {
+    out = AdBlocking::kStrict;
+    return true;
+  }
+  if (name == "off") {
+    out = AdBlocking::kOff;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, AdBlocking& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no AdBlocking"}));
+}
+
+bool Read(const base::Value& value, BrowserProtections& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, BrowserProtections& out, Path& at) {
+  return Required(dict, "block_ads_and_trackers", out.block_ads_and_trackers, at) &&
+         Required(dict, "block_third_party_cookies", out.block_third_party_cookies, at) &&
+         Required(dict, "global_privacy_control", out.global_privacy_control, at) &&
+         Required(dict, "hide_cookie_banners", out.hide_cookie_banners, at) &&
+         Required(dict, "hide_device_details", out.hide_device_details, at) &&
+         Required(dict, "hide_local_ip_address", out.hide_local_ip_address, at) &&
+         Required(dict, "remove_tracking_from_links", out.remove_tracking_from_links, at);
+}
+
+bool Read(const base::Value& value, BrowserProfile& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, BrowserProfile& out, Path& at) {
+  return Required(dict, "color", out.color, at) &&
+         Optional(dict, "extensions", out.extensions, at) &&
+         Required(dict, "id", out.id, at) &&
+         Required(dict, "name", out.name, at) &&
+         Required(dict, "private", out.private_, at) &&
+         Required(dict, "protections", out.protections, at);
+}
+
+bool ReadFields(const base::DictValue& dict, HostLineBrowserProfiles& out, Path& at) {
+  return Required(dict, "block_in_electron_apps", out.block_in_electron_apps, at) &&
+         Required(dict, "block_lists", out.block_lists, at) &&
+         Required(dict, "block_rules", out.block_rules, at) &&
+         Required(dict, "cookie_banner_lists", out.cookie_banner_lists, at) &&
+         Required(dict, "default_private_profile", out.default_private_profile, at) &&
+         Required(dict, "default_profile", out.default_profile, at) &&
+         Required(dict, "profiles", out.profiles, at) &&
+         Optional(dict, "scriptlet_resources", out.scriptlet_resources, at) &&
+         Required(dict, "sites", out.sites, at);
+}
+
 bool ReadFields(const base::DictValue& dict, HostLineForceDark& out, Path& at) {
   return Required(dict, "sites", out.sites, at);
 }
@@ -346,6 +500,137 @@ bool ReadFields(const base::DictValue& dict, HostLineSpellcheck& out, Path& at) 
 
 bool ReadFields(const base::DictValue& dict, HostLineInputMethod& out, Path& at) {
   return Required(dict, "composing", out.composing, at);
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputPointer& out, Path& at) {
+  return Required(dict, "x", out.x, at) &&
+         Required(dict, "y", out.y, at);
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputButton& out, Path& at) {
+  return Required(dict, "button", out.button, at) &&
+         Required(dict, "pressed", out.pressed, at);
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputScroll& out, Path& at) {
+  return Required(dict, "dx", out.dx, at) &&
+         Required(dict, "dy", out.dy, at);
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputKey& out, Path& at) {
+  return Required(dict, "keycode", out.keycode, at) &&
+         Required(dict, "pressed", out.pressed, at);
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputFocus& out, Path& at) {
+  return Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputLeave& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputBlur& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputLetGo& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInputGone& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool Read(const base::Value& value, AgentPageInput& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, AgentPageInput& out, Path& at) {
+  const std::string* tag = dict.FindString("kind");
+  if (!tag) {
+    return at.Fail("has no string `kind`");
+  }
+  if (*tag == "pointer") {
+    return ReadFields(dict, out.emplace<AgentPageInputPointer>(), at);
+  }
+  if (*tag == "button") {
+    return ReadFields(dict, out.emplace<AgentPageInputButton>(), at);
+  }
+  if (*tag == "scroll") {
+    return ReadFields(dict, out.emplace<AgentPageInputScroll>(), at);
+  }
+  if (*tag == "key") {
+    return ReadFields(dict, out.emplace<AgentPageInputKey>(), at);
+  }
+  if (*tag == "focus") {
+    return ReadFields(dict, out.emplace<AgentPageInputFocus>(), at);
+  }
+  if (*tag == "leave") {
+    return ReadFields(dict, out.emplace<AgentPageInputLeave>(), at);
+  }
+  if (*tag == "blur") {
+    return ReadFields(dict, out.emplace<AgentPageInputBlur>(), at);
+  }
+  if (*tag == "let_go") {
+    return ReadFields(dict, out.emplace<AgentPageInputLetGo>(), at);
+  }
+  if (*tag == "gone") {
+    return ReadFields(dict, out.emplace<AgentPageInputGone>(), at);
+  }
+  return at.Fail(base::StrCat(
+      {"has a `kind` of `", *tag, "`, which this engine does not read"}));
+}
+
+bool ReadFields(const base::DictValue& dict, HostLineAgentInput& out, Path& at) {
+  return Optional(dict, "barred", out.barred, at) &&
+         Required(dict, "input", out.input, at) &&
+         Optional(dict, "quiet", out.quiet, at) &&
+         Required(dict, "seat", out.seat, at) &&
+         Required(dict, "serial", out.serial, at);
+}
+
+bool Read(const base::Value& value, Preedit& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, Preedit& out, Path& at) {
+  return Required(dict, "cursor_begin", out.cursor_begin, at) &&
+         Required(dict, "cursor_end", out.cursor_end, at) &&
+         Required(dict, "text", out.text, at);
+}
+
+bool ReadFields(const base::DictValue& dict, HostLineComposition& out, Path& at) {
+  return Optional(dict, "commit", out.commit, at) &&
+         Optional(dict, "delete", out.delete_, at) &&
+         Optional(dict, "preedit", out.preedit, at) &&
+         Required(dict, "serial", out.serial, at);
+}
+
+bool ReadFields(const base::DictValue& dict, HostLineKeyPassed& out, Path& at) {
+  return Required(dict, "keycode", out.keycode, at) &&
+         Required(dict, "pressed", out.pressed, at) &&
+         Required(dict, "serial", out.serial, at);
 }
 
 bool ReadFields(const base::DictValue& dict, HostLineWelcome& out, Path& at) {
@@ -1011,6 +1296,12 @@ bool ReadFields(const base::DictValue& dict, HostLine& out, Path& at) {
   if (*tag == "keymap") {
     return ReadFields(dict, out.emplace<HostLineKeymap>(), at);
   }
+  if (*tag == "extensions") {
+    return ReadFields(dict, out.emplace<HostLineExtensions>(), at);
+  }
+  if (*tag == "browser_profiles") {
+    return ReadFields(dict, out.emplace<HostLineBrowserProfiles>(), at);
+  }
   if (*tag == "force_dark") {
     return ReadFields(dict, out.emplace<HostLineForceDark>(), at);
   }
@@ -1019,6 +1310,15 @@ bool ReadFields(const base::DictValue& dict, HostLine& out, Path& at) {
   }
   if (*tag == "input_method") {
     return ReadFields(dict, out.emplace<HostLineInputMethod>(), at);
+  }
+  if (*tag == "agent_input") {
+    return ReadFields(dict, out.emplace<HostLineAgentInput>(), at);
+  }
+  if (*tag == "composition") {
+    return ReadFields(dict, out.emplace<HostLineComposition>(), at);
+  }
+  if (*tag == "key_passed") {
+    return ReadFields(dict, out.emplace<HostLineKeyPassed>(), at);
   }
   if (*tag == "welcome") {
     return ReadFields(dict, out.emplace<HostLineWelcome>(), at);
@@ -1133,6 +1433,28 @@ base::expected<HostLine, std::string> ReadHostLine(
     return base::unexpected(at.error());
   }
   return read;
+}
+
+std::string_view NameOf(SiteAccessMode value) {
+  switch (value) {
+    case SiteAccessMode::kOnClick:
+      return "on_click";
+    case SiteAccessMode::kAllSites:
+      return "all_sites";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(AdBlocking value) {
+  switch (value) {
+    case AdBlocking::kStandard:
+      return "standard";
+    case AdBlocking::kStrict:
+      return "strict";
+    case AdBlocking::kOff:
+      return "off";
+  }
+  NOTREACHED();
 }
 
 std::string_view NameOf(CursorShape value) {
@@ -1283,9 +1605,14 @@ std::string_view NameOf(Urgency value) {
 
 bool ReadsHostLine(std::string_view type) {
   return type == "keymap" ||
+         type == "extensions" ||
+         type == "browser_profiles" ||
          type == "force_dark" ||
          type == "spellcheck" ||
          type == "input_method" ||
+         type == "agent_input" ||
+         type == "composition" ||
+         type == "key_passed" ||
          type == "welcome" ||
          type == "app_titled" ||
          type == "app_desktop_id" ||

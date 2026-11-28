@@ -19,6 +19,7 @@
 #include "base/values.h"
 #include "components/domicile/browser/system_call.h"
 #include "components/domicile/common/domicile_scheme.h"
+#include "components/domicile/common/written_lines.h"
 #include "net/base/net_errors.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 
@@ -32,11 +33,11 @@ constexpr int kReadBufferSize = 16 * 1024;
 constexpr int kProtocolVersion = 1;
 
 std::string AppHello() {
-  base::DictValue hello;
-  hello.Set("type", "app_hello");
-  hello.Set("protocol_version", kProtocolVersion);
   std::string line;
-  CHECK(base::JSONWriter::Write(hello, &line));
+  CHECK(base::JSONWriter::Write(
+      wire::WriteLine(
+          wire::ChromeLineAppHello{.protocol_version = kProtocolVersion}),
+      &line));
   return line;
 }
 

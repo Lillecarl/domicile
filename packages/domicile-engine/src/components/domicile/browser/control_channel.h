@@ -28,6 +28,7 @@
 #include "components/domicile/browser/shortcut_registry.h"
 #include "components/domicile/browser/spellcheck_settings.h"
 #include "components/domicile/browser/system_call.h"
+#include "components/domicile/common/host_lines.h"
 #include "components/domicile/mojom/control_channel.mojom.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
@@ -328,10 +329,10 @@ class ControlChannel : public mojom::ControlChannel {
   // log rather than closing the channel: a message this build does not know
   // about is a compositor newer than it, not a broken stream.
   // `from_compositor` is false for a line this channel made or held, which
-  // Track has already seen or must not.
+  // Track and the open calls have already seen or must not.
   void DispatchLine(const std::string& line, bool from_compositor);
-  // What `line` says of a window or a call, kept for OnHungUp.
-  void Track(const base::DictValue& message);
+  // What `line` says of a window, kept for OnHungUp.
+  void Track(const wire::HostLine& line);
   // One line the generated reader read (`common/host_lines.h`), handed on.
   // Specialized for each in the .cc.
   template <typename Line>

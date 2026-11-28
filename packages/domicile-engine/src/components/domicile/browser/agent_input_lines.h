@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "base/values.h"
+#include "components/domicile/common/host_lines.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
@@ -66,8 +67,8 @@ struct AgentPageInput {
   bool quiet = false;
 };
 
-// nullopt for a message this engine cannot read.
-std::optional<AgentPageInput> ReadAgentInput(const base::DictValue& message);
+// The event `line` carries, which the generated reader has already checked.
+AgentPageInput AgentInputOf(const wire::HostLineAgentInput& line);
 
 // `agent_input_reached`: the event of `serial` reached browser window
 // `window`, or was refused for `refused`.

@@ -94,6 +94,8 @@ type Declaration =
 export type Reader = {
   /** The root union's alternatives: which lines the engine reads. */
   readonly roots: readonly string[];
+  /** Every C++ name the header declares, which a writer beside it reuses. */
+  readonly declared: ReadonlySet<string>;
   /** `host_lines.h`. */
   readonly header: string;
   /** `host_lines.cc`. */
@@ -434,6 +436,11 @@ class Model {
         .filter(([name, uses]) => uses > (this.namedUses.get(name) ?? 0))
         .map(([name]) => name),
     );
+  }
+
+  /** The names some field, list or map holds, as a writer writes them. */
+  get used(): ReadonlySet<string> {
+    return new Set(this.uses.keys());
   }
 
   /** What JSON value `type` reads from. */
@@ -1207,5 +1214,337 @@ bool Reads${options.name}(std::string_view type) {
 
 }  // namespace domicile::wire
 `;
-  return { header, roots, source };
+  return {
+    declared: new Set(declarations.map((declaration) => declaration.name)),
+    header,
+    roots,
+    source,
+  };
+};
+
+/** Where the writer's files are, and what it writes. */
+export type WriterOptions = {
+  /** The lines written, from each union they are of. */
+  readonly lines: readonly WrittenLines[];
+  /** The header, from the engine's `src/`. */
+  readonly path: string;
+  readonly header: readonly string[];
+  /** A reader whose header declares types the lines hold too, to reuse. */
+  readonly beside?: { readonly path: string; readonly reader: Reader };
+};
+
+/** Some of a union's lines, which the engine writes. */
+export type WrittenLines = {
+  /** The definition of the union of lines, such as `ChromeMessage`. */
+  readonly union: string;
+  /** The `type`s of the lines the engine writes. Others are not generated. */
+  readonly writes: readonly string[];
+  /** The prefix of each line's struct, such as `ChromeLine`. */
+  readonly name: string;
+};
+
+/** What [`writerOfLines`] writes. */
+export type Writer = {
+  readonly header: string;
+  readonly source: string;
+};
+
+/** Writes each kind of value; the declared types' overloads come after. */
+const WRITER_TEMPLATES = `template <typename T>
+  requires std::is_same_v<T, std::string>
+base::Value ValueOf(const T& value) {
+  return base::Value(value);
+}
+
+template <typename T>
+  requires std::is_same_v<T, bool>
+base::Value ValueOf(T value) {
+  return base::Value(value);
+}
+
+// base::Value holds a whole number that fits an int as one. A 64-bit one past
+// that goes as a double, exact to 2^53, which the compositor reads with
+// \`whole_number\`. A 32-bit one past it cannot go at all: serde refuses a
+// double for a \`u32\`.
+template <typename T>
+  requires(std::is_integral_v<T> && !std::is_same_v<T, bool>)
+base::Value ValueOf(T value) {
+  if (base::IsValueInRangeForNumericType<int>(value)) {
+    return base::Value(static_cast<int>(value));
+  }
+  CHECK_EQ(sizeof(T), 8u) << "domicile: " << value
+                          << " is past what base::Value holds as a whole "
+                             "number, and the compositor reads no double here";
+  CHECK_LE(std::fabs(static_cast<double>(value)), std::ldexp(1.0, 53))
+      << "domicile: " << value << " is past what a double holds exactly";
+  return base::Value(static_cast<double>(value));
+}
+
+template <typename T>
+  requires std::is_floating_point_v<T>
+base::Value ValueOf(T value) {
+  return base::Value(static_cast<double>(value));
+}
+
+template <typename T>
+  requires std::is_enum_v<T>
+base::Value ValueOf(T value) {
+  return base::Value(NameOf(value));
+}
+
+template <typename T>
+base::Value ValueOf(const std::optional<T>& value);
+template <typename T>
+base::Value ValueOf(const std::vector<T>& value);
+template <typename T, size_t N>
+base::Value ValueOf(const std::array<T, N>& value);
+template <typename T>
+base::Value ValueOf(const base::flat_map<std::string, T>& value);
+`;
+
+const WRITER_CONTAINERS = `template <typename T>
+base::Value ValueOf(const std::optional<T>& value) {
+  return value ? ValueOf(*value) : base::Value();
+}
+
+template <typename T>
+base::Value ValueOf(const std::vector<T>& value) {
+  base::ListValue list;
+  for (const T& item : value) {
+    list.Append(ValueOf(item));
+  }
+  return base::Value(std::move(list));
+}
+
+template <typename T, size_t N>
+base::Value ValueOf(const std::array<T, N>& value) {
+  base::ListValue list;
+  for (const T& item : value) {
+    list.Append(ValueOf(item));
+  }
+  return base::Value(std::move(list));
+}
+
+template <typename T>
+base::Value ValueOf(const base::flat_map<std::string, T>& value) {
+  base::DictValue dict;
+  for (const auto& [key, entry] : value) {
+    dict.Set(key, ValueOf(entry));
+  }
+  return base::Value(std::move(dict));
+}
+`;
+
+/** The writer's own overloads for `declaration`, declared before any use. */
+const writerDeclarationOf = (
+  declaration: Declaration,
+  used: ReadonlySet<string>,
+): string => {
+  const value = `base::Value ValueOf(const ${declaration.name}& value);`;
+  const fields = `base::DictValue FieldsOf(const ${declaration.name}& value);`;
+  switch (declaration.kind) {
+    case "enum":
+      return "";
+    case "untagged":
+      return value;
+    case "struct":
+    case "union":
+      return used.has(declaration.name) ? `${fields}\n${value}` : fields;
+  }
+};
+
+/** A struct's or union's value, once its fields are. */
+const valueOfFields = (name: string): string =>
+  `base::Value ValueOf(const ${name}& value) {
+  return base::Value(FieldsOf(value));
+}`;
+
+const writerOf = (
+  declaration: Declaration,
+  used: ReadonlySet<string>,
+): string => {
+  const value = used.has(declaration.name)
+    ? `\n\n${valueOfFields(declaration.name)}`
+    : "";
+  switch (declaration.kind) {
+    case "enum":
+      return "";
+    case "struct": {
+      const start =
+        declaration.base === undefined
+          ? "  base::DictValue dict;\n"
+          : `  base::DictValue dict =\n      FieldsOf(static_cast<const ${declaration.base}&>(value));\n`;
+      const sets = declaration.fields
+        .map((field) =>
+          field.presence === "optional"
+            ? `  if (value.${field.member}) {
+    dict.Set(${literal(field.key)}, ValueOf(*value.${field.member}));
+  }
+`
+            : `  dict.Set(${literal(field.key)}, ValueOf(value.${field.member}));\n`,
+        )
+        .join("");
+      const unused =
+        declaration.fields.length === 0 && declaration.base === undefined
+          ? "  (void)value;\n"
+          : "";
+      return `base::DictValue FieldsOf(const ${declaration.name}& value) {
+${unused}${start}${sets}  return dict;
+}${value}`;
+    }
+    case "untagged":
+      return `base::Value ValueOf(const ${declaration.name}& value) {
+  return std::visit([](const auto& held) { return ValueOf(held); }, value);
+}`;
+    case "union":
+      return `base::DictValue FieldsOf(const ${declaration.name}& value) {
+  return std::visit(
+      [](const auto& held) {
+        base::DictValue dict = FieldsOf(held);
+        dict.Set(${literal(declaration.tag)}, TagOf(held));
+        return dict;
+      },
+      value);
+}${value}`;
+  }
+};
+
+/** Each tagged alternative's tag, which its union's FieldsOf sets. */
+const tagsOf = (declarations: readonly Declaration[]): readonly string[] =>
+  declarations.flatMap((declaration) =>
+    declaration.kind === "union"
+      ? declaration.alternatives.map(
+          (alternative) =>
+            `std::string_view TagOf(const ${alternative.struct}&) {
+  return ${literal(alternative.value)};
+}`,
+        )
+      : [],
+  );
+
+/**
+ * The writer of the lines `options.lines` names: a struct for each, and for each type they hold that `options.beside`'s header does not
+ * already declare, and a `WriteLine` from each to the `base::DictValue` the
+ * compositor reads, `type` and all.
+ */
+export const writerOfLines = (
+  root: RootSchema,
+  options: WriterOptions,
+): Writer => {
+  const model = new Model(root);
+  const roots = options.lines.flatMap(({ union, writes, name }) => {
+    const structs = model.lines(union, writes, name);
+    const lines = model.declarations.at(-1);
+    if (lines?.kind !== "union") {
+      throw new Error(`${union}'s lines are not a union`);
+    }
+    return structs.map((struct, index) => ({
+      struct,
+      tag: lines.tag,
+      value: writes[index] ?? "",
+    }));
+  });
+  // The lines' own unions are not written: each line is, by WriteLine.
+  const unions = new Set(options.lines.map((lines) => lines.name));
+  const declarations = model.declarations.filter(
+    (declaration) =>
+      !(declaration.kind === "union" && unions.has(declaration.name)),
+  );
+  const { used } = model;
+  const shared = options.beside?.reader.declared ?? new Set<string>();
+  const own = declarations.filter(
+    (declaration) => !shared.has(declaration.name),
+  );
+  const guard = guardOf(options.path);
+  // Included only when it declares a type the lines hold.
+  const beside =
+    options.beside === undefined || own.length === declarations.length
+      ? ""
+      : `#include "${options.beside.path}"\n`;
+  const ownEnums = enumsOf(own);
+  const header = `${headerComment(options.header)}
+
+#ifndef ${guard}
+#define ${guard}
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "base/containers/flat_map.h"
+#include "base/values.h"
+${beside}
+namespace domicile::wire {
+
+${own.map(declarationOf).join("\n\n")}
+${
+  ownEnums.length === 0
+    ? ""
+    : `
+// Each enum's value by its name on the wire.
+${ownEnums
+  .map((declaration) => `std::string_view NameOf(${declaration.name} value);`)
+  .join("\n")}
+`
+}
+// Each line as its reader reads it, tag and all.
+${roots.map(({ struct }) => `base::DictValue WriteLine(const ${struct}& line);`).join("\n")}
+
+}  // namespace domicile::wire
+
+#endif  // ${guard}
+`;
+  const source = `${headerComment(options.header)}
+
+#include "${options.path}"
+
+#include <cmath>
+#include <type_traits>
+#include <utility>
+
+#include "base/check_op.h"
+#include "base/notreached.h"
+#include "base/numerics/safe_conversions.h"
+
+namespace domicile::wire {
+
+namespace {
+
+${WRITER_TEMPLATES}
+${declarations
+  .map((declaration) => writerDeclarationOf(declaration, used))
+  .filter((text) => text !== "")
+  .join("\n")}
+
+${WRITER_CONTAINERS}
+${[
+  ...tagsOf(declarations),
+  ...declarations.map((declaration) => writerOf(declaration, used)),
+]
+  .filter((text) => text !== "")
+  .join("\n\n")}
+
+}  // namespace
+
+${roots
+  .map(
+    ({
+      struct,
+      tag,
+      value,
+    }) => `base::DictValue WriteLine(const ${struct}& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set(${literal(tag)}, ${literal(value)});
+  return dict;
+}`,
+  )
+  .join("\n\n")}
+${ownEnums.length === 0 ? "" : `\n${ownEnums.map(nameOfDefinition).join("\n\n")}\n`}
+}  // namespace domicile::wire
+`;
+  return { header, source };
 };

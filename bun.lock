@@ -1866,6 +1866,17 @@
         "react": "catalog:",
       },
     },
+    "packages/test-architecture": {
+      "name": "@domicile-desktop/test-architecture",
+      "version": "0.0.1",
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/check-runner": "workspace:*",
+        "@types/bun": "catalog:",
+        "oxc-parser": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "packages/test-support": {
       "name": "@domicile-desktop/test-support",
       "version": "0.0.2",
@@ -2200,6 +2211,8 @@
     "@domicile-desktop/system-bluetooth": ["@domicile-desktop/system-bluetooth@workspace:packages/system-bluetooth"],
 
     "@domicile-desktop/system-network": ["@domicile-desktop/system-network@workspace:packages/system-network"],
+
+    "@domicile-desktop/test-architecture": ["@domicile-desktop/test-architecture@workspace:packages/test-architecture"],
 
     "@domicile-desktop/test-support": ["@domicile-desktop/test-support@workspace:packages/test-support"],
 

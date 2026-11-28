@@ -18,7 +18,7 @@ import {
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { heldWifiActions } from "./held-wifi-actions";
+import { heldWifiActions } from "./held-wifi-actions.fixture";
 import { WifiPanel } from "./WifiPanel";
 
 /** A host the panel never calls, since the library is injected. */

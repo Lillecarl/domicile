@@ -850,7 +850,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-+Q0yWFs7tntgOVDbouYQ7doao9QPc6KemtAcB+zHFdU=";
+        outputHash = "sha256-/RqItl7xJGjIIJW2+AVjg+hAJbiBn4nMXhkQANa0yvs=";
       };
 
       # The production modules `shellWorkspace` ships, from
@@ -876,7 +876,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-5u30S6Q2fUNCvXdwUXf1hMlAJb11bt1rrKHviJBqBDY=";
+        outputHash = "sha256-L9PdH0TVZ+s1Ws1fgO0B6zIm6AY6mYHchzqonwMDPGE=";
       };
 
 

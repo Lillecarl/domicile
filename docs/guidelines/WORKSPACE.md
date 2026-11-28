@@ -60,6 +60,11 @@ Each package has its own version, bumped by changesets. A change adds a
 changeset naming the packages it changes: `bun changeset`. See
 [/.changeset/README.md](/.changeset/README.md).
 
+Every package, Bun or Cargo, is in a layer, which says what it may use:
+`packages/test-architecture/layers.json`. A new package fails the check until
+it is listed there. See
+[its README](/packages/test-architecture/README.md#layers).
+
 A new public package goes in `.github/scripts/published-packages`, after what
 it depends on. npm gives a trusted publisher only to a package it has, so
 before the merge that first publishes it, an owner of the scope publishes a

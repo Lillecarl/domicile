@@ -11,8 +11,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { BluetoothPanel } from "./BluetoothPanel";
-import type { Asked } from "./held-actions";
-import { heldActions } from "./held-actions";
+import type { Asked } from "./held-actions.fixture";
+import { heldActions } from "./held-actions.fixture";
 
 /** A host the panel never calls, since the library is injected. */
 const NO_HOST = new FakeDomicileHost().domicile;

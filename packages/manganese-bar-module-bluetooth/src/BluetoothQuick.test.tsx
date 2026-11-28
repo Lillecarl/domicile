@@ -9,7 +9,7 @@ import {
   BluetoothGlyph,
   BluetoothTile,
 } from "./BluetoothQuick";
-import { heldActions } from "./held-actions";
+import { heldActions } from "./held-actions.fixture";
 import { heldBluetooth, heldHardware, reading } from "./held-bluetooth";
 
 describe(BluetoothGlyph, () => {

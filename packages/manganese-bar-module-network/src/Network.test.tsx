@@ -22,7 +22,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { held } from "./held-watch";
-import { heldWifiActions } from "./held-wifi-actions";
+import { heldWifiActions } from "./held-wifi-actions.fixture";
 import { Network } from "./Network";
 
 const heldNetwork = () => held<Result<Reading, SystemError>>();

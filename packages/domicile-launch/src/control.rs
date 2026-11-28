@@ -14,10 +14,10 @@ use std::path::{Path, PathBuf};
 
 use domicile_host::system::DisplayPower;
 use domicile_protocol::{
-    AgentReach, ChromeMessage, ConfigKey, ConfigOverride, DeskRect, DeskShot, DesktopStatus,
-    DisplayChange, EmulatedInput, HostMessage, KnownAgents, ListedDisplay, ListedInput,
-    ListedWindow, LogLevel, LogLevels, MonitorInfo, Scale, ShellBinding, ShellCommandHelp,
-    Subsystem, Theme, WatchTopic, WindowAct, WindowKind,
+    focused_window, AgentReach, ChromeMessage, ConfigKey, ConfigOverride, DeskRect, DeskShot,
+    DesktopStatus, DisplayChange, EmulatedInput, HostMessage, KnownAgents, ListedDisplay,
+    ListedInput, ListedWindow, LogLevel, LogLevels, MonitorInfo, Scale, ShellBinding,
+    ShellCommandHelp, Subsystem, Theme, WatchTopic, WindowAct, WindowKind, SHELL_WINDOW,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1482,31 +1482,6 @@ fn opened(
     })
 }
 
-/// The window agent session `agent`'s keyboard is in, or the user's
-/// keyboard when `agent` is `None`: the window a command that names none acts
-/// on. Browser windows' focus is the engine's, as [`Request::Windows`] answers
-/// it.
-pub fn focused_window(
-    windows: &[ListedWindow],
-    agent: Option<u32>,
-) -> Result<&ListedWindow, String> {
-    match agent {
-        None => windows
-            .iter()
-            .find(|window| window.focused)
-            .ok_or_else(|| "no window has the keyboard: name one".to_string()),
-        Some(session) => {
-            let seat = format!("agent-{session}");
-            windows
-                .iter()
-                .find(|window| window.focused_by.as_deref() == Some(seat.as_str()))
-                .ok_or_else(|| {
-                    "your seat's keyboard is in no window: name one, or focus one first".to_string()
-                })
-        }
-    }
-}
-
 /// The window `said` names, or the focused one as [`focused_window`] finds
 /// it. With `agent`, only a window that agent's seat holds, so an agent acts
 /// on its own windows.
@@ -1650,9 +1625,6 @@ fn powered(power: DisplayPower, display: Option<String>, set: PowerDisplays) -> 
         Err(why) => Response::Refused { why },
     })
 }
-
-/// The window `devtools` names for the shell's own page.
-pub const SHELL_WINDOW: &str = "shell";
 
 /// Sends `method` to the browser window `domicile list-windows` lists as
 /// `window`, or to its view `view`, or to the shell's own page as window

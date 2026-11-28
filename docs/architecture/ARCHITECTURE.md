@@ -109,6 +109,13 @@ engine or Smithay:
 - `domicile-launch`: the `domicile` binary. Decides which page to serve, which
   Ozone platform to use, where the components are and how to start them. The
   `[[bin]]` only does I/O; all decisions live in tested modules.
+- `domicile-mcp`: `domicile mcp`, the Model Context Protocol server an agent
+  drives the desk through: over stdio, over HTTP with OAuth sign-in, and on
+  the web through the relay, with its ACME certificates. See
+  [AGENTS.md](../AGENTS.md).
+- `domicile-atspi`: a native window read as its AT-SPI accessibility tree,
+  and its elements acted on, for `domicile accessibility` and agents' app
+  tools.
 - `domicile-portal`: what the `xdg-desktop-portal` backend's interfaces
   share: the dialogs waiting on the shell, their `Request` and `Session`
   objects, and the grants a restore token brings back.

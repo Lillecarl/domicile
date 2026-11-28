@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 
 use super::changes::{changed, SETTLE};
 use super::{number, pair, said, string, Ran};
-use crate::accessibility::MOST;
+use domicile_atspi::MOST;
 
 /// A browser tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub(super) enum Browser {
 
 /// The window the browser tools name to reach the shell's own page: its
 /// bars, panels and dialogs.
-pub(super) const SHELL: &str = crate::control::SHELL_WINDOW;
+pub(super) const SHELL: &str = domicile_protocol::SHELL_WINDOW;
 
 /// The longest name or value a snapshot shows of one element, in characters.
 const LONGEST: usize = 200;

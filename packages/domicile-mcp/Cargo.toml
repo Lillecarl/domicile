@@ -1,0 +1,38 @@
+[package]
+name = "domicile-mcp"
+description = "`domicile mcp`: a Model Context Protocol server that drives the desk for an agent, over stdio, HTTP with OAuth, or the web through the relay."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# The browser snapshot's element cap matches an AT-SPI outline's.
+domicile-atspi = { path = "../domicile-atspi" }
+# Percent-encoding for OAuth queries.
+domicile-host = { path = "../domicile-host" }
+domicile-protocol = { path = "../domicile-protocol" }
+# The relay's wire, which `domicile mcp --relay` dials.
+domicile-relay = { path = "../domicile-relay" }
+# Images in results; base64url in OAuth and ACME.
+base64.workspace = true
+ed25519-dalek = { version = "3", default-features = false }
+# No-delay and keepalive on the sockets agents reach.
+libc.workspace = true
+# Certificates from ACME, and TLS for agents on the web, through the relay.
+rcgen = "0.14"
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+# `domicile screenshot` writes into a temporary directory.
+tempfile.workspace = true
+# PKCE challenges and refresh token hashes, for `domicile mcp --http`.
+sha2 = "0.11"
+# `domicile mcp --http`. Blocking, as the rest of `domicile` is.
+tiny_http = "0.12"
+# ACME's HTTPS, from the desk.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[lints]
+workspace = true

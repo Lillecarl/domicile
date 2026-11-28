@@ -1840,7 +1840,7 @@ fn devtools_sends_a_method_and_its_params_to_a_window() {
 
 #[test]
 fn accessibility_reads_a_windows_tree_and_acts_on_its_elements() {
-    use domicile_launch::accessibility::Act;
+    use domicile_atspi::Act;
     assert_eq!(
         run(&["accessibility", "--window", "kD3m"]),
         Ok(Invocation::Accessibility {

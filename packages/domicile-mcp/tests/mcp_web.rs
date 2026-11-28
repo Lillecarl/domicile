@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use domicile_launch::mcp::web::{dial, serve, server_config, Certificates};
+use domicile_mcp::web::{dial, serve, server_config, Certificates};
 use domicile_relay::Relay;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};

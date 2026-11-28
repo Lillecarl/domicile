@@ -39,6 +39,8 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
+    // Reading agents' sign-ins can say a line, at the desktop's log levels.
+    domicile_mcp::say_through(domicile_launch::desk_log::say);
     let socket =
         advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
     // The desktop waits up to PATIENCE on the engine for most requests, and
@@ -57,9 +59,9 @@ fn run() -> Result<(), String> {
 
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let env = |name: &str| std::env::var(name).ok();
-    let web_status = domicile_launch::mcp::web::status_file(&env);
+    let web_status = domicile_mcp::web::status_file(&env);
     let signed_in = domicile_launch::profile_path::state_directory(&env)
-        .map(|directory| directory.join(domicile_launch::mcp::SIGNED_IN_FILE));
+        .map(|directory| directory.join(domicile_mcp::SIGNED_IN_FILE));
     // Where `xdg-user-dirs` names the Downloads folder.
     let user_dirs = env("XDG_CONFIG_HOME")
         .map(PathBuf::from)

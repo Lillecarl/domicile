@@ -3625,6 +3625,34 @@ pub struct ListedWindow {
     pub views: Vec<ListedView>,
 }
 
+/// The window name that means the shell's own page, to `domicile devtools`
+/// and an agent's browser tools.
+pub const SHELL_WINDOW: &str = "shell";
+
+/// The window agent session `agent`'s keyboard is in, or the user's
+/// keyboard when `agent` is `None`: the window a command that names none acts
+/// on. Browser windows' focus is the engine's, as the window list says it.
+pub fn focused_window(
+    windows: &[ListedWindow],
+    agent: Option<u32>,
+) -> Result<&ListedWindow, String> {
+    match agent {
+        None => windows
+            .iter()
+            .find(|window| window.focused)
+            .ok_or_else(|| "no window has the keyboard: name one".to_string()),
+        Some(session) => {
+            let seat = format!("agent-{session}");
+            windows
+                .iter()
+                .find(|window| window.focused_by.as_deref() == Some(seat.as_str()))
+                .ok_or_else(|| {
+                    "your seat's keyboard is in no window: name one, or focus one first".to_string()
+                })
+        }
+    }
+}
+
 /// A view a [`ListedWindow`] holds: a page the app placed in the window's
 /// page, which `domicile devtools --view` drives.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

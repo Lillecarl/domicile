@@ -135,10 +135,10 @@ pub struct Host<'a> {
     /// Replaces the file's contents in place, so a link stays a link.
     pub write: &'a dyn Fn(&Path, &str) -> std::io::Result<()>,
     /// Where `domicile mcp --relay` says how it is doing
-    /// ([`crate::mcp::web::status_file`]), if anywhere.
+    /// ([`domicile_mcp::web::status_file`]), if anywhere.
     pub web_status: Option<&'a Path>,
     /// Where `domicile mcp` keeps signed-in agents
-    /// ([`crate::mcp::SIGNED_IN_FILE`]), if anywhere.
+    /// ([`domicile_mcp::SIGNED_IN_FILE`]), if anywhere.
     pub signed_in: Option<&'a Path>,
     /// Where Save logs writes ([`downloads`]), if anywhere.
     pub downloads: Option<&'a Path>,
@@ -543,8 +543,8 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
         },
         AppRequest::WebAgents => Ok(json!({
             "type": "web_agents",
-            "status": host.web_status.and_then(crate::mcp::web::WebStatus::load),
-            "signed_in": host.signed_in.map(crate::mcp::signed_in).unwrap_or_default(),
+            "status": host.web_status.and_then(domicile_mcp::web::WebStatus::load),
+            "signed_in": host.signed_in.map(domicile_mcp::signed_in).unwrap_or_default(),
         })),
         AppRequest::DetailedLogging => match (host.ask)(&Request::LogLevels)? {
             Response::LogLevels { levels } => Ok(detailed(&levels)),
@@ -590,7 +590,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
             let path = host
                 .signed_in
                 .ok_or("there is no state directory to sign agents out of")?;
-            crate::mcp::sign_out(path, &client)
+            domicile_mcp::sign_out(path, &client)
                 .map_err(|why| format!("could not sign {client} out: {why}"))?;
             Ok(json!({"type": "done"}))
         }
@@ -598,7 +598,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
             let path = host
                 .web_status
                 .ok_or("XDG_RUNTIME_DIR is not set, so there is no desk to ask")?;
-            crate::mcp::web::retry_now(path)
+            domicile_mcp::web::retry_now(path)
                 .map_err(|why| format!("could not ask the desk to try again: {why}"))?;
             Ok(json!({"type": "done"}))
         }

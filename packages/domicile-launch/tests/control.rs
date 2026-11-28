@@ -8,8 +8,8 @@ use domicile_config::AdBlocking;
 use domicile_host::system::DisplayPower;
 use domicile_launch::command::BrowserWindowLayout;
 use domicile_launch::control::{
-    answer, focused_window, parse_response, AppReuse, Desktop, IdleTimes, LoadShell, OpenUrl,
-    Response, Screenshot, SendShell, SettingsFiles, Shot,
+    answer, parse_response, AppReuse, Desktop, IdleTimes, LoadShell, OpenUrl, Response, Screenshot,
+    SendShell, SettingsFiles, Shot,
 };
 use domicile_launch::extensions::{
     ExtensionSettings, InstalledExtension, SiteAccess, SiteAccessMode,
@@ -23,10 +23,11 @@ use domicile_launch::site_data::SiteData;
 use domicile_launch::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
 use domicile_launch::site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection};
 use domicile_protocol::{
-    AdaptiveSync, ChromeMessage, ConfigKey, ConfigOverride, DeskRect, DeskShot, DesktopStatus,
-    DisplayChange, DisplayHdr, DisplayInfo, DisplayTransform, EmulatedInput, InputConnection,
-    InputKind, ListedDisplay, ListedInput, ListedView, ListedWindow, LogLevel, LogLevels,
-    MonitorInfo, ShellBinding, ShellCommandHelp, Subsystem, Theme, WindowAct, WindowKind,
+    focused_window, AdaptiveSync, ChromeMessage, ConfigKey, ConfigOverride, DeskRect, DeskShot,
+    DesktopStatus, DisplayChange, DisplayHdr, DisplayInfo, DisplayTransform, EmulatedInput,
+    InputConnection, InputKind, ListedDisplay, ListedInput, ListedView, ListedWindow, LogLevel,
+    LogLevels, MonitorInfo, ShellBinding, ShellCommandHelp, Subsystem, Theme, WindowAct,
+    WindowKind,
 };
 
 #[test]

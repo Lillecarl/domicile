@@ -24,7 +24,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use domicile_launch::accessibility::{self, AtSpi, Element};
+use domicile_atspi::{self as accessibility, AtSpi, Element};
 use domicile_launch::agent_lending::{admit, forward_actions, DECIDING_WITHIN};
 use domicile_launch::app_entry::app_entry;
 use domicile_launch::build_progress::{bar, heard, Heard as BuilderHeard, Step};
@@ -54,7 +54,7 @@ use domicile_launch::config_check::check;
 use domicile_launch::config_path::{config_file, is_module, ConfigFile};
 use domicile_launch::config_watch;
 use domicile_launch::control::{
-    answer, focused_window, AgentLetIn, Desktop as ControlDesktop, Request, Response, SettingsFiles,
+    answer, AgentLetIn, Desktop as ControlDesktop, Request, Response, SettingsFiles,
 };
 use domicile_launch::control_socket::{
     address, advertised, ask, hold, listen, serve_one, take, Control, Lenders,
@@ -82,7 +82,6 @@ use domicile_launch::listing::{
 };
 use domicile_launch::log_export;
 use domicile_launch::man;
-use domicile_launch::mcp;
 use domicile_launch::milestones::{reach, Milestone, Stalled};
 use domicile_launch::monitor_lending::{forward_sizes, lend};
 use domicile_launch::notification;
@@ -116,7 +115,8 @@ use domicile_launch::supervise::{catch_interrupts, interrupted, Listener, Runnin
 use domicile_launch::trace::{self, producer_socket};
 use domicile_launch::uninstall_app::uninstall_app;
 use domicile_launch::version::engine as engine_version;
-use domicile_protocol::{LogLevels, Theme, WatchTopic, WindowKind};
+use domicile_mcp as mcp;
+use domicile_protocol::{focused_window, LogLevels, Theme, WatchTopic, WindowKind};
 use domicile_xdg::data_dirs::data_dirs;
 use domicile_xdg::desk_terminal;
 use domicile_xdg::mime_apps::lists;
@@ -164,6 +164,8 @@ const FETCH_WITHIN: &str = "30";
 const WORTH_REPEATING: usize = 20;
 
 fn main() -> ExitCode {
+    // The MCP server's own lines follow the desktop's log levels.
+    domicile_mcp::say_through(domicile_launch::desk_log::say);
     // An Electron app's wrappers reached its program: see `electron_wrapper`.
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|first| first == RECORD) {
@@ -1390,7 +1392,7 @@ fn agents_error(said: &str) {
 
 /// Serves agents on the web through the relay at `relay`, or Domicile's: an
 /// HTTP server on this computer, which the relay's connections reach once
-/// the desk ends their TLS; see `domicile_launch::mcp::web`.
+/// the desk ends their TLS; see `domicile_mcp::web`.
 fn agents_served_through_relay(relay: Option<String>) -> Result<ExitCode, String> {
     let listener = std::net::TcpListener::bind("127.0.0.1:0")
         .map_err(|why| format!("mcp: could not listen on this computer: {why}"))?;

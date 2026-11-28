@@ -4,9 +4,9 @@
 //! running one. `--config` is optional; [`crate::config_path`] finds the
 //! default.
 
-use crate::accessibility::Act;
 use crate::commands;
 use crate::completion::CompletionShell;
+use domicile_atspi::Act;
 use std::path::PathBuf;
 
 use domicile_protocol::{
@@ -408,7 +408,7 @@ pub enum Invocation {
     /// with `json` as the JSON array it answered with.
     List { listing: Listing, json: bool },
     /// Serve the Model Context Protocol on stdio until it ends, or with
-    /// `http` over HTTP; see [`crate::mcp`].
+    /// `http` over HTTP; see [`domicile_mcp`].
     Mcp { http: Option<McpHttp> },
     /// `domicile mcp --relay [<relay>]`: served over HTTP to agents on the
     /// web, through the relay at `relay`, or Domicile's when `None`.

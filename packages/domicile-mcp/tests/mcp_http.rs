@@ -10,9 +10,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use domicile_launch::mcp::{
-    serve_http, Agent, Answer, Grant, Ran, Said, Web, IDLE_MS, LET_GO_AFTER,
-};
+use domicile_mcp::{serve_http, Agent, Answer, Grant, Ran, Said, Web, IDLE_MS, LET_GO_AFTER};
 use domicile_protocol::AgentReach;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

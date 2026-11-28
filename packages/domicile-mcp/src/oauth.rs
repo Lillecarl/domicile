@@ -567,7 +567,7 @@ impl Auth {
         let written = write(path, &self.saved);
         self.seen = modified(path);
         if let Err(why) = written {
-            crate::desk_log::say(
+            crate::said::say(
                 Subsystem::Agents,
                 LogLevel::Error,
                 &format!(
@@ -601,7 +601,7 @@ fn write(path: &Path, saved: &Saved) -> io::Result<()> {
 fn load(path: &Path) -> Saved {
     match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|why| {
-            crate::desk_log::say(
+            crate::said::say(
                 Subsystem::Agents,
                 LogLevel::Error,
                 &format!(

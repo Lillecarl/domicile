@@ -25,9 +25,9 @@
 //! - `domicile uninstall-app`: removes that entry and its icon
 //!   ([`uninstall_app`]).
 //! - `domicile mcp`: a Model Context Protocol server that runs the other
-//!   verbs for an agent ([`mcp`]).
+//!   verbs for an agent (`domicile_mcp`).
 //! - `domicile accessibility`: a native window's AT-SPI tree, and acting on
-//!   its elements ([`accessibility`]).
+//!   its elements (`domicile_atspi`).
 //! - Failed runs report the compositor's last output ([`heard`]).
 //! - The components' stderr goes to the journal as entries with priorities
 //!   ([`component_log`], [`engine_log`], [`journal`]), or to stderr as said.
@@ -38,7 +38,6 @@
 //! This lives in a library so it can be tested without a GPU or a display. See
 //! `docs/architecture/THE-DOMICILE-BINARY.md`.
 
-pub mod accessibility;
 pub mod address;
 pub mod agent_lending;
 pub mod app_entry;
@@ -84,7 +83,6 @@ pub mod listing;
 pub mod log_export;
 pub mod log_levels;
 pub mod man;
-pub mod mcp;
 pub mod media_devices;
 pub mod milestones;
 pub mod monitor_lending;

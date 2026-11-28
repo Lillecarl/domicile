@@ -226,7 +226,7 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
 - **Each address needs its own certificate.** Let's Encrypt allows 50 a week
   per registered domain, so a zone shared by many desks needs to be on the
   Public Suffix List.
-- **The desk's side** (`domicile mcp --relay`, `mcp::web`) keeps its key,
+- **The desk's side** (`domicile mcp --relay`, `domicile_mcp::web`) keeps its key,
   its ACME account and its certificate in
   `$XDG_STATE_HOME/domicile/relay.json`, readable only by its user. It gets
   the certificate from Let's Encrypt with TLS-ALPN-01: the authority connects

@@ -15,6 +15,7 @@ mod browser;
 mod changes;
 mod http;
 mod oauth;
+mod said;
 pub mod web;
 
 use std::collections::HashMap;
@@ -28,6 +29,7 @@ use base64::Engine;
 use browser::Browser;
 pub use http::{serve_http, Web, IDLE_MS};
 pub use oauth::{sign_out, signed_in, Answer, Asks, Said, SignedIn, ASK_MS, SIGNED_IN_FILE};
+pub use said::{say_through, Say};
 
 use domicile_protocol::{named_window, AgentReach, DeskShot};
 use serde_json::{json, Map, Value};
@@ -674,7 +676,7 @@ fn your_focus(
     }
     let windows: Vec<domicile_protocol::ListedWindow> = serde_json::from_str(&ran.stdout)?;
     Ok(
-        crate::control::focused_window(&windows, Some(seat)).map(|window| {
+        domicile_protocol::focused_window(&windows, Some(seat)).map(|window| {
             let mut filled = arguments.clone();
             filled.insert("window".to_string(), Value::String(window.id.clone()));
             Some(filled)

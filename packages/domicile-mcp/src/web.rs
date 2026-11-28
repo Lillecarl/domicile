@@ -369,7 +369,7 @@ impl Kept {
         let kept: Option<Kept> = read.and_then(|bytes| match serde_json::from_slice(&bytes) {
             Ok(kept) => Some(kept),
             Err(why) => {
-                crate::desk_log::say(
+                crate::said::say(
                     Subsystem::Agents,
                     LogLevel::Error,
                     &format!(
@@ -520,7 +520,7 @@ impl Told {
                 fs::rename(&fresh, path)
             });
         if let Err(why) = written {
-            crate::desk_log::say(
+            crate::said::say(
                 Subsystem::Agents,
                 LogLevel::Error,
                 &format!("could not write {}: {why}", path.display()),
@@ -566,7 +566,7 @@ pub fn reach(reach: Reach) -> io::Result<String> {
     let certificates = Arc::new(Certificates::default());
     if let Some(current) = kept.current(&host, (reach.clock)()) {
         if let Err(why) = certificates.set(&current.chain_pem, &current.key_pem) {
-            crate::desk_log::say(
+            crate::said::say(
                 Subsystem::Agents,
                 LogLevel::Warn,
                 &format!("the kept certificate is unusable, so the desk gets another: {why}"),
@@ -602,7 +602,7 @@ fn first_dial(relay: &str, seed: &[u8; 32], told: &Told) -> Dialed {
         match dial(relay, seed) {
             Ok(dialed) => {
                 if said {
-                    crate::desk_log::say(
+                    crate::said::say(
                         Subsystem::Agents,
                         LogLevel::Info,
                         &format!("reached the relay at {relay}"),
@@ -612,7 +612,7 @@ fn first_dial(relay: &str, seed: &[u8; 32], told: &Told) -> Dialed {
             }
             Err(why) => {
                 if !said {
-                    crate::desk_log::say(
+                    crate::said::say(
                         Subsystem::Agents,
                         LogLevel::Warn,
                         &format!(
@@ -646,7 +646,7 @@ fn kept_dialed(
     loop {
         let started = Instant::now();
         let ended = serve(dialed, relay, config, local);
-        crate::desk_log::say(
+        crate::said::say(
             Subsystem::Agents,
             LogLevel::Warn,
             &format!("the relay hung up ({ended:?}), dialing again"),
@@ -661,7 +661,7 @@ fn kept_dialed(
             match dial(relay, seed) {
                 Ok(dialed) => break dialed,
                 Err(why) => {
-                    crate::desk_log::say(
+                    crate::said::say(
                         Subsystem::Agents,
                         LogLevel::Warn,
                         &format!("could not reach the relay at {relay}: {why}"),
@@ -675,7 +675,7 @@ fn kept_dialed(
         if dialed.host != host {
             // Its certificate and the address agents have are for the old
             // one; starting over gets both for the new.
-            crate::desk_log::say(
+            crate::said::say(
                 Subsystem::Agents,
                 LogLevel::Warn,
                 &format!(
@@ -722,7 +722,7 @@ fn kept_certified(
             host,
             &mut |challenge| {
                 if let Err(why) = certificates.challenge(challenge.as_ref()) {
-                    crate::desk_log::say(
+                    crate::said::say(
                         Subsystem::Agents,
                         LogLevel::Error,
                         &format!("could not answer the certificate's challenge: {why}"),
@@ -737,7 +737,7 @@ fn kept_certified(
         });
         match issued {
             Ok(issued) => {
-                crate::desk_log::say(
+                crate::said::say(
                     Subsystem::Agents,
                     LogLevel::Info,
                     &format!("got a certificate for {host}"),
@@ -755,7 +755,7 @@ fn kept_certified(
                 });
                 if let Some(path) = &reach.state {
                     if let Err(why) = kept.save(path) {
-                        crate::desk_log::say(
+                        crate::said::say(
                             Subsystem::Agents,
                             LogLevel::Error,
                             &format!(
@@ -768,7 +768,7 @@ fn kept_certified(
             }
             Err(why) => {
                 let when = in_words(wait);
-                crate::desk_log::say(
+                crate::said::say(
                     Subsystem::Agents,
                     LogLevel::Error,
                     &format!(

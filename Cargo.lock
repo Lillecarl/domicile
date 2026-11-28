@@ -488,6 +488,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "domicile-atspi"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "zbus",
+]
+
+[[package]]
 name = "domicile-compositor"
 version = "0.0.0"
 dependencies = [
@@ -577,17 +585,35 @@ name = "domicile-launch"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "domicile-atspi",
  "domicile-config",
  "domicile-host",
+ "domicile-mcp",
  "domicile-protocol",
- "domicile-relay",
  "domicile-xdg",
- "ed25519-dalek",
  "libc",
  "notify",
  "oxc_allocator",
  "oxc_parser",
  "oxc_span",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "zbus",
+]
+
+[[package]]
+name = "domicile-mcp"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "domicile-atspi",
+ "domicile-host",
+ "domicile-protocol",
+ "domicile-relay",
+ "ed25519-dalek",
+ "libc",
  "rcgen",
  "ring",
  "rustls",
@@ -595,10 +621,8 @@ dependencies = [
  "serde_json",
  "sha2 0.11.2",
  "tempfile",
- "thiserror",
  "tiny_http",
  "ureq",
- "zbus",
 ]
 
 [[package]]

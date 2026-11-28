@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use domicile_launch::accessibility::MOST;
-use domicile_launch::mcp::{serve, Grant, Ran, LET_GO_AFTER};
+use domicile_atspi::MOST;
+use domicile_mcp::{serve, Grant, Ran, LET_GO_AFTER};
 use domicile_protocol::{AgentReach, AgentWindow, WindowKind};
 use serde_json::{json, Value};
 

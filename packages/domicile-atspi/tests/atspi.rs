@@ -2,9 +2,7 @@
 
 use std::collections::HashMap;
 
-use domicile_launch::accessibility::{
-    act_on, outline, state, window, Accessible, Act, Described, Element, MOST,
-};
+use domicile_atspi::{act_on, outline, state, window, Accessible, Act, Described, Element, MOST};
 
 /// An accessibility bus held in memory.
 #[derive(Default)]

@@ -3289,8 +3289,8 @@
           program = pkgs.lib.getExe script;
           meta.description =
             {
-              npm-claim = "Claim a new @domicile-desktop npm package for publish-packages.yml";
-              npm-claim-cleanup = "Remove a claimed npm package's placeholder once CI has published it";
+              npm-claim = "Claim new @domicile-desktop npm packages for publish-packages.yml";
+              npm-claim-cleanup = "Remove claimed npm packages' placeholders once CI has published them";
             }.${name};
         });
 

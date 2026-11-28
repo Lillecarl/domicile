@@ -457,7 +457,9 @@ Each entry in `domicile.windows.list` describes one client window.
   (`document.exitPointerLock()`) when the window loses the keyboard or the
   ask goes away. Escape does not end a lock, since games use it; leaving the
   user a way out, such as a chord that moves the keyboard, is the shell's job.
-  Manganese's `followPointerLock` does all of this.
+  `followPointerLock(windows, document)` in `@domicile-desktop/sdk/pointer-lock`
+  does all of this for the window with the keyboard; in React,
+  `usePointerLock(domicile.windows)` from `@domicile-desktop/react/pointer-lock`.
 - **Pointer confinement:** for `"confine"`, call
   `pointer.confine(boxes)` with the boxes in the page that hold the pointer:
   the window's `<app>` box, or its `pointerRegion` (boxes in the window's own
@@ -466,7 +468,11 @@ Each entry in `domicile.windows.list` describes one client window.
   window moves, and `confine([])` plus `pointerConstrained(appId, false)` once
   it loses the keyboard or the ask goes away. A box may reach onto another
   monitor. Nested or headless, `confine` resolves `false` and the pointer is
-  not held. Manganese's `usePointerConfinement` does all of this.
+  not held. `usePointerConfinement(domicile, appId, box, granted)` from
+  `@domicile-desktop/react/pointer-confinement` does all of this for a window
+  drawn at `box` while it has the keyboard; pass `granted` false while the
+  shell covers it. Without React, `confinementAsk` and `confinementBoxes` in
+  `@domicile-desktop/sdk/pointer-confinement` decide when and where.
 - **Size:** the `<app>` element's layout box is the window size. The engine
   sends it to the client. Resize a window by styling its element. Set
   `resizing` on the element while the user drags an edge; see

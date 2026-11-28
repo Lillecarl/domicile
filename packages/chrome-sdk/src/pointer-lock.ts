@@ -1,8 +1,8 @@
-import type { Unsubscribe } from "@domicile-desktop/sdk/desktop/subscribe";
-import type {
-  ClientWindow,
-  Windows,
-} from "@domicile-desktop/sdk/desktop/windows";
+// Which window may lock the pointer, and holding the lock for it. See
+// docs/WRITING-A-SHELL.md#windows.
+
+import type { Unsubscribe } from "./desktop/subscribe";
+import type { ClientWindow, Windows } from "./desktop/windows";
 
 /** What the pointer lock reads and asks of the page. */
 export type LockingDocument = Pick<
@@ -27,8 +27,8 @@ export type LockingWindows = Pick<
  * The compositor offers a lock only for the window under the pointer, so this
  * is the window the user is both pointing at and typing into, as sway grants
  * one. Moving the keyboard elsewhere (a chord, which still reaches the shell)
- * is how the user takes the pointer back. A confinement is taken by
- * `usePointerConfinement`, which follows the window as it moves.
+ * is how the user takes the pointer back. A confinement is granted by
+ * `confinementAsk` in `./pointer-confinement`.
  */
 export const lockFor = (
   list: readonly ClientWindow[],
@@ -73,7 +73,9 @@ export const followPointerLock = (
       );
       // Refused, or the element went away first: nothing is held, and the
       // next change asks again.
-      void element?.requestPointerLock().catch(() => undefined);
+      element?.requestPointerLock().catch(() => {
+        /* no-op */
+      });
     }
   };
 

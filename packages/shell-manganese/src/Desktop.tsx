@@ -99,7 +99,6 @@ import type { NodeRef } from "@domicile-desktop/manganese-window-management/tree
 import { unseenOf } from "@domicile-desktop/manganese-window-management/unseen";
 import { useCapturedWindows } from "@domicile-desktop/manganese-window-management/useCaptured";
 import { useClientIcons } from "@domicile-desktop/manganese-window-management/useClientIcons";
-import { usePointerLock } from "@domicile-desktop/manganese-window-management/usePointerLock";
 import { usePointerWarp } from "@domicile-desktop/manganese-window-management/usePointerWarp";
 import { useWindows } from "@domicile-desktop/manganese-window-management/useWindows";
 import {
@@ -122,6 +121,7 @@ import type { Workspaces } from "@domicile-desktop/manganese-window-management/w
 import { WorkspacesContext } from "@domicile-desktop/manganese-window-management/workspaces-context";
 import { useAppearance } from "@domicile-desktop/react/appearance";
 import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { usePointerLock } from "@domicile-desktop/react/pointer-lock";
 import { useSeats } from "@domicile-desktop/react/seats";
 import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
 import { previewFile } from "@domicile-desktop/sdk/file-preview";

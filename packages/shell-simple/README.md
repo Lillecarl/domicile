@@ -11,6 +11,7 @@ The simplest usable React shell for Domicile, modeled on
   set (Alt+Enter → `terminal`). Unknown commands are logged to the console and
   ignored.
 - Other keys go to the focused window (the newest, or the last one clicked).
+- A game or VM viewer with the keyboard can lock or confine the pointer.
 - An empty desktop shows these keys on its background.
 - No title bars, panels, window list, close button or `<webview>`.
 - One component and one plain CSS file. No `component-library` or Panda.

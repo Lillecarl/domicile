@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { listedWindow } from "@domicile-desktop/sdk/fake-host";
 
+import { listedWindow } from "./fake-host";
 import { confinementAsk, confinementBoxes } from "./pointer-confinement";
 
 const game = (fields: Parameters<typeof listedWindow>[1] = {}) =>

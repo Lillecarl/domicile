@@ -1,5 +1,6 @@
 /// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
 
+import { usePointerConfinement } from "@domicile-desktop/react/pointer-confinement";
 import type { AppFocusReleaseRequest } from "@domicile-desktop/sdk/app-element";
 import {
   APP_FOCUS_RELEASE_REQUESTED_EVENT,
@@ -9,7 +10,6 @@ import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { WindowState } from "@domicile-desktop/sdk/window-state";
 import { useContext, useEffect, useRef, useState } from "react";
-
 import { css, cx } from "../styled-system/css";
 import { AppPopup } from "./AppPopup";
 import { endsOwnAnimation } from "./own-animation";
@@ -19,7 +19,6 @@ import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
 import { SlidingScreen } from "./sliding-screen";
 import { useLowered } from "./useLowered";
-import { usePointerConfinement } from "./usePointerConfinement";
 import type { Settler } from "./useSettling";
 import { UPRIGHT, useSettling } from "./useSettling";
 import { appWindowId } from "./window";

@@ -38,6 +38,11 @@ export const Shell = mount(Focused);
   - `./session`: `useIdle`, `useLocked`
   - `./portals`: `usePortalRequests`, `useCapturing`, `useBoundShortcuts`,
     `usePortalWallpaper`
+- Pointer lock and confinement for the window with the keyboard, whose
+  client asked (see [Windows](/docs/WRITING-A-SHELL.md#windows)):
+  - `./pointer-lock`: `usePointerLock(domicile.windows)`, once per shell.
+  - `./pointer-confinement`: `usePointerConfinement(domicile, appId, box,
+    granted)`, per window, with the box it is drawn at.
 - Shared watches, for state a library watches (UPower, BlueZ, `pactl`):
   - `./shared-watch`: `sharedWatch(start)` runs one watch for every
     subscriber, from the first to the last.

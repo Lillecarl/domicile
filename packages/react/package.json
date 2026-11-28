@@ -50,6 +50,14 @@
       "types": "./dist/per-desktop.d.ts",
       "default": "./dist/per-desktop.js"
     },
+    "./pointer-confinement": {
+      "types": "./dist/pointer-confinement.d.ts",
+      "default": "./dist/pointer-confinement.js"
+    },
+    "./pointer-lock": {
+      "types": "./dist/pointer-lock.d.ts",
+      "default": "./dist/pointer-lock.js"
+    },
     "./portals": {
       "types": "./dist/portals.d.ts",
       "default": "./dist/portals.js"

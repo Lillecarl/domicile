@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import type { ClientWindow } from "@domicile-desktop/sdk/desktop/windows";
-import { listedWindow } from "@domicile-desktop/sdk/fake-host";
+
+import type { ClientWindow } from "./desktop/windows";
+import { listedWindow } from "./fake-host";
 
 import type { LockingDocument, LockingWindows } from "./pointer-lock";
 import { followPointerLock, lockFor } from "./pointer-lock";

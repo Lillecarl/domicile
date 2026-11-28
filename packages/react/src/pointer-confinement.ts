@@ -1,14 +1,12 @@
 import type { Pointer } from "@domicile-desktop/sdk/desktop/pointer";
-import type { Windows } from "@domicile-desktop/sdk/desktop/windows";
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-
+import type { Box, Windows } from "@domicile-desktop/sdk/desktop/windows";
 import {
   confinementAsk,
   confinementBoxes,
   heldBoxes,
   heldKey,
-} from "./pointer-confinement";
-import type { Rect } from "./rect";
+} from "@domicile-desktop/sdk/pointer-confinement";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 /** What confining the pointer for a window reads and asks of the desktop. */
 export type ConfiningDesktop = {
@@ -17,9 +15,10 @@ export type ConfiningDesktop = {
 };
 
 /**
- * Confines the pointer to `appId`'s window, drawn at `rect`, while its client
- * asks and it has the keyboard (see {@link confinementAsk}), and follows the
- * window as it moves.
+ * Confines the pointer to `appId`'s window, drawn at `rect` in page pixels,
+ * while its client asks and it has the keyboard (see {@link confinementAsk}),
+ * and follows the window as it moves. `granted` false holds nothing, for a
+ * window the shell covers or is closing.
  *
  * The client hears it is confined once the engine has the boxes, and that it
  * is not once the shell lets go. Where the engine cannot hold the pointer,
@@ -29,7 +28,7 @@ export type ConfiningDesktop = {
 export const usePointerConfinement = (
   { pointer, windows }: ConfiningDesktop,
   appId: string,
-  rect: Rect | undefined,
+  rect: Box | undefined,
   granted: boolean,
 ) => {
   const subscribe = useCallback(

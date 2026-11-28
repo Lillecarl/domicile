@@ -1,7 +1,6 @@
+import type { LockingWindows } from "@domicile-desktop/sdk/pointer-lock";
+import { followPointerLock } from "@domicile-desktop/sdk/pointer-lock";
 import { useEffect } from "react";
-
-import type { LockingWindows } from "./pointer-lock";
-import { followPointerLock } from "./pointer-lock";
 
 /**
  * Locks the pointer for a game or VM viewer that asked, while its window has

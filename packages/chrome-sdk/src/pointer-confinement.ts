@@ -1,8 +1,9 @@
-import type { Box, ClientWindow } from "@domicile-desktop/sdk/desktop/windows";
+// Which window may confine the pointer, and the boxes in the page that hold
+// it. See docs/WRITING-A-SHELL.md#windows.
 
 import { z } from "zod";
 
-import type { Rect } from "./rect";
+import type { Box, ClientWindow } from "./desktop/windows";
 
 /**
  * What a window that wants the pointer confined asked for: the part of it to
@@ -68,7 +69,7 @@ export const confinementAsk = (
  * drawn, which confines to nowhere, so the shell does not take it.
  */
 export const confinementBoxes = (
-  rect: Rect,
+  rect: Box,
   ask: ConfinementAsk,
 ): readonly Box[] => {
   const { height, region, width } = askSchema.parse(JSON.parse(ask));

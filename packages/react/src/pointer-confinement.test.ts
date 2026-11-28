@@ -3,9 +3,8 @@ import type { Box, ClientWindow } from "@domicile-desktop/sdk/desktop/windows";
 import { listedWindow } from "@domicile-desktop/sdk/fake-host";
 import { act, renderHook } from "@testing-library/react";
 
-import type { Rect } from "./rect";
-import type { ConfiningDesktop } from "./usePointerConfinement";
-import { usePointerConfinement } from "./usePointerConfinement";
+import type { ConfiningDesktop } from "./pointer-confinement";
+import { usePointerConfinement } from "./pointer-confinement";
 
 /** A desktop the test changes, recording what the shell asks of it. */
 const fakeDesktop = (list: ClientWindow[], focused: string | undefined) => {
@@ -58,7 +57,7 @@ const asking = () => [
   }),
 ];
 
-const at: Rect = { height: 600, width: 800, x: 100, y: 50 };
+const at: Box = { height: 600, width: 800, x: 100, y: 50 };
 
 /** Lets the engine's answers settle. */
 const answered = () => act(() => Promise.resolve());

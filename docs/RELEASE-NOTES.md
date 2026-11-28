@@ -43,6 +43,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - Every `domicile` command that acts on a window takes `--window <id>`, and every MCP tool that does takes `window`: `close-window`, `kill-window`, `key`, `type`, `accessibility`, `accessibility-act` and `devtools`. Left out, they act on the window the keyboard is in, and with `--agent`, on the one the agent's own keyboard is in. `domicile list-windows` adds `focused_by`. Manganese runs any command on a window, such as `floating toggle` or `kill`, on the window its `--window` names. [A window by its id, or the focus](CLI.md#a-window-by-its-id-or-the-focus)
 - Tab completion for `domicile` in bash, zsh, fish, nushell, elvish and PowerShell, installed by the flake and the packages. It completes window ids, displays, agents and the running shell's `send-shell` commands from their usages; name a window id `<window>` in a usage to have it completed, and offer your own values, such as workspace names, from `bindKeys`' `onComplete`. [`domicile completions`](CLI.md#domicile-completions-bashzshfishnushellelvishpowershell)
 - `idle.ignore_pointer_motion` keeps a drifting mouse from holding the desktop awake. [`idle`](SHELL-CONFIG.md#idle)
+- Pointer lock and confinement come with the SDK: `followPointerLock` (`@domicile-desktop/sdk/pointer-lock`) and `usePointerLock`, `usePointerConfinement` (`@domicile-desktop/react`) grant them to the window with the keyboard, and the simple shell uses them. [Windows](WRITING-A-SHELL.md#windows)
 
 ### Breaking changes
 

@@ -287,6 +287,44 @@ describe("Shell", () => {
     });
   });
 
+  describe("the pointer", () => {
+    it("locks it for the focused window whose client asked", async () => {
+      const host = shell();
+      host.appear("game", {
+        height: 480,
+        pointerConstraint: "lock",
+        width: 640,
+      });
+      const game = windowFor("game");
+      const locked = new Promise<string | null>((resolve) => {
+        game.requestPointerLock = () => {
+          resolve(game.getAttribute("app-id"));
+          return Promise.resolve();
+        };
+      });
+      host.focus("game");
+      expect(await locked).toBe("game");
+    });
+
+    it("confines it to the focused window whose client asked", () => {
+      const host = shell();
+      host.appear("game", {
+        height: 480,
+        pointerConstraint: "confine",
+        width: 640,
+      });
+      host.focus("game");
+      const confined = host.fake.calls
+        .filter(([name]) => name === "confinePointer")
+        .map(([, boxes]) =>
+          (boxes as readonly DOMRectReadOnly[]).map(
+            ({ height, width, x, y }) => ({ height, width, x, y }),
+          ),
+        );
+      expect(confined).toEqual([[{ height: 480, width: 640, x: 0, y: 0 }]]);
+    });
+  });
+
   describe("the legend", () => {
     it("names what the desktop answers to", () => {
       shell();

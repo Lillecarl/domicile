@@ -22,6 +22,7 @@
     "packages/chrome-sdk/src/desktop/portal-wire-schemas.ts",
     "packages/chrome-sdk/src/desktop/portal-wire-types.ts",
     "packages/chrome-sdk/src/wire-enums.ts",
+    "packages/chrome-sdk/src/shell-wire-enums.ts",
     "packages/domicile-engine/src/components/domicile/common/wire_enums.h",
     "packages/domicile-engine/src/components/domicile/common/host_lines.h",
     "packages/domicile-engine/src/components/domicile/common/host_lines.cc"

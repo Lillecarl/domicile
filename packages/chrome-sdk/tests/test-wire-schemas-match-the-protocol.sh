@@ -2,7 +2,8 @@
 # Checks that the other sides of the chrome socket are what
 # `domicile-protocol`'s JSON Schema generates: the e2e harness's `src/wire.ts`,
 # the SDK's `src/desktop/portal-wire-schemas.ts`,
-# `src/desktop/portal-wire-types.ts` and `src/wire-enums.ts`, the engine's
+# `src/desktop/portal-wire-types.ts`, `src/wire-enums.ts` and
+# `src/shell-wire-enums.ts`, the engine's
 # lists of the same names (`wire_enums.h`, `wire_enums.mojom` and two `.idl`
 # files), and its reader of the compositor's lines (`host_lines.{h,cc}`).
 #
@@ -19,6 +20,7 @@ CHECKED_IN=(
   "$ROOT/packages/chrome-sdk/src/desktop/portal-wire-schemas.ts"
   "$ROOT/packages/chrome-sdk/src/desktop/portal-wire-types.ts"
   "$ROOT/packages/chrome-sdk/src/wire-enums.ts"
+  "$ROOT/packages/chrome-sdk/src/shell-wire-enums.ts"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/wire_enums.h"
   "$ROOT/packages/domicile-engine/src/components/domicile/mojom/wire_enums.mojom"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/host_lines.h"

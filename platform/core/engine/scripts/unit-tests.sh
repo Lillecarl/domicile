@@ -57,6 +57,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3,
 # BeginFrameTime 7, WindowFrame 2, FenceWaits 4, Starvation 4, DroppedImage 4.
 #
+# 1247, and it was 1246 — a page hearing the pointer only while it watches
+# it is one ControlChannel case. Before that
 # 1246, and it was 1242 — an image dragged to another page is the DroppedImage
 # suite. Before that 1242, and it was 1238 — a `#hosts-only` list keeping only its
 # `||host^` rules, and hosts the lists name that are no host (uBlock
@@ -444,7 +446,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1246
+FLOOR=1247
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

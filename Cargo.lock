@@ -520,7 +520,6 @@ dependencies = [
  "domicile-portal-settings",
  "domicile-portal-usb",
  "domicile-portal-wallpaper",
- "domicile-printing",
  "domicile-protocol",
  "domicile-scene",
  "domicile-test-chrome",
@@ -770,9 +769,9 @@ version = "0.0.0"
 dependencies = [
  "domicile-host",
  "domicile-portal",
- "domicile-printing",
  "domicile-protocol",
  "tempfile",
+ "thiserror",
  "tracing",
  "zbus",
 ]
@@ -809,15 +808,6 @@ dependencies = [
  "tempfile",
  "tracing",
  "zbus",
-]
-
-[[package]]
-name = "domicile-printing"
-version = "0.0.0"
-dependencies = [
- "domicile-protocol",
- "tempfile",
- "thiserror",
 ]
 
 [[package]]

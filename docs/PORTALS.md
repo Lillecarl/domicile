@@ -322,7 +322,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
     sends either, with the file it was given or none.
 - **No print preview.** The portal sends the document only after the dialog
   closes, so there is nothing to preview. Gtk's backend has none either.
-- **Print speaks IPP itself.** `domicile_printing::ipp` encodes the few message
+- **Print speaks IPP itself.** `domicile_portal_print::ipp` encodes the few message
   shapes CUPS needs, rather than adding the `ipp` crate and its HTTP stack. A
   token's choice lives in memory until `Print` takes it.
 - **Save to PDF is a destination.** The dialog lists it after CUPS's
@@ -500,7 +500,7 @@ now. See [AGENTS.md](AGENTS.md).
 | Wallpaper | copies the picture; `set-on` background, lock screen or both | preview dialog, shell wallpaper and lock screen |
 | DynamicLauncher | `PrepareInstall` asks; no install tokens; `SupportedLauncherTypes` application and web app | install confirm, name editable |
 | Usb | names each device from its udev properties, else udev's database | device grant, all or none |
-| Print | printers and options from CUPS over IPP (`domicile_printing::cups`, its own IPP codec); GTK `settings`/`page-setup` round-trip; `Print-Job` with the token's choice; Save to PDF writes the application's PDF to the file picked | printer or PDF, paper, copies, pages, sides, color, orientation, quality |
+| Print | printers and options from CUPS over IPP (`domicile_portal_print::cups`, its own IPP codec); GTK `settings`/`page-setup` round-trip; `Print-Job` with the token's choice; Save to PDF writes the application's PDF to the file picked | printer or PDF, paper, copies, pages, sides, color, orientation, quality |
 | Secret | keyring, not Domicile | — |
 
 Outside the portal, the compositor serves `ext-data-control-v1`, so clipboard

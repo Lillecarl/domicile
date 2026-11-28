@@ -63,7 +63,6 @@ domicile-portal-print = { path = "../domicile-portal-print" }
 domicile-portal-settings = { path = "../domicile-portal-settings" }
 domicile-portal-usb = { path = "../domicile-portal-usb" }
 domicile-portal-wallpaper = { path = "../domicile-portal-wallpaper" }
-domicile-printing = { path = "../domicile-printing" }
 domicile-xdg = { path = "../domicile-xdg" }
 # For the test client above. A regular dependency because a `[[bin]]` cannot
 # use dev-dependencies. Adds no crates: Smithay already pulls in

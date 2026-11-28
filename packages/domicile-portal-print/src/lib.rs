@@ -5,6 +5,17 @@
 //! a token. `Print` sends the document with that token's choice, or asks
 //! first without one. No preview: the document arrives after the dialog
 //! closes. Save to PDF writes the application's own PDF to the chosen file.
+//!
+//! The printing beneath it has no bus: [`cups`] and [`ipp`] reach CUPS,
+//! [`print_settings`] and [`print_media`] translate the dialog's options to
+//! GTK's and IPP's names, and [`save_to_pdf`] is the printer that writes a
+//! file.
+
+pub mod cups;
+pub mod ipp;
+pub mod print_media;
+pub mod print_settings;
+pub mod save_to_pdf;
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -12,9 +23,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use domicile_printing::cups::{Cups, Offered};
-use domicile_printing::print_settings::{page_setup, settings as gtk_settings, Preset};
-use domicile_printing::save_to_pdf;
+use crate::cups::{Cups, Offered};
+use crate::print_settings::{page_setup, settings as gtk_settings, Preset};
 use domicile_protocol::{PortalAnswer, PortalKind, PrintDialog, PrintOptions, Printer};
 use tracing::debug;
 use zbus::object_server::ObjectServer;
@@ -139,7 +149,7 @@ impl Print {
                         Destination::Printer(printer) => cups
                             .print(printer, &chosen.options, &title, &document)
                             .map_err(|why| why.to_string()),
-                        Destination::File(path) => save_pdf(path, &document),
+                        Destination::File(path) => save_to_pdf::save(path, &document),
                     }
                 })
                 .await;
@@ -322,15 +332,6 @@ fn settings_of(chosen: &Chosen) -> Vec<(&'static str, Variant<'static>)> {
         .collect()
 }
 
-/// Write `document` to `path`, if it is a PDF.
-fn save_pdf(path: &std::path::Path, document: &[u8]) -> Result<(), String> {
-    if document.starts_with(b"%PDF-") {
-        std::fs::write(path, document).map_err(|why| format!("{}: {why}", path.display()))
-    } else {
-        Err(format!("not a PDF for {}", path.display()))
-    }
-}
-
 /// GTK's page setup for `options`; none when its paper is unknown.
 fn page_setup_of(options: &PrintOptions) -> Vec<(&'static str, Variant<'static>)> {
     page_setup(options)
@@ -383,8 +384,8 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    use domicile_printing::cups::Endpoint;
-    use domicile_printing::ipp::{self, Attribute, Group, Message, Value};
+    use crate::cups::Endpoint;
+    use crate::ipp::{self, Attribute, Group, Message, Value};
     use domicile_protocol::{PortalAnswer, PortalKind, PortalRequest, PrintDialog};
     use zbus::{ObjectPath, Variant};
 

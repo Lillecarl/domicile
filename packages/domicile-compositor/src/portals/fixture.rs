@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use domicile_config::LockdownConfig;
-use domicile_printing::cups::Cups;
+use domicile_portal_print::cups::Cups;
 use domicile_protocol::{Capturing, PortalRequest, Theme};
 use zbus::ObjectPath;
 

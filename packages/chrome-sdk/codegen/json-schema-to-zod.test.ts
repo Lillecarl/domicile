@@ -226,4 +226,28 @@ export const configSchema = z.strictObject({
     phase: z.literal("end"),
   })])`);
   });
+
+  it("writes only the definitions asked for, after what they use", () => {
+    const written = jsonSchemaToZod(
+      {
+        $defs: {
+          Pick: { enum: ["a", "b"], type: "string" },
+          Request: {
+            properties: { pick: { $ref: "#/$defs/Pick" } },
+            required: ["pick"],
+            type: "object",
+          },
+          Unused: { type: "boolean" },
+        },
+        title: "Config",
+        type: "object",
+      },
+      { header: HEADER, only: ["Request"] },
+    );
+    expect(written).toContain(`export const pickSchema = z.enum(["a", "b"]);
+
+export const requestSchema = z.strictObject({`);
+    expect(written).not.toContain("unusedSchema");
+    expect(written).not.toContain("configSchema");
+  });
 });

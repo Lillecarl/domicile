@@ -10,10 +10,12 @@ import type { JsonSchema, RootSchema, TypeName } from "./json-schema";
 import type { Writer } from "./json-schema-writer";
 import {
   alternativesOf,
-  definitionNamed,
+  definitionOf,
   headerComment,
   objectOf as objectOfKind,
   propertyName,
+  references,
+  usedBy,
 } from "./json-schema-writer";
 
 export type Options = {
@@ -21,6 +23,11 @@ export type Options = {
   readonly header: readonly string[];
   /** How a parse reads what the schema leaves open. A config's by default. */
   readonly reading?: Reading | undefined;
+  /**
+   * The definitions to write, with what they use, in place of every
+   * definition and the root: for a page that bundles only what it reads.
+   */
+  readonly only?: readonly string[] | undefined;
 };
 
 /** How a parse reads keys a schema does not name, and properties it leaves out. */
@@ -52,13 +59,15 @@ export const jsonSchemaToZod = (
   options: Options,
 ): string => {
   const definition = definitionWriter(options.reading ?? CONFIG);
+  const used = usedBy($defs, options.only ?? []);
+  const names = ordered($defs).filter((name) =>
+    options.only === undefined ? true : used.has(name),
+  );
   return [
     headerComment(options.header),
     'import { z } from "zod";',
-    ...ordered($defs).map((name) =>
-      definition(name, definitionOf($defs, name)),
-    ),
-    definition(title, root),
+    ...names.map((name) => definition(name, definitionOf($defs, name))),
+    ...(options.only === undefined ? [definition(title, root)] : []),
   ]
     .join("\n\n")
     .concat("\n");
@@ -95,34 +104,6 @@ const withUsed = (
     return [...used, name];
   }
 };
-
-const definitionOf = (
-  $defs: Readonly<Record<string, JsonSchema>>,
-  name: string,
-): JsonSchema => {
-  const schema = $defs[name];
-  if (schema === undefined) {
-    throw new Error(`a reference to no definition: ${name}`);
-  } else {
-    return schema;
-  }
-};
-
-/** The definitions `schema` refers to, anywhere inside it. */
-const references = (schema: JsonSchema): readonly string[] => [
-  ...(schema.$ref === undefined ? [] : [definitionNamed(schema.$ref)]),
-  ...[
-    ...(schema.anyOf ?? []),
-    ...(schema.oneOf ?? []),
-    ...(schema.prefixItems ?? []),
-    ...Object.values(schema.properties ?? {}),
-    ...(schema.items === undefined ? [] : [schema.items]),
-    ...(schema.additionalProperties === undefined ||
-    schema.additionalProperties === true
-      ? []
-      : [schema.additionalProperties]),
-  ].flatMap(references),
-];
 
 const schemaName = (name: string): string =>
   `${name.charAt(0).toLowerCase()}${name.slice(1)}Schema`;

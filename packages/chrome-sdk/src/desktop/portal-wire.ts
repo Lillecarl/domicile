@@ -3,32 +3,25 @@
 // reaches these through `domicile.portals`. See docs/PORTALS.md.
 
 import { z } from "zod";
-
 import type { DomicileHost } from "../domicile-host";
 import type {
   AccessBody,
-  AccountBody,
   AgentBody,
   AgentReach,
-  AgentSessionBody,
   AgentWindow,
   AppChooserBody,
   BoundShortcut,
   CapturingBase,
   FileChooserBody,
-  InhibitBody,
   LauncherBody,
   PortalRequestBase,
   PortalWallpaper,
   PrintBody,
   Printer,
   PrintOptions,
-  RecordingBody,
   ScreenCastBody,
   ShortcutsBody,
   ShotRect,
-  UsbBody,
-  WallpaperBody,
 } from "../portal";
 import {
   Captured,
@@ -47,6 +40,40 @@ import {
   Sides,
   WallpaperTarget,
 } from "../portal";
+import type {
+  accessDialogSchema,
+  agentDialogSchema,
+  agentWindowSchema,
+  appChooserDialogSchema,
+  capturedSchema,
+  castSourceSchema,
+  colorModeSchema,
+  fileChooserDialogSchema,
+  frozenDeskSchema,
+  launcherDialogSchema,
+  orientationSchema,
+  printDialogSchema,
+  printerSchema,
+  printOptionsSchema,
+  printQualitySchema,
+  screenCastDialogSchema,
+  shortcutsDialogSchema,
+  sidesSchema,
+  wallpaperTargetSchema,
+} from "./portal-wire-schemas";
+import {
+  agentReachSchema,
+  boundShortcutSchema,
+  capturingSchema,
+  portalRequestSchema,
+  portalWallpaperSchema,
+} from "./portal-wire-schemas";
+import type {
+  CastPick,
+  PortalAnswer as WireAnswer,
+  PrintOptions as WirePrintOptions,
+  AgentReach as WireReach,
+} from "./portal-wire-types";
 
 /** What the portal functions need of the desktop `Shell` is handed. */
 export type PortalHost = Pick<DomicileHost, "answerPortalRequest"> & {
@@ -122,7 +149,11 @@ export const watchPortalWallpaper = (
   listener: (wallpaper: PortalWallpaper) => void,
 ): (() => void) => {
   const heard = (event: MessageEvent<string>) => {
-    listener(requestsSchema.parse(JSON.parse(event.data)).wallpaper);
+    const { wallpaper } = requestsSchema.parse(JSON.parse(event.data));
+    listener({
+      background: wallpaper?.background,
+      lockscreen: wallpaper?.lockscreen,
+    });
   };
   host.addEventListener("portalrequests", heard);
   return () => {
@@ -164,10 +195,23 @@ export const discardRecording = (host: PortalHost, id: number): void => {
   answerPortalRequest(host, id, PortalAnswer.Discard());
 };
 
+/** What a generated schema reads a line's part into. */
+type Wire<T extends z.ZodType> = z.infer<T>;
+
+/** A `portal_requests` push, as far as this file reads it. */
+const requestsSchema = z.object({
+  // Optional on the wire, so a line without it parses.
+  capturing: z.array(z.unknown()).default([]),
+  items: z.array(z.unknown()),
+  shortcuts: z.array(boundShortcutSchema).optional(),
+  type: z.literal("portal_requests"),
+  wallpaper: portalWallpaperSchema.optional(),
+});
+
 /** Each `portal_requests` push, parsed. */
 const watch = (
   host: PortalHost,
-  listener: (message: z.infer<typeof requestsSchema>) => void,
+  listener: (message: Wire<typeof requestsSchema>) => void,
 ): (() => void) => {
   const heard = (event: MessageEvent<string>) => {
     listener(requestsSchema.parse(JSON.parse(event.data)));
@@ -178,718 +222,182 @@ const watch = (
   };
 };
 
-const accessSchema = z
-  .object({
-    body: z.string(),
-    deny_label: z.string().optional(),
-    destructive: z.boolean(),
-    grant_label: z.string().optional(),
-    subtitle: z.string(),
-    title: z.string(),
-  })
-  .transform(
-    (body): AccessBody => ({
-      body: body.body,
-      denyLabel: body.deny_label,
-      destructive: body.destructive,
-      grantLabel: body.grant_label,
-      subtitle: body.subtitle,
-      title: body.title,
-    }),
-  );
-
-const appChooserSchema = z
-  .object({
-    choices: z.array(z.string()),
-    content_type: z.string().optional(),
-    filename: z.string().optional(),
-    last_choice: z.string().optional(),
-    uri: z.string().optional(),
-  })
-  .transform(
-    (body): AppChooserBody => ({
-      choices: body.choices,
-      contentType: body.content_type,
-      filename: body.filename,
-      lastChoice: body.last_choice,
-      uri: body.uri,
-    }),
-  );
-
-const fileChooserSchema = z
-  .object({
-    accept_label: z.string().optional(),
-    choices: z.array(
-      z.object({
-        id: z.string(),
-        initial: z.string(),
-        label: z.string(),
-        options: z.array(z.object({ id: z.string(), label: z.string() })),
-      }),
-    ),
-    current_filter: z.number().optional(),
-    current_folder: z.string().optional(),
-    current_name: z.string().optional(),
-    directory: z.boolean(),
-    files: z.array(z.string()),
-    filters: z.array(
-      z.object({ extensions: z.array(z.string()), name: z.string() }),
-    ),
-    home: z.string(),
-    mode: z.enum(["open", "save", "save_files"]),
-    multiple: z.boolean(),
-    title: z.string(),
-  })
-  .transform(
-    (body): FileChooserBody => ({
-      acceptLabel:
-        body.accept_label === undefined
-          ? undefined
-          : withoutAccessKeys(body.accept_label),
-      choices: body.choices.map((choice) => ({
-        ...choice,
-        label: withoutAccessKeys(choice.label),
-        options: choice.options.map((option) => ({
-          ...option,
-          label: withoutAccessKeys(option.label),
-        })),
-      })),
-      currentFilter: body.current_filter,
-      currentFolder: body.current_folder,
-      currentName: body.current_name,
-      directory: body.directory,
-      files: body.files,
-      filters: body.filters,
-      home: body.home,
-      mode: chooserMode(body.mode),
-      multiple: body.multiple,
-      title: body.title,
-    }),
-  );
-
-const INHIBITED = {
-  logout: Inhibited.Logout,
-  suspend: Inhibited.Suspend,
-  user_switch: Inhibited.UserSwitch,
-} as const;
-
-const inhibitSchema = z
-  .object({
-    reason: z.string().optional(),
-    what: z.array(z.enum(["logout", "user_switch", "suspend"])),
-  })
-  .transform(
-    (body): InhibitBody => ({
-      reason: body.reason,
-      what: body.what.map((inhibited) => INHIBITED[inhibited]),
-    }),
-  );
-
-const devicesSchema = z.object({
-  keyboard: z.boolean(),
-  pointer: z.boolean(),
-  touchscreen: z.boolean(),
-});
-
-const remoteDesktopSchema = z.object({
-  clipboard: z.boolean(),
-  devices: devicesSchema,
-});
-
-const inputCaptureSchema = z.object({ devices: devicesSchema });
-
-const accountSchema = z
-  .object({
-    image: z.string().optional(),
-    name: z.string(),
-    reason: z.string().optional(),
-  })
-  .transform(
-    (body): AccountBody => ({
-      image: body.image,
-      name: body.name,
-      reason: body.reason,
-    }),
-  );
-const pairSchema = z.tuple([z.number(), z.number()]);
-
-const castSourceSchema = z
-  .discriminatedUnion("type", [
-    z.object({
-      app_id: z.string(),
-      id: z.string(),
-      title: z.string(),
-      type: z.literal("window"),
-    }),
-    z.object({
-      description: z.string(),
-      name: z.string(),
-      size: pairSchema,
-      type: z.literal("monitor"),
-    }),
-  ])
-  .transform((source) => {
-    switch (source.type) {
-      case "window":
-        return CastSource.Window({
-          appId: source.app_id,
-          id: source.id,
-          title: source.title,
-        });
-      case "monitor":
-        return CastSource.Monitor({
-          description: source.description,
-          name: source.name,
-          size: source.size,
-        });
-    }
-  });
-
-const capturedMonitorSchema = z.object({
-  description: z.string(),
-  name: z.string(),
-});
-
-const capturedSchema = z
-  .discriminatedUnion("type", [
-    z.object({
-      app_id: z.string(),
-      id: z.string(),
-      title: z.string(),
-      type: z.literal("window"),
-    }),
-    z.object({
-      id: z.string(),
-      title: z.string(),
-      type: z.literal("browser_window"),
-    }),
-    capturedMonitorSchema.extend({ type: z.literal("monitor") }),
-    z.object({ type: z.literal("desk") }),
-    z.object({
-      monitor: capturedMonitorSchema.optional(),
-      position: pairSchema,
-      size: pairSchema,
-      type: z.literal("region"),
-    }),
-  ])
-  .transform((source) => {
-    switch (source.type) {
-      case "window":
-        return Captured.Window({
-          appId: source.app_id,
-          id: source.id,
-          title: source.title,
-        });
-      case "browser_window":
-        return Captured.BrowserWindow({ id: source.id, title: source.title });
-      case "monitor":
-        return Captured.Monitor({
-          description: source.description,
-          name: source.name,
-        });
-      case "desk":
-        return Captured.Desk();
-      case "region":
-        return Captured.Region({
-          monitor: source.monitor,
-          position: source.position,
-          size: source.size,
-        });
-    }
-  });
-
-const screenCastingSchema = z.object({ sources: z.array(capturedSchema) });
-
-const recordingSchema = z
-  .object({
-    file: z.string(),
-    recorded_ms: z.number(),
-    running_since_ms: z.number().optional(),
-    sources: z.array(capturedSchema),
-  })
-  .transform(
-    (recording): RecordingBody => ({
-      file: recording.file,
-      recordedMs: recording.recorded_ms,
-      runningSinceMs: recording.running_since_ms,
-      sources: recording.sources,
-    }),
-  );
-
-const agentWindowSchema = z
-  .object({
-    app: z.string().optional(),
-    id: z.string(),
-    kind: z.enum(["native", "browser"]),
-    title: z.string(),
-  })
-  .transform(
-    (window): AgentWindow => ({
-      app: window.app,
-      browser: window.kind === "browser",
-      id: window.id,
-      title: window.title,
-    }),
-  );
-
-const agentReachSchema = z
-  .discriminatedUnion("type", [
-    z.object({ type: z.literal("desk") }),
-    z.object({
-      type: z.literal("windows"),
-      windows: z.array(agentWindowSchema),
-    }),
-  ])
-  .transform(
-    (reach): AgentReach =>
-      reach.type === "desk"
-        ? { kind: "desk" }
-        : { kind: "windows", windows: reach.windows },
-  );
-
-/** An agent's reach, as the compositor sends it. */
-export const readAgentReach = (reach: unknown): AgentReach =>
-  agentReachSchema.parse(reach);
-
-const agentSchema = z
-  .object({
-    agent: z.string(),
-    current: agentReachSchema.optional(),
-    remembered: z.boolean().default(false),
-    windows: z.array(agentWindowSchema),
-  })
-  .transform(
-    (body): AgentBody => ({
-      agent: body.agent,
-      current: body.current,
-      remembered: body.remembered,
-      windows: body.windows,
-    }),
-  );
-
-const agentSessionSchema = z
-  .object({
-    actions: z.array(z.object({ at_ms: z.number(), said: z.string() })),
-    agent: z.string(),
-    reach: agentReachSchema,
-  })
-  .transform(
-    (session): AgentSessionBody => ({
-      actions: session.actions.map(({ at_ms, said }) => ({
-        atMs: at_ms,
-        said,
-      })),
-      agent: session.agent,
-      reach: session.reach,
-    }),
-  );
-
-const shortcutsSchema = z
-  .object({
-    shortcuts: z.array(
-      z.object({
-        description: z.string(),
-        id: z.string(),
-        trigger: z.string().optional(),
-      }),
-    ),
-    taken: z.array(z.object({ app_id: z.string(), chord: z.string() })),
-  })
-  .transform(
-    (body): ShortcutsBody => ({
-      shortcuts: body.shortcuts.map((shortcut) => ({
-        description: shortcut.description,
-        id: shortcut.id,
-        trigger: shortcut.trigger,
-      })),
-      taken: body.taken.map((taken) => ({
-        appId: taken.app_id,
-        chord: taken.chord,
-      })),
-    }),
-  );
-
-const wallpaperTargetSchema = z
-  .enum(["background", "lockscreen", "both"])
-  .transform((target): WallpaperTarget => {
-    switch (target) {
-      case "background":
-        return WallpaperTarget.Background;
-      case "lockscreen":
-        return WallpaperTarget.Lockscreen;
-      case "both":
-        return WallpaperTarget.Both;
-    }
-  });
-
-const wallpaperSchema = z
-  .object({ path: z.string(), set_on: wallpaperTargetSchema })
-  .transform(
-    (body): WallpaperBody => ({ path: body.path, setOn: body.set_on }),
-  );
-
-const launcherSchema = z
-  .object({
-    editable_name: z.boolean(),
-    icon: z.string().optional(),
-    launcher_type: z.enum(["application", "webapp"]),
-    name: z.string(),
-    target: z.string().optional(),
-  })
-  .transform(
-    (body): LauncherBody => ({
-      editableName: body.editable_name,
-      icon: body.icon,
-      launcherType:
-        body.launcher_type === "webapp"
-          ? LauncherType.Webapp
-          : LauncherType.Application,
-      name: body.name,
-      target: body.target,
-    }),
-  );
-
-const usbSchema = z
-  .object({
-    devices: z.array(
-      z.object({
-        id: z.string(),
-        product: z.string().optional(),
-        vendor: z.string().optional(),
-        writable: z.boolean(),
-      }),
-    ),
-  })
-  .transform(
-    (body): UsbBody => ({
-      devices: body.devices.map((device) => ({
-        id: device.id,
-        product: device.product,
-        vendor: device.vendor,
-        writable: device.writable,
-      })),
-    }),
-  );
-const shotRectSchema = z.object({
-  height: z.number(),
-  width: z.number(),
-  x: z.number(),
-  y: z.number(),
-});
-
-const shotAreaSchema = z.object({
-  area: shotRectSchema,
-  description: z.string(),
-  name: z.string(),
-});
-
-const shotWindowSchema = z
-  .object({ app_id: z.string(), id: z.string(), title: z.string() })
-  .transform(({ app_id, id, title }) => ({ appId: app_id, id, title }));
-
-const frozenDeskSchema = z.object({
-  desk: z.object({ position: pairSchema, size: pairSchema }),
-  frame: z.string(),
-  height: z.number(),
-  monitors: z.array(shotAreaSchema),
-  width: z.number(),
-  windows: z.array(shotWindowSchema),
-});
-
-const screenCastSchema = z
-  .object({
-    browser_windows: z.boolean(),
-    desk: frozenDeskSchema.optional(),
-    multiple: z.boolean(),
-    region: z.boolean(),
-    sources: z.array(castSourceSchema),
-  })
-  .transform(
-    (body): ScreenCastBody => ({
-      browserWindows: body.browser_windows,
-      desk: body.desk,
-      multiple: body.multiple,
-      region: body.region,
-      sources: body.sources,
-    }),
-  );
-
-/** Each wire name and the value it stands for. */
-type Pairs<W extends string, V> = readonly (readonly [W, V])[];
-
-const SIDES: Pairs<z.infer<typeof sidesSchema>, Sides> = [
-  ["one_sided", Sides.OneSided],
-  ["two_sided_long_edge", Sides.TwoSidedLongEdge],
-  ["two_sided_short_edge", Sides.TwoSidedShortEdge],
-];
-
-const COLOR_MODES: Pairs<z.infer<typeof colorModeSchema>, ColorMode> = [
-  ["color", ColorMode.Color],
-  ["monochrome", ColorMode.Monochrome],
-];
-
-const ORIENTATIONS: Pairs<z.infer<typeof orientationSchema>, Orientation> = [
-  ["portrait", Orientation.Portrait],
-  ["landscape", Orientation.Landscape],
-  ["reverse_landscape", Orientation.ReverseLandscape],
-  ["reverse_portrait", Orientation.ReversePortrait],
-];
-
-const QUALITIES: Pairs<z.infer<typeof qualitySchema>, PrintQuality> = [
-  ["draft", PrintQuality.Draft],
-  ["normal", PrintQuality.Normal],
-  ["high", PrintQuality.High],
-];
-
-const sidesSchema = z.enum([
-  "one_sided",
-  "two_sided_long_edge",
-  "two_sided_short_edge",
-]);
-const colorModeSchema = z.enum(["color", "monochrome"]);
-const orientationSchema = z.enum([
-  "portrait",
-  "landscape",
-  "reverse_landscape",
-  "reverse_portrait",
-]);
-const qualitySchema = z.enum(["draft", "normal", "high"]);
-
-const printOptionsSchema = z
-  .object({
-    color_mode: colorModeSchema.optional(),
-    copies: z.number(),
-    media: z.string().optional(),
-    orientation: orientationSchema.optional(),
-    pages: z.array(z.object({ first: z.number(), last: z.number() })),
-    quality: qualitySchema.optional(),
-    sides: sidesSchema.optional(),
-  })
-  .transform(
-    (options): PrintOptions => ({
-      colorMode: optionalOf(COLOR_MODES, options.color_mode),
-      copies: options.copies,
-      media: options.media,
-      orientation: optionalOf(ORIENTATIONS, options.orientation),
-      pages: options.pages,
-      quality: optionalOf(QUALITIES, options.quality),
-      sides: optionalOf(SIDES, options.sides),
-    }),
-  );
-
-const printerSchema = z
-  .object({
-    color_modes: z.array(colorModeSchema),
-    copies_max: z.number(),
-    description: z.string().optional(),
-    initial: printOptionsSchema,
-    media: z.array(z.object({ label: z.string(), name: z.string() })),
-    name: z.string(),
-    orientations: z.array(orientationSchema),
-    page_ranges: z.boolean(),
-    qualities: z.array(qualitySchema),
-    sides: z.array(sidesSchema),
-  })
-  .transform(
-    (printer): Printer => ({
-      colorModes: printer.color_modes.map((mode) =>
-        valueFor(COLOR_MODES, mode),
-      ),
-      copiesMax: printer.copies_max,
-      description: printer.description,
-      initial: printer.initial,
-      media: printer.media,
-      name: printer.name,
-      orientations: printer.orientations.map((name) =>
-        valueFor(ORIENTATIONS, name),
-      ),
-      pageRanges: printer.page_ranges,
-      qualities: printer.qualities.map((name) => valueFor(QUALITIES, name)),
-      sides: printer.sides.map((name) => valueFor(SIDES, name)),
-    }),
-  );
-
 /**
- * A GTK label as shown: `_` marks the next letter as the access key, and
- * `__` is a literal `_`.
+ * What every request and session says before its kind, which a kind this SDK
+ * does not know still says.
  */
-const withoutAccessKeys = (label: string): string =>
-  label.replaceAll(/_(.)/gsu, "$1");
-
-const printSchema = z
-  .object({
-    accept_label: z.string().optional(),
-    home: z.string(),
-    pdf: printerSchema,
-    printer: z.string().optional(),
-    printers: z.array(printerSchema),
-    title: z.string(),
-  })
-  .transform(
-    (body): PrintBody => ({
-      acceptLabel: body.accept_label,
-      home: body.home,
-      pdf: body.pdf,
-      printer: body.printer,
-      printers: body.printers,
-      title: body.title,
-    }),
-  );
-
-/** Reads one kind's body into a request. */
-type ReadKind = (base: PortalRequestBase, body: unknown) => PortalRequest;
-
-/** Each kind's wire name, and how to read its body into a request. */
-const KINDS: ReadonlyMap<string, ReadKind> = new Map<string, ReadKind>([
-  [
-    "access",
-    (base, body) => PortalRequest.Access(base, accessSchema.parse(body)),
-  ],
-  [
-    "app_chooser",
-    (base, body) =>
-      PortalRequest.AppChooser(base, appChooserSchema.parse(body)),
-  ],
-  [
-    "file_chooser",
-    (base, body) =>
-      PortalRequest.FileChooser(base, fileChooserSchema.parse(body)),
-  ],
-  [
-    "inhibit",
-    (base: PortalRequestBase, body: unknown) =>
-      PortalRequest.Inhibit(base, inhibitSchema.parse(body)),
-  ],
-  [
-    "remote_desktop",
-    (base, body) =>
-      PortalRequest.RemoteDesktop(base, remoteDesktopSchema.parse(body)),
-  ],
-  [
-    "input_capture",
-    (base, body) =>
-      PortalRequest.InputCapture(base, inputCaptureSchema.parse(body)),
-  ],
-  [
-    "account",
-    (base, body) => PortalRequest.Account(base, accountSchema.parse(body)),
-  ],
-  [
-    "global_shortcuts",
-    (base, body) =>
-      PortalRequest.GlobalShortcuts(base, shortcutsSchema.parse(body)),
-  ],
-  [
-    "wallpaper",
-    (base, body) => PortalRequest.Wallpaper(base, wallpaperSchema.parse(body)),
-  ],
-  [
-    "dynamic_launcher",
-    (base, body) =>
-      PortalRequest.DynamicLauncher(base, launcherSchema.parse(body)),
-  ],
-  ["usb", (base, body) => PortalRequest.Usb(base, usbSchema.parse(body))],
-  [
-    "screen_cast",
-    (base, body) =>
-      PortalRequest.ScreenCast(base, screenCastSchema.parse(body)),
-  ],
-  ["print", (base, body) => PortalRequest.Print(base, printSchema.parse(body))],
-  [
-    "screenshot",
-    (base, body) =>
-      PortalRequest.Screenshot(base, frozenDeskSchema.parse(body)),
-  ],
-  [
-    "pick_color",
-    (base, body) => PortalRequest.PickColor(base, frozenDeskSchema.parse(body)),
-  ],
-  ["agent", (base, body) => PortalRequest.Agent(base, agentSchema.parse(body))],
-]);
-
-type ReadCapturing = (base: CapturingBase, body: unknown) => Capturing;
-
-/** Each capturing kind's wire name, and how to read its body into a session. */
-const CAPTURING_KINDS: ReadonlyMap<string, ReadCapturing> = new Map<
-  string,
-  ReadCapturing
->([
-  [
-    "remote_desktop",
-    (base, body) =>
-      Capturing.RemoteDesktop(base, remoteDesktopSchema.parse(body)),
-  ],
-  [
-    "input_capture",
-    (base, body) =>
-      Capturing.InputCapture(base, inputCaptureSchema.parse(body)),
-  ],
-  [
-    "screen_cast",
-    (base, body) => Capturing.ScreenCast(base, screenCastingSchema.parse(body)),
-  ],
-  [
-    "recording",
-    (base, body) => Capturing.Recording(base, recordingSchema.parse(body)),
-  ],
-  [
-    "agent",
-    (base, body) => Capturing.Agent(base, agentSessionSchema.parse(body)),
-  ],
-]);
-
-const itemSchema = z.object({
+const envelopeSchema = z.object({
   app_id: z.string(),
-  body: z.unknown(),
   id: z.number(),
   kind: z.string(),
-  parent_app_id: z.string().optional(),
+  parent_app_id: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
 });
 
-const capturingSchema = z.object({
-  app_id: z.string(),
-  body: z.unknown(),
-  id: z.number(),
-  kind: z.string(),
-});
-
-const portalWallpaperSchema = z
-  .object({
-    background: z.string().optional(),
-    lockscreen: z.string().optional(),
-  })
-  .optional()
-  .transform(
-    (wallpaper): PortalWallpaper => ({
-      background: wallpaper?.background,
-      lockscreen: wallpaper?.lockscreen,
-    }),
+/** The `kind` each member of a generated union of kinds carries. */
+const kindsOf = (schema: z.ZodUnion): ReadonlySet<string> =>
+  new Set(
+    schema.options.flatMap((option) =>
+      option instanceof z.ZodObject && option.shape.kind instanceof z.ZodLiteral
+        ? [...option.shape.kind.values].filter(
+            (value) => typeof value === "string",
+          )
+        : [],
+    ),
   );
 
-const requestsSchema = z.object({
-  // Optional on the wire, so a line without it parses.
-  capturing: z.array(capturingSchema).default([]),
-  items: z.array(itemSchema),
-  shortcuts: z
-    .array(z.object({ app_id: z.string(), chord: z.string(), id: z.number() }))
-    .optional(),
-  type: z.literal("portal_requests"),
-  wallpaper: portalWallpaperSchema,
-});
+const REQUEST_KINDS = kindsOf(portalRequestSchema);
+const CAPTURING_KINDS = kindsOf(capturingSchema);
 
-const parseRequest = (item: z.infer<typeof itemSchema>): PortalRequest => {
+const parseRequest = (item: unknown): PortalRequest => {
+  const envelope = envelopeSchema.parse(item);
   const base = {
-    appId: item.app_id,
-    id: item.id,
-    parentAppId: item.parent_app_id,
+    appId: envelope.app_id,
+    id: envelope.id,
+    parentAppId: envelope.parent_app_id,
   };
-  const parse = KINDS.get(item.kind);
-  return parse === undefined
-    ? PortalRequest.Unknown(base, item.kind)
-    : parse(base, item.body);
+  return REQUEST_KINDS.has(envelope.kind)
+    ? requestOf(base, portalRequestSchema.parse(item))
+    : PortalRequest.Unknown(base, envelope.kind);
 };
 
-const chooserMode = (mode: "open" | "save" | "save_files"): FileChooserMode => {
+const requestOf = (
+  base: PortalRequestBase,
+  request: Wire<typeof portalRequestSchema>,
+): PortalRequest => {
+  switch (request.kind) {
+    case "access":
+      return PortalRequest.Access(base, accessBody(request.body));
+    case "app_chooser":
+      return PortalRequest.AppChooser(base, appChooserBody(request.body));
+    case "file_chooser":
+      return PortalRequest.FileChooser(base, fileChooserBody(request.body));
+    case "inhibit":
+      return PortalRequest.Inhibit(base, {
+        reason: request.body.reason,
+        what: request.body.what.map((inhibited) => INHIBITED[inhibited]),
+      });
+    case "remote_desktop":
+      return PortalRequest.RemoteDesktop(base, request.body);
+    case "input_capture":
+      return PortalRequest.InputCapture(base, request.body);
+    case "account":
+      return PortalRequest.Account(base, request.body);
+    case "global_shortcuts":
+      return PortalRequest.GlobalShortcuts(base, shortcutsBody(request.body));
+    case "wallpaper":
+      return PortalRequest.Wallpaper(base, {
+        path: request.body.path,
+        setOn: wallpaperTarget(request.body.set_on),
+      });
+    case "dynamic_launcher":
+      return PortalRequest.DynamicLauncher(base, launcherBody(request.body));
+    case "usb":
+      return PortalRequest.Usb(base, { devices: request.body.devices });
+    case "screen_cast":
+      return PortalRequest.ScreenCast(base, screenCastBody(request.body));
+    case "print":
+      return PortalRequest.Print(base, printBody(request.body));
+    case "screenshot":
+      return PortalRequest.Screenshot(base, frozenDesk(request.body));
+    case "pick_color":
+      return PortalRequest.PickColor(base, frozenDesk(request.body));
+    case "agent":
+      return PortalRequest.Agent(base, agentBody(request.body));
+  }
+};
+
+const parseCapturing = (item: unknown): Capturing => {
+  const envelope = envelopeSchema.parse(item);
+  const base = { appId: envelope.app_id, id: envelope.id };
+  return CAPTURING_KINDS.has(envelope.kind)
+    ? capturingOf(base, capturingSchema.parse(item))
+    : Capturing.Unknown(base, envelope.kind);
+};
+
+const capturingOf = (
+  base: CapturingBase,
+  session: Wire<typeof capturingSchema>,
+): Capturing => {
+  switch (session.kind) {
+    case "remote_desktop":
+      return Capturing.RemoteDesktop(base, session.body);
+    case "input_capture":
+      return Capturing.InputCapture(base, session.body);
+    case "screen_cast":
+      return Capturing.ScreenCast(base, {
+        sources: session.body.sources.map((source) => captured(source)),
+      });
+    case "recording":
+      return Capturing.Recording(base, {
+        file: session.body.file,
+        recordedMs: session.body.recorded_ms,
+        runningSinceMs: session.body.running_since_ms,
+        sources: session.body.sources.map((source) => captured(source)),
+      });
+    case "agent":
+      return Capturing.Agent(base, {
+        actions: session.body.actions.map(({ at_ms, said }) => ({
+          atMs: at_ms,
+          said,
+        })),
+        agent: session.body.agent,
+        reach: agentReachOf(session.body.reach),
+      });
+  }
+};
+
+const accessBody = (body: Wire<typeof accessDialogSchema>): AccessBody => ({
+  body: body.body,
+  denyLabel: body.deny_label,
+  destructive: body.destructive,
+  grantLabel: body.grant_label,
+  subtitle: body.subtitle,
+  title: body.title,
+});
+
+const appChooserBody = (
+  body: Wire<typeof appChooserDialogSchema>,
+): AppChooserBody => ({
+  choices: body.choices,
+  contentType: body.content_type,
+  filename: body.filename,
+  lastChoice: body.last_choice,
+  uri: body.uri,
+});
+
+const fileChooserBody = (
+  body: Wire<typeof fileChooserDialogSchema>,
+): FileChooserBody => ({
+  acceptLabel:
+    body.accept_label === undefined
+      ? undefined
+      : withoutAccessKeys(body.accept_label),
+  choices: body.choices.map((choice) => ({
+    ...choice,
+    label: withoutAccessKeys(choice.label),
+    options: choice.options.map((option) => ({
+      ...option,
+      label: withoutAccessKeys(option.label),
+    })),
+  })),
+  currentFilter: body.current_filter,
+  currentFolder: body.current_folder,
+  currentName: body.current_name,
+  directory: body.directory,
+  files: body.files,
+  filters: body.filters,
+  home: body.home,
+  mode: chooserMode(body.mode),
+  multiple: body.multiple,
+  title: body.title,
+});
+
+const chooserMode = (
+  mode: Wire<typeof fileChooserDialogSchema>["mode"],
+): FileChooserMode => {
   switch (mode) {
     case "open":
       return FileChooserMode.Open;
@@ -900,16 +408,213 @@ const chooserMode = (mode: "open" | "save" | "save_files"): FileChooserMode => {
   }
 };
 
-const parseCapturing = (item: z.infer<typeof capturingSchema>): Capturing => {
-  const base = { appId: item.app_id, id: item.id };
-  const parse = CAPTURING_KINDS.get(item.kind);
-  return parse === undefined
-    ? Capturing.Unknown(base, item.kind)
-    : parse(base, item.body);
+const INHIBITED = {
+  logout: Inhibited.Logout,
+  suspend: Inhibited.Suspend,
+  user_switch: Inhibited.UserSwitch,
+} as const;
+
+const castSource = (source: Wire<typeof castSourceSchema>): CastSource => {
+  switch (source.type) {
+    case "window":
+      return CastSource.Window({
+        appId: source.app_id,
+        id: source.id,
+        title: source.title,
+      });
+    case "monitor":
+      return CastSource.Monitor({
+        description: source.description,
+        name: source.name,
+        size: source.size,
+      });
+  }
 };
 
+const captured = (source: Wire<typeof capturedSchema>): Captured => {
+  switch (source.type) {
+    case "window":
+      return Captured.Window({
+        appId: source.app_id,
+        id: source.id,
+        title: source.title,
+      });
+    case "browser_window":
+      return Captured.BrowserWindow({ id: source.id, title: source.title });
+    case "monitor":
+      return Captured.Monitor({
+        description: source.description,
+        name: source.name,
+      });
+    case "desk":
+      return Captured.Desk();
+    case "region":
+      return Captured.Region({
+        monitor: source.monitor,
+        position: source.position,
+        size: source.size,
+      });
+  }
+};
+
+const agentWindow = (window: Wire<typeof agentWindowSchema>): AgentWindow => ({
+  app: window.app,
+  browser: window.kind === "browser",
+  id: window.id,
+  title: window.title,
+});
+
+const agentReachOf = (reach: Wire<typeof agentReachSchema>): AgentReach =>
+  reach.type === "desk"
+    ? { kind: "desk" }
+    : {
+        kind: "windows",
+        windows: reach.windows.map((window) => agentWindow(window)),
+      };
+
+/** An agent's reach, as the compositor sends it. */
+export const readAgentReach = (reach: unknown): AgentReach =>
+  agentReachOf(agentReachSchema.parse(reach));
+
+const agentBody = (body: Wire<typeof agentDialogSchema>): AgentBody => ({
+  agent: body.agent,
+  current: body.current === undefined ? undefined : agentReachOf(body.current),
+  // Left out of the line when false.
+  remembered: body.remembered ?? false,
+  windows: body.windows.map((window) => agentWindow(window)),
+});
+
+const shortcutsBody = (
+  body: Wire<typeof shortcutsDialogSchema>,
+): ShortcutsBody => ({
+  shortcuts: body.shortcuts.map((shortcut) => ({
+    description: shortcut.description,
+    id: shortcut.id,
+    trigger: shortcut.trigger,
+  })),
+  taken: body.taken.map((taken) => ({
+    appId: taken.app_id,
+    chord: taken.chord,
+  })),
+});
+
+const wallpaperTarget = (
+  target: Wire<typeof wallpaperTargetSchema>,
+): WallpaperTarget => {
+  switch (target) {
+    case "background":
+      return WallpaperTarget.Background;
+    case "lockscreen":
+      return WallpaperTarget.Lockscreen;
+    case "both":
+      return WallpaperTarget.Both;
+  }
+};
+
+const launcherBody = (
+  body: Wire<typeof launcherDialogSchema>,
+): LauncherBody => ({
+  editableName: body.editable_name,
+  icon: body.icon,
+  launcherType:
+    body.launcher_type === "webapp"
+      ? LauncherType.Webapp
+      : LauncherType.Application,
+  name: body.name,
+  target: body.target,
+});
+
+const frozenDesk = (desk: Wire<typeof frozenDeskSchema>) => ({
+  ...desk,
+  windows: desk.windows.map(({ app_id, id, title }) => ({
+    appId: app_id,
+    id,
+    title,
+  })),
+});
+
+const screenCastBody = (
+  body: Wire<typeof screenCastDialogSchema>,
+): ScreenCastBody => ({
+  browserWindows: body.browser_windows,
+  desk: body.desk === undefined ? undefined : frozenDesk(body.desk),
+  multiple: body.multiple,
+  region: body.region,
+  sources: body.sources.map((source) => castSource(source)),
+});
+
+/** Each wire name and the value it stands for. */
+type Pairs<W extends string, V> = readonly (readonly [W, V])[];
+
+const SIDES: Pairs<Wire<typeof sidesSchema>, Sides> = [
+  ["one_sided", Sides.OneSided],
+  ["two_sided_long_edge", Sides.TwoSidedLongEdge],
+  ["two_sided_short_edge", Sides.TwoSidedShortEdge],
+];
+
+const COLOR_MODES: Pairs<Wire<typeof colorModeSchema>, ColorMode> = [
+  ["color", ColorMode.Color],
+  ["monochrome", ColorMode.Monochrome],
+];
+
+const ORIENTATIONS: Pairs<Wire<typeof orientationSchema>, Orientation> = [
+  ["portrait", Orientation.Portrait],
+  ["landscape", Orientation.Landscape],
+  ["reverse_landscape", Orientation.ReverseLandscape],
+  ["reverse_portrait", Orientation.ReversePortrait],
+];
+
+const QUALITIES: Pairs<Wire<typeof printQualitySchema>, PrintQuality> = [
+  ["draft", PrintQuality.Draft],
+  ["normal", PrintQuality.Normal],
+  ["high", PrintQuality.High],
+];
+
+const printOptions = (
+  options: Wire<typeof printOptionsSchema>,
+): PrintOptions => ({
+  colorMode: optionalOf(COLOR_MODES, options.color_mode),
+  copies: options.copies,
+  media: options.media,
+  orientation: optionalOf(ORIENTATIONS, options.orientation),
+  pages: options.pages,
+  quality: optionalOf(QUALITIES, options.quality),
+  sides: optionalOf(SIDES, options.sides),
+});
+
+const printer = (printer: Wire<typeof printerSchema>): Printer => ({
+  colorModes: printer.color_modes.map((mode) => valueFor(COLOR_MODES, mode)),
+  copiesMax: printer.copies_max,
+  description: printer.description,
+  initial: printOptions(printer.initial),
+  media: printer.media,
+  name: printer.name,
+  orientations: printer.orientations.map((name) =>
+    valueFor(ORIENTATIONS, name),
+  ),
+  pageRanges: printer.page_ranges,
+  qualities: printer.qualities.map((name) => valueFor(QUALITIES, name)),
+  sides: printer.sides.map((name) => valueFor(SIDES, name)),
+});
+
+/**
+ * A GTK label as shown: `_` marks the next letter as the access key, and
+ * `__` is a literal `_`.
+ */
+const withoutAccessKeys = (label: string): string =>
+  label.replaceAll(/_(.)/gsu, "$1");
+
+const printBody = (body: Wire<typeof printDialogSchema>): PrintBody => ({
+  acceptLabel: body.accept_label,
+  home: body.home,
+  pdf: printer(body.pdf),
+  printer: body.printer,
+  printers: body.printers.map((listed) => printer(listed)),
+  title: body.title,
+});
+
 /** `answer` as the compositor reads it. A cleared trigger is absent. */
-const wireAnswer = (answer: PortalAnswer): object => {
+const wireAnswer = (answer: PortalAnswer): WireAnswer => {
   switch (answer.kind) {
     case PortalAnswerKind.Access:
       return { kind: "access" };
@@ -945,7 +650,7 @@ const wireAnswer = (answer: PortalAnswer): object => {
         choices: Object.fromEntries(answer.chosen.choices),
         current_filter: answer.chosen.currentFilter,
         kind: "file_chooser",
-        paths: answer.chosen.paths,
+        paths: [...answer.chosen.paths],
       };
     case PortalAnswerKind.GlobalShortcuts:
       return {
@@ -997,7 +702,7 @@ const wireAnswer = (answer: PortalAnswer): object => {
   }
 };
 
-const wireReach = (reach: AgentReach): object =>
+const wireReach = (reach: AgentReach): WireReach =>
   reach.kind === "desk"
     ? { type: "desk" }
     : {
@@ -1010,17 +715,17 @@ const wireReach = (reach: AgentReach): object =>
         })),
       };
 
-const wireOptions = (options: PrintOptions): object => ({
+const wireOptions = (options: PrintOptions): WirePrintOptions => ({
   color_mode: wireOf(COLOR_MODES, options.colorMode),
   copies: options.copies,
   media: options.media,
   orientation: wireOf(ORIENTATIONS, options.orientation),
-  pages: options.pages,
+  pages: [...options.pages],
   quality: wireOf(QUALITIES, options.quality),
   sides: wireOf(SIDES, options.sides),
 });
 
-const wireSource = (source: CastSource): object => {
+const wireSource = (source: CastSource): CastPick => {
   switch (source.kind) {
     case CastSourceKind.Window:
       return { ...wireArea(source.area), id: source.id, type: "window" };
@@ -1034,7 +739,11 @@ const wireSource = (source: CastSource): object => {
     case CastSourceKind.Monitor:
       return { name: source.name, type: "monitor" };
     case CastSourceKind.Region:
-      return { position: source.position, size: source.size, type: "region" };
+      return {
+        position: [...source.position],
+        size: [...source.size],
+        type: "region",
+      };
   }
 };
 

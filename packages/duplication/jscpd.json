@@ -18,7 +18,9 @@
     "packages/chrome-sdk/src/config-schema.ts",
     "packages/chrome-sdk/src/config.ts",
     "packages/chrome-sdk/src/domicile-host.ts",
-    "packages/e2e-harness/src/wire.ts"
+    "packages/e2e-harness/src/wire.ts",
+    "packages/chrome-sdk/src/desktop/portal-wire-schemas.ts",
+    "packages/chrome-sdk/src/desktop/portal-wire-types.ts"
   ],
   "minLines": 8,
   "minTokens": 70

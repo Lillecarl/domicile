@@ -151,4 +151,40 @@ export type Size = number;
   it("throws on a schema that names no type", () => {
     expect(() => typeOf({ description: "Anything." })).toThrow("no type");
   });
+
+  describe("with only some definitions", () => {
+    const DEFS: Readonly<Record<string, JsonSchema>> = {
+      Answer: {
+        properties: {
+          kind: { const: "pick", type: "string" },
+          pick: { $ref: "#/$defs/Pick" },
+          when: { type: "integer" },
+        },
+        required: ["kind", "pick"],
+        type: "object",
+      },
+      Pick: { enum: ["a", "b"], type: "string" },
+      Unused: { type: "boolean" },
+    };
+
+    it("writes them and what they use, and not the root", () => {
+      const written = jsonSchemaToTypeScript(
+        { $defs: DEFS, title: "Config", type: "object" },
+        { header: HEADER, only: ["Answer"] },
+      );
+      expect(written).toContain("export type Answer = {");
+      expect(written).toContain('export type Pick = "a" | "b";');
+      expect(written).not.toContain("Unused");
+      expect(written).not.toContain("export type Config");
+    });
+
+    it("lets an optional property be undefined, as JSON.stringify drops it", () => {
+      expect(
+        jsonSchemaToTypeScript(
+          { $defs: DEFS, title: "Config", type: "object" },
+          { header: HEADER, only: ["Answer"], optionalMayBeUndefined: true },
+        ),
+      ).toContain("  when?: number | undefined;");
+    });
+  });
 });

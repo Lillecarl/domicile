@@ -102,6 +102,53 @@ export const objectOf = (
   }
 };
 
+/** The definition `name`; a name with none throws. */
+export const definitionOf = (
+  $defs: Readonly<Record<string, JsonSchema>>,
+  name: string,
+): JsonSchema => {
+  const schema = $defs[name];
+  if (schema === undefined) {
+    throw new Error(`a reference to no definition: ${name}`);
+  } else {
+    return schema;
+  }
+};
+
+/** The definitions `schema` refers to, anywhere inside it. */
+export const references = (schema: JsonSchema): readonly string[] => [
+  ...(schema.$ref === undefined ? [] : [definitionNamed(schema.$ref)]),
+  ...[
+    ...(schema.anyOf ?? []),
+    ...(schema.oneOf ?? []),
+    ...(schema.prefixItems ?? []),
+    ...Object.values(schema.properties ?? {}),
+    ...(schema.items === undefined ? [] : [schema.items]),
+    ...(schema.additionalProperties === undefined ||
+    schema.additionalProperties === true
+      ? []
+      : [schema.additionalProperties]),
+  ].flatMap(references),
+];
+
+/** `roots` and every definition they use, at any depth, beside `seen`. */
+export const usedBy = (
+  $defs: Readonly<Record<string, JsonSchema>>,
+  roots: readonly string[],
+  seen: ReadonlySet<string> = new Set(),
+): ReadonlySet<string> =>
+  roots.reduce(
+    (found, root) =>
+      found.has(root)
+        ? found
+        : usedBy(
+            $defs,
+            references(definitionOf($defs, root)),
+            new Set([...found, root]),
+          ),
+    seen,
+  );
+
 /** The definition a `$ref` names; one outside the definitions throws. */
 export const definitionNamed = ($ref: string): string => {
   if ($ref.startsWith(DEFINITION)) {

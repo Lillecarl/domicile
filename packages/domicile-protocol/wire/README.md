@@ -18,8 +18,10 @@ What `domicile_protocol::wire_schema()` derives, a line either way.
   Write it afresh with `cargo run -q -p domicile-protocol --example schema >
   packages/domicile-protocol/wire/protocol.schema.json`.
 - **`packages/chrome-sdk/tests/test-wire-schemas-match-the-protocol.sh`**:
-  fails when `e2e-harness/src/wire.ts` is not what it generates. Fix with `bun
-  run generate` in `packages/chrome-sdk`.
+  fails when a file generated from it is stale: the e2e harness's
+  `src/wire.ts`, and the SDK's `src/desktop/portal-wire-schemas.ts` and
+  `portal-wire-types.ts`, which its portal functions read requests and write
+  answers through. Fix with `bun run generate` in `packages/chrome-sdk`.
 
 ## Tests
 

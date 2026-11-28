@@ -221,6 +221,33 @@ const tabOf = (
 ): TabTarget | undefined =>
   tabs.find((tab) => tab.node.id === node.id && tab.node.up === node.up);
 
+/**
+ * The strip move that puts the dragged tab back in the slot it has in
+ * `tabs`, before the tab after it or else after the one before it, or
+ * `undefined` if it has no tab or is its strip's only one.
+ */
+export const homeOf = (
+  { tabs }: DropTargets,
+  dragged: Dragged,
+): Aim | undefined => {
+  const tab = tabOf(tabs, dragged);
+  if (tab === undefined) {
+    return undefined;
+  } else {
+    const besideAt = (at: number) =>
+      tabs.find((other) => other.at === at && sameRect(other.strip, tab.strip));
+    const after = besideAt(tab.at + 1);
+    const before = besideAt(tab.at - 1);
+    if (after !== undefined) {
+      return Aim.Strip(after.node, alongStrip(tab.tabbed, false), after.rect);
+    } else if (before === undefined) {
+      return undefined;
+    } else {
+      return Aim.Strip(before.node, alongStrip(tab.tabbed, true), before.rect);
+    }
+  }
+};
+
 /** The front one of `tabs`, by depth. */
 const frontOf = (tabs: readonly TabTarget[]): TabTarget | undefined =>
   tabs.reduce<TabTarget | undefined>(

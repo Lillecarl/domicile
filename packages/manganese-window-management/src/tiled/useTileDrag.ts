@@ -5,7 +5,7 @@ import type { PressOn } from "../handed-drag";
 import type { Rect } from "../rect";
 import { sameRect } from "../rect";
 import type { Aim, Corner, Dragged, DropTargets } from "./aim";
-import { AimKind, aimAt, cornerOf } from "./aim";
+import { AimKind, aimAt, cornerOf, homeOf } from "./aim";
 
 /** A drag in progress, fixed when it started. See `useFloatDrag`. */
 type Drag = {
@@ -15,6 +15,8 @@ type Drag = {
   corner: Corner | undefined;
   /** What it moves. See `aimAt`. */
   dragged: Dragged;
+  /** The strip move that undoes its strip moves, if it is a tab. */
+  home: Aim | undefined;
   /** The pointer at the last move; the next delta is measured from it. */
   last: { x: number; y: number };
   onAim: (aim: Aim | undefined) => void;
@@ -27,6 +29,8 @@ type Drag = {
    * aim, so a click is not a drop.
    */
   pulled: boolean;
+  /** Whether it has moved along its strip, which a cancel undoes. */
+  strayed: boolean;
 };
 
 /** The running drag's state, for its cursor. */
@@ -121,21 +125,23 @@ export const useTileDrag = ({
         }
       };
       // Idempotent: one drag can get both a release and a cancel.
-      const ended = () => {
+      const ended = (end: (drag: Drag) => void) => () => {
         const started = running.current;
         if (started !== undefined) {
           running.current = undefined;
           setDrag(undefined);
-          dropped(started);
+          end(started);
         }
       };
+      const released = ended(dropped);
+      const canceled = ended(undone);
       window.addEventListener("pointermove", moved);
-      window.addEventListener("pointerup", ended);
-      window.addEventListener("pointercancel", ended);
+      window.addEventListener("pointerup", released);
+      window.addEventListener("pointercancel", canceled);
       return () => {
         window.removeEventListener("pointermove", moved);
-        window.removeEventListener("pointerup", ended);
-        window.removeEventListener("pointercancel", ended);
+        window.removeEventListener("pointerup", released);
+        window.removeEventListener("pointercancel", canceled);
       };
     } else {
       return undefined;
@@ -157,6 +163,7 @@ export const useTileDrag = ({
         aim: undefined,
         corner,
         dragged,
+        home: homeOf(targetsNow(), dragged),
         last: { x: event.clientX, y: event.clientY },
         onAim,
         onDrop,
@@ -167,6 +174,7 @@ export const useTileDrag = ({
         },
         onStretch,
         pulled: false,
+        strayed: false,
       };
       setDrag({ corner, pulled: false });
       onGrab(corner !== undefined);
@@ -212,14 +220,21 @@ const aimed = (
   }
   const aim = aimAt(targets, drag.dragged, x, y);
   // Once per slot: the targets update only after the move renders.
-  if (aim?.kind === AimKind.Strip && !landsAlike(aim, drag.aim)) {
+  const strays = aim?.kind === AimKind.Strip && !landsAlike(aim, drag.aim);
+  if (strays) {
     drag.onDropOn(aim);
   }
   // Report only changes, to avoid a redraw on every move.
   if (!landsAlike(pending(aim), pending(drag.aim))) {
     drag.onAim(pending(aim));
   }
-  return { ...drag, aim, last: { x, y }, pulled: true };
+  return {
+    ...drag,
+    aim,
+    last: { x, y },
+    pulled: true,
+    strayed: drag.strayed || strays,
+  };
 };
 
 /**
@@ -244,6 +259,22 @@ const dropped = (drag: Drag): void => {
   if (aim !== undefined) {
     drag.onDropOn(aim);
   }
+  finished(drag);
+};
+
+/**
+ * Ends a canceled drag: it drops nothing, and a tab moved along its strip goes
+ * back to its slot, as in Chrome's strip.
+ */
+const undone = (drag: Drag): void => {
+  if (drag.strayed && drag.home !== undefined) {
+    drag.onDropOn(drag.home);
+  }
+  finished(drag);
+};
+
+/** Clears a move's drop indicator, and says the drag is over. */
+const finished = (drag: Drag): void => {
   if (drag.corner === undefined) {
     drag.onAim(undefined);
   }

@@ -4,7 +4,7 @@ import { Direction } from "../direction";
 import { Beside } from "../tree/drop";
 import { Layout } from "../tree/node";
 import type { Dragged, TabTarget } from "./aim";
-import { Aim, aimAt, cornerOf, tabAimAt } from "./aim";
+import { Aim, aimAt, cornerOf, homeOf, tabAimAt } from "./aim";
 
 /** Window `id`'s node. */
 const windowNode = (id: string) => ({ id, up: 0 });
@@ -408,6 +408,26 @@ describe("aimAt", () => {
         200,
       ),
     ).toEqual(Aim.Window("b", undefined, RIGHT.frame));
+  });
+});
+
+describe("homeOf", () => {
+  it("puts a tab back before the tab after it", () => {
+    expect(homeOf(TABS, alone("b"))).toEqual(
+      Aim.Strip(windowNode("c"), Direction.Left, tabAt("c", 2).rect),
+    );
+  });
+
+  it("puts the last tab back after the tab before it", () => {
+    expect(homeOf(TABS, alone("c"))).toEqual(
+      Aim.Strip(windowNode("b"), Direction.Right, tabAt("b", 1).rect),
+    );
+  });
+
+  it("is nothing for a strip's only tab, or a window with no tab", () => {
+    const lone = { ...TABS, tabs: [tabAt("a", 0)] };
+    expect(homeOf(lone, alone("a"))).toBeUndefined();
+    expect(homeOf(TARGETS, alone("a"))).toBeUndefined();
   });
 });
 

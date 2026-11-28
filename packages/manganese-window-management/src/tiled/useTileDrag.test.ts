@@ -182,6 +182,20 @@ describe("useTileDrag", () => {
       expect(calls.onDropOn).toHaveBeenCalledWith(LEFT_OF_OTHER);
     });
 
+    // A canceled pointer, such as a touch taken over by a gesture, is not a
+    // drop.
+    it("drops nothing when the drag is canceled", () => {
+      const { calls, grab } = dragging();
+      grab(100, 100);
+      act(() => {
+        moveTo(520, 200);
+        cancel();
+      });
+      expect(calls.onDropOn).not.toHaveBeenCalled();
+      expect(calls.onDrop).toHaveBeenCalledTimes(1);
+      expect(calls.onAim).toHaveBeenLastCalledWith(undefined);
+    });
+
     it("drops only once when a release and a cancel both arrive", () => {
       const { calls, grab } = dragging();
       grab(100, 100);
@@ -251,6 +265,29 @@ describe("useTileDrag", () => {
       });
       expect(onDropOn).toHaveBeenCalledTimes(1);
       expect(onAim.mock.calls).toEqual([[undefined]]);
+    });
+
+    it("puts it back where it was when the drag is canceled", () => {
+      const { onDropOn, rerender } = draggingTab();
+      act(() => {
+        moveTo(300, 10);
+      });
+      rerender({ targets: targetsOf(["b", "a"]) });
+      act(() => {
+        cancel();
+      });
+      expect(onDropOn).toHaveBeenLastCalledWith(
+        Aim.Strip({ id: "b", up: 0 }, Direction.Left, tabAt("b", 1).rect),
+      );
+    });
+
+    it("moves nothing back when a canceled drag never moved it", () => {
+      const { onDropOn } = draggingTab();
+      act(() => {
+        moveTo(100, 200);
+        cancel();
+      });
+      expect(onDropOn).not.toHaveBeenCalled();
     });
 
     it("aims at the tabs where they are after the move", () => {

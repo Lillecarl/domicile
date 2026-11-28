@@ -272,6 +272,9 @@ such as a Slack huddle.
   only if it was selected before the drag.
 - **Dragging a tab along its strip** moves it at once into the slot nearest
   the pointer, with no overlay.
+- **A canceled drag** (`pointercancel`, as when a gesture takes a touch over)
+  drops nothing, and a tab moved along its strip goes back to its slot, as in
+  Chrome (`homeOf`).
 - **A nested group's tab** drags and drops like a window's tab, carrying the
   whole group (`GroupTitleBar.tsx`). Other tabs move past it and drop beside
   it; a group of one stays a group. Its own tabs drop beside it too, which

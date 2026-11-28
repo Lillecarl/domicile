@@ -3,6 +3,7 @@
 
 import type { Unsubscribe } from "./desktop/subscribe";
 import type { ClientWindow, Windows } from "./desktop/windows";
+import type { PointerConstraint } from "./pointer-constraint";
 
 /** What the pointer lock reads and asks of the page. */
 export type LockingDocument = Pick<
@@ -35,7 +36,9 @@ export const lockFor = (
   focused: string | undefined,
 ): string | undefined =>
   list.some(
-    (window) => window.appId === focused && window.pointerConstraint === "lock",
+    (window) =>
+      window.appId === focused &&
+      window.pointerConstraint === ("lock" satisfies PointerConstraint),
   )
     ? focused
     : undefined;

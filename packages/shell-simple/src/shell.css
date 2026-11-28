@@ -61,3 +61,23 @@ app:not([data-drawn])::after {
 .keys dd {
   margin: 0;
 }
+
+/* Opaque and over every window: a locked desktop shows nothing it holds.
+   Windows' z-indexes grow by one per raise, so this takes the largest. */
+.lock {
+  align-items: center;
+  background: #1a1a1a;
+  color: #e5e5e5;
+  display: flex;
+  font-family: system-ui, sans-serif;
+  inset: 0;
+  justify-content: center;
+  margin: 0;
+  position: fixed;
+  z-index: 2147483647;
+}
+
+.lock label {
+  display: grid;
+  gap: 0.5rem;
+}

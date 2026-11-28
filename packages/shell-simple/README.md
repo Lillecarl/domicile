@@ -12,9 +12,10 @@ The simplest usable React shell for Domicile, modeled on
   ignored.
 - Other keys go to the focused window (the newest, or the last one clicked).
 - A game or VM viewer with the keyboard can lock or confine the pointer.
+- A locked desktop asks for the passphrase over every window.
 - An empty desktop shows these keys on its background.
 - No title bars, panels, window list, close button or `<webview>`.
-- One component and one plain CSS file. No `component-library` or Panda.
+- One plain CSS file. Portal dialogs come from `component-library`'s `<PortalDialogs>`.
 
 For a smaller shell built against the published SDK, see
 [`examples/minimal-shell`](/examples/minimal-shell). For the full reference
@@ -24,9 +25,10 @@ shell, see [`@domicile-desktop/manganese`](../shell-manganese/README.md).
 
 | Path | What |
 |---|---|
-| `src/Shell.tsx` | The desktop: windows, Alt gestures, terminal command, background legend. |
+| `src/conformance.test.tsx` | What the shell answers of each ask the SDK lists, and why it leaves the rest. A new ask fails `test:types` until it is classified. |
+| `src/Shell.tsx` | The desktop: windows, Alt gestures, terminal command, background legend, lock screen. |
 | `src/index.tsx` | Entry point. Takes the desktop it is handed and mounts React. |
-| `src/shell.css` | Window placement, the placeholder shown before a surface arrives, the legend. |
+| `src/shell.css` | Window placement, the placeholder shown before a surface arrives, the legend, the lock screen. |
 | `vite.config.ts` | Module build. Inlines the stylesheet into `shell.js`, since the shell page has no `<link>`. |
 
 ## Run it

@@ -44,6 +44,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - Tab completion for `domicile` in bash, zsh, fish, nushell, elvish and PowerShell, installed by the flake and the packages. It completes window ids, displays, agents and the running shell's `send-shell` commands from their usages; name a window id `<window>` in a usage to have it completed, and offer your own values, such as workspace names, from `bindKeys`' `onComplete`. [`domicile completions`](CLI.md#domicile-completions-bashzshfishnushellelvishpowershell)
 - `idle.ignore_pointer_motion` keeps a drifting mouse from holding the desktop awake. [`idle`](SHELL-CONFIG.md#idle)
 - Pointer lock and confinement come with the SDK: `followPointerLock` (`@domicile-desktop/sdk/pointer-lock`) and `usePointerLock`, `usePointerConfinement` (`@domicile-desktop/react`) grant them to the window with the keyboard, and the simple shell uses them. [Windows](WRITING-A-SHELL.md#windows)
+- The simple shell asks for the passphrase on a locked desktop, and a conformance test names what it answers of each ask the SDK lists (`PortalKind`, `WindowRequestKind`, the host's events, `PointerConstraint` from `@domicile-desktop/sdk/pointer-constraint`, and a `<webview>`'s asks). [`shell-simple`](/packages/shell-simple)
 
 ### Breaking changes
 

@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { Box, ClientWindow } from "./desktop/windows";
+import type { PointerConstraint } from "./pointer-constraint";
 
 /**
  * What a window that wants the pointer confined asked for: the part of it to
@@ -46,7 +47,7 @@ export const confinementAsk = (
     return undefined;
   }
   const window = list.find((listed) => listed.appId === appId);
-  if (window?.pointerConstraint !== "confine") {
+  if (window?.pointerConstraint !== ("confine" satisfies PointerConstraint)) {
     return undefined;
   }
   const asked: Asked = {

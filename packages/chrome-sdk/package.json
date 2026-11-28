@@ -238,6 +238,10 @@
       "types": "./dist/pointer-confinement.d.ts",
       "default": "./dist/pointer-confinement.js"
     },
+    "./pointer-constraint": {
+      "types": "./dist/pointer-constraint.d.ts",
+      "default": "./dist/pointer-constraint.js"
+    },
     "./pointer-lock": {
       "types": "./dist/pointer-lock.d.ts",
       "default": "./dist/pointer-lock.js"

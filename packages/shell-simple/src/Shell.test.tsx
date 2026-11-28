@@ -325,6 +325,25 @@ describe("Shell", () => {
     });
   });
 
+  describe("the lock", () => {
+    it("asks for the passphrase while the desktop is locked, and offers it", () => {
+      const host = shell();
+      act(() => {
+        host.fake.set({ locked: true });
+      });
+      fireEvent.change(screen.getByLabelText("Passphrase"), {
+        target: { value: "hunter2" },
+      });
+      fireEvent.submit(screen.getByLabelText("Passphrase"));
+      expect(host.fake.calls).toContainEqual(["unlock", "hunter2"]);
+    });
+
+    it("asks for nothing while the desktop is unlocked", () => {
+      shell();
+      expect(screen.queryByLabelText("Passphrase")).toBeNull();
+    });
+  });
+
   describe("the legend", () => {
     it("names what the desktop answers to", () => {
       shell();

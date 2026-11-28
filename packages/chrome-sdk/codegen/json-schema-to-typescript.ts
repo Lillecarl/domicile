@@ -98,6 +98,7 @@ const closedObjectOf = (schema: JsonSchema, indent: string): string => {
 const WRITER: Writer = {
   constOf: (value) => JSON.stringify(value),
   enumOf: (values) => values.map((value) => JSON.stringify(value)),
+  extension: (name, own, indent) => `${name} & ${closedObjectOf(own, indent)}`,
   reference: (name) => name,
   typed: (type, schema, indent) => typeNamed(type, schema, indent),
 };

@@ -146,4 +146,84 @@ export const configSchema = z.strictObject({
       ),
     ).toThrow("Tree");
   });
+
+  describe("read as a wire", () => {
+    const wire = (root: JsonSchema): string =>
+      jsonSchemaToZod(
+        { ...root, $defs: {}, title: "Line" },
+        {
+          header: HEADER,
+          reading: { unknownKeys: "ignore", unsetWithoutDefault: "optional" },
+        },
+      );
+
+    it("drops unknown keys, and leaves a property with no default unset", () => {
+      expect(
+        wire({
+          properties: { name: { type: "string" }, size: { type: "integer" } },
+          required: ["name"],
+          type: "object",
+        }),
+      ).toContain(`export const lineSchema = z.object({
+  name: z.string(),
+  size: z.number().int().optional(),
+});`);
+    });
+  });
+
+  it("extends a definition with a variant's own properties", () => {
+    expect(
+      emit(
+        {
+          oneOf: [
+            {
+              $ref: "#/$defs/Status",
+              properties: { type: { const: "status", type: "string" } },
+              required: ["type"],
+              type: "object",
+            },
+          ],
+        },
+        {
+          Status: {
+            properties: { locked: { type: "boolean" } },
+            required: ["locked"],
+            type: "object",
+          },
+        },
+      ),
+    ).toContain(
+      `export const configSchema = statusSchema.extend(z.strictObject({
+  type: z.literal("status"),
+}).shape);`,
+    );
+  });
+
+  it("gives each variant of a flattened enum the fields beside it", () => {
+    expect(
+      schemaOf({
+        oneOf: [
+          {
+            properties: { phase: { const: "begin", type: "string" } },
+            required: ["phase"],
+            type: "object",
+          },
+          {
+            properties: { phase: { const: "end", type: "string" } },
+            required: ["phase"],
+            type: "object",
+          },
+        ],
+        properties: { app_id: { type: "string" } },
+        required: ["app_id"],
+        type: "object",
+      }),
+    ).toBe(`z.union([z.strictObject({
+    app_id: z.string(),
+    phase: z.literal("begin"),
+  }), z.strictObject({
+    app_id: z.string(),
+    phase: z.literal("end"),
+  })])`);
+  });
 });

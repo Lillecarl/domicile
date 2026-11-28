@@ -1,10 +1,10 @@
 //! Checks that this crate writes exactly the lines in
 //! `wire/host-messages.jsonl`.
 //!
-//! `e2e-harness/src/wire-fixture.test.ts` checks that the harness's Zod schemas
-//! read the same file, so the two hand-written definitions cannot drift apart. A
-//! mismatch would otherwise show up only at runtime, as the chrome silently
-//! dropping messages it cannot parse. Message tags come from serde itself, so a
+//! `e2e-harness/src/wire-fixture.test.ts` checks that the harness's Zod schemas,
+//! generated from this crate's schema, read the same file. A mismatch would
+//! otherwise show up only at runtime, as the chrome silently dropping messages
+//! it cannot parse. Message tags come from serde itself, so a
 //! new [`HostMessage`] variant fails here until the fixture covers it.
 
 use domicile_protocol::{HostMessage, PROTOCOL_VERSION};

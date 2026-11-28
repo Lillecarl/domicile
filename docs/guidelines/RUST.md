@@ -86,13 +86,16 @@ Unit tests live in the crate they test; cross-module behavior goes in
 a real Wayland client talking to a real compositor — and are not a substitute
 for either.
 
-## The protocol crate is half of a contract
+## The protocol crate is the source of a contract
 
-`packages/domicile-protocol` and `packages/e2e-harness/src/protocol.ts`
-describe the same wire format from opposite sides. A change to either is a change to both,
-in the same PR. Do **not** bump `PROTOCOL_VERSION` for it: the constant is
-pinned at 1 while nothing ships the two halves apart, and its own docs say what
-would change that — see also the versioning rules in
+`packages/domicile-protocol` describes the wire format, and the other sides are
+generated from it: its types derive `schemars::JsonSchema`, the schema is
+checked in as `wire/protocol.schema.json` (`tests/schema.rs` fails when it is
+stale), and `bun run generate` in `packages/chrome-sdk` writes the e2e
+harness's `src/wire.ts` from it. A Rust change regenerates both in the same PR.
+Do **not** bump `PROTOCOL_VERSION` for it: the constant is pinned at 1 while
+nothing ships the two halves apart, and its own docs say what would change
+that — see also the versioning rules in
 [/docs/guidelines/DATA.md](/docs/guidelines/DATA.md). Keep the crate
-dependency-light (serde only) so it stays a clean, portable description of the
-protocol.
+dependency-light (serde and schemars only) so it stays a clean, portable
+description of the protocol.

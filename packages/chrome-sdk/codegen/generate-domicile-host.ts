@@ -7,6 +7,7 @@
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { formatted } from "./biome";
 import type { Idl } from "./parse-webidl";
 import { parseWebIdl } from "./parse-webidl";
 import { webIdlToTypeScript } from "./webidl-to-typescript";
@@ -17,7 +18,6 @@ const IDL_DIR = path.join(
   "packages/domicile-engine/src/third_party/blink/renderer/modules/domicile",
 );
 const TARGET = path.join(ROOT, "packages/chrome-sdk/src/domicile-host.ts");
-const BIOME = path.join(ROOT, "node_modules/.bin/biome");
 
 const HEADER = [
   "Generated from the engine's WebIDL by `codegen/generate-domicile-host.ts`.",
@@ -57,7 +57,7 @@ const generate = (out: string): void => {
     eventTypes: EVENT_TYPES,
     header: HEADER,
   });
-  writeFileSync(out, format(typescript));
+  writeFileSync(out, formatted(TARGET, ["format"], typescript));
 };
 
 const parseIdlFile = (file: string): Idl => {
@@ -73,21 +73,5 @@ const mergeIdl = (a: Idl, b: Idl): Idl => ({
   enums: [...a.enums, ...b.enums],
   interfaces: [...a.interfaces, ...b.interfaces],
 });
-
-/** Biome's formatting, as `biome check` wants it for the target's path. */
-const format = (typescript: string): string => {
-  const biome = Bun.spawnSync(
-    [BIOME, "format", `--stdin-file-path=${TARGET}`],
-    {
-      cwd: ROOT,
-      stdin: new TextEncoder().encode(typescript),
-    },
-  );
-  if (biome.exitCode === 0) {
-    return biome.stdout.toString();
-  } else {
-    throw new Error(`biome format failed: ${biome.stderr.toString()}`);
-  }
-};
 
 generate(process.argv[2] ?? TARGET);

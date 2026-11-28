@@ -28,6 +28,7 @@
       "!**/node_modules/**/*",
       "!packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_layer.js",
       "!packages/domicile-engine/src/components/domicile/renderer/procedural_filters/procedural_filters.js",
+      "!packages/domicile-protocol/wire/protocol.schema.json",
       "!**/*.tsbuildinfo"
     ]
   },

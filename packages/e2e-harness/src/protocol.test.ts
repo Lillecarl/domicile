@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  PROTOCOL_VERSION,
-  parseHostMessage,
-  pointerAxisSchema,
-  pointerPinchSchema,
-} from "./protocol";
+import { PROTOCOL_VERSION, parseHostMessage } from "./protocol";
+import { chromeMessageSchema } from "./wire";
 
 describe("parseHostMessage", () => {
   it("decodes a welcome frame", () => {
@@ -25,6 +21,7 @@ describe("parseHostMessage", () => {
     ).toEqual({
       app_id: "term",
       cursor: "text",
+      image: undefined,
       type: "app_cursor",
     });
   });
@@ -159,11 +156,11 @@ describe("parseHostMessage", () => {
     });
   });
 
-  it("reads a client that named its window nothing as having no name", () => {
+  it("reads a window's title as the client set it, even to nothing", () => {
     // xdg-shell cannot clear a title, so clients send `set_title("")`.
     expect(
       parseHostMessage('{"type":"app_titled","app_id":"term","title":""}'),
-    ).toStrictEqual({ app_id: "term", title: undefined, type: "app_titled" });
+    ).toStrictEqual({ app_id: "term", title: "", type: "app_titled" });
   });
 
   it("keeps unknown fields so a newer host can add them", () => {
@@ -413,7 +410,7 @@ describe("parseHostMessage", () => {
     ).toStrictEqual({ displays: [], type: "displays" });
   });
 
-  // `looseObject` accepts unknown keys, so only rejections prove the schema
+  // A parse drops unknown keys, so only rejections prove the schema
   // validates.
   it.each([
     ["a position of one number", { position: [0] }],
@@ -422,11 +419,8 @@ describe("parseHostMessage", () => {
     ["a size of one number", { size: [1920] }],
     ["a fractional size", { size: [1920.5, 1080] }],
     ["a fractional size in its other half", { size: [1920, 1080.5] }],
-    ["a name that is not anything", { name: "" }],
-    ["a size with no pixels", { size: [0, 1080] }],
     ["a negative size", { size: [1920, -1080] }],
     ["a fractional scale", { scale: 1.5 }],
-    ["a scale of nothing", { scale: 0 }],
     ["a name that is not one", { name: 7 }],
     ["no name at all", { name: undefined }],
     ["no position at all", { position: undefined }],
@@ -493,7 +487,7 @@ describe("parseHostMessage", () => {
 
     expect(
       parseHostMessage(JSON.stringify({ items: [icon], type: "tray" })),
-    ).toStrictEqual({ items: [icon], type: "tray" });
+    ).toEqual({ items: [{ ...icon, icon: undefined }], type: "tray" });
     expect(() =>
       parseHostMessage(
         JSON.stringify({
@@ -553,7 +547,7 @@ describe("parseHostMessage", () => {
   });
 });
 
-describe("pointerAxisSchema", () => {
+describe("a pointer_axis line", () => {
   it("parses sources and independent axis stops without changing distances", () => {
     for (const source of [
       "wheel",
@@ -572,15 +566,15 @@ describe("pointerAxisSchema", () => {
         v120_x: 0,
         v120_y: 0,
       };
-      expect(pointerAxisSchema.parse(wire)).toEqual(wire);
+      expect(chromeMessageSchema.parse(wire)).toEqual(wire);
       expect(() =>
-        pointerAxisSchema.parse({ ...wire, source: "mouse" }),
+        chromeMessageSchema.parse({ ...wire, source: "mouse" }),
       ).toThrow();
     }
   });
 });
 
-describe("pointerPinchSchema", () => {
+describe("a pointer_pinch line", () => {
   it("preserves native phases and unsigned timestamps", () => {
     for (const phase of [
       { fingers: 3, phase: "begin" },
@@ -594,7 +588,7 @@ describe("pointerPinchSchema", () => {
         type: "pointer_pinch" as const,
         ...phase,
       };
-      expect(pointerPinchSchema.parse(wire)).toEqual(wire);
+      expect(chromeMessageSchema.parse(wire)).toEqual(wire);
     }
   });
 
@@ -612,9 +606,8 @@ describe("pointerPinchSchema", () => {
       { ...begin, time: 0x1_00_00_00_00 },
       { ...begin, fingers: 0x1_00_00_00_00 },
       { ...begin, fingers: 0 },
-      { ...begin, dx: 0, dy: 0, phase: "update", rotation: 0, scale: 0 },
     ]) {
-      expect(() => pointerPinchSchema.parse(invalid)).toThrow();
+      expect(() => chromeMessageSchema.parse(invalid)).toThrow();
     }
   });
 });

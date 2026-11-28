@@ -1,11 +1,13 @@
 //! The JSON wire protocol between the Domicile host and the in-page client.
 //!
-//! `@domicile-desktop/sdk` mirrors these types by hand, so change both in the
-//! same PR. Keep this crate serde-only so it stays a portable description of
-//! the protocol; the host maps it onto its own scene model.
+//! The other sides are generated from these types: [`wire_schema`] is checked
+//! in as `wire/protocol.schema.json`, from which the e2e harness's Zod schemas
+//! are written. Keep this crate to serde and schemars so it stays a portable
+//! description of the protocol; the host maps it onto its own scene model.
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub mod pinch;
@@ -26,7 +28,7 @@ pub mod touch;
 pub const PROTOCOL_VERSION: u32 = 1;
 
 /// The physical source of a scroll, matching `wl_pointer.axis_source`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PointerAxisSource {
     Wheel,
@@ -36,7 +38,7 @@ pub enum PointerAxisSource {
 }
 
 /// What an input the browser saw came from. See [`ChromeMessage::Activity`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ActivityKind {
     /// A keyboard.
@@ -56,7 +58,7 @@ pub enum ActivityKind {
 /// A newtype so that its [`Debug`] never prints the secret: a `debug!` of a
 /// [`ChromeMessage::Unlock`] must not put the passphrase in the journal. Read
 /// it only through [`Passphrase::as_str`]. Serialized as a plain string.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Passphrase(String);
 
@@ -87,7 +89,7 @@ impl std::fmt::Debug for Passphrase {
 }
 
 /// One browser profile, in [`HostMessage::BrowserProfiles`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BrowserProfile {
     /// Names its directory: lowercase letters, digits and `-`.
     pub id: String,
@@ -104,7 +106,7 @@ pub struct BrowserProfile {
 
 /// What a [`BrowserProfile`] keeps sites from learning: the config's
 /// `browser.profiles.<id>.protections`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BrowserProtections {
     /// Blocks cookies a page's embedded sites set or read.
     pub block_third_party_cookies: bool,
@@ -124,7 +126,7 @@ pub struct BrowserProtections {
 
 /// How a profile's pages block ads and trackers, in
 /// [`BrowserProtections`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum AdBlocking {
     /// Blocks other sites' ads and trackers; a site's own only for an
@@ -138,7 +140,7 @@ pub enum AdBlocking {
 
 /// One extension's chrome://extensions settings, in
 /// [`HostMessage::Extensions`]. Each is left as the user set it when absent.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ExtensionSettings {
     /// Runs on `file://` pages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,7 +155,7 @@ pub struct ExtensionSettings {
 
 /// Which sites an extension runs on: a mode, or only the hosts listed (each
 /// also as `*.host` for its subdomains).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum SiteAccess {
     Mode(SiteAccessMode),
@@ -161,7 +163,7 @@ pub enum SiteAccess {
 }
 
 /// [`SiteAccess`] other than a list of sites.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SiteAccessMode {
     /// Only where its action was clicked.
@@ -172,7 +174,7 @@ pub enum SiteAccessMode {
 
 /// Where the pointer is on one browser window's page, in
 /// [`ChromeMessage::DeskPointer`]. A cast of the window alone draws it there.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PointerOverWindow {
     /// The browser window's id, as the engine lists it.
     pub id: String,
@@ -181,7 +183,7 @@ pub struct PointerOverWindow {
 }
 
 /// The browser's focused text field, in [`ChromeMessage::TextInput`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TextField {
     /// Whether a field that takes text has focus. The rest is unset when not.
     pub enabled: bool,
@@ -200,7 +202,7 @@ pub struct TextField {
 }
 
 /// The text around a field's cursor, in [`TextField`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Surrounding {
     pub text: String,
     pub cursor: u32,
@@ -210,7 +212,7 @@ pub struct Surrounding {
 /// Text being composed, in [`HostMessage::Composition`]: shown in place,
 /// with the cursor from `cursor_begin` to `cursor_end`, byte offsets into
 /// `text`. Both `-1` hides the cursor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Preedit {
     pub text: String,
     pub cursor_begin: i32,
@@ -218,7 +220,7 @@ pub struct Preedit {
 }
 
 /// The pointer the engine draws, in [`ChromeMessage::DeskCursor`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CursorImage {
     /// In pixels.
     pub size: (u32, u32),
@@ -232,7 +234,7 @@ pub struct CursorImage {
 
 /// A cursor a client drew on its own surface, in
 /// [`HostMessage::AppCursor`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AppCursorImage {
     /// A PNG of the surface's buffer, in padded base64.
     pub png: String,
@@ -243,7 +245,7 @@ pub struct AppCursorImage {
 }
 
 /// What a client asked the pointer to do over its window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PointerConstraint {
     /// Keep the pointer where it is; the client reads relative motion.
@@ -253,7 +255,7 @@ pub enum PointerConstraint {
 }
 
 /// A rectangle of a window's surface, in its surface-local units.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SurfaceRect {
     pub x: i32,
     pub y: i32,
@@ -263,7 +265,7 @@ pub struct SurfaceRect {
 
 /// One step from the top of the config down to a value: a key, or an index
 /// into a list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ConfigKey {
     Index(usize),
@@ -273,7 +275,7 @@ pub enum ConfigKey {
 /// A temporary change to the config: `value`, JSON text, in place of what the
 /// config file has at `path`, which is `written` (`null` where it has
 /// nothing). See [`ChromeMessage::SetConfigOverride`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ConfigOverride {
     pub path: Vec<ConfigKey>,
     pub value: String,
@@ -281,7 +283,7 @@ pub struct ConfigOverride {
 }
 
 /// Messages sent from the chrome (in-page client) to the host.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ChromeMessage {
     /// First message after connecting; declares the version the chrome speaks.
@@ -794,7 +796,7 @@ pub enum ChromeMessage {
 ///
 /// The kernel records it at `connect(2)` (`SO_PEERCRED`), so the client cannot
 /// forge it, unlike its app id or title.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Owner {
     pub pid: i32,
     pub uid: u32,
@@ -810,7 +812,7 @@ pub struct Owner {
 
 /// What a sandbox engine said about a client when it created its
 /// `wp_security_context_v1`. Each is `None` when the engine did not say.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Sandbox {
     /// The sandbox engine, such as `org.flatpak`.
     pub engine: Option<String>,
@@ -822,7 +824,7 @@ pub struct Sandbox {
 
 /// A surface's synced frame: the page shows `app_id` at `frame` once its
 /// `<app frame>` says so.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AppFrame {
     pub app_id: String,
     pub frame: u32,
@@ -834,7 +836,7 @@ fn is_frame_zero(frame: &u32) -> bool {
 }
 
 /// Messages sent from the host to the chrome (in-page client).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HostMessage {
     /// Response to `Hello`; declares the version the host agreed to speak.
@@ -1460,7 +1462,7 @@ pub enum HostMessage {
 
 /// The pictures applications set through the Wallpaper portal, as absolute
 /// paths the shell reads with `read_file`. Absent where none was set.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PortalWallpaper {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
@@ -1477,7 +1479,7 @@ impl PortalWallpaper {
 
 /// The config's `theme` keys besides `mode`, which the Settings portal also
 /// serves applications in `org.freedesktop.appearance`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Appearance {
     /// `"#rrggbb"`, or absent to keep the shell's own accent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1495,7 +1497,7 @@ pub struct Appearance {
 }
 
 /// When the pointer is hidden. It shows again on the next pointer input.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CursorHiding {
     /// Milliseconds without pointer input, or absent for no timeout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1505,7 +1507,7 @@ pub struct CursorHiding {
 }
 
 /// An XCursor theme at a size.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CursorTheme {
     /// The theme's directory name, such as `Adwaita`.
     pub name: String,
@@ -1514,7 +1516,7 @@ pub struct CursorTheme {
 }
 
 /// A dialog an application asked for through a portal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PortalRequest {
     /// The id [`ChromeMessage::AnswerPortalRequest`] uses. Never reused.
     pub id: u32,
@@ -1533,7 +1535,7 @@ pub struct PortalRequest {
 /// What a [`PortalRequest`] asks, as `kind` and `body` on the wire.
 ///
 /// The engine relays `body` without reading it; the SDK parses it per kind.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", content = "body", rename_all = "snake_case")]
 pub enum PortalKind {
     /// `org.freedesktop.impl.portal.Access`: allow or deny.
@@ -1681,7 +1683,7 @@ fn real_pages(options: &PrintOptions) -> bool {
 }
 
 /// A `PrepareInstall`: the launcher an application would install.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LauncherDialog {
     /// The application's suggested name.
     pub name: String,
@@ -1697,7 +1699,7 @@ pub struct LauncherDialog {
 }
 
 /// What a launcher starts: the portal's `launcher_type`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LauncherType {
     Application,
@@ -1705,13 +1707,13 @@ pub enum LauncherType {
 }
 
 /// An `AcquireDevices`: the devices an application would open.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UsbDialog {
     pub devices: Vec<UsbDevice>,
 }
 
 /// One USB device, named as udev names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UsbDevice {
     /// The frontend's id for it.
     pub id: String,
@@ -1724,7 +1726,7 @@ pub struct UsbDevice {
 }
 
 /// A `SetWallpaperURI` with `show-preview`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WallpaperDialog {
     /// The picture, as an absolute path the shell reads with `read_file`.
     pub path: String,
@@ -1732,7 +1734,7 @@ pub struct WallpaperDialog {
 }
 
 /// Where a Wallpaper portal picture goes: the portal's `set-on`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WallpaperTarget {
     Background,
@@ -1741,7 +1743,7 @@ pub enum WallpaperTarget {
 }
 
 /// What an application's inhibitor holds off, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Inhibition {
     /// Never empty.
     pub what: Vec<Inhibited>,
@@ -1751,7 +1753,7 @@ pub struct Inhibition {
 }
 
 /// A session change an [`Inhibition`] holds off.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Inhibited {
     Logout,
@@ -1760,7 +1762,7 @@ pub enum Inhibited {
 }
 
 /// Input devices a session asks for or was granted.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Devices {
     pub keyboard: bool,
     pub pointer: bool,
@@ -1768,7 +1770,7 @@ pub struct Devices {
 }
 
 /// What a RemoteDesktop session asks to control.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemoteDesktopDialog {
     pub devices: Devices,
     /// Whether it asked to share the clipboard.
@@ -1776,14 +1778,14 @@ pub struct RemoteDesktopDialog {
 }
 
 /// What an InputCapture session asks to take.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct InputCaptureDialog {
     pub devices: Devices,
 }
 
 /// A running session that controls or captures input, as `kind` and `body`
 /// on the wire.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Capturing {
     /// The id [`PortalAnswer::Stop`] answers. Never shared with a request.
     pub id: u32,
@@ -1794,7 +1796,7 @@ pub struct Capturing {
 }
 
 /// What a [`Capturing`] session holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", content = "body", rename_all = "snake_case")]
 pub enum CapturingKind {
     /// Emulated input, and the clipboard when `clipboard` is set.
@@ -1823,7 +1825,7 @@ pub enum CapturingKind {
 }
 
 /// An agent's ask to see and use the desk, as [`PortalKind::Agent`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentDialog {
     /// What the agent calls itself, such as "Claude Code". Its own word, not
     /// checked.
@@ -1842,7 +1844,7 @@ pub struct AgentDialog {
 }
 
 /// The agents the desk knows: those let in now, and those let in for good.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KnownAgents {
     /// Let in now, oldest first.
     pub connected: Vec<ConnectedAgent>,
@@ -1851,7 +1853,7 @@ pub struct KnownAgents {
 }
 
 /// An agent let in now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ConnectedAgent {
     /// Its [`CapturingKind::Agent`] session's id, which
     /// [`SystemRequest::StopAgent`] takes.
@@ -1862,7 +1864,7 @@ pub struct ConnectedAgent {
 
 /// An agent the user let reach the whole desk without asking again, until
 /// [`SystemRequest::ForgetAgent`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RememberedAgent {
     pub agent: String,
     /// When it was last let in, in milliseconds since the Unix epoch.
@@ -1870,7 +1872,7 @@ pub struct RememberedAgent {
 }
 
 /// A window an agent may be let reach.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentWindow {
     /// Its `list-windows` id: its `ext-foreign-toplevel-list-v1` identifier.
     pub id: String,
@@ -1883,7 +1885,7 @@ pub struct AgentWindow {
 }
 
 /// What an agent may reach.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AgentReach {
     /// Every window, the pointer and the keyboard.
@@ -1894,7 +1896,7 @@ pub enum AgentReach {
 }
 
 /// A running [`CapturingKind::Agent`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentSession {
     pub agent: String,
     pub reach: AgentReach,
@@ -1906,7 +1908,7 @@ pub struct AgentSession {
 pub const AGENT_ACTIONS: usize = 5;
 
 /// One thing an agent did, as it says it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentAction {
     /// Such as `Clicked "Save" in Notes`.
     pub said: String,
@@ -1915,7 +1917,7 @@ pub struct AgentAction {
 }
 
 /// An `AccessDialog`'s texts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AccessDialog {
     pub title: String,
     pub subtitle: String,
@@ -1933,7 +1935,7 @@ pub struct AccessDialog {
 }
 
 /// An `AppChooser` request: what to open, and the applications offered.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AppChooserDialog {
     /// Desktop file ids without `.desktop`, as the portal frontend names
     /// them. `UpdateChoices` replaces them while the dialog is up.
@@ -1953,7 +1955,7 @@ pub struct AppChooserDialog {
 
 /// A file chooser, in the shell's terms: the compositor has turned the
 /// portal's globs, MIME types and byte-string paths into these.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FileChooserDialog {
     pub mode: FileChooserMode,
     pub title: String,
@@ -1984,7 +1986,7 @@ pub struct FileChooserDialog {
 }
 
 /// Which `FileChooser` method asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileChooserMode {
     /// `OpenFile`: existing files or a folder.
@@ -1996,7 +1998,7 @@ pub enum FileChooserMode {
 }
 
 /// A named group of accepted extensions, such as "Images".
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FileFilter {
     pub name: String,
     /// Lowercase and without the dot; empty accepts any file.
@@ -2005,7 +2007,7 @@ pub struct FileFilter {
 
 /// A question asked beside the files. No options means a checkbox, answered
 /// `"true"` or `"false"`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FileChoice {
     pub id: String,
     pub label: String,
@@ -2015,14 +2017,14 @@ pub struct FileChoice {
 }
 
 /// One answer a [`FileChoice`] offers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FileChoiceOption {
     pub id: String,
     pub label: String,
 }
 
 /// What the user chose in a [`PortalKind::FileChooser`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FileChooserAnswer {
     /// Absolute paths: the files, or the folder for
     /// [`FileChooserMode::SaveFiles`].
@@ -2035,7 +2037,7 @@ pub struct FileChooserAnswer {
 }
 
 /// A `GetUserInformation` call's texts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AccountDialog {
     /// Why the application asks, in its own words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2049,7 +2051,7 @@ pub struct AccountDialog {
 
 /// The shortcuts an application asks to bind, for the user to accept, change
 /// or clear.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShortcutsDialog {
     pub shortcuts: Vec<ProposedShortcut>,
     /// Chords other applications hold, to flag as conflicts.
@@ -2057,7 +2059,7 @@ pub struct ShortcutsDialog {
 }
 
 /// One shortcut a [`ShortcutsDialog`] reviews.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProposedShortcut {
     /// The application's id for it.
     pub id: String,
@@ -2069,14 +2071,14 @@ pub struct ProposedShortcut {
 }
 
 /// A chord another application holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TakenChord {
     pub chord: String,
     pub app_id: String,
 }
 
 /// A frame of the whole desk, frozen while the user picks from it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FrozenDesk {
     /// The frame, as a `data:` URL of a PNG.
     pub frame: String,
@@ -2108,7 +2110,7 @@ impl FrozenDesk {
 }
 
 /// A monitor of a [`FrozenDesk`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShotArea {
     /// Its `wl_output` name.
     pub name: String,
@@ -2122,7 +2124,7 @@ pub struct ShotArea {
 /// The shell knows where it draws each window, so it finds a shown one on
 /// the frame itself. One it does not show is saved from its own last frame;
 /// see [`PortalAnswer::ScreenshotWindow`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShotWindow {
     /// Its host app id.
     pub id: String,
@@ -2133,7 +2135,7 @@ pub struct ShotWindow {
 }
 
 /// What a [`HostMessage::DeskShot`]'s PNG shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DeskShot {
     /// The desktop the PNG covers: every monitor.
     pub place: DeskRect,
@@ -2143,7 +2145,7 @@ pub struct DeskShot {
 }
 
 /// One event of a [`ChromeMessage::Emulate`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EmulatedInput {
     /// Move the pointer to `x`, `y`: logical pixels from the top-left corner
@@ -2170,7 +2172,7 @@ pub enum EmulatedInput {
 }
 
 /// A pointer button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PointerButton {
     Left,
@@ -2179,14 +2181,14 @@ pub enum PointerButton {
 }
 
 /// A rectangle of the desktop, in logical pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DeskRect {
     pub position: (i32, i32),
     pub size: (i32, i32),
 }
 
 /// A rectangle of a [`FrozenDesk`]'s frame, in its pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShotRect {
     pub x: u32,
     pub y: u32,
@@ -2195,7 +2197,7 @@ pub struct ShotRect {
 }
 
 /// The chord the user chose for one shortcut of a [`ShortcutsDialog`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChosenTrigger {
     pub id: String,
     /// Absent when the user cleared it.
@@ -2204,7 +2206,7 @@ pub struct ChosenTrigger {
 }
 
 /// A chord an application holds, as [`HostMessage::PortalRequests`] lists it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BoundShortcut {
     /// The id [`PortalAnswer::Pressed`] and [`PortalAnswer::Released`] are
     /// sent under. Not a request's id.
@@ -2215,7 +2217,7 @@ pub struct BoundShortcut {
 }
 
 /// A screen cast source picker's choices.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ScreenCastDialog {
     /// Whether the user may pick more than one source.
     pub multiple: bool,
@@ -2235,7 +2237,7 @@ pub struct ScreenCastDialog {
 }
 
 /// One source a [`ScreenCastDialog`] offers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CastSource {
     /// A window.
@@ -2259,7 +2261,7 @@ pub enum CastSource {
 }
 
 /// A source the user picked in a [`ScreenCastDialog`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CastPick {
     /// The window with this host app id.
@@ -2290,7 +2292,7 @@ pub enum CastPick {
 }
 
 /// One source a [`CapturingKind::ScreenCast`] records.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Captured {
     /// A window, by host app id, with its title and its application's
@@ -2319,7 +2321,7 @@ pub enum Captured {
 }
 
 /// A monitor a screen cast records, as the shell names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CapturedMonitor {
     /// Its `wl_output` name.
     pub name: String,
@@ -2329,7 +2331,7 @@ pub struct CapturedMonitor {
 
 /// A print dialog: the printers CUPS offers, each with what it supports, and
 /// saving to a PDF.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrintDialog {
     /// The document's title.
     pub title: String,
@@ -2351,7 +2353,7 @@ pub struct PrintDialog {
 
 /// A CUPS queue and the options it supports. An empty list means the
 /// printer takes no choice of that option.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Printer {
     /// The CUPS queue name.
     pub name: String,
@@ -2373,7 +2375,7 @@ pub struct Printer {
 }
 
 /// A paper size.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Media {
     /// The PWG self-describing name, such as `iso_a4_210x297mm`.
     pub name: String,
@@ -2382,7 +2384,7 @@ pub struct Media {
 }
 
 /// IPP's `sides`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Sides {
     OneSided,
@@ -2393,7 +2395,7 @@ pub enum Sides {
 }
 
 /// IPP's `print-color-mode`, as far as a dialog offers it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ColorMode {
     Color,
@@ -2401,7 +2403,7 @@ pub enum ColorMode {
 }
 
 /// IPP's `orientation-requested`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Orientation {
     Portrait,
@@ -2411,7 +2413,7 @@ pub enum Orientation {
 }
 
 /// IPP's `print-quality`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PrintQuality {
     Draft,
@@ -2420,14 +2422,14 @@ pub enum PrintQuality {
 }
 
 /// Pages `first` to `last`, counted from 1, both included.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PageRange {
     pub first: u32,
     pub last: u32,
 }
 
 /// A print job's options. An absent option is the printer's default.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PrintOptions {
     /// A [`Media::name`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2449,7 +2451,7 @@ pub struct PrintOptions {
 ///
 /// Each backend reads only its own kind; any other answer refuses the
 /// request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PortalAnswer {
     /// The user allowed a [`PortalKind::Access`] or a [`PortalKind::Account`].
@@ -2583,7 +2585,7 @@ impl PortalAnswer {
 }
 
 /// A window a [`SystemRequest::PreviewWindow`] draws.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PreviewedWindow {
     /// A client's window, by host app id.
@@ -2594,7 +2596,7 @@ pub enum PreviewedWindow {
 
 /// A monitor's device pixels per logical pixel, such as 1.5. Always finite
 /// and above zero: a message with any other scale does not parse.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "f64", into = "f64")]
 pub struct Scale(f64);
 
@@ -2640,7 +2642,7 @@ impl From<Scale> for f64 {
 ///
 /// A relative path is read from the home directory. Bytes travel as standard
 /// padded base64.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "call", rename_all = "snake_case")]
 pub enum SystemRequest {
     /// Read a file from byte `offset`, at most `length` bytes, or to its end
@@ -2963,7 +2965,7 @@ pub enum SystemRequest {
 }
 
 /// What [`SystemRequest::ShortcutsInhibitor`] does to the inhibitor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum InhibitorAction {
     Activate,
@@ -2972,7 +2974,7 @@ pub enum InhibitorAction {
 }
 
 /// Which keymap [`SystemRequest::SelectKeymap`] switches to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum KeymapChoice {
     /// The one after the active keymap, or the first after the last.
@@ -2982,7 +2984,7 @@ pub enum KeymapChoice {
 }
 
 /// One of the keymaps [`SystemEvent::Keymaps`] lists.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedKeymap {
     /// The config's name for it.
     pub name: String,
@@ -2995,7 +2997,7 @@ pub struct ListedKeymap {
 /// An `xdg_toplevel` state the shell sets with
 /// [`SystemRequest::SetWindowStates`]. A client bound below `xdg_wm_base`
 /// version 2 is sent `maximized` in place of tiled states.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowState {
     TiledLeft,
@@ -3011,7 +3013,7 @@ pub enum WindowState {
 
 /// What a client asked of its window. The compositor only reports it; the
 /// shell grants it with [`SystemRequest::SetWindowStates`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WindowRequest {
     Maximize,
@@ -3038,7 +3040,7 @@ pub enum WindowRequest {
 
 /// The edges a client's resize drag pulls, as `xdg_toplevel.resize_edge`
 /// names them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ResizeEdges {
     Top,
@@ -3057,7 +3059,7 @@ pub enum ResizeEdges {
 pub const SHELL_APP_ID: &str = "domicile:shell";
 
 /// Which D-Bus bus a call or match is on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Bus {
     Session,
@@ -3065,7 +3067,7 @@ pub enum Bus {
 }
 
 /// A signal for [`SystemRequest::Kill`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Signal {
     Hup,
@@ -3077,7 +3079,7 @@ pub enum Signal {
 }
 
 /// The answer to a [`SystemRequest`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SystemReply {
     /// A file's contents, base64.
@@ -3128,7 +3130,7 @@ pub enum SystemReply {
 }
 
 /// One entry of a directory.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DirEntry {
     pub name: String,
     /// The entry's own type: a symlink is reported as one, not followed.
@@ -3136,7 +3138,7 @@ pub struct DirEntry {
 }
 
 /// What a path is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileType {
     File,
@@ -3147,7 +3149,7 @@ pub enum FileType {
 }
 
 /// Something a running watch or process produced.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SystemEvent {
     /// Bytes a process wrote, base64, in the order it wrote them on each
@@ -3227,7 +3229,7 @@ pub enum SystemEvent {
 }
 
 /// Why the lock did not take a passphrase. See `docs/LOCK.md`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UnlockRefusal {
     /// The verifier checked it, and it is wrong.
@@ -3240,7 +3242,7 @@ pub enum UnlockRefusal {
 }
 
 /// One of a process's output streams.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Stream {
     Stdout,
@@ -3248,7 +3250,7 @@ pub enum Stream {
 }
 
 /// How a watch or process ended.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SystemEnd {
     /// The process exited with `code`, or was killed by `signal`. Sent after
@@ -3264,7 +3266,7 @@ pub enum SystemEnd {
 }
 
 /// Why a system call failed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SystemError {
     pub kind: SystemErrorKind,
     /// The operating system's description, for logs. Not for matching.
@@ -3272,7 +3274,7 @@ pub struct SystemError {
 }
 
 /// The kinds of [`SystemError`] a shell can act on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SystemErrorKind {
     NotFound,
@@ -3314,7 +3316,7 @@ fn whole_number<'de, D: serde::Deserializer<'de>>(written: D) -> Result<u64, D::
 }
 
 /// One event of an agent seat's input, in [`HostMessage::AgentInput`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AgentPageInput {
     /// The pointer moved to `x`, `y` on the desk, in the shell page's CSS
@@ -3340,7 +3342,7 @@ pub enum AgentPageInput {
 }
 
 /// An agent seat, in [`HostMessage::Seats`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentSeat {
     /// The seat's id, `agent-<session>`, as `domicile agent` prints the
     /// session.
@@ -3368,7 +3370,7 @@ pub struct AgentSeat {
 }
 
 /// One clipboard history entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClipboardEntry {
     /// The id [`ChromeMessage::CopyClipboardEntry`] and
     /// [`ChromeMessage::RemoveClipboardEntry`] use.
@@ -3406,7 +3408,7 @@ pub struct ClipboardEntry {
 ///
 /// Positions share one desktop-wide space whose origin is the top-left of the
 /// displays' bounding box, so they are never negative.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DisplayInfo {
     /// What the shell addresses this display by, e.g. `<Screen name="left">`.
     pub name: String,
@@ -3451,7 +3453,7 @@ pub struct DisplayInfo {
 
 /// Whether a monitor scans out with a variable refresh rate (adaptive sync,
 /// FreeSync, G-Sync Compatible). See `docs/DISPLAYS.md#adaptive-sync`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum AdaptiveSync {
     /// The monitor, its connector or its driver cannot, or the desktop runs
@@ -3467,7 +3469,7 @@ pub enum AdaptiveSync {
 
 /// A lit monitor as a display profile names it. See
 /// [`HostMessage::Monitors`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MonitorInfo {
     /// Every name a profile's `display` matches it by: its output name first,
     /// then its connector, and its EDID name with the maker as a three-letter
@@ -3479,7 +3481,7 @@ pub struct MonitorInfo {
 
 /// A display as `domicile list-displays` prints it. See
 /// [`HostMessage::DisplayList`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedDisplay {
     #[serde(flatten)]
     pub display: DisplayInfo,
@@ -3491,7 +3493,7 @@ pub struct ListedDisplay {
 }
 
 /// One command a shell runs, as `domicile list-shell-commands` prints it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShellCommandHelp {
     /// Its words, such as `focus left|right|up|down` or `workspace <name>`.
     pub usage: String,
@@ -3543,7 +3545,7 @@ pub fn named_window(words: &[String]) -> Result<(Option<String>, Vec<String>), S
 }
 
 /// One key or gesture a shell binds, as `domicile list-bindings` prints it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShellBinding {
     /// The binding mode it is in; `default` until a binding changes mode.
     pub mode: String,
@@ -3557,7 +3559,7 @@ pub struct ShellBinding {
 
 /// How the desktop is, as `domicile status` prints it. See
 /// [`HostMessage::Status`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DesktopStatus {
     pub theme: Theme,
     pub locked: bool,
@@ -3574,7 +3576,7 @@ pub struct DesktopStatus {
 }
 
 /// Who draws a window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowKind {
     /// A Wayland client.
@@ -3585,7 +3587,7 @@ pub enum WindowKind {
 
 /// A window as `domicile list-windows` prints it. See
 /// [`HostMessage::WindowList`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedWindow {
     /// Its `ext-foreign-toplevel-list-v1` identifier.
     pub id: String,
@@ -3655,7 +3657,7 @@ pub fn focused_window(
 
 /// A view a [`ListedWindow`] holds: a page the app placed in the window's
 /// page, which `domicile devtools --view` drives.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedView {
     /// Its id in the engine.
     pub id: String,
@@ -3666,7 +3668,7 @@ pub struct ListedView {
 }
 
 /// What a [`ChromeMessage::ActOnWindow`] does to a window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum WindowAct {
     /// Ask the shell to show and focus it, as the window's own activation
@@ -3682,7 +3684,7 @@ pub enum WindowAct {
 /// What a [`ChromeMessage::ConfigureDisplay`] changes about a monitor. Each
 /// field left out stays as before; `reset` first drops every earlier change,
 /// back to what the config says.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DisplayChange {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reset: bool,
@@ -3712,7 +3714,9 @@ pub struct DisplayChange {
 }
 
 /// What a [`ChromeMessage::Watch`] hears about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum WatchTopic {
     /// [`HostMessage::WindowList`].
@@ -3731,7 +3735,7 @@ pub enum WatchTopic {
 /// An input device as `domicile list-inputs` prints it. See
 /// [`HostMessage::InputList`]. A device that is both, like a keyboard with a
 /// touchpad, is listed once for each kind under one id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedInput {
     /// The engine's id for it, while it stays plugged in.
     pub id: i32,
@@ -3748,7 +3752,7 @@ pub struct ListedInput {
 }
 
 /// What an input device is. See [`ListedInput`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum InputKind {
     Keyboard,
@@ -3762,7 +3766,7 @@ pub enum InputKind {
 }
 
 /// How an input device is attached. See [`ListedInput`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum InputConnection {
     /// Built into the machine.
@@ -3774,7 +3778,7 @@ pub enum InputConnection {
 
 /// Whether a monitor is driven in HDR10: BT.2020 primaries with the PQ
 /// transfer function. See `docs/COLOR.md`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum DisplayHdr {
     /// Its EDID takes no PQ, its connector cannot scan out in 10 bits, or the
@@ -3794,7 +3798,7 @@ pub enum DisplayHdr {
 /// quarter clockwise. kanshi and sway use the same numbers.
 ///
 /// Renamed per variant because serde's kebab-case would write `rotate270`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum DisplayTransform {
     #[default]
     #[serde(rename = "normal")]
@@ -3824,7 +3828,7 @@ impl DisplayTransform {
 /// A cursor a client can ask for, named as the CSS `cursor` keyword the chrome
 /// applies. These are the shapes `wp_cursor_shape_v1` defines, plus
 /// [`CursorShape::None`] for a client that hides the cursor entirely.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum CursorShape {
     None,
@@ -3865,7 +3869,9 @@ pub enum CursorShape {
 }
 
 /// How much a part of the desktop logs, from least to most.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum LogLevel {
     Error,
@@ -3890,7 +3896,9 @@ impl LogLevel {
 
 /// An area of the desktop whose logs can be turned up on their own. Each part
 /// (compositor, engine, shell) maps it to the code it logs from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Subsystem {
     Input,
@@ -3966,7 +3974,7 @@ impl Subsystem {
 }
 
 /// The log levels set at runtime, over the starting ones.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LogLevels {
     /// The level for everything Domicile logs, or the starting level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3981,7 +3989,7 @@ pub struct LogLevels {
 /// Mirrors `domicile_config::ThemeMode` rather than sharing it, to keep this
 /// crate serde-only. There is no "follow the system" variant because Domicile
 /// is the system.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
     /// The default when the config sets none.
@@ -3991,7 +3999,7 @@ pub enum Theme {
 }
 
 /// One system tray icon.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TrayItem {
     /// The id [`ChromeMessage::ActivateTrayItem`] uses.
     ///
@@ -4018,7 +4026,7 @@ pub struct TrayItem {
 }
 
 /// Which StatusNotifierItem action a tray click requests.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayAction {
     /// `Activate`: the primary button, usually raising the app's window.
@@ -4030,7 +4038,7 @@ pub enum TrayAction {
 }
 
 /// One notification.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Notification {
     /// The id `Notify` returned, used by
     /// [`ChromeMessage::DismissNotifications`] and
@@ -4069,7 +4077,7 @@ pub struct Notification {
 }
 
 /// One button of a [`Notification`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NotificationAction {
     /// The key [`ChromeMessage::InvokeNotificationAction`] uses.
     pub key: String,
@@ -4078,7 +4086,7 @@ pub struct NotificationAction {
 }
 
 /// A notification's `urgency` hint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Urgency {
     Low,
@@ -4108,6 +4116,25 @@ pub fn negotiate(chrome_version: u32) -> Result<u32, VersionMismatch> {
             chrome: chrome_version,
         })
     }
+}
+
+/// The JSON Schema of every line on the chrome socket: a [`HostMessage`] or a
+/// [`ChromeMessage`], with each type they hold as a definition.
+///
+/// `wire/protocol.schema.json` is this, and the other sides of the wire are
+/// generated from it; `tests/schema.rs` fails when the file is stale.
+pub fn wire_schema() -> schemars::Schema {
+    let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
+    let host = generator.subschema_for::<HostMessage>();
+    let chrome = generator.subschema_for::<ChromeMessage>();
+    let definitions = generator.take_definitions(true);
+    schemars::json_schema!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "WireLine",
+        "description": "A line on the chrome socket: from the host or from the chrome.",
+        "oneOf": [host, chrome],
+        "$defs": definitions,
+    })
 }
 
 #[cfg(test)]

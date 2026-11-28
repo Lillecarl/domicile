@@ -7,8 +7,9 @@ scripts report failures.
 | Module | What it does |
 |---|---|
 | `src/mock-chrome.ts` | Connects to the chrome socket, handshakes, and prints every message the host sends. |
-| `src/chrome-socket.ts` | Shared socket client: newline-delimited JSON framing (`src/newline-frames.ts`), the handshake, and decoding with `src/protocol.ts`'s schemas. |
-| `src/protocol.ts`, `src/chrome-message.ts`, `src/newline-frames.ts`, `src/host-stream.ts` | The compositor's JSON wire in TypeScript. Changes with `packages/domicile-protocol`. |
+| `src/chrome-socket.ts` | Shared socket client: newline-delimited JSON framing (`src/newline-frames.ts`), the handshake, and decoding with `src/protocol.ts`. |
+| `src/wire.ts` | The compositor's JSON wire as Zod schemas, generated from `packages/domicile-protocol`'s JSON Schema by `bun run generate` in `packages/chrome-sdk`. Do not edit. |
+| `src/protocol.ts`, `src/chrome-message.ts`, `src/newline-frames.ts`, `src/host-stream.ts` | Parsing host lines over `src/wire.ts`, and writing the chrome's. |
 | `tests/*.sh` | The end-to-end checks, run by `test:e2e`. |
 | `lib/harness.sh`, `lib/test-client.sh` | Sourced by the checks: the compositor-liveness bail and the Wayland test client build. |
 | `src/verdicts.ts` | Checks that shell checks report failures through `lib/harness.sh`. See [Script verdicts](docs/SCRIPT-VERDICTS.md). |

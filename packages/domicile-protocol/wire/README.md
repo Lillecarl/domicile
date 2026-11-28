@@ -4,10 +4,22 @@
 a chrome. Each line is one message, byte for byte as the compositor
 writes it.
 
-Rust and TypeScript define these messages separately, by hand. Both sides test
-against this file so they can't drift apart. A mismatch would otherwise show
-up only at runtime: `chrome-socket.ts` silently drops any message its schema
+Rust defines these messages. `protocol.schema.json` is their JSON Schema, from
+which the e2e harness's Zod schemas (`packages/e2e-harness/src/wire.ts`) are
+generated. Both sides test against this file too, so a generator bug can't
+slip through: `chrome-socket.ts` silently drops any message its schema
 rejects.
+
+## `protocol.schema.json`
+
+What `domicile_protocol::wire_schema()` derives, a line either way.
+
+- **`packages/domicile-protocol/tests/schema.rs`**: fails when it is stale.
+  Write it afresh with `cargo run -q -p domicile-protocol --example schema >
+  packages/domicile-protocol/wire/protocol.schema.json`.
+- **`packages/chrome-sdk/tests/test-wire-schemas-match-the-protocol.sh`**:
+  fails when `e2e-harness/src/wire.ts` is not what it generates. Fix with `bun
+  run generate` in `packages/chrome-sdk`.
 
 ## Tests
 
@@ -15,7 +27,7 @@ rejects.
   line byte for byte. This catches details a value comparison misses, like
   `800.0` vs `800`, or `"size":null` vs an absent key.
 - **`packages/e2e-harness/src/wire-fixture.test.ts`**: checks that the e2e
-  harness's Zod schemas parse each line.
+  harness's generated Zod schemas parse each line.
 
 ## Rules the tests enforce
 

@@ -74,7 +74,7 @@ The host↔chrome protocol looks like the exception and is not one yet.
 **pinned at 1 and does not get bumped**: nothing ships the compositor and a
 chrome apart, so the two halves are one deploy unit and there is no skew for a
 number to catch. See the constant's own docs in `packages/domicile-protocol`
-for what would change that. `packages/domicile-protocol` and
-`packages/e2e-harness/src/protocol.ts` are still the two halves of one
-contract and must move together — in the same PR, which is what makes the pin
-safe.
+for what would change that. `packages/domicile-protocol` is the one source of
+that contract: its JSON Schema (`wire/protocol.schema.json`) generates the e2e
+harness's `src/wire.ts`, and both are regenerated in the same PR as the Rust
+change, which is what makes the pin safe.

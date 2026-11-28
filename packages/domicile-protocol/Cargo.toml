@@ -7,6 +7,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# The wire's JSON Schema, which the other sides are generated from.
+schemars.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

@@ -283,6 +283,35 @@ fn an_agent_focuses_a_native_window_by_its_listed_id() {
     );
 }
 
+/// Has the shell listen under `id` for shell commands, one of them on a
+/// window, and waits for the reply. The agent's command comes over another
+/// connection, which the compositor may read first, so only the reply says the
+/// shell will hear it.
+fn listening_for_shell_commands(chrome: &mut domicile_test_chrome::Chrome, id: u32) {
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id,
+            request: SystemRequest::ShellCommands {
+                commands: vec![ShellCommandHelp {
+                    usage: "kill".into(),
+                    description: "Close the window.".into(),
+                    window: true,
+                }],
+                bindings: Vec::new(),
+                completes: false,
+            },
+        })
+        .expect("the chrome socket takes a request");
+    chrome
+        .wait_for(|message| {
+            matches!(
+                message,
+                HostMessage::SystemReply { id: of, reply: SystemReply::Started } if *of == id
+            )
+        })
+        .expect("the shell listens for commands");
+}
+
 /// Sends shell command `command` on `window` for agent `session`, as
 /// `domicile send-shell --agent` does, naming the window after the command's
 /// first word, and returns how it ended.
@@ -328,20 +357,7 @@ fn an_agents_shell_command_acts_on_a_window_it_holds() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut desk = two_windows(&compositor);
     let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
-    desk.chrome
-        .say(&ChromeMessage::SystemRequest {
-            id: 7,
-            request: SystemRequest::ShellCommands {
-                commands: vec![ShellCommandHelp {
-                    usage: "kill".into(),
-                    description: "Close the window.".into(),
-                    window: true,
-                }],
-                bindings: Vec::new(),
-                completes: false,
-            },
-        })
-        .expect("the chrome socket takes a request");
+    listening_for_shell_commands(&mut desk.chrome, 7);
     assert_eq!(
         as_the_agent(
             &compositor,
@@ -410,20 +426,7 @@ fn an_agents_shell_command_naming_no_window_acts_on_its_own_focus() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut desk = two_windows(&compositor);
     let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
-    desk.chrome
-        .say(&ChromeMessage::SystemRequest {
-            id: 7,
-            request: SystemRequest::ShellCommands {
-                commands: vec![ShellCommandHelp {
-                    usage: "kill".into(),
-                    description: "Close the window.".into(),
-                    window: true,
-                }],
-                bindings: Vec::new(),
-                completes: false,
-            },
-        })
-        .expect("the chrome socket takes a request");
+    listening_for_shell_commands(&mut desk.chrome, 7);
 
     let unfocused = shell_command_as_the_agent(&compositor, session, None, &["floating", "toggle"]);
     let SystemReply::Failed { error } = unfocused.join().expect("the agent's call ends") else {

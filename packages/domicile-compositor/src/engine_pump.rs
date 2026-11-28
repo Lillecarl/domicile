@@ -30,6 +30,26 @@ use crate::which_engine::another_engine;
 use crate::{engine, thread_priority};
 use crate::{CalloopData, DomicileCompositor};
 
+/// How the Wayland thread follows the engine: the watch on its fd, and which
+/// browser process serves it.
+#[derive(Default)]
+pub struct EngineLink {
+    /// The registration watching the engine's fd.
+    ///
+    /// Kept so a replacement engine can be watched instead. The old fd is
+    /// closed by the library, and a calloop source can only be removed by its
+    /// token.
+    pub source: Option<RegistrationToken>,
+    /// The browser process serving the last page that said hello.
+    ///
+    /// `None` until the first hello, which is always the engine dialed at
+    /// startup. See [`crate::which_engine`].
+    pub process: Option<i32>,
+    /// The engine said its browser went away, so the next hello is a new one.
+    /// See [`crate::which_engine`].
+    pub disconnected: bool,
+}
+
 impl DomicileCompositor {
     /// Lay the desk out again from the engine's last display report and the
     /// virtual monitors' scales. `replugged_into` decides whether the engine
@@ -88,7 +108,7 @@ impl DomicileCompositor {
         for (app_id, frame) in shown {
             tracing::trace!(%app_id, frame, "the engine took a frame");
             self.frame_shown(&app_id);
-            self.frame_callbacks.submitted(&app_id, frame);
+            self.frame_pacing.callbacks.submitted(&app_id, frame);
         }
 
         for event in events {
@@ -136,7 +156,7 @@ impl DomicileCompositor {
                     match waited {
                         Some(Ok(Some(frame))) => {
                             self.frame_shown(&app_id);
-                            self.frame_callbacks.submitted(&app_id, frame);
+                            self.frame_pacing.callbacks.submitted(&app_id, frame);
                         }
                         Some(Err(refused)) => {
                             error!(%app_id, "the engine would not take the frame that waited for this window");
@@ -215,7 +235,7 @@ impl DomicileCompositor {
                         .and_then(|session| session.app_for(surface))
                         .map(str::to_owned);
                     if let Some(app_id) = app_id {
-                        let callbacks = self.frame_callbacks.done(&app_id, frame);
+                        let callbacks = self.frame_pacing.callbacks.done(&app_id, frame);
                         tracing::trace!(
                             %app_id,
                             frame,
@@ -250,7 +270,8 @@ impl DomicileCompositor {
                         }
                     }
                     let presented = app_id.as_deref().and_then(|app_id| {
-                        self.frame_callbacks
+                        self.frame_pacing
+                            .callbacks
                             .presented(app_id, frame)
                             .map(|presented| (app_id, presented))
                     });
@@ -263,7 +284,7 @@ impl DomicileCompositor {
                                 .zip(at)
                                 .map(|(committed, at)| at.saturating_sub(committed))
                         };
-                        self.latency_presented(
+                        self.latency_run.presented(
                             app_id,
                             shown.refresh,
                             took,
@@ -314,7 +335,8 @@ impl DomicileCompositor {
                             })
                             .collect(),
                     );
-                    let capturer = capturer(&mut self.engine, &mut self.cast_test_pattern);
+                    let capturer =
+                        capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
                     self.casting.browser_windows(&windows, capturer);
                     let listed = self.foreign_toplevels.browser_windows(&windows);
                     self.browser_toplevels_listed(listed);
@@ -332,7 +354,7 @@ impl DomicileCompositor {
                 // Acted on at the next hello, which is the new engine's.
                 engine::Event::Disconnected => {
                     error!("the engine this desktop was drawing through went away");
-                    self.engine_disconnected = true;
+                    self.engine_link.disconnected = true;
                     // Its windows went with it.
                     self.hub.host.lock().unwrap().browser_windows(Vec::new());
                     self.casting.browser_windows(&[], None);
@@ -342,7 +364,8 @@ impl DomicileCompositor {
                 }
                 engine::Event::CaptureEnded { capture, why } => {
                     tracing::debug!(target: "domicile::engine::cast", ?capture, ?why, "the engine ended a capture");
-                    let capturer = capturer(&mut self.engine, &mut self.cast_test_pattern);
+                    let capturer =
+                        capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
                     self.casting.capture_ended(capture, why, capturer);
                 }
                 // A copy in a page or browser window. The browser is not our
@@ -524,11 +547,15 @@ impl DomicileCompositor {
     /// If the dial fails, it is logged and the session is kept. Held buffers
     /// are returned either way, and the next page hello retries.
     pub fn rejoin_the_engine(&mut self, served_by: Option<i32>) {
-        let replaced = another_engine(self.engine_process, served_by, self.engine_disconnected);
-        self.engine_disconnected = false;
+        let replaced = another_engine(
+            self.engine_link.process,
+            served_by,
+            self.engine_link.disconnected,
+        );
+        self.engine_link.disconnected = false;
         // Record the serving process for later hellos. Keep the old one if the
         // kernel gave no credential.
-        self.engine_process = served_by.or(self.engine_process);
+        self.engine_link.process = served_by.or(self.engine_link.process);
         if !replaced || self.engine.is_none() {
             return;
         }
@@ -539,7 +566,7 @@ impl DomicileCompositor {
         // The old engine's captures are gone with it, and it reports no more
         // frames.
         self.casting.engine_replaced();
-        let unreported = self.frame_callbacks.take_all();
+        let unreported = self.frame_pacing.callbacks.take_all();
         self.answer_unreported(unreported);
         let session = self
             .engine
@@ -616,14 +643,14 @@ impl DomicileCompositor {
     /// The old fd is closed with its engine, and a source left on it would
     /// spin.
     fn watch_the_engines_fd(&mut self) {
-        if let Some(watching) = self.engine_source.take() {
+        if let Some(watching) = self.engine_link.source.take() {
             self.loop_handle.remove(watching);
         }
         let Some(session) = self.engine.as_ref() else {
             return;
         };
         match poll_the_engine(&self.loop_handle, session.fd()) {
-            Ok(watching) => self.engine_source = Some(watching),
+            Ok(watching) => self.engine_link.source = Some(watching),
             // Logged, not fatal. Without the watch nothing from the engine is
             // heard, but ending every client over it would defeat the
             // compositor outliving its engine.

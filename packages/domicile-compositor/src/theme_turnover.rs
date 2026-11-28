@@ -11,6 +11,14 @@ use domicile_host::theme_turnover::{Step, Turnover, REPAINT_WITHIN};
 
 use crate::{CalloopData, DomicileCompositor};
 
+/// The theme change in progress, if any, and its current phase's deadline.
+#[derive(Default)]
+pub struct ThemeTurnover {
+    /// The theme change in progress, if any, and its current phase's deadline.
+    pub turnover: Option<Turnover<usize>>,
+    pub deadline: Option<smithay::reexports::calloop::RegistrationToken>,
+}
+
 /// Identifies a chrome in a theme turnover: the address of its writer, as
 /// `ChromeHub::chromes` uses. Only compared, never dereferenced.
 pub fn chrome_key(writer: &Arc<Mutex<UnixStream>>) -> usize {
@@ -20,7 +28,7 @@ pub fn chrome_key(writer: &Arc<Mutex<UnixStream>>) -> usize {
 impl DomicileCompositor {
     /// Do what the theme turnover says next.
     pub fn follow_the_turnover(&mut self, step: Step) {
-        match (step, &mut self.turnover) {
+        match (step, &mut self.theme_turnover.turnover) {
             (Step::Wait, _) | (_, None) => {}
             (Step::Announce, Some(turnover)) => {
                 self.hub.portals.announce(turnover.theme());
@@ -37,8 +45,8 @@ impl DomicileCompositor {
             }
             (Step::Turned, Some(turnover)) => {
                 let theme = turnover.theme();
-                self.turnover = None;
-                if let Some(armed) = self.turnover_deadline.take() {
+                self.theme_turnover.turnover = None;
+                if let Some(armed) = self.theme_turnover.deadline.take() {
                     self.loop_handle.remove(armed);
                 }
                 let told = self.hub.host.lock().unwrap().set_windows_theme(theme);
@@ -57,7 +65,7 @@ impl DomicileCompositor {
         after: Duration,
         ends: fn(&mut Turnover<usize>) -> Step,
     ) {
-        if let Some(armed) = self.turnover_deadline.take() {
+        if let Some(armed) = self.theme_turnover.deadline.take() {
             self.loop_handle.remove(armed);
         }
         let armed = self
@@ -66,8 +74,8 @@ impl DomicileCompositor {
                 Timer::from_duration(after),
                 move |_, _, data: &mut CalloopData| {
                     let state = &mut data.state;
-                    state.turnover_deadline = None;
-                    if let Some(turnover) = &mut state.turnover {
+                    state.theme_turnover.deadline = None;
+                    if let Some(turnover) = &mut state.theme_turnover.turnover {
                         let step = ends(turnover);
                         state.follow_the_turnover(step);
                     }
@@ -77,6 +85,6 @@ impl DomicileCompositor {
             // Timers register nothing with the kernel, so inserting cannot
             // fail.
             .expect("the compositor's own loop takes a timer");
-        self.turnover_deadline = Some(armed);
+        self.theme_turnover.deadline = Some(armed);
     }
 }

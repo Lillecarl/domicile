@@ -28,6 +28,30 @@ use crate::eis;
 use crate::modifiers::Modifiers;
 use crate::{CalloopData, DomicileCompositor};
 
+/// The person's pointer: the app and surface it is over, the cursor that
+/// client draws, the buttons held, and the constraint offered for it.
+#[derive(Default)]
+pub struct Pointer {
+    /// The lock or confinement offered to the page, for the window under the
+    /// pointer. See `crate::pointer_constraints`.
+    pub constraint_offered: Option<crate::pointer_constraints::Offered>,
+    /// The app the pointer is currently over, so a `set_cursor` request can be
+    /// attributed to the element the chrome should restyle.
+    pub app: Option<String>,
+    /// The surface the client under the pointer draws its cursor on, if it
+    /// asked for one. See `crate::cursor_surface`.
+    pub cursor_surface: Option<WlSurface>,
+    /// The surface of `app` the pointer is over: the window, or a
+    /// subsurface of it that takes input. See
+    /// [`DomicileCompositor::input_target`].
+    pub surface: Option<WlSurface>,
+    /// Pointer buttons the seat was told are down, in the order pressed.
+    ///
+    /// Smithay keeps this list too but does not expose it. See
+    /// [`DomicileCompositor::let_go_of_lost_presses`].
+    pub held_buttons: Vec<u32>,
+}
+
 impl SeatHandler for DomicileCompositor {
     type KeyboardFocus = WlSurface;
     type PointerFocus = WlSurface;
@@ -45,7 +69,7 @@ impl SeatHandler for DomicileCompositor {
         if seat != &self.seat {
             return;
         }
-        let Some(app_id) = self.pointer_app.clone() else {
+        let Some(app_id) = self.pointer.app.clone() else {
             return;
         };
         let cursor = match image {
@@ -56,7 +80,7 @@ impl SeatHandler for DomicileCompositor {
                 return;
             }
         };
-        self.cursor_surface = None;
+        self.pointer.cursor_surface = None;
         self.hub.broadcast(HostMessage::AppCursor {
             app_id,
             cursor,
@@ -507,12 +531,12 @@ impl DomicileCompositor {
             .grab_start_data()
             .and_then(|grab| grab.focus)
             .map(|(surface, _)| surface);
-        let target = self.pointer_surface.clone();
-        if self.held_buttons.is_empty() || holder == target {
+        let target = self.pointer.surface.clone();
+        if self.pointer.held_buttons.is_empty() || holder == target {
             return;
         }
-        debug!(buttons = ?self.held_buttons, "a press elsewhere -> releasing lost presses");
-        for button in std::mem::take(&mut self.held_buttons) {
+        debug!(buttons = ?self.pointer.held_buttons, "a press elsewhere -> releasing lost presses");
+        for button in std::mem::take(&mut self.pointer.held_buttons) {
             self.pointer_button(button, ButtonState::Released);
         }
         // The grab kept the pointer on the holder, so enter the window the

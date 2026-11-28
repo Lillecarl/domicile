@@ -113,7 +113,7 @@ impl DomicileCompositor {
     /// withdraw one for a window the pointer left or whose client withdrew
     /// it, and offer the one the window under the pointer asked for.
     pub(crate) fn offer_pointer_constraint(&mut self) {
-        let wanted = match (self.pointer_app.clone(), self.pointer_surface.clone()) {
+        let wanted = match (self.pointer.app.clone(), self.pointer.surface.clone()) {
             (Some(app_id), Some(surface)) => {
                 self.constraint_on(&surface)
                     .map(|(constraint, region)| Offered {
@@ -125,10 +125,10 @@ impl DomicileCompositor {
             }
             _ => None,
         };
-        if wanted == self.pointer_constraint_offered {
+        if wanted == self.pointer.constraint_offered {
             return;
         }
-        if let Some(offered) = self.pointer_constraint_offered.take() {
+        if let Some(offered) = self.pointer.constraint_offered.take() {
             self.release_constraint(&offered.surface);
             debug!(app_id = %offered.app_id, "pointer constraint withdrawn -> Host");
             self.hub.broadcast(HostMessage::AppPointerConstraint {
@@ -144,7 +144,7 @@ impl DomicileCompositor {
                 constraint: Some(wanted.constraint),
                 region: wanted.region.clone(),
             });
-            self.pointer_constraint_offered = Some(wanted);
+            self.pointer.constraint_offered = Some(wanted);
         }
     }
 
@@ -152,11 +152,12 @@ impl DomicileCompositor {
     /// is dropping the window's element.
     pub(crate) fn forget_pointer_constraint(&mut self, app_id: &str) {
         if self
-            .pointer_constraint_offered
+            .pointer
+            .constraint_offered
             .as_ref()
             .is_some_and(|offered| offered.app_id == app_id)
         {
-            self.pointer_constraint_offered = None;
+            self.pointer.constraint_offered = None;
         }
     }
 
@@ -166,7 +167,8 @@ impl DomicileCompositor {
     /// offer withdrawn since must not lock a window the pointer has left.
     pub(crate) fn page_constrained(&mut self, app_id: &str, active: bool) {
         let Some(offered) = self
-            .pointer_constraint_offered
+            .pointer
+            .constraint_offered
             .clone()
             .filter(|offered| offered.app_id == app_id)
         else {

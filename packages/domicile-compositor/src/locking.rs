@@ -1,6 +1,7 @@
 //! Locks the desktop, checks passphrases and tells the chromes. The lock's rules
 //! are `crate::lock`'s.
 
+use std::path::PathBuf;
 use std::time::Instant;
 
 use tracing::{debug, error, info, warn};
@@ -8,8 +9,25 @@ use tracing::{debug, error, info, warn};
 use domicile_host::unlock_refusals::Refused;
 use domicile_protocol::Passphrase;
 
-use crate::lock::{Offer, Refusal, Unlocking, Verdict};
+use crate::lock::{Lock, Offer, Refusal, Unlocking, Verdict};
 use crate::DomicileCompositor;
+
+/// The screen lock, logind's sleep inhibitor, and where PAM services are
+/// read from.
+pub struct Locking {
+    /// The lock, opened by PAM through `lock.pam_service`.
+    ///
+    /// Kept across reloads, which only swap its verifier
+    /// ([`rekey_the_lock`](DomicileCompositor::rekey_the_lock)). Rebuilding it
+    /// would unlock the desktop.
+    pub lock: Lock,
+    /// logind's delay inhibitor on sleep, closed once the desktop has locked
+    /// for it. See [`crate::logind`].
+    pub sleep_inhibitor: Option<std::os::fd::OwnedFd>,
+    /// Where PAM services are read from: [`pam::SERVICES`] unless the command
+    /// line names another. Kept for the verifier a reload builds.
+    pub pam_confdir: PathBuf,
+}
 
 /// Log a request the lock refused.
 ///
@@ -34,7 +52,7 @@ impl DomicileCompositor {
     /// only on the transition to locked, so a repeat does not reset a lock
     /// screen mid-passphrase.
     pub fn shut_the_desk(&mut self, why: &str) {
-        if self.lock.shut() {
+        if self.locking.lock.shut() {
             info!("{why}");
             // Release held keys. Input is dropped while locked, including
             // releases, so a key pressed before locking would stay down. With
@@ -52,7 +70,7 @@ impl DomicileCompositor {
             // After the chromes hear `locked`, so a shell does not hand the
             // keyboard straight back to the window.
             self.hand_the_keyboard_to_the_lock_screen();
-        } else if !self.lock.locked() {
+        } else if !self.locking.lock.locked() {
             error!(
                 why,
                 "this desktop does not lock: nothing could unlock it until the machine declares \
@@ -72,7 +90,7 @@ impl DomicileCompositor {
     /// to the page that asked. A page that unlocked itself could be opened from
     /// devtools.
     pub fn offered_the_passphrase(&mut self, passphrase: &Passphrase) {
-        match self.lock.offered(passphrase, Instant::now()) {
+        match self.locking.lock.offered(passphrase, Instant::now()) {
             Offer::Checking => debug!("checking a passphrase; the desk stays locked meanwhile"),
             Offer::StillChecking => warn!(
                 "a chrome offered a passphrase while another was being checked; this one was \
@@ -99,7 +117,7 @@ impl DomicileCompositor {
     /// Refusals and verifier failures are logged without the passphrase;
     /// [`Unlocking`] does not hold it.
     pub fn heard_the_verdict(&mut self, verdict: Verdict) {
-        match self.lock.answered(verdict, Instant::now()) {
+        match self.locking.lock.answered(verdict, Instant::now()) {
             Unlocking::Opened => {
                 info!("the passphrase opened this desktop");
                 self.tell_the_chromes_whether_the_desk_is_locked();
@@ -135,7 +153,7 @@ impl DomicileCompositor {
     /// [`handle_client_request`](DomicileCompositor::handle_client_request)
     /// before input reaches the seat.
     pub fn the_desk_is_locked(&self) -> bool {
-        self.lock.locked()
+        self.locking.lock.locked()
     }
 
     /// Tell every chrome whether the desktop is locked.

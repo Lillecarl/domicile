@@ -99,7 +99,7 @@ impl DomicileCompositor {
     /// gesture still going: the touchpad does one at a time.
     fn begin_swipe(&mut self, owner: usize, kind: Kind) -> bool {
         self.cancel_swipe();
-        let Some(app_id) = self.pointer_app.clone() else {
+        let Some(app_id) = self.pointer.app.clone() else {
             return false;
         };
         if self.surface_for(&app_id).is_none() {

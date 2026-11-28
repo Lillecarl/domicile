@@ -160,6 +160,7 @@ impl DomicileCompositor {
             },
         ));
         let copy = self
+            .screencopy
             .copies
             .casts
             .get_mut(&stream)
@@ -188,7 +189,7 @@ impl DomicileCompositor {
             region,
             cursor,
         };
-        if let Some(&stream) = self.copies.wlr.get(&key) {
+        if let Some(&stream) = self.screencopy.copies.wlr.get(&key) {
             return Ok(stream);
         }
         let source = match region {
@@ -200,8 +201,8 @@ impl DomicileCompositor {
         } else {
             CursorMode::Hidden
         };
-        let stream = self.screen_copying.start_for_client(source, cursor);
-        self.copies.wlr.insert(key.clone(), stream);
+        let stream = self.screencopy.casting.start_for_client(source, cursor);
+        self.screencopy.copies.wlr.insert(key.clone(), stream);
         self.taken_by(
             stream,
             Taker::Wlr(Shared {
@@ -234,6 +235,7 @@ impl DomicileCompositor {
             return;
         }
         let busy = self
+            .screencopy
             .copies
             .casts
             .get(&stream)
@@ -266,6 +268,7 @@ impl DomicileCompositor {
     /// [`IDLE`].
     pub(super) fn copied_for_wlr(&mut self, stream: StreamId) {
         let Some(Taker::Wlr(shared)) = self
+            .screencopy
             .copies
             .casts
             .get_mut(&stream)
@@ -290,7 +293,7 @@ impl DomicileCompositor {
 
     /// Stops `stream` if its client has copied nothing for [`IDLE`].
     fn wlr_idle(&mut self, stream: StreamId) -> TimeoutAction {
-        let Some(copy) = self.copies.casts.get_mut(&stream) else {
+        let Some(copy) = self.screencopy.copies.casts.get_mut(&stream) else {
             return TimeoutAction::Drop;
         };
         let Taker::Wlr(shared) = &mut copy.taker else {
@@ -300,7 +303,7 @@ impl DomicileCompositor {
         if copy.capturing.is_some() || !shared.waiting.is_empty() || idle < IDLE {
             return TimeoutAction::ToDuration(IDLE.saturating_sub(idle).max(IDLE / 10));
         }
-        self.copies.wlr.remove(&shared.key);
+        self.screencopy.copies.wlr.remove(&shared.key);
         self.let_go(stream);
         TimeoutAction::Drop
     }
@@ -397,6 +400,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, CopyFrame> for DomicileCompositor {
         };
         let frame = Frame(frame.clone());
         if let Some(Taker::Wlr(shared)) = state
+            .screencopy
             .copies
             .casts
             .get_mut(&stream)

@@ -11,15 +11,30 @@ use smithay::reexports::{
     wayland_protocols::xdg::shell::server::xdg_toplevel,
     wayland_server::protocol::wl_callback::WlCallback,
 };
+use smithay::utils::{Clock, Monotonic};
 use smithay::wayland::presentation::{PresentationFeedbackCallback, Refresh};
 use smithay::wayland::shell::xdg::ToplevelSurface;
 use tracing::debug;
 
 use crate::engine;
 use crate::engine_session::EngineSession;
-use crate::frame_callbacks::{Presented, Unreported};
+use crate::frame_callbacks::{FrameCallbacks, Presented, Unreported};
 use crate::held_frames::TRICKLE;
 use crate::{CalloopData, DomicileCompositor};
+
+/// Frame callbacks and presentation feedback waiting for the engine to
+/// report their frame, the deadline that answers them anyway, and the clock
+/// presentation times use.
+pub struct FramePacing {
+    /// Frame callbacks and presentation feedback waiting for the engine to
+    /// report their frame. See [`crate::frame_callbacks`].
+    pub callbacks: FrameCallbacks<WlCallback, PresentationFeedbackCallback>,
+    /// Whether the timer that answers frames past
+    /// [`crate::frame_callbacks::DEADLINE`] is armed.
+    pub deadline_armed: bool,
+    /// `wp_presentation`'s clock, which the engine's presentation times use.
+    pub clock: Clock<Monotonic>,
+}
 
 /// What a commit's frame callbacks wait for. See [`crate::frame_callbacks`].
 pub enum Paced {
@@ -50,11 +65,13 @@ impl DomicileCompositor {
             Some(paced) => {
                 let replaced = match paced {
                     Paced::Submitted(app_id, frame) => self
-                        .frame_callbacks
+                        .frame_pacing
+                        .callbacks
                         .wait(&app_id, frame, callbacks, feedback, now),
-                    Paced::Held(app_id) => {
-                        self.frame_callbacks.hold(&app_id, callbacks, feedback, now)
-                    }
+                    Paced::Held(app_id) => self
+                        .frame_pacing
+                        .callbacks
+                        .hold(&app_id, callbacks, feedback, now),
                 };
                 self.answer_unreported(replaced);
                 self.watch_the_frame_deadline();
@@ -79,20 +96,20 @@ impl DomicileCompositor {
 
     /// `CLOCK_MONOTONIC`, as `wp_presentation` and the engine read it.
     pub fn monotonic(&self) -> Duration {
-        self.clock.now().into()
+        self.frame_pacing.clock.now().into()
     }
 
     /// Arms the timer that answers frames the engine has not reported by
     /// [`crate::frame_callbacks::DEADLINE`], unless it is armed or nothing
     /// waits.
     fn watch_the_frame_deadline(&mut self) {
-        let Some(deadline) = self.frame_callbacks.next_deadline() else {
+        let Some(deadline) = self.frame_pacing.callbacks.next_deadline() else {
             return;
         };
-        if self.frame_deadline_armed {
+        if self.frame_pacing.deadline_armed {
             return;
         }
-        self.frame_deadline_armed = true;
+        self.frame_pacing.deadline_armed = true;
         self.loop_handle
             .insert_source(
                 Timer::from_duration(deadline.saturating_sub(self.monotonic())),
@@ -105,7 +122,7 @@ impl DomicileCompositor {
 
     /// Answers frames past the deadline, and rearms for the next.
     fn answer_overdue_frames(&mut self) -> TimeoutAction {
-        let overdue = self.frame_callbacks.overdue(self.monotonic());
+        let overdue = self.frame_pacing.callbacks.overdue(self.monotonic());
         if !overdue.callbacks.is_empty() || !overdue.discarded.is_empty() {
             debug!(
                 callbacks = overdue.callbacks.len(),
@@ -114,10 +131,10 @@ impl DomicileCompositor {
             );
         }
         self.answer_unreported(overdue);
-        match self.frame_callbacks.next_deadline() {
+        match self.frame_pacing.callbacks.next_deadline() {
             Some(deadline) => TimeoutAction::ToDuration(deadline.saturating_sub(self.monotonic())),
             None => {
-                self.frame_deadline_armed = false;
+                self.frame_pacing.deadline_armed = false;
                 TimeoutAction::Drop
             }
         }

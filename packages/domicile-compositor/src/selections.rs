@@ -30,7 +30,9 @@ use smithay::{
 use tracing::{debug, warn};
 use zbus::OwnedObjectPath;
 
-use domicile_host::clipboard::{image_mime, text_mime, Contents, LONGEST_COPY, LONGEST_IMAGE};
+use domicile_host::clipboard::{
+    image_mime, text_mime, Contents, History, LONGEST_COPY, LONGEST_IMAGE,
+};
 use domicile_protocol::HostMessage;
 
 use crate::client_requests::ClientRequest;
@@ -38,6 +40,59 @@ use crate::clipboard;
 use crate::engine::Clipboard;
 use crate::portals::Selection;
 use crate::DomicileCompositor;
+
+/// The seat's two clipboards: the protocols that set and read them, what
+/// each holds now, and the copy history.
+pub struct Selections {
+    /// Drag-and-drop and the clipboard.
+    ///
+    /// Required: without `wl_data_device_manager`, an HTML5 drag in a page
+    /// starts a Wayland drag that never completes, and the engine's nested loop
+    /// freezes the chrome.
+    pub data_device: DataDeviceState,
+    /// The primary selection (middle-click clipboard).
+    ///
+    /// Separate from `wl_data_device`. Passed between clients and never read
+    /// here, since it changes on every text selection and its history would be
+    /// noise.
+    pub primary: PrimarySelectionState,
+    /// `ext-data-control-v1`: clipboard managers, `wl-copy` and `wl-paste`
+    /// read and set both selections with no window focused.
+    ///
+    /// Shares the seat's selections with `wl_data_device` and the primary
+    /// selection, so its copies reach [`Selections::history`] through
+    /// the same `SelectionHandler`.
+    pub ext_data_control: ExtDataControlState,
+    /// `zwlr_data_control_v1`, the same for clients that predate
+    /// `ext-data-control-v1`.
+    pub wlr_data_control: WlrDataControlState,
+    /// Clipboard history, newest first.
+    ///
+    /// A Wayland clipboard disappears with the client that offered it. This
+    /// history keeps copies after the client exits. The compositor holds it
+    /// because `set_selection` arrives only here. Policy lives in
+    /// `domicile_host::clipboard`.
+    pub history: History,
+    /// The mime types to read from a new selection, one slot per clipboard.
+    ///
+    /// Read one dispatch later because Smithay calls `new_selection` before
+    /// storing the selection on the seat.
+    /// [`DomicileCompositor::read_what_was_copied`] uses it at the end of the
+    /// dispatch, before the flush. Empty means no text or image, which is not
+    /// recorded.
+    ///
+    /// One slot per clipboard because a client can set both in one dispatch.
+    pub copying: [Vec<String>; 2],
+    /// What is on each clipboard now, whoever set it.
+    ///
+    /// Differs from the history: this is what a paste would produce now,
+    /// including an old history entry the shell restored.
+    ///
+    /// Needed for the browser, which is not a Wayland client here and cannot be
+    /// served by another client directly. It also serves Wayland clients
+    /// pasting what the browser copied. See [`Clipboard`].
+    pub holding: [Option<Contents>; 2],
+}
 
 /// Both clipboards, in slot order.
 const BOTH: [Clipboard; 2] = [Clipboard::Copy, Clipboard::Primary];
@@ -47,7 +102,7 @@ const BOTH: [Clipboard; 2] = [Clipboard::Copy, Clipboard::Primary];
 pub enum Holder {
     /// A restored history entry, or anything copied in the browser (not our
     /// Wayland client), on this clipboard. Served from
-    /// [`DomicileCompositor::holding`].
+    /// [`Selections::holding`].
     Desk(Clipboard),
     /// A RemoteDesktop session's offer, which its application writes. See
     /// `crate::portals`.
@@ -58,7 +113,7 @@ impl SelectionHandler for DomicileCompositor {
     type SelectionUserData = Holder;
 
     /// A client set a selection. Only records the mime type to read; see
-    /// [`DomicileCompositor::copying`].
+    /// [`Selections::copying`].
     ///
     /// Both clipboards are read; the primary only so the browser can paste it.
     /// It gets no history.
@@ -81,7 +136,7 @@ impl SelectionHandler for DomicileCompositor {
         }
         // A cleared selection (`None`) or one with no text or image (a file)
         // is not read; the previous copy stays.
-        self.copying[at(clipboard_of(target))] = source
+        self.selections.copying[at(clipboard_of(target))] = source
             .as_ref()
             .map(|offered| {
                 let offered = offered.mime_types();
@@ -116,7 +171,7 @@ impl SelectionHandler for DomicileCompositor {
 
 impl PrimarySelectionHandler for DomicileCompositor {
     fn primary_selection_state(&self) -> &PrimarySelectionState {
-        &self.primary_selection_state
+        &self.selections.primary
     }
 }
 
@@ -124,7 +179,7 @@ delegate_primary_selection!(DomicileCompositor);
 
 impl ExtDataControlHandler for DomicileCompositor {
     fn data_control_state(&self) -> &ExtDataControlState {
-        &self.ext_data_control_state
+        &self.selections.ext_data_control
     }
 }
 
@@ -132,7 +187,7 @@ delegate_ext_data_control!(DomicileCompositor);
 
 impl WlrDataControlHandler for DomicileCompositor {
     fn data_control_state(&self) -> &WlrDataControlState {
-        &self.wlr_data_control_state
+        &self.selections.wlr_data_control
     }
 }
 
@@ -144,7 +199,7 @@ impl ServerDndGrabHandler for DomicileCompositor {}
 
 impl DataDeviceHandler for DomicileCompositor {
     fn data_device_state(&self) -> &DataDeviceState {
-        &self.data_device_state
+        &self.selections.data_device
     }
 }
 
@@ -187,7 +242,7 @@ impl DomicileCompositor {
             }
             // A copied screenshot is a copy like any other, so it is a row.
             Selection::Hold { contents } => {
-                if self.clipboard.record(contents.clone()) {
+                if self.selections.history.record(contents.clone()) {
                     self.tell_the_chromes_the_clipboard();
                 }
                 self.hold_on_the_clipboard(contents);
@@ -218,7 +273,7 @@ impl DomicileCompositor {
     /// If nothing is held, the fd is dropped and the client reads EOF.
     fn serve_a_selection(&self, held: &Holder, mime_type: String, fd: OwnedFd) {
         match held {
-            Holder::Desk(clipboard) => match self.holding[at(*clipboard)]
+            Holder::Desk(clipboard) => match self.selections.holding[at(*clipboard)]
                 .as_ref()
                 .and_then(|held| held.bytes(&mime_type))
             {
@@ -248,10 +303,10 @@ impl DomicileCompositor {
     /// Only the regular clipboard has history. The primary selection changes on
     /// every text selection.
     pub fn took_a_copy(&mut self, clipboard: Clipboard, contents: Contents) {
-        if clipboard == Clipboard::Copy && self.clipboard.record(contents.clone()) {
+        if clipboard == Clipboard::Copy && self.selections.history.record(contents.clone()) {
             self.tell_the_chromes_the_clipboard();
         }
-        self.holding[at(clipboard)] = Some(contents);
+        self.selections.holding[at(clipboard)] = Some(contents);
     }
 
     /// Send every chrome the clipboard history.
@@ -261,7 +316,7 @@ impl DomicileCompositor {
     /// is a valid answer.
     pub fn tell_the_chromes_the_clipboard(&self) {
         self.hub.broadcast(HostMessage::Clipboard {
-            entries: self.clipboard.entries(),
+            entries: self.selections.history.entries(),
         });
     }
 
@@ -270,7 +325,7 @@ impl DomicileCompositor {
     /// and the browser all paste it. The history is the caller's.
     pub fn hold_on_the_clipboard(&mut self, contents: Contents) {
         let mimes = contents.mimes();
-        self.holding[at(Clipboard::Copy)] = Some(contents);
+        self.selections.holding[at(Clipboard::Copy)] = Some(contents);
         set_data_device_selection(
             &self.display_handle,
             &self.seat,
@@ -284,7 +339,7 @@ impl DomicileCompositor {
     /// Empty the clipboard, after the shell removed the copy on it, so nothing
     /// pastes it again: not Wayland clients, portal sessions or the browser.
     pub fn empty_the_clipboard(&mut self) {
-        self.holding[at(Clipboard::Copy)] = None;
+        self.selections.holding[at(Clipboard::Copy)] = None;
         clear_data_device_selection(&self.display_handle, &self.seat);
         self.hub.portals.selection_changed(Vec::new(), None);
         self.tell_the_engine_a_clipboard(Clipboard::Copy);
@@ -308,7 +363,9 @@ impl DomicileCompositor {
         if let Some(session) = self.engine.as_ref() {
             session.set_clipboard(
                 clipboard,
-                &self.holding[at(clipboard)].clone().unwrap_or_default(),
+                &self.selections.holding[at(clipboard)]
+                    .clone()
+                    .unwrap_or_default(),
             );
         }
     }
@@ -323,7 +380,7 @@ impl DomicileCompositor {
     /// arrives as [`ClientRequest::ClipboardCopied`].
     pub fn read_what_was_copied(&mut self) {
         for clipboard in BOTH {
-            let mimes = std::mem::take(&mut self.copying[at(clipboard)]);
+            let mimes = std::mem::take(&mut self.selections.copying[at(clipboard)]);
             if !mimes.is_empty() {
                 self.read_one_clipboard(clipboard, mimes);
             }

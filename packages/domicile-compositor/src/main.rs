@@ -34,7 +34,7 @@ use smithay::reexports::{
     },
 };
 use smithay::utils::{Clock, Monotonic, Serial};
-use smithay::wayland::presentation::{PresentationFeedbackCallback, PresentationState};
+use smithay::wayland::presentation::PresentationState;
 use smithay::wayland::viewporter::ViewporterState;
 use smithay::wayland::{
     compositor::CompositorState,
@@ -175,13 +175,11 @@ mod windows;
 mod xdg_foreign;
 mod xdg_shell;
 
-use crate::engine::Bounds;
 use crate::engine_session::EngineSession;
 use crate::frame_callbacks::FrameCallbacks;
 use crate::frame_publishing::Upload;
 use crate::gbm::Gbm;
 use crate::held_frames::HeldFrames;
-use crate::latency::Latency;
 use crate::log_levels::LogFilter;
 use crate::presentations::Presentations;
 use crate::shm_upload::render_modifiers;
@@ -213,16 +211,14 @@ use crate::subsurfaces::Subsurface;
 use crate::surface_commit::{LastBuffer, Role};
 use crate::windows::SizeLimits;
 use domicile_config::{ConfigError, ConfigStore, Written};
-use domicile_host::clipboard::{Contents, History};
+use domicile_host::clipboard::History;
 use domicile_host::keymaps::Listed;
 use domicile_host::priority;
-use domicile_host::theme_turnover::Turnover;
 use domicile_launch::arguments::arguments;
 use domicile_launch::handshake::{silence, Handshake, WAIT_FOR_A_PAGE};
 use domicile_launch::session::{publish, Session};
 use domicile_xdg::data_dirs::data_dirs;
 use smithay::backend::renderer::gles::GlesRenderer;
-use smithay::reexports::wayland_protocols_wlr::gamma_control::v1::server::zwlr_gamma_control_v1::ZwlrGammaControlV1;
 
 /// Log messages that tests and operators search for by text.
 ///
@@ -296,6 +292,22 @@ struct CalloopData {
     state: DomicileCompositor,
 }
 
+/// Wayland globals no handler reads, kept so they stay advertised.
+struct KeptGlobals {
+    /// Decoration negotiation. The shell always draws decorations; see
+    /// `crate::decorations`.
+    _xdg_decoration: XdgDecorationState,
+    /// The xdg-output manager.
+    _output_manager: OutputManagerState,
+    /// `wp_cursor_shape_v1`: toolkits request cursors by name here, which map
+    /// onto CSS cursor keywords.
+    _cursor_shape: CursorShapeManagerState,
+    /// `zwp_relative_pointer_manager_v1`. See `crate::relative_pointer`.
+    _relative_pointer: RelativePointerManagerState,
+    /// `zwp_pointer_constraints_v1`. See `crate::pointer_constraints`.
+    _pointer_constraints: PointerConstraintsState,
+}
+
 /// The compositor state: Wayland protocol globals and the shared hub.
 struct DomicileCompositor {
     compositor_state: CompositorState,
@@ -303,18 +315,14 @@ struct DomicileCompositor {
     // Clients request focus through this. Not acted on directly; see
     // `XdgActivationHandler` in `xdg_shell.rs`.
     xdg_activation_state: XdgActivationState,
-    // Decoration negotiation. The shell always draws decorations; see
-    // `crate::decorations`.
-    _xdg_decoration_state: XdgDecorationState,
+    /// Globals nothing reads, kept so they stay advertised.
+    _kept: KeptGlobals,
     kde_decoration_state: KdeDecorationState,
     // Every client's inhibitor is honored; see `crate::shortcuts_inhibit`.
     keyboard_shortcuts_inhibit_state: KeyboardShortcutsInhibitState,
     shm_state: ShmState,
     seat_state: SeatState<DomicileCompositor>,
     seat: Seat<DomicileCompositor>,
-    /// Kept alive so the xdg-output manager global persists.
-    #[allow(dead_code)]
-    output_manager_state: OutputManagerState,
     /// Every advertised output, in the same order as [`Screens`].
     ///
     /// The order must match one to one, because [`Screens::entered_by`] returns
@@ -363,82 +371,18 @@ struct DomicileCompositor {
     /// units for a configure. See [`crate::scale::logical_box`]. Defaults to
     /// 1.0.
     device_pixel_ratio: f64,
-    /// Drag-and-drop and the clipboard.
-    ///
-    /// Required: without `wl_data_device_manager`, an HTML5 drag in a page
-    /// starts a Wayland drag that never completes, and the engine's nested loop
-    /// freezes the chrome.
-    data_device_state: DataDeviceState,
-    /// The primary selection (middle-click clipboard).
-    ///
-    /// Separate from `wl_data_device`. Passed between clients and never read
-    /// here, since it changes on every text selection and its history would be
-    /// noise.
-    primary_selection_state: PrimarySelectionState,
-    /// `ext-data-control-v1`: clipboard managers, `wl-copy` and `wl-paste`
-    /// read and set both selections with no window focused.
-    ///
-    /// Shares the seat's selections with `wl_data_device` and the primary
-    /// selection, so its copies reach [`DomicileCompositor::clipboard`] through
-    /// the same `SelectionHandler`.
-    ext_data_control_state: ExtDataControlState,
-    /// `zwlr_data_control_v1`, the same for clients that predate
-    /// `ext-data-control-v1`.
-    wlr_data_control_state: WlrDataControlState,
-    /// Clipboard history, newest first.
-    ///
-    /// A Wayland clipboard disappears with the client that offered it. This
-    /// history keeps copies after the client exits. The compositor holds it
-    /// because `set_selection` arrives only here. Policy lives in
-    /// `domicile_host::clipboard`.
-    clipboard: History,
-    /// The mime types to read from a new selection, one slot per clipboard.
-    ///
-    /// Read one dispatch later because Smithay calls `new_selection` before
-    /// storing the selection on the seat.
-    /// [`DomicileCompositor::read_what_was_copied`] uses it at the end of the
-    /// dispatch, before the flush. Empty means no text or image, which is not
-    /// recorded.
-    ///
-    /// One slot per clipboard because a client can set both in one dispatch.
-    copying: [Vec<String>; 2],
-    /// What is on each clipboard now, whoever set it.
-    ///
-    /// Differs from the history: this is what a paste would produce now,
-    /// including an old history entry the shell restored.
-    ///
-    /// Needed for the browser, which is not a Wayland client here and cannot be
-    /// served by another client directly. It also serves Wayland clients
-    /// pasting what the browser copied. See [`Clipboard`].
-    holding: [Option<Contents>; 2],
+    /// Both clipboards and their protocols. See [`crate::selections`].
+    selections: selections::Selections,
     /// The display handle, for paths that do not start at the event loop:
     /// moving clipboard focus with the keyboard (a `SeatHandler` callback) and
     /// restoring a history entry (a chrome request).
     display_handle: DisplayHandle,
-    /// Kept alive so the wp_cursor_shape_v1 global persists.
-    #[allow(dead_code)]
-    cursor_shape_state: CursorShapeManagerState,
-    /// Kept alive so the zwp_relative_pointer_manager_v1 global persists. See
-    /// `crate::relative_pointer`.
-    #[allow(dead_code)]
-    relative_pointer_state: RelativePointerManagerState,
-    /// Kept alive so the zwp_pointer_constraints_v1 global persists. See
-    /// `crate::pointer_constraints`.
-    #[allow(dead_code)]
-    pointer_constraints_state: PointerConstraintsState,
-    /// The lock or confinement offered to the page, for the window under the
-    /// pointer. See `crate::pointer_constraints`.
-    pointer_constraint_offered: Option<crate::pointer_constraints::Offered>,
+    /// Where the person's pointer is and what it holds. See [`crate::seat`].
+    pointer: seat::Pointer,
     /// Composition from an input method. See [`text_input`].
     text_input: text_input::TextInput,
-    /// The browser's stand-in on the input method relay, connected at the
-    /// browser's first text field. See [`chrome_editor`].
-    chrome_editor: Option<chrome_editor::ChromeEditor>,
-    /// Whether the browser's keys go to the input method first, as last told.
-    composing: bool,
-    /// The next serial for the browser's input method messages. See
-    /// `next_ime_serial`.
-    ime_serial: Option<u64>,
+    /// The browser's side of the input method relay. See [`crate::chrome_editor`].
+    browser_ime: chrome_editor::BrowserIme,
     dmabuf_state: DmabufState,
     /// Kept alive so the zwp_linux_dmabuf_v1 global persists. `None` where EGL
     /// gave us no renderer, in which case the global was never advertised.
@@ -473,16 +417,9 @@ struct DomicileCompositor {
     /// scale it draws at, and its popups', so a zoomed window stays sharp. A
     /// window not here is at 1. See [`crate::scale::zoomed`].
     app_zoom: HashMap<String, f64>,
-    /// Each monitor's night light and gamma-control client
-    /// (`SystemRequest::SetColorTemperature`, `zwlr_gamma_control_v1`), sent
-    /// again to an engine that reports its displays, since a new engine
-    /// starts neutral.
-    gamma: gamma::Ramps<ZwlrGammaControlV1>,
-    /// The night light the shell set, and its fade into `gamma`.
-    night_light: night_light::NightLight,
-    /// Whether the next frame of the night light's fade is due, so one timer
-    /// draws it.
-    night_light_frame_due: bool,
+    /// Each monitor's gamma ramps and the night light's fade into them. See
+    /// [`crate::gamma_control`].
+    gamma: gamma_control::Gamma,
     /// The `wp_color_management_output_v1`s clients hold, told when their
     /// display goes into or out of HDR.
     display_colors: color_management::DisplayColors,
@@ -494,14 +431,9 @@ struct DomicileCompositor {
     /// Which frame of each window the chromes hear was presented. See
     /// [`crate::presentations`].
     presentations: Presentations,
-    /// Frame callbacks and presentation feedback waiting for the engine to
-    /// report their frame. See [`crate::frame_callbacks`].
-    frame_callbacks: FrameCallbacks<WlCallback, PresentationFeedbackCallback>,
-    /// Whether the timer that answers frames past
-    /// [`crate::frame_callbacks::DEADLINE`] is armed.
-    frame_deadline_armed: bool,
-    /// `wp_presentation`'s clock, which the engine's presentation times use.
-    clock: Clock<Monotonic>,
+    /// Frame callbacks and presentation feedback waiting on the engine. See
+    /// [`crate::frame_pacing`].
+    frame_pacing: frame_pacing::FramePacing,
     /// Every announced popup (menus), by its host-assigned id.
     ///
     /// The engine treats each as its own app, placed rather than laid out; see
@@ -520,21 +452,6 @@ struct DomicileCompositor {
     /// Popup moves of the commit transaction being applied, held so each
     /// names the frames it shows with. See `surface_commit`.
     synced_moves: crate::synced_moves::SyncedMoves,
-    /// The app the pointer is currently over, so a `set_cursor` request can be
-    /// attributed to the element the chrome should restyle.
-    pointer_app: Option<String>,
-    /// The surface the client under the pointer draws its cursor on, if it
-    /// asked for one. See `crate::cursor_surface`.
-    cursor_surface: Option<WlSurface>,
-    /// The surface of `pointer_app` the pointer is over: the window, or a
-    /// subsurface of it that takes input. See
-    /// [`DomicileCompositor::input_target`].
-    pointer_surface: Option<WlSurface>,
-    /// Pointer buttons the seat was told are down, in the order pressed.
-    ///
-    /// Smithay keeps this list too but does not expose it. See
-    /// [`DomicileCompositor::let_go_of_lost_presses`].
-    held_buttons: Vec<u32>,
     /// Each agent session's own pointer and keyboard.
     agent_seats: agent_seats::AgentSeats,
     pinch: Option<pinch::ActivePinch>,
@@ -554,17 +471,8 @@ struct DomicileCompositor {
     /// kept, matching the chrome: a burst answered by one frame feels as slow
     /// as its first key.
     pending_key: Option<Instant>,
-    /// The keystroke-to-pixel measurement. `None` unless
-    /// `DOMICILE_SPIKE_LATENCY` names a point.
-    latency: Option<Latency>,
-    /// The app being measured: the first to commit.
-    latency_app: Option<String>,
-    /// Whether the latency report was logged. Logged once, though the client
-    /// keeps drawing.
-    latency_reported: bool,
-    /// The display frame viz last reported, for a latency run that starts
-    /// after it.
-    latency_frame: Option<Duration>,
+    /// Temporary. The keystroke-to-pixel run. See [`crate::latency_run`].
+    latency_run: latency_run::LatencyRun,
     /// The chrome's own toplevel, if it is our client.
     ///
     /// Kept apart from `toplevels` because it is the desktop, not an app: never
@@ -609,42 +517,8 @@ struct DomicileCompositor {
     /// anything.
     first_frame_logged: OncePerWindow,
 
-    /// Temporary, part of the pixel probe. When the probe last ran.
-    ///
-    /// The probe blocks this thread on a viz readback. Running it per submit
-    /// with two clients would starve the event loop and stop buffer releases.
-    /// Guards poll for tens of seconds, so four runs a second is enough.
-    last_probe: Option<Instant>,
-
-    /// Temporary. Points the probe refused, logged once each.
-    probe_refused: HashSet<(i32, i32)>,
-
-    /// Temporary. Colors already reported absent, logged once each.
-    probe_missing: HashSet<u32>,
-
-    /// Temporary. Colors the probe could not read at all.
-    ///
-    /// Separate from `probe_missing` so "not on screen" and "nothing was read"
-    /// do not hide each other.
-    probe_unreadable: HashSet<u32>,
-
-    /// Temporary. When the color search last ran. Throttled harder than the
-    /// point probe because it reads back the whole window.
-    last_find: Option<Instant>,
-
-    /// Temporary. When the color search first ran; its budget counts from here.
-    /// Not from startup, so waiting for a client does not spend the budget.
-    find_since: Option<Instant>,
-
-    /// Temporary. The last box logged for each color, so a box is logged
-    /// whenever it moves. A window still painting is smaller than it will be.
-    ///
-    /// A color is present only while found.
-    probe_boxes: HashMap<u32, Bounds>,
-
-    /// Temporary. Whether the search is done: every color found and stable, or
-    /// the budget spent. Stops the blocking readbacks.
-    find_settled: bool,
+    /// Temporary. The spike probes. See [`crate::spike_probes`].
+    probes: spike_probes::SpikeProbes,
     /// The chrome's last frame shape, so its log line is printed only on
     /// change.
     chrome_frame_shape: Option<((f64, f64), bool, bool)>,
@@ -659,94 +533,35 @@ struct DomicileCompositor {
     /// client dmabufs to viz and holds `wl_buffer.release` until viz is done;
     /// see [`engine_session::EngineSession`].
     engine: Option<EngineSession>,
-    /// The registration watching the engine's fd.
-    ///
-    /// Kept so a replacement engine can be watched instead. The old fd is
-    /// closed by the library, and a calloop source can only be removed by its
-    /// token.
-    engine_source: Option<RegistrationToken>,
-    /// The browser process serving the last page that said hello.
-    ///
-    /// `None` until the first hello, which is always the engine dialed at
-    /// startup. See [`crate::which_engine`].
-    engine_process: Option<i32>,
-    /// The engine said its browser went away, so the next hello is a new one.
-    /// See [`crate::which_engine`].
-    engine_disconnected: bool,
-    /// Idle tracking: blanking, locking and the shell's idle watches.
-    ///
-    /// Replaced by
-    /// [`reset_the_idle_clock`](DomicileCompositor::reset_the_idle_clock) when
-    /// a reload changes `idle`.
-    ///
-    /// Inhibitors are held as their surfaces. An inhibitor counts only if its
-    /// surface is [`StillThere`] and among
-    /// [`surfaces_on_the_desktop`](DomicileCompositor::surfaces_on_the_desktop).
-    idle: Idle<WlSurface>,
+    /// The engine's fd watch and which browser serves it. See [`crate::engine_pump`].
+    engine_link: engine_pump::EngineLink,
+    /// Idle blanking, the screens' sleep and what holds the desktop awake. See
+    /// [`crate::blanking`].
+    blanking: blanking::Idling,
     /// `domicile mcp --relay`, while `agents.web` is set.
     web_agents: crate::web_agents::WebAgents,
-    /// Whether somebody put the screens to sleep. Independent of `idle`,
-    /// so it works on a desktop with no timeout.
-    display_sleep: crate::display_sleep::DisplaySleep,
-    /// The applications holding the portal's idle inhibitors, one name per
-    /// inhibitor, which the shell is told along with the Wayland ones. See
-    /// [`DomicileCompositor::tell_the_shells_what_holds_the_desktop_awake`].
-    held_by_portal_apps: Vec<String>,
-    /// What applications asked `org.freedesktop.ScreenSaver` to hold. See
-    /// [`screen_saver`].
-    held_by_screen_saver: Vec<screen_saver::Hold>,
     /// Sends reloads to the file index thread. `None` without a home to index.
     ///
     /// Only `files.omit` changes go here. See
     /// [`omit_from_the_index`](DomicileCompositor::omit_from_the_index).
     index: Option<mpsc::Sender<Heard>>,
-    /// The idle timer, if any.
-    ///
-    /// Kept so a reload can remove or replace it; a calloop source can only be
-    /// removed by its token.
-    idle_clock: Option<RegistrationToken>,
-    /// The timer for the shell's next idle watch, if one is due. See
-    /// [`settle_the_idle_watches`](DomicileCompositor::settle_the_idle_watches).
-    idle_watch_clock: Option<RegistrationToken>,
-    /// The lock, opened by PAM through `lock.pam_service`.
-    ///
-    /// Kept across reloads, which only swap its verifier
-    /// ([`rekey_the_lock`](DomicileCompositor::rekey_the_lock)). Rebuilding it
-    /// would unlock the desktop.
-    lock: Lock,
-    /// logind's delay inhibitor on sleep, closed once the desktop has locked
-    /// for it. See [`crate::logind`].
-    sleep_inhibitor: Option<std::os::fd::OwnedFd>,
-    /// Where PAM services are read from: [`pam::SERVICES`] unless the command
-    /// line names another. Kept for the verifier a reload builds.
-    pam_confdir: PathBuf,
-    /// The theme change in progress, if any, and its current phase's deadline.
-    turnover: Option<Turnover<usize>>,
-    turnover_deadline: Option<RegistrationToken>,
+    /// The screen lock and what it needs to rebuild its verifier. See
+    /// [`crate::locking`].
+    locking: locking::Locking,
+    /// The theme change in progress. See [`crate::theme_turnover`].
+    theme_turnover: theme_turnover::ThemeTurnover,
     /// Window, monitor and region streams. See [`crate::casting`].
     casting: casting::Streams,
-    /// Starts the casts Wayland capture clients take. See
-    /// [`crate::screencopy`].
-    screen_copying: casting::Casting,
-    /// The casts Wayland capture clients take.
-    copies: screencopy::Copies,
+    /// The casts Wayland capture clients take. See [`crate::screencopy`].
+    screencopy: screencopy::ScreenCopy,
     /// The windows, as capture tools list them.
     foreign_toplevels: foreign_toplevels::ForeignToplevels,
     /// When the soonest superseded engine hold expires, if one is held. See
     /// [`crate::engine_buffers`].
     hold_deadline: Option<RegistrationToken>,
-    /// When the next paced cast frame is sent, if one waits.
-    cast_deadline: Option<RegistrationToken>,
-    /// `DOMICILE_CAST_WINDOW`: the title of a window to cast as soon as it has
-    /// it, and the handle to start the cast with. Taken when it starts.
-    cast_on_title: Option<(String, casting::Casting)>,
-    /// `DOMICILE_CAST_MONITOR`: a monitor's `wl_output` name or a region to
-    /// cast (see [`casting::Source::desk`]), and the handle to start the cast
-    /// with. Taken when it starts.
-    cast_on_monitor: Option<(String, casting::Casting)>,
-    /// `DOMICILE_CAST_TEST_PATTERN`: monitor and region casts draw one color
-    /// when no engine captures the displays.
-    cast_test_pattern: Option<casting::TestPattern>,
+    /// The casts the environment asked for, and the next paced cast frame. See
+    /// [`crate::compositor_casts`].
+    compositor_casts: compositor_casts::CompositorCasts,
     /// The event loop handle, for adding sources after startup.
     ///
     /// Only the idle timer needs it: a reload may add a timeout the startup
@@ -1427,7 +1242,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         compositor_state: CompositorState::new::<DomicileCompositor>(&dh),
         xdg_shell_state: XdgShellState::new::<DomicileCompositor>(&dh),
         xdg_activation_state: XdgActivationState::new::<DomicileCompositor>(&dh),
-        _xdg_decoration_state: XdgDecorationState::new::<DomicileCompositor>(&dh),
+        _kept: KeptGlobals {
+            _xdg_decoration: XdgDecorationState::new::<DomicileCompositor>(&dh),
+            _output_manager: output_manager_state,
+            _cursor_shape: CursorShapeManagerState::new::<DomicileCompositor>(&dh),
+            _relative_pointer: RelativePointerManagerState::new::<DomicileCompositor>(&dh),
+            _pointer_constraints: PointerConstraintsState::new::<DomicileCompositor>(&dh),
+        },
         kde_decoration_state: KdeDecorationState::new::<DomicileCompositor>(
             &dh,
             KdeDefaultMode::Server,
@@ -1437,32 +1258,25 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         ),
         shm_state: ShmState::new::<DomicileCompositor>(&dh, shm_formats),
         seat_state,
-        data_device_state,
-        primary_selection_state,
-        ext_data_control_state,
-        wlr_data_control_state,
-        clipboard: History::default(),
-        copying: [Vec::new(), Vec::new()],
-        holding: [None, None],
+        selections: selections::Selections {
+            data_device: data_device_state,
+            primary: primary_selection_state,
+            ext_data_control: ext_data_control_state,
+            wlr_data_control: wlr_data_control_state,
+            history: History::default(),
+            copying: [Vec::new(), Vec::new()],
+            holding: [None, None],
+        },
         display_handle: dh.clone(),
         seat,
-        output_manager_state,
         outputs,
         config: ConfigStore::new(written),
         engine_displays: Vec::new(),
         display_overrides: Vec::new(),
         virtual_displays: Vec::new(),
         vendors,
-        // Toolkits request cursors by name here, which map onto CSS cursor
-        // keywords.
-        cursor_shape_state: CursorShapeManagerState::new::<DomicileCompositor>(&dh),
-        relative_pointer_state: RelativePointerManagerState::new::<DomicileCompositor>(&dh),
-        pointer_constraints_state: PointerConstraintsState::new::<DomicileCompositor>(&dh),
-        pointer_constraint_offered: None,
         text_input,
-        chrome_editor: None,
-        composing: false,
-        ime_serial: None,
+        browser_ime: Default::default(),
         dmabuf_state,
         dmabuf_global,
         gpu,
@@ -1473,25 +1287,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         toplevels: Vec::new(),
         app_bounds: HashMap::new(),
         app_zoom: HashMap::new(),
-        gamma: gamma::Ramps::default(),
-        night_light: night_light::NightLight::default(),
-        night_light_frame_due: false,
+        gamma: Default::default(),
         display_colors: color_management::DisplayColors::default(),
         held_frames: HeldFrames::new(),
         suspended: HashSet::new(),
         presentations: Presentations::new(),
-        frame_callbacks: FrameCallbacks::new(),
-        frame_deadline_armed: false,
-        clock: Clock::new(),
+        frame_pacing: frame_pacing::FramePacing {
+            callbacks: FrameCallbacks::new(),
+            deadline_armed: false,
+            clock: Clock::new(),
+        },
         popups: Vec::new(),
         grabbing: Vec::new(),
         subsurfaces: Vec::new(),
         next_subsurface: 0,
         synced_moves: Default::default(),
-        pointer_app: None,
-        cursor_surface: None,
-        pointer_surface: None,
-        held_buttons: Vec::new(),
+        pointer: Default::default(),
         agent_seats: Default::default(),
         pinch: None,
         swipe: None,
@@ -1501,10 +1312,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         start: Instant::now(),
         last_commit: None,
         pending_key: None,
-        latency: None,
-        latency_app: None,
-        latency_reported: false,
-        latency_frame: None,
+        latency_run: Default::default(),
         shm_refused: OncePerWindow::default(),
         uploads: Uploads::default(),
         software_compositing: arguments.software_compositing,
@@ -1516,14 +1324,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         unannounced: HashSet::new(),
         by_surface: HashMap::new(),
         first_frame_logged: OncePerWindow::default(),
-        last_probe: None,
-        probe_refused: HashSet::new(),
-        probe_missing: HashSet::new(),
-        probe_unreadable: HashSet::new(),
-        last_find: None,
-        find_since: None,
-        probe_boxes: HashMap::new(),
-        find_settled: false,
+        probes: Default::default(),
         chrome_toplevel: None,
         chrome_frame_shape: None,
         screens,
@@ -1531,12 +1332,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         modifiers: Held::default(),
         stop: Arc::new(AtomicBool::new(false)),
         engine,
-        // Armed below, and re-armed by `rejoin_the_engine`.
-        engine_source: None,
-        // Set by the first page hello.
-        engine_process: None,
-        engine_disconnected: false,
-        idle: Idle::after(&config.idle, Instant::now()),
+        // The watch is armed below, and re-armed by `rejoin_the_engine`; the
+        // process is set by the first page hello.
+        engine_link: Default::default(),
+        blanking: blanking::Idling {
+            idle: Idle::after(&config.idle, Instant::now()),
+            display_sleep: crate::display_sleep::DisplaySleep::default(),
+            held_by_portal_apps: Vec::new(),
+            held_by_screen_saver: Vec::new(),
+            // Armed below by `arm_the_idle_clock`, the same path a reload
+            // uses.
+            clock: None,
+            // Armed when a page watches.
+            watch_clock: None,
+        },
         web_agents: crate::web_agents::WebAgents::new({
             let display = socket_name.clone();
             std::sync::Arc::new(move || {
@@ -1565,40 +1374,38 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 })
             })
         }),
-        display_sleep: crate::display_sleep::DisplaySleep::default(),
-        held_by_portal_apps: Vec::new(),
-        held_by_screen_saver: Vec::new(),
         // Started below, after the event loop's sources.
         index: None,
-        // Armed below by `arm_the_idle_clock`, the same path a reload uses.
-        idle_clock: None,
-        // Armed when a page watches.
-        idle_watch_clock: None,
-        // Starts unlocked. Built once, never on reload; see the field.
-        lock,
-        // Taken by `logind::listen`, below.
-        sleep_inhibitor: None,
-        pam_confdir,
-        turnover: None,
-        turnover_deadline: None,
+        locking: locking::Locking {
+            // Starts unlocked. Built once, never on reload; see the field.
+            lock,
+            // Taken by `logind::listen`, below.
+            sleep_inhibitor: None,
+            pam_confdir,
+        },
+        theme_turnover: Default::default(),
         casting: {
             let mut streams = casting::Streams::new(cast_news, screen_copy_requests, casting_gpu);
             streams.screens(cast_screens, None);
             streams
         },
         hold_deadline: None,
-        cast_deadline: None,
-        screen_copying: casting::Casting::new(cast_requests.clone()),
-        copies: screencopy::Copies::default(),
+        screencopy: screencopy::ScreenCopy {
+            casting: casting::Casting::new(cast_requests.clone()),
+            copies: screencopy::Copies::default(),
+        },
         foreign_toplevels,
-        cast_on_title: std::env::var("DOMICILE_CAST_WINDOW")
-            .ok()
-            .map(|title| (title, casting::Casting::new(cast_requests.clone()))),
-        cast_on_monitor: std::env::var("DOMICILE_CAST_MONITOR")
-            .ok()
-            .map(|name| (name, casting::Casting::new(cast_requests))),
-        cast_test_pattern: std::env::var_os("DOMICILE_CAST_TEST_PATTERN")
-            .map(|_| casting::TestPattern::default()),
+        compositor_casts: compositor_casts::CompositorCasts {
+            deadline: None,
+            on_title: std::env::var("DOMICILE_CAST_WINDOW")
+                .ok()
+                .map(|title| (title, casting::Casting::new(cast_requests.clone()))),
+            on_monitor: std::env::var("DOMICILE_CAST_MONITOR")
+                .ok()
+                .map(|name| (name, casting::Casting::new(cast_requests))),
+            test_pattern: std::env::var_os("DOMICILE_CAST_TEST_PATTERN")
+                .map(|_| casting::TestPattern::default()),
+        },
         loop_handle: event_loop.handle(),
     };
 
@@ -1634,11 +1441,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // The engine's fd, in this loop: the library does its work when dispatched,
     // never on its own threads.
     if let Some(session) = data.state.engine.as_ref() {
-        data.state.engine_source = Some(poll_the_engine(&handle, session.fd())?);
+        data.state.engine_link.source = Some(poll_the_engine(&handle, session.fd())?);
     }
 
     // Test pattern frames, ten a second. See `cast_the_test_pattern`.
-    if data.state.cast_test_pattern.is_some() {
+    if data.state.compositor_casts.test_pattern.is_some() {
         handle.insert_source(Timer::immediate(), |_, _, data: &mut CalloopData| {
             data.state.cast_the_test_pattern();
             TimeoutAction::ToDuration(Duration::from_millis(100))

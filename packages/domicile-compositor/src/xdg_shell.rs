@@ -479,16 +479,17 @@ impl DomicileCompositor {
             .grab_start_data()
             .and_then(|grab| grab.focus)
             .is_some_and(|(focus, _)| focus.id().same_client_as(&surface.wl_surface().id()));
-        if !pointer.has_grab(serial) || !held_by_this_client || self.held_buttons.is_empty() {
+        if !pointer.has_grab(serial) || !held_by_this_client || self.pointer.held_buttons.is_empty()
+        {
             debug!(
                 ?serial,
                 "a move or resize with no press of its own held -> dropped"
             );
             return false;
         }
-        self.held_buttons.clear();
-        self.pointer_app = None;
-        self.pointer_surface = None;
+        self.pointer.held_buttons.clear();
+        self.pointer.app = None;
+        self.pointer.surface = None;
         self.offer_pointer_constraint();
         let (serial, time) = (SERIAL_COUNTER.next_serial(), self.now_ms());
         pointer.unset_grab(self, serial, time);

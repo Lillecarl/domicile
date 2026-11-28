@@ -5,7 +5,10 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, warn};
 
+use std::collections::{HashMap, HashSet};
+
 use crate::engine::{Bounds, Capture};
+use crate::engine_session::EngineSession;
 use crate::latency_run::spike_latency_point;
 use crate::DomicileCompositor;
 
@@ -16,11 +19,53 @@ impl DomicileCompositor {
         if self.first_frame_logged.first(app_id) {
             debug!(app_id, "the engine took this app's first frame");
         }
-        self.latency_frame_taken(app_id);
-        // Temporary spike probes. Only the compositor can ask viz what it drew.
-        // Results are logged because shell scripts check them.
-        //
-        // Throttled, and checked before borrowing the session.
+        self.latency_run.frame_taken(app_id);
+        self.probes.probe(self.engine.as_ref());
+    }
+}
+
+/// Temporary. The spike probes' state: when each last ran, and what each
+/// already logged.
+#[derive(Default)]
+pub struct SpikeProbes {
+    /// When the probe last ran.
+    ///
+    /// The probe blocks this thread on a viz readback. Running it per submit
+    /// with two clients would starve the event loop and stop buffer releases.
+    /// Guards poll for tens of seconds, so four runs a second is enough.
+    last_probe: Option<Instant>,
+    /// Points the probe refused, logged once each.
+    probe_refused: HashSet<(i32, i32)>,
+    /// Colors already reported absent, logged once each.
+    probe_missing: HashSet<u32>,
+    /// Colors the probe could not read at all.
+    ///
+    /// Separate from `probe_missing` so "not on screen" and "nothing was read"
+    /// do not hide each other.
+    probe_unreadable: HashSet<u32>,
+    /// When the color search last ran. Throttled harder than the point probe
+    /// because it reads back the whole window.
+    last_find: Option<Instant>,
+    /// When the color search first ran; its budget counts from here. Not from
+    /// startup, so waiting for a client does not spend the budget.
+    find_since: Option<Instant>,
+    /// The last box logged for each color, so a box is logged whenever it
+    /// moves. A window still painting is smaller than it will be.
+    ///
+    /// A color is present only while found.
+    probe_boxes: HashMap<u32, Bounds>,
+    /// Whether the search is done: every color found and stable, or the budget
+    /// spent. Stops the blocking readbacks.
+    find_settled: bool,
+}
+
+impl SpikeProbes {
+    /// Run the probes on what viz drew, if one is due.
+    ///
+    /// Only the compositor can ask viz what it drew. Results are logged
+    /// because shell scripts check them. Throttled, and checked before
+    /// borrowing the session.
+    fn probe(&mut self, session: Option<&EngineSession>) {
         const PROBE_EVERY: Duration = Duration::from_millis(250);
         // `match` rather than `is_none_or`, which is newer than this crate's
         // MSRV, or `map_or(true, ..)`, which clippy rewrites into it.
@@ -32,7 +77,7 @@ impl DomicileCompositor {
             return;
         }
         self.last_probe = Some(Instant::now());
-        let Some(session) = self.engine.as_ref() else {
+        let Some(session) = session else {
             return;
         };
         // Find colors anywhere in the window, for guards that cannot name a

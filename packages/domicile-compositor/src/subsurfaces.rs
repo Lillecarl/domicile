@@ -200,8 +200,8 @@ impl DomicileCompositor {
             .position(|tracked| tracked.surface == *surface)?;
         let gone = self.subsurfaces.remove(at);
         self.by_surface.remove(&gone.surface);
-        if self.pointer_surface.as_ref() == Some(&gone.surface) {
-            self.pointer_surface = None;
+        if self.pointer.surface.as_ref() == Some(&gone.surface) {
+            self.pointer.surface = None;
         }
         debug!(app_id = %gone.app_id, "a subsurface went");
         self.forget_the_drawing(&gone.app_id);

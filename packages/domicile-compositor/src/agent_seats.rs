@@ -1215,7 +1215,7 @@ impl DomicileCompositor {
         // A held button keeps the user's pointer in its client wherever the
         // page says it went.
         let users_pointer = [
-            self.pointer_surface.clone(),
+            self.pointer.surface.clone(),
             self.seat.get_pointer().unwrap().current_focus(),
         ];
         if in_client(users_keyboard) || (!keys && users_pointer.into_iter().any(&in_client)) {

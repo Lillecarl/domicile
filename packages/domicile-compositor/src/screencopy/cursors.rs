@@ -46,7 +46,7 @@ impl DomicileCompositor {
         let Some(source) = source else {
             return;
         };
-        self.copies.cursors.insert(
+        self.screencopy.copies.cursors.insert(
             session.id(),
             Cursor {
                 source,
@@ -61,7 +61,7 @@ impl DomicileCompositor {
 
     /// The pointer moved or changed: each cursor session hears what is new.
     pub fn pointers_moved(&mut self) {
-        for cursor in self.copies.cursors.values_mut() {
+        for cursor in self.screencopy.copies.cursors.values_mut() {
             let over = self.casting.pointer_over(&cursor.source);
             for told in cursor.pointing.moved(over.as_ref()) {
                 match told {
@@ -85,7 +85,7 @@ impl DomicileCompositor {
         new: New<ExtImageCopyCaptureSessionV1>,
         data_init: &mut DataInit<'_, Self>,
     ) {
-        let Some(held) = self.copies.cursors.get_mut(&cursor.id()) else {
+        let Some(held) = self.screencopy.copies.cursors.get_mut(&cursor.id()) else {
             stopped_session(new, data_init);
             return;
         };
@@ -112,7 +112,7 @@ impl DomicileCompositor {
         frame: &ExtImageCopyCaptureFrameV1,
         buffer: WlBuffer,
     ) {
-        let Some(held) = self.copies.cursors.get_mut(cursor) else {
+        let Some(held) = self.screencopy.copies.cursors.get_mut(cursor) else {
             frame.failed(FailureReason::Stopped);
             return;
         };
@@ -133,7 +133,7 @@ impl DomicileCompositor {
 
     /// A frame of cursor session `cursor`'s image is gone.
     pub(super) fn cursor_frame_gone(&mut self, cursor: &ObjectId) {
-        if let Some(held) = self.copies.cursors.get_mut(cursor) {
+        if let Some(held) = self.screencopy.copies.cursors.get_mut(cursor) {
             held.imaging.abandoned();
         }
     }
@@ -212,7 +212,7 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, ()> for DomicileCompositor {
         if let Some(Cursor {
             capture: Some(capture),
             ..
-        }) = state.copies.cursors.remove(&cursor.id())
+        }) = state.screencopy.copies.cursors.remove(&cursor.id())
         {
             capture.stopped();
         }

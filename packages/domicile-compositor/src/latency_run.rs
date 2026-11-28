@@ -31,7 +31,23 @@ pub enum LatencyPoint {
     At(i32, i32),
 }
 
-impl DomicileCompositor {
+/// Temporary, part of the spike. The keystroke-to-pixel run and what it has
+/// seen.
+#[derive(Default)]
+pub struct LatencyRun {
+    /// The measurement. `None` unless `DOMICILE_SPIKE_LATENCY` names a point
+    /// and a run started.
+    run: Option<Latency>,
+    /// The app being measured: the first to commit.
+    app: Option<String>,
+    /// Whether the report was logged. Logged once, though the client keeps
+    /// drawing.
+    reported: bool,
+    /// The display frame viz last reported, for a run that starts after it.
+    frame: Option<Duration>,
+}
+
+impl LatencyRun {
     /// Record a commit for the keystroke-to-pixel run, if one is going.
     ///
     /// Called on the commit path because a round ends with the client's
@@ -39,7 +55,7 @@ impl DomicileCompositor {
     /// measurements. Off unless `DOMICILE_SPIKE_LATENCY` is set.
     ///
     /// `published` is how the engine took the frame, for the round's timeline.
-    pub fn drive_latency(&mut self, app_id: &str, committed: Instant, held: bool, published: &str) {
+    pub fn drive(&mut self, app_id: &str, committed: Instant, held: bool, published: &str) {
         let (Some(_), Some(budget)) = (spike_latency_point(), spike_latency_budget()) else {
             return;
         };
@@ -49,8 +65,8 @@ impl DomicileCompositor {
         if !held {
             // A frame the engine has not taken yet does not answer a key, but
             // the round shows it, since its import can hold the answer back.
-            if let Some(run) = self.latency.as_mut() {
-                if takes_part(self.latency_app.as_deref(), app_id) {
+            if let Some(run) = self.run.as_mut() {
+                if takes_part(self.app.as_deref(), app_id) {
                     run.noted(
                         Instant::now(),
                         format!(
@@ -64,15 +80,12 @@ impl DomicileCompositor {
         }
         // Measure only the first app to commit, so a second window does not add
         // commits to rounds its keys did not cause.
-        if !takes_part(self.latency_app.as_deref(), app_id) {
+        if !takes_part(self.app.as_deref(), app_id) {
             return;
         }
-        self.latency_app = Some(app_id.to_string());
+        self.app = Some(app_id.to_string());
         // Taken out and put back; a dropped run restarts from an empty floor.
-        let mut run = self
-            .latency
-            .take()
-            .unwrap_or_else(|| self.new_latency_run(budget));
+        let mut run = self.run.take().unwrap_or_else(|| self.new_run(budget));
         // Use the caller's timestamp from before `publish_frame`, so the import
         // and submit count in `commit_to_pixel`, not the client's time.
         run.committed(committed);
@@ -83,7 +96,7 @@ impl DomicileCompositor {
                 committed.elapsed().as_secs_f64() * 1000.0
             ),
         );
-        self.latency = Some(run);
+        self.run = Some(run);
         // Sampling happens in `step_the_latency`, not here.
     }
 
@@ -94,22 +107,22 @@ impl DomicileCompositor {
     /// the window is embedded, with no commit then. A still client, like the
     /// guard's terminal, commits nothing more until the run's first key, so a
     /// run started only on a commit would never press one.
-    pub fn latency_frame_taken(&mut self, app_id: &str) {
+    pub fn frame_taken(&mut self, app_id: &str) {
         let (Some(_), Some(budget)) = (spike_latency_point(), spike_latency_budget()) else {
             return;
         };
-        if !takes_part(self.latency_app.as_deref(), app_id) || self.latency.is_some() {
+        if !takes_part(self.app.as_deref(), app_id) || self.run.is_some() {
             return;
         }
-        self.latency_app = Some(app_id.to_string());
-        self.latency = Some(self.new_latency_run(budget));
+        self.app = Some(app_id.to_string());
+        self.run = Some(self.new_run(budget));
     }
 
-    fn new_latency_run(&self, budget: latency::Budget) -> Latency {
+    fn new_run(&self, budget: latency::Budget) -> Latency {
         let mut run = Latency::new(budget).staggered();
         // The window's first frame may be shown before the run starts, and a
         // still client draws no other.
-        if let Some(frame) = self.latency_frame.or_else(spike_latency_frame) {
+        if let Some(frame) = self.frame.or_else(spike_latency_frame) {
             run.refreshes_every(frame);
         }
         run
@@ -118,7 +131,7 @@ impl DomicileCompositor {
     /// Give the latency run a presented frame of `app_id`: viz's display
     /// frame, and how long after its commit the frame was shown, started
     /// drawing and swapped, when known.
-    pub fn latency_presented(
+    pub fn presented(
         &mut self,
         app_id: &str,
         refresh: Option<Duration>,
@@ -130,19 +143,19 @@ impl DomicileCompositor {
         // the run picks it.
         if let Some(refresh) = refresh {
             // Logged once, so a run stuck before its first round shows why.
-            if self.latency_frame.is_none() {
+            if self.frame.is_none() {
                 tracing::info!(
                     target: "domicile::engine::spike",
                     "latency: viz reports a display frame of {:.2} ms",
                     refresh.as_secs_f64() * 1000.0
                 );
             }
-            self.latency_frame = Some(refresh);
+            self.frame = Some(refresh);
         }
-        if self.latency_app.as_deref() != Some(app_id) {
+        if self.app.as_deref() != Some(app_id) {
             return;
         }
-        let Some(run) = self.latency.as_mut() else {
+        let Some(run) = self.run.as_mut() else {
             return;
         };
         if let Some(refresh) = refresh {
@@ -153,84 +166,15 @@ impl DomicileCompositor {
         }
     }
 
-    /// Run one step of the latency run, then return to the event loop.
-    ///
-    /// Must not loop. Everything runs on one calloop thread, so a polling loop
-    /// here would block engine releases and frame callbacks, and a client that
-    /// needs a second commit could never answer. The round would be wrongly
-    /// blamed on the client. A timer in `run` calls this again.
-    ///
-    /// Each `Sample` step blocks this thread for one `CopyOutputRequest`
-    /// readback. It cannot deadlock: `SamplePixel` waits while the engine's
-    /// thread runs a nested loop.
-    ///
-    /// The probe point must not repaint by itself (e.g. a blinking cursor), or
-    /// the floor never settles and the run ends `NeverSettled`.
-    ///
-    /// Returns whether the run wants another step immediately.
-    pub fn step_the_latency(&mut self) -> bool {
-        let (Some(point), Some(_)) = (spike_latency_point(), spike_latency_budget()) else {
-            return false;
-        };
-        let Some(mut run) = self.latency.take() else {
-            return false;
-        };
-        let app_id = self.latency_app.clone();
-        let wants_more = match run.next(Instant::now()) {
-            LatencyStep::Sample => {
-                match self.engine.as_mut().and_then(|engine| match point {
-                    LatencyPoint::Center => engine.spike_window_center(),
-                    LatencyPoint::At(x, y) => engine.spike_pixel(x, y),
-                }) {
-                    Some(argb) => run.sampled(Instant::now(), argb),
-                    None => run.unreadable(),
-                }
-                true
-            }
-            LatencyStep::Press => {
-                // Focus every round, in case something else moved the keyboard.
-                match app_id
-                    .as_deref()
-                    .and_then(|app_id| self.surface_for(app_id))
-                {
-                    Some(surface) => {
-                        let keyboard = self.seat.get_keyboard().unwrap();
-                        let serial = SERIAL_COUNTER.next_serial();
-                        keyboard.set_focus(self, Some(surface), serial);
-                        self.inject_key(LATENCY_KEY, true);
-                        self.inject_key(LATENCY_KEY, false);
-                    }
-                    // `next` already started this round, and only a commit
-                    // answering the key can end it. Give the round up instead
-                    // of waiting forever with no report.
-                    None => {
-                        warn!(
-                            ?app_id,
-                            "the latency run has no surface to press a key into; \
-                             giving the round up"
-                        );
-                        run.press_went_nowhere();
-                    }
-                }
-                // Return so the client can redraw.
-                false
-            }
-            LatencyStep::Wait => false,
-        };
-        self.latency = Some(run);
-        self.report_latency();
-        wants_more
-    }
-
     /// Log the run's results once, in the format the guard reads.
-    fn report_latency(&mut self) {
-        if self.latency_reported {
+    fn report(&mut self) {
+        if self.reported {
             return;
         }
-        let Some(report) = self.latency.as_ref().and_then(Latency::report) else {
+        let Some(report) = self.run.as_ref().and_then(Latency::report) else {
             return;
         };
-        self.latency_reported = true;
+        self.reported = true;
         // Zero makes `Spread::line` print `?` frames.
         let interval = report.frame.unwrap_or_default();
         // Text comes from `Spread::line`, tested there because the guard greps
@@ -347,6 +291,77 @@ impl DomicileCompositor {
                 "latency: the run gave up — the probe stopped answering"
             ),
         }
+    }
+}
+
+impl DomicileCompositor {
+    /// Run one step of the latency run, then return to the event loop.
+    ///
+    /// Must not loop. Everything runs on one calloop thread, so a polling loop
+    /// here would block engine releases and frame callbacks, and a client that
+    /// needs a second commit could never answer. The round would be wrongly
+    /// blamed on the client. A timer in `run` calls this again.
+    ///
+    /// Each `Sample` step blocks this thread for one `CopyOutputRequest`
+    /// readback. It cannot deadlock: `SamplePixel` waits while the engine's
+    /// thread runs a nested loop.
+    ///
+    /// The probe point must not repaint by itself (e.g. a blinking cursor), or
+    /// the floor never settles and the run ends `NeverSettled`.
+    ///
+    /// Returns whether the run wants another step immediately.
+    pub fn step_the_latency(&mut self) -> bool {
+        let (Some(point), Some(_)) = (spike_latency_point(), spike_latency_budget()) else {
+            return false;
+        };
+        let Some(mut run) = self.latency_run.run.take() else {
+            return false;
+        };
+        let app_id = self.latency_run.app.clone();
+        let wants_more = match run.next(Instant::now()) {
+            LatencyStep::Sample => {
+                match self.engine.as_mut().and_then(|engine| match point {
+                    LatencyPoint::Center => engine.spike_window_center(),
+                    LatencyPoint::At(x, y) => engine.spike_pixel(x, y),
+                }) {
+                    Some(argb) => run.sampled(Instant::now(), argb),
+                    None => run.unreadable(),
+                }
+                true
+            }
+            LatencyStep::Press => {
+                // Focus every round, in case something else moved the keyboard.
+                match app_id
+                    .as_deref()
+                    .and_then(|app_id| self.surface_for(app_id))
+                {
+                    Some(surface) => {
+                        let keyboard = self.seat.get_keyboard().unwrap();
+                        let serial = SERIAL_COUNTER.next_serial();
+                        keyboard.set_focus(self, Some(surface), serial);
+                        self.inject_key(LATENCY_KEY, true);
+                        self.inject_key(LATENCY_KEY, false);
+                    }
+                    // `next` already started this round, and only a commit
+                    // answering the key can end it. Give the round up instead
+                    // of waiting forever with no report.
+                    None => {
+                        warn!(
+                            ?app_id,
+                            "the latency run has no surface to press a key into; \
+                             giving the round up"
+                        );
+                        run.press_went_nowhere();
+                    }
+                }
+                // Return so the client can redraw.
+                false
+            }
+            LatencyStep::Wait => false,
+        };
+        self.latency_run.run = Some(run);
+        self.latency_run.report();
+        wants_more
     }
 }
 

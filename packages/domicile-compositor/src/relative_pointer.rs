@@ -22,11 +22,11 @@ impl DomicileCompositor {
         delta: (f64, f64),
         delta_unaccel: (f64, f64),
     ) {
-        if self.pointer_app.as_deref() != Some(app_id) {
+        if self.pointer.app.as_deref() != Some(app_id) {
             tracing::debug!(%app_id, "relative motion off the app under the pointer -> dropped");
             return;
         }
-        let Some(surface) = self.pointer_surface.clone() else {
+        let Some(surface) = self.pointer.surface.clone() else {
             return;
         };
         let pointer = self.seat.get_pointer().unwrap();

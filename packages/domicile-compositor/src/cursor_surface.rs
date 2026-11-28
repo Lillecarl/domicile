@@ -37,7 +37,7 @@ impl DomicileCompositor {
     /// A client set `surface` as its cursor over `app_id`: show its image, or
     /// the arrow until it commits one.
     pub(crate) fn show_a_cursor_surface(&mut self, app_id: String, surface: &WlSurface) {
-        self.cursor_surface = Some(surface.clone());
+        self.pointer.cursor_surface = Some(surface.clone());
         let image = image_of(surface);
         self.tell_the_cursor(app_id, image);
     }
@@ -84,8 +84,8 @@ impl DomicileCompositor {
         for callback in callbacks {
             callback.done(time);
         }
-        if changed && self.cursor_surface.as_ref() == Some(surface) {
-            if let Some(app_id) = self.pointer_app.clone() {
+        if changed && self.pointer.cursor_surface.as_ref() == Some(surface) {
+            if let Some(app_id) = self.pointer.app.clone() {
                 self.tell_the_cursor(app_id, image_of(surface));
             }
         }

@@ -390,7 +390,7 @@ impl DomicileCompositor {
 
         // A theme turnover waits for each window to draw a new frame.
         if let (Some(_), Committer::App(app_id), Some(turnover)) =
-            (&attached, &committer, &mut self.turnover)
+            (&attached, &committer, &mut self.theme_turnover.turnover)
         {
             let step = turnover.repainted(app_id);
             self.follow_the_turnover(step);
@@ -486,7 +486,7 @@ impl DomicileCompositor {
                     // After the submit, so there is something to sample, but
                     // timed from `started` so the import and submit count as
                     // ours.
-                    self.drive_latency(
+                    self.latency_run.drive(
                         app_id,
                         started,
                         matches!(published, Published::Held | Published::Copied { .. }),

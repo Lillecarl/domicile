@@ -23,6 +23,21 @@ use crate::clipboard::without_blocking;
 use crate::engine::HdrState;
 use crate::{CalloopData, DomicileCompositor};
 
+/// Each monitor's gamma ramps, the night light the shell set, and its fade.
+#[derive(Default)]
+pub struct Gamma {
+    /// Each monitor's night light and gamma-control client
+    /// (`SystemRequest::SetColorTemperature`, `zwlr_gamma_control_v1`), sent
+    /// again to an engine that reports its displays, since a new engine
+    /// starts neutral.
+    pub ramps: crate::gamma::Ramps<ZwlrGammaControlV1>,
+    /// The night light the shell set, and its fade into `gamma`.
+    pub night_light: crate::night_light::NightLight,
+    /// Whether the next frame of the night light's fade is due, so one timer
+    /// draws it.
+    pub frame_due: bool,
+}
+
 /// How often the night light is drawn while it fades.
 const FADE_FRAME: Duration = Duration::from_millis(16);
 
@@ -36,15 +51,15 @@ impl DomicileCompositor {
     /// until its fade ends. Nothing is drawn between fades.
     pub fn draw_the_night_light(&mut self) {
         let now = Instant::now();
-        self.gamma.set_lights(self.night_light.at(now));
+        self.gamma.ramps.set_lights(self.gamma.night_light.at(now));
         self.restate_the_gamma();
-        if self.night_light.fading(now) && !self.night_light_frame_due {
-            self.night_light_frame_due = true;
+        if self.gamma.night_light.fading(now) && !self.gamma.frame_due {
+            self.gamma.frame_due = true;
             self.loop_handle
                 .insert_source(
                     Timer::from_duration(FADE_FRAME),
                     |_, _, data: &mut CalloopData| {
-                        data.state.night_light_frame_due = false;
+                        data.state.gamma.frame_due = false;
                         data.state.draw_the_night_light();
                         TimeoutAction::Drop
                     },
@@ -74,10 +89,10 @@ impl DomicileCompositor {
             .outputs()
             .find(|advertised| advertised.display == Some(display))
             .map(|advertised| advertised.name.as_str());
-        if let Some(ramp) = self.gamma.ramp(display, output) {
+        if let Some(ramp) = self.gamma.ramps.ramp(display, output) {
             session.set_gamma(display, &ramp);
         }
-        session.set_color_matrix(display, &self.gamma.matrix(display, output));
+        session.set_color_matrix(display, &self.gamma.ramps.matrix(display, output));
     }
 
     /// Takes which engine displays are on a connector and which are driven in
@@ -90,14 +105,14 @@ impl DomicileCompositor {
             .filter(|display| !display.connector.is_empty())
             .map(|display| display.id)
             .collect();
-        self.gamma.set_connected(connected);
+        self.gamma.ramps.set_connected(connected);
         let hdr = self
             .engine_displays
             .iter()
             .filter(|display| display.hdr.state == HdrState::On)
             .map(|display| display.id)
             .collect();
-        for lost in self.gamma.set_hdr(hdr) {
+        for lost in self.gamma.ramps.set_hdr(hdr) {
             debug!(control = ?lost.id(), "gamma control: its monitor went into HDR");
             lost.failed();
         }
@@ -106,7 +121,7 @@ impl DomicileCompositor {
     /// Takes the engine's ramp sizes. A client whose monitor lost its gamma
     /// hears `failed`.
     pub fn gamma_sizes_reported(&mut self, sizes: std::collections::HashMap<i64, u32>) {
-        for lost in self.gamma.set_sizes(sizes) {
+        for lost in self.gamma.ramps.set_sizes(sizes) {
             debug!(control = ?lost.id(), "gamma control: its monitor has no gamma now");
             lost.failed();
         }
@@ -123,7 +138,7 @@ impl DomicileCompositor {
 
     fn gamma_control_asked(&mut self, control: ZwlrGammaControlV1, output: &WlOutput) {
         let monitor = self.engine_display_of(output);
-        match self.gamma.hold(monitor, control.clone()) {
+        match self.gamma.ramps.hold(monitor, control.clone()) {
             Ok(size) => {
                 debug!(?monitor, size, "gamma control: a client holds a monitor");
                 control.gamma_size(size);
@@ -145,7 +160,7 @@ impl DomicileCompositor {
                 return;
             }
         };
-        match self.gamma.set(control, ramp) {
+        match self.gamma.ramps.set(control, ramp) {
             Ok(Some(display)) => self.restate_the_gamma_of(display),
             // Refused or let go already, and told so then.
             Ok(None) => {}
@@ -160,7 +175,7 @@ impl DomicileCompositor {
     }
 
     fn gamma_released(&mut self, control: &ZwlrGammaControlV1) {
-        if let Some(monitor) = self.gamma.release(control) {
+        if let Some(monitor) = self.gamma.ramps.release(control) {
             debug!(monitor, "gamma control: a client let go of a monitor");
             self.restate_the_gamma_of(monitor);
         }

@@ -52,13 +52,13 @@ impl DomicileCompositor {
         match heard {
             Logind::Holding(inhibitor) => {
                 debug!("holding off sleep until this desktop locks");
-                self.sleep_inhibitor = Some(inhibitor);
+                self.locking.sleep_inhibitor = Some(inhibitor);
             }
             Logind::Sleeping => {
                 self.shut_the_desk("the machine is going to sleep, so this desktop locks");
                 // Only this sleep's inhibitor: one taken on waking within the
                 // wait is for the next sleep.
-                let mut held = self.sleep_inhibitor.take();
+                let mut held = self.locking.sleep_inhibitor.take();
                 self.loop_handle
                     .insert_source(
                         Timer::from_duration(LOCK_SCREEN_DRAWS_WITHIN),

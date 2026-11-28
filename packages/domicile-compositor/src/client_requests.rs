@@ -415,7 +415,7 @@ impl DomicileCompositor {
             } => self.forward_touch(owner, &app_id, touch),
             ClientRequest::TouchOwnerGone { owner } => self.touch_owner_gone(owner),
             ClientRequest::PointerMotion { app_id, x, y, .. } => {
-                if self.pointer_app.as_deref() != Some(&app_id) {
+                if self.pointer.app.as_deref() != Some(&app_id) {
                     self.cancel_pinch();
                     self.cancel_swipe();
                 }
@@ -435,8 +435,8 @@ impl DomicileCompositor {
                 // `cursor_surface` outlives the motion: a client sets it once,
                 // on enter, and Smithay resets it through `cursor_image` when
                 // the focus moves to another surface.
-                self.pointer_app = Some(app_id);
-                self.pointer_surface = Some(surface.clone());
+                self.pointer.app = Some(app_id);
+                self.pointer.surface = Some(surface.clone());
                 self.offer_pointer_constraint();
                 if self.pointer_locked_over(&surface) {
                     // The page holds the pointer still for a lock; only
@@ -474,9 +474,9 @@ impl DomicileCompositor {
                 self.cancel_pinch();
                 self.cancel_swipe();
                 self.cast_pointer(None);
-                self.pointer_app = None;
-                self.cursor_surface = None;
-                self.pointer_surface = None;
+                self.pointer.app = None;
+                self.pointer.cursor_surface = None;
+                self.pointer.surface = None;
                 self.offer_pointer_constraint();
                 let pointer = self.seat.get_pointer().unwrap();
                 let (serial, time) = (SERIAL_COUNTER.next_serial(), self.now_ms());
@@ -495,10 +495,10 @@ impl DomicileCompositor {
                 tracing::debug!(button, pressed, "pointer button -> client");
                 let state = if pressed {
                     self.let_go_of_lost_presses();
-                    self.held_buttons.push(button);
+                    self.pointer.held_buttons.push(button);
                     ButtonState::Pressed
-                } else if self.held_buttons.contains(&button) {
-                    self.held_buttons.retain(|held| *held != button);
+                } else if self.pointer.held_buttons.contains(&button) {
+                    self.pointer.held_buttons.retain(|held| *held != button);
                     ButtonState::Released
                 } else {
                     // Its press was let go of already, or handed to the shell
@@ -649,31 +649,35 @@ impl DomicileCompositor {
             ClientRequest::AnswerPortalRequest { id, answer } => {
                 self.hub.portals.answer(id, answer);
             }
-            ClientRequest::CopyClipboardEntry { entry } => match self.clipboard.restore(entry) {
-                // Paste now yields this entry, which is now the newest row.
-                // See [`DomicileCompositor::holding`].
-                Some(contents) => {
-                    self.tell_the_chromes_the_clipboard();
-                    self.hold_on_the_clipboard(contents);
+            ClientRequest::CopyClipboardEntry { entry } => {
+                match self.selections.history.restore(entry) {
+                    // Paste now yields this entry, which is now the newest row.
+                    // See [`Selections::holding`](crate::selections::Selections::holding).
+                    Some(contents) => {
+                        self.tell_the_chromes_the_clipboard();
+                        self.hold_on_the_clipboard(contents);
+                    }
+                    // The history dropped this entry. Set nothing rather than
+                    // substitute another entry for what the user picked.
+                    None => warn!(
+                        entry,
+                        "the shell asked for a clipboard entry this desktop no longer holds"
+                    ),
                 }
-                // The history dropped this entry. Set nothing rather than
-                // substitute another entry for what the user picked.
-                None => warn!(
-                    entry,
-                    "the shell asked for a clipboard entry this desktop no longer holds"
-                ),
-            },
-            ClientRequest::RemoveClipboardEntry { entry } => match self.clipboard.remove(entry) {
-                Some(Removed::Earlier) => self.tell_the_chromes_the_clipboard(),
-                Some(Removed::Current) => {
-                    self.tell_the_chromes_the_clipboard();
-                    self.empty_the_clipboard();
+            }
+            ClientRequest::RemoveClipboardEntry { entry } => {
+                match self.selections.history.remove(entry) {
+                    Some(Removed::Earlier) => self.tell_the_chromes_the_clipboard(),
+                    Some(Removed::Current) => {
+                        self.tell_the_chromes_the_clipboard();
+                        self.empty_the_clipboard();
+                    }
+                    None => warn!(
+                        entry,
+                        "the shell removed a clipboard entry this desktop no longer holds"
+                    ),
                 }
-                None => warn!(
-                    entry,
-                    "the shell removed a clipboard entry this desktop no longer holds"
-                ),
-            },
+            }
             ClientRequest::Unlock { passphrase } => self.offered_the_passphrase(&passphrase),
             ClientRequest::HeldAwakeByThePortal { by } => self.held_awake_by_the_portal(by),
             ClientRequest::HeldAwakeByTheScreenSaver { by, change } => {
@@ -691,24 +695,26 @@ impl DomicileCompositor {
                 // Replace any turnover in progress; its windows are about to
                 // get a newer theme.
                 let (turnover, step) = Turnover::begin(theme, chromes);
-                self.turnover = Some(turnover);
+                self.theme_turnover.turnover = Some(turnover);
                 self.arm_the_turnover_deadline(CAPTURE_WITHIN, Turnover::capture_deadline);
                 self.follow_the_turnover(step);
             }
-            ClientRequest::ThemeCaptured { chrome, theme } => match &mut self.turnover {
-                Some(turnover) => {
-                    let step = turnover.captured(&chrome, theme);
-                    self.follow_the_turnover(step);
+            ClientRequest::ThemeCaptured { chrome, theme } => {
+                match &mut self.theme_turnover.turnover {
+                    Some(turnover) => {
+                        let step = turnover.captured(&chrome, theme);
+                        self.follow_the_turnover(step);
+                    }
+                    // Nothing to turn, as when a shell wipes from its remembered
+                    // theme to the one the desk came up in. The page holds its wipe
+                    // until it hears the windows' theme, so tell it now: unanswered,
+                    // the wipe and the page's input stay held for good.
+                    None => {
+                        let windows = self.hub.host.lock().unwrap().describe_windows_theme();
+                        self.hub.broadcast(windows);
+                    }
                 }
-                // Nothing to turn, as when a shell wipes from its remembered
-                // theme to the one the desk came up in. The page holds its wipe
-                // until it hears the windows' theme, so tell it now: unanswered,
-                // the wipe and the page's input stay held for good.
-                None => {
-                    let windows = self.hub.host.lock().unwrap().describe_windows_theme();
-                    self.hub.broadcast(windows);
-                }
-            },
+            }
             ClientRequest::ChromeHello { served_by } => {
                 // A page started, so any keys the previous page held will never
                 // be released. Release them.
@@ -804,7 +810,8 @@ impl DomicileCompositor {
                 output,
                 white_point,
             } => {
-                self.night_light
+                self.gamma
+                    .night_light
                     .set(output.as_deref(), white_point, Instant::now());
                 self.draw_the_night_light();
             }

@@ -25,12 +25,29 @@ use crate::surface_commit::{committed_buffer, Mapping};
 use crate::{casting, engine};
 use crate::{CalloopData, DomicileCompositor, Gpu};
 
+/// The casts the environment asked for at startup, and when the next paced
+/// cast frame is sent.
+pub struct CompositorCasts {
+    /// When the next paced cast frame is sent, if one waits.
+    pub deadline: Option<smithay::reexports::calloop::RegistrationToken>,
+    /// `DOMICILE_CAST_WINDOW`: the title of a window to cast as soon as it has
+    /// it, and the handle to start the cast with. Taken when it starts.
+    pub on_title: Option<(String, casting::Casting)>,
+    /// `DOMICILE_CAST_MONITOR`: a monitor's `wl_output` name or a region to
+    /// cast (see [`casting::Source::desk`]), and the handle to start the cast
+    /// with. Taken when it starts.
+    pub on_monitor: Option<(String, casting::Casting)>,
+    /// `DOMICILE_CAST_TEST_PATTERN`: monitor and region casts draw one color
+    /// when no engine captures the displays.
+    pub test_pattern: Option<casting::TestPattern>,
+}
+
 impl DomicileCompositor {
     /// A cast request, from any thread.
     pub fn cast_requested(&mut self, request: casting::Request) {
         let open = self.cast_candidates();
         let renderer = self.gpu.as_mut().map(Gpu::renderer);
-        let capturer = capturer(&mut self.engine, &mut self.cast_test_pattern);
+        let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
         self.casting.request(request, || open, renderer, capturer);
         self.follow_the_casts();
     }
@@ -78,7 +95,7 @@ impl DomicileCompositor {
     pub fn cast_news(&mut self, news: casting::ToWayland) {
         let ended = matches!(news, casting::ToWayland::Ended { .. });
         let renderer = self.gpu.as_mut().map(Gpu::renderer);
-        let capturer = capturer(&mut self.engine, &mut self.cast_test_pattern);
+        let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
         let due = self.casting.news(news, renderer, capturer, Instant::now());
         self.arm_the_cast_deadline(due);
         if ended {
@@ -246,13 +263,17 @@ impl DomicileCompositor {
     /// A test pattern frame for each running capture, when no engine
     /// captures the displays.
     pub fn cast_the_test_pattern(&mut self) {
-        let frames = match (&self.engine, self.cast_test_pattern.as_mut()) {
+        let frames = match (&self.engine, self.compositor_casts.test_pattern.as_mut()) {
             (None, Some(pattern)) => pattern.frames(),
             _ => return,
         };
         for (capture, frame, captured) in frames {
             let renderer = self.gpu.as_mut().map(Gpu::renderer);
-            let pattern = self.cast_test_pattern.as_mut().expect("checked above");
+            let pattern = self
+                .compositor_casts
+                .test_pattern
+                .as_mut()
+                .expect("checked above");
             let due = self.casting.captured(
                 capture,
                 frame,
@@ -267,7 +288,7 @@ impl DomicileCompositor {
 
     /// The monitors changed, so monitor and region streams follow.
     pub fn tell_the_casts_the_screens(&mut self) {
-        let capturer = capturer(&mut self.engine, &mut self.cast_test_pattern);
+        let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
         self.casting.screens(self.screens.cast_screens(), capturer);
         self.cast_the_monitor_if_asked();
     }
@@ -277,14 +298,14 @@ impl DomicileCompositor {
         let Some(due) = due else {
             return;
         };
-        if self.cast_deadline.is_some() {
+        if self.compositor_casts.deadline.is_some() {
             return;
         }
         let armed = self
             .loop_handle
             .insert_source(Timer::from_deadline(due), |_, _, data: &mut CalloopData| {
                 let state = &mut data.state;
-                state.cast_deadline = None;
+                state.compositor_casts.deadline = None;
                 let renderer = state.gpu.as_mut().map(Gpu::renderer);
                 let due = state.casting.tick(renderer, Instant::now());
                 state.arm_the_cast_deadline(due);
@@ -293,7 +314,7 @@ impl DomicileCompositor {
             // Timers register nothing with the kernel, so inserting cannot
             // fail.
             .expect("the compositor's own loop takes a timer");
-        self.cast_deadline = Some(armed);
+        self.compositor_casts.deadline = Some(armed);
     }
 
     /// Starts the `DOMICILE_CAST_WINDOW` cast once a window takes its title.
@@ -302,11 +323,16 @@ impl DomicileCompositor {
     /// `docs/contributing/COMPOSITOR-DEBUGGING.md`. The stream's events are only logged.
     pub fn cast_if_asked(&mut self, app_id: &str, title: Option<&str>) {
         if self
-            .cast_on_title
+            .compositor_casts
+            .on_title
             .as_ref()
             .is_some_and(|(wanted, _)| Some(wanted.as_str()) == title)
         {
-            let (_, casting) = self.cast_on_title.take().expect("checked above");
+            let (_, casting) = self
+                .compositor_casts
+                .on_title
+                .take()
+                .expect("checked above");
             info!(%app_id, "casting the window DOMICILE_CAST_WINDOW names");
             casting.start(
                 casting::Source::Window(app_id.to_string()),
@@ -324,16 +350,22 @@ impl DomicileCompositor {
     /// see `docs/contributing/COMPOSITOR-DEBUGGING.md`. The stream's events are only
     /// logged.
     pub fn cast_the_monitor_if_asked(&mut self) {
-        let ready = self.cast_on_monitor.as_ref().is_some_and(|(spec, _)| {
-            match casting::Source::desk(spec) {
+        let ready = self
+            .compositor_casts
+            .on_monitor
+            .as_ref()
+            .is_some_and(|(spec, _)| match casting::Source::desk(spec) {
                 casting::Source::Monitor(name) => {
                     self.screens.outputs().any(|output| output.name == name)
                 }
                 _ => true,
-            }
-        });
+            });
         if ready {
-            let (spec, casting) = self.cast_on_monitor.take().expect("checked above");
+            let (spec, casting) = self
+                .compositor_casts
+                .on_monitor
+                .take()
+                .expect("checked above");
             info!(%spec, "casting what DOMICILE_CAST_MONITOR names");
             casting.start(
                 casting::Source::desk(&spec),

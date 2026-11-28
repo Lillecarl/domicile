@@ -55,6 +55,15 @@ use crate::{CalloopData, DomicileCompositor};
 use frame::{Frame, Misuse};
 use taking::{Constraints, Layout, Lending, Taking};
 
+/// The casts Wayland capture clients take, and the handle that starts them.
+pub struct ScreenCopy {
+    /// Starts the casts Wayland capture clients take. See
+    /// [`crate::screencopy`].
+    pub casting: crate::casting::Casting,
+    /// The casts Wayland capture clients take.
+    pub copies: Copies,
+}
+
 /// Advertises the ext capture globals and `wlr-screencopy`.
 pub fn advertise(display: &DisplayHandle) {
     display.create_global::<DomicileCompositor, ExtOutputImageCaptureSourceManagerV1, _>(1, ());
@@ -164,7 +173,7 @@ impl DomicileCompositor {
         match request {
             ToPipewire::Start { offered, size, .. } => {
                 let device = self.render_device();
-                if let Some(copy) = self.copies.casts.get_mut(&stream) {
+                if let Some(copy) = self.screencopy.copies.casts.get_mut(&stream) {
                     let constraints = copy.taking.started(size, &offered);
                     copy.taker.constrain(&constraints, device);
                 }
@@ -172,7 +181,7 @@ impl DomicileCompositor {
             }
             ToPipewire::Resize { size, .. } => {
                 let device = self.render_device();
-                let Some(copy) = self.copies.casts.get_mut(&stream) else {
+                let Some(copy) = self.screencopy.copies.casts.get_mut(&stream) else {
                     return;
                 };
                 let (constraints, failed) = copy.taking.resized(size);
@@ -191,7 +200,7 @@ impl DomicileCompositor {
             } => self.filled(stream, buffer, damage, fence),
             ToPipewire::Starved { .. } => {}
             ToPipewire::End { why, .. } => {
-                if let Some(copy) = self.copies.casts.remove(&stream) {
+                if let Some(copy) = self.screencopy.copies.casts.remove(&stream) {
                     debug!(?stream, ?why, "a Wayland capture client's cast ended");
                     if let Some(taken) = copy.capturing {
                         taken.failed(FailureReason::Stopped);
@@ -199,7 +208,7 @@ impl DomicileCompositor {
                     match copy.taker {
                         Taker::Ext(session) => session.stopped(),
                         Taker::Wlr(shared) => {
-                            self.copies.wlr.remove(&shared.key);
+                            self.screencopy.copies.wlr.remove(&shared.key);
                             shared.failed();
                         }
                         Taker::Gone => {}
@@ -218,7 +227,7 @@ impl DomicileCompositor {
     /// Keeps `stream`, a client's cast, which `taker` takes.
     fn taken_by(&mut self, stream: StreamId, taker: Taker) {
         let checks_modifiers = matches!(taker, Taker::Ext(_));
-        self.copies.casts.insert(
+        self.screencopy.copies.casts.insert(
             stream,
             Copy {
                 taking: Taking::new(checks_modifiers),
@@ -231,16 +240,21 @@ impl DomicileCompositor {
 
     /// The client let go of `stream`'s cast.
     fn let_go(&mut self, stream: StreamId) {
-        if let Some(copy) = self.copies.casts.get_mut(&stream) {
+        if let Some(copy) = self.screencopy.copies.casts.get_mut(&stream) {
             copy.taker = Taker::Gone;
             copy.capturing = None;
-            self.screen_copying.stop(stream);
+            self.screencopy.casting.stop(stream);
         }
     }
 
     /// Lends `stream`'s cast `buffer` for `taken`.
     fn lend(&mut self, stream: StreamId, taken: Taken, buffer: WlBuffer) -> Result<(), Unlent> {
-        let copy = self.copies.casts.get_mut(&stream).ok_or(Unlent::Ended)?;
+        let copy = self
+            .screencopy
+            .copies
+            .casts
+            .get_mut(&stream)
+            .ok_or(Unlent::Ended)?;
         let layout = buffer::layout_of(&buffer).ok_or(Unlent::Unfit)?;
         let lending = copy
             .taking
@@ -292,7 +306,7 @@ impl DomicileCompositor {
     /// `taken` is gone before its frame was filled. The cast gives its
     /// buffer back.
     fn abandoned(&mut self, stream: StreamId, taken: &Taken) {
-        let Some(copy) = self.copies.casts.get_mut(&stream) else {
+        let Some(copy) = self.screencopy.copies.casts.get_mut(&stream) else {
             return;
         };
         if copy.capturing.as_ref() != Some(taken) {
@@ -313,7 +327,7 @@ impl DomicileCompositor {
         damage: Vec<Rect>,
         fence: Option<OwnedFd>,
     ) {
-        let Some(copy) = self.copies.casts.get_mut(&stream) else {
+        let Some(copy) = self.screencopy.copies.casts.get_mut(&stream) else {
             return;
         };
         let Some(client_buffer) = copy.taking.filled(buffer) else {
@@ -635,7 +649,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for DomicileCompositor {
                 } else {
                     CursorMode::Hidden
                 };
-                let stream = state.screen_copying.start_for_client(source, cursor);
+                let stream = state.screencopy.casting.start_for_client(source, cursor);
                 let session = data_init.init(session, Session::new(Shows::Cast(stream)));
                 state.taken_by(stream, Taker::Ext(session));
             }

@@ -296,10 +296,10 @@ impl DomicileCompositor {
         self.forget_the_drawing(app_id);
         // An app id can return (a reconnecting client), but it then names a
         // different window.
-        if self.pointer_app.as_deref() == Some(app_id) {
-            self.pointer_app = None;
-            self.cursor_surface = None;
-            self.pointer_surface = None;
+        if self.pointer.app.as_deref() == Some(app_id) {
+            self.pointer.app = None;
+            self.pointer.cursor_surface = None;
+            self.pointer.surface = None;
         }
         self.forget_pointer_constraint(app_id);
         info!(%app_id, "gone -> Host::app_closed");
@@ -334,7 +334,7 @@ impl DomicileCompositor {
         self.held_frames.forget(app_id);
         self.suspended.remove(app_id);
         self.presentations.forget(app_id);
-        let unreported = self.frame_callbacks.forget(app_id);
+        let unreported = self.frame_pacing.callbacks.forget(app_id);
         self.answer_unreported(unreported);
         self.casting.window_gone(app_id);
         self.shm_refused.forget(app_id);

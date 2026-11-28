@@ -458,7 +458,8 @@ impl DomicileCompositor {
     pub fn reset_the_idle_clock(&mut self, idle: &IdleConfig) {
         let was_dark = self.the_screens_are_dark();
         // Keep client inhibitors; see [`Idle::takes_over_from`].
-        self.idle = Idle::after(idle, Instant::now()).takes_over_from(&mut self.idle);
+        self.blanking.idle =
+            Idle::after(idle, Instant::now()).takes_over_from(&mut self.blanking.idle);
         debug!("the idle clock starts over from the reloaded timeouts");
         // Not fatal on reload, unlike at startup: the desktop just stops
         // blanking and locking on its own. Logged so it is not silent.
@@ -508,10 +509,10 @@ impl DomicileCompositor {
     ///
     /// PAM that startup would refuse keeps the current verifier.
     pub fn rekey_the_lock(&mut self, lock: &LockConfig) {
-        match pam::for_the_desk(lock.service(), &self.pam_confdir) {
+        match pam::for_the_desk(lock.service(), &self.locking.pam_confdir) {
             Err(why) => error!(%why, "the reloaded lock cannot be used; the current one stays"),
             Ok(verifier) => {
-                self.lock.rekeyed(Box::new(verifier));
+                self.locking.lock.rekeyed(Box::new(verifier));
                 debug!("taking up a reloaded lock");
             }
         }

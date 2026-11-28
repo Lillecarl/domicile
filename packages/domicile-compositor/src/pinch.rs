@@ -34,7 +34,7 @@ impl DomicileCompositor {
         {
             // A begin for a window the pointer is not on starts nothing, and
             // so must not end the pointer window's pinch either.
-            if self.pointer_app.as_deref() != Some(app_id) || self.surface_for(app_id).is_none() {
+            if self.pointer.app.as_deref() != Some(app_id) || self.surface_for(app_id).is_none() {
                 return;
             }
             self.cancel_pinch();

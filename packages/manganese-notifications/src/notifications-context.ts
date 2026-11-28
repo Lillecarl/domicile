@@ -1,5 +1,5 @@
 import type { createHandle } from "@domicile-desktop/component-library/Popover";
-import { useProvided } from "@domicile-desktop/manganese-host/use-provided";
+import { useProvided } from "@domicile-desktop/react/use-provided";
 import { createContext } from "react";
 
 /** What opens the notification drawer from any bar's bell. */

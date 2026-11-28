@@ -3,7 +3,7 @@ import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { defineOptions, option } from "@domicile-desktop/sdk/options";
 import { act, renderHook } from "@testing-library/react";
 
-import { useShellOptions } from "./useShellOptions";
+import { useShellOptions } from "./use-shell-options";
 
 const OPTIONS = defineOptions({
   clock: { format: option.choice("Clock format", ["24h", "12h"], "24h") },

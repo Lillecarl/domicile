@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+/// <reference types="@domicile-desktop/react/elements" />
 
 import { usePointerConfinement } from "@domicile-desktop/react/pointer-confinement";
 import type { AppFocusReleaseRequest } from "@domicile-desktop/sdk/app-element";

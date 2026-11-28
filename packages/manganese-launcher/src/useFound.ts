@@ -1,4 +1,4 @@
-import { superseded } from "@domicile-desktop/manganese-host/superseded";
+import { superseded } from "@domicile-desktop/react/superseded";
 import type { DomicileFileSearch } from "@domicile-desktop/sdk/domicile-host";
 import { useEffect, useState } from "react";
 

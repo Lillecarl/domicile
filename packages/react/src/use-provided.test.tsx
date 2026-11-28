@@ -23,9 +23,7 @@ describe("useProvided", () => {
     // React logs the error it rethrows; that is the failure under test.
     const logged = spyOn(console, "error").mockImplementation(() => undefined);
 
-    expect(() => render(<ShowsName />)).toThrow(
-      "manganese: a name was not provided",
-    );
+    expect(() => render(<ShowsName />)).toThrow(/^a name was not provided$/);
     logged.mockRestore();
   });
 });

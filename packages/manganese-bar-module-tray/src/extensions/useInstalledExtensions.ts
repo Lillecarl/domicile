@@ -1,4 +1,4 @@
-import { watchHost } from "@domicile-desktop/manganese-host/watch-host";
+import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { InstalledExtension } from "@domicile-desktop/sdk/extension";
 import { useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+/// <reference types="@domicile-desktop/react/elements" />
 
 import type { WindowPopup } from "./popup";
 

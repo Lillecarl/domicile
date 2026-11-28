@@ -46,7 +46,7 @@ describe("useDomicile", () => {
   it("throws without a provider", () => {
     quietly(() => {
       expect(() => render(<NamesFocused />)).toThrow(
-        "useDomicile: no <DomicileProvider> above",
+        "useDomicile: the desktop (<DomicileProvider>) was not provided",
       );
     });
   });
@@ -94,7 +94,7 @@ describe("useAppDomicile", () => {
   it("throws without a provider", () => {
     quietly(() => {
       expect(() => render(<HasFiles />)).toThrow(
-        "useAppDomicile: no <DomicileProvider> above",
+        "useAppDomicile: the desktop (<DomicileProvider>) was not provided",
       );
     });
   });

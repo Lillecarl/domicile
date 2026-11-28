@@ -10,7 +10,6 @@ system-battery
 component-library
 system-network
 system-bluetooth
-manganese-host
 manganese-address
 manganese-bar
 manganese-page-requests

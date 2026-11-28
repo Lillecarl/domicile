@@ -3,7 +3,7 @@ import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
 import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
 import { PanelFooter } from "@domicile-desktop/component-library/PanelFooter";
 import { Switch } from "@domicile-desktop/component-library/Switch";
-import { useRequests } from "@domicile-desktop/manganese-host/useRequests";
+import { useRequests } from "@domicile-desktop/react/use-requests";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type {
   SavedWifi,

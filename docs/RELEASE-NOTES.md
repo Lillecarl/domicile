@@ -45,6 +45,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - `idle.ignore_pointer_motion` keeps a drifting mouse from holding the desktop awake. [`idle`](SHELL-CONFIG.md#idle)
 - Pointer lock and confinement come with the SDK: `followPointerLock` (`@domicile-desktop/sdk/pointer-lock`) and `usePointerLock`, `usePointerConfinement` (`@domicile-desktop/react`) grant them to the window with the keyboard, and the simple shell uses them. [Windows](WRITING-A-SHELL.md#windows)
 - The simple shell asks for the passphrase on a locked desktop, and a conformance test names what it answers of each ask the SDK lists (`PortalKind`, `WindowRequestKind`, the host's events, `PointerConstraint` from `@domicile-desktop/sdk/pointer-constraint`, and a `<webview>`'s asks). [`shell-simple`](/packages/shell-simple)
+- `@domicile-desktop/react` has `useShellOptions` for your shell's options, `useRequests` for requests to a system service, `useNamedIcons` and `sharedIconTheme` for icons by name, `watchHost` to follow an attribute outside React, `useProvided` for a context that must be set, and `superseded` for a `searchFiles` call a newer one replaced. [With React](WRITING-A-SHELL.md#with-react)
 
 ### Breaking changes
 
@@ -56,6 +57,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - `domicile close-window`, `kill-window`, `accessibility`, `accessibility-act` and `devtools` take the window as `--window <id>`, not a positional argument, and the MCP server's `close_window` takes `window`, not `id`. An agent's `send_shell` acts on the agent's own window, never the user's focus, so it refuses a command that acts on the desk, such as `workspace 2`, and no longer waits for the user to step away. [The domicile command](CLI.md#a-window-by-its-id-or-the-focus)
 - `@domicile-desktop/system-audio`'s `Timing` takes `reopenMaxMs`: with no sound server, the watch waits twice as long before each try, up to it.
 - Manganese's browser UI is its own package, `@domicile-desktop/manganese-browser`. Import `AppMenuBar` and `BROWSER_KEYS` from `@domicile-desktop/manganese-browser/AppMenuBar` and `@domicile-desktop/manganese-browser/browser-command`, not `@domicile-desktop/manganese-window-management/browser/…`.
+- `@domicile-desktop/manganese-host` is gone: import its helpers from `@domicile-desktop/react` (`use-shell-options`, `use-requests`, `use-named-icons`, `followed-icon-theme`, `watch-host`, `use-provided`, `superseded`), and reference `@domicile-desktop/react/elements` for `<app>` and `<webview>` in JSX. `useDomicile` and `useAppDomicile` without a provider throw `the desktop (<DomicileProvider>) was not provided`. [`@domicile-desktop/react`](/packages/react/README.md)
 
 ### Fixes
 

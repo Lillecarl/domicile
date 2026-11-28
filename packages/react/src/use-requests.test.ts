@@ -5,7 +5,7 @@ import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { act, renderHook } from "@testing-library/react";
 
-import { useRequests } from "./useRequests";
+import { useRequests } from "./use-requests";
 
 const REFUSED: SystemError = {
   kind: SystemErrorKind.Dbus,

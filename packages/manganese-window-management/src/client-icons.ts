@@ -3,8 +3,8 @@
 
 import type { Option, Result } from "@cprussin/option-result";
 import { None, Ok } from "@cprussin/option-result";
-import type { IconTheme } from "@domicile-desktop/manganese-host/followed-icon-theme";
-import { sharedIconTheme } from "@domicile-desktop/manganese-host/followed-icon-theme";
+import type { IconTheme } from "@domicile-desktop/react/followed-icon-theme";
+import { sharedIconTheme } from "@domicile-desktop/react/followed-icon-theme";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import type { IconLookup } from "@domicile-desktop/system-apps/app-icons";

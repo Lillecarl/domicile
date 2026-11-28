@@ -1,10 +1,11 @@
-// The config's icon theme, followed once per desktop and shared by the
-// launcher and tray menus.
+// The config's icon theme, followed once per desktop and shared by everything
+// that draws icons by name.
 
-import { perDesktop } from "@domicile-desktop/react/per-desktop";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { IconThemeDesktop } from "@domicile-desktop/sdk/icon-theme";
 import { watchIconTheme } from "@domicile-desktop/sdk/icon-theme";
+
+import { perDesktop } from "./per-desktop";
 
 /** The icon theme as last read, or `undefined` for `hicolor` only. */
 export type IconTheme = () => Promise<string | undefined>;

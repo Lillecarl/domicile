@@ -1,6 +1,6 @@
 // The tray's state, held once for every bar's tray.
 
-import { useProvided } from "@domicile-desktop/manganese-host/use-provided";
+import { useProvided } from "@domicile-desktop/react/use-provided";
 import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import type {
   Extension,

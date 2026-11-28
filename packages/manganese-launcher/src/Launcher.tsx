@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+/// <reference types="@domicile-desktop/react/elements" />
 
 import { ListFilter } from "@domicile-desktop/component-library/ListFilter";
 import { highlightIn } from "@domicile-desktop/component-library/list-walk";

@@ -20,7 +20,6 @@ your own.
 
 | Package | Holds |
 |---|---|
-| [`manganese-host`](../manganese-host/README.md) | The desktop as React context, one value per desktop, shared watches |
 | [`manganese-bar`](../manganese-bar/README.md) | The top bar and the context its items read |
 | `manganese-bar-module-*` | One bar item each: `launcher-button`, `tray`, `workspace-switcher`, `clock`, `mode`, `keymap`, `theme-switch`, `idle-inhibitor`, `brightness`, `volume`, `bluetooth`, `network`, `battery`, `notifications`, `sharing`, and `gmail`, which no default bar has. The hardware items also export their quick settings parts as `quick-settings` |
 | [`manganese-window-management`](../manganese-window-management/README.md) | Tiling, floating, workspaces, keybindings and commands, window frames, title bars and tabs |

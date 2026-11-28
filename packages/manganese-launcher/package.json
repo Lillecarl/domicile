@@ -3,7 +3,7 @@
     "@cprussin/option-result": "catalog:",
     "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/manganese-address": "workspace:*",
-    "@domicile-desktop/manganese-host": "workspace:*",
+    "@domicile-desktop/react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
     "@domicile-desktop/system-apps": "workspace:*",
     "@pandacss/dev": "catalog:",

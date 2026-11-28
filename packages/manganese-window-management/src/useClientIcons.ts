@@ -1,4 +1,4 @@
-import { useNamedIcons } from "@domicile-desktop/manganese-host/useNamedIcons";
+import { useNamedIcons } from "@domicile-desktop/react/use-named-icons";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 
 import type { ClientIcons } from "./client-icons";

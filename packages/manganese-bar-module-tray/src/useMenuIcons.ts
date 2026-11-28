@@ -1,5 +1,5 @@
 import type { Result } from "@cprussin/option-result";
-import { useNamedIcons } from "@domicile-desktop/manganese-host/useNamedIcons";
+import { useNamedIcons } from "@domicile-desktop/react/use-named-icons";
 import type { MenuEntry } from "@domicile-desktop/sdk/dbusmenu";
 import { MenuEntryKind } from "@domicile-desktop/sdk/dbusmenu";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";

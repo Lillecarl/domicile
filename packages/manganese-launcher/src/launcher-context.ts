@@ -1,4 +1,4 @@
-import { useProvided } from "@domicile-desktop/manganese-host/use-provided";
+import { useProvided } from "@domicile-desktop/react/use-provided";
 import { createContext } from "react";
 
 /** What opens the launcher, for a button outside it. */

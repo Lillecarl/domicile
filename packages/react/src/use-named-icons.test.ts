@@ -4,8 +4,8 @@ import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { renderHook, waitFor } from "@testing-library/react";
 
-import type { NamedIcons } from "./useNamedIcons";
-import { useNamedIcons } from "./useNamedIcons";
+import type { NamedIcons } from "./use-named-icons";
+import { useNamedIcons } from "./use-named-icons";
 
 /** Icons for the names in `pictures`, none for any other. */
 const answering =

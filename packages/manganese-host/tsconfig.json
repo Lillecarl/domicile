@@ -1,9 +1,0 @@
-{
-  "compilerOptions": {
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "types": ["bun", "@domicile-desktop/test-support"]
-  },
-  "extends": "@cprussin/tsconfig/react.json",
-  "include": ["src", "panda.config.ts"]
-}

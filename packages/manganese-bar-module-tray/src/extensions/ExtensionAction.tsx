@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+/// <reference types="@domicile-desktop/react/elements" />
 
 import { Button } from "@domicile-desktop/component-library/Button";
 import { Popover } from "@domicile-desktop/component-library/Popover";

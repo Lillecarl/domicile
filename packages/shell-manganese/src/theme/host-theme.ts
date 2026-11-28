@@ -1,5 +1,5 @@
 import type { ThemeSource } from "@domicile-desktop/component-library/theme-source";
-import { watchHost } from "@domicile-desktop/manganese-host/watch-host";
+import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { rememberedTheme, rememberTheme } from "./remembered-theme";
 

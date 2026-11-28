@@ -235,6 +235,12 @@ export const Shell: ShellModule = mount(Taskbar);
   `useDisplays`, `useAppearance`, `useIdle`, `useLocked`, and
   `usePortalRequests` and the other portal parts. Each rerenders on change.
 - `useWatch(namespace, type, read)` follows any other attribute.
+- `useShellOptions(domicile, options)` follows the shell's
+  [options](#options).
+- For the shell's own parts: `useRequests` tracks requests to a system
+  service, `useNamedIcons` and `sharedIconTheme` read icons by name,
+  `watchHost` follows an attribute outside React, and `useProvided` reads a
+  context that must be set.
 - **Tests:** render under `<FakeDomicile fake={fake}>`
   (`@domicile-desktop/react/fake-domicile`) and drive `fake`, a
   `FakeDomicileHost`.
@@ -1061,8 +1067,9 @@ watchShellOptions(domicile, options, (values) => {
   `options` export has no options.
 - `watchShellOptions(domicile, options, listener)` calls `listener` with the
   values now and on every change. A change needs no rebuild or reload.
-  manganese's React hook is `useShellOptions`
-  (`@domicile-desktop/manganese-host/useShellOptions`).
+  With React, `useShellOptions(domicile, options)`
+  (`@domicile-desktop/react/use-shell-options`) is the values, rerendering on
+  each change.
 - An option the config leaves out takes its default. An unknown key or a bad
   value is dropped and logged, so the shell starts whatever the file says.
 - The Settings app refuses to write a value the declaration refuses. A config

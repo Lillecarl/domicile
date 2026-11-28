@@ -31,6 +31,21 @@ export const Shell = mount(Focused);
 - `./use-watch`: `useWatch(namespace, type, read)`, `read` again on each
   `type` event, via `useSyncExternalStore`. `read` must answer the same value
   until the event; the desktop's lists keep their identity between changes.
+- `./watch-host`: `watchHost(subscribe, read, onValue)`, the same outside
+  React: `onValue` with `read()` now and on each change, once the compositor
+  has said.
+- `./use-shell-options`: `useShellOptions(domicile, options)`, the values the
+  config gives the shell's options.
+- `./use-provided`: `useProvided(context, what)`, a context a provider above
+  must set; throws naming `what` without one.
+- `./use-requests`: `useRequests()` runs requests to a system service by key
+  and says which are pending and which were refused.
+- `./use-named-icons`: `useNamedIcons(domicile, names, icons, failure)`, the
+  icons a lookup finds for `names`.
+- `./followed-icon-theme`: `sharedIconTheme(domicile)`, the config's icon
+  theme followed once per desktop.
+- `./superseded`: `superseded(error)`, whether a host request such as
+  `searchFiles` failed only because a newer one replaced it.
 - Hooks over the desktop's core state, each rerendering on change:
   - `./windows`: `useWindows`, `useFocusedWindow`
   - `./displays`: `useDisplays`
@@ -61,7 +76,8 @@ export const Shell = mount(Focused);
 ## Dependencies
 
 - `@domicile-desktop/sdk` for the desktop's types and `FakeDomicileHost`.
-- `@cprussin/option-result` for `watchPresence`'s `Result`.
+- `@cprussin/option-result` for the `Result`s of `watchPresence`,
+  `useRequests` and `useNamedIcons`.
 - `react` and `react-dom` are peers: the shell's own copies.
 
 ## Working on this package

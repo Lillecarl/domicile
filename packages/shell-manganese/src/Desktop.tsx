@@ -36,8 +36,6 @@ import { useVolumeKeys } from "@domicile-desktop/manganese-bar-module-volume/use
 import { BROWSER_KEYS } from "@domicile-desktop/manganese-browser/browser-command";
 import { Clipboard } from "@domicile-desktop/manganese-clipboard/Clipboard";
 import { useClipboard } from "@domicile-desktop/manganese-clipboard/useClipboard";
-import { sharedIconTheme } from "@domicile-desktop/manganese-host/followed-icon-theme";
-import { useShellOptions } from "@domicile-desktop/manganese-host/useShellOptions";
 import { appSearch } from "@domicile-desktop/manganese-launcher/app-search";
 import type { ApplicationsConfig } from "@domicile-desktop/manganese-launcher/applications-config";
 import { Launcher } from "@domicile-desktop/manganese-launcher/Launcher";
@@ -121,9 +119,11 @@ import type { Workspaces } from "@domicile-desktop/manganese-window-management/w
 import { WorkspacesContext } from "@domicile-desktop/manganese-window-management/workspaces-context";
 import { useAppearance } from "@domicile-desktop/react/appearance";
 import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { sharedIconTheme } from "@domicile-desktop/react/followed-icon-theme";
 import { usePointerLock } from "@domicile-desktop/react/pointer-lock";
 import { useSeats } from "@domicile-desktop/react/seats";
 import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
+import { useShellOptions } from "@domicile-desktop/react/use-shell-options";
 import { previewFile } from "@domicile-desktop/sdk/file-preview";
 import { DEFAULT_NOTIFICATION_ACTION } from "@domicile-desktop/sdk/notification";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";

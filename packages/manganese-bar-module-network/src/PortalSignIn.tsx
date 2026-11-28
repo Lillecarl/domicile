@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+/// <reference types="@domicile-desktop/react/elements" />
 
 import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
 import { css } from "../styled-system/css";

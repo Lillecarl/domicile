@@ -3,7 +3,9 @@
 import type { AppDomicile } from "@domicile-desktop/sdk/desktop/app-desktop";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { ReactNode } from "react";
-import { createContext, useContext } from "react";
+import { createContext } from "react";
+
+import { useProvided } from "./use-provided";
 
 const DomicileContext = createContext<Domicile | AppDomicile | undefined>(
   undefined,
@@ -20,7 +22,7 @@ export const DomicileProvider = ({
 
 /** A shell's desktop, from the provider above. Throws under an app's. */
 export const useDomicile = (): Domicile => {
-  const domicile = useProvided("useDomicile");
+  const domicile = useDesktop("useDomicile");
   if (isShells(domicile)) {
     return domicile;
   } else {
@@ -31,16 +33,10 @@ export const useDomicile = (): Domicile => {
 };
 
 /** The desktop above as an app has it: a shell's has all of it too. */
-export const useAppDomicile = (): AppDomicile => useProvided("useAppDomicile");
+export const useAppDomicile = (): AppDomicile => useDesktop("useAppDomicile");
 
-const useProvided = (hook: string): Domicile | AppDomicile => {
-  const domicile = useContext(DomicileContext);
-  if (domicile === undefined) {
-    throw new Error(`${hook}: no <DomicileProvider> above`);
-  } else {
-    return domicile;
-  }
-};
+const useDesktop = (hook: string): Domicile | AppDomicile =>
+  useProvided(DomicileContext, `${hook}: the desktop (<DomicileProvider>)`);
 
 // Only a shell's desktop manages windows.
 const isShells = (domicile: Domicile | AppDomicile): domicile is Domicile =>

@@ -2,7 +2,7 @@ import type {
   Display,
   DisplaySource,
 } from "@domicile-desktop/component-library/display-source";
-import { watchHost } from "@domicile-desktop/manganese-host/watch-host";
+import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { Display as DomicileDisplay } from "@domicile-desktop/sdk/desktop/displays";
 

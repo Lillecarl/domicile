@@ -1,4 +1,4 @@
-import { watchHost } from "@domicile-desktop/manganese-host/watch-host";
+import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { eachOf } from "@domicile-desktop/sdk/streams";
 import type {

@@ -12,7 +12,7 @@ import { PanelFooter } from "@domicile-desktop/component-library/PanelFooter";
 import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
 import { Switch } from "@domicile-desktop/component-library/Switch";
 import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
-import { useRequests } from "@domicile-desktop/manganese-host/useRequests";
+import { useRequests } from "@domicile-desktop/react/use-requests";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { logger } from "@domicile-desktop/sdk/logger";
 import type { SystemError } from "@domicile-desktop/sdk/system";

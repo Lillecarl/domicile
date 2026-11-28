@@ -170,6 +170,8 @@ Web side:
 
 - `packages/chrome-sdk`: the shell API (elements, the types of the desktop a
   shell is handed, measurement, input).
+- `packages/react`: React for a shell or app: mounting, the desktop as
+  context, hooks over its state, shared watches.
 - `packages/system-battery`: the battery from UPower, on the SDK's system
   calls.
 - `packages/component-library`: shared components and the Panda preset.

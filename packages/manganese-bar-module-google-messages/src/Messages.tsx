@@ -1,5 +1,5 @@
 import { AnimatedChatIcon } from "@domicile-desktop/component-library/AnimatedChatIcon";
-/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+/// <reference types="@domicile-desktop/react/elements" />
 
 import { CountBadge } from "@domicile-desktop/component-library/CountBadge";
 import type { createHandle } from "@domicile-desktop/component-library/Popover";

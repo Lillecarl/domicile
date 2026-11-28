@@ -2,7 +2,6 @@
   "dependencies": {
     "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/manganese-bar": "workspace:*",
-    "@domicile-desktop/manganese-host": "workspace:*",
     "@domicile-desktop/manganese-page-requests": "workspace:*",
     "@domicile-desktop/react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",

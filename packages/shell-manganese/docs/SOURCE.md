@@ -28,4 +28,4 @@ install, so an item it does not depend on cannot be imported.
 elements and binds no `on…` props for their events. `AppWindow` and
 `BrowserWindow` in `@domicile-desktop/manganese-window-management` add
 listeners on a ref. Their JSX types are
-`@domicile-desktop/manganese-host/domicile-elements`.
+`@domicile-desktop/react/elements`.

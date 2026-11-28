@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/manganese-host/domicile-elements" />
+/// <reference types="@domicile-desktop/react/elements" />
 import { IconButton } from "@domicile-desktop/component-library/IconButton";
 import { Slider } from "@domicile-desktop/component-library/Slider";
 import type { PictureInPicture } from "@domicile-desktop/sdk/desktop/picture-in-picture";

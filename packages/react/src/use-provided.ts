@@ -4,7 +4,7 @@ import { useContext } from "react";
 /**
  * The value of `context`, which a provider above must set.
  *
- * Throws without one, naming `what` is missing: a part of the desktop has
+ * Throws without one, naming `what` is missing: a part of the shell has
  * nothing to show without what it reads.
  */
 export const useProvided = <T>(
@@ -13,7 +13,7 @@ export const useProvided = <T>(
 ): T => {
   const value = useContext(context);
   if (value === undefined) {
-    throw new Error(`manganese: ${what} was not provided`);
+    throw new Error(`${what} was not provided`);
   } else {
     return value;
   }

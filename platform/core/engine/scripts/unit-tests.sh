@@ -58,6 +58,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # BeginFrameTime 7, WindowFrame 2, FenceWaits 4, Starvation 4, DroppedImage 4,
 # DownloadFileWatch 4.
 #
+# 1261, and it was 1260 — a page hearing the pointer only while it watches
+# it is one ControlChannel case. Before that
 # 1255, and it was 1251 — a finished download leaving the list once its file
 # moves or is deleted is the DownloadFileWatch suite. Before that
 # 1251, and it was 1249 — whether an Electron app placed its download is two
@@ -452,7 +454,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1260
+FLOOR=1261
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

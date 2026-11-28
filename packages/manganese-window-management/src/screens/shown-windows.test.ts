@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ShownWindow } from "@domicile-desktop/component-library/shown-windows";
+import { ShownWindow } from "@domicile-desktop/manganese-portal-dialog/shown-windows";
 
 import type { Placement } from "../placement";
 import { shownWindowsOf } from "./shown-windows";

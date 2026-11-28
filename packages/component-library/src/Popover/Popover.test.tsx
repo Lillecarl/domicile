@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { choose } from "@domicile-desktop/test-support/choose";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import {
   drawAt,
@@ -15,8 +16,6 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-
-import { choose } from "../__test__/choose";
 import { restOn } from "../__test__/rest-on";
 import { springTransition } from "../__test__/spring-transition";
 import { Button } from "../Button/Button";

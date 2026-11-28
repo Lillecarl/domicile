@@ -2,7 +2,6 @@ import { useDisplays } from "@domicile-desktop/component-library/DisplayProvider
 import { applyFont } from "@domicile-desktop/component-library/font";
 import { createHandle } from "@domicile-desktop/component-library/Popover";
 import { PopupScene } from "@domicile-desktop/component-library/PopupScene";
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
 import { useTheme } from "@domicile-desktop/component-library/ThemeProvider";
 import { createToastManager } from "@domicile-desktop/component-library/Toaster";
 import { useApps } from "@domicile-desktop/component-library/useApps";
@@ -59,6 +58,7 @@ import { useNotifications } from "@domicile-desktop/manganese-notifications/useN
 import { useNow } from "@domicile-desktop/manganese-notifications/useNow";
 import type { ShellLinks } from "@domicile-desktop/manganese-page-requests/shell-links";
 import { ShellLinksContext } from "@domicile-desktop/manganese-page-requests/shell-links";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
 import { useWallpapers } from "@domicile-desktop/manganese-wallpaper/useWallpapers";
 import { Wallpaper } from "@domicile-desktop/manganese-wallpaper/Wallpaper";
 import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpapers";

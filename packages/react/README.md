@@ -51,8 +51,10 @@ export const Shell = mount(Focused);
   - `./displays`: `useDisplays`
   - `./appearance`: `useAppearance`
   - `./session`: `useIdle`, `useLocked`
-  - `./portals`: `usePortalRequests`, `useCapturing`, `useBoundShortcuts`,
-    `usePortalWallpaper`
+  - `./portals`: `useCapturing`, `useBoundShortcuts`, `usePortalWallpaper`
+- `./portals`: `usePortalRequests(domicile)`, the open portal requests,
+  oldest first, each with its own `answer`, for a shell that draws its own
+  dialogs. See [Choosing dialogs](/docs/PORTALS.md#choosing-dialogs).
 - Pointer lock and confinement for the window with the keyboard, whose
   client asked (see [Windows](/docs/WRITING-A-SHELL.md#windows)):
   - `./pointer-lock`: `usePointerLock(domicile.windows)`, once per shell.

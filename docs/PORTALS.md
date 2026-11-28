@@ -10,7 +10,7 @@ Mount `PortalDialogs` once, anywhere in a React shell:
 ```tsx
 /// <reference types="@domicile-desktop/react/elements" />
 
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
 import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 import { mount } from "@domicile-desktop/react/mount";
 import { useWindows } from "@domicile-desktop/react/windows";
@@ -49,11 +49,74 @@ Next:
 - Its props, the kinds it draws, and refusing every request from a shell
   without React:
   [Application dialogs](SHELL-DESKTOP-EVENTS.md#application-dialogs).
-- Drawing your own dialogs: read `domicile.portals.requests` and answer each
-  with `domicile.portals.answer(id, answer)`. The kinds and answers are in
-  `@domicile-desktop/sdk/portal`.
+- Drawing some or all dialogs yourself: [Choosing dialogs](#choosing-dialogs).
 - How requests reach the shell: [Design](#design) and
   [Key decisions](#key-decisions) below.
+
+## Choosing dialogs
+
+Pass `dialogs` to draw some kinds yourself. It maps a `PortalKind` to a
+component; `PortalDialogs` draws manganese's dialog for every kind you leave
+out:
+
+```tsx
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
+import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
+import { PortalAnswer, PortalKind } from "@domicile-desktop/sdk/portal";
+
+const Ask = ({
+  answer,
+  asker,
+  request,
+}: PortalDialogProps<PortalKind.Access>) => (
+  <button onClick={() => answer(PortalAnswer.Access())} type="button">
+    {asker}: {request.body.title}
+  </button>
+);
+
+const Dialogs = () => (
+  <PortalDialogs
+    dialogs={{ [PortalKind.Access]: Ask }}
+    domicile={useDomicile()}
+  />
+);
+```
+
+- `PortalDialogProps<K>` is the request of kind `K`, its `answer`, and what
+  manganese's dialogs read: `apps`, `asker`, `presence`, `screen`, `folders`,
+  `domicile` and the rest.
+- Each `manganese-portal-dialog-<name>` package exports its dialog in that
+  shape, such as `AccessPortalDialog`, so you can wrap or reuse one.
+- `PortalDialogs` still stacks, refuses unknown kinds, claims casts to TVs,
+  and draws the capturing indicator and recording toolbar.
+
+To draw every dialog yourself, use `usePortalRequests(domicile)` from
+`@domicile-desktop/react/portals`. It has no UI and no component library:
+
+```tsx
+import { usePortalRequests } from "@domicile-desktop/react/portals";
+import { PortalAnswer, PortalKind } from "@domicile-desktop/sdk/portal";
+
+const Dialogs = () =>
+  usePortalRequests(useDomicile()).map((request) =>
+    request.kind === PortalKind.Access ? (
+      <button
+        key={request.id}
+        onClick={() => request.answer(PortalAnswer.Access())}
+        type="button"
+      >
+        {request.body.title}
+      </button>
+    ) : undefined,
+  );
+```
+
+- It lists the open requests, oldest first, each with an `answer` bound to
+  it. A request leaves once the compositor drops it, answered or withdrawn.
+- Refuse each kind you do not draw with `PortalAnswer.Refused()`, except
+  `Inhibit`, which takes no answer. A request no one answers stays pending.
+- A cast to a TV asks through a screen cast request. `claimCastRequest` in
+  `@domicile-desktop/sdk/cast` says which requests are a cast's.
 
 ## Design
 
@@ -85,7 +148,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
 | Interfaces, one crate each, that reach the compositor only through a trait of their own (`Settings` in `domicile-portal-settings`) | `packages/domicile-portal-<name>/` |
 | `portalrequests` event, `answerPortalRequest()` | `control_channel.mojom`, `modules/domicile/`; new files only, no patch |
 | Request kinds, parsed with Zod | `@domicile-desktop/sdk/portal` |
-| Ready-made dialogs for any shell | `@domicile-desktop/component-library/PortalDialogs` |
+| Ready-made dialogs for any shell | `@domicile-desktop/manganese-portal-dialogs` |
 | `parent_window` to window lookup | `zxdg_exporter_v2` / `v1` in the compositor |
 | EIS server: devices per grant, regions, translation to seat input | `packages/domicile-compositor/src/eis.rs` |
 | Interface routing | `packages/distro/share/domicile.portal`, `packages/distro/share/domicile-portals.conf` |

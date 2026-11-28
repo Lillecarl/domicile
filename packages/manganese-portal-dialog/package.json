@@ -1,0 +1,65 @@
+{
+  "dependencies": {
+    "@base-ui/react": "catalog:",
+    "@cprussin/option-result": "catalog:",
+    "@domicile-desktop/component-library": "workspace:*",
+    "@domicile-desktop/sdk": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "@phosphor-icons/react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "description": "The pieces Domicile's portal dialogs share: their presence, the screen, window and region pickers, the modal file picker, and how windows and sources are named.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/preset-panda": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    "./device-names": "./src/device-names.ts",
+    "./frame-point": "./src/frame-point.ts",
+    "./ModalFilePicker": "./src/ModalFilePicker.tsx",
+    "./on-frame": "./src/on-frame.ts",
+    "./picking": "./src/picking.ts",
+    "./portal-dialog-props": "./src/portal-dialog-props.ts",
+    "./presence": "./src/presence.ts",
+    "./RegionPicker": "./src/RegionPicker.tsx",
+    "./SourcePicker": "./src/SourcePicker.tsx",
+    "./shown-windows": "./src/shown-windows.ts",
+    "./source-choices": "./src/source-choices.tsx",
+    "./source-name": "./src/source-name.ts",
+    "./WindowIcon": "./src/WindowIcon.tsx"
+  },
+  "files": [
+    "src/**",
+    "styled-system/**",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/manganese-portal-dialog",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "packages/manganese-portal-dialog",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "prepare": "panda codegen --log-level silent",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

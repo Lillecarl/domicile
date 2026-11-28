@@ -76,7 +76,7 @@ export const Shell: ShellModule = (root, domicile) => {
   // This shell draws no dialogs, so it refuses what applications ask through
   // the desktop portal rather than leave them waiting. Inhibitors ask nothing.
   // A React shell mounts `PortalDialogs` from
-  // `@domicile-desktop/component-library` instead.
+  // `@domicile-desktop/manganese-portal-dialogs` instead.
   const refuse = () => {
     for (const request of domicile.portals.requests ?? []) {
       if (request.kind !== PortalKind.Inhibit) {

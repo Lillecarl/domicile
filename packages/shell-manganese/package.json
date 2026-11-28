@@ -32,6 +32,7 @@
     "@domicile-desktop/manganese-quick-settings": "workspace:*",
     "@domicile-desktop/manganese-wallpaper": "workspace:*",
     "@domicile-desktop/manganese-window-management": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialogs": "workspace:*",
     "@domicile-desktop/react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
     "@domicile-desktop/system-apps": "workspace:*",

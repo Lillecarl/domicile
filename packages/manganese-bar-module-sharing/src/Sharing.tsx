@@ -1,8 +1,8 @@
 import { Button } from "@domicile-desktop/component-library/Button";
 import { Popover } from "@domicile-desktop/component-library/Popover";
-import { sourceName } from "@domicile-desktop/component-library/source-name";
 import type { App } from "@domicile-desktop/component-library/useApps";
 import { useApps } from "@domicile-desktop/component-library/useApps";
+import { sourceName } from "@domicile-desktop/manganese-portal-dialog/source-name";
 import type { Portals } from "@domicile-desktop/sdk/desktop/portals";
 import type { Captured, Capturing } from "@domicile-desktop/sdk/portal";
 import { CapturedKind, CapturingKind } from "@domicile-desktop/sdk/portal";

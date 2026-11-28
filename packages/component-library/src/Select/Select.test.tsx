@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { choose } from "@domicile-desktop/test-support/choose";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { choose } from "../__test__/choose";
 import { startsAt } from "../__test__/starts-at";
 import type { SelectOption } from "./Select";
 import { Select, SURFACES } from "./Select";

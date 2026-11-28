@@ -193,7 +193,7 @@ Either draw them or refuse them:
 <!-- tab: React -->
 
 ```tsx
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
 import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 
 // Put it anywhere in your shell.
@@ -222,7 +222,7 @@ domicile.portals.on("change", refuse);
 The full props, for a shell with monitors and keybindings of its own:
 
 ```tsx
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
 
 <PortalDialogs
   domicile={domicile}
@@ -251,6 +251,9 @@ import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs
   `DynamicLauncher` with `PortalAnswer.DynamicLauncher(name)`. Pass
   `closedBrowsers` for browser windows you keep running but show as closed,
   such as a background inbox's; the window pickers leave them out.
+- Pass `dialogs` to draw some kinds yourself; `usePortalRequests` in
+  `@domicile-desktop/react/portals` draws none. See
+  [Choosing dialogs](PORTALS.md#choosing-dialogs).
 - The app list, the file picker, the account picture and the wallpaper
   preview read the system through `domicile.files` (desktop entries,
   `mimeapps.list`, directories, pictures).

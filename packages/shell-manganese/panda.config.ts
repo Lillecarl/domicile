@@ -43,9 +43,10 @@ export default defineConfig({
     },
   },
   hash: true,
-  // The shell renders component-library controls and manganese's packages, so
-  // it must scan their source to emit their CSS rules. Hashing is deterministic
-  // per preset, so their runtime class names match the rules generated here.
+  // The shell renders component-library controls and manganese's packages,
+  // portal dialogs included, so it must scan their source to emit their CSS
+  // rules. Hashing is deterministic per preset, so their runtime class names
+  // match the rules generated here.
   include: [
     "./src/**/*.{ts,tsx}",
     "../../packages/component-library/src/**/*.{ts,tsx}",

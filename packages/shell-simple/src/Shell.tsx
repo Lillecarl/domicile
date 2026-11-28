@@ -5,7 +5,7 @@
 
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
 import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 import { usePointerConfinement } from "@domicile-desktop/react/pointer-confinement";
 import { usePointerLock } from "@domicile-desktop/react/pointer-lock";

@@ -288,8 +288,9 @@ domicile @domicile-desktop/manganese     # Domicile's own, prebuilt
 ## Build config
 
 `domicile` builds an entry with Vite, transpiling and bundling only. Packages
-ship their CSS prebuilt: manganese's covers all of its packages, and the
-component library's components each load the library's own.
+ship their CSS prebuilt: manganese's covers all of its packages, the
+component library's components each load the library's own, and
+`PortalDialogs` loads one for every portal dialog.
 
 To add a tool, put a `vite.config` in the entry's project (the directory with
 its `package.json`, or the entry's own directory). For Tailwind:

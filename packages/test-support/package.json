@@ -3,6 +3,7 @@
     "@happy-dom/global-registrator": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "happy-dom": "catalog:",
     "zod": "catalog:"
   },
@@ -22,6 +23,7 @@
     ".": {
       "types": "./matchers.d.ts"
     },
+    "./choose": "./src/choose.ts",
     "./emitted-stylesheet": "./src/emitted-stylesheet.ts",
     "./lock-screen-readouts": "./src/lock-screen-readouts.ts",
     "./popup-layout": "./src/popup-layout.ts",

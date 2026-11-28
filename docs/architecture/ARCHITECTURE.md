@@ -175,6 +175,9 @@ Web side:
 - `packages/system-battery`: the battery from UPower, on the SDK's system
   calls.
 - `packages/component-library`: shared components and the Panda preset.
+- `packages/manganese-portal-dialogs`: `PortalDialogs`, which draws each portal request
+  with its dialog from a `packages/manganese-portal-dialog-<interface>` package, one per
+  portal, on the shared pieces in `packages/manganese-portal-dialog`.
 - `packages/system-apps`: installed applications and bookmarks for a
   launcher, read through the desktop's `files`, `processes` and `dbus`.
 - `packages/system-audio`: the mixer's sound server, through `pactl` and

@@ -232,8 +232,11 @@ export const Shell: ShellModule = mount(Taskbar);
 - `/// <reference types="@domicile-desktop/react/elements" />` types `<app>`
   and `<webview>` in JSX.
 - Hooks follow the desktop's state: `useWindows`, `useFocusedWindow`,
-  `useDisplays`, `useAppearance`, `useIdle`, `useLocked`, and
-  `usePortalRequests` and the other portal parts. Each rerenders on change.
+  `useDisplays`, `useAppearance`, `useIdle`, `useLocked`, and the portal
+  parts. Each rerenders on change.
+- `usePortalRequests(domicile)` lists the open portal requests, each with its
+  own `answer`, for a shell that draws its dialogs itself. See
+  [Choosing dialogs](PORTALS.md#choosing-dialogs).
 - `useWatch(namespace, type, read)` follows any other attribute.
 - `useShellOptions(domicile, options)` follows the shell's
   [options](#options).

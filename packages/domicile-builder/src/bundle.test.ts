@@ -135,14 +135,14 @@ describe("bundle", () => {
     expect(built).toContain("royalblue");
   }, 120_000);
 
-  // A shell of its own that mounts only the portal dialogs gets the component
-  // library's prebuilt stylesheet, with no Panda step.
-  it("builds the component library's styles into a shell that mounts only `PortalDialogs`", async () => {
+  // A shell of its own that mounts only the portal dialogs gets their
+  // prebuilt stylesheet, with no Panda step.
+  it("builds the portal dialogs' styles into a shell that mounts only `PortalDialogs`", async () => {
     const desk = mkdtempSync(path.join(tmpdir(), "domicile-builder-"));
     const entry = path.join(desk, "shell.tsx");
     writeFileSync(
       entry,
-      `import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
+      `import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
          import { mount } from "@domicile-desktop/react/mount";
          import { useDomicile } from "@domicile-desktop/react/domicile-provider";
          const Desktop = () => <PortalDialogs domicile={useDomicile()} />;

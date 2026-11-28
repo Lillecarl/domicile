@@ -1,0 +1,21 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build:storybook": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!README.md",
+        "!**/*.test.*",
+        "$TURBO_ROOT$/packages/manganese-portal-dialog*/src/**/*.{ts,tsx}"
+      ]
+    },
+    "prepare": {
+      "inputs": [
+        "panda.config.ts",
+        "src/**/*.{ts,tsx}",
+        "package.json",
+        "$TURBO_ROOT$/packages/manganese-portal-dialog*/src/**/*.{ts,tsx}"
+      ]
+    }
+  }
+}

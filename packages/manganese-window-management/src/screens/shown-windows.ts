@@ -1,4 +1,4 @@
-import { ShownWindow } from "@domicile-desktop/component-library/shown-windows";
+import { ShownWindow } from "@domicile-desktop/manganese-portal-dialog/shown-windows";
 import { appIdOf, browserIdOf } from "../window";
 import type { StageScreen } from "./stage-screens";
 

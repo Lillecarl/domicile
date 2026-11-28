@@ -108,7 +108,6 @@
     "./Popover": "./src/Popover/Popover.tsx",
     "./PopupBoundary": "./src/PopupBoundary/PopupBoundary.tsx",
     "./PopupScene": "./src/PopupScene/PopupScene.tsx",
-    "./PortalDialogs": "./src/PortalDialogs/PortalDialogs.tsx",
     "./Provider": "./src/Provider/Provider.tsx",
     "./panda-package-config": "./src/panda-package-config.ts",
     "./pandacss-preset": "./src/pandacss-preset.ts",
@@ -122,8 +121,6 @@
     "./Slider": "./src/Slider/Slider.tsx",
     "./SliderRow": "./src/SliderRow/SliderRow.tsx",
     "./Switch": "./src/Switch/Switch.tsx",
-    "./shown-windows": "./src/PortalDialogs/shown-windows.ts",
-    "./source-name": "./src/PortalDialogs/source-name.ts",
     "./spacing": "./src/spacing.ts",
     "./springs": "./src/springs.ts",
     "./standalone-theme-source": "./src/ThemeSwitch/standalone-theme-source.ts",
@@ -139,7 +136,8 @@
     "./useApps": "./src/useApps/useApps.ts",
     "./useLeavingRows": "./src/LeavingRows/useLeavingRows.ts",
     "./usePictureUrl": "./src/usePictureUrl/usePictureUrl.ts",
-    "./usePortalWallpaper": "./src/usePortalWallpaper/usePortalWallpaper.ts"
+    "./usePortalWallpaper": "./src/usePortalWallpaper/usePortalWallpaper.ts",
+    "./useSpringFrom": "./src/ModalDialog/useSpringFrom.ts"
   },
   "files": [
     "src/**",

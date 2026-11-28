@@ -29,7 +29,9 @@ type CppType =
   | { readonly kind: "vector"; readonly of: CppType }
   | { readonly kind: "array"; readonly of: CppType; readonly length: number }
   | { readonly kind: "map"; readonly of: CppType }
-  | { readonly kind: "named"; readonly name: string };
+  | { readonly kind: "named"; readonly name: string }
+  /** Any JSON value, handed on as it is. */
+  | { readonly kind: "any" };
 
 /** What a JSON value is, which tells an untagged union's alternatives apart. */
 type JsonKind = "string" | "bool" | "number" | "list" | "dict";
@@ -45,9 +47,15 @@ type Field = {
    * `required`: the key must be there. `optional`: absent or `null` is
    * `std::nullopt`. `defaulted`: absent keeps `initializer`. `named`: an enum
    * that keeps `initializer` when absent or a name this engine does not know,
-   * as a newer compositor may write.
+   * as a newer compositor may write. `unsettable`: absent is `std::nullopt`,
+   * and `null` a held `std::nullopt`, which unsets it.
    */
-  readonly presence: "required" | "optional" | "defaulted" | "named";
+  readonly presence:
+    | "required"
+    | "optional"
+    | "defaulted"
+    | "named"
+    | "unsettable";
   readonly initializer?: string | undefined;
   readonly doc?: string | undefined;
 };
@@ -114,6 +122,8 @@ export type ReaderOptions = {
   readonly name: string;
   /** The header comment's lines. */
   readonly header: readonly string[];
+  /** The C++ namespace, `domicile::wire` unless another wire's. */
+  readonly namespace?: string;
 };
 
 const KEYWORDS = new Set([
@@ -460,6 +470,8 @@ class Model {
         return "dict";
       case "optional":
         throw new Error("an untagged union's alternative may be null");
+      case "any":
+        throw new Error("an untagged union's alternative may be any value");
       case "named": {
         const kind = this.kinds.get(type.name);
         if (kind === undefined) {
@@ -474,6 +486,7 @@ class Model {
     name: string,
     schema: JsonSchema,
     tag: string | undefined,
+    unsetting = false,
   ): void {
     const base =
       schema.$ref === undefined
@@ -483,7 +496,7 @@ class Model {
     const fields = Object.entries(schema.properties ?? {})
       .filter(([key]) => key !== tag)
       .map(([key, property]) =>
-        this.field(name, key, property, required.has(key)),
+        this.field(name, key, property, required.has(key), unsetting),
       );
     this.declarations.push({
       base,
@@ -500,11 +513,21 @@ class Model {
     key: string,
     property: JsonSchema,
     required: boolean,
+    unsetting: boolean,
   ): Field {
     const { schema, nullable } = withoutNull(property);
-    const type = this.typeOf(schema, `${owner}${pascal(key)}`);
+    const unsets = property["x-null-unsets"] === true;
+    const type = this.typeOf(schema, `${owner}${pascal(key)}`, unsets);
     const doc = property.description;
-    if (nullable) {
+    if (nullable && !required && (unsets || unsetting)) {
+      return {
+        doc,
+        key,
+        member: memberOf(key),
+        presence: "unsettable",
+        type: { kind: "optional", of: { kind: "optional", of: type } },
+      };
+    } else if (nullable) {
       return {
         doc,
         key,
@@ -544,8 +567,14 @@ class Model {
     }
   }
 
-  /** The C++ type of `schema`; an inline object or union is named `name`. */
-  private typeOf(schema: JsonSchema, name: string): CppType {
+  /**
+   * The C++ type of `schema`; an inline object or union is named `name`. An
+   * inline object `unsetting` its keys reads each one's `null` as unsetting.
+   */
+  private typeOf(schema: JsonSchema, name: string, unsetting = false): CppType {
+    if (schema.any === true) {
+      return { kind: "any" };
+    }
     if (schema.$ref !== undefined && schema.properties === undefined) {
       return this.named(this.definition(definitionNamed(schema.$ref)));
     }
@@ -599,7 +628,7 @@ class Model {
           };
         }
         if (!this.declared.has(name)) {
-          this.declareStruct(name, schema, undefined);
+          this.declareStruct(name, schema, undefined, unsetting);
           this.declared.add(name);
         }
         return this.named(name);
@@ -642,6 +671,13 @@ const initializerOf = (value: unknown, key: string): string => {
     return String(value);
   } else if (typeof value === "string") {
     return JSON.stringify(value);
+  } else if (
+    typeof value === "object" &&
+    value !== null &&
+    Object.keys(value).length === 0
+  ) {
+    // An empty map or an object of optional keys: each is its own empty.
+    return "{}";
   } else {
     throw new Error(`${key}'s default is not one C++ can initialize with`);
   }
@@ -667,6 +703,8 @@ const spelled = (type: CppType): string => {
       return `base::flat_map<std::string, ${spelled(type.of)}>`;
     case "named":
       return type.name;
+    case "any":
+      return "base::Value";
   }
 };
 
@@ -690,7 +728,7 @@ const zeroOf = (type: CppType): string => {
 const initializerOfField = (field: Field): string => {
   if (field.initializer !== undefined) {
     return ` = ${field.initializer}`;
-  } else if (field.presence === "optional") {
+  } else if (field.presence === "optional" || field.presence === "unsettable") {
     return "";
   } else {
     return zeroOf(field.type);
@@ -789,6 +827,7 @@ const READERS: Readonly<Record<Field["presence"], string>> = {
   named: "DefaultedName",
   optional: "Optional",
   required: "Required",
+  unsettable: "Unsettable",
 };
 
 const readerOf = (
@@ -896,7 +935,7 @@ class Path {
   // for the reader to return.
   bool Fail(std::string_view why) {
     error_ = keys_.empty() ? std::string(why)
-                           : base::StrCat({Where(), " ", why});
+                           : base::StrCat({"\`", Where(), "\` ", why});
     return false;
   }
 
@@ -948,6 +987,9 @@ bool Read(const base::Value& value, T& out, Path& at);
 template <typename T>
   requires std::is_floating_point_v<T>
 bool Read(const base::Value& value, T& out, Path& at);
+template <typename T>
+  requires std::is_same_v<T, base::Value>
+bool Read(const base::Value& value, T& out, Path& at);
 
 bool Read(const base::Value& value, std::string& out, Path& at) {
   if (const std::string* text = value.GetIfString()) {
@@ -993,6 +1035,15 @@ bool Read(const base::Value& value, T& out, Path& at) {
     return true;
   }
   return at.Fail("is not a number");
+}
+
+// Any value, handed on as it is.
+template <typename T>
+  requires std::is_same_v<T, base::Value>
+bool Read(const base::Value& value, T& out, Path& at) {
+  (void)at;
+  out = value.Clone();
+  return true;
 }
 
 template <typename T>
@@ -1104,6 +1155,25 @@ bool DefaultedName(const base::DictValue& dict,
   return true;
 }
 
+// A key whose \`null\` unsets it, apart from its absence, which leaves it.
+template <typename T>
+bool Unsettable(const base::DictValue& dict,
+                std::string_view key,
+                std::optional<std::optional<T>>& out,
+                Path& at) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    out.reset();
+    return true;
+  }
+  if (value->is_none()) {
+    out.emplace();
+    return true;
+  }
+  Path::Into into(at, std::string(key));
+  return Read(*value, out.emplace().emplace(), at);
+}
+
 // A key that may be absent, which keeps the member's default.
 template <typename T>
 bool Defaulted(const base::DictValue& dict,
@@ -1131,6 +1201,7 @@ export const readerOfLines = (
   const roots = model.lines(options.union, options.reads, options.name);
   const { declarations, valued } = model;
   const guard = guardOf(options.path);
+  const namespace = options.namespace ?? "domicile::wire";
   const header = `${headerComment(options.header)}
 
 #ifndef ${guard}
@@ -1148,7 +1219,7 @@ export const readerOfLines = (
 #include "base/types/expected.h"
 #include "base/values.h"
 
-namespace domicile::wire {
+namespace ${namespace} {
 
 ${declarations.map(declarationOf).join("\n\n")}
 
@@ -1166,7 +1237,7 @@ base::expected<${options.name}, std::string> Read${options.name}(
 // Whether \`type\` is a line Read${options.name} reads.
 bool Reads${options.name}(std::string_view type);
 
-}  // namespace domicile::wire
+}  // namespace ${namespace}
 
 #endif  // ${guard}
 `;
@@ -1184,7 +1255,7 @@ bool Reads${options.name}(std::string_view type);
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 
-namespace domicile::wire {
+namespace ${namespace} {
 
 namespace {
 
@@ -1212,7 +1283,7 @@ bool Reads${options.name}(std::string_view type) {
   return ${options.reads.map((type) => `type == ${literal(type)}`).join(" ||\n         ")};
 }
 
-}  // namespace domicile::wire
+}  // namespace ${namespace}
 `;
   return {
     declared: new Set(declarations.map((declaration) => declaration.name)),
@@ -1229,6 +1300,8 @@ export type WriterOptions = {
   /** The header, from the engine's `src/`. */
   readonly path: string;
   readonly header: readonly string[];
+  /** The C++ namespace, `domicile::wire` unless another wire's. */
+  readonly namespace?: string;
   /** A reader whose header declares types the lines hold too, to reuse. */
   readonly beside?: { readonly path: string; readonly reader: Reader };
 };
@@ -1290,6 +1363,12 @@ template <typename T>
   requires std::is_enum_v<T>
 base::Value ValueOf(T value) {
   return base::Value(NameOf(value));
+}
+
+template <typename T>
+  requires std::is_same_v<T, base::Value>
+base::Value ValueOf(const T& value) {
+  return value.Clone();
 }
 
 template <typename T>
@@ -1375,14 +1454,23 @@ const writerOf = (
           ? "  base::DictValue dict;\n"
           : `  base::DictValue dict =\n      FieldsOf(static_cast<const ${declaration.base}&>(value));\n`;
       const sets = declaration.fields
-        .map((field) =>
-          field.presence === "optional"
-            ? `  if (value.${field.member}) {
+        .map((field) => {
+          if (field.presence === "optional") {
+            return `  if (value.${field.member}) {
     dict.Set(${literal(field.key)}, ValueOf(*value.${field.member}));
   }
-`
-            : `  dict.Set(${literal(field.key)}, ValueOf(value.${field.member}));\n`,
-        )
+`;
+          } else if (field.presence === "unsettable") {
+            return `  if (value.${field.member}) {
+    dict.Set(${literal(field.key)}, *value.${field.member}
+                                       ? ValueOf(**value.${field.member})
+                                       : base::Value());
+  }
+`;
+          } else {
+            return `  dict.Set(${literal(field.key)}, ValueOf(value.${field.member}));\n`;
+          }
+        })
         .join("");
       const unused =
         declaration.fields.length === 0 && declaration.base === undefined
@@ -1456,6 +1544,7 @@ export const writerOfLines = (
     (declaration) => !shared.has(declaration.name),
   );
   const guard = guardOf(options.path);
+  const namespace = options.namespace ?? "domicile::wire";
   // Included only when it declares a type the lines hold.
   const beside =
     options.beside === undefined || own.length === declarations.length
@@ -1478,7 +1567,7 @@ export const writerOfLines = (
 #include "base/containers/flat_map.h"
 #include "base/values.h"
 ${beside}
-namespace domicile::wire {
+namespace ${namespace} {
 
 ${own.map(declarationOf).join("\n\n")}
 ${
@@ -1494,7 +1583,7 @@ ${ownEnums
 // Each line as its reader reads it, tag and all.
 ${roots.map(({ struct }) => `base::DictValue WriteLine(const ${struct}& line);`).join("\n")}
 
-}  // namespace domicile::wire
+}  // namespace ${namespace}
 
 #endif  // ${guard}
 `;
@@ -1510,7 +1599,7 @@ ${roots.map(({ struct }) => `base::DictValue WriteLine(const ${struct}& line);`)
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 
-namespace domicile::wire {
+namespace ${namespace} {
 
 namespace {
 
@@ -1544,7 +1633,7 @@ ${roots
   )
   .join("\n\n")}
 ${ownEnums.length === 0 ? "" : `\n${ownEnums.map(nameOfDefinition).join("\n\n")}\n`}
-}  // namespace domicile::wire
+}  // namespace ${namespace}
 `;
   return { header, source };
 };

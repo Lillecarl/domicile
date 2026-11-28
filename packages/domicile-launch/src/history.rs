@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// How long the engine may take to clear browsing data. Clearing a large cache
@@ -15,7 +16,7 @@ pub const CLEAR_WITHIN: Duration = Duration::from_secs(60);
 
 /// A history search: rows whose URL or title has `text`, last visited before
 /// `end_time`, newest first.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HistoryQuery {
     pub text: String,
     pub end_time: f64,
@@ -23,7 +24,7 @@ pub struct HistoryQuery {
 }
 
 /// One page in the history.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HistoryItem {
     pub url: String,
     pub title: String,
@@ -33,7 +34,7 @@ pub struct HistoryItem {
 }
 
 /// Which browsing data to clear.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct BrowsingData {
     /// The earliest time to clear from.
     pub since: f64,

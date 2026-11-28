@@ -6,10 +6,12 @@
 # `src/shell-wire-enums.ts`, the engine's
 # lists of the same names (`wire_enums.h`, `wire_enums.mojom` and two `.idl`
 # files), its reader of the compositor's lines (`host_lines.{h,cc}`) and its
-# writer of its own (`written_lines.{h,cc}`).
+# writer of its own (`written_lines.{h,cc}`), and its side of the command
+# socket, from `domicile-launch`'s schema (`command_lines.{h,cc}`,
+# `command_replies.{h,cc}`).
 #
-# The schema itself is checked against the Rust types by
-# `domicile-protocol/tests/schema.rs`. A protocol change that is not
+# The schemas themselves are checked against the Rust types by
+# `domicile-protocol/tests/schema.rs` and `domicile-launch/tests/command_schema.rs`. A protocol change that is not
 # regenerated leaves these reading lines the compositor no longer writes, or
 # the engine refusing a name the compositor sends. Fix
 # with `bun run generate` in `packages/chrome-sdk`.
@@ -28,6 +30,10 @@ CHECKED_IN=(
   "$ROOT/packages/domicile-engine/src/components/domicile/common/host_lines.cc"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/written_lines.h"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/written_lines.cc"
+  "$ROOT/packages/domicile-engine/src/components/domicile/common/command_lines.h"
+  "$ROOT/packages/domicile-engine/src/components/domicile/common/command_lines.cc"
+  "$ROOT/packages/domicile-engine/src/components/domicile/common/command_replies.h"
+  "$ROOT/packages/domicile-engine/src/components/domicile/common/command_replies.cc"
   "$ROOT/packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_cursor_shape.idl"
   "$ROOT/packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_theme.idl"
 )

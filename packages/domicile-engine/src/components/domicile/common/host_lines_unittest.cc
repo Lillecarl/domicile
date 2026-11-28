@@ -50,14 +50,14 @@ TEST(HostLinesTest, AMissingKeySaysWhichAndWhere) {
                  R"({"id":1,"image":false,"preview":"a","current":true},)"
                  R"({"id":2,"image":false,"preview":"b"}]})")
                 .error(),
-            "entries[1] has no `current`");
+            "`entries[1]` has no `current`");
 }
 
 TEST(HostLinesTest, AValueOfTheWrongKindIsRefused) {
   EXPECT_EQ(Read(R"({"type":"idle","idle":1})").error(),
-            "idle is not true or false");
+            "`idle` is not true or false");
   EXPECT_EQ(Read(R"({"type":"app_resized","app_id":"a","size":[1]})").error(),
-            "size is not a list of 2");
+            "`size` is not a list of 2");
 }
 
 // An `Option` may be absent or `null`; anything else must be its type.
@@ -70,7 +70,7 @@ TEST(HostLinesTest, AnOptionMayBeAbsentOrNull) {
     EXPECT_EQ(std::get<HostLineAppAnchored>(*read).anchor, std::nullopt);
   }
   EXPECT_EQ(Read(R"({"type":"app_anchored","app_id":"a","anchor":3})").error(),
-            "anchor is not a string");
+            "`anchor` is not a string");
 }
 
 // base::Value holds a whole number past INT32_MAX as a double, so the reader
@@ -87,12 +87,12 @@ TEST(HostLinesTest, AWholeNumberReadsInItsTypesRange) {
                  R"("dialog":false,"client_frame":false,"toplevel_id":"t",)"
                  R"("owner":{"pid":7,"uid":-1,"gid":100}})")
                 .error(),
-            "owner.uid is not a whole number in its type's range");
+            "`owner.uid` is not a whole number in its type's range");
   EXPECT_EQ(Read(R"({"type":"app_appeared","app_id":"a","size":[4,3],)"
                  R"("dialog":false,"client_frame":false,"toplevel_id":"t",)"
                  R"("owner":{"pid":7,"uid":1.5,"gid":100}})")
                 .error(),
-            "owner.uid is not a whole number in its type's range");
+            "`owner.uid` is not a whole number in its type's range");
 }
 
 // A required enum must name one of its values: a cursor nobody knows is not
@@ -100,7 +100,7 @@ TEST(HostLinesTest, AWholeNumberReadsInItsTypesRange) {
 TEST(HostLinesTest, ARequiredEnumMustNameOneOfItsValues) {
   EXPECT_EQ(
       Read(R"({"type":"app_cursor","app_id":"a","cursor":"wiggle"})").error(),
-      "cursor is `wiggle`, which names no CursorShape");
+      "`cursor` is `wiggle`, which names no CursorShape");
 }
 
 // An enum with a default keeps it for a name this engine does not know, which
@@ -124,7 +124,7 @@ TEST(HostLinesTest, ADefaultedEnumKeepsItsDefaultForANameItDoesNotKnow) {
                  R"({"name":"a","position":[0,0],"size":[1,1],"scale":1,)"
                  R"("hdr":true}]})")
                 .error(),
-            "displays[0].hdr is not a string");
+            "`displays[0].hdr` is not a string");
 }
 
 TEST(HostLinesTest, EachEnumValueIsHandedOnByItsWireName) {

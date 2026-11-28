@@ -141,8 +141,9 @@ std::optional<std::string> WhyNot(Profile& profile,
     return base::StrCat({extension.name(), " asks for no sites"});
   }
   for (const std::string& site : settings.sites) {
-    // ParseOneExtensionSettings checked each is a host, by a rule meant to
-    // match URLPattern's. Refused rather than granted if they ever differ.
+    // extension_settings.h's readers checked each is a host, by a rule
+    // meant to match URLPattern's. Refused rather than granted if they
+    // ever differ.
     URLPattern pattern(kSiteSchemes);
     if (pattern.Parse(*SitePattern(site)) !=
         URLPattern::ParseResult::kSuccess) {
@@ -169,7 +170,7 @@ void SetSiteAccess(Profile& profile,
       modifier.SetWithholdHostPermissions(true);
       modifier.RemoveAllGrantedHostPermissions();
       for (const std::string& site : sites) {
-        // ParseOneExtensionSettings checked each site.
+        // extension_settings.h's readers checked each site.
         URLPattern pattern(kSiteSchemes);
         CHECK_EQ(pattern.Parse(*SitePattern(site)),
                  URLPattern::ParseResult::kSuccess);

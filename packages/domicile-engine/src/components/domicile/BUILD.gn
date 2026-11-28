@@ -286,6 +286,31 @@ source_set("written_lines") {
   ]
 }
 
+# The command socket's requests and their reader, generated from
+# domicile-launch's schema.
+source_set("command_lines") {
+  sources = [
+    "common/command_lines.cc",
+    "common/command_lines.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The command socket's replies and their writer, generated beside
+# :command_lines.
+source_set("command_replies") {
+  sources = [
+    "common/command_replies.cc",
+    "common/command_replies.h",
+  ]
+
+  public_deps = [
+    ":command_lines",
+    "//base",
+  ]
+}
+
 # Which LocalSurfaceId shows a synced frame. Wanted by the engine library,
 # which submits at it, and Blink's <app>, which embeds it.
 source_set("synced_frame") {
@@ -488,7 +513,11 @@ source_set("command_protocol") {
   ]
 
   # The names of site permissions and their settings.
-  deps = [ ":site_permissions" ]
+  deps = [
+    ":command_lines",
+    ":command_replies",
+    ":site_permissions",
+  ]
 }
 
 # Waits for the shell window's first page before `load_shell` loads into it.
@@ -1453,6 +1482,7 @@ source_set("extension_settings") {
   ]
 
   public_deps = [
+    ":command_lines",
     ":host_lines",
     "//base",
   ]

@@ -816,7 +816,8 @@ TEST(CommandProtocolTest, RefusesAProfileTheDeskDoesNotHave) {
 }
 
 TEST(CommandProtocolTest, RefusesAProfileThatIsNoId) {
-  for (const char* profile : {R"("")", "7", "null"}) {
+  // Null is left out, as an `Option` is.
+  for (const char* profile : {R"("")", "7"}) {
     Told told;
     const std::string reply =
         Answer(base::StrCat({R"({"type":"open_url","version":1,)",
@@ -824,7 +825,7 @@ TEST(CommandProtocolTest, RefusesAProfileThatIsNoId) {
                              profile, "}"}),
                &told);
     EXPECT_EQ(TypeOf(reply), "refused") << profile;
-    EXPECT_THAT(WhyOf(reply), HasSubstr("\"profile\"")) << profile;
+    EXPECT_THAT(WhyOf(reply), HasSubstr("profile")) << profile;
     EXPECT_FALSE(told.opened) << profile;
   }
 }
@@ -885,7 +886,7 @@ TEST(CommandProtocolTest, RefusesAReuseItDoesNotKnow) {
       R"("app":true,"app_id":"mail","reuse":"raise"})",
       &told);
   EXPECT_EQ(TypeOf(reply), "refused");
-  EXPECT_THAT(WhyOf(reply), HasSubstr("\"reuse\""));
+  EXPECT_THAT(WhyOf(reply), HasSubstr("`reuse` is `raise`"));
   EXPECT_FALSE(told.opened);
 }
 
@@ -907,7 +908,7 @@ TEST(CommandProtocolTest, RefusesAnAppIdThatIsNotAString) {
       R"("app":true,"app_id":7})",
       &told);
   EXPECT_EQ(TypeOf(reply), "refused");
-  EXPECT_THAT(WhyOf(reply), HasSubstr("\"app_id\""));
+  EXPECT_THAT(WhyOf(reply), HasSubstr("`app_id`"));
   EXPECT_FALSE(told.opened);
 }
 
@@ -931,7 +932,7 @@ TEST(CommandProtocolTest, RefusesAnAppThatIsNotABoolean) {
       R"("app":"yes"})",
       &told);
   EXPECT_EQ(TypeOf(reply), "refused");
-  EXPECT_THAT(WhyOf(reply), HasSubstr("\"app\""));
+  EXPECT_THAT(WhyOf(reply), HasSubstr("`app`"));
   EXPECT_FALSE(told.opened);
 }
 
@@ -997,7 +998,8 @@ TEST(CommandProtocolTest, OpensABrowserWindowForTheAgentARequestNames) {
 }
 
 TEST(CommandProtocolTest, RefusesAnAgentThatIsNoSeat) {
-  for (const char* agent : {R"("")", "3", "null"}) {
+  // Null is left out, as an `Option` is.
+  for (const char* agent : {R"("")", "3"}) {
     Told told;
     const std::string reply =
         Answer(base::StrCat({R"({"type":"open_url","version":1,)",
@@ -1005,7 +1007,7 @@ TEST(CommandProtocolTest, RefusesAnAgentThatIsNoSeat) {
                              "}"}),
                &told);
     EXPECT_EQ(TypeOf(reply), "refused") << agent;
-    EXPECT_THAT(WhyOf(reply), HasSubstr("\"agent\"")) << agent;
+    EXPECT_THAT(WhyOf(reply), HasSubstr("agent")) << agent;
     EXPECT_FALSE(told.opened) << agent;
   }
 }
@@ -1177,7 +1179,7 @@ TEST(CommandProtocolTest, RefusesAMediaDeviceItCannotName) {
   const std::string id = Answer(
       R"({"type":"set_media_device","version":1,"kind":"camera"})", &told);
   EXPECT_EQ(TypeOf(id), "refused");
-  EXPECT_THAT(WhyOf(id), HasSubstr("\"id\""));
+  EXPECT_THAT(WhyOf(id), HasSubstr("`id`"));
 
   EXPECT_FALSE(told.device_kind.has_value());
 }
@@ -1380,7 +1382,6 @@ TEST(CommandProtocolTest, ListsEachProfilesSitesWithTheirOwnAdBlocking) {
                 R"("block_ads_and_trackers":"strict",)"
                 R"("protections":{"hide_device_details":false}},)"
                 R"({"profile":"personal","site":"shop.example",)"
-                R"("block_ads_and_trackers":null,)"
                 R"("protections":{"remove_tracking_from_links":false}}]})",
                 base::JSON_PARSE_RFC));
   EXPECT_EQ(TypeOf(Answer(R"({"type":"site_privacy","version":1})", &told,
@@ -1810,7 +1811,7 @@ TEST(CommandProtocolTest, ClearsTheSiteDataOfTheHostARequestNames) {
         R"({"type":"clear_site_data","version":1,"host":7})"}) {
     const std::string no_host = Answer(line, &told);
     EXPECT_EQ(TypeOf(no_host), "refused");
-    EXPECT_THAT(WhyOf(no_host), HasSubstr("\"host\""));
+    EXPECT_THAT(WhyOf(no_host), HasSubstr("host"));
   }
   EXPECT_TRUE(told.cleared_host.empty());
 }

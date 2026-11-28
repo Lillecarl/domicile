@@ -119,6 +119,62 @@ describe("readerOfLines", () => {
     );
   });
 
+  it("hands any value on as it is", () => {
+    const { header: anyHeader, source: anySource } = read(
+      linesOf(
+        { shown: { params: { any: true }, result: { any: true } } },
+        { shown: ["result"] },
+      ),
+      ["shown"],
+    );
+    expect(anyHeader).toContain("  std::optional<base::Value> params;\n");
+    expect(anyHeader).toContain("  base::Value result;\n");
+    expect(anySource).toContain("out = value.Clone();");
+  });
+
+  it("tells a null that unsets from a key left out", () => {
+    const { header: unsetHeader, source: unsetSource } = read(
+      linesOf(
+        {
+          shown: {
+            mode: {
+              anyOf: [{ $ref: "#/$defs/Tilt" }, { type: "null" }],
+              "x-null-unsets": true,
+            },
+            switches: {
+              default: {},
+              properties: { on: { type: ["boolean", "null"] } },
+              type: "object",
+              "x-null-unsets": true,
+            },
+          },
+        },
+        {},
+        { Tilt: { enum: ["none", "rotate-90"], type: "string" } },
+      ),
+      ["shown"],
+    );
+    expect(unsetHeader).toContain(
+      "  std::optional<std::optional<Tilt>> mode;\n",
+    );
+    expect(unsetHeader).toContain("  std::optional<std::optional<bool>> on;\n");
+    expect(unsetSource).toContain('Unsettable(dict, "mode", out.mode, at)');
+    expect(unsetSource).toContain('Unsettable(dict, "on", out.on, at)');
+  });
+
+  it("names the namespace it is told to", () => {
+    const { header: named } = readerOfLines(PRESENCES, {
+      header: ["A test."],
+      name: "TestLine",
+      namespace: "domicile::test_wire",
+      path: "components/test/test_lines.h",
+      reads: ["shown"],
+      union: "Line",
+    });
+    expect(named).toContain("namespace domicile::test_wire {");
+    expect(named).not.toContain("namespace domicile::wire {");
+  });
+
   it("refuses a definition that holds itself", () => {
     expect(() =>
       read(

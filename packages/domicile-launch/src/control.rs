@@ -363,7 +363,9 @@ pub enum Request {
 }
 
 /// What [`Request::OpenApp`] does when an app window with its id is open.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum AppReuse {
     /// Open another window.

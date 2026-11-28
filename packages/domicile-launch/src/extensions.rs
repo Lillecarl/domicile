@@ -4,6 +4,7 @@
 //! The same shape crosses three hops, as [`crate::media_devices`] does: the
 //! engine's command socket, the control socket and `domicile-app-host`.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// An extension's chrome://extensions settings, as the config's
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub use domicile_protocol::{ExtensionSettings, SiteAccess, SiteAccessMode};
 
 /// One installed extension.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct InstalledExtension {
     pub id: String,
     pub name: String,

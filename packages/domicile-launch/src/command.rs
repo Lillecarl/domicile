@@ -91,6 +91,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use domicile_config::AdBlocking;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::browser_profiles::BrowserProfileList;
@@ -119,7 +120,7 @@ const VERSION: u32 = 1;
 pub(crate) const NO_SHELL_WINDOW: &str = "this engine has no shell window to load a shell into";
 
 /// The engine's reply.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Reply {
     /// The engine is serving the shell.
@@ -173,7 +174,7 @@ pub enum Reply {
 }
 
 /// A browser window as the user has it now, as `browser_windows` lists it.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 pub struct BrowserWindowLayout {
     /// Its id in the engine.
     pub id: String,
@@ -456,6 +457,45 @@ pub fn browser_windows_line() -> String {
     line(&Command::BrowserWindows { version: VERSION })
 }
 
+/// The JSON Schema of the command socket: each [`Command`] as this side
+/// writes it and each [`Reply`] as this side reads it, with every type they
+/// hold as a definition.
+///
+/// `wire/command.schema.json` is this, and the engine's side is generated from
+/// it; `tests/command_schema.rs` fails when the file is stale.
+///
+/// # Panics
+///
+/// When a type is held both ways and its two schemas differ, which one
+/// definition cannot say.
+pub fn command_schema() -> schemars::Schema {
+    let mut writing = schemars::generate::SchemaSettings::draft2020_12()
+        .for_serialize()
+        .into_generator();
+    let command = writing.subschema_for::<Command>();
+    let mut reading = schemars::generate::SchemaSettings::draft2020_12()
+        .for_deserialize()
+        .into_generator();
+    let reply = reading.subschema_for::<Reply>();
+    let mut definitions = writing.take_definitions(true);
+    for (name, read) in reading.take_definitions(true) {
+        if let Some(written) = definitions.get(&name) {
+            assert!(
+                *written == read,
+                "{name} is written and read with different schemas"
+            );
+        }
+        definitions.insert(name, read);
+    }
+    schemars::json_schema!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CommandLine",
+        "description": "A line on the engine's command socket: a request, or the engine's reply.",
+        "oneOf": [command, reply],
+        "$defs": definitions,
+    })
+}
+
 /// Parses one reply line, without its trailing newline.
 ///
 /// An unparseable reply is an error, not a [`Reply::Refused`]: it comes from
@@ -464,11 +504,11 @@ pub fn reply(line: &str) -> Result<Reply, serde_json::Error> {
     serde_json::from_str(line)
 }
 
-/// A request to the engine.
+/// A request to the engine, as `command_schema` names it.
 ///
 /// Field order matches the documented key order, so live lines are easy to
 /// compare against the docs.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Command<'a> {
     LoadShell {
@@ -526,8 +566,11 @@ enum Command<'a> {
         // Left out to leave it, `null` to go back to the profile's. The
         // engine refuses a request with neither this nor `protections`.
         #[serde(skip_serializing_if = "Option::is_none")]
+        #[schemars(extend("x-null-unsets" = true))]
         block_ads_and_trackers: Option<Option<AdBlocking>>,
+        // Each as `block_ads_and_trackers` is.
         #[serde(skip_serializing_if = "no_protections")]
+        #[schemars(extend("x-null-unsets" = true))]
         protections: &'a BTreeMap<SiteProtection, Option<bool>>,
     },
     LoadUnpacked {
@@ -620,6 +663,8 @@ enum Command<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         agent: Option<String>,
         method: &'a str,
+        // Left out for none: the engine sends an empty object.
+        #[serde(skip_serializing_if = "serde_json::Value::is_null")]
         params: &'a serde_json::Value,
     },
     BrowserWindows {

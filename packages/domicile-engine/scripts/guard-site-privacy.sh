@@ -209,7 +209,8 @@ except (OSError, ValueError) as failure:
 if answer.get("type") == "site_privacy":
     sites = []
     for each in answer["sites"]:
-        mode = each["block_ads_and_trackers"]
+        # Left out, as the command socket's schema allows, for none.
+        mode = each.get("block_ads_and_trackers")
         sites.append(":".join(
             [each["profile"], each["site"], mode if mode is not None else "-"]
             + ["%s=%s" % (name, "on" if on else "off")

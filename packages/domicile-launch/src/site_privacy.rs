@@ -11,11 +11,14 @@
 use std::collections::BTreeMap;
 
 use domicile_config::AdBlocking;
+use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// A protection a site turns on or off of its own, beside its ad blocking:
 /// the engine's `PageProtection`, by the config key it overrides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum SiteProtection {
     HideDeviceDetails,
@@ -25,7 +28,7 @@ pub enum SiteProtection {
 
 /// One site with ad blocking or protections of its own in one browser
 /// profile.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SitePrivacy {
     /// The browser profile's id.
     pub profile: String,
@@ -41,7 +44,7 @@ pub struct SitePrivacy {
 
 /// A change to one site in one browser profile. Whatever it leaves out is
 /// left as it is; a `None` value goes back to the profile's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SitePrivacyChange {
     pub profile: String,
     pub site: String,

@@ -25,6 +25,8 @@ notify.workspace = true
 oxc_allocator.workspace = true
 oxc_parser.workspace = true
 oxc_span.workspace = true
+# The command socket's JSON Schema, `wire/command.schema.json`.
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

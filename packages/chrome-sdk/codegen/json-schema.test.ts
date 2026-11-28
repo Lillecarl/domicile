@@ -58,6 +58,21 @@ describe("parseRootSchema", () => {
     ).toEqual({ options: { additionalProperties: true, type: "object" } });
   });
 
+  it("reads `true` as any value, and keeps a null that unsets", () => {
+    expect(
+      parseRootSchema({
+        ...ROOT,
+        properties: {
+          mode: { type: ["string", "null"], "x-null-unsets": true },
+          params: true,
+        },
+      }).properties,
+    ).toEqual({
+      mode: { type: ["string", "null"], "x-null-unsets": true },
+      params: { any: true },
+    });
+  });
+
   it("keeps a map whose values have a schema", () => {
     const map = {
       additionalProperties: { $ref: "#/$defs/Mode" },

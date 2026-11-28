@@ -67,6 +67,12 @@ base::Value ValueOf(T value) {
 }
 
 template <typename T>
+  requires std::is_same_v<T, base::Value>
+base::Value ValueOf(const T& value) {
+  return value.Clone();
+}
+
+template <typename T>
 base::Value ValueOf(const std::optional<T>& value);
 template <typename T>
 base::Value ValueOf(const std::vector<T>& value);

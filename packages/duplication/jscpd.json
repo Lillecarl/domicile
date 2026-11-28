@@ -27,7 +27,11 @@
     "packages/domicile-engine/src/components/domicile/common/host_lines.h",
     "packages/domicile-engine/src/components/domicile/common/host_lines.cc",
     "packages/domicile-engine/src/components/domicile/common/written_lines.h",
-    "packages/domicile-engine/src/components/domicile/common/written_lines.cc"
+    "packages/domicile-engine/src/components/domicile/common/written_lines.cc",
+    "packages/domicile-engine/src/components/domicile/common/command_lines.h",
+    "packages/domicile-engine/src/components/domicile/common/command_lines.cc",
+    "packages/domicile-engine/src/components/domicile/common/command_replies.h",
+    "packages/domicile-engine/src/components/domicile/common/command_replies.cc"
   ],
   "minLines": 8,
   "minTokens": 70

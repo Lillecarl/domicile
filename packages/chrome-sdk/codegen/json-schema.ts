@@ -21,6 +21,8 @@ export type TypeName = z.infer<typeof typeNameSchema>;
 /** A schema, reduced to what decides its type, constraints and default. */
 export type JsonSchema = {
   readonly $ref?: string | undefined;
+  /** Any JSON value: the schema `true`, as schemars writes `serde_json::Value`. */
+  readonly any?: true | undefined;
   /**
    * `true` for an object open to any key, or the schema of every value of a
    * map. Either way the object names no key.
@@ -44,6 +46,12 @@ export type JsonSchema = {
   readonly properties?: Readonly<Record<string, JsonSchema>> | undefined;
   readonly required?: readonly string[] | undefined;
   readonly type?: TypeName | readonly TypeName[] | undefined;
+  /**
+   * Its `null` is a value that unsets, apart from its absence, which leaves
+   * it: Rust's `Option<Option<T>>` (`#[schemars(extend("x-null-unsets" =
+   * true))]`). On an object of named keys, each key's `null` is.
+   */
+  readonly "x-null-unsets"?: true | undefined;
 };
 
 /** The document: a schema with a title and its definitions. */
@@ -98,6 +106,7 @@ const typing = () => ({
   properties: z.record(z.string(), jsonSchemaSchema).optional(),
   required: z.array(z.string()).optional(),
   type: z.union([typeNameSchema, z.array(typeNameSchema)]).optional(),
+  "x-null-unsets": z.literal(true).optional(),
 });
 
 /** `additionalProperties: false` says only what `properties` does. */
@@ -114,10 +123,13 @@ const withoutClosing = <
     : { ...typed, additionalProperties };
 
 const jsonSchemaSchema: z.ZodType<JsonSchema> = z.lazy(() =>
-  z
-    .strictObject({ ...typing(), ...constraints })
-    .refine(namesKeysOrIsOpen, OPEN_AND_NAMED)
-    .transform(withoutClosing),
+  z.union([
+    z.literal(true).transform((): JsonSchema => ({ any: true })),
+    z
+      .strictObject({ ...typing(), ...constraints })
+      .refine(namesKeysOrIsOpen, OPEN_AND_NAMED)
+      .transform(withoutClosing),
+  ]),
 );
 
 const rootSchemaSchema: z.ZodType<RootSchema> = z

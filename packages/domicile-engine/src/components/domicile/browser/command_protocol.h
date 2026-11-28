@@ -30,166 +30,10 @@ namespace domicile {
 
 // The command protocol: requests a running engine accepts about the shell it
 // serves. Each connection carries one JSON request line and one reply line.
-//
-//   {"type":"load_shell","version":1,"root":"/x/dist","module":"shell.js"}
-//   {"type":"load_shell","version":1,"root":"/run/user/1000/dev.sock",
-//    "module":"@domicile/shell.js","dev_server":true}
-//                                      (`domicile dev`: the root is a dev
-//                                       server's socket; see
-//                                       shell_dev_server.h)
-//   -> {"type":"loaded"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"run_app","version":1,"root":"/opt/notes","module":"notes.js"}
-//   {"type":"run_app","version":1,"root":"/opt/notes","module":"notes.js",
-//    "fragment":"today"}         (opens at domicile://app-<id>/#today)
-//   -> {"type":"opened"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"open_url","version":1,"url":"https://example.com/"}
-//   {"type":"open_url","version":1,"url":"https://example.com/","app":true}
-//   {"type":"open_url","version":1,"url":"https://example.com/","app":true,
-//    "app_id":"mail","reuse":"focus"}
-//   {"type":"open_url","version":1,"url":"https://example.com/",
-//    "profile":"work"}
-//   {"type":"open_url","version":1,"url":"https://example.com/","app":true,
-//    "app_id":"mail","reuse":"focus","profile":"work"}
-//   {"type":"open_url","version":1,"url":"https://example.com/",
-//    "agent":"agent-3"}
-//   -> {"type":"opened","window":"7"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"browser_windows","version":1}
-//   -> {"type":"browser_windows","windows":[{"id":"7","focused":true,
-//       "width":1280,"height":720}]}      (no width or height while the
-//                                          shell doesn't draw it)
-//
-//   {"type":"site_permissions","version":1}
-//   -> {"type":"site_permissions","defaults":{"camera":"ask",...},
-//       "sites":[{"origin":"https://meet.example","permission":"camera",
-//                 "setting":"allow"}]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"set_site_permission","version":1,
-//    "origin":"https://meet.example","permission":"camera","setting":"block"}
-//   -> {"type":"set"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"site_privacy","version":1}
-//   -> {"type":"site_privacy","sites":[{"profile":"work",
-//       "site":"nytimes.com","block_ads_and_trackers":"off",
-//       "protections":{"hide_device_details":false}}]}
-//   (`null` "block_ads_and_trackers" for a site with only protections of its
-//   own)
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"set_site_privacy","version":1,"profile":"work",
-//    "site":"nytimes.com","block_ads_and_trackers":"strict",
-//    "protections":{"hide_device_details":null}}
-//   (either key, or both; `null` goes back to the profile's)
-//   -> {"type":"set"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"load_unpacked","version":1,"directory":"/home/me/src/x"}
-//   -> {"type":"loaded_unpacked","id":"..."}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"uninstall_extension","version":1,"id":"..."}
-//   -> {"type":"uninstalled"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"config_extensions","version":1}
-//   -> {"type":"config_extensions","ids":["..."]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"extensions","version":1}
-//   -> {"type":"extensions","extensions":[{"id":"...","name":"...",
-//       "description":"...","version":"1.0","enabled":true,
-//       "settings":{"private":false,"site_access":"all_sites"},
-//       "options_url":"chrome-extension://.../options.html",
-//       "icon_path":"/home/.../icons/128.png"}]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"set_extension_enabled","version":1,"id":"...","enabled":false}
-//   {"type":"set_extension_enabled","version":1,"id":"...","enabled":false,
-//    "profile":"work"}
-//   -> {"type":"set"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"browser_profiles","version":1}
-//   -> {"type":"browser_profiles","default_profile":"personal",
-//       "default_private_profile":"private",
-//       "profiles":[{"id":"work","name":"Work","color":"#d97706",
-//                    "private":false,"extensions":[{"id":"...",
-//                    "enabled":true,"locked":false}]}],
-//       "sites":[{"site":"github.com/acme","profile":"work",
-//                 "pinned":true}]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"pin_browser_site","version":1,"site":"github.com/acme",
-//    "profile":"work"}
-//   -> {"type":"set"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"configure_extension","version":1,"id":"...",
-//    "settings":{"private":true,"site_access":["github.com"]}}
-//   -> {"type":"set"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"media_devices","version":1}
-//   -> {"type":"media_devices",
-//       "cameras":[{"id":"/dev/video2","name":"USB Camera"}],
-//       "microphones":[...]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"set_media_device","version":1,"kind":"camera","id":"..."}
-//   -> {"type":"set"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"history","version":1,"text":"news",
-//    "end_time":1700000000000.5,"max_results":100}
-//   -> {"type":"history","items":[{"url":"https://news.example/",
-//       "title":"News","favicon":"data:image/png;base64,..."}]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"visits","version":1,"url":"https://news.example/"}
-//   -> {"type":"visits","times":[1700000000000.5]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"delete_history","version":1,"visits":[1700000000000.5]}
-//   -> {"type":"deleted"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"clear_browsing_data","version":1,"since":1700000000000,
-//    "types":["cookies","localStorage"],"origins":["https://a.example"]}
-//   -> {"type":"cleared"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"site_data","version":1}
-//   -> {"type":"site_data","sites":[{"host":"mail.example","bytes":20480,
-//       "cookies":3}]}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"clear_site_data","version":1,"host":"mail.example"}
-//   -> {"type":"cleared"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"disable_while_typing","version":1}
-//   {"type":"disable_while_typing","version":1,"enabled":false}
-//   -> {"type":"disable_while_typing","enabled":false}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"set_log_levels","version":1,"min_level":0,
-//    "vmodule":"*/domicile/*=2"}
-//   -> {"type":"set"}
-//   -> {"type":"refused","why":"..."}
-//
-//   {"type":"devtools","version":1,"window":"<browser window id>",
-//    "method":"Accessibility.getFullAXTree","params":{"depth":4}}
-//   {"type":"devtools","version":1,"window":"<browser window id>",
-//    "agent":"agent-3","method":"Input.dispatchKeyEvent","params":{...}}
-//   -> {"type":"devtools","result":{"nodes":[...]}}
-//   -> {"type":"refused","why":"..."}
+// The lines are domicile-launch's `Command` and `Reply` (src/command.rs),
+// whose schema (wire/command.schema.json) this engine's reader and writer are
+// generated from: common/command_lines.h and common/command_replies.h. A
+// request this engine cannot do is answered `{"type":"refused","why":...}`.
 //
 // `devtools` is how `domicile mcp` drives a browser window for an agent: one
 // Chrome DevTools Protocol method sent to the window's page, answered with
@@ -206,8 +50,7 @@ namespace domicile {
 // `disable_while_typing` is `domicile disable-while-typing`: whether the
 // touchpads rest while a keyboard types, set when the request says.
 // The site permissions, extensions and media devices are the Settings app's,
-// relayed by the supervisor (docs/SETTINGS.md), as is the site data. Names are
-// site_permissions.h's.
+// relayed by the supervisor (docs/SETTINGS.md), as is the site data.
 // The history and browsing data are the History app's. Times are milliseconds
 // since the Unix epoch, fractional to the microsecond, as `chrome.history`
 // gives them.

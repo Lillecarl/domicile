@@ -12,6 +12,7 @@
 
 #include "base/containers/flat_map.h"
 #include "base/values.h"
+#include "components/domicile/common/command_lines.h"
 #include "components/domicile/common/host_lines.h"
 
 namespace domicile {
@@ -61,10 +62,6 @@ using ExtensionSettingsMap = std::map<std::string, ExtensionSettings>;
 std::optional<ExtensionSettingsMap> ParseExtensionSettings(
     const base::DictValue& settings);
 
-// One extension's settings, as ParseExtensionSettings reads each.
-std::optional<ExtensionSettings> ParseOneExtensionSettings(
-    const base::DictValue& settings);
-
 // The settings an `extensions` line names, which the generated reader has
 // already read (`common/host_lines.h`), with each site lowercased. Nothing
 // when a site is no host SitePattern takes, so a bad list changes nothing.
@@ -73,9 +70,13 @@ std::optional<ExtensionSettings> ParseOneExtensionSettings(
 std::optional<ExtensionSettingsMap> ExtensionSettingsOf(
     const base::flat_map<std::string, wire::ExtensionSettings>& settings);
 
+// The settings a `configure_extension` command names, as ExtensionSettingsOf
+// reads each.
+std::optional<ExtensionSettings> ExtensionSettingsOf(
+    const command_wire::ExtensionSettings& settings);
+
 // Spells `settings` as ParseExtensionSettings reads them.
 base::DictValue ExtensionSettingsValue(const ExtensionSettingsMap& settings);
-base::DictValue OneExtensionSettingsValue(const ExtensionSettings& settings);
 
 // The pattern Chrome grants for a site a user names: `*://<host>/*`, so both
 // http and https. `site` is a host or `*.host`; nothing for anything else.

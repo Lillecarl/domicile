@@ -5,10 +5,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "base/base64.h"
@@ -18,6 +20,7 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
+#include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -27,1046 +30,232 @@
 #include "base/values.h"
 #include "components/domicile/browser/site_permissions.h"
 #include "components/domicile/browser/site_privacy.h"
+#include "components/domicile/common/command_lines.h"
+#include "components/domicile/common/command_replies.h"
 
 namespace domicile {
 namespace {
 
-// The command names.
-constexpr char kLoadShell[] = "load_shell";
-constexpr char kRunApp[] = "run_app";
-constexpr char kOpenUrl[] = "open_url";
-constexpr char kListSitePermissionsCommand[] = "site_permissions";
-constexpr char kSetSitePermissionCommand[] = "set_site_permission";
-constexpr char kSitePrivacy[] = "site_privacy";
-constexpr char kSetSitePrivacy[] = "set_site_privacy";
-constexpr char kLoadUnpacked[] = "load_unpacked";
-constexpr char kUninstallExtension[] = "uninstall_extension";
-constexpr char kConfigExtensions[] = "config_extensions";
-constexpr char kExtensions[] = "extensions";
-constexpr char kSetExtensionEnabled[] = "set_extension_enabled";
-constexpr char kConfigureExtension[] = "configure_extension";
-constexpr char kBrowserProfiles[] = "browser_profiles";
-constexpr char kPinBrowserSite[] = "pin_browser_site";
-constexpr char kMediaDevices[] = "media_devices";
-constexpr char kSetMediaDevice[] = "set_media_device";
-constexpr char kHistory[] = "history";
-constexpr char kVisits[] = "visits";
-constexpr char kDeleteHistory[] = "delete_history";
-constexpr char kClearBrowsingData[] = "clear_browsing_data";
-constexpr char kSiteData[] = "site_data";
-constexpr char kClearSiteData[] = "clear_site_data";
-constexpr char kDisableWhileTyping[] = "disable_while_typing";
-constexpr char kSetLogLevels[] = "set_log_levels";
-constexpr char kDevTools[] = "devtools";
-constexpr char kBrowserWindows[] = "browser_windows";
-
-std::string Line(base::DictValue reply) {
+// `reply` as one line, by the generated writer.
+template <typename Reply>
+std::string Line(const Reply& reply) {
   std::string line;
   // Replies hold only strings, finite numbers, booleans, lists and objects,
   // so a write failure is a bug.
-  CHECK(base::JSONWriter::Write(reply, &line));
+  CHECK(base::JSONWriter::Write(command_wire::WriteLine(reply), &line));
   line.push_back('\n');
   return line;
 }
 
-std::string Done(std::string_view type) {
-  base::DictValue reply;
-  reply.Set("type", type);
-  return Line(std::move(reply));
+// `Reply`, or why the action was not done.
+template <typename Reply>
+std::string DoneOr(const base::expected<void, std::string>& done) {
+  return done.has_value() ? Line(Reply()) : RefusedCommand(done.error());
 }
 
-void AnswerLoadShell(const base::DictValue& request,
-                     LoadShell load_shell,
-                     CommandReply reply);
-void AnswerRunApp(const base::DictValue& request,
-                  RunApp run_app,
-                  CommandReply reply);
-void AnswerOpenUrl(const base::DictValue& request,
-                   OpenUrl open_url,
-                   HasBrowserProfile has_browser_profile,
-                   CommandReply reply);
-void AnswerOpened(const std::string& refusal, CommandReply reply, bool opened);
-void AnswerOpenedWindow(CommandReply reply, std::optional<std::string> window);
-std::string AnswerBrowserWindows(ListBrowserWindowLayouts list_browser_windows);
-std::string AnswerSitePermissions(ListSitePermissions list_site_permissions);
-std::string AnswerSetSitePermission(const base::DictValue& request,
-                                    SetSitePermission set_site_permission);
-std::string SitePrivacyLine(
-    const std::optional<std::vector<StoredSitePrivacy>>& list);
-void AnswerSitePrivacy(ListSitePrivacy list_site_privacy, CommandReply reply);
-std::string AnswerSetSitePrivacy(const base::DictValue& request,
-                                 SetSitePrivacy set_site_privacy);
-void AnswerLoadUnpacked(const base::DictValue& request,
-                        LoadUnpacked load_unpacked,
-                        CommandReply reply);
-std::string AnswerUninstallExtension(const base::DictValue& request,
-                                     UninstallExtension uninstall_extension);
-std::string AnswerConfigExtensions(
-    ListConfigExtensions list_config_extensions);
-std::string AnswerExtensions(ListExtensions list_extensions);
-std::string AnswerSetExtensionEnabled(const base::DictValue& request,
-                                      SetExtensionEnabled set_extension_enabled);
-std::string AnswerConfigureExtension(const base::DictValue& request,
-                                     ConfigureExtension configure_extension);
-std::string BrowserProfilesLine(const std::optional<BrowserProfileList>& list);
-void AnswerBrowserProfiles(ListBrowserProfiles list_browser_profiles,
-                           CommandReply reply);
-std::string AnswerPinBrowserSite(const base::DictValue& request,
-                                 PinBrowserSite pin_browser_site);
-CommandDone ReplyWhenDone(std::string_view type, CommandReply reply);
-void AnswerMediaDevices(ListMediaDevices list_media_devices,
-                        CommandReply reply);
-void AnswerSetMediaDevice(const base::DictValue& request,
-                          SetMediaDevice set_media_device,
-                          CommandReply reply);
-void AnswerHistory(const base::DictValue& request,
-                   SearchHistory search_history,
-                   CommandReply reply);
-void AnswerVisits(const base::DictValue& request,
-                  ListVisits list_visits,
-                  CommandReply reply);
-void AnswerDeleteHistory(const base::DictValue& request,
-                         DeleteVisits delete_visits,
-                         CommandReply reply);
-void AnswerClearBrowsingData(const base::DictValue& request,
-                             ClearBrowsingData clear_browsing_data,
-                             CommandReply reply);
-void AnswerSiteData(ListSiteData list_site_data, CommandReply reply);
-void AnswerClearSiteData(const base::DictValue& request,
-                         ClearSiteData clear_site_data,
-                         CommandReply reply);
-std::string AnswerDisableWhileTyping(const base::DictValue& request,
-                                     DisableWhileTyping disable_while_typing);
-std::string AnswerSetLogLevels(const base::DictValue& request,
-                               SetLogLevels set_log_levels);
-void AnswerDevTools(const base::DictValue& request,
-                    SendDevTools send_devtools,
-                    CommandReply reply);
-
-}  // namespace
-
-ListedBrowserProfile::ListedBrowserProfile() = default;
-ListedBrowserProfile::ListedBrowserProfile(const ListedBrowserProfile&) =
-    default;
-ListedBrowserProfile& ListedBrowserProfile::operator=(
-    const ListedBrowserProfile&) = default;
-ListedBrowserProfile::~ListedBrowserProfile() = default;
-
-BrowserProfileList::BrowserProfileList() = default;
-BrowserProfileList::BrowserProfileList(const BrowserProfileList&) = default;
-BrowserProfileList& BrowserProfileList::operator=(const BrowserProfileList&) =
-    default;
-BrowserProfileList::~BrowserProfileList() = default;
-
-SitePermissionList::SitePermissionList() = default;
-SitePermissionList::SitePermissionList(const SitePermissionList&) = default;
-SitePermissionList& SitePermissionList::operator=(const SitePermissionList&) =
-    default;
-SitePermissionList::~SitePermissionList() = default;
-
-InstalledExtension::InstalledExtension() = default;
-InstalledExtension::InstalledExtension(const InstalledExtension&) = default;
-InstalledExtension& InstalledExtension::operator=(const InstalledExtension&) =
-    default;
-InstalledExtension::~InstalledExtension() = default;
-
-MediaDeviceList::MediaDeviceList() = default;
-MediaDeviceList::MediaDeviceList(const MediaDeviceList&) = default;
-MediaDeviceList& MediaDeviceList::operator=(const MediaDeviceList&) = default;
-MediaDeviceList::~MediaDeviceList() = default;
-
-HistoryEntry::HistoryEntry() = default;
-HistoryEntry::HistoryEntry(const HistoryEntry&) = default;
-HistoryEntry& HistoryEntry::operator=(const HistoryEntry&) = default;
-HistoryEntry::~HistoryEntry() = default;
-
-BrowsingDataClearing::BrowsingDataClearing() = default;
-BrowsingDataClearing::BrowsingDataClearing(const BrowsingDataClearing&) =
-    default;
-BrowsingDataClearing& BrowsingDataClearing::operator=(
-    const BrowsingDataClearing&) = default;
-BrowsingDataClearing::~BrowsingDataClearing() = default;
-
-std::string RefusedCommand(std::string_view why) {
-  base::DictValue reply;
-  reply.Set("type", "refused");
-  reply.Set("why", why);
-  return Line(std::move(reply));
-}
-
-void AnswerCommand(std::string_view line,
-                   const CommandActions& actions,
-                   CommandReply reply) {
-  const std::optional<base::DictValue> request =
-      base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
-  if (!request) {
-    std::move(reply).Run(RefusedCommand(
-        "a command is one JSON object on one line, and this is not one"));
-    return;
-  }
-
-  // Check the version before `type`: an unknown version means the rest of the
-  // request cannot be trusted either.
-  const std::optional<int> version = request->FindInt("version");
-  if (version != kCommandVersion) {
-    std::move(reply).Run(RefusedCommand(base::StrCat(
-        {"this engine speaks version ", base::NumberToString(kCommandVersion),
-         " of the command protocol and the request says ",
-         version ? base::NumberToString(*version) : std::string("nothing"),
-         ". The supervisor and the engine are published separately, so this "
-         "is two different releases talking rather than a typo: "
-         "packages/domicile-engine/engine-release.nix is which engine this "
-         "desktop is running."})));
-    return;
-  }
-
-  const std::string* type = request->FindString("type");
-  if (type == nullptr) {
-    std::move(reply).Run(RefusedCommand("a command needs a \"type\""));
-    return;
-  }
-  if (*type == kLoadShell) {
-    AnswerLoadShell(*request, actions.load_shell, std::move(reply));
-    return;
-  }
-  if (*type == kRunApp) {
-    AnswerRunApp(*request, actions.run_app, std::move(reply));
-    return;
-  }
-  if (*type == kOpenUrl) {
-    AnswerOpenUrl(*request, actions.open_url, actions.has_browser_profile,
-                  std::move(reply));
-    return;
-  }
-  if (*type == kListSitePermissionsCommand) {
-    std::move(reply).Run(AnswerSitePermissions(actions.list_site_permissions));
-    return;
-  }
-  if (*type == kSitePrivacy) {
-    AnswerSitePrivacy(actions.list_site_privacy, std::move(reply));
-    return;
-  }
-  if (*type == kSetSitePrivacy) {
-    std::move(reply).Run(
-        AnswerSetSitePrivacy(*request, actions.set_site_privacy));
-    return;
-  }
-  if (*type == kSetSitePermissionCommand) {
-    std::move(reply).Run(
-        AnswerSetSitePermission(*request, actions.set_site_permission));
-    return;
-  }
-  if (*type == kLoadUnpacked) {
-    AnswerLoadUnpacked(*request, actions.load_unpacked, std::move(reply));
-    return;
-  }
-  if (*type == kUninstallExtension) {
-    std::move(reply).Run(
-        AnswerUninstallExtension(*request, actions.uninstall_extension));
-    return;
-  }
-  if (*type == kConfigExtensions) {
-    std::move(reply).Run(
-        AnswerConfigExtensions(actions.list_config_extensions));
-    return;
-  }
-  if (*type == kExtensions) {
-    std::move(reply).Run(AnswerExtensions(actions.list_extensions));
-    return;
-  }
-  if (*type == kSetExtensionEnabled) {
-    std::move(reply).Run(
-        AnswerSetExtensionEnabled(*request, actions.set_extension_enabled));
-    return;
-  }
-  if (*type == kConfigureExtension) {
-    std::move(reply).Run(
-        AnswerConfigureExtension(*request, actions.configure_extension));
-    return;
-  }
-  if (*type == kBrowserProfiles) {
-    AnswerBrowserProfiles(actions.list_browser_profiles, std::move(reply));
-    return;
-  }
-  if (*type == kPinBrowserSite) {
-    std::move(reply).Run(
-        AnswerPinBrowserSite(*request, actions.pin_browser_site));
-    return;
-  }
-  if (*type == kMediaDevices) {
-    AnswerMediaDevices(actions.list_media_devices, std::move(reply));
-    return;
-  }
-  if (*type == kSetMediaDevice) {
-    AnswerSetMediaDevice(*request, actions.set_media_device, std::move(reply));
-    return;
-  }
-  if (*type == kHistory) {
-    AnswerHistory(*request, actions.search_history, std::move(reply));
-    return;
-  }
-  if (*type == kVisits) {
-    AnswerVisits(*request, actions.list_visits, std::move(reply));
-    return;
-  }
-  if (*type == kDeleteHistory) {
-    AnswerDeleteHistory(*request, actions.delete_visits, std::move(reply));
-    return;
-  }
-  if (*type == kClearBrowsingData) {
-    AnswerClearBrowsingData(*request, actions.clear_browsing_data,
-                            std::move(reply));
-    return;
-  }
-  if (*type == kSiteData) {
-    AnswerSiteData(actions.list_site_data, std::move(reply));
-    return;
-  }
-  if (*type == kClearSiteData) {
-    AnswerClearSiteData(*request, actions.clear_site_data, std::move(reply));
-    return;
-  }
-  if (*type == kDisableWhileTyping) {
-    std::move(reply).Run(
-        AnswerDisableWhileTyping(*request, actions.disable_while_typing));
-    return;
-  }
-  if (*type == kDevTools) {
-    AnswerDevTools(*request, actions.send_devtools, std::move(reply));
-    return;
-  }
-  if (*type == kSetLogLevels) {
-    std::move(reply).Run(AnswerSetLogLevels(*request, actions.set_log_levels));
-    return;
-  }
-  if (*type == kBrowserWindows) {
-    std::move(reply).Run(AnswerBrowserWindows(actions.list_browser_windows));
-    return;
-  }
-  std::move(reply).Run(RefusedCommand(base::StrCat(
-      {"\"", *type, "\" is not a command this engine knows; it takes \"",
-       kLoadShell, "\", \"", kRunApp, "\", \"", kOpenUrl, "\", \"",
-       kListSitePermissionsCommand,
-       "\", \"", kSetSitePermissionCommand, "\", \"", kSitePrivacy, "\", \"",
-       kSetSitePrivacy, "\", \"", kLoadUnpacked, "\", \"",
-       kUninstallExtension, "\", \"", kConfigExtensions, "\", \"",
-       kExtensions, "\", \"", kSetExtensionEnabled, "\", \"",
-       kConfigureExtension, "\", \"",
-       kMediaDevices, "\", \"", kSetMediaDevice, "\", \"", kHistory, "\", \"",
-       kVisits, "\", \"", kDeleteHistory, "\", \"", kClearBrowsingData,
-       "\", \"", kSiteData, "\", \"", kClearSiteData, "\", \"",
-       kDisableWhileTyping, "\", \"", kDevTools, "\", \"", kSetLogLevels,
-       "\" and \"", kBrowserWindows, "\""})));
-}
-
-SitePrivacyChange::SitePrivacyChange() = default;
-SitePrivacyChange::SitePrivacyChange(const SitePrivacyChange&) = default;
-SitePrivacyChange& SitePrivacyChange::operator=(const SitePrivacyChange&) =
-    default;
-SitePrivacyChange::~SitePrivacyChange() = default;
-
-namespace {
-
-void AnswerLoadShell(const base::DictValue& request,
-                     LoadShell load_shell,
-                     CommandReply reply) {
-  // Requires both `root` and `module`: changing only one would serve a 404 or
-  // the wrong shell.
-  const std::string* root = request.FindString("root");
-  if (root == nullptr || root->empty()) {
-    std::move(reply).Run(RefusedCommand(
-        "load_shell needs a \"root\": the directory the shell is served out "
-        "of"));
-    return;
-  }
-  const base::FilePath shell_root = base::FilePath::FromUTF8Unsafe(*root);
-  if (!shell_root.IsAbsolute()) {
-    std::move(reply).Run(RefusedCommand(base::StrCat(
-        {"\"", *root,
-         "\" is not an absolute path. The root is resolved in the engine's "
-         "process, whose working directory the sender does not know -- a "
-         "relative one would serve some other directory without saying so."})));
-    return;
-  }
-
-  const std::string* module = request.FindString("module");
-  if (module == nullptr || module->empty()) {
-    std::move(reply).Run(RefusedCommand(
-        "load_shell needs a \"module\": the one JavaScript file a shell is, "
-        "as a name under \"root\""));
-    return;
-  }
-
-  // Left out is a directory. Anything but a boolean is refused rather than
-  // read as one, so a sender's mistake does not serve a socket as a
-  // directory.
-  ShellFiles files = ShellFiles::kDirectory;
-  if (const base::Value* dev_server = request.Find("dev_server")) {
-    if (!dev_server->is_bool()) {
-      std::move(reply).Run(RefusedCommand(
-          "load_shell's \"dev_server\" says whether the root is a dev "
-          "server's socket: true or false"));
-      return;
-    }
-    files = dev_server->GetBool() ? ShellFiles::kDevServer
-                                  : ShellFiles::kDirectory;
-  }
-
-  // The root and module are not checked here. `domicile load-shell` validates
-  // the path first (`shell_path` in domicile-launch), and a module that fails
-  // to run is refused once the page says so.
-  load_shell(shell_root, *module, files,
-             base::BindOnce(
-                 [](CommandReply reply,
-                    base::expected<void, std::string> loaded) {
-                   std::move(reply).Run(loaded.has_value()
-                                            ? Done("loaded")
-                                            : RefusedCommand(loaded.error()));
-                 },
-                 std::move(reply)));
-}
-
-void AnswerRunApp(const base::DictValue& request,
-                  RunApp run_app,
-                  CommandReply reply) {
-  const std::string* root = request.FindString("root");
-  const std::string* module = request.FindString("module");
-  if (root == nullptr || module == nullptr || module->empty()) {
-    std::move(reply).Run(RefusedCommand(
-        "run_app needs a \"root\", the directory the app is served out of, "
-        "and a \"module\", its entry as a name under the root"));
-    return;
-  }
-  // Absolute for load_shell's reason. `domicile run-app` resolves the path and
-  // makes it canonical, so one directory is one app.
-  const base::FilePath app_root = base::FilePath::FromUTF8Unsafe(*root);
-  if (!app_root.IsAbsolute()) {
-    std::move(reply).Run(RefusedCommand(
-        base::StrCat({"\"", *root, "\" is not an absolute path"})));
-    return;
-  }
-  // Optional, so a supervisor older than it is still understood.
-  std::optional<std::string> fragment;
-  if (const base::Value* named = request.Find("fragment")) {
-    if (!named->is_string()) {
-      std::move(reply).Run(RefusedCommand(
-          "run_app's \"fragment\" is text, what the window's address has "
-          "after its #"));
-      return;
-    }
-    fragment = named->GetString();
-  }
-  run_app(app_root, *module, std::move(fragment),
-          base::BindOnce(
-              &AnswerOpened,
-              std::string("this engine has no shell page to open an app in"),
-              std::move(reply)));
-}
-
-// `open_url`'s app window, from `app_id` and `reuse`: nothing for a browser
-// window, which may have neither, or why the request is refused. Both are
-// optional, so a supervisor older than them is still understood.
-base::expected<std::optional<AppLaunch>, std::string> AppLaunchIn(
-    const base::DictValue& request,
-    bool is_app) {
-  const base::Value* id = request.Find("app_id");
-  const base::Value* reuse = request.Find("reuse");
-  if (!is_app) {
-    if (id != nullptr || reuse != nullptr) {
-      return base::unexpected(
-          "open_url's \"app_id\" and \"reuse\" are for an app window "
-          "(\"app\":true)");
-    }
-    return std::nullopt;
-  }
-  if (id != nullptr && !id->is_string()) {
-    return base::unexpected("open_url's \"app_id\" is a string");
-  }
-  AppLaunch launch;
-  if (id != nullptr) {
-    launch.id = id->GetString();
-  }
-  if (reuse == nullptr) {
-    return launch;
-  }
-  const std::string* named = reuse->GetIfString();
-  if (named != nullptr && *named == "new") {
-    launch.reuse = mojom::AppReuse::kNew;
-  } else if (named != nullptr && *named == "focus") {
-    launch.reuse = mojom::AppReuse::kFocus;
-  } else if (named != nullptr && *named == "navigate") {
-    launch.reuse = mojom::AppReuse::kNavigate;
-  } else {
-    return base::unexpected(
-        "open_url's \"reuse\" is \"new\", \"focus\" or \"navigate\"");
-  }
-  if (launch.reuse != mojom::AppReuse::kNew && launch.id.empty()) {
-    return base::unexpected(
-        "open_url's \"reuse\" needs an \"app_id\" to find the window by");
-  }
-  return launch;
-}
-
-void AnswerOpenUrl(const base::DictValue& request,
-                   OpenUrl open_url,
-                   HasBrowserProfile has_browser_profile,
-                   CommandReply reply) {
-  const std::string* url = request.FindString("url");
-  if (url == nullptr) {
-    std::move(reply).Run(
-        RefusedCommand("open_url needs a \"url\": the address to open"));
-    return;
-  }
-  // Validated here so an invalid URL is refused instead of opening an empty
-  // window and reporting success.
-  const GURL parsed(*url);
-  if (!parsed.is_valid()) {
-    std::move(reply).Run(RefusedCommand(
-        base::StrCat({"\"", *url, "\" is not a URL this engine can open"})));
-    return;
-  }
-  // Optional, so a supervisor older than app windows is still understood.
-  const base::Value* app = request.Find("app");
-  if (app != nullptr && !app->is_bool()) {
-    std::move(reply).Run(RefusedCommand(
-        "open_url's \"app\" is true for an app window or false for a "
-        "browser window"));
-    return;
-  }
-  const bool is_app = app != nullptr && app->GetBool();
-  const base::expected<std::optional<AppLaunch>, std::string> launch =
-      AppLaunchIn(request, is_app);
-  if (!launch.has_value()) {
-    std::move(reply).Run(RefusedCommand(launch.error()));
-    return;
-  }
-  // Optional: none is the profile the site opens in.
-  const base::Value* profile = request.Find("profile");
-  if (profile != nullptr &&
-      (!profile->is_string() || profile->GetString().empty())) {
-    std::move(reply).Run(RefusedCommand(
-        "open_url's \"profile\" is the id of a browser profile"));
-    return;
-  }
-  if (profile != nullptr && !has_browser_profile(profile->GetString())) {
-    std::move(reply).Run(RefusedCommand(base::StrCat(
-        {"the desk has no browser profile \"", profile->GetString(),
-         "\"; the config's browser.profiles names them"})));
-    return;
-  }
-  // Optional: none is the user's.
-  const base::Value* agent = request.Find("agent");
-  if (agent != nullptr &&
-      (!agent->is_string() || agent->GetString().empty())) {
-    std::move(reply).Run(RefusedCommand(
-        "open_url's \"agent\" is an agent seat's id, such as \"agent-3\""));
-    return;
-  }
-  if (agent != nullptr && is_app) {
-    std::move(reply).Run(RefusedCommand(
-        "open_url's \"agent\" is for a browser window; an app window may be "
-        "the user's open one"));
-    return;
-  }
-  open_url(parsed, *launch,
-           profile != nullptr ? profile->GetString() : std::string(),
-           agent != nullptr ? agent->GetString() : std::string(),
-           base::BindOnce(&AnswerOpenedWindow, std::move(reply)));
-}
-
-// Replies to `open_url` with the window it opened or reused, or refuses when
-// there was no shell to own it.
-void AnswerOpenedWindow(CommandReply reply, std::optional<std::string> window) {
-  if (!window.has_value()) {
-    std::move(reply).Run(
-        RefusedCommand("this engine has no shell page to open it in"));
-    return;
-  }
-  base::DictValue opened;
-  opened.Set("type", "opened");
-  opened.Set("window", *std::move(window));
-  std::move(reply).Run(Line(std::move(opened)));
-}
-
-std::string AnswerBrowserWindows(
-    ListBrowserWindowLayouts list_browser_windows) {
-  base::ListValue windows;
-  for (const BrowserWindowLayout& window : list_browser_windows()) {
-    base::DictValue entry;
-    entry.Set("id", window.id);
-    entry.Set("focused", window.focused);
-    if (window.width > 0 && window.height > 0) {
-      entry.Set("width", window.width);
-      entry.Set("height", window.height);
-    }
-    windows.Append(std::move(entry));
-  }
-  base::DictValue reply;
-  reply.Set("type", kBrowserWindows);
-  reply.Set("windows", std::move(windows));
-  return Line(std::move(reply));
-}
-
-// Replies to `run_app` once its window opened, or with `refusal` when there
-// was no shell to own it.
-void AnswerOpened(const std::string& refusal, CommandReply reply, bool opened) {
-  std::move(reply).Run(opened ? Done("opened") : RefusedCommand(refusal));
-}
-
-std::string AnswerSitePermissions(ListSitePermissions list_site_permissions) {
-  const std::optional<SitePermissionList> list = list_site_permissions();
-  if (!list) {
-    return RefusedCommand(
-        "this engine has no shell, and so no profile whose site permissions "
-        "to list");
-  }
-  base::DictValue defaults;
-  for (const auto& [permission, setting] : list->defaults) {
-    defaults.Set(PermissionName(permission), SettingName(setting));
-  }
-  base::ListValue sites;
-  for (const StoredSitePermission& site : list->sites) {
-    base::DictValue entry;
-    entry.Set("origin", site.origin.Serialize());
-    entry.Set("permission", PermissionName(site.permission));
-    entry.Set("setting", SettingName(site.setting));
-    sites.Append(std::move(entry));
-  }
-  base::DictValue reply;
-  reply.Set("type", kListSitePermissionsCommand);
-  reply.Set("defaults", std::move(defaults));
-  reply.Set("sites", std::move(sites));
-  return Line(std::move(reply));
-}
-
-std::string AnswerSetSitePermission(const base::DictValue& request,
-                                    SetSitePermission set_site_permission) {
-  const std::string* origin = request.FindString("origin");
-  const std::string* permission_name = request.FindString("permission");
-  const std::string* setting_name = request.FindString("setting");
-  if (origin == nullptr || permission_name == nullptr ||
-      setting_name == nullptr) {
-    return RefusedCommand(
-        "set_site_permission needs an \"origin\", a \"permission\" and a "
-        "\"setting\"");
-  }
-  const GURL site(*origin);
-  if (!site.is_valid() || !HasSitePermissions(site)) {
-    return RefusedCommand(base::StrCat(
-        {"\"", *origin,
-         "\" is not a site: only http, https and extension pages have site "
-         "permissions"}));
-  }
-  const std::optional<mojom::WebViewPermission> permission =
-      PermissionNamed(*permission_name);
-  if (!permission) {
-    return RefusedCommand(
-        base::StrCat({"\"", *permission_name,
-                      "\" is not a permission a site is asked for"}));
-  }
-  const std::optional<mojom::WebViewPermissionSetting> setting =
-      SettingNamed(*setting_name);
-  if (!setting) {
-    return RefusedCommand(base::StrCat(
-        {"\"", *setting_name,
-         "\" is not a setting; a site permission is \"ask\", \"allow\" or "
-         "\"block\""}));
-  }
-  if (!set_site_permission(url::Origin::Create(site), *permission, *setting)) {
-    return RefusedCommand(
-        "this engine has no shell, and so no profile to store the setting in");
-  }
-  return Done("set");
-}
-
-void AnswerSitePrivacy(ListSitePrivacy list_site_privacy, CommandReply reply) {
-  list_site_privacy(base::BindOnce(
-      [](CommandReply reply,
-         std::optional<std::vector<StoredSitePrivacy>> list) {
-        std::move(reply).Run(SitePrivacyLine(list));
+// Answers `reply` with `Reply` once `done` says the action is done, or with
+// why it is not.
+template <typename Reply>
+CommandDone ReplyWhenDone(CommandReply reply) {
+  return base::BindOnce(
+      [](CommandReply reply, base::expected<void, std::string> done) {
+        std::move(reply).Run(DoneOr<Reply>(done));
       },
-      std::move(reply)));
+      std::move(reply));
 }
 
-std::string SitePrivacyLine(
-    const std::optional<std::vector<StoredSitePrivacy>>& list) {
-  if (!list) {
-    return RefusedCommand(
-        "this engine has no shell, and so no profiles whose sites to list");
+// The protocol's names for this engine's, and back. The enumerators match
+// one for one, which the switches check.
+
+mojom::WebViewPermission PermissionOf(command_wire::Permission permission) {
+  switch (permission) {
+    case command_wire::Permission::kCamera:
+      return mojom::WebViewPermission::kCamera;
+    case command_wire::Permission::kMicrophone:
+      return mojom::WebViewPermission::kMicrophone;
+    case command_wire::Permission::kLocation:
+      return mojom::WebViewPermission::kLocation;
+    case command_wire::Permission::kNotifications:
+      return mojom::WebViewPermission::kNotifications;
+    case command_wire::Permission::kClipboard:
+      return mojom::WebViewPermission::kClipboard;
+    case command_wire::Permission::kMidi:
+      return mojom::WebViewPermission::kMidi;
+    case command_wire::Permission::kWindowManagement:
+      return mojom::WebViewPermission::kWindowManagement;
+    case command_wire::Permission::kLocalFonts:
+      return mojom::WebViewPermission::kLocalFonts;
+    case command_wire::Permission::kIdleDetection:
+      return mojom::WebViewPermission::kIdleDetection;
+    case command_wire::Permission::kAutomaticDownloads:
+      return mojom::WebViewPermission::kAutomaticDownloads;
   }
-  base::ListValue sites;
-  for (const StoredSitePrivacy& site : *list) {
-    base::DictValue protections;
-    for (const auto& [protection, on] : site.settings.protections) {
-      protections.Set(PageProtectionName(protection), on);
-    }
-    base::Value mode;
-    if (site.settings.block_ads_and_trackers.has_value()) {
-      mode = base::Value(
-          AdBlockingModeName(*site.settings.block_ads_and_trackers));
-    }
-    sites.Append(base::DictValue()
-                     .Set("profile", site.profile)
-                     .Set("site", site.site)
-                     .Set("block_ads_and_trackers", std::move(mode))
-                     .Set("protections", std::move(protections)));
-  }
-  base::DictValue reply;
-  reply.Set("type", kSitePrivacy);
-  reply.Set("sites", std::move(sites));
-  return Line(std::move(reply));
+  NOTREACHED();
 }
 
-std::string AnswerSetSitePrivacy(const base::DictValue& request,
-                                 SetSitePrivacy set_site_privacy) {
-  const std::string* profile = request.FindString("profile");
-  const std::string* site = request.FindString("site");
-  const base::Value* mode_value = request.Find("block_ads_and_trackers");
-  const base::Value* protections_value = request.Find("protections");
-  if (profile == nullptr || site == nullptr ||
-      (mode_value == nullptr && protections_value == nullptr) ||
-      (mode_value != nullptr &&
-       !(mode_value->is_none() || mode_value->is_string())) ||
-      (protections_value != nullptr && !protections_value->is_dict())) {
-    return RefusedCommand(
-        "set_site_privacy needs a \"profile\", a \"site\", and its "
-        "\"block_ads_and_trackers\" or its \"protections\" by name, each "
-        "null for the profile's");
+command_wire::Permission WirePermissionOf(mojom::WebViewPermission permission) {
+  switch (permission) {
+    case mojom::WebViewPermission::kCamera:
+      return command_wire::Permission::kCamera;
+    case mojom::WebViewPermission::kMicrophone:
+      return command_wire::Permission::kMicrophone;
+    case mojom::WebViewPermission::kLocation:
+      return command_wire::Permission::kLocation;
+    case mojom::WebViewPermission::kNotifications:
+      return command_wire::Permission::kNotifications;
+    case mojom::WebViewPermission::kClipboard:
+      return command_wire::Permission::kClipboard;
+    case mojom::WebViewPermission::kMidi:
+      return command_wire::Permission::kMidi;
+    case mojom::WebViewPermission::kWindowManagement:
+      return command_wire::Permission::kWindowManagement;
+    case mojom::WebViewPermission::kLocalFonts:
+      return command_wire::Permission::kLocalFonts;
+    case mojom::WebViewPermission::kIdleDetection:
+      return command_wire::Permission::kIdleDetection;
+    case mojom::WebViewPermission::kAutomaticDownloads:
+      return command_wire::Permission::kAutomaticDownloads;
   }
-  if (site->empty()) {
-    return RefusedCommand("set_site_privacy needs a site, not \"\"");
-  }
-  SitePrivacyChange change;
-  if (mode_value != nullptr) {
-    std::optional<AdBlockingMode> mode;
-    if (mode_value->is_string()) {
-      mode = AdBlockingModeNamed(mode_value->GetString());
-      if (!mode) {
-        return RefusedCommand(base::StrCat(
-            {"\"", mode_value->GetString(),
-             "\" is not a way to block ads and trackers; it is \"standard\", "
-             "\"strict\" or \"off\""}));
-      }
-    }
-    change.block_ads_and_trackers = mode;
-  }
-  if (protections_value != nullptr) {
-    for (const auto [name, on] : protections_value->GetDict()) {
-      const std::optional<PageProtection> protection =
-          PageProtectionNamed(name);
-      if (!protection) {
-        return RefusedCommand(base::StrCat(
-            {"\"", name, "\" is not a protection a site can change"}));
-      }
-      if (!(on.is_none() || on.is_bool())) {
-        return RefusedCommand(
-            base::StrCat({"protection \"", name, "\" is true, false or null"}));
-      }
-      change.protections.emplace_back(
-          *protection,
-          on.is_bool() ? std::optional<bool>(on.GetBool()) : std::nullopt);
-    }
-  }
-  const base::expected<void, std::string> set =
-      set_site_privacy(*profile, *site, change);
-  if (!set.has_value()) {
-    return RefusedCommand(set.error());
-  }
-  return Done("set");
+  NOTREACHED();
 }
 
-void AnswerLoadUnpacked(const base::DictValue& request,
-                        LoadUnpacked load_unpacked,
-                        CommandReply reply) {
-  const std::string* directory = request.FindString("directory");
-  if (directory == nullptr || directory->empty()) {
-    std::move(reply).Run(RefusedCommand(
-        "load_unpacked needs a \"directory\": the folder holding the "
-        "extension's manifest.json"));
-    return;
+// The member of `defaults` that holds `permission`'s.
+std::optional<command_wire::Setting>& DefaultIn(
+    command_wire::SiteSettingsDefaults& defaults,
+    mojom::WebViewPermission permission) {
+  switch (permission) {
+    case mojom::WebViewPermission::kCamera:
+      return defaults.camera;
+    case mojom::WebViewPermission::kMicrophone:
+      return defaults.microphone;
+    case mojom::WebViewPermission::kLocation:
+      return defaults.location;
+    case mojom::WebViewPermission::kNotifications:
+      return defaults.notifications;
+    case mojom::WebViewPermission::kClipboard:
+      return defaults.clipboard;
+    case mojom::WebViewPermission::kMidi:
+      return defaults.midi;
+    case mojom::WebViewPermission::kWindowManagement:
+      return defaults.window_management;
+    case mojom::WebViewPermission::kLocalFonts:
+      return defaults.local_fonts;
+    case mojom::WebViewPermission::kIdleDetection:
+      return defaults.idle_detection;
+    case mojom::WebViewPermission::kAutomaticDownloads:
+      return defaults.automatic_downloads;
   }
-  const base::FilePath path = base::FilePath::FromUTF8Unsafe(*directory);
-  if (!path.IsAbsolute()) {
-    std::move(reply).Run(RefusedCommand(base::StrCat(
-        {"\"", *directory,
-         "\" is not an absolute path, and the engine's working directory is "
-         "not the sender's"})));
-    return;
-  }
-  load_unpacked(
-      path, base::BindOnce(
-                [](CommandReply reply,
-                   base::expected<std::string, std::string> loaded) {
-                  if (!loaded.has_value()) {
-                    std::move(reply).Run(RefusedCommand(loaded.error()));
-                    return;
-                  }
-                  base::DictValue done;
-                  done.Set("type", "loaded_unpacked");
-                  done.Set("id", loaded.value());
-                  std::move(reply).Run(Line(std::move(done)));
-                },
-                std::move(reply)));
+  NOTREACHED();
 }
 
-// Whether `id` is an extension id: 32 letters from a to p.
-bool IsExtensionId(std::string_view id) {
-  return id.size() == 32 &&
-         std::ranges::all_of(id, [](char c) { return c >= 'a' && c <= 'p'; });
+mojom::WebViewPermissionSetting SettingOf(command_wire::Setting setting) {
+  switch (setting) {
+    case command_wire::Setting::kAsk:
+      return mojom::WebViewPermissionSetting::kAsk;
+    case command_wire::Setting::kAllow:
+      return mojom::WebViewPermissionSetting::kAllow;
+    case command_wire::Setting::kBlock:
+      return mojom::WebViewPermissionSetting::kBlock;
+  }
+  NOTREACHED();
 }
 
-std::string AnswerUninstallExtension(const base::DictValue& request,
-                                     UninstallExtension uninstall_extension) {
-  const std::string* id = request.FindString("id");
-  if (id == nullptr) {
-    return RefusedCommand(
-        "uninstall_extension needs an \"id\": the extension to uninstall");
+command_wire::Setting WireSettingOf(mojom::WebViewPermissionSetting setting) {
+  switch (setting) {
+    case mojom::WebViewPermissionSetting::kAsk:
+      return command_wire::Setting::kAsk;
+    case mojom::WebViewPermissionSetting::kAllow:
+      return command_wire::Setting::kAllow;
+    case mojom::WebViewPermissionSetting::kBlock:
+      return command_wire::Setting::kBlock;
   }
-  if (!IsExtensionId(*id)) {
-    return RefusedCommand(base::StrCat(
-        {"\"", *id,
-         "\" is not an extension id, which is 32 letters from a to p"}));
-  }
-  const base::expected<void, std::string> uninstalled =
-      uninstall_extension(*id);
-  if (!uninstalled.has_value()) {
-    return RefusedCommand(uninstalled.error());
-  }
-  return Done("uninstalled");
+  NOTREACHED();
 }
 
-std::string AnswerConfigExtensions(
-    ListConfigExtensions list_config_extensions) {
-  const std::optional<std::vector<std::string>> ids = list_config_extensions();
-  if (!ids) {
-    return RefusedCommand(
-        "this engine has no shell, and so no profile whose extensions to "
-        "list");
+AdBlockingMode AdBlockingModeOf(command_wire::AdBlocking mode) {
+  switch (mode) {
+    case command_wire::AdBlocking::kStandard:
+      return AdBlockingMode::kStandard;
+    case command_wire::AdBlocking::kStrict:
+      return AdBlockingMode::kStrict;
+    case command_wire::AdBlocking::kOff:
+      return AdBlockingMode::kOff;
   }
-  base::ListValue listed;
-  for (const std::string& id : *ids) {
-    listed.Append(id);
-  }
-  base::DictValue reply;
-  reply.Set("type", kConfigExtensions);
-  reply.Set("ids", std::move(listed));
-  return Line(std::move(reply));
+  NOTREACHED();
 }
 
-std::string AnswerExtensions(ListExtensions list_extensions) {
-  const std::optional<std::vector<InstalledExtension>> extensions =
-      list_extensions();
-  if (!extensions) {
-    return RefusedCommand(
-        "this engine has no shell, and so no profile whose extensions to "
-        "list");
+command_wire::AdBlocking WireAdBlockingOf(AdBlockingMode mode) {
+  switch (mode) {
+    case AdBlockingMode::kStandard:
+      return command_wire::AdBlocking::kStandard;
+    case AdBlockingMode::kStrict:
+      return command_wire::AdBlocking::kStrict;
+    case AdBlockingMode::kOff:
+      return command_wire::AdBlocking::kOff;
   }
-  base::ListValue listed;
-  for (const InstalledExtension& extension : *extensions) {
-    base::DictValue entry;
-    entry.Set("id", extension.id);
-    entry.Set("name", extension.name);
-    entry.Set("description", extension.description);
-    entry.Set("version", extension.version);
-    entry.Set("enabled", extension.enabled);
-    entry.Set("settings", OneExtensionSettingsValue(extension.settings));
-    if (extension.options_url.is_valid()) {
-      entry.Set("options_url", extension.options_url.spec());
-    }
-    if (!extension.icon_path.empty()) {
-      entry.Set("icon_path", extension.icon_path);
-    }
-    listed.Append(std::move(entry));
-  }
-  base::DictValue reply;
-  reply.Set("type", kExtensions);
-  reply.Set("extensions", std::move(listed));
-  return Line(std::move(reply));
+  NOTREACHED();
 }
 
-std::string AnswerSetExtensionEnabled(
-    const base::DictValue& request,
-    SetExtensionEnabled set_extension_enabled) {
-  const std::string* id = request.FindString("id");
-  const std::optional<bool> enabled = request.FindBool("enabled");
-  if (id == nullptr || !enabled) {
-    return RefusedCommand(
-        "set_extension_enabled needs an \"id\" and whether it is "
-        "\"enabled\"");
+// The member of `protections`, a request's or a reply's, that holds
+// `protection`.
+template <typename Protections>
+auto& ProtectionIn(Protections& protections, PageProtection protection) {
+  switch (protection) {
+    case PageProtection::kHideDeviceDetails:
+      return protections.hide_device_details;
+    case PageProtection::kRemoveTrackingFromLinks:
+      return protections.remove_tracking_from_links;
+    case PageProtection::kHideCookieBanners:
+      return protections.hide_cookie_banners;
   }
-  const base::Value* profile = request.Find("profile");
-  if (profile != nullptr && !profile->is_string()) {
-    return RefusedCommand(
-        "set_extension_enabled's \"profile\" is a browser profile's id");
-  }
-  const base::expected<void, std::string> set = set_extension_enabled(
-      *id, *enabled, profile == nullptr ? std::string() : profile->GetString());
-  if (!set.has_value()) {
-    return RefusedCommand(set.error());
-  }
-  return Done("set");
+  NOTREACHED();
 }
 
-std::string BrowserProfilesLine(const std::optional<BrowserProfileList>& list) {
-  if (!list) {
-    return RefusedCommand(
-        "this engine has no shell, and so no browser profiles to list");
+mojom::AppReuse AppReuseOf(command_wire::AppReuse reuse) {
+  switch (reuse) {
+    case command_wire::AppReuse::kNew:
+      return mojom::AppReuse::kNew;
+    case command_wire::AppReuse::kFocus:
+      return mojom::AppReuse::kFocus;
+    case command_wire::AppReuse::kNavigate:
+      return mojom::AppReuse::kNavigate;
   }
-  base::ListValue profiles;
-  for (const ListedBrowserProfile& profile : list->profiles) {
-    base::ListValue extensions;
-    for (const ListedProfileExtension& extension : profile.extensions) {
-      base::DictValue entry;
-      entry.Set("id", extension.id);
-      entry.Set("enabled", extension.enabled);
-      entry.Set("locked", extension.locked);
-      extensions.Append(std::move(entry));
-    }
-    base::DictValue entry;
-    entry.Set("id", profile.id);
-    entry.Set("name", profile.name);
-    entry.Set("color", profile.color);
-    entry.Set("private", profile.is_private);
-    entry.Set("extensions", std::move(extensions));
-    profiles.Append(std::move(entry));
-  }
-  base::ListValue sites;
-  for (const ListedBrowserSite& site : list->sites) {
-    base::DictValue entry;
-    entry.Set("site", site.site);
-    entry.Set("profile", site.profile);
-    entry.Set("pinned", site.pinned);
-    sites.Append(std::move(entry));
-  }
-  base::DictValue reply;
-  reply.Set("type", kBrowserProfiles);
-  reply.Set("default_profile", list->default_profile);
-  reply.Set("default_private_profile", list->default_private_profile);
-  reply.Set("profiles", std::move(profiles));
-  reply.Set("sites", std::move(sites));
-  return Line(std::move(reply));
+  NOTREACHED();
 }
 
-void AnswerBrowserProfiles(ListBrowserProfiles list_browser_profiles,
-                           CommandReply reply) {
-  list_browser_profiles(base::BindOnce(
-      [](CommandReply reply, std::optional<BrowserProfileList> list) {
-        std::move(reply).Run(BrowserProfilesLine(list));
-      },
-      std::move(reply)));
+MediaDeviceKind MediaDeviceKindOf(command_wire::MediaKind kind) {
+  switch (kind) {
+    case command_wire::MediaKind::kCamera:
+      return MediaDeviceKind::kCamera;
+    case command_wire::MediaKind::kMicrophone:
+      return MediaDeviceKind::kMicrophone;
+  }
+  NOTREACHED();
 }
 
-std::string AnswerPinBrowserSite(const base::DictValue& request,
-                                 PinBrowserSite pin_browser_site) {
-  const std::string* site = request.FindString("site");
-  const std::string* profile = request.FindString("profile");
-  if (site == nullptr || profile == nullptr) {
-    return RefusedCommand(
-        "pin_browser_site needs a \"site\" and the \"profile\" to open it "
-        "in");
+// `settings` as an `extensions` reply spells them. Whether it runs in
+// private windows is a private browser profile's switch, which
+// `browser_profiles` lists.
+command_wire::ExtensionSettings WireExtensionSettingsOf(
+    const ExtensionSettings& settings) {
+  command_wire::ExtensionSettings wire;
+  wire.file_access = settings.file_access;
+  wire.user_scripts = settings.user_scripts;
+  if (!settings.site_access.has_value()) {
+    return wire;
   }
-  const base::expected<void, std::string> pinned =
-      pin_browser_site(*site, *profile);
-  if (!pinned.has_value()) {
-    return RefusedCommand(pinned.error());
+  switch (*settings.site_access) {
+    case SiteAccess::kOnClick:
+      wire.site_access = command_wire::SiteAccessMode::kOnClick;
+      return wire;
+    case SiteAccess::kAllSites:
+      wire.site_access = command_wire::SiteAccessMode::kAllSites;
+      return wire;
+    case SiteAccess::kSpecificSites:
+      wire.site_access = settings.sites;
+      return wire;
   }
-  return Done("set");
-}
-
-std::string AnswerConfigureExtension(const base::DictValue& request,
-                                     ConfigureExtension configure_extension) {
-  const std::string* id = request.FindString("id");
-  const base::DictValue* settings = request.FindDict("settings");
-  if (id == nullptr || settings == nullptr) {
-    return RefusedCommand(
-        "configure_extension needs an \"id\" and the \"settings\" to set");
-  }
-  const std::optional<ExtensionSettings> read =
-      ParseOneExtensionSettings(*settings);
-  if (!read) {
-    return RefusedCommand(
-        "configure_extension's \"settings\" takes \"file_access\" and "
-        "\"user_scripts\" as booleans, and \"site_access\" as "
-        "\"on_click\", \"all_sites\" or a list of hosts");
-  }
-  // Private windows are a private browser profile's, whose switches say
-  // which extensions run in them.
-  if (read->in_private.has_value()) {
-    return RefusedCommand(
-        "configure_extension has no \"private\": switch the extension in "
-        "a private browser profile instead");
-  }
-  const base::expected<void, std::string> set =
-      configure_extension(*id, *read);
-  if (!set.has_value()) {
-    return RefusedCommand(set.error());
-  }
-  return Done("set");
-}
-
-base::ListValue DeviceEntries(const std::vector<MediaDevice>& devices) {
-  base::ListValue entries;
-  for (const MediaDevice& device : devices) {
-    base::DictValue entry;
-    entry.Set("id", device.id);
-    entry.Set("name", device.name);
-    entries.Append(std::move(entry));
-  }
-  return entries;
-}
-
-std::string MediaDevicesLine(const std::optional<MediaDeviceList>& list) {
-  if (!list) {
-    return RefusedCommand(
-        "this engine has no shell, and so no profile whose media devices to "
-        "list");
-  }
-  base::DictValue reply;
-  reply.Set("type", kMediaDevices);
-  reply.Set("cameras", DeviceEntries(list->cameras));
-  reply.Set("microphones", DeviceEntries(list->microphones));
-  return Line(std::move(reply));
-}
-
-void AnswerMediaDevices(ListMediaDevices list_media_devices,
-                        CommandReply reply) {
-  list_media_devices(base::BindOnce(
-      [](CommandReply reply, std::optional<MediaDeviceList> list) {
-        std::move(reply).Run(MediaDevicesLine(list));
-      },
-      std::move(reply)));
-}
-
-std::optional<MediaDeviceKind> MediaDeviceKindNamed(std::string_view name) {
-  if (name == "camera") {
-    return MediaDeviceKind::kCamera;
-  }
-  if (name == "microphone") {
-    return MediaDeviceKind::kMicrophone;
-  }
-  return std::nullopt;
-}
-
-void AnswerSetMediaDevice(const base::DictValue& request,
-                          SetMediaDevice set_media_device,
-                          CommandReply reply) {
-  const std::string* kind_name = request.FindString("kind");
-  const std::string* id = request.FindString("id");
-  if (kind_name == nullptr || id == nullptr) {
-    std::move(reply).Run(RefusedCommand(
-        "set_media_device needs a \"kind\" and an \"id\": the device sites "
-        "get when they name none"));
-    return;
-  }
-  const std::optional<MediaDeviceKind> kind = MediaDeviceKindNamed(*kind_name);
-  if (!kind) {
-    std::move(reply).Run(RefusedCommand(
-        base::StrCat({"\"", *kind_name,
-                      "\" is not a kind of device; it is \"camera\" or "
-                      "\"microphone\""})));
-    return;
-  }
-  set_media_device(*kind, *id, ReplyWhenDone("set", std::move(reply)));
+  NOTREACHED();
 }
 
 // The time `ms` milliseconds after the Unix epoch, to the nearest microsecond.
@@ -1078,34 +267,524 @@ base::Time TimeFromWire(double ms) {
   return base::Time::UnixEpoch() + base::Microseconds(std::round(ms * 1000));
 }
 
-// Answers `reply` with `type` once `done` says the action is done, or with
-// why it is not.
-CommandDone ReplyWhenDone(std::string_view type, CommandReply reply) {
-  return base::BindOnce(
-      [](std::string type, CommandReply reply,
-         base::expected<void, std::string> done) {
-        std::move(reply).Run(done.has_value() ? Done(type)
-                                              : RefusedCommand(done.error()));
-      },
-      std::string(type), std::move(reply));
-}
+// Each command's answer. The generated reader has already checked each
+// field's type; these check what a schema cannot say.
 
-void AnswerHistory(const base::DictValue& request,
-                   SearchHistory search_history,
-                   CommandReply reply) {
-  const std::string* text = request.FindString("text");
-  const std::optional<double> end_time = request.FindDouble("end_time");
-  const std::optional<int> max_results = request.FindInt("max_results");
-  if (text == nullptr || !end_time || !max_results || *max_results < 1) {
+void Answer(const command_wire::CommandLoadShell& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  // Requires both `root` and `module`: changing only one would serve a 404 or
+  // the wrong shell.
+  if (command.root.empty()) {
     std::move(reply).Run(RefusedCommand(
-        "history needs the \"text\" to match, an \"end_time\" the visits are "
-        "before and how many \"max_results\", at least 1"));
+        "load_shell needs a \"root\": the directory the shell is served out "
+        "of"));
     return;
   }
-  search_history(
-      {.text = *text,
-       .end_time = TimeFromWire(*end_time),
-       .max_results = *max_results},
+  const base::FilePath shell_root = base::FilePath::FromUTF8Unsafe(command.root);
+  if (!shell_root.IsAbsolute()) {
+    std::move(reply).Run(RefusedCommand(base::StrCat(
+        {"\"", command.root,
+         "\" is not an absolute path. The root is resolved in the engine's "
+         "process, whose working directory the sender does not know -- a "
+         "relative one would serve some other directory without saying so."})));
+    return;
+  }
+  if (command.module.empty()) {
+    std::move(reply).Run(RefusedCommand(
+        "load_shell needs a \"module\": the one JavaScript file a shell is, "
+        "as a name under \"root\""));
+    return;
+  }
+  // Left out is a directory.
+  const ShellFiles files = command.dev_server.value_or(false)
+                               ? ShellFiles::kDevServer
+                               : ShellFiles::kDirectory;
+
+  // The root and module are not checked here. `domicile load-shell` validates
+  // the path first (`shell_path` in domicile-launch), and a module that fails
+  // to run is refused once the page says so.
+  actions.load_shell(
+      shell_root, command.module, files,
+      base::BindOnce(
+          [](CommandReply reply, base::expected<void, std::string> loaded) {
+            std::move(reply).Run(DoneOr<command_wire::ReplyLoaded>(loaded));
+          },
+          std::move(reply)));
+}
+
+// Replies to `run_app` once its window opened, or refuses when there was no
+// shell to own it.
+void AnswerOpened(CommandReply reply, bool opened) {
+  std::move(reply).Run(
+      opened ? Line(command_wire::ReplyOpened())
+             : RefusedCommand(
+                   "this engine has no shell page to open an app in"));
+}
+
+void Answer(const command_wire::CommandRunApp& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.module.empty()) {
+    std::move(reply).Run(RefusedCommand(
+        "run_app needs a \"module\", its entry as a name under the root"));
+    return;
+  }
+  // Absolute for load_shell's reason. `domicile run-app` resolves the path and
+  // makes it canonical, so one directory is one app.
+  const base::FilePath app_root = base::FilePath::FromUTF8Unsafe(command.root);
+  if (!app_root.IsAbsolute()) {
+    std::move(reply).Run(RefusedCommand(
+        base::StrCat({"\"", command.root, "\" is not an absolute path"})));
+    return;
+  }
+  actions.run_app(app_root, command.module, command.fragment,
+                  base::BindOnce(&AnswerOpened, std::move(reply)));
+}
+
+// `open_url`'s app window, from `app_id` and `reuse`: nothing for a browser
+// window, which has neither, or why the request is refused.
+base::expected<std::optional<AppLaunch>, std::string> AppLaunchOf(
+    const command_wire::CommandOpenUrl& command,
+    bool is_app) {
+  if (!is_app) {
+    if (command.app_id.has_value() || command.reuse.has_value()) {
+      return base::unexpected(
+          "open_url's \"app_id\" and \"reuse\" are for an app window "
+          "(\"app\":true)");
+    }
+    return std::nullopt;
+  }
+  AppLaunch launch;
+  launch.id = command.app_id.value_or(std::string());
+  if (!command.reuse.has_value()) {
+    return launch;
+  }
+  launch.reuse = AppReuseOf(*command.reuse);
+  if (launch.reuse != mojom::AppReuse::kNew && launch.id.empty()) {
+    return base::unexpected(
+        "open_url's \"reuse\" needs an \"app_id\" to find the window by");
+  }
+  return launch;
+}
+
+// Replies to `open_url` with the window it opened or reused, or refuses when
+// there was no shell to own it.
+void AnswerOpenedWindow(CommandReply reply, std::optional<std::string> window) {
+  if (!window.has_value()) {
+    std::move(reply).Run(
+        RefusedCommand("this engine has no shell page to open it in"));
+    return;
+  }
+  std::move(reply).Run(
+      Line(command_wire::ReplyOpened{.window = *std::move(window)}));
+}
+
+void Answer(const command_wire::CommandOpenUrl& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  // Validated here so an invalid URL is refused instead of opening an empty
+  // window and reporting success.
+  const GURL url(command.url);
+  if (!url.is_valid()) {
+    std::move(reply).Run(RefusedCommand(base::StrCat(
+        {"\"", command.url, "\" is not a URL this engine can open"})));
+    return;
+  }
+  const bool is_app = command.app.value_or(false);
+  const base::expected<std::optional<AppLaunch>, std::string> launch =
+      AppLaunchOf(command, is_app);
+  if (!launch.has_value()) {
+    std::move(reply).Run(RefusedCommand(launch.error()));
+    return;
+  }
+  // None is the profile the site opens in.
+  if (command.profile.has_value()) {
+    if (command.profile->empty()) {
+      std::move(reply).Run(RefusedCommand(
+          "open_url's \"profile\" is the id of a browser profile"));
+      return;
+    }
+    if (!actions.has_browser_profile(*command.profile)) {
+      std::move(reply).Run(RefusedCommand(base::StrCat(
+          {"the desk has no browser profile \"", *command.profile,
+           "\"; the config's browser.profiles names them"})));
+      return;
+    }
+  }
+  // None is the user's.
+  if (command.agent.has_value()) {
+    if (command.agent->empty()) {
+      std::move(reply).Run(RefusedCommand(
+          "open_url's \"agent\" is an agent seat's id, such as \"agent-3\""));
+      return;
+    }
+    if (is_app) {
+      std::move(reply).Run(RefusedCommand(
+          "open_url's \"agent\" is for a browser window; an app window may "
+          "be the user's open one"));
+      return;
+    }
+  }
+  actions.open_url(url, *launch, command.profile.value_or(std::string()),
+                   command.agent.value_or(std::string()),
+                   base::BindOnce(&AnswerOpenedWindow, std::move(reply)));
+}
+
+void Answer(const command_wire::CommandBrowserWindows&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  command_wire::ReplyBrowserWindows listed;
+  for (const BrowserWindowLayout& window : actions.list_browser_windows()) {
+    command_wire::BrowserWindowLayout& entry = listed.windows.emplace_back();
+    entry.id = window.id;
+    entry.focused = window.focused;
+    if (window.width > 0 && window.height > 0) {
+      entry.width = base::checked_cast<uint32_t>(window.width);
+      entry.height = base::checked_cast<uint32_t>(window.height);
+    }
+  }
+  std::move(reply).Run(Line(listed));
+}
+
+void Answer(const command_wire::CommandSitePermissions&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  const std::optional<SitePermissionList> list =
+      actions.list_site_permissions();
+  if (!list) {
+    std::move(reply).Run(RefusedCommand(
+        "this engine has no shell, and so no profile whose site permissions "
+        "to list"));
+    return;
+  }
+  command_wire::ReplySitePermissions listed;
+  for (const auto& [permission, setting] : list->defaults) {
+    DefaultIn(listed.defaults, permission) = WireSettingOf(setting);
+  }
+  for (const StoredSitePermission& site : list->sites) {
+    listed.sites.push_back(
+        {.origin = site.origin.Serialize(),
+         .permission = WirePermissionOf(site.permission),
+         .setting = WireSettingOf(site.setting)});
+  }
+  std::move(reply).Run(Line(listed));
+}
+
+void Answer(const command_wire::CommandSetSitePermission& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  const GURL site(command.origin);
+  if (!site.is_valid() || !HasSitePermissions(site)) {
+    std::move(reply).Run(RefusedCommand(base::StrCat(
+        {"\"", command.origin,
+         "\" is not a site: only http, https and extension pages have site "
+         "permissions"})));
+    return;
+  }
+  if (!actions.set_site_permission(url::Origin::Create(site),
+                                   PermissionOf(command.permission),
+                                   SettingOf(command.setting))) {
+    std::move(reply).Run(RefusedCommand(
+        "this engine has no shell, and so no profile to store the setting "
+        "in"));
+    return;
+  }
+  std::move(reply).Run(Line(command_wire::ReplySet()));
+}
+
+std::string SitePrivacyLine(
+    const std::optional<std::vector<StoredSitePrivacy>>& list) {
+  if (!list) {
+    return RefusedCommand(
+        "this engine has no shell, and so no profiles whose sites to list");
+  }
+  command_wire::ReplySitePrivacy listed;
+  for (const StoredSitePrivacy& site : *list) {
+    command_wire::SitePrivacy& entry = listed.sites.emplace_back();
+    entry.profile = site.profile;
+    entry.site = site.site;
+    if (site.settings.block_ads_and_trackers.has_value()) {
+      entry.block_ads_and_trackers =
+          WireAdBlockingOf(*site.settings.block_ads_and_trackers);
+    }
+    for (const auto& [protection, on] : site.settings.protections) {
+      ProtectionIn(entry.protections, protection) = on;
+    }
+  }
+  return Line(listed);
+}
+
+void Answer(const command_wire::CommandSitePrivacy&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  actions.list_site_privacy(base::BindOnce(
+      [](CommandReply reply,
+         std::optional<std::vector<StoredSitePrivacy>> list) {
+        std::move(reply).Run(SitePrivacyLine(list));
+      },
+      std::move(reply)));
+}
+
+void Answer(const command_wire::CommandSetSitePrivacy& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.site.empty()) {
+    std::move(reply).Run(
+        RefusedCommand("set_site_privacy needs a site, not \"\""));
+    return;
+  }
+  SitePrivacyChange change;
+  if (command.block_ads_and_trackers.has_value()) {
+    std::optional<AdBlockingMode>& mode =
+        change.block_ads_and_trackers.emplace();
+    if (command.block_ads_and_trackers->has_value()) {
+      mode = AdBlockingModeOf(**command.block_ads_and_trackers);
+    }
+  }
+  if (command.protections.has_value()) {
+    for (const PageProtection protection : kPageProtections) {
+      const std::optional<std::optional<bool>>& on =
+          ProtectionIn(*command.protections, protection);
+      if (on.has_value()) {
+        change.protections.emplace_back(protection, *on);
+      }
+    }
+  }
+  if (!change.block_ads_and_trackers.has_value() &&
+      change.protections.empty()) {
+    std::move(reply).Run(RefusedCommand(
+        "set_site_privacy needs its \"block_ads_and_trackers\" or a "
+        "protection in its \"protections\", each null for the profile's"));
+    return;
+  }
+  std::move(reply).Run(DoneOr<command_wire::ReplySet>(
+      actions.set_site_privacy(command.profile, command.site, change)));
+}
+
+void Answer(const command_wire::CommandLoadUnpacked& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.directory.empty()) {
+    std::move(reply).Run(RefusedCommand(
+        "load_unpacked needs a \"directory\": the folder holding the "
+        "extension's manifest.json"));
+    return;
+  }
+  const base::FilePath path = base::FilePath::FromUTF8Unsafe(command.directory);
+  if (!path.IsAbsolute()) {
+    std::move(reply).Run(RefusedCommand(base::StrCat(
+        {"\"", command.directory,
+         "\" is not an absolute path, and the engine's working directory is "
+         "not the sender's"})));
+    return;
+  }
+  actions.load_unpacked(
+      path, base::BindOnce(
+                [](CommandReply reply,
+                   base::expected<std::string, std::string> loaded) {
+                  std::move(reply).Run(
+                      loaded.has_value()
+                          ? Line(command_wire::ReplyLoadedUnpacked{
+                                .id = loaded.value()})
+                          : RefusedCommand(loaded.error()));
+                },
+                std::move(reply)));
+}
+
+// Whether `id` is an extension id: 32 letters from a to p.
+bool IsExtensionId(std::string_view id) {
+  return id.size() == 32 &&
+         std::ranges::all_of(id, [](char c) { return c >= 'a' && c <= 'p'; });
+}
+
+void Answer(const command_wire::CommandUninstallExtension& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (!IsExtensionId(command.id)) {
+    std::move(reply).Run(RefusedCommand(base::StrCat(
+        {"\"", command.id,
+         "\" is not an extension id, which is 32 letters from a to p"})));
+    return;
+  }
+  std::move(reply).Run(DoneOr<command_wire::ReplyUninstalled>(
+      actions.uninstall_extension(command.id)));
+}
+
+void Answer(const command_wire::CommandConfigExtensions&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  std::optional<std::vector<std::string>> ids =
+      actions.list_config_extensions();
+  if (!ids) {
+    std::move(reply).Run(RefusedCommand(
+        "this engine has no shell, and so no profile whose extensions to "
+        "list"));
+    return;
+  }
+  std::move(reply).Run(
+      Line(command_wire::ReplyConfigExtensions{.ids = *std::move(ids)}));
+}
+
+void Answer(const command_wire::CommandExtensions&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  const std::optional<std::vector<InstalledExtension>> extensions =
+      actions.list_extensions();
+  if (!extensions) {
+    std::move(reply).Run(RefusedCommand(
+        "this engine has no shell, and so no profile whose extensions to "
+        "list"));
+    return;
+  }
+  command_wire::ReplyExtensions listed;
+  for (const InstalledExtension& extension : *extensions) {
+    command_wire::InstalledExtension& entry = listed.extensions.emplace_back();
+    entry.id = extension.id;
+    entry.name = extension.name;
+    entry.description = extension.description;
+    entry.version = extension.version;
+    entry.enabled = extension.enabled;
+    entry.settings = WireExtensionSettingsOf(extension.settings);
+    if (extension.options_url.is_valid()) {
+      entry.options_url = extension.options_url.spec();
+    }
+    if (!extension.icon_path.empty()) {
+      entry.icon_path = extension.icon_path;
+    }
+  }
+  std::move(reply).Run(Line(listed));
+}
+
+void Answer(const command_wire::CommandSetExtensionEnabled& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  std::move(reply).Run(
+      DoneOr<command_wire::ReplySet>(actions.set_extension_enabled(
+          command.id, command.enabled,
+          command.profile.value_or(std::string()))));
+}
+
+void Answer(const command_wire::CommandConfigureExtension& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  const std::optional<ExtensionSettings> settings =
+      ExtensionSettingsOf(command.settings);
+  if (!settings) {
+    std::move(reply).Run(RefusedCommand(
+        "configure_extension's \"site_access\" lists a site that is not a "
+        "host, such as \"github.com\" or \"*.github.com\""));
+    return;
+  }
+  // Private windows are a private browser profile's, whose switches say
+  // which extensions run in them, so a `private` here sets nothing.
+  if (*settings == ExtensionSettings()) {
+    std::move(reply).Run(RefusedCommand(
+        "configure_extension's \"settings\" set nothing: it takes "
+        "\"file_access\", \"user_scripts\" and \"site_access\". Whether it "
+        "runs in private windows is a private browser profile's switch"));
+    return;
+  }
+  std::move(reply).Run(DoneOr<command_wire::ReplySet>(
+      actions.configure_extension(command.id, *settings)));
+}
+
+std::string BrowserProfilesLine(const std::optional<BrowserProfileList>& list) {
+  if (!list) {
+    return RefusedCommand(
+        "this engine has no shell, and so no browser profiles to list");
+  }
+  command_wire::ReplyBrowserProfiles listed;
+  listed.default_profile = list->default_profile;
+  listed.default_private_profile = list->default_private_profile;
+  for (const ListedBrowserProfile& profile : list->profiles) {
+    command_wire::ListedBrowserProfile& entry = listed.profiles.emplace_back();
+    entry.id = profile.id;
+    entry.name = profile.name;
+    entry.color = profile.color;
+    entry.private_ = profile.is_private;
+    for (const ListedProfileExtension& extension : profile.extensions) {
+      entry.extensions.push_back({.enabled = extension.enabled,
+                                  .id = extension.id,
+                                  .locked = extension.locked});
+    }
+  }
+  for (const ListedBrowserSite& site : list->sites) {
+    listed.sites.push_back(
+        {.pinned = site.pinned, .profile = site.profile, .site = site.site});
+  }
+  return Line(listed);
+}
+
+void Answer(const command_wire::CommandBrowserProfiles&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  actions.list_browser_profiles(base::BindOnce(
+      [](CommandReply reply, std::optional<BrowserProfileList> list) {
+        std::move(reply).Run(BrowserProfilesLine(list));
+      },
+      std::move(reply)));
+}
+
+void Answer(const command_wire::CommandPinBrowserSite& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  std::move(reply).Run(DoneOr<command_wire::ReplySet>(
+      actions.pin_browser_site(command.site, command.profile)));
+}
+
+std::vector<command_wire::MediaDevice> WireDevicesOf(
+    const std::vector<MediaDevice>& devices) {
+  std::vector<command_wire::MediaDevice> wire;
+  for (const MediaDevice& device : devices) {
+    wire.push_back({.id = device.id, .name = device.name});
+  }
+  return wire;
+}
+
+std::string MediaDevicesLine(const std::optional<MediaDeviceList>& list) {
+  if (!list) {
+    return RefusedCommand(
+        "this engine has no shell, and so no profile whose media devices to "
+        "list");
+  }
+  command_wire::ReplyMediaDevices listed;
+  listed.cameras = WireDevicesOf(list->cameras);
+  listed.microphones = WireDevicesOf(list->microphones);
+  return Line(listed);
+}
+
+void Answer(const command_wire::CommandMediaDevices&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  actions.list_media_devices(base::BindOnce(
+      [](CommandReply reply, std::optional<MediaDeviceList> list) {
+        std::move(reply).Run(MediaDevicesLine(list));
+      },
+      std::move(reply)));
+}
+
+void Answer(const command_wire::CommandSetMediaDevice& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  actions.set_media_device(
+      MediaDeviceKindOf(command.kind), command.id,
+      ReplyWhenDone<command_wire::ReplySet>(std::move(reply)));
+}
+
+void Answer(const command_wire::CommandHistory& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.max_results < 1 ||
+      !base::IsValueInRangeForNumericType<int>(command.max_results)) {
+    std::move(reply).Run(RefusedCommand(
+        "history's \"max_results\" is how many to list, at least 1"));
+    return;
+  }
+  actions.search_history(
+      {.text = command.text,
+       .end_time = TimeFromWire(command.end_time),
+       .max_results = static_cast<int>(command.max_results)},
       base::BindOnce(
           [](CommandReply reply,
              base::expected<std::vector<HistoryEntry>, std::string> found) {
@@ -1113,42 +792,32 @@ void AnswerHistory(const base::DictValue& request,
               std::move(reply).Run(RefusedCommand(found.error()));
               return;
             }
-            base::ListValue items;
+            command_wire::ReplyHistory listed;
             for (const HistoryEntry& entry : found.value()) {
-              base::DictValue item;
-              item.Set("url", entry.url.spec());
-              item.Set("title", entry.title);
+              command_wire::HistoryItem& item = listed.items.emplace_back();
+              item.url = entry.url.spec();
+              item.title = entry.title;
               if (!entry.favicon_png.empty()) {
-                item.Set("favicon",
-                         base::StrCat({"data:image/png;base64,",
-                                       base::Base64Encode(entry.favicon_png)}));
+                item.favicon =
+                    base::StrCat({"data:image/png;base64,",
+                                  base::Base64Encode(entry.favicon_png)});
               }
-              items.Append(std::move(item));
             }
-            base::DictValue done;
-            done.Set("type", kHistory);
-            done.Set("items", std::move(items));
-            std::move(reply).Run(Line(std::move(done)));
+            std::move(reply).Run(Line(listed));
           },
           std::move(reply)));
 }
 
-void AnswerVisits(const base::DictValue& request,
-                  ListVisits list_visits,
-                  CommandReply reply) {
-  const std::string* url = request.FindString("url");
-  if (url == nullptr) {
-    std::move(reply).Run(RefusedCommand(
-        "visits needs a \"url\": the page whose visits to list"));
-    return;
-  }
-  const GURL page(*url);
+void Answer(const command_wire::CommandVisits& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  const GURL page(command.url);
   if (!page.is_valid()) {
     std::move(reply).Run(
-        RefusedCommand(base::StrCat({"\"", *url, "\" is not a URL"})));
+        RefusedCommand(base::StrCat({"\"", command.url, "\" is not a URL"})));
     return;
   }
-  list_visits(
+  actions.list_visits(
       page,
       base::BindOnce(
           [](CommandReply reply,
@@ -1157,44 +826,24 @@ void AnswerVisits(const base::DictValue& request,
               std::move(reply).Run(RefusedCommand(found.error()));
               return;
             }
-            base::ListValue times;
+            command_wire::ReplyVisits listed;
             for (const base::Time& visit : found.value()) {
-              times.Append(visit.InMillisecondsFSinceUnixEpoch());
+              listed.times.push_back(visit.InMillisecondsFSinceUnixEpoch());
             }
-            base::DictValue done;
-            done.Set("type", kVisits);
-            done.Set("times", std::move(times));
-            std::move(reply).Run(Line(std::move(done)));
+            std::move(reply).Run(Line(listed));
           },
           std::move(reply)));
 }
 
-// The times in `list`, or nothing if it holds anything but numbers.
-std::optional<std::vector<base::Time>> TimesIn(const base::ListValue& list) {
+void Answer(const command_wire::CommandDeleteHistory& command,
+            const CommandActions& actions,
+            CommandReply reply) {
   std::vector<base::Time> times;
-  for (const base::Value& value : list) {
-    const std::optional<double> ms = value.GetIfDouble();
-    if (!ms) {
-      return std::nullopt;
-    }
-    times.push_back(TimeFromWire(*ms));
+  for (const double ms : command.visits) {
+    times.push_back(TimeFromWire(ms));
   }
-  return times;
-}
-
-void AnswerDeleteHistory(const base::DictValue& request,
-                         DeleteVisits delete_visits,
-                         CommandReply reply) {
-  const base::ListValue* visits = request.FindList("visits");
-  const std::optional<std::vector<base::Time>> times =
-      visits == nullptr ? std::nullopt : TimesIn(*visits);
-  if (!times) {
-    std::move(reply).Run(RefusedCommand(
-        "delete_history needs the \"visits\" to delete, as a list of their "
-        "times"));
-    return;
-  }
-  delete_visits(*times, ReplyWhenDone("deleted", std::move(reply)));
+  actions.delete_visits(
+      times, ReplyWhenDone<command_wire::ReplyDeleted>(std::move(reply)));
 }
 
 std::optional<BrowsingDataKind> BrowsingDataKindNamed(std::string_view name) {
@@ -1242,27 +891,17 @@ bool IsKeptPerSite(BrowsingDataKind kind) {
 }
 
 // What a `clear_browsing_data` request clears, or why it cannot be cleared.
-base::expected<BrowsingDataClearing, std::string> ClearingIn(
-    const base::DictValue& request) {
-  const std::optional<double> since = request.FindDouble("since");
-  const base::ListValue* types = request.FindList("types");
-  if (!since || types == nullptr) {
-    return base::unexpected(
-        "clear_browsing_data needs a \"since\", 0 for all time, and the "
-        "\"types\" to clear");
-  }
+base::expected<BrowsingDataClearing, std::string> ClearingOf(
+    const command_wire::CommandClearBrowsingData& command) {
   BrowsingDataClearing clearing;
   // 0 is all time, as for `chrome.browsingData`.
-  clearing.since = *since == 0 ? base::Time() : TimeFromWire(*since);
-  for (const base::Value& type : *types) {
-    const std::string* name = type.GetIfString();
-    if (name == nullptr) {
-      return base::unexpected("clear_browsing_data's \"types\" are strings");
-    }
-    const std::optional<BrowsingDataKind> kind = BrowsingDataKindNamed(*name);
+  clearing.since =
+      command.since == 0 ? base::Time() : TimeFromWire(command.since);
+  for (const std::string& name : command.types) {
+    const std::optional<BrowsingDataKind> kind = BrowsingDataKindNamed(name);
     if (!kind) {
       return base::unexpected(base::StrCat(
-          {"\"", *name,
+          {"\"", name,
            "\" is not a type of browsing data; they are \"cache\", "
            "\"cacheStorage\", \"cookies\", \"downloads\", \"fileSystems\", "
            "\"formData\", \"history\", \"indexedDB\", \"localStorage\", "
@@ -1271,25 +910,20 @@ base::expected<BrowsingDataClearing, std::string> ClearingIn(
     clearing.kinds.push_back(*kind);
   }
 
-  // Optional: without it, every site's data is cleared.
-  const base::Value* origins = request.Find("origins");
-  if (origins == nullptr) {
+  // Without it, every site's data is cleared.
+  if (!command.origins.has_value()) {
     return clearing;
   }
-  if (!origins->is_list() || origins->GetList().empty()) {
+  if (command.origins->empty()) {
     return base::unexpected(
         "clear_browsing_data's \"origins\" lists the sites to clear; leave it "
         "out to clear every site");
   }
-  for (const base::Value& origin : origins->GetList()) {
-    const std::string* spec = origin.GetIfString();
-    if (spec == nullptr) {
-      return base::unexpected("clear_browsing_data's \"origins\" are strings");
-    }
-    const url::Origin site = url::Origin::Create(GURL(*spec));
+  for (const std::string& spec : *command.origins) {
+    const url::Origin site = url::Origin::Create(GURL(spec));
     if (site.opaque()) {
       return base::unexpected(
-          base::StrCat({"\"", *spec, "\" is not a site's origin"}));
+          base::StrCat({"\"", spec, "\" is not a site's origin"}));
     }
     clearing.origins.push_back(site);
   }
@@ -1303,129 +937,112 @@ base::expected<BrowsingDataClearing, std::string> ClearingIn(
   return clearing;
 }
 
-void AnswerClearBrowsingData(const base::DictValue& request,
-                             ClearBrowsingData clear_browsing_data,
-                             CommandReply reply) {
+void Answer(const command_wire::CommandClearBrowsingData& command,
+            const CommandActions& actions,
+            CommandReply reply) {
   const base::expected<BrowsingDataClearing, std::string> clearing =
-      ClearingIn(request);
+      ClearingOf(command);
   if (!clearing.has_value()) {
     std::move(reply).Run(RefusedCommand(clearing.error()));
     return;
   }
-  clear_browsing_data(clearing.value(),
-                      ReplyWhenDone("cleared", std::move(reply)));
+  actions.clear_browsing_data(
+      clearing.value(),
+      ReplyWhenDone<command_wire::ReplyCleared>(std::move(reply)));
 }
 
-void AnswerSiteData(ListSiteData list_site_data, CommandReply reply) {
-  list_site_data(base::BindOnce(
+void Answer(const command_wire::CommandSiteData&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  actions.list_site_data(base::BindOnce(
       [](CommandReply reply,
          base::expected<std::vector<StoredSiteData>, std::string> found) {
         if (!found.has_value()) {
           std::move(reply).Run(RefusedCommand(found.error()));
           return;
         }
-        base::ListValue sites;
+        command_wire::ReplySiteData listed;
         for (const StoredSiteData& stored : found.value()) {
-          base::DictValue site;
-          site.Set("host", stored.host);
           // A double: a site can store more bytes than an int holds.
-          site.Set("bytes", static_cast<double>(stored.bytes));
-          site.Set("cookies", base::checked_cast<int>(stored.cookies));
-          sites.Append(std::move(site));
+          listed.sites.push_back(
+              {.bytes = static_cast<double>(stored.bytes),
+               .cookies = base::checked_cast<uint32_t>(stored.cookies),
+               .host = stored.host});
         }
-        base::DictValue done;
-        done.Set("type", kSiteData);
-        done.Set("sites", std::move(sites));
-        std::move(reply).Run(Line(std::move(done)));
+        std::move(reply).Run(Line(listed));
       },
       std::move(reply)));
 }
 
-void AnswerClearSiteData(const base::DictValue& request,
-                         ClearSiteData clear_site_data,
-                         CommandReply reply) {
-  const std::string* host = request.FindString("host");
-  if (host == nullptr || host->empty()) {
+void Answer(const command_wire::CommandClearSiteData& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.host.empty()) {
     std::move(reply).Run(RefusedCommand(
         "clear_site_data needs a \"host\": the site whose data to clear, as "
         "site_data names it"));
     return;
   }
-  clear_site_data(*host, ReplyWhenDone("cleared", std::move(reply)));
+  actions.clear_site_data(
+      command.host,
+      ReplyWhenDone<command_wire::ReplyCleared>(std::move(reply)));
 }
 
-std::string AnswerDisableWhileTyping(const base::DictValue& request,
-                                     DisableWhileTyping disable_while_typing) {
-  const std::optional<bool> enabled = request.FindBool("enabled");
-  if (request.Find("enabled") != nullptr && !enabled) {
-    return RefusedCommand(
-        "disable_while_typing's \"enabled\" is true or false, or left out "
-        "to ask");
-  }
+void Answer(const command_wire::CommandDisableWhileTyping& command,
+            const CommandActions& actions,
+            CommandReply reply) {
   const base::expected<bool, std::string> rests =
-      disable_while_typing(enabled);
-  if (!rests.has_value()) {
-    return RefusedCommand(rests.error());
-  }
-  base::DictValue reply;
-  reply.Set("type", kDisableWhileTyping);
-  reply.Set("enabled", rests.value());
-  return Line(std::move(reply));
+      actions.disable_while_typing(command.enabled);
+  std::move(reply).Run(
+      rests.has_value()
+          ? Line(command_wire::ReplyDisableWhileTyping{.enabled = *rests})
+          : RefusedCommand(rests.error()));
 }
 
-std::string AnswerSetLogLevels(const base::DictValue& request,
-                               SetLogLevels set_log_levels) {
-  const std::optional<int> min_level = request.FindInt("min_level");
-  const std::string* vmodule = request.FindString("vmodule");
-  if (!min_level || *min_level < logging::LOGGING_VERBOSE ||
-      *min_level > logging::LOGGING_FATAL || !vmodule) {
-    return RefusedCommand(
-        "set_log_levels takes a \"min_level\" from -1 (VERBOSE) to 3 (FATAL) "
-        "and a \"vmodule\" string");
+void Answer(const command_wire::CommandSetLogLevels& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.min_level < logging::LOGGING_VERBOSE ||
+      command.min_level > logging::LOGGING_FATAL) {
+    std::move(reply).Run(RefusedCommand(
+        "set_log_levels takes a \"min_level\" from -1 (VERBOSE) to 3 "
+        "(FATAL)"));
+    return;
   }
-  set_log_levels(*min_level, *vmodule);
-  return Done("set");
+  actions.set_log_levels(command.min_level, command.vmodule);
+  std::move(reply).Run(Line(command_wire::ReplySet()));
 }
 
-void AnswerDevTools(const base::DictValue& request,
-                    SendDevTools send_devtools,
-                    CommandReply reply) {
-  const std::string* window = request.FindString("window");
-  if (window == nullptr || window->empty()) {
+void Answer(const command_wire::CommandDevtools& command,
+            const CommandActions& actions,
+            CommandReply reply) {
+  if (command.window.empty()) {
     std::move(reply).Run(RefusedCommand(
         "devtools needs a \"window\": the id of the browser window to send "
         "to"));
     return;
   }
-  const base::Value* agent = request.Find("agent");
-  if (agent != nullptr &&
-      (!agent->is_string() || agent->GetString().empty())) {
+  if (command.agent.has_value() && command.agent->empty()) {
     std::move(reply).Run(RefusedCommand(
         "devtools's \"agent\" is the agent seat it is sent for, such as "
         "\"agent-3\", or left out"));
     return;
   }
-  const std::string* method = request.FindString("method");
-  if (method == nullptr) {
-    std::move(reply).Run(RefusedCommand(
-        "devtools needs a \"method\": the DevTools Protocol method to send"));
-    return;
-  }
-  if (!std::ranges::contains(kDevToolsMethods, *method)) {
+  if (!std::ranges::contains(kDevToolsMethods, command.method)) {
     std::move(reply).Run(RefusedCommand(base::StrCat(
-        {"\"", *method, "\" is not a method agents get; devtools sends ",
+        {"\"", command.method, "\" is not a method agents get; devtools sends ",
          base::JoinString(kDevToolsMethods, ", ")})));
     return;
   }
-  const base::Value* given = request.Find("params");
-  if (given != nullptr && !given->is_dict()) {
+  if (command.params.has_value() && !command.params->is_dict()) {
     std::move(reply).Run(
         RefusedCommand("devtools's \"params\" is an object, or left out"));
     return;
   }
-  base::DictValue params =
-      given != nullptr ? given->GetDict().Clone() : base::DictValue();
-  if (*method == "Page.navigate") {
+  base::DictValue params = command.params.has_value()
+                               ? command.params->GetDict().Clone()
+                               : base::DictValue();
+  if (command.method == "Page.navigate") {
     const std::string* url = params.FindString("url");
     if (url == nullptr || !GURL(*url).SchemeIsHTTPOrHTTPS()) {
       std::move(reply).Run(RefusedCommand(
@@ -1433,11 +1050,8 @@ void AnswerDevTools(const base::DictValue& request,
       return;
     }
   }
-  send_devtools(
-      *window,
-      agent != nullptr ? std::optional<std::string>(agent->GetString())
-                       : std::nullopt,
-      *method, std::move(params),
+  actions.send_devtools(
+      command.window, command.agent, command.method, std::move(params),
       base::BindOnce(
           [](CommandReply reply,
              base::expected<base::DictValue, std::string> answered) {
@@ -1445,13 +1059,115 @@ void AnswerDevTools(const base::DictValue& request,
               std::move(reply).Run(RefusedCommand(answered.error()));
               return;
             }
-            base::DictValue done;
-            done.Set("type", kDevTools);
-            done.Set("result", std::move(answered.value()));
-            std::move(reply).Run(Line(std::move(done)));
+            std::move(reply).Run(Line(command_wire::ReplyDevtools{
+                .result = base::Value(std::move(answered.value()))}));
           },
           std::move(reply)));
 }
 
 }  // namespace
+
+ListedBrowserProfile::ListedBrowserProfile() = default;
+ListedBrowserProfile::ListedBrowserProfile(const ListedBrowserProfile&) =
+    default;
+ListedBrowserProfile& ListedBrowserProfile::operator=(
+    const ListedBrowserProfile&) = default;
+ListedBrowserProfile::~ListedBrowserProfile() = default;
+
+BrowserProfileList::BrowserProfileList() = default;
+BrowserProfileList::BrowserProfileList(const BrowserProfileList&) = default;
+BrowserProfileList& BrowserProfileList::operator=(const BrowserProfileList&) =
+    default;
+BrowserProfileList::~BrowserProfileList() = default;
+
+SitePermissionList::SitePermissionList() = default;
+SitePermissionList::SitePermissionList(const SitePermissionList&) = default;
+SitePermissionList& SitePermissionList::operator=(const SitePermissionList&) =
+    default;
+SitePermissionList::~SitePermissionList() = default;
+
+InstalledExtension::InstalledExtension() = default;
+InstalledExtension::InstalledExtension(const InstalledExtension&) = default;
+InstalledExtension& InstalledExtension::operator=(const InstalledExtension&) =
+    default;
+InstalledExtension::~InstalledExtension() = default;
+
+MediaDeviceList::MediaDeviceList() = default;
+MediaDeviceList::MediaDeviceList(const MediaDeviceList&) = default;
+MediaDeviceList& MediaDeviceList::operator=(const MediaDeviceList&) = default;
+MediaDeviceList::~MediaDeviceList() = default;
+
+HistoryEntry::HistoryEntry() = default;
+HistoryEntry::HistoryEntry(const HistoryEntry&) = default;
+HistoryEntry& HistoryEntry::operator=(const HistoryEntry&) = default;
+HistoryEntry::~HistoryEntry() = default;
+
+BrowsingDataClearing::BrowsingDataClearing() = default;
+BrowsingDataClearing::BrowsingDataClearing(const BrowsingDataClearing&) =
+    default;
+BrowsingDataClearing& BrowsingDataClearing::operator=(
+    const BrowsingDataClearing&) = default;
+BrowsingDataClearing::~BrowsingDataClearing() = default;
+
+SitePrivacyChange::SitePrivacyChange() = default;
+SitePrivacyChange::SitePrivacyChange(const SitePrivacyChange&) = default;
+SitePrivacyChange& SitePrivacyChange::operator=(const SitePrivacyChange&) =
+    default;
+SitePrivacyChange::~SitePrivacyChange() = default;
+
+std::string RefusedCommand(std::string_view why) {
+  return Line(command_wire::ReplyRefused{.why = std::string(why)});
+}
+
+void AnswerCommand(std::string_view line,
+                   const CommandActions& actions,
+                   CommandReply reply) {
+  const std::optional<base::DictValue> request =
+      base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
+  if (!request) {
+    std::move(reply).Run(RefusedCommand(
+        "a command is one JSON object on one line, and this is not one"));
+    return;
+  }
+
+  // Check the version before `type`: an unknown version means the rest of the
+  // request cannot be trusted either.
+  const std::optional<int> version = request->FindInt("version");
+  if (version != kCommandVersion) {
+    std::move(reply).Run(RefusedCommand(base::StrCat(
+        {"this engine speaks version ", base::NumberToString(kCommandVersion),
+         " of the command protocol and the request says ",
+         version ? base::NumberToString(*version) : std::string("nothing"),
+         ". The supervisor and the engine are published separately, so this "
+         "is two different releases talking rather than a typo: "
+         "packages/domicile-engine/engine-release.nix is which engine this "
+         "desktop is running."})));
+    return;
+  }
+
+  const std::string* type = request->FindString("type");
+  if (type == nullptr) {
+    std::move(reply).Run(RefusedCommand("a command needs a \"type\""));
+    return;
+  }
+  if (!command_wire::ReadsCommand(*type)) {
+    std::move(reply).Run(RefusedCommand(base::StrCat(
+        {"\"", *type,
+         "\" is not a command this engine knows. Its commands are "
+         "domicile-launch's `Command` (src/command.rs) at this engine's "
+         "release."})));
+    return;
+  }
+  base::expected<command_wire::Command, std::string> command =
+      command_wire::ReadCommand(*request);
+  if (!command.has_value()) {
+    std::move(reply).Run(
+        RefusedCommand(base::StrCat({*type, ": ", command.error()})));
+    return;
+  }
+  std::visit(
+      [&](const auto& read) { Answer(read, actions, std::move(reply)); },
+      *command);
+}
+
 }  // namespace domicile

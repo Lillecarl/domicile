@@ -33,7 +33,7 @@ class Path {
   // for the reader to return.
   bool Fail(std::string_view why) {
     error_ = keys_.empty() ? std::string(why)
-                           : base::StrCat({Where(), " ", why});
+                           : base::StrCat({"`", Where(), "` ", why});
     return false;
   }
 
@@ -84,6 +84,9 @@ template <typename T>
 bool Read(const base::Value& value, T& out, Path& at);
 template <typename T>
   requires std::is_floating_point_v<T>
+bool Read(const base::Value& value, T& out, Path& at);
+template <typename T>
+  requires std::is_same_v<T, base::Value>
 bool Read(const base::Value& value, T& out, Path& at);
 
 bool Read(const base::Value& value, std::string& out, Path& at) {
@@ -237,6 +240,15 @@ bool Read(const base::Value& value, T& out, Path& at) {
   return at.Fail("is not a number");
 }
 
+// Any value, handed on as it is.
+template <typename T>
+  requires std::is_same_v<T, base::Value>
+bool Read(const base::Value& value, T& out, Path& at) {
+  (void)at;
+  out = value.Clone();
+  return true;
+}
+
 template <typename T>
 bool Read(const base::Value& value, std::optional<T>& out, Path& at) {
   if (value.is_none()) {
@@ -344,6 +356,25 @@ bool DefaultedName(const base::DictValue& dict,
   }
   Named(*name, out);
   return true;
+}
+
+// A key whose `null` unsets it, apart from its absence, which leaves it.
+template <typename T>
+bool Unsettable(const base::DictValue& dict,
+                std::string_view key,
+                std::optional<std::optional<T>>& out,
+                Path& at) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    out.reset();
+    return true;
+  }
+  if (value->is_none()) {
+    out.emplace();
+    return true;
+  }
+  Path::Into into(at, std::string(key));
+  return Read(*value, out.emplace().emplace(), at);
 }
 
 // A key that may be absent, which keeps the member's default.

@@ -6,10 +6,11 @@
 //! engine's command socket, the control socket and `domicile-app-host`. See
 //! `docs/architecture/BROWSER-PROFILES.md`.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Every browser profile, and where each listed site opens.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BrowserProfileList {
     pub default_profile: String,
     pub default_private_profile: String,
@@ -18,7 +19,7 @@ pub struct BrowserProfileList {
 }
 
 /// One browser profile.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedBrowserProfile {
     pub id: String,
     pub name: String,
@@ -30,7 +31,7 @@ pub struct ListedBrowserProfile {
 }
 
 /// One extension's switch in a profile.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProfileExtension {
     pub id: String,
     pub enabled: bool,
@@ -39,7 +40,7 @@ pub struct ProfileExtension {
 }
 
 /// A site that opens in a profile other than the default.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListedBrowserSite {
     pub site: String,
     pub profile: String,

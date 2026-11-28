@@ -8,10 +8,11 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Every permission's default and every site's own setting.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SiteSettings {
     /// What a site with no setting of its own gets.
     pub defaults: BTreeMap<Permission, Setting>,
@@ -19,7 +20,7 @@ pub struct SiteSettings {
 }
 
 /// One permission one site has a stored setting for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SitePermission {
     /// The site's origin, such as `https://meet.example`.
     pub origin: String,
@@ -28,7 +29,9 @@ pub struct SitePermission {
 }
 
 /// A permission a site can be granted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum Permission {
     Camera,
@@ -45,7 +48,7 @@ pub enum Permission {
 
 /// What a site gets when it asks. Setting a permission's default removes the
 /// site's own setting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Setting {
     Ask,

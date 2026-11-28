@@ -14,16 +14,27 @@
 # the page. See `latency.rs` and
 # docs/architecture/ENGINE-FORK-MEASUREMENTS.md#keystroke-to-pixel.
 #
-# Asserts that `commit to pixel` is within the probe's floor plus one display
-# frame, so the embedding adds no stage of its own. See `latency_allowance`.
+# Asserts that `commit to draw`, a client's commit to viz starting the draw
+# that shows it, is within `DRAW_FRAMES` display frames, so the embedding adds
+# no stage of its own. A stage of its own moves every round by a frame.
 #
-# - The probe is a `CopyOutputRequest` that forces a draw, so each reading is
-#   at least one frame: about one at 60 Hz and two at 120 Hz.
+# - Each round's key is pressed at a different point of the display frame
+#   (`key_phase` in `latency.rs`), so the median covers every phase. A key
+#   pressed at the same point each round reads the same whole number of frames
+#   every round, and which number depends on where the run falls.
+# - The probe still has to see each key's color, or the round is abandoned,
+#   moved or late, and the run fails: the drawn frame is the client's answer,
+#   on the page.
+# - `commit to pixel`, timed by the probe, is reported but not asserted. The
+#   probe is a blocking `CopyOutputRequest` and a readback, so it reads 15, 31
+#   or 40 ms on the same code depending on where it lands in the frame.
 # - The display frame is the interval viz reports with each presented frame.
 #   The floor is checked against it, to catch a frame the display is not
 #   running at.
-# - `commit to present`, from viz's presentation feedback, is reported but not
-#   asserted. Nested, it includes the host compositor's own pass.
+# - `commit to present` and `commit to swap` are reported but not asserted.
+#   Nested, presenting waits for the host compositor's next frame, whose phase
+#   against viz's is set for the whole run: 12.06 and 22.99 ms on the same
+#   code. The draw's start is the browser's alone.
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -58,6 +69,10 @@ APP_ID="${APP_ID:-app-1}"
 # frames). A deterministic control would need to match the answer by color,
 # as guard-client-window.sh does.
 NEGATIVE="${NEGATIVE:-0}"
+# How many display frames `commit to draw` may take. With the keys spread over
+# the frame, a frame waits for viz's next draw, half a frame on average, and
+# one stage more adds a whole frame.
+DRAW_FRAMES="${DRAW_FRAMES:-1}"
 
 # The engine's Ozone platform.
 #
@@ -66,7 +81,8 @@ NEGATIVE="${NEGATIVE:-0}"
 # - `drm`: on a real panel, so the frame is a real CRTC's. See
 #   `latency_window_flags` and `latency_platform_refusal`.
 #
-# The probe reads what viz drew; `commit to present` is when viz presented it.
+# The probe reads what viz drew; `commit to draw` is when viz started drawing
+# it, and `commit to present` when the display showed it.
 PLATFORM="${PLATFORM:-wayland}"
 
 # Rounds, floor samples, polls per round. The control needs only three rounds;
@@ -228,7 +244,7 @@ fi
 
 # Each round's events, in ms after its key, so a figure out of range shows
 # which stage held the frame: the probes asked and answered, the commits and
-# the presentations.
+# the presentations and draws.
 rounds_timeline() {
   echo "each round, in ms after its key:" >&2
   grep -aoE "latency round [0-9]+, in ms after its key: .*" "$COMP_LOG" \
@@ -239,6 +255,7 @@ FRAME="$(latency_display_frame "$COMP_LOG")"
 FLOOR="$(latency_median floor "$COMP_LOG")"
 OURS="$(latency_median "commit to pixel" "$COMP_LOG")"
 PRESENT="$(latency_median "commit to present" "$COMP_LOG")"
+DRAW="$(latency_median "commit to draw" "$COMP_LOG")"
 THEIRS="$(latency_median "key to commit" "$COMP_LOG")"
 WHOLE="$(latency_median "key to pixel" "$COMP_LOG")"
 ABANDONED="$(latency_abandoned "$COMP_LOG")"
@@ -249,7 +266,8 @@ ANSWERED_SOON="$(latency_answered_soon "$COMP_LOG")"
 UNDELIVERED="$(latency_undelivered "$COMP_LOG")"
 REDREW="$(latency_redrew "$COMP_LOG")"
 echo "ended: $ENDED; display frame ${FRAME:-none} ms; floor ${FLOOR:-none} ms;"
-echo "commit to pixel ${OURS:-none} ms; commit to present ${PRESENT:-none} ms;"
+echo "commit to pixel ${OURS:-none} ms; commit to draw ${DRAW:-none} ms;"
+echo "commit to present ${PRESENT:-none} ms;"
 echo "key to commit ${THEIRS:-none} ms; key to pixel ${WHOLE:-none} ms;"
 echo "abandoned ${ABANDONED:-none}; moved before the answer ${MOVED:-none};"
 echo "answered too late ${LATE:-none}; passed over too soon ${SOON:-none};"
@@ -365,15 +383,22 @@ if ! latency_within "$FRAME" 2 "$FLOOR"; then
 fi
 
 # The assertion.
-ALLOWED="$(latency_allowance "$FLOOR" "$FRAME")"
-if latency_within "$OURS" 1 "$ALLOWED"; then
-  echo "PASS: a client's frame reaches the page in ${OURS}ms, within the probe's floor and one display frame: ${ALLOWED}ms."
+if [ -z "$DRAW" ]; then
+  annotate "guard-latency: the run completed with no draw times for the" \
+       "client's frames, so there is no commit-to-draw figure to check"
+  grep -aE "latency" "$COMP_LOG" | grep -avF "latency round" | tail -8 | sed 's/^/  /' >&2
+  rounds_timeline
+  exit 1
+fi
+if latency_within "$DRAW" "$DRAW_FRAMES" "$FRAME"; then
+  echo "PASS: a client's frame is drawn ${DRAW}ms after its commit, within ${DRAW_FRAMES} display frames of ${FRAME}ms. $(latency_spread "commit to draw" "$COMP_LOG"); commit to swap $(latency_spread "commit to swap" "$COMP_LOG"), commit to present $(latency_spread "commit to present" "$COMP_LOG"), commit to pixel $(latency_spread "commit to pixel" "$COMP_LOG"), floor $(latency_spread floor "$COMP_LOG")."
   exit 0
 fi
-annotate "guard-latency: commit to pixel is ${OURS}ms, more than the probe's" \
-     "floor and one display frame of ${FRAME}ms (${ALLOWED}ms) — a client's" \
-     "frame is waiting on a stage of its own somewhere between the commit and" \
-     "the page"
+annotate "guard-latency: commit to draw is ${DRAW}ms, more than" \
+     "${DRAW_FRAMES} display frames of ${FRAME}ms — a client's frame is" \
+     "waiting on a stage of its own somewhere between the commit and viz's" \
+     "draw"
+echo "commit to draw $(latency_spread "commit to draw" "$COMP_LOG"); commit to swap $(latency_spread "commit to swap" "$COMP_LOG"); commit to present $(latency_spread "commit to present" "$COMP_LOG"); commit to pixel $(latency_spread "commit to pixel" "$COMP_LOG")" >&2
 grep -aE "latency" "$COMP_LOG" | grep -avF "latency round" | tail -8 | sed 's/^/  /' >&2
   rounds_timeline
 exit 1

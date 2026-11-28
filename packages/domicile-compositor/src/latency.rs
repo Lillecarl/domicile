@@ -151,6 +151,17 @@ pub struct Report {
     /// the client showed during the rounds, so a redraw counts as well as an
     /// answer.
     pub commit_to_present: Option<Spread>,
+    /// The client's commit to viz starting the draw that drew it, from the
+    /// engine's timing details.
+    ///
+    /// The browser's part of `commit_to_present`. Nested, that one also waits
+    /// for the host compositor's next frame, whose phase against viz's is set
+    /// for the whole run, so it moves by up to a frame from run to run on the
+    /// same code (12.06 and 22.99 ms on `crux`). This one does not. Covers the
+    /// same frames, where the engine gave the time.
+    pub commit_to_draw: Option<Spread>,
+    /// The client's commit to the end of that draw's swap to the display.
+    pub commit_to_swap: Option<Spread>,
     /// Rounds where the color never changed within the poll budget: the client
     /// did not answer. This is what the negative control asserts.
     pub abandoned: usize,
@@ -318,6 +329,23 @@ const MAX_REFUSALS_RUNNING: usize = 8;
 /// stray.
 const MAX_WAIT_FRAMES: u32 = 6;
 
+/// How far into a display frame round `round`'s key is pressed, as a share of
+/// the frame: the fractional parts of multiples of the golden ratio, which
+/// cover the frame evenly for any number of rounds.
+///
+/// Every figure here is counted in frames, so a key pressed at the same point
+/// of every frame reads the same whole number of frames each round, and that
+/// number moves with where the run happens to fall: `commit to pixel` read
+/// 15, 31 or 40 ms on the same code. Spread over the frame, a run reads the
+/// pipeline at every phase, and a stage of its own moves every round by a
+/// frame.
+fn key_phase(round: usize) -> f64 {
+    const GOLDEN: f64 = 0.618_033_988_749_894_9;
+    #[allow(clippy::cast_precision_loss, reason = "a round count is small")]
+    let turns = round as f64 * GOLDEN;
+    turns.fract()
+}
+
 /// A commit sooner than `frame / MIN_WAIT_FRAME_SHARE` after the key is not
 /// its answer.
 ///
@@ -432,6 +460,8 @@ pub struct Latency {
     commit_to_pixel: Vec<Duration>,
     key_to_pixel: Vec<Duration>,
     commit_to_present: Vec<Duration>,
+    commit_to_draw: Vec<Duration>,
+    commit_to_swap: Vec<Duration>,
     abandoned: usize,
     moved_before_commit: usize,
     answered_too_late: usize,
@@ -450,6 +480,11 @@ pub struct Latency {
     /// [`Report::timelines`].
     timeline: Vec<(Duration, String)>,
     timelines: Vec<String>,
+    /// Whether each key waits [`key_phase`] of a frame once the round is
+    /// ready. See [`Latency::staggered`].
+    staggered: bool,
+    /// When the current round was first ready to press, for the stagger.
+    ready_since: Option<Instant>,
 }
 
 impl Latency {
@@ -478,6 +513,8 @@ impl Latency {
             commit_to_pixel: Vec::new(),
             key_to_pixel: Vec::new(),
             commit_to_present: Vec::new(),
+            commit_to_draw: Vec::new(),
+            commit_to_swap: Vec::new(),
             abandoned: 0,
             moved_before_commit: 0,
             answered_too_late: 0,
@@ -489,7 +526,26 @@ impl Latency {
             in_flight: None,
             timeline: Vec::new(),
             timelines: Vec::new(),
+            staggered: false,
+            ready_since: None,
         }
+    }
+
+    /// Presses each round's key [`key_phase`] of a display frame after the
+    /// round is ready, so the rounds sample every phase of the frame.
+    #[must_use]
+    pub fn staggered(mut self) -> Self {
+        self.staggered = true;
+        self
+    }
+
+    /// Whether this round's key is still waiting out its [`key_phase`].
+    fn not_due(&mut self, now: Instant) -> bool {
+        let frame = self
+            .frame
+            .expect("a round starts only once viz has reported its frame");
+        let since = *self.ready_since.get_or_insert(now);
+        now.saturating_duration_since(since) < frame.mul_f64(key_phase(self.round))
     }
 
     /// Notes `what` in the current round's timeline, from outside the run:
@@ -513,6 +569,16 @@ impl Latency {
     ///
     /// Takes `now` because the floor's round trip is timed from this ask.
     pub fn next(&mut self, now: Instant) -> Step {
+        // A round ready to press, its frame known and nothing in flight,
+        // waits out its key's phase first.
+        if matches!(self.phase, Phase::Ready)
+            && self.frame.is_some()
+            && self.in_flight.is_none()
+            && self.staggered
+            && self.not_due(now)
+        {
+            return Step::Wait;
+        }
         match self.phase {
             Phase::Polling { .. } => {
                 self.note(now, "ask");
@@ -550,6 +616,7 @@ impl Latency {
                 }
             }
             Phase::Ready => {
+                self.ready_since = None;
                 self.phase = Phase::Pressed {
                     at: now,
                     // `Ready` is only entered from a completed floor, which has
@@ -809,22 +876,37 @@ impl Latency {
     }
 
     /// A frame of the watched client reached the screen `took` after its
-    /// commit, by viz's presentation feedback.
+    /// commit, by viz's presentation feedback. Viz started drawing it `drew`
+    /// after the commit and its swap ended `swapped` after, where the engine
+    /// said.
     ///
     /// Counted once the floor is done, so the page's own first frames are
     /// left out. Feedback arrives after the probe saw the pixel, so the last
     /// round's frame lands after the run ends and is not counted.
-    pub fn presented(&mut self, took: Duration) {
+    pub fn presented(&mut self, took: Duration, drew: Option<Duration>, swapped: Option<Duration>) {
+        let ms = |at: Option<Duration>| {
+            at.map_or_else(
+                || "?".to_owned(),
+                |at| format!("{:.2}", at.as_secs_f64() * 1000.0),
+            )
+        };
+        let drawn = format!(
+            ", drawn from {} and swapped by {} after it",
+            ms(drew),
+            ms(swapped)
+        );
         self.note(
             Instant::now(),
             format!(
-                "presented a frame {:.2} after its commit",
+                "presented a frame {:.2} after its commit{drawn}",
                 took.as_secs_f64() * 1000.0
             ),
         );
         match self.phase {
             Phase::Ready | Phase::Pressed { .. } | Phase::Polling { .. } => {
                 self.commit_to_present.push(took);
+                self.commit_to_draw.extend(drew);
+                self.commit_to_swap.extend(swapped);
             }
             Phase::Floor { .. } | Phase::Done(_) => {}
         }
@@ -839,6 +921,8 @@ impl Latency {
         Some(Report {
             frame: self.frame,
             commit_to_present: Spread::of(&self.commit_to_present),
+            commit_to_draw: Spread::of(&self.commit_to_draw),
+            commit_to_swap: Spread::of(&self.commit_to_swap),
             floor: Spread::of(&self.floor),
             key_to_commit: Spread::of(&self.key_to_commit),
             commit_to_pixel: Spread::of(&self.commit_to_pixel),
@@ -1331,6 +1415,31 @@ mod tests {
             report.answered_too_late, 1,
             "a round given up is counted, not quietly missing from the run"
         );
+    }
+
+    /// A staggered run presses each key a golden-ratio share of a frame
+    /// after its round is ready, so its rounds sample the whole frame.
+    #[test]
+    fn a_staggered_run_spreads_its_keys_over_the_frame() {
+        let mut driver = Driver::new(3, 3, 10);
+        driver.latency =
+            std::mem::replace(&mut driver.latency, Latency::new(Budget::default())).staggered();
+        driver.reach_first_press(ms(17));
+        // The first round is at the start of the frame.
+        driver.round(ms(5), ms(17));
+
+        // The second waits 0.618 of a 16.667 ms frame: 10.301 ms.
+        assert_eq!(driver.tick(ms(0)), Step::Wait);
+        assert_eq!(driver.tick(Duration::from_micros(10_290)), Step::Wait);
+        driver.now += Duration::from_micros(20);
+        driver.round(ms(5), ms(17));
+
+        // The third, 0.236 of one: 3.935 ms.
+        assert_eq!(driver.tick(ms(0)), Step::Wait);
+        driver.now += Duration::from_micros(3_940);
+        driver.round(ms(5), ms(17));
+
+        assert_eq!(driver.latency.report().unwrap().ended, Ended::Completed);
     }
 
     /// A commit 0.82 ms after the key is skipped, and the round waits for the
@@ -1845,13 +1954,23 @@ mod tests {
     #[test]
     fn commit_to_present_counts_only_frames_shown_after_the_floor() {
         let mut driver = Driver::new(2, 2, 10);
-        driver.latency.presented(ms(40));
+        driver.latency.presented(ms(40), Some(ms(30)), Some(ms(32)));
         driver.reach_first_press(ms(17));
         driver.round(ms(5), ms(16));
-        driver.latency.presented(ms(12));
+        driver.latency.presented(ms(12), Some(ms(7)), Some(ms(9)));
+        driver.latency.presented(ms(14), None, None);
         driver.round(ms(5), ms(16));
-        let present = driver.latency.report().unwrap().commit_to_present.unwrap();
-        assert_eq!((present.count, present.median), (1, ms(12)));
+        let report = driver.latency.report().unwrap();
+        let present = report.commit_to_present.unwrap();
+        assert_eq!((present.count, present.median), (2, ms(14)));
+        let drawn = report.commit_to_draw.unwrap();
+        assert_eq!(
+            (drawn.count, drawn.median),
+            (1, ms(7)),
+            "a frame the engine gave no draw time for is left out of commit to draw"
+        );
+        let swapped = report.commit_to_swap.unwrap();
+        assert_eq!((swapped.count, swapped.median), (1, ms(9)));
     }
 
     /// A harness names the frame of a display that presents nothing, such

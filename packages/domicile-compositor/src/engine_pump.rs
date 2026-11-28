@@ -2,7 +2,7 @@
 //! lets go of, and rejoining an engine that replaced it.
 
 use std::collections::BTreeMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use domicile_protocol::HostMessage;
 use smithay::reexports::calloop::{
@@ -255,10 +255,21 @@ impl DomicileCompositor {
                             .map(|presented| (app_id, presented))
                     });
                     if let (Some(app_id), Some(shown)) = (&app_id, shown) {
-                        let took = presented
-                            .as_ref()
-                            .map(|(_, presented)| shown.time.saturating_sub(presented.committed));
-                        self.latency_presented(app_id, shown.refresh, took);
+                        let committed =
+                            presented.as_ref().map(|(_, presented)| presented.committed);
+                        let took = committed.map(|committed| shown.time.saturating_sub(committed));
+                        let after = |at: Option<Duration>| {
+                            committed
+                                .zip(at)
+                                .map(|(committed, at)| at.saturating_sub(committed))
+                        };
+                        self.latency_presented(
+                            app_id,
+                            shown.refresh,
+                            took,
+                            after(shown.draw_start),
+                            after(shown.swap_end),
+                        );
                     }
                     if let Some((app_id, presented)) = presented {
                         self.present(app_id, presented, shown);

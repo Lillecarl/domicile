@@ -211,6 +211,10 @@ struct EngineEvent {
   int64_t time_ns = 0;
   int64_t refresh_ns = 0;
   uint32_t flags = 0;
+  // kPresented: when viz started drawing the frame that drew it, and when
+  // that frame's swap ended, on CLOCK_MONOTONIC, or zero if viz did not say.
+  int64_t draw_start_ns = 0;
+  int64_t swap_end_ns = 0;
   // kCompositing: whether the browser composites in memory.
   bool in_memory = false;
   // kShowing: whether an element shows `surface`.

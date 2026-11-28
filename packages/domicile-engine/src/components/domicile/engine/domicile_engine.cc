@@ -55,6 +55,7 @@
 #include "components/domicile/spike/mojom/spike_probe.mojom.h"
 #include "base/posix/eintr_wrapper.h"
 #include "components/viz/common/frame_sinks/begin_frame_args.h"
+#include "components/viz/common/frame_timing_details.h"
 #include "components/viz/common/frame_timing_details_map.h"
 #include "components/viz/common/quads/compositor_frame.h"
 #include "components/viz/common/quads/compositor_render_pass.h"
@@ -538,7 +539,7 @@ class Surface : public mojom::SurfaceObserver,
     for (const auto& [frame_token, details] : timing_details) {
       const std::optional<uint64_t> number = frames_.Presented(frame_token);
       if (number.has_value()) {
-        Present(*number, details.presentation_feedback);
+        Present(*number, details);
       }
     }
     sink_->DidNotProduceFrame(viz::BeginFrameAck(args, /*has_damage=*/false));
@@ -573,11 +574,18 @@ class Surface : public mojom::SurfaceObserver,
       uint32_t sequence_id) override {}
   void OnSurfaceEvicted(const viz::LocalSurfaceId& local_surface_id) override {}
 
-  // Forwards a frame's presentation feedback as wp_presentation_feedback.
+  // Forwards a frame's presentation feedback as wp_presentation_feedback,
+  // with when viz drew it for the latency run.
   // TimeTicks counts CLOCK_MONOTONIC on Linux, so it crosses as is.
-  void Present(uint64_t number, const gfx::PresentationFeedback& feedback) {
+  void Present(uint64_t number, const viz::FrameTimingDetails& details) {
+    const gfx::PresentationFeedback& feedback = details.presentation_feedback;
     const uint32_t flags = PresentedFlagsOf(feedback.flags);
     const bool shown = flags != DOMICILE_PRESENTED_DISCARDED;
+    // Zero for a time viz did not say, as for a frame not shown.
+    const auto ns = [shown](base::TimeTicks at) -> int64_t {
+      return shown && !at.is_null() ? (at - base::TimeTicks()).InNanoseconds()
+                                    : 0;
+    };
     queue_->Push(
         {.type = EngineEvent::Type::kPresented,
          .surface = id_,
@@ -586,7 +594,9 @@ class Surface : public mojom::SurfaceObserver,
                                 .InNanoseconds()
                           : 0,
          .refresh_ns = shown ? feedback.interval.InNanoseconds() : 0,
-         .flags = flags});
+         .flags = flags,
+         .draw_start_ns = ns(details.draw_start_timestamp),
+         .swap_end_ns = ns(details.swap_timings.swap_end)});
   }
 
   // Forwards returned resources as wl_buffer.release, so the client may draw
@@ -1420,7 +1430,12 @@ struct DomicileEngine {
           }
           break;
         case domicile::EngineEvent::Type::kPresented:
-          if (callbacks_.presented) {
+          if (callbacks_.presented_timed) {
+            callbacks_.presented_timed(callbacks_.user_data, event.surface,
+                                       event.frame, event.time_ns,
+                                       event.refresh_ns, event.flags,
+                                       event.draw_start_ns, event.swap_end_ns);
+          } else if (callbacks_.presented) {
             callbacks_.presented(callbacks_.user_data, event.surface,
                                  event.frame, event.time_ns, event.refresh_ns,
                                  event.flags);

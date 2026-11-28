@@ -752,6 +752,23 @@ typedef struct DomicileEngineCallbacks {
   //
   // An older engine ignores it.
   void (*showing)(void* user_data, DomicileSurfaceId surface, int showing);
+  // Like `presented`, plus when viz started drawing the frame that drew
+  // `frame` (`draw_start_ns`) and when its swap to the display ended
+  // (`swap_end_ns`), on CLOCK_MONOTONIC. Each is zero when viz did not say,
+  // and both are with DOMICILE_PRESENTED_DISCARDED.
+  //
+  // `time_ns` is when the display showed it, which nested includes the host
+  // compositor's own frame. The draw's start is the browser's part alone.
+  //
+  // Called instead of `presented` when set. An older engine ignores it.
+  void (*presented_timed)(void* user_data,
+                          DomicileSurfaceId surface,
+                          uint64_t frame,
+                          int64_t time_ns,
+                          int64_t refresh_ns,
+                          DomicilePresentedFlags flags,
+                          int64_t draw_start_ns,
+                          int64_t swap_end_ns);
 } DomicileEngineCallbacks;
 
 // Returns nonzero. Exists so a compositor can tell an engine that calls

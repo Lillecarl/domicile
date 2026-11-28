@@ -106,7 +106,7 @@ impl DomicileCompositor {
     }
 
     fn new_latency_run(&self, budget: latency::Budget) -> Latency {
-        let mut run = Latency::new(budget);
+        let mut run = Latency::new(budget).staggered();
         // The window's first frame may be shown before the run starts, and a
         // still client draws no other.
         if let Some(frame) = self.latency_frame.or_else(spike_latency_frame) {
@@ -116,12 +116,15 @@ impl DomicileCompositor {
     }
 
     /// Give the latency run a presented frame of `app_id`: viz's display
-    /// frame, and how long after its commit the frame was shown, when known.
+    /// frame, and how long after its commit the frame was shown, started
+    /// drawing and swapped, when known.
     pub fn latency_presented(
         &mut self,
         app_id: &str,
         refresh: Option<Duration>,
         took: Option<Duration>,
+        drew: Option<Duration>,
+        swapped: Option<Duration>,
     ) {
         // From any window: the measured one's first frame can be shown before
         // the run picks it.
@@ -146,7 +149,7 @@ impl DomicileCompositor {
             run.refreshes_every(refresh);
         }
         if let Some(took) = took {
-            run.presented(took);
+            run.presented(took, drew, swapped);
         }
     }
 
@@ -259,6 +262,8 @@ impl DomicileCompositor {
         say("key to commit", report.key_to_commit.as_ref());
         say("commit to pixel", report.commit_to_pixel.as_ref());
         say("commit to present", report.commit_to_present.as_ref());
+        say("commit to draw", report.commit_to_draw.as_ref());
+        say("commit to swap", report.commit_to_swap.as_ref());
         say("key to pixel", report.key_to_pixel.as_ref());
         // Separate from how the run ended: a run that never settled has no
         // rounds, and "0 abandoned" alone would look clean.

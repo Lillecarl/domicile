@@ -583,6 +583,12 @@ pub struct Shown {
     pub refresh: Option<Duration>,
     /// `wp_presentation_feedback.kind` bits.
     pub kind: u32,
+    /// When viz started drawing the frame that drew it, on
+    /// `CLOCK_MONOTONIC`, if the engine said. Unlike `time`, nested it leaves
+    /// out the host compositor's own frame.
+    pub draw_start: Option<Duration>,
+    /// When the swap of that frame to the display ended, if the engine said.
+    pub swap_end: Option<Duration>,
 }
 
 /// `DOMICILE_PRESENTED_DISCARDED`.
@@ -656,6 +662,7 @@ struct Callbacks {
         ),
     >,
     showing: Option<extern "C" fn(*mut c_void, SurfaceId, c_int)>,
+    presented_timed: Option<extern "C" fn(*mut c_void, SurfaceId, u64, i64, i64, u32, i64, i64)>,
 }
 
 /// `DomicileInputDevice`, laid out as in the C header. Its strings are
@@ -2124,6 +2131,7 @@ fn join(
         capture_failed: Some(on_capture_failed),
         viewed_browser_windows: Some(on_viewed_browser_windows),
         showing: Some(on_showing),
+        presented_timed: Some(on_presented_timed),
     };
     let socket_c = CString::new(socket.as_os_str().as_encoded_bytes())?;
     let connect: Symbol<unsafe extern "C" fn(*const c_char, Callbacks) -> *mut Handle> = symbol(
@@ -2659,14 +2667,50 @@ extern "C" fn on_presented(
         Event::Presented {
             surface,
             frame,
-            shown: shown_from(time_ns, refresh_ns, flags),
+            shown: shown_from(time_ns, refresh_ns, flags, Drawn::default()),
         },
     );
 }
 
-/// A `presented` callback's arguments. Panics on a negative time, which
-/// `CLOCK_MONOTONIC` never gives.
-fn shown_from(time_ns: i64, refresh_ns: i64, flags: u32) -> Option<Shown> {
+extern "C" fn on_presented_timed(
+    user_data: *mut c_void,
+    surface: SurfaceId,
+    frame: u64,
+    time_ns: i64,
+    refresh_ns: i64,
+    flags: u32,
+    draw_start_ns: i64,
+    swap_end_ns: i64,
+) {
+    push(
+        user_data,
+        Event::Presented {
+            surface,
+            frame,
+            shown: shown_from(
+                time_ns,
+                refresh_ns,
+                flags,
+                Drawn {
+                    start_ns: draw_start_ns,
+                    swap_end_ns,
+                },
+            ),
+        },
+    );
+}
+
+/// A `presented_timed` callback's draw times, in ns on `CLOCK_MONOTONIC`, or
+/// zero where the engine did not say. All zero for `presented`.
+#[derive(Debug, Clone, Copy, Default)]
+struct Drawn {
+    start_ns: i64,
+    swap_end_ns: i64,
+}
+
+/// A `presented` or `presented_timed` callback's arguments. Panics on a
+/// negative time, which `CLOCK_MONOTONIC` never gives.
+fn shown_from(time_ns: i64, refresh_ns: i64, flags: u32, drawn: Drawn) -> Option<Shown> {
     let nanos = |ns: i64| {
         Duration::from_nanos(u64::try_from(ns).expect("the engine reports no time before boot"))
     };
@@ -2674,6 +2718,8 @@ fn shown_from(time_ns: i64, refresh_ns: i64, flags: u32) -> Option<Shown> {
         time: nanos(time_ns),
         refresh: (refresh_ns != 0).then(|| nanos(refresh_ns)),
         kind: flags,
+        draw_start: (drawn.start_ns != 0).then(|| nanos(drawn.start_ns)),
+        swap_end: (drawn.swap_end_ns != 0).then(|| nanos(drawn.swap_end_ns)),
     })
 }
 
@@ -3070,10 +3116,10 @@ mod tests {
     }
 
     #[test]
-    fn the_callbacks_are_the_user_data_and_twenty_six_pointers_the_c_header_declares() {
-        // `released` follows `configure`, and `showing` is last, as in the
-        // header.
-        assert_eq!(std::mem::size_of::<Callbacks>(), 27 * 8);
+    fn the_callbacks_are_the_user_data_and_twenty_seven_pointers_the_c_header_declares() {
+        // `released` follows `configure`, and `presented_timed` is last, as
+        // in the header.
+        assert_eq!(std::mem::size_of::<Callbacks>(), 28 * 8);
         assert_eq!(std::mem::offset_of!(Callbacks, released), 2 * 8);
         assert_eq!(std::mem::offset_of!(Callbacks, copied_items), 9 * 8);
         assert_eq!(std::mem::offset_of!(Callbacks, frame_done), 10 * 8);
@@ -3099,6 +3145,7 @@ mod tests {
             25 * 8
         );
         assert_eq!(std::mem::offset_of!(Callbacks, showing), 26 * 8);
+        assert_eq!(std::mem::offset_of!(Callbacks, presented_timed), 27 * 8);
     }
 
     #[test]
@@ -3426,23 +3473,37 @@ mod tests {
     fn a_presented_frame_keeps_its_time_refresh_and_kind() {
         // DOMICILE_PRESENTED_VSYNC | DOMICILE_PRESENTED_HW_COMPLETION.
         assert_eq!(
-            shown_from(1_500_000_000, 16_666_667, 0x1 | 0x4),
+            shown_from(
+                1_500_000_000,
+                16_666_667,
+                0x1 | 0x4,
+                Drawn {
+                    start_ns: 1_480_000_000,
+                    swap_end_ns: 1_490_000_000,
+                }
+            ),
             Some(Shown {
                 time: Duration::from_nanos(1_500_000_000),
                 refresh: Some(Duration::from_nanos(16_666_667)),
                 kind: 0x1 | 0x4,
+                draw_start: Some(Duration::from_nanos(1_480_000_000)),
+                swap_end: Some(Duration::from_nanos(1_490_000_000)),
             })
         );
         assert_eq!(
-            shown_from(5, 0, 0).map(|shown| shown.refresh),
-            Some(None),
-            "zero is an unknown refresh"
+            shown_from(5, 0, 0, Drawn::default()).map(|shown| (
+                shown.refresh,
+                shown.draw_start,
+                shown.swap_end
+            )),
+            Some((None, None, None)),
+            "zero is an unknown refresh, and an unknown draw"
         );
     }
 
     #[test]
     fn a_discarded_frame_was_not_shown() {
-        assert_eq!(shown_from(0, 0, 0x8000_0000), None);
+        assert_eq!(shown_from(0, 0, 0x8000_0000, Drawn::default()), None);
     }
 
     #[test]

@@ -7,16 +7,19 @@
 
 import { jsDoc } from "./js-doc";
 import type { JsonSchema, RootSchema, TypeName } from "./json-schema";
+import type { Writer } from "./json-schema-writer";
+import {
+  alternativesOf,
+  definitionNamed,
+  headerComment,
+  objectOf as objectOfKind,
+  propertyName,
+} from "./json-schema-writer";
 
 export type Options = {
   /** The file's leading comment, one line each. */
   readonly header: readonly string[];
 };
-
-const DEFINITION = "#/$defs/";
-
-/** A property name JavaScript takes unquoted. */
-const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 /** Reads `null`, as serde reads an `Option`, as unset. */
 const UNSET_WHEN_NULL = ".nullish().transform((value) => value ?? undefined)";
@@ -26,7 +29,7 @@ export const jsonSchemaToZod = (
   options: Options,
 ): string =>
   [
-    options.header.map((line) => `// ${line}`.trimEnd()).join("\n"),
+    headerComment(options.header),
     'import { z } from "zod";',
     ...ordered($defs).map((name) =>
       definition(name, definitionOf($defs, name)),
@@ -82,7 +85,7 @@ const definitionOf = (
 
 /** The definitions `schema` refers to, anywhere inside it. */
 const references = (schema: JsonSchema): readonly string[] => [
-  ...(schema.$ref === undefined ? [] : [reference(schema.$ref)]),
+  ...(schema.$ref === undefined ? [] : [definitionNamed(schema.$ref)]),
   ...[
     ...(schema.anyOf ?? []),
     ...(schema.oneOf ?? []),
@@ -102,14 +105,6 @@ const definition = (name: string, schema: JsonSchema): string =>
 const schemaName = (name: string): string =>
   `${name.charAt(0).toLowerCase()}${name.slice(1)}Schema`;
 
-const reference = ($ref: string): string => {
-  if ($ref.startsWith(DEFINITION)) {
-    return $ref.slice(DEFINITION.length);
-  } else {
-    throw new Error(`a reference outside the definitions: ${$ref}`);
-  }
-};
-
 /** `schema`, reading `null` as unset if it allows it. */
 const zodOf = (schema: JsonSchema, indent: string): string => {
   const variants = alternatives(schema, indent);
@@ -126,28 +121,8 @@ const union = (variants: readonly string[]): string =>
     ? variants.join("")
     : `z.union([${variants.join(", ")}])`;
 
-/** The members of the union `schema` is, one for a schema that is not one. */
-const alternatives = (
-  schema: JsonSchema,
-  indent: string,
-): readonly string[] => {
-  const variants = schema.oneOf ?? schema.anyOf;
-  if (schema.$ref !== undefined) {
-    return [schemaName(reference(schema.$ref))];
-  } else if (schema.enum !== undefined) {
-    return [
-      `z.enum([${schema.enum.map((value) => JSON.stringify(value)).join(", ")}])`,
-    ];
-  } else if (schema.const !== undefined) {
-    return [`z.literal(${JSON.stringify(schema.const)})`];
-  } else if (variants !== undefined) {
-    return variants.flatMap((variant) => alternatives(variant, indent));
-  } else if (schema.type === undefined) {
-    throw new Error(`no type in ${JSON.stringify(schema)}`);
-  } else {
-    return [schema.type].flat().map((type) => zodNamed(type, schema, indent));
-  }
-};
+const alternatives = (schema: JsonSchema, indent: string): readonly string[] =>
+  alternativesOf(schema, indent, WRITER);
 
 const zodNamed = (
   type: TypeName,
@@ -240,15 +215,12 @@ const arrayOf = (schema: JsonSchema, indent: string): string => {
   }
 };
 
-const objectOf = (schema: JsonSchema, indent: string): string => {
-  if (schema.additionalProperties === undefined) {
-    return closedObjectOf(schema, indent);
-  } else if (schema.additionalProperties === true) {
-    return "z.record(z.string(), z.unknown())";
-  } else {
-    return `z.record(z.string(), ${zodOf(schema.additionalProperties, indent)})`;
-  }
-};
+const objectOf = (schema: JsonSchema, indent: string): string =>
+  objectOfKind(schema, indent, {
+    closed: closedObjectOf,
+    map: (values, inner) => `z.record(z.string(), ${zodOf(values, inner)})`,
+    open: "z.record(z.string(), z.unknown())",
+  });
 
 const closedObjectOf = (schema: JsonSchema, indent: string): string => {
   const inner = `${indent}  `;
@@ -282,5 +254,11 @@ const unsetOf = (
   }
 };
 
-const propertyName = (name: string): string =>
-  IDENTIFIER.test(name) ? name : JSON.stringify(name);
+const WRITER: Writer = {
+  constOf: (value) => `z.literal(${JSON.stringify(value)})`,
+  enumOf: (values) => [
+    `z.enum([${values.map((value) => JSON.stringify(value)).join(", ")}])`,
+  ],
+  reference: schemaName,
+  typed: (type, schema, indent) => zodNamed(type, schema, indent),
+};

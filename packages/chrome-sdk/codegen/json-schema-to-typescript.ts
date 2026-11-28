@@ -6,23 +6,25 @@
 
 import { jsDoc } from "./js-doc";
 import type { JsonSchema, RootSchema, TypeName } from "./json-schema";
+import type { Writer } from "./json-schema-writer";
+import {
+  alternativesOf,
+  headerComment,
+  objectOf as objectOfKind,
+  propertyName,
+} from "./json-schema-writer";
 
 export type Options = {
   /** The file's leading comment, one line each. */
   readonly header: readonly string[];
 };
 
-const DEFINITION = "#/$defs/";
-
-/** A property name TypeScript takes unquoted. */
-const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-
 export const jsonSchemaToTypeScript = (
   { $defs, title, ...root }: RootSchema,
   options: Options,
 ): string =>
   [
-    options.header.map((line) => `// ${line}`.trimEnd()).join("\n"),
+    headerComment(options.header),
     definition(title, root),
     ...Object.entries($defs).map(([name, schema]) => definition(name, schema)),
   ]
@@ -35,34 +37,8 @@ const definition = (name: string, schema: JsonSchema): string =>
 const typeOf = (schema: JsonSchema, indent: string): string =>
   alternatives(schema, indent).join(" | ");
 
-/** The members of the union `schema` is, one for a type that is not one. */
-const alternatives = (
-  schema: JsonSchema,
-  indent: string,
-): readonly string[] => {
-  const variants = schema.oneOf ?? schema.anyOf;
-  if (schema.$ref !== undefined) {
-    return [reference(schema.$ref)];
-  } else if (schema.enum !== undefined) {
-    return schema.enum.map((value) => JSON.stringify(value));
-  } else if (schema.const !== undefined) {
-    return [JSON.stringify(schema.const)];
-  } else if (variants !== undefined) {
-    return variants.flatMap((variant) => alternatives(variant, indent));
-  } else if (schema.type === undefined) {
-    throw new Error(`no type in ${JSON.stringify(schema)}`);
-  } else {
-    return [schema.type].flat().map((type) => typeNamed(type, schema, indent));
-  }
-};
-
-const reference = ($ref: string): string => {
-  if ($ref.startsWith(DEFINITION)) {
-    return $ref.slice(DEFINITION.length);
-  } else {
-    throw new Error(`a reference outside the definitions: ${$ref}`);
-  }
-};
+const alternatives = (schema: JsonSchema, indent: string): readonly string[] =>
+  alternativesOf(schema, indent, WRITER);
 
 const typeNamed = (
   type: TypeName,
@@ -101,16 +77,13 @@ const arrayOf = (schema: JsonSchema, indent: string): string => {
   }
 };
 
-const objectOf = (schema: JsonSchema, indent: string): string => {
-  if (schema.additionalProperties === undefined) {
-    return closedObjectOf(schema, indent);
-  } else if (schema.additionalProperties === true) {
-    return "Record<string, unknown>";
-  } else {
-    const value = alternatives(schema.additionalProperties, indent);
-    return `Record<string, ${value.join(" | ")}>`;
-  }
-};
+const objectOf = (schema: JsonSchema, indent: string): string =>
+  objectOfKind(schema, indent, {
+    closed: closedObjectOf,
+    map: (values, inner) =>
+      `Record<string, ${alternatives(values, inner).join(" | ")}>`,
+    open: "Record<string, unknown>",
+  });
 
 const closedObjectOf = (schema: JsonSchema, indent: string): string => {
   const inner = `${indent}  `;
@@ -122,8 +95,12 @@ const closedObjectOf = (schema: JsonSchema, indent: string): string => {
   return properties.length === 0 ? "{}" : `{\n${properties.join("")}${indent}}`;
 };
 
-const propertyName = (name: string): string =>
-  IDENTIFIER.test(name) ? name : JSON.stringify(name);
+const WRITER: Writer = {
+  constOf: (value) => JSON.stringify(value),
+  enumOf: (values) => values.map((value) => JSON.stringify(value)),
+  reference: (name) => name,
+  typed: (type, schema, indent) => typeNamed(type, schema, indent),
+};
 
 const doc = (schema: JsonSchema, indent: string): string =>
   jsDoc(schema.description?.split("\n") ?? [], indent);

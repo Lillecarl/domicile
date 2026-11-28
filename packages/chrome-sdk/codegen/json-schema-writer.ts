@@ -1,0 +1,93 @@
+// What every generator from a parsed JSON Schema shares: walking a schema's
+// union, references, objects and property names. Each generator says how to
+// write each piece in its language through a `Writer`.
+
+import type { JsonSchema, TypeName } from "./json-schema";
+
+/** How a generator writes the pieces [`alternativesOf`] finds. */
+export type Writer = {
+  /** A use of the definition `name`. */
+  readonly reference: (name: string) => string;
+  /** An enum of strings: one member, or one for each value. */
+  readonly enumOf: (values: readonly string[]) => readonly string[];
+  readonly constOf: (value: string) => string;
+  /** A schema of a single `type`, which may hold others at `indent`. */
+  readonly typed: (
+    type: TypeName,
+    schema: JsonSchema,
+    indent: string,
+  ) => string;
+};
+
+/** How a generator writes the three kinds of object [`objectOf`] tells apart. */
+export type ObjectWriter = {
+  /** One that names its keys. */
+  readonly closed: (schema: JsonSchema, indent: string) => string;
+  /** One open to any key, of any value. */
+  readonly open: string;
+  /** A map: any key, each value `values`. */
+  readonly map: (values: JsonSchema, indent: string) => string;
+};
+
+const DEFINITION = "#/$defs/";
+
+/** A property name JavaScript takes unquoted. */
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/** A file's leading comment, from its lines. */
+export const headerComment = (lines: readonly string[]): string =>
+  lines.map((line) => `// ${line}`.trimEnd()).join("\n");
+
+/** The members of the union `schema` is, one for a schema that is not one. */
+export const alternativesOf = (
+  schema: JsonSchema,
+  indent: string,
+  writer: Writer,
+): readonly string[] => {
+  const variants = schema.oneOf ?? schema.anyOf;
+  if (schema.$ref !== undefined) {
+    return [writer.reference(definitionNamed(schema.$ref))];
+  } else if (schema.enum !== undefined) {
+    return writer.enumOf(schema.enum);
+  } else if (schema.const !== undefined) {
+    return [writer.constOf(schema.const)];
+  } else if (variants !== undefined) {
+    return variants.flatMap((variant) =>
+      alternativesOf(variant, indent, writer),
+    );
+  } else if (schema.type === undefined) {
+    throw new Error(`no type in ${JSON.stringify(schema)}`);
+  } else {
+    return [schema.type]
+      .flat()
+      .map((type) => writer.typed(type, schema, indent));
+  }
+};
+
+/** The object `schema` is, as `writer` writes its kind. */
+export const objectOf = (
+  schema: JsonSchema,
+  indent: string,
+  writer: ObjectWriter,
+): string => {
+  if (schema.additionalProperties === undefined) {
+    return writer.closed(schema, indent);
+  } else if (schema.additionalProperties === true) {
+    return writer.open;
+  } else {
+    return writer.map(schema.additionalProperties, indent);
+  }
+};
+
+/** The definition a `$ref` names; one outside the definitions throws. */
+export const definitionNamed = ($ref: string): string => {
+  if ($ref.startsWith(DEFINITION)) {
+    return $ref.slice(DEFINITION.length);
+  } else {
+    throw new Error(`a reference outside the definitions: ${$ref}`);
+  }
+};
+
+/** `name` as an object key: bare when it is an identifier, else quoted. */
+export const propertyName = (name: string): string =>
+  IDENTIFIER.test(name) ? name : JSON.stringify(name);

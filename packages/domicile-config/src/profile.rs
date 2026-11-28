@@ -9,6 +9,7 @@
 //! Modeled on kanshi without its file format: the first profile whose display
 //! set is exactly the connected set wins. See `docs/DISPLAYS.md#profiles`.
 
+use domicile_protocol::DisplayTransform;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -182,7 +183,7 @@ pub struct DisplayPlacement {
     pub scale: f64,
     /// Which way up the monitor is.
     #[serde(default)]
-    pub transform: Transform,
+    pub transform: DisplayTransform,
 }
 
 impl DisplayPlacement {
@@ -199,7 +200,7 @@ impl DisplayPlacement {
             sdr_white: None,
             position: None,
             scale: unscaled(),
-            transform: Transform::default(),
+            transform: DisplayTransform::default(),
         }
     }
 
@@ -282,38 +283,6 @@ impl DisplayPlacement {
             )));
         }
         Ok(())
-    }
-}
-
-/// Which way up a monitor is, named for the matching `wl_output.transform`.
-///
-/// Rotations only; nothing needs flips.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-pub enum Transform {
-    /// The connector's native orientation.
-    #[default]
-    #[serde(rename = "normal")]
-    Normal,
-    /// Content turned a quarter counterclockwise.
-    #[serde(rename = "rotate-90")]
-    Rotate90,
-    /// Content turned upside down.
-    #[serde(rename = "rotate-180")]
-    Rotate180,
-    /// Content turned a quarter clockwise, for a panel standing on its left
-    /// side.
-    #[serde(rename = "rotate-270")]
-    Rotate270,
-}
-
-impl Transform {
-    /// Whether the display's logical width and height swap relative to its
-    /// mode.
-    pub fn swaps_axes(self) -> bool {
-        match self {
-            Transform::Normal | Transform::Rotate180 => false,
-            Transform::Rotate90 | Transform::Rotate270 => true,
-        }
     }
 }
 
@@ -490,7 +459,7 @@ pub struct Scanout {
     pub origin: (i32, i32),
     /// Which way up the monitor is. The engine rotates this connector's window
     /// so the page lays out upright.
-    pub transform: Transform,
+    pub transform: DisplayTransform,
     /// Device pixels per logical pixel. The engine draws this connector's
     /// window at this scale so the page lays out in logical pixels.
     pub scale: f64,
@@ -541,7 +510,7 @@ pub struct Placed {
     /// Device pixels per logical pixel, as the profile stated it.
     pub scale: f64,
     /// Which way up the monitor is.
-    pub transform: Transform,
+    pub transform: DisplayTransform,
 }
 
 /// One display of the profile, at the matched monitor's mode.
@@ -742,7 +711,7 @@ fn found<'a>(placement: &DisplayPlacement, connected: &'a [Connected]) -> &'a Co
 /// one-pixel display is useless.
 ///
 /// Rotated first, so a 3840x2160 monitor on its side at 1.2 is 1800x3200.
-fn logical(mode: (u32, u32), transform: Transform, scale: f64) -> Option<(u32, u32)> {
+fn logical(mode: (u32, u32), transform: DisplayTransform, scale: f64) -> Option<(u32, u32)> {
     let turned = if transform.swaps_axes() {
         (mode.1, mode.0)
     } else {
@@ -913,7 +882,7 @@ pub struct DisplayOverride {
     pub sdr_white: Option<u32>,
     pub position: Option<(i32, i32)>,
     pub scale: Option<f64>,
-    pub transform: Option<Transform>,
+    pub transform: Option<DisplayTransform>,
 }
 
 impl DisplayOverride {

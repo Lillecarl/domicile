@@ -193,7 +193,6 @@ use crate::client_requests::ClientRequest;
 use crate::clients::{accept_app_client, sees_privileged_globals, ClientState};
 use crate::config_adoption::{
     hand_over_the_browser_profiles, hand_over_the_extensions, hand_over_the_shell_config,
-    theme_on_the_wire,
 };
 use crate::configure_answers::ConfigureAnswers;
 use crate::dmabuf_import::{headless_renderer, DmabufImporter};
@@ -1093,7 +1092,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // before the bus name is taken would get another backend's answer and
         // never ask again.
         portals::serve(
-            theme_on_the_wire(config.theme.mode),
+            config.theme.mode,
             &config.theme,
             config.lockdown.clone(),
             &socket_name.to_string_lossy(),
@@ -1156,8 +1155,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         );
         // The theme, so the page paints correctly the first time. Set, not
         // `take_up_the_theme`, since there is nobody to broadcast to yet.
-        host.set_theme(theme_on_the_wire(config.theme.mode));
-        host.set_windows_theme(theme_on_the_wire(config.theme.mode));
+        host.set_theme(config.theme.mode);
+        host.set_windows_theme(config.theme.mode);
         // The rest of the config's look, which the shell follows as the
         // settings portal's clients do.
         host.set_appearance(shell_appearance(&config.theme));

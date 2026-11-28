@@ -1351,8 +1351,7 @@ pub enum HostMessage {
     ///
     /// Sent on connect, when a config reload changes `theme`, and to every
     /// chrome after [`ChromeMessage::SetTheme`]. There is no "follow the
-    /// system" value because Domicile is the system; see
-    /// [`domicile_config::ThemeMode`].
+    /// system" value because Domicile is the system; see [`Theme`].
     Theme { theme: Theme },
     /// Whether the desktop is idle.
     ///
@@ -3791,21 +3790,24 @@ pub enum DisplayHdr {
     On,
 }
 
-/// How a monitor is rotated, as written in the config file.
+/// How a monitor is rotated, in the config file and on the wire.
 ///
 /// Matches the `wl_output.transform` rotations, which count counterclockwise:
 /// `rotate-90` turns content a quarter counterclockwise, for a panel turned a
-/// quarter clockwise. kanshi and sway use the same numbers.
+/// quarter clockwise. kanshi and sway use the same numbers. Rotations only;
+/// nothing needs flips.
 ///
 /// Renamed per variant because serde's kebab-case would write `rotate270`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum DisplayTransform {
+    /// The connector's native orientation.
     #[default]
     #[serde(rename = "normal")]
     Normal,
     /// Content turned a quarter counterclockwise.
     #[serde(rename = "rotate-90")]
     Rotate90,
+    /// Content turned upside down.
     #[serde(rename = "rotate-180")]
     Rotate180,
     /// Content turned a quarter clockwise, for a panel standing on its left
@@ -3984,17 +3986,20 @@ pub struct LogLevels {
     pub subsystems: std::collections::BTreeMap<Subsystem, LogLevel>,
 }
 
-/// The desktop's color theme.
+/// Whether the desktop is drawn dark or light, in the config file and on the
+/// wire.
 ///
-/// Mirrors `domicile_config::ThemeMode` rather than sharing it, to keep this
-/// crate serde-only. There is no "follow the system" variant because Domicile
-/// is the system.
+/// There is no "follow the system" option: the chrome is the system, so there
+/// is nothing to follow. Clients follow this value through the settings
+/// portal; see `domicile-portal-settings`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
-    /// The default when the config sets none.
+    /// Light text on a dark background, which the chrome is designed for. The
+    /// default when the config sets none.
     #[default]
     Dark,
+    /// Dark text on a light background.
     Light,
 }
 

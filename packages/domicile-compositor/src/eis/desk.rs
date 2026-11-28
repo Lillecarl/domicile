@@ -170,7 +170,7 @@ fn unsigned(measure: i32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use domicile_config::Transform;
+    use domicile_protocol::DisplayTransform;
     use domicile_scene::{Bounds, Point};
 
     use super::{Desk, Region, Window};
@@ -183,7 +183,7 @@ mod tests {
             logical,
             mode: logical,
             scale,
-            transform: Transform::Normal,
+            transform: DisplayTransform::Normal,
             description: String::new(),
             edid: String::new(),
             connector: String::new(),

@@ -18,9 +18,9 @@ use std::time::Duration;
 use crate::buffer_transform::Sampled;
 use crate::dmabuf_descriptor::DmabufDescriptor;
 use crate::eis::DeskInput;
-use domicile_config::{Desk, Transform};
+use domicile_config::Desk;
 use domicile_host::clipboard::{Contents, TEXT_MIMES};
-use domicile_protocol::{InputConnection, InputKind, ListedInput, Scale};
+use domicile_protocol::{DisplayTransform, InputConnection, InputKind, ListedInput, Scale};
 use libloading::{Library, Symbol};
 use smithay::utils::Transform as BufferTransform;
 use thiserror::Error;
@@ -391,7 +391,7 @@ pub struct Connector {
     pub origin: (i32, i32),
     /// The monitor's rotation. The engine rotates the window so the page lays
     /// out upright.
-    pub transform: Transform,
+    pub transform: DisplayTransform,
     /// Device pixels per logical pixel, applied by the engine to the window.
     pub scale: f64,
     /// The display's place on the logical desktop, or `None` if dark. The
@@ -2971,10 +2971,10 @@ fn layouts_from(connectors: &[Connector]) -> Vec<RawLayout> {
             x: connector.origin.0,
             y: connector.origin.1,
             transform: match connector.transform {
-                Transform::Normal => 0,
-                Transform::Rotate90 => 1,
-                Transform::Rotate180 => 2,
-                Transform::Rotate270 => 3,
+                DisplayTransform::Normal => 0,
+                DisplayTransform::Rotate90 => 1,
+                DisplayTransform::Rotate180 => 2,
+                DisplayTransform::Rotate270 => 3,
             },
             scale: connector.scale,
             desk_x: connector.desk.map_or(0, |desk| desk.position.0),
@@ -4035,10 +4035,10 @@ mod tests {
         let turned = |transform| layouts_from(&[Connector { transform, ..LIT }])[0].transform;
         assert_eq!(
             [
-                turned(Transform::Normal),
-                turned(Transform::Rotate90),
-                turned(Transform::Rotate180),
-                turned(Transform::Rotate270),
+                turned(DisplayTransform::Normal),
+                turned(DisplayTransform::Rotate90),
+                turned(DisplayTransform::Rotate180),
+                turned(DisplayTransform::Rotate270),
             ],
             [0, 1, 2, 3]
         );
@@ -4121,7 +4121,7 @@ mod tests {
         id: 7,
         enabled: true,
         origin: (3840, 0),
-        transform: Transform::Rotate270,
+        transform: DisplayTransform::Rotate270,
         scale: 1.2,
         desk: Some(Desk {
             position: (1800, 0),
@@ -4163,7 +4163,7 @@ mod tests {
             id: 3,
             enabled: false,
             origin: (11520, 0),
-            transform: Transform::Normal,
+            transform: DisplayTransform::Normal,
             scale: 1.0,
             desk: None,
             mode: None,

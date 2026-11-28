@@ -190,11 +190,16 @@ export const displayConfigSchema = z.strictObject({
 });
 
 /**
- * Which way up a monitor is, named for the matching `wl_output.transform`.
+ * How a monitor is rotated, in the config file and on the wire.
  *
- * Rotations only; nothing needs flips.
+ * Matches the `wl_output.transform` rotations, which count counterclockwise:
+ * `rotate-90` turns content a quarter counterclockwise, for a panel turned a
+ * quarter clockwise. kanshi and sway use the same numbers. Rotations only;
+ * nothing needs flips.
+ *
+ * Renamed per variant because serde's kebab-case would write `rotate270`.
  */
-export const transformSchema = z.union([
+export const displayTransformSchema = z.union([
   z.literal("normal"),
   z.literal("rotate-90"),
   z.literal("rotate-180"),
@@ -239,7 +244,7 @@ export const displayPlacementSchema = z.strictObject({
     .max(10_000)
     .nullish()
     .transform((value) => value ?? undefined),
-  transform: transformSchema.prefault("normal"),
+  transform: displayTransformSchema.prefault("normal"),
 });
 
 /**
@@ -529,13 +534,14 @@ export const startupConfigSchema = z.strictObject({
 });
 
 /**
- * Whether the desktop is drawn dark or light.
+ * Whether the desktop is drawn dark or light, in the config file and on the
+ * wire.
  *
  * There is no "follow the system" option: the chrome is the system, so there
  * is nothing to follow. Clients follow this value through the settings
  * portal; see `domicile-portal-settings`.
  */
-export const themeModeSchema = z.union([z.literal("dark"), z.literal("light")]);
+export const themeSchema = z.union([z.literal("dark"), z.literal("light")]);
 
 /**
  * How the desktop is themed.
@@ -575,7 +581,7 @@ export const themeConfigSchema = z.strictObject({
     .string()
     .nullish()
     .transform((value) => value ?? undefined),
-  mode: themeModeSchema.prefault("dark"),
+  mode: themeSchema.prefault("dark"),
   monospace_font_name: z
     .string()
     .nullish()

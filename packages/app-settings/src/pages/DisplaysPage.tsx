@@ -12,7 +12,12 @@ import { flex, grid } from "../../styled-system/patterns";
 import { AddRow } from "../AddRow";
 import type { ConfigPath } from "../config-document";
 import type { ConfigEditor, ConfigPageProps, Report } from "../config-editor";
-import type { Display, Placement, Profile, Transform } from "../config-schema";
+import type {
+  Display,
+  DisplayTransform,
+  Placement,
+  Profile,
+} from "../config-schema";
 import type { Monitor, SettingsHost } from "../host";
 import type { NumberRule } from "../number-text";
 import { parseNumber } from "../number-text";
@@ -28,7 +33,7 @@ const ROTATIONS = [
   { label: "270°", value: "rotate-270" },
 ] as const satisfies readonly {
   label: string;
-  value: Transform;
+  value: DisplayTransform;
 }[];
 
 const WHOLE = { integer: true, positive: false } as const;

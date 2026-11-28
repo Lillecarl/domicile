@@ -10,8 +10,9 @@ use std::time::Duration;
 use domicile_config::{
     AccentColor, AdBlocking, BrowserConfig, Config, ConfigError, ConfigStore, Contrast,
     DisplayConfig, ExtensionSettings, KeyRepeat, LockdownConfig, Protections, SiteAccess,
-    SiteAccessMode, ThemeMode, Written,
+    SiteAccessMode, Written,
 };
+use domicile_protocol::Theme;
 
 // ---- parsing & defaults ---------------------------------------------------
 
@@ -450,7 +451,7 @@ fn rejects_a_pam_service_that_is_no_file_name_in_pam_d() {
 fn a_desk_that_says_nothing_about_the_theme_is_dark() {
     // Dark is the default: there is no system preference above the chrome to
     // follow, and the chrome is designed for dark.
-    assert_eq!(Config::parse("{}").unwrap().theme.mode, ThemeMode::Dark);
+    assert_eq!(Config::parse("{}").unwrap().theme.mode, Theme::Dark);
 }
 
 #[test]
@@ -462,7 +463,7 @@ fn a_desk_that_states_a_theme_gets_it() {
     )
     .unwrap()
     .theme;
-    assert_eq!(theme.mode, ThemeMode::Light);
+    assert_eq!(theme.mode, Theme::Light);
 }
 
 #[test]
@@ -531,8 +532,8 @@ fn a_desk_that_states_its_cursor_and_fonts_gets_them() {
     let cursor_theme = theme.cursor_theme.as_ref().unwrap();
     assert_eq!(
         (
-            cursor_theme.in_mode(ThemeMode::Dark),
-            cursor_theme.in_mode(ThemeMode::Light),
+            cursor_theme.in_mode(Theme::Dark),
+            cursor_theme.in_mode(Theme::Light),
             theme.cursor_size,
             theme.font_name.as_deref(),
             theme.monospace_font_name.as_deref()
@@ -561,8 +562,8 @@ fn a_cursor_theme_can_differ_by_mode() {
     .unwrap();
     assert_eq!(
         (
-            cursor_theme.in_mode(ThemeMode::Dark),
-            cursor_theme.in_mode(ThemeMode::Light)
+            cursor_theme.in_mode(Theme::Dark),
+            cursor_theme.in_mode(Theme::Light)
         ),
         ("Bibata-Modern-Ice", "Bibata-Modern-Classic")
     );

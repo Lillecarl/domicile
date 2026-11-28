@@ -367,13 +367,38 @@
           "type": ["integer", "null"]
         },
         "transform": {
-          "$ref": "#/$defs/Transform",
+          "$ref": "#/$defs/DisplayTransform",
           "default": "normal",
           "description": "Which way up the monitor is."
         }
       },
       "required": ["display"],
       "type": "object"
+    },
+    "DisplayTransform": {
+      "description": "How a monitor is rotated, in the config file and on the wire.\n\nMatches the `wl_output.transform` rotations, which count counterclockwise:\n`rotate-90` turns content a quarter counterclockwise, for a panel turned a\nquarter clockwise. kanshi and sway use the same numbers. Rotations only;\nnothing needs flips.\n\nRenamed per variant because serde's kebab-case would write `rotate270`.",
+      "oneOf": [
+        {
+          "const": "normal",
+          "description": "The connector's native orientation.",
+          "type": "string"
+        },
+        {
+          "const": "rotate-90",
+          "description": "Content turned a quarter counterclockwise.",
+          "type": "string"
+        },
+        {
+          "const": "rotate-180",
+          "description": "Content turned upside down.",
+          "type": "string"
+        },
+        {
+          "const": "rotate-270",
+          "description": "Content turned a quarter clockwise, for a panel standing on its left\nside.",
+          "type": "string"
+        }
+      ]
     },
     "ElectronConfig": {
       "additionalProperties": false,
@@ -941,6 +966,21 @@
       },
       "type": "object"
     },
+    "Theme": {
+      "description": "Whether the desktop is drawn dark or light, in the config file and on the\nwire.\n\nThere is no \"follow the system\" option: the chrome is the system, so there\nis nothing to follow. Clients follow this value through the settings\nportal; see `domicile-portal-settings`.",
+      "oneOf": [
+        {
+          "const": "dark",
+          "description": "Light text on a dark background, which the chrome is designed for. The\ndefault when the config sets none.",
+          "type": "string"
+        },
+        {
+          "const": "light",
+          "description": "Dark text on a light background.",
+          "type": "string"
+        }
+      ]
+    },
     "ThemeConfig": {
       "additionalProperties": false,
       "description": "How the desktop is themed.\n\nClients read every field but `mode` through the settings portal; see\n`domicile-portal-settings`.",
@@ -1012,7 +1052,7 @@
           "type": ["string", "null"]
         },
         "mode": {
-          "$ref": "#/$defs/ThemeMode",
+          "$ref": "#/$defs/Theme",
           "default": "dark"
         },
         "monospace_font_name": {
@@ -1027,21 +1067,6 @@
         }
       },
       "type": "object"
-    },
-    "ThemeMode": {
-      "description": "Whether the desktop is drawn dark or light.\n\nThere is no \"follow the system\" option: the chrome is the system, so there\nis nothing to follow. Clients follow this value through the settings\nportal; see `domicile-portal-settings`.",
-      "oneOf": [
-        {
-          "const": "dark",
-          "description": "Light text on a dark background, which the chrome is designed for.",
-          "type": "string"
-        },
-        {
-          "const": "light",
-          "description": "Dark text on a light background.",
-          "type": "string"
-        }
-      ]
     },
     "TouchpadConfig": {
       "additionalProperties": false,
@@ -1133,31 +1158,6 @@
         }
       },
       "type": "object"
-    },
-    "Transform": {
-      "description": "Which way up a monitor is, named for the matching `wl_output.transform`.\n\nRotations only; nothing needs flips.",
-      "oneOf": [
-        {
-          "const": "normal",
-          "description": "The connector's native orientation.",
-          "type": "string"
-        },
-        {
-          "const": "rotate-90",
-          "description": "Content turned a quarter counterclockwise.",
-          "type": "string"
-        },
-        {
-          "const": "rotate-180",
-          "description": "Content turned upside down.",
-          "type": "string"
-        },
-        {
-          "const": "rotate-270",
-          "description": "Content turned a quarter clockwise, for a panel standing on its left\nside.",
-          "type": "string"
-        }
-      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

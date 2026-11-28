@@ -22,6 +22,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 MODULE="$ROOT/packages/distro/nix/home-manager.nix"
 SRC=packages/domicile-config/src
+PROTOCOL=packages/domicile-protocol/src/lib.rs
 cd "$ROOT"
 
 # Whether `git` has the commit `$1`.
@@ -155,12 +156,28 @@ paths() { # records file, struct, prefix, structs above
 
 FAILED=0
 
+# `L name` for each enum `domicile-config` takes from `domicile-protocol`, the
+# wire's own types for a config value, read from `$1` (config sources) and `$2`
+# (the protocol's). A wire struct is left out, so a config field of one is
+# unreadable rather than unwalked.
+wire_enums() { # config sources, protocol sources
+  grep -ho 'use domicile_protocol::[^;]*;' "$1" |
+    sed 's/^use domicile_protocol:://; s/;$//; s/[{}]//g' | tr ',' '\n' | tr -d ' ' |
+    while read -r name; do
+      [ -n "$name" ] && grep -q "^pub enum $name {" "$2" && printf 'L\t%s\n' "$name"
+    done
+  true
+}
+
 for side in base head; do
   if [ "$side" = base ]; then
-    git ls-tree --name-only "$BASE" "$SRC/" | grep '\.rs$' | while read -r file; do git show "$BASE:$file"; done
+    git ls-tree --name-only "$BASE" "$SRC/" | grep '\.rs$' | while read -r file; do git show "$BASE:$file"; done >"$WORK/config.rs"
+    git show "$BASE:$PROTOCOL" >"$WORK/protocol.rs" 2>/dev/null || : >"$WORK/protocol.rs"
   else
-    cat "$SRC"/*.rs
-  fi | fields >"$WORK/$side.records"
+    cat "$SRC"/*.rs >"$WORK/config.rs"
+    cat "$PROTOCOL" >"$WORK/protocol.rs"
+  fi
+  { fields <"$WORK/config.rs"; wire_enums "$WORK/config.rs" "$WORK/protocol.rs"; } >"$WORK/$side.records"
   : >"$WORK/unreadable"
   paths "$WORK/$side.records" Config "" "" | sort -u >"$WORK/$side"
   if [ -s "$WORK/unreadable" ]; then

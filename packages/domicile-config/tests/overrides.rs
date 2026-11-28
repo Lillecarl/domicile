@@ -1,7 +1,8 @@
 //! Temporary changes laid over the config: the Settings app's and a shell's
 //! changes to a config the desktop cannot write, kept until the desktop stops.
 
-use domicile_config::{ConfigError, ConfigKey, ConfigOverride, ConfigStore, ThemeMode, Written};
+use domicile_config::{ConfigError, ConfigKey, ConfigOverride, ConfigStore, Written};
+use domicile_protocol::Theme;
 use serde_json::{json, Value};
 
 fn store(text: &str) -> ConfigStore {
@@ -36,7 +37,7 @@ fn mode() -> Vec<ConfigKey> {
 fn an_override_changes_the_live_config_and_is_listed() {
     let mut store = store(r#"{ "theme": { "mode": "light" } }"#);
     store.set_override(mode(), json!("dark")).unwrap();
-    assert_eq!(store.current().theme.mode, ThemeMode::Dark);
+    assert_eq!(store.current().theme.mode, Theme::Dark);
     assert_eq!(
         store.overrides(),
         vec![ConfigOverride {
@@ -110,14 +111,14 @@ fn a_reload_that_shortens_a_list_ends_only_the_change_past_its_end() {
     store.set_override(mode(), json!("light")).unwrap();
     store.reload_from_str(&two("[]")).unwrap();
     assert_eq!(store.overrides().len(), 1, "{:?}", store.overrides());
-    assert_eq!(store.current().theme.mode, ThemeMode::Light);
+    assert_eq!(store.current().theme.mode, Theme::Light);
 }
 
 #[test]
 fn null_takes_the_setting_back_to_its_default() {
     let mut store = store(r#"{ "theme": { "mode": "light" } }"#);
     store.set_override(mode(), Value::Null).unwrap();
-    assert_eq!(store.current().theme.mode, ThemeMode::Dark);
+    assert_eq!(store.current().theme.mode, Theme::Dark);
     assert_eq!(store.overrides().len(), 1);
 }
 
@@ -138,7 +139,7 @@ fn setting_the_configs_own_value_leaves_no_override() {
     store.set_override(mode(), json!("dark")).unwrap();
     store.set_override(mode(), json!("light")).unwrap();
     assert!(store.overrides().is_empty());
-    assert_eq!(store.current().theme.mode, ThemeMode::Light);
+    assert_eq!(store.current().theme.mode, Theme::Light);
 }
 
 #[test]
@@ -148,7 +149,7 @@ fn a_change_under_a_changed_section_back_to_the_files_value_stays() {
         .set_override(path(&["theme"]), json!({ "mode": "dark" }))
         .unwrap();
     store.set_override(mode(), json!("light")).unwrap();
-    assert_eq!(store.current().theme.mode, ThemeMode::Light);
+    assert_eq!(store.current().theme.mode, Theme::Light);
     assert_eq!(store.overrides().len(), 2);
 }
 
@@ -163,7 +164,7 @@ fn resetting_drops_the_overrides_under_each_path() {
         .set_override(path(&["output", "max_scale"]), json!(3))
         .unwrap();
     store.reset_overrides(&[path(&["theme"])]).unwrap();
-    assert_eq!(store.current().theme.mode, ThemeMode::Light);
+    assert_eq!(store.current().theme.mode, Theme::Light);
     assert!(!store.current().theme.reduced_motion);
     assert_eq!(
         store.overrides(),
@@ -181,7 +182,7 @@ fn a_reload_keeps_an_override_whose_setting_it_left_alone() {
     store
         .reload_from_str(r#"{ "theme": { "mode": "light" }, "output": { "max_scale": 3 } }"#)
         .unwrap();
-    assert_eq!(store.current().theme.mode, ThemeMode::Dark);
+    assert_eq!(store.current().theme.mode, Theme::Dark);
     assert_eq!(store.current().output.max_scale, 3);
 }
 
@@ -196,7 +197,7 @@ fn a_reload_that_changes_the_setting_drops_its_override() {
     assert_eq!(store.overrides().len(), 1);
     store.reload_from_str("{}").unwrap();
     assert!(store.overrides().is_empty());
-    assert_eq!(store.current().theme.mode, ThemeMode::Dark);
+    assert_eq!(store.current().theme.mode, Theme::Dark);
 }
 
 #[test]

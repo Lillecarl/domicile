@@ -8,8 +8,8 @@
 
 use std::sync::mpsc;
 
-use domicile_config::{ConfigError, DisplayOverride, OutputConfig, Transform};
-use domicile_protocol::{DisplayChange, DisplayTransform};
+use domicile_config::{ConfigError, DisplayOverride, OutputConfig};
+use domicile_protocol::DisplayChange;
 
 use crate::screens::connected;
 use crate::DomicileCompositor;
@@ -58,12 +58,7 @@ pub fn override_of(display: &str, change: &DisplayChange) -> Option<DisplayOverr
         sdr_white: change.sdr_white,
         position: change.position,
         scale: change.scale,
-        transform: change.transform.map(|transform| match transform {
-            DisplayTransform::Normal => Transform::Normal,
-            DisplayTransform::Rotate90 => Transform::Rotate90,
-            DisplayTransform::Rotate180 => Transform::Rotate180,
-            DisplayTransform::Rotate270 => Transform::Rotate270,
-        }),
+        transform: change.transform,
     };
     (changed
         != DisplayOverride {
@@ -167,6 +162,7 @@ impl DomicileCompositor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domicile_protocol::DisplayTransform;
 
     fn scaled(scale: f64) -> DisplayChange {
         DisplayChange {
@@ -193,7 +189,7 @@ mod tests {
             vec![DisplayOverride {
                 display: "DP-1".to_string(),
                 scale: Some(2.0),
-                transform: Some(Transform::Rotate90),
+                transform: Some(DisplayTransform::Rotate90),
                 ..DisplayOverride::default()
             }]
         );

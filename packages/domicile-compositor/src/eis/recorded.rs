@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, channel, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use domicile_config::Transform;
+use domicile_protocol::DisplayTransform;
 use domicile_scene::{Bounds, Point};
 use reis::ei;
 use reis::enumflags2::BitFlags;
@@ -46,7 +46,7 @@ impl Compositor for Recorded {
                 logical: (1280, 800),
                 mode: (2560, 1600),
                 scale: 2.0,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 description: String::new(),
                 edid: String::new(),
                 connector: String::new(),

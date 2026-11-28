@@ -467,13 +467,14 @@ export const pointerAxisSourceSchema = z.enum([
 ]);
 
 /**
- * The desktop's color theme.
+ * Whether the desktop is drawn dark or light, in the config file and on the
+ * wire.
  *
- * Mirrors `domicile_config::ThemeMode` rather than sharing it, to keep this
- * crate serde-only. There is no "follow the system" variant because Domicile
- * is the system.
+ * There is no "follow the system" option: the chrome is the system, so there
+ * is nothing to follow. Clients follow this value through the settings
+ * portal; see `domicile-portal-settings`.
  */
-export const themeSchema = z.union([z.enum(["light"]), z.literal("dark")]);
+export const themeSchema = z.union([z.literal("dark"), z.literal("light")]);
 
 /** What a [`ChromeMessage::Watch`] hears about. */
 export const watchTopicSchema = z.union([
@@ -543,17 +544,19 @@ export const emulatedInputSchema = z.union([
 ]);
 
 /**
- * How a monitor is rotated, as written in the config file.
+ * How a monitor is rotated, in the config file and on the wire.
  *
  * Matches the `wl_output.transform` rotations, which count counterclockwise:
  * `rotate-90` turns content a quarter counterclockwise, for a panel turned a
- * quarter clockwise. kanshi and sway use the same numbers.
+ * quarter clockwise. kanshi and sway use the same numbers. Rotations only;
+ * nothing needs flips.
  *
  * Renamed per variant because serde's kebab-case would write `rotate270`.
  */
 export const displayTransformSchema = z.union([
-  z.enum(["normal", "rotate-180"]),
+  z.literal("normal"),
   z.literal("rotate-90"),
+  z.literal("rotate-180"),
   z.literal("rotate-270"),
 ]);
 

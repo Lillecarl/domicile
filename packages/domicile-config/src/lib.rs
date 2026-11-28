@@ -30,7 +30,7 @@ pub use overrides::{ConfigKey, ConfigOverride};
 pub use pointers::{PointerConfig, PointerTarget};
 pub use profile::{
     Connected, Desk, DisplayOverride, DisplayPlacement, Layout, Placed, Profile, Scanout,
-    Transform, CONFIGURED_PROFILE, DEFAULT_SDR_WHITE,
+    CONFIGURED_PROFILE, DEFAULT_SDR_WHITE,
 };
 pub use startup::StartupConfig;
 
@@ -38,6 +38,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use domicile_protocol::Theme;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -696,21 +697,6 @@ impl LockConfig {
     }
 }
 
-/// Whether the desktop is drawn dark or light.
-///
-/// There is no "follow the system" option: the chrome is the system, so there
-/// is nothing to follow. Clients follow this value through the settings
-/// portal; see `domicile-portal-settings`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum ThemeMode {
-    /// Light text on a dark background, which the chrome is designed for.
-    #[default]
-    Dark,
-    /// Dark text on a light background.
-    Light,
-}
-
 /// How the desktop is themed.
 ///
 /// Clients read every field but `mode` through the settings portal; see
@@ -720,7 +706,7 @@ pub enum ThemeMode {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ThemeConfig {
-    pub mode: ThemeMode,
+    pub mode: Theme,
     /// The color clients highlight with, or their own when unset.
     pub accent_color: Option<AccentColor>,
     pub contrast: Contrast,
@@ -762,7 +748,7 @@ impl ThemeConfig {
         let cursor_themes = self
             .cursor_theme
             .iter()
-            .flat_map(|name| [ThemeMode::Dark, ThemeMode::Light].map(|mode| name.in_mode(mode)));
+            .flat_map(|name| [Theme::Dark, Theme::Light].map(|mode| name.in_mode(mode)));
         let not_a_directory = self
             .icon_theme
             .as_deref()
@@ -819,11 +805,11 @@ pub struct PerModeCursorThemes {
 
 impl CursorThemeName {
     /// The theme's directory name in `mode`.
-    pub fn in_mode(&self, mode: ThemeMode) -> &str {
+    pub fn in_mode(&self, mode: Theme) -> &str {
         match (self, mode) {
             (CursorThemeName::Both(name), _) => name,
-            (CursorThemeName::PerMode(names), ThemeMode::Dark) => &names.dark,
-            (CursorThemeName::PerMode(names), ThemeMode::Light) => &names.light,
+            (CursorThemeName::PerMode(names), Theme::Dark) => &names.dark,
+            (CursorThemeName::PerMode(names), Theme::Light) => &names.light,
         }
     }
 }

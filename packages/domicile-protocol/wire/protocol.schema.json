@@ -3547,19 +3547,22 @@
       ]
     },
     "DisplayTransform": {
-      "description": "How a monitor is rotated, as written in the config file.\n\nMatches the `wl_output.transform` rotations, which count counterclockwise:\n`rotate-90` turns content a quarter counterclockwise, for a panel turned a\nquarter clockwise. kanshi and sway use the same numbers.\n\nRenamed per variant because serde's kebab-case would write `rotate270`.",
+      "description": "How a monitor is rotated, in the config file and on the wire.\n\nMatches the `wl_output.transform` rotations, which count counterclockwise:\n`rotate-90` turns content a quarter counterclockwise, for a panel turned a\nquarter clockwise. kanshi and sway use the same numbers. Rotations only;\nnothing needs flips.\n\nRenamed per variant because serde's kebab-case would write `rotate270`.",
       "oneOf": [
         {
+          "description": "The connector's native orientation.",
           "type": "string",
-          "enum": [
-            "normal",
-            "rotate-180"
-          ]
+          "const": "normal"
         },
         {
           "description": "Content turned a quarter counterclockwise.",
           "type": "string",
           "const": "rotate-90"
+        },
+        {
+          "description": "Content turned upside down.",
+          "type": "string",
+          "const": "rotate-180"
         },
         {
           "description": "Content turned a quarter clockwise, for a panel standing on its left\nside.",
@@ -5296,7 +5299,7 @@
           ]
         },
         {
-          "description": "The desktop's current theme.\n\nSent on connect, when a config reload changes `theme`, and to every\nchrome after [`ChromeMessage::SetTheme`]. There is no \"follow the\nsystem\" value because Domicile is the system; see\n[`domicile_config::ThemeMode`].",
+          "description": "The desktop's current theme.\n\nSent on connect, when a config reload changes `theme`, and to every\nchrome after [`ChromeMessage::SetTheme`]. There is no \"follow the\nsystem\" value because Domicile is the system; see [`Theme`].",
           "type": "object",
           "properties": {
             "theme": {
@@ -9516,18 +9519,17 @@
       ]
     },
     "Theme": {
-      "description": "The desktop's color theme.\n\nMirrors `domicile_config::ThemeMode` rather than sharing it, to keep this\ncrate serde-only. There is no \"follow the system\" variant because Domicile\nis the system.",
+      "description": "Whether the desktop is drawn dark or light, in the config file and on the\nwire.\n\nThere is no \"follow the system\" option: the chrome is the system, so there\nis nothing to follow. Clients follow this value through the settings\nportal; see `domicile-portal-settings`.",
       "oneOf": [
         {
-          "type": "string",
-          "enum": [
-            "light"
-          ]
-        },
-        {
-          "description": "The default when the config sets none.",
+          "description": "Light text on a dark background, which the chrome is designed for. The\ndefault when the config sets none.",
           "type": "string",
           "const": "dark"
+        },
+        {
+          "description": "Dark text on a light background.",
+          "type": "string",
+          "const": "light"
         }
       ]
     },

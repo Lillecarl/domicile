@@ -359,7 +359,7 @@ impl Input {
 
 #[cfg(test)]
 mod tests {
-    use domicile_config::Transform;
+    use domicile_protocol::DisplayTransform;
     use domicile_scene::{Bounds, Point};
 
     use super::{DeskInput, Emulated, Input, BTN_LEFT};
@@ -376,7 +376,7 @@ mod tests {
                 logical: (1280, 800),
                 mode: (1280, 800),
                 scale: 1.0,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 description: String::new(),
                 edid: String::new(),
                 connector: String::new(),

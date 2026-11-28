@@ -8,9 +8,9 @@ import { Err, Ok } from "@cprussin/option-result";
 import type {
   displayConfigSchema,
   displayPlacementSchema,
+  displayTransformSchema,
   keymapSchema,
   profileSchema,
-  transformSchema,
 } from "@domicile-desktop/sdk/config-schema";
 import { configSchema } from "@domicile-desktop/sdk/config-schema";
 import { z } from "zod";
@@ -36,7 +36,7 @@ export type Placement = z.infer<typeof displayPlacementSchema>;
 export type Display = z.infer<typeof displayConfigSchema>;
 
 /** Which way up a monitor is. */
-export type Transform = z.infer<typeof transformSchema>;
+export type DisplayTransform = z.infer<typeof displayTransformSchema>;
 
 /** Reads `document`'s settings, or says where it does not fit the schema. */
 export const readSettings = (

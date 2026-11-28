@@ -4,9 +4,8 @@
 //! gives different layouts as monitors are plugged in. See
 //! [docs/DISPLAYS.md](../../../docs/DISPLAYS.md#profiles).
 
-use domicile_config::{
-    Config, Connected, Desk, DisplayOverride, Layout, Transform, CONFIGURED_PROFILE,
-};
+use domicile_config::{Config, Connected, Desk, DisplayOverride, Layout, CONFIGURED_PROFILE};
+use domicile_protocol::DisplayTransform;
 
 /// The layout `text`'s profiles make of `connected`; panics if none.
 fn layout(text: &str, connected: &[Connected]) -> Layout {
@@ -394,7 +393,7 @@ fn a_quarter_turn_swaps_a_displays_axes() {
         placed.mode, DESK_MODE,
         "the connector still scans out 3840x2160"
     );
-    assert_eq!(placed.transform, Transform::Rotate270);
+    assert_eq!(placed.transform, DisplayTransform::Rotate270);
     assert_eq!(layout.size(), (1800, 3200));
 }
 
@@ -523,10 +522,10 @@ fn a_connector_carries_the_turn_and_scale_its_window_is_drawn_at() {
             .map(|display| (display.name.as_str(), display.transform, display.scale))
             .collect::<Vec<_>>(),
         vec![
-            (LAPTOP, Transform::Normal, 1.0),
-            (LEFT, Transform::Rotate270, 1.2),
-            (CENTER, Transform::Rotate270, 1.2),
-            (RIGHT, Transform::Rotate270, 1.2),
+            (LAPTOP, DisplayTransform::Normal, 1.0),
+            (LEFT, DisplayTransform::Rotate270, 1.2),
+            (CENTER, DisplayTransform::Rotate270, 1.2),
+            (RIGHT, DisplayTransform::Rotate270, 1.2),
         ]
     );
 }
@@ -1332,7 +1331,7 @@ fn an_override_with_no_matching_profile_makes_one_of_every_monitor() {
             &monitors,
             &[DisplayOverride {
                 display: LAPTOP.to_string(),
-                transform: Some(Transform::Rotate90),
+                transform: Some(DisplayTransform::Rotate90),
                 ..DisplayOverride::default()
             }],
         )
@@ -1345,7 +1344,7 @@ fn an_override_with_no_matching_profile_makes_one_of_every_monitor() {
     assert_eq!(layout.profile(), CONFIGURED_PROFILE);
     assert_eq!(layout.placed().count(), 2);
     let laptop = layout.placed().next().expect("the laptop first");
-    assert_eq!(laptop.transform, Transform::Rotate90);
+    assert_eq!(laptop.transform, DisplayTransform::Rotate90);
 }
 
 #[test]

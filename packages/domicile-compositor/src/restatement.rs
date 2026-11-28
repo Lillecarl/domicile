@@ -54,8 +54,9 @@
 
 use domicile_config::{
     AgentsConfig, BrowserConfig, Config, ExtensionsConfig, IdleConfig, KeyRepeat, KeyboardConfig,
-    LockConfig, LockdownConfig, Omit, SpellcheckConfig, ThemeConfig, ThemeMode,
+    LockConfig, LockdownConfig, Omit, SpellcheckConfig, ThemeConfig,
 };
+use domicile_protocol::Theme;
 
 /// What a reloaded config asks the compositor to restate.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -77,7 +78,7 @@ pub struct Restatement {
     ///
     /// Just the mode, unlike `idle`: an absent `theme` means dark, so it needs
     /// no separate value.
-    pub theme: Option<ThemeMode>,
+    pub theme: Option<Theme>,
     /// The theme, or `None` if nothing but the mode and `force_dark` changed.
     /// Clients read the rest through the settings portal.
     pub appearance: Option<ThemeConfig>,
@@ -227,10 +228,7 @@ mod tests {
         let was = parsed(A_DVORAK_DESK);
         let now = parsed(A_DESK_DRAWN_LIGHT);
 
-        assert_eq!(
-            Restatement::between(&was, &now).theme,
-            Some(ThemeMode::Light)
-        );
+        assert_eq!(Restatement::between(&was, &now).theme, Some(Theme::Light));
     }
 
     #[test]

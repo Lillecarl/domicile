@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Checks that the five display transform lists agree, in order.
+# Checks that the four display transform lists agree, in order.
 #
-# A transform name crosses the config (`domicile_config::Transform`), the
-# compositor (`domicile_protocol::DisplayTransform`), the browser
+# A transform name crosses the config file and the compositor
+# (`domicile_protocol::DisplayTransform`), the browser
 # (`components/domicile/common/display_transform.h`), mojom
 # (`mojom::DisplayTransform`) and the SDK (`displayTransformSchema`).
 #
@@ -17,21 +17,20 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 PROTOCOL="$ROOT/packages/domicile-protocol/src/lib.rs"
-CONFIG="$ROOT/packages/domicile-config/src/profile.rs"
 CPP="$ROOT/packages/domicile-engine/src/components/domicile/common/display_transform.h"
 MOJOM="$ROOT/packages/domicile-engine/src/components/domicile/mojom/control_channel.mojom"
 TS="$ROOT/packages/chrome-sdk/src/display-transform.ts"
 
-for f in "$PROTOCOL" "$CONFIG" "$CPP" "$MOJOM" "$TS"; do
+for f in "$PROTOCOL" "$CPP" "$MOJOM" "$TS"; do
   [ -f "$f" ] || { echo "no $f" >&2; exit 1; }
 done
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# Rust: the `#[serde(rename = "...")]` on each variant is the wire name. Both
-# enums spell names by hand, because `rename_all = "kebab-case"` would write
-# `rotate270`. If they switch to `rename_all`, this reads nothing and fails the
+# Rust: the `#[serde(rename = "...")]` on each variant is the wire name. The
+# enum spells names by hand, because `rename_all = "kebab-case"` would write
+# `rotate270`. If it switches to `rename_all`, this reads nothing and fails the
 # count check.
 renames() { # file, enum name
   awk -v want="pub enum $2 {" '
@@ -44,7 +43,6 @@ renames() { # file, enum name
     }' "$1"
 }
 renames "$PROTOCOL" DisplayTransform >"$WORK/protocol"
-renames "$CONFIG" Transform >"$WORK/config"
 
 # C++: the second argument of each X-macro entry is the wire name.
 sed -n 's/^  X([A-Za-z0-9]*, "\([^"]*\)").*/\1/p' "$CPP" >"$WORK/cpp"
@@ -62,7 +60,7 @@ sed -n '/displayTransformSchema = z.enum(\[/,/\]);/p' "$TS" |
   sed -n 's/^  "\([^"]*\)",$/\1/p' >"$WORK/ts"
 
 FAILED=0
-for f in protocol config cpp mojom ts; do
+for f in protocol cpp mojom ts; do
   n="$(wc -l <"$WORK/$f" | tr -d ' ')"
   # A pattern that stops matching yields an empty list, which equals any
   # other empty list. Check the count first.
@@ -85,8 +83,6 @@ compare() { # what, file a, file b
 }
 
 echo "  ($(wc -l <"$WORK/cpp" | tr -d ' ') turns)"
-compare "the config file's turns are the compositor's, in the same order" \
-  "$WORK/config" "$WORK/protocol"
 compare "the compositor's turns are the browser's, in the same order" \
   "$WORK/protocol" "$WORK/cpp"
 compare "the browser's turns are the mojom's, in the same order" \

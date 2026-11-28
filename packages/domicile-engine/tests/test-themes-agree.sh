@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Checks that the six definitions of the theme set (dark, light) agree in
+# Checks that the five definitions of the theme set (dark, light) agree in
 # members and order.
 #
 # The definitions:
-#   - `domicile_config::ThemeMode` (Rust, config file)
-#   - `domicile_protocol::Theme` (Rust, compositor)
+#   - `domicile_protocol::Theme` (Rust, the config file and the compositor)
 #   - `components/domicile/common/theme.h` (C++, browser)
 #   - `control_channel.mojom` `enum Theme`
 #   - `domicile_theme.idl` (WebIDL)
@@ -20,20 +19,19 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 PROTOCOL="$ROOT/packages/domicile-protocol/src/lib.rs"
-CONFIG="$ROOT/packages/domicile-config/src/lib.rs"
 CPP="$ROOT/packages/domicile-engine/src/components/domicile/common/theme.h"
 MOJOM="$ROOT/packages/domicile-engine/src/components/domicile/mojom/control_channel.mojom"
 IDL="$ROOT/packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_theme.idl"
 TS="$ROOT/packages/chrome-sdk/src/theme.ts"
 
-for f in "$PROTOCOL" "$CONFIG" "$CPP" "$MOJOM" "$IDL" "$TS"; do
+for f in "$PROTOCOL" "$CPP" "$MOJOM" "$IDL" "$TS"; do
   [ -f "$f" ] || { echo "no $f" >&2; exit 1; }
 done
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# The Rust lists rely on serde's `rename_all`, so the wire name is the variant
+# The Rust list relies on serde's `rename_all`, so the wire name is the variant
 # lowercased.
 variants() { # file, enum name
   awk -v want="pub enum $2 {" '
@@ -46,7 +44,6 @@ variants() { # file, enum name
     }' "$1"
 }
 variants "$PROTOCOL" Theme >"$WORK/protocol"
-variants "$CONFIG" ThemeMode >"$WORK/config"
 
 # C++: the second argument of each X-macro entry is the wire name.
 sed -n 's/^  X([A-Za-z0-9]*, "\([^"]*\)").*/\1/p' "$CPP" >"$WORK/cpp"
@@ -67,7 +64,7 @@ sed -n '/themeSchema = z.enum(\[/,/\]);/p' "$TS" |
   grep -o '"[^"]*"' | tr -d '"' >"$WORK/ts"
 
 FAILED=0
-for f in protocol config cpp mojom idl ts; do
+for f in protocol cpp mojom idl ts; do
   n="$(wc -l <"$WORK/$f" | tr -d ' ')"
   # An unmatched pattern yields an empty list, and two empty lists compare
   # equal. Assert the count first. A third theme (e.g. `system`) is
@@ -91,8 +88,6 @@ compare() { # what, file a, file b
 }
 
 echo "  ($(wc -l <"$WORK/cpp" | tr -d ' ') themes)"
-compare "the config file's themes are the compositor's, in the same order" \
-  "$WORK/config" "$WORK/protocol"
 compare "the compositor's themes are the browser's, in the same order" \
   "$WORK/protocol" "$WORK/cpp"
 compare "the browser's themes are the mojom's, in the same order" \

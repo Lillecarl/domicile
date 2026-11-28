@@ -10,11 +10,11 @@ use tracing::{debug, error, warn};
 
 use domicile_config::{
     BrowserConfig, Config, ExtensionsConfig, IdleConfig, KeyRepeat, KeyboardConfig, Keymap,
-    LockConfig, Omit, ThemeMode,
+    LockConfig, Omit,
 };
 use domicile_host::keymaps::Listed;
 use domicile_host::Host;
-use domicile_protocol::{KeymapChoice, Theme};
+use domicile_protocol::KeymapChoice;
 use smithay::reexports::wayland_server::DisplayHandle;
 
 use crate::file_indexing::Heard;
@@ -25,18 +25,6 @@ use crate::restatement::Restatement;
 use crate::scale::output_scale;
 use crate::{grepped, DomicileCompositor};
 use crate::{pam, shell_config};
-
-/// Convert a config theme to the protocol's.
-///
-/// Kept as two enums because `domicile-protocol` depends only on serde, like
-/// `DisplayTransform` and `domicile_config::Transform`.
-/// `packages/domicile-engine/tests/test-themes-agree.sh` keeps them in sync.
-pub fn theme_on_the_wire(mode: ThemeMode) -> Theme {
-    match mode {
-        ThemeMode::Dark => Theme::Dark,
-        ThemeMode::Light => Theme::Light,
-    }
-}
 
 /// Give the host the config's `extensions`, for chromes that connect later.
 ///
@@ -263,7 +251,7 @@ impl DomicileCompositor {
             // The config overrides the shell's toggle. The toggle writes
             // nothing back because the config is generated, so a `theme` edit
             // is the source of truth.
-            self.hub.take_up_the_theme(theme_on_the_wire(theme));
+            self.hub.take_up_the_theme(theme);
         }
         if let Some(theme) = &restated.appearance {
             self.hub.portals.restyle(theme);

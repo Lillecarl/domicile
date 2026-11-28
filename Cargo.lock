@@ -552,6 +552,7 @@ dependencies = [
 name = "domicile-config"
 version = "0.0.0"
 dependencies = [
+ "domicile-protocol",
  "globset",
  "notify",
  "schemars",

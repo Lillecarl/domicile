@@ -303,8 +303,24 @@ export type DisplayPlacement = {
    */
   sdr_white?: number | null;
   /** Which way up the monitor is. */
-  transform?: Transform;
+  transform?: DisplayTransform;
 };
+
+/**
+ * How a monitor is rotated, in the config file and on the wire.
+ *
+ * Matches the `wl_output.transform` rotations, which count counterclockwise:
+ * `rotate-90` turns content a quarter counterclockwise, for a panel turned a
+ * quarter clockwise. kanshi and sway use the same numbers. Rotations only;
+ * nothing needs flips.
+ *
+ * Renamed per variant because serde's kebab-case would write `rotate270`.
+ */
+export type DisplayTransform =
+  | "normal"
+  | "rotate-90"
+  | "rotate-180"
+  | "rotate-270";
 
 /**
  * Installed Electron apps that run on the desktop's engine instead of the
@@ -669,6 +685,16 @@ export type StartupConfig = {
 };
 
 /**
+ * Whether the desktop is drawn dark or light, in the config file and on the
+ * wire.
+ *
+ * There is no "follow the system" option: the chrome is the system, so there
+ * is nothing to follow. Clients follow this value through the settings
+ * portal; see `domicile-portal-settings`.
+ */
+export type Theme = "dark" | "light";
+
+/**
  * How the desktop is themed.
  *
  * Clients read every field but `mode` through the settings portal; see
@@ -714,7 +740,7 @@ export type ThemeConfig = {
    * Unset leaves shells with `hicolor`.
    */
   icon_theme?: string | null;
-  mode?: ThemeMode;
+  mode?: Theme;
   /**
    * The fixed-width font as a Pango description, such as `Iosevka 12`.
    * Unset leaves clients their own.
@@ -723,15 +749,6 @@ export type ThemeConfig = {
   /** Asks clients to keep animation to a minimum. */
   reduced_motion?: boolean;
 };
-
-/**
- * Whether the desktop is drawn dark or light.
- *
- * There is no "follow the system" option: the chrome is the system, so there
- * is nothing to follow. Clients follow this value through the settings
- * portal; see `domicile-portal-settings`.
- */
-export type ThemeMode = "dark" | "light";
 
 /** Settings applied to every touchpad on a tty, including newly attached ones. */
 export type TouchpadConfig = {
@@ -777,10 +794,3 @@ export type TouchpadConfig = {
    */
   typing_repeat_pause_ms?: number;
 };
-
-/**
- * Which way up a monitor is, named for the matching `wl_output.transform`.
- *
- * Rotations only; nothing needs flips.
- */
-export type Transform = "normal" | "rotate-90" | "rotate-180" | "rotate-270";

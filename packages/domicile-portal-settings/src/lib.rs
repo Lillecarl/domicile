@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 
-use domicile_config::{AccentColor, Contrast, CursorThemeName, ThemeConfig, ThemeMode};
+use domicile_config::{AccentColor, Contrast, CursorThemeName, ThemeConfig};
 use domicile_host::Appearances;
 use domicile_protocol::{CursorHiding, CursorTheme, Theme};
 use zbus::object_server::SignalEmitter;
@@ -135,14 +135,10 @@ impl From<&Appearance> for Appearances {
 
 /// The cursor theme's name in `theme`, if the config sets one.
 fn cursor_theme_name(theme: Theme, appearance: &Appearance) -> Option<&str> {
-    let mode = match theme {
-        Theme::Dark => ThemeMode::Dark,
-        Theme::Light => ThemeMode::Light,
-    };
     appearance
         .cursor_theme
         .as_ref()
-        .map(|name| name.in_mode(mode))
+        .map(|name| name.in_mode(theme))
 }
 
 /// The pointer theme for the browser process in `theme`, or `None` for its

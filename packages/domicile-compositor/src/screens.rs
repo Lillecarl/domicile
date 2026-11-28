@@ -12,9 +12,7 @@
 //! [`Screens::reloaded_into`] and [`Screens::replugged_into`] pick the source.
 //! See `docs/DISPLAYS.md`. Kept free of Smithay so it can be unit tested.
 
-use domicile_config::{
-    ConfigError, Connected, Desk, Desktop, InputConfig, Layout, OutputConfig, Transform,
-};
+use domicile_config::{ConfigError, Connected, Desk, Desktop, InputConfig, Layout, OutputConfig};
 use domicile_protocol::{
     AdaptiveSync as WireAdaptiveSync, DisplayHdr, DisplayInfo, DisplayTransform, MonitorInfo, Scale,
 };
@@ -64,7 +62,7 @@ pub struct Advertised {
     /// the resulting logical size.
     pub scale: f64,
     /// Which way up the monitor is, as `wl_output.geometry` states it.
-    pub transform: Transform,
+    pub transform: DisplayTransform,
     /// The panel's `"<MAKE> <MODEL> <SERIAL>"` from its EDID, with the maker
     /// spelled out from hwdata's `pnp.ids` when known, or empty.
     ///
@@ -170,7 +168,7 @@ impl Advertised {
             hdr: as_wire_hdr(self.hdr.state),
             peak_luminance: self.hdr.max_luminance,
             sdr_white: self.hdr.sdr_white,
-            transform: as_wire_transform(self.transform),
+            transform: self.transform,
         }
     }
 }
@@ -190,19 +188,6 @@ fn as_wire_hdr(state: HdrState) -> DisplayHdr {
         HdrState::Unsupported => DisplayHdr::Unsupported,
         HdrState::Off => DisplayHdr::Off,
         HdrState::On => DisplayHdr::On,
-    }
-}
-
-/// A configured transform as the protocol spells it.
-///
-/// `domicile-config` and `domicile-protocol` do not depend on each other, so
-/// each has its own transform type.
-fn as_wire_transform(transform: Transform) -> DisplayTransform {
-    match transform {
-        Transform::Normal => DisplayTransform::Normal,
-        Transform::Rotate90 => DisplayTransform::Rotate90,
-        Transform::Rotate180 => DisplayTransform::Rotate180,
-        Transform::Rotate270 => DisplayTransform::Rotate270,
     }
 }
 
@@ -264,7 +249,7 @@ impl Screens {
                         scale: f64::from(scale),
                         // A described display states its logical size, so there
                         // is no rotation to apply.
-                        transform: Transform::Normal,
+                        transform: DisplayTransform::Normal,
                         description: String::new(),
                         edid: String::new(),
                         connector: String::new(),
@@ -329,7 +314,7 @@ impl Screens {
                         id: display.id,
                         enabled: true,
                         origin: display.position,
-                        transform: Transform::Normal,
+                        transform: DisplayTransform::Normal,
                         scale: 1.0,
                         desk: Some(Desk {
                             position: display.position,
@@ -361,7 +346,7 @@ impl Screens {
                     name: name_of(display),
                     position: display.position,
                     scale: 1.0,
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     description: advertised_description(display, vendors),
                     edid: display.description.clone(),
                     connector: display.connector.clone(),
@@ -417,7 +402,7 @@ impl Screens {
                 name: "domicile-0".to_string(),
                 position: (0, 0),
                 scale: f64::from(scale),
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 description: String::new(),
                 edid: String::new(),
                 connector: String::new(),
@@ -586,7 +571,7 @@ impl Screens {
                 id: display.id,
                 enabled: true,
                 origin: (row_end, 0),
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 scale,
                 desk: Some(Desk {
                     position,
@@ -605,7 +590,7 @@ impl Screens {
                 name: name_of(display),
                 position,
                 scale,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 description: display.description.clone(),
                 edid: display.description.clone(),
                 connector: display.connector.clone(),
@@ -1063,10 +1048,10 @@ fn engine_pixel_on(connector: &Connector, (x, y): (f64, f64)) -> Option<(f64, f6
     let (upright_wide, upright_high) = (wide * scale, high * scale);
     // The engine's `RotationOf`: a content turn is the panel's opposite one.
     let (px, py) = match connector.transform {
-        Transform::Normal => (u, v),
-        Transform::Rotate90 => (v, upright_wide - u),
-        Transform::Rotate180 => (upright_wide - u, upright_high - v),
-        Transform::Rotate270 => (upright_high - v, u),
+        DisplayTransform::Normal => (u, v),
+        DisplayTransform::Rotate90 => (v, upright_wide - u),
+        DisplayTransform::Rotate180 => (upright_wide - u, upright_high - v),
+        DisplayTransform::Rotate270 => (upright_high - v, u),
     };
     Some((
         f64::from(connector.origin.0) + px,
@@ -1117,7 +1102,7 @@ mod tests {
                     name: "left".into(),
                     position: (0, 0),
                     scale: 1.0,
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     description: String::new(),
                     edid: String::new(),
                     connector: String::new(),
@@ -1135,7 +1120,7 @@ mod tests {
                     name: "right".into(),
                     position: (1920, 0),
                     scale: 2.0,
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     description: String::new(),
                     edid: String::new(),
                     connector: String::new(),
@@ -1236,7 +1221,7 @@ mod tests {
             name: "impossible".into(),
             position: (0, 0),
             scale: 1.0,
-            transform: Transform::Normal,
+            transform: DisplayTransform::Normal,
             description: String::new(),
             edid: String::new(),
             connector: String::new(),
@@ -1269,7 +1254,7 @@ mod tests {
             name: "impossible".into(),
             position: (0, 0),
             scale: 1.0,
-            transform: Transform::Normal,
+            transform: DisplayTransform::Normal,
             description: String::new(),
             edid: String::new(),
             connector: String::new(),
@@ -1296,7 +1281,7 @@ mod tests {
             name: "impossible".into(),
             position: (0, 0),
             scale: -2.0,
-            transform: Transform::Normal,
+            transform: DisplayTransform::Normal,
             description: String::new(),
             edid: String::new(),
             connector: String::new(),
@@ -1478,7 +1463,7 @@ mod tests {
             name: "impossible".into(),
             position: (i32::MAX - 1, 0),
             scale: 1.0,
-            transform: Transform::Normal,
+            transform: DisplayTransform::Normal,
             description: String::new(),
             edid: String::new(),
             connector: String::new(),
@@ -1624,7 +1609,7 @@ mod tests {
                     name: "drm-1".into(),
                     position: (0, 0),
                     scale: 1.0,
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     // A laptop panel has an EDID name; a projector has none.
                     description: "BOE NE135A1M-NY1".into(),
                     edid: "BOE NE135A1M-NY1".into(),
@@ -1643,7 +1628,7 @@ mod tests {
                     name: "drm-2".into(),
                     position: (2880, 0),
                     scale: 1.0,
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     description: String::new(),
                     edid: String::new(),
                     connector: String::new(),
@@ -1923,7 +1908,7 @@ mod tests {
                     // The fractional density. `wl_output.scale` rounds it up to
                     // 2.
                     scale: 1.2,
-                    transform: Transform::Rotate270,
+                    transform: DisplayTransform::Rotate270,
                     // From the engine's reading; a profile does not rename a
                     // display.
                     description: DESK_MONITOR.into(),
@@ -1941,7 +1926,7 @@ mod tests {
                     name: "drm-1".into(),
                     position: (0, 1920),
                     scale: 1.5,
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     description: LAPTOP_PANEL.into(),
                     edid: LAPTOP_PANEL.into(),
                     connector: String::new(),
@@ -1974,7 +1959,7 @@ mod tests {
                     origin: (0, 0),
                     // The engine draws with the rotation and scale, so the page
                     // lays out logical and upright.
-                    transform: Transform::Rotate270,
+                    transform: DisplayTransform::Rotate270,
                     scale: 1.2,
                     // The profile position, which the engine uses to move the
                     // pointer between monitors.
@@ -1994,7 +1979,7 @@ mod tests {
                     // Where the monitor's mode ends. The desktop stacks the
                     // displays vertically but the connectors are side by side.
                     origin: (1920, 0),
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     scale: 1.5,
                     desk: Some(Desk {
                         position: (0, 1920),
@@ -2506,7 +2491,7 @@ mod tests {
                 name: "virtual-1".into(),
                 position: (0, 0),
                 scale: 1.0,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 description: "Living Room TV".into(),
                 edid: "Living Room TV".into(),
                 connector: "virtual-1".into(),
@@ -2530,7 +2515,7 @@ mod tests {
                 enabled: true,
                 // Past the connectors' row, which ends at 1920 + 2880.
                 origin: (4800, 0),
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 scale: 1.0,
                 desk: Some(Desk {
                     position: (0, 0),
@@ -2570,7 +2555,7 @@ mod tests {
                     id: laptop.id,
                     enabled: true,
                     origin: (0, 0),
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     scale: 1.0,
                     desk: Some(Desk {
                         position: (0, 1080),
@@ -2587,7 +2572,7 @@ mod tests {
                     enabled: true,
                     // Past the laptop panel in the engine's row.
                     origin: (2880, 0),
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     scale: 1.0,
                     desk: Some(Desk {
                         position: (480, 0),
@@ -2670,7 +2655,7 @@ mod tests {
                 name: "virtual-2".into(),
                 position: (1920, 0),
                 scale: 1.5,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 description: "Pane".into(),
                 edid: "Pane".into(),
                 connector: "virtual-2".into(),
@@ -2689,7 +2674,7 @@ mod tests {
                     id: VirtualDisplay::id_of(1),
                     enabled: true,
                     origin: (0, 0),
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     scale: 1.0,
                     desk: Some(Desk {
                         position: (0, 0),
@@ -2705,7 +2690,7 @@ mod tests {
                     id: VirtualDisplay::id_of(2),
                     enabled: true,
                     origin: (1920, 0),
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     scale: 1.5,
                     desk: Some(Desk {
                         position: (1920, 0),
@@ -2760,25 +2745,25 @@ mod tests {
         };
         let near_the_top_left = (500.0 + 10.0, 20.0);
         assert_eq!(
-            engine_pixel_on(&turned(Transform::Normal), near_the_top_left),
+            engine_pixel_on(&turned(DisplayTransform::Normal), near_the_top_left),
             Some((1000.0 + 20.0, 40.0))
         );
         // Panel 1080 wide, 1920 high; the engine's ROTATE_270.
         assert_eq!(
-            engine_pixel_on(&turned(Transform::Rotate90), near_the_top_left),
+            engine_pixel_on(&turned(DisplayTransform::Rotate90), near_the_top_left),
             Some((1000.0 + 40.0, 1920.0 - 20.0))
         );
         assert_eq!(
-            engine_pixel_on(&turned(Transform::Rotate180), near_the_top_left),
+            engine_pixel_on(&turned(DisplayTransform::Rotate180), near_the_top_left),
             Some((1000.0 + 1920.0 - 20.0, 1080.0 - 40.0))
         );
         // The engine's ROTATE_90.
         assert_eq!(
-            engine_pixel_on(&turned(Transform::Rotate270), near_the_top_left),
+            engine_pixel_on(&turned(DisplayTransform::Rotate270), near_the_top_left),
             Some((1000.0 + 1080.0 - 40.0, 20.0))
         );
         assert_eq!(
-            engine_pixel_on(&turned(Transform::Normal), (10.0, 20.0)),
+            engine_pixel_on(&turned(DisplayTransform::Normal), (10.0, 20.0)),
             None
         );
     }
@@ -2814,7 +2799,7 @@ mod tests {
                 id: monitor.id,
                 enabled: true,
                 origin: monitor.position,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 scale: 1.0,
                 desk: Some(Desk {
                     // Below the pane's 600 logical pixels.
@@ -2911,7 +2896,7 @@ mod tests {
                 name: "domicile-0".into(),
                 position: (0, 0),
                 scale: 2.0,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 description: String::new(),
                 edid: String::new(),
                 connector: String::new(),

@@ -24,12 +24,12 @@
 use std::time::{Duration, Instant};
 
 use domicile_host::system::DisplayPower;
-use domicile_protocol::{ActivityKind, HostMessage};
+use domicile_protocol::{ActivityKind, DisplayTransform, HostMessage};
 
 use crate::client_requests::ClientRequest;
 use crate::engine::{Connector, Display};
 use crate::lock::LOCK_SCREEN_DRAWS_WITHIN;
-use domicile_config::{IdleConfig, Transform};
+use domicile_config::IdleConfig;
 
 /// A change in whether the screens should be lit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -516,7 +516,7 @@ pub fn darkened(displays: &[Display], scanout: &[Connector]) -> Vec<Connector> {
                 id: display.id,
                 enabled: false,
                 origin: display.position,
-                transform: drawn.map_or(Transform::Normal, |connector| connector.transform),
+                transform: drawn.map_or(DisplayTransform::Normal, |connector| connector.transform),
                 scale: drawn.map_or(1.0, |connector| connector.scale),
                 // The pointer cannot enter a dark screen.
                 desk: None,
@@ -551,7 +551,9 @@ mod tests {
     use domicile_protocol::pinch::Pinch;
     use domicile_protocol::swipe::{Hold, Swipe};
     use domicile_protocol::touch::Touch;
-    use domicile_protocol::{ActivityKind, HostMessage, Passphrase, PortalAnswer, TrayAction};
+    use domicile_protocol::{
+        ActivityKind, DisplayTransform, HostMessage, Passphrase, PortalAnswer, TrayAction,
+    };
 
     use super::{
         announced, darkened, from_this_computer, somebody_is_here, Blanking, Idle, StillThere,
@@ -559,7 +561,7 @@ mod tests {
     use crate::client_requests::ClientRequest;
     use crate::engine::{AdaptiveSync, Clipboard, Connector, Display};
     use crate::lock::LOCK_SCREEN_DRAWS_WITHIN;
-    use domicile_config::{IdleConfig, Transform};
+    use domicile_config::IdleConfig;
 
     const AFTER: Duration = Duration::from_secs(600);
 
@@ -1149,7 +1151,7 @@ mod tests {
                     id: 3,
                     enabled: false,
                     origin: (0, 0),
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     scale: 1.0,
                     desk: None,
                     mode: None,
@@ -1162,7 +1164,7 @@ mod tests {
                     id: 7,
                     enabled: false,
                     origin: (1920, 0),
-                    transform: Transform::Normal,
+                    transform: DisplayTransform::Normal,
                     scale: 1.0,
                     desk: None,
                     mode: None,
@@ -1182,7 +1184,7 @@ mod tests {
             id: 7,
             enabled: true,
             origin: (1920, 0),
-            transform: Transform::Rotate270,
+            transform: DisplayTransform::Rotate270,
             scale: 1.2,
             desk: None,
             mode: None,

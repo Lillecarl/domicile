@@ -3,7 +3,8 @@
 
 use std::time::{Duration, Instant};
 
-use domicile_config::{Desk, Transform};
+use domicile_config::Desk;
+use domicile_protocol::DisplayTransform;
 
 use crate::engine::{Connector, Display};
 
@@ -91,7 +92,7 @@ pub fn asleep_in(displays: &[Display], scanout: &[Connector], asleep: &[i64]) ->
                 id: display.id,
                 enabled: true,
                 origin: display.position,
-                transform: Transform::Normal,
+                transform: DisplayTransform::Normal,
                 scale: 1.0,
                 desk: Some(Desk {
                     position: display.position,
@@ -120,7 +121,8 @@ pub fn asleep_in(displays: &[Display], scanout: &[Connector], asleep: &[i64]) ->
 mod tests {
     use std::time::{Duration, Instant};
 
-    use domicile_config::{Desk, Transform};
+    use domicile_config::Desk;
+    use domicile_protocol::DisplayTransform;
 
     use super::{asleep_in, DisplaySleep, GRACE};
     use crate::engine::{AdaptiveSync, Connector, Display};
@@ -239,7 +241,7 @@ mod tests {
             id,
             enabled: true,
             origin: position,
-            transform: Transform::Normal,
+            transform: DisplayTransform::Normal,
             scale: 1.0,
             desk: Some(Desk {
                 position,

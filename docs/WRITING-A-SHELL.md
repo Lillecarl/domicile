@@ -1063,7 +1063,7 @@ watchShellOptions(domicile, options, (values) => {
   choices or limits refuse.
 - Export it from the shell's entry as `options`. The builder writes it to
   `options.json` beside `shell.js`. A prebuilt shell passes it to `shellBuild`
-  (`@domicile-desktop/component-library/vite-shell`). A shell with no
+  (`@domicile-desktop/sdk-vite`). A shell with no
   `options` export has no options.
 - `watchShellOptions(domicile, options, listener)` calls `listener` with the
   values now and on every change. A change needs no rebuild or reload.

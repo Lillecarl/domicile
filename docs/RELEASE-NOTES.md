@@ -58,6 +58,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - `@domicile-desktop/system-audio`'s `Timing` takes `reopenMaxMs`: with no sound server, the watch waits twice as long before each try, up to it.
 - Manganese's browser UI is its own package, `@domicile-desktop/manganese-browser`. Import `AppMenuBar` and `BROWSER_KEYS` from `@domicile-desktop/manganese-browser/AppMenuBar` and `@domicile-desktop/manganese-browser/browser-command`, not `@domicile-desktop/manganese-window-management/browser/…`.
 - `@domicile-desktop/manganese-host` is gone: import its helpers from `@domicile-desktop/react` (`use-shell-options`, `use-requests`, `use-named-icons`, `followed-icon-theme`, `watch-host`, `use-provided`, `superseded`), and reference `@domicile-desktop/react/elements` for `<app>` and `<webview>` in JSX. `useDomicile` and `useAppDomicile` without a provider throw `the desktop (<DomicileProvider>) was not provided`. [`@domicile-desktop/react`](/packages/react/README.md)
+- `shellBuild` moved to its own package: import it from `@domicile-desktop/sdk-vite`, not `@domicile-desktop/component-library/vite-shell`. [Shell packaging](SHELL-PACKAGING.md#bundling)
 
 ### Fixes
 

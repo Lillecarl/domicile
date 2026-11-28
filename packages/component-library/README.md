@@ -76,7 +76,6 @@ Each export is `@domicile-desktop/component-library/<name>`.
 | `control-sizes` | `Size` type and `SIZES` array for sized controls. |
 | `spacing` | rem value of one spacing step, for runtime math. |
 | `pandacss-preset` | `domicilePreset`, extended by every package's `panda.config.ts`. |
-| `vite-shell` | `shellBuild({ entry })`: the Vite config a shell needs so Domicile can load it. See the comments in `src/vite-shell.ts`. |
 
 ## Scripts
 

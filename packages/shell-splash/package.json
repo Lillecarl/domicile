@@ -10,6 +10,7 @@
   "devDependencies": {
     "@cprussin/option-result": "catalog:",
     "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/sdk-vite": "workspace:*",
     "@domicile-desktop/test-support": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@pandacss/preset-panda": "catalog:",

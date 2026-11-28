@@ -139,8 +139,7 @@
     "./useApps": "./src/useApps/useApps.ts",
     "./useLeavingRows": "./src/LeavingRows/useLeavingRows.ts",
     "./usePictureUrl": "./src/usePictureUrl/usePictureUrl.ts",
-    "./usePortalWallpaper": "./src/usePortalWallpaper/usePortalWallpaper.ts",
-    "./vite-shell": "./src/vite-shell.ts"
+    "./usePortalWallpaper": "./src/usePortalWallpaper/usePortalWallpaper.ts"
   },
   "files": [
     "src/**",

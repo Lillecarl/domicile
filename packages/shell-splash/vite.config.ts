@@ -1,11 +1,11 @@
-import { shellBuild } from "@domicile-desktop/component-library/vite-shell";
+import { shellBuild } from "@domicile-desktop/sdk-vite";
 import pandacssPostcssPlugin from "@pandacss/dev/postcss";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // Builds the splash as a shell module, like manganese: Domicile writes the
 // document, so the CSS ships in the bundle. See
-// `@domicile-desktop/component-library/vite-shell`.
+// `@domicile-desktop/sdk-vite`.
 const shell = shellBuild({ entry: "src/index.tsx" });
 
 export default defineConfig({

@@ -1,11 +1,11 @@
-import { shellBuild } from "@domicile-desktop/component-library/vite-shell";
+import { shellBuild } from "@domicile-desktop/sdk-vite";
 import pandacssPostcssPlugin from "@pandacss/dev/postcss";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // Builds the app module `settings.js`, which `domicile open --app` runs. The CSS
 // ships in the module, as a shell's does; see
-// `@domicile-desktop/component-library/vite-shell`. `base: "./"` makes emitted
+// `@domicile-desktop/sdk-vite`. `base: "./"` makes emitted
 // URLs relative to the module's directory.
 const app = shellBuild({ entry: "src/index.tsx", fileName: "settings.js" });
 

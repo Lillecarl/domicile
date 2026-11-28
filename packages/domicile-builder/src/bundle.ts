@@ -2,7 +2,7 @@
 
 import path from "node:path";
 
-import { shellBuild } from "@domicile-desktop/component-library/vite-shell";
+import { shellBuild } from "@domicile-desktop/sdk-vite";
 import type { Plugin } from "vite";
 import { build } from "vite";
 

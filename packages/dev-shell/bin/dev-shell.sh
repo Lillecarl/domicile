@@ -93,7 +93,7 @@ cargo build -p domicile-launch --bin domicile \
 
 # `DOMICILE_PAGE` must name the module file; a directory is refused.
 # `shell.js` is the entry name that
-# `@domicile-desktop/component-library/vite-shell` pins.
+# `@domicile-desktop/sdk-vite` pins.
 #
 # This script is not a child of `domicile`, so it reads the socket path from
 # the end of the supervisor's "domicile is up." line instead of duplicating

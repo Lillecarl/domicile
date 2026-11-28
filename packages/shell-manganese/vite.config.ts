@@ -1,11 +1,11 @@
-import { shellBuild } from "@domicile-desktop/component-library/vite-shell";
+import { shellBuild } from "@domicile-desktop/sdk-vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { options } from "./src/options.ts";
 
 // Builds the shell as a module. Domicile writes the document and serves this
 // directory, so there is no `index.html` and the CSS ships in the bundle. See
-// `@domicile-desktop/component-library/vite-shell` for the reasons.
+// `@domicile-desktop/sdk-vite` for the reasons.
 //
 // Bundling the CSS prevents a theme flash: a `<link>` would let the browser
 // paint before `ThemeProvider` runs.

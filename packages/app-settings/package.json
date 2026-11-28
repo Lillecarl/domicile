@@ -14,6 +14,7 @@
   "description": "The Settings app: an app module that edits the desktop config, the shell, extensions and site permissions.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/sdk-vite": "workspace:*",
     "@domicile-desktop/test-support": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@pandacss/preset-panda": "catalog:",

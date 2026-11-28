@@ -179,8 +179,10 @@ it:
   app build drops it, along with all code only it reaches.
 - **`base: "./"`:** makes emitted URLs relative to Domicile's document.
 - **`cssInTheModule`:** Vite extracts imported CSS into a separate file for a
-  `<link>`, and Domicile's document has none. This repo's own version is
-  [`@domicile-desktop/component-library/vite-shell`](/packages/component-library/src/vite-shell.ts).
+  `<link>`, and Domicile's document has none.
+
+[`@domicile-desktop/sdk-vite`](/packages/sdk-vite/README.md)'s
+`shellBuild({ entry })` sets all of these but `base`.
 
 `domicile`'s builder sets all of these itself, and resolves
 `@domicile-desktop/*` and React from the running Domicile. A standalone build

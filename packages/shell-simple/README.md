@@ -29,7 +29,7 @@ shell, see [`@domicile-desktop/manganese`](../shell-manganese/README.md).
 | `src/Shell.tsx` | The desktop: windows, Alt gestures, terminal command, background legend, lock screen. |
 | `src/index.tsx` | Entry point. Takes the desktop it is handed and mounts React. |
 | `src/shell.css` | Window placement, the placeholder shown before a surface arrives, the legend, the lock screen. |
-| `vite.config.ts` | Module build. Inlines the stylesheet into `shell.js`, since the shell page has no `<link>`. |
+| `vite.config.ts` | Module build through `@domicile-desktop/sdk-vite`, which inlines the stylesheet into `shell.js`, since the shell page has no `<link>`. |
 
 ## Run it
 

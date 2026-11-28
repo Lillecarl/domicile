@@ -180,6 +180,8 @@ Web side:
 - `packages/system-audio`: the mixer's sound server, through `pactl` and
   `parec` on the SDK's system calls.
 - `packages/domicile-builder`: builds a shell from a user's TS/JS entry.
+- `packages/sdk-vite`: the Vite config that builds a shell or app as the
+  module Domicile loads.
 - `packages/shell-manganese`: the reference desktop, composed from the
   `packages/manganese-*` libraries: the bar and one package per bar item,
   window management, the browser UI, the launcher, notifications, clipboard,

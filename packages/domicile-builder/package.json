@@ -3,7 +3,7 @@
     "domicile-builder": "./src/main.ts"
   },
   "dependencies": {
-    "@domicile-desktop/component-library": "workspace:*",
+    "@domicile-desktop/sdk-vite": "workspace:*",
     "vite": "catalog:",
     "zod": "catalog:"
   },

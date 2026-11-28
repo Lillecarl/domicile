@@ -95,7 +95,7 @@ export const runManganese = (options: ManganeseOptions = {}): ShellModule => {
   return (root, domicile) => {
     // The last-seen theme, so the first paint has no theme flash (the
     // stylesheet ships below; see
-    // `@domicile-desktop/component-library/vite-shell`). The compositor owns
+    // `@domicile-desktop/sdk-vite`). The compositor owns
     // the theme (`theme.mode`) and corrects this guess. Defaults to dark, as
     // `theme.mode` does.
     applyTheme(rememberedTheme() ?? DEFAULT_THEME);

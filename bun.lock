@@ -38,6 +38,7 @@
       },
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/sdk-vite": "workspace:*",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@pandacss/preset-panda": "catalog:",
@@ -83,6 +84,7 @@
       },
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/sdk-vite": "workspace:*",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@pandacss/preset-panda": "catalog:",
@@ -217,7 +219,7 @@
         "domicile-builder": "./src/main.ts",
       },
       "dependencies": {
-        "@domicile-desktop/component-library": "workspace:*",
+        "@domicile-desktop/sdk-vite": "workspace:*",
         "vite": "catalog:",
         "zod": "catalog:",
       },
@@ -1182,6 +1184,22 @@
         "@domicile-desktop/check-runner": "workspace:*",
       },
     },
+    "packages/sdk-vite": {
+      "name": "@domicile-desktop/sdk-vite",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+      },
+      "peerDependencies": {
+        "vite": "catalog:",
+      },
+    },
     "packages/shell-effects-example": {
       "name": "@domicile-desktop/shell-effects-example",
       "version": "0.0.0",
@@ -1244,6 +1262,7 @@
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
         "@domicile-desktop/dev-shell": "workspace:*",
+        "@domicile-desktop/sdk-vite": "workspace:*",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/preset-panda": "catalog:",
         "@testing-library/react": "catalog:",
@@ -1270,6 +1289,7 @@
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
         "@domicile-desktop/dev-shell": "workspace:*",
+        "@domicile-desktop/sdk-vite": "workspace:*",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@pandacss/preset-panda": "catalog:",
@@ -1296,6 +1316,7 @@
       "devDependencies": {
         "@cprussin/option-result": "catalog:",
         "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/sdk-vite": "workspace:*",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@pandacss/preset-panda": "catalog:",
@@ -1760,6 +1781,8 @@
     "@domicile-desktop/rust-checks": ["@domicile-desktop/rust-checks@workspace:packages/rust-checks"],
 
     "@domicile-desktop/sdk": ["@domicile-desktop/sdk@workspace:packages/chrome-sdk"],
+
+    "@domicile-desktop/sdk-vite": ["@domicile-desktop/sdk-vite@workspace:packages/sdk-vite"],
 
     "@domicile-desktop/shell-effects-example": ["@domicile-desktop/shell-effects-example@workspace:packages/shell-effects-example"],
 

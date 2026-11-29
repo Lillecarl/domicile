@@ -73,6 +73,13 @@ pub struct Idle<S> {
     /// The last input, or creation time if there has been none.
     stirred_at: Instant,
     stage: Stage,
+    /// What holds the desktop awake.
+    holds: Holds<S>,
+}
+
+/// What holds the desktop awake: the inhibitors clients took, and whether an
+/// application holds it through the portal or the screen saver.
+struct Holds<S> {
     /// Active inhibitors.
     ///
     /// A list, not a set: a surface can carry several inhibitors and a destroy
@@ -80,7 +87,48 @@ pub struct Idle<S> {
     inhibitors: Vec<S>,
     /// Whether an application holds the desktop awake through the portal or
     /// the screen saver.
-    held_by_applications: bool,
+    by_applications: bool,
+}
+
+impl<S> Default for Holds<S> {
+    fn default() -> Self {
+        Holds {
+            inhibitors: Vec::new(),
+            by_applications: false,
+        }
+    }
+}
+
+impl<S: StillThere + PartialEq> Holds<S> {
+    /// Removes one inhibitor on `inhibitor`'s surface. Whether one was held.
+    fn release(&mut self, inhibitor: &S) -> bool {
+        match self.inhibitors.iter().position(|held| held == inhibitor) {
+            Some(one) => {
+                self.inhibitors.remove(one);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Removes inhibitors whose clients are gone. Whether any was.
+    fn let_go_of_the_dead(&mut self) -> bool {
+        let held = self.inhibitors.len();
+        self.inhibitors.retain(StillThere::still_there);
+        self.inhibitors.len() != held
+    }
+
+    /// The inhibitors holding the desktop awake. See [`holds`].
+    fn holding<'a>(&'a self, on_the_desktop: &'a [S]) -> impl Iterator<Item = &'a S> {
+        self.inhibitors
+            .iter()
+            .filter(|inhibitor| holds(*inhibitor, on_the_desktop))
+    }
+
+    /// Whether anything holds the desktop awake.
+    fn held(&self, on_the_desktop: &[S]) -> bool {
+        self.by_applications || self.holding(on_the_desktop).next().is_some()
+    }
 }
 
 impl<S: StillThere + PartialEq> Idle<S> {
@@ -92,8 +140,7 @@ impl<S: StillThere + PartialEq> Idle<S> {
             locked_at: None,
             stirred_at: now,
             stage: Stage::Lit,
-            inhibitors: Vec::new(),
-            held_by_applications: false,
+            holds: Holds::default(),
         }
     }
 
@@ -184,7 +231,7 @@ impl<S: StillThere + PartialEq> Idle<S> {
         now: Instant,
         on_the_desktop: &[S],
     ) -> Option<Blanking> {
-        self.inhibitors.push(inhibitor);
+        self.holds.inhibitors.push(inhibitor);
         self.settle(now, on_the_desktop)
     }
 
@@ -198,12 +245,10 @@ impl<S: StillThere + PartialEq> Idle<S> {
         now: Instant,
         on_the_desktop: &[S],
     ) -> Option<Blanking> {
-        match self.inhibitors.iter().position(|held| held == inhibitor) {
-            Some(one) => {
-                self.inhibitors.remove(one);
-                self.settle(now, on_the_desktop)
-            }
-            None => None,
+        if self.holds.release(inhibitor) {
+            self.settle(now, on_the_desktop)
+        } else {
+            None
         }
     }
 
@@ -220,7 +265,7 @@ impl<S: StillThere + PartialEq> Idle<S> {
         now: Instant,
         on_the_desktop: &[S],
     ) -> Option<Blanking> {
-        self.held_by_applications = held;
+        self.holds.by_applications = held;
         self.settle(now, on_the_desktop)
     }
 
@@ -233,12 +278,10 @@ impl<S: StillThere + PartialEq> Idle<S> {
         now: Instant,
         on_the_desktop: impl FnOnce() -> Vec<S>,
     ) -> Option<Blanking> {
-        let held = self.inhibitors.len();
-        self.inhibitors.retain(StillThere::still_there);
-        if self.inhibitors.len() == held {
-            None
-        } else {
+        if self.holds.let_go_of_the_dead() {
             self.settle(now, &on_the_desktop())
+        } else {
+            None
         }
     }
 
@@ -247,8 +290,7 @@ impl<S: StillThere + PartialEq> Idle<S> {
     /// Used when a config reload replaces the timer. Clients do not resend
     /// inhibitors, so dropping them would blank the screen mid-video.
     pub fn takes_over_from(mut self, previous: &mut Idle<S>) -> Idle<S> {
-        self.inhibitors = std::mem::take(&mut previous.inhibitors);
-        self.held_by_applications = previous.held_by_applications;
+        self.holds = std::mem::take(&mut previous.holds);
         self
     }
 
@@ -337,21 +379,19 @@ impl<S: StillThere + PartialEq> Idle<S> {
 
     /// How many inhibitors are held, whether or not they hold.
     pub fn inhibitors(&self) -> usize {
-        self.inhibitors.len()
+        self.holds.inhibitors.len()
     }
 
     /// The inhibitors holding the desktop awake. See [`holds`].
     ///
     /// Portal inhibitors are not among them: the portal reports those itself.
     pub fn holding<'a>(&'a self, on_the_desktop: &'a [S]) -> impl Iterator<Item = &'a S> {
-        self.inhibitors
-            .iter()
-            .filter(|inhibitor| holds(*inhibitor, on_the_desktop))
+        self.holds.holding(on_the_desktop)
     }
 
-    /// Whether an inhibitor holds the desktop awake.
+    /// Whether anything holds the desktop awake.
     fn held(&self, on_the_desktop: &[S]) -> bool {
-        self.held_by_applications || self.holding(on_the_desktop).next().is_some()
+        self.holds.held(on_the_desktop)
     }
 }
 

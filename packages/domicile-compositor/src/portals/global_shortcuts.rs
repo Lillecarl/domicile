@@ -190,6 +190,11 @@ pub struct Shortcuts {
     held: Mutex<held::GlobalShortcuts>,
     file: Option<PathBuf>,
     publish: OnceLock<Box<dyn Fn(Vec<BoundShortcut>) + Send + Sync>>,
+    signals: Signals,
+}
+
+/// Where `Activated` and `Deactivated` go, and the clock they are stamped by.
+struct Signals {
     connection: OnceLock<zbus::Connection>,
     started: Instant,
 }
@@ -209,8 +214,10 @@ impl Shortcuts {
             held: Mutex::new(held::GlobalShortcuts::new(saved)),
             file,
             publish: OnceLock::new(),
-            connection: OnceLock::new(),
-            started: Instant::now(),
+            signals: Signals {
+                connection: OnceLock::new(),
+                started: Instant::now(),
+            },
         }
     }
 
@@ -223,7 +230,7 @@ impl Shortcuts {
 
     /// Signal on `connection` from here on.
     pub fn signal_on(&self, connection: zbus::Connection) {
-        if self.connection.set(connection).is_err() {
+        if self.signals.connection.set(connection).is_err() {
             panic!("the global shortcuts signal on one connection");
         }
     }
@@ -232,14 +239,14 @@ impl Shortcuts {
     /// session holding it.
     pub fn pressed(&self, id: u32) {
         let fired = self.held.lock().unwrap().pressed(id);
-        self.signal(id, fired, Signal::Activated);
+        self.signals.send(id, fired, Signal::Activated);
     }
 
     /// The shell says the chord bound under `id` was let go: `Deactivated`,
     /// if it was pressed.
     pub fn released(&self, id: u32) {
         let fired = self.held.lock().unwrap().released(id);
-        self.signal(id, fired, Signal::Deactivated);
+        self.signals.send(id, fired, Signal::Deactivated);
     }
 
     /// End every chord still held: `Deactivated` for each, once. Its key-up
@@ -247,51 +254,7 @@ impl Shortcuts {
     pub fn let_go_of_everything(&self) {
         let held = self.held.lock().unwrap().let_go_of_everything();
         for (id, fired) in held {
-            self.signal(id, Some(fired), Signal::Deactivated);
-        }
-    }
-
-    /// Send `signal` for `fired`, the session and shortcut id. A chord no
-    /// longer bound, or a bus not yet up, sends nothing.
-    fn signal(&self, id: u32, fired: Option<(String, String)>, signal: Signal) {
-        let Some((session, shortcut)) = fired else {
-            debug!(%id, "a global shortcut fired after it was let go");
-            return;
-        };
-        let Some(connection) = self.connection.get() else {
-            debug!(%id, "a global shortcut fired before the portal was on the bus");
-            return;
-        };
-        let emitter = SignalEmitter::new(connection, OBJECT_PATH).expect("the portal's own path");
-        let session = ObjectPath::try_from(session.as_str()).expect("a session's own handle");
-        let timestamp = u64::try_from(self.started.elapsed().as_millis())
-            .expect("a desk up for fewer than 584 million years");
-        let sent = zbus::block_on(async {
-            match signal {
-                Signal::Activated => {
-                    GlobalShortcuts::activated(
-                        &emitter,
-                        session,
-                        &shortcut,
-                        timestamp,
-                        HashMap::new(),
-                    )
-                    .await
-                }
-                Signal::Deactivated => {
-                    GlobalShortcuts::deactivated(
-                        &emitter,
-                        session,
-                        &shortcut,
-                        timestamp,
-                        HashMap::new(),
-                    )
-                    .await
-                }
-            }
-        });
-        if let Err(why) = sent {
-            tracing::error!(%why, %shortcut, "an application did not hear its global shortcut");
+            self.signals.send(id, Some(fired), Signal::Deactivated);
         }
     }
 
@@ -365,6 +328,52 @@ impl Shortcuts {
             publish(held.bound());
         }
         changed
+    }
+}
+
+impl Signals {
+    /// Send `signal` for `fired`, the session and shortcut id. A chord no
+    /// longer bound, or a bus not yet up, sends nothing.
+    fn send(&self, id: u32, fired: Option<(String, String)>, signal: Signal) {
+        let Some((session, shortcut)) = fired else {
+            debug!(%id, "a global shortcut fired after it was let go");
+            return;
+        };
+        let Some(connection) = self.connection.get() else {
+            debug!(%id, "a global shortcut fired before the portal was on the bus");
+            return;
+        };
+        let emitter = SignalEmitter::new(connection, OBJECT_PATH).expect("the portal's own path");
+        let session = ObjectPath::try_from(session.as_str()).expect("a session's own handle");
+        let timestamp = u64::try_from(self.started.elapsed().as_millis())
+            .expect("a desk up for fewer than 584 million years");
+        let sent = zbus::block_on(async {
+            match signal {
+                Signal::Activated => {
+                    GlobalShortcuts::activated(
+                        &emitter,
+                        session,
+                        &shortcut,
+                        timestamp,
+                        HashMap::new(),
+                    )
+                    .await
+                }
+                Signal::Deactivated => {
+                    GlobalShortcuts::deactivated(
+                        &emitter,
+                        session,
+                        &shortcut,
+                        timestamp,
+                        HashMap::new(),
+                    )
+                    .await
+                }
+            }
+        });
+        if let Err(why) = sent {
+            tracing::error!(%why, %shortcut, "an application did not hear its global shortcut");
+        }
     }
 }
 

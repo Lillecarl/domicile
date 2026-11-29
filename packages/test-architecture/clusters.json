@@ -7,10 +7,5 @@
     "@domicile-desktop/manganese-window-management": "The windows and the icons their clients name are one window manager.",
     "@domicile-desktop/react": "The SDK's React bindings, each a hook or provider a shell imports on its own."
   },
-  "types": {
-    "domicile-compositor::Frame": "Not split yet: the frame's buffer and fence, and where it was sampled (at_box, sampled).",
-    "domicile-compositor::Idle": "Not split yet: the idle timers and lock, and what holds the desk awake (held_by_applications, inhibitors).",
-    "domicile-compositor::Served": "Not split yet: input capture (capture, input) and the devices granted (devices, granted).",
-    "domicile-compositor::Shortcuts": "Not split yet: the bus connection, and the saved and held choices."
-  }
+  "types": {}
 }

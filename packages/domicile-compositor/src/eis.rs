@@ -168,10 +168,9 @@ enum Order {
 /// One client the server is serving.
 struct Served {
     token: RegistrationToken,
-    granted: Capabilities,
     /// Set once the handshake is done.
     connection: Option<Connection>,
-    devices: Vec<(Kind, Device)>,
+    devices: Devices,
     input: Input,
     /// Set for an InputCapture receiver, which sends no input.
     capture: Option<Capturing>,
@@ -252,7 +251,7 @@ fn capturing(
 ) {
     if let Some(this) = served.borrow_mut().get_mut(&id) {
         if let Some(capture) = &mut this.capture {
-            change(capture, &this.devices);
+            change(capture, &this.devices.held);
             if let Some(connection) = &this.connection {
                 let _ = connection.flush();
             }
@@ -273,7 +272,7 @@ impl Captures {
                     .values_mut()
                     .any(|this| match (&mut this.capture, &this.connection) {
                         (Some(capture), Some(connection)) => {
-                            capture.divert(request, desk, &this.devices, connection)
+                            capture.divert(request, desk, &this.devices.held, connection)
                         }
                         _ => false,
                     })
@@ -441,7 +440,8 @@ fn open<D: Compositor + 'static>(
             let action = match event {
                 Ok(EisRequestSourceEvent::Connected) => {
                     // The connection keeps the seat, and `Bind` hands it back.
-                    let _seat = connection.add_seat(Some("domicile"), this.granted.offered());
+                    let _seat =
+                        connection.add_seat(Some("domicile"), this.devices.granted.offered());
                     this.connection = Some(connection.clone());
                     PostAction::Continue
                 }
@@ -469,9 +469,11 @@ fn open<D: Compositor + 'static>(
                 id,
                 Served {
                     token,
-                    granted,
                     connection: None,
-                    devices: Vec::new(),
+                    devices: Devices {
+                        granted,
+                        held: Vec::new(),
+                    },
                     input: Input::default(),
                     capture: capture.map(Capturing::new),
                 },
@@ -507,7 +509,7 @@ impl Served {
         match request {
             EisRequest::Disconnect => PostAction::Remove,
             EisRequest::Bind(bind) => {
-                self.bind(bind, &compositor.desk());
+                self.devices.bind(bind, &compositor.desk());
                 PostAction::Continue
             }
             // A receiver sends no input.
@@ -520,12 +522,21 @@ impl Served {
             }
         }
     }
+}
 
+/// What a client was granted, and the devices it holds of it.
+struct Devices {
+    granted: Capabilities,
+    /// A device for each granted kind the client bound.
+    held: Vec<(Kind, Device)>,
+}
+
+impl Devices {
     /// Give the client a device for each granted kind it bound, and take back
     /// the ones it no longer binds.
     fn bind(&mut self, bind: Bind, desk: &Desk) {
         let wanted = devices(self.granted, bind.capabilities);
-        self.devices.retain(|(kind, device)| {
+        self.held.retain(|(kind, device)| {
             let keep = wanted.contains(kind);
             if !keep {
                 device.remove();
@@ -533,7 +544,7 @@ impl Served {
             keep
         });
         for kind in wanted {
-            if !self.devices.iter().any(|(had, _)| *had == kind) {
+            if !self.held.iter().any(|(had, _)| *had == kind) {
                 let regions = if kind.has_regions() {
                     desk.regions()
                 } else {
@@ -556,7 +567,7 @@ impl Served {
                     },
                 );
                 device.resumed();
-                self.devices.push((kind, device));
+                self.held.push((kind, device));
             }
         }
     }

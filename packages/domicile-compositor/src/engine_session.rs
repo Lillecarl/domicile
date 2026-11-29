@@ -122,25 +122,16 @@ struct Mapping {
 struct Frame {
     buffer: Submitted,
     descriptor: FrameDescriptor,
-    sampled: Sampled,
-    at_box: u64,
+    mapping: Mapping,
     /// Signals when the compositor's draw into the buffer lands. `None` for a
     /// buffer already drawn.
     fence: Option<OwnedFd>,
 }
 
 impl Frame {
-    fn mapping(&self) -> Mapping {
-        Mapping {
-            sampled: self.sampled,
-            at_box: self.at_box,
-        }
-    }
-
     /// What [`EngineSession::show`] puts up.
     fn into_parts(self) -> (Submitted, Mapping, Option<OwnedFd>) {
-        let mapping = self.mapping();
-        (self.buffer, mapping, self.fence)
+        (self.buffer, self.mapping, self.fence)
     }
 }
 
@@ -523,8 +514,7 @@ impl EngineSession {
         let frame = Frame {
             buffer,
             descriptor: descriptor.clone(),
-            sampled,
-            at_box,
+            mapping: Mapping { sampled, at_box },
             fence,
         };
         // The engine drops frames for unembedded surfaces and never releases
@@ -714,11 +704,10 @@ impl EngineSession {
                 return Remapped::Unchanged;
             };
             let mapping = Mapping { sampled, at_box };
-            if mapping == frame.mapping() {
+            if mapping == frame.mapping {
                 return Remapped::Unchanged;
             }
-            frame.sampled = sampled;
-            frame.at_box = at_box;
+            frame.mapping = mapping;
             return Remapped::Waiting {
                 buffer: frame.buffer.clone(),
             };

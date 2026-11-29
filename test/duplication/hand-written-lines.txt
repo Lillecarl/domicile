@@ -1,0 +1,11 @@
+# <file> <line type>: a zod schema written by hand for a line a generated
+# schema has. The list only shrinks: see tests/test-no-hand-written-wire-lines.sh.
+#
+# The SDK reads these few chrome socket lines itself so a page bundles no more
+# of the wire than it reads. The generator can only pick definitions, not
+# lines, so they wait on it learning to.
+platform/sdk/core/src/desktop/config.ts config_overrides
+platform/sdk/core/src/desktop/portal-wire.ts portal_requests
+platform/sdk/core/src/system-message.ts system_end
+platform/sdk/core/src/system-message.ts system_event
+platform/sdk/core/src/system-message.ts system_reply

@@ -45,6 +45,8 @@ base64.workspace = true
 domicile-protocol = { path = "../domicile-protocol" }
 domicile-scene = { path = "../domicile-scene" }
 domicile-launch = { path = "../domicile-launch" }
+# Whether stdout is the journal, and handing children journal streams.
+domicile-log = { path = "../domicile-log" }
 # The portal backend's interfaces, one crate each, and what they share (see
 # `src/portals/mod.rs`).
 domicile-portal = { path = "../domicile-portal" }

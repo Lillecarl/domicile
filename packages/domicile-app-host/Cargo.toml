@@ -1,0 +1,52 @@
+[package]
+name = "domicile-app-host"
+description = "The host Domicile's apps spawn: it answers Settings and History from the running desktop, the desktop's files and the portal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# The config Settings edits, checked before it is written.
+domicile-config = { path = "../domicile-config" }
+# Asks the running desktop.
+domicile-control = { path = "../domicile-control" }
+# A `file://` address the portal answers, decoded.
+domicile-host = { path = "../domicile-host" }
+# The host's own lines, at the desktop's levels.
+domicile-log = { path = "../domicile-log" }
+# Agents' sign-ins and the web relay's status, which Settings shows.
+domicile-mcp = { path = "../domicile-mcp" }
+domicile-protocol = { path = "../domicile-protocol" }
+# The Downloads folder and the state directory.
+domicile-xdg = { path = "../domicile-xdg" }
+# Files an app reads as `data:` URLs.
+base64.workspace = true
+# Whether a file is writable.
+libc.workspace = true
+# Watches the files Settings edits.
+notify.workspace = true
+# The app host's JSON Schema, `wire/app-host.schema.json`.
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The portal's folder chooser. Features match the compositor's so the
+# workspace builds zbus once.
+zbus = { version = "6.5", default-features = false, features = [
+    "default-rt",
+    "proxy",
+    "service",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+# `p2p` lets tests serve the portal over a socket pair instead of a bus.
+zbus = { version = "6.5", default-features = false, features = [
+    "default-rt",
+    "proxy",
+    "service",
+    "p2p",
+] }
+
+[lints]
+workspace = true

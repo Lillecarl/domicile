@@ -1,7 +1,7 @@
 // `domicile-app-host`, the process the app runs, as Settings uses it: the
 // desktop's config and shell files, its site permissions and site data, the
 // extensions it loads, configures and uninstalls, and its cameras and microphones. Every reply is
-// parsed. The protocol is `domicile_launch::app_host`'s.
+// parsed. The protocol is `domicile_app_host`'s.
 
 import type { AppReply } from "@domicile-desktop/app-host-client";
 import { spawnedAppHost } from "@domicile-desktop/app-host-client";

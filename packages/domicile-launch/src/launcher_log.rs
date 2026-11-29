@@ -9,46 +9,13 @@ use std::sync::OnceLock;
 
 use domicile_protocol::{LogLevel, LogLevels, Subsystem};
 
-use crate::journal::stderr_is_the_journal;
-
-/// `said` as written to stderr: with its priority on the journal.
-pub fn line(level: LogLevel, said: &str, journal: bool) -> String {
-    match journal {
-        true => format!("<{}>domicile: {said}", priority(level)),
-        false => format!("domicile: {said}"),
-    }
-}
-
-/// The syslog priority of `level`.
-fn priority(level: LogLevel) -> u8 {
-    match level {
-        LogLevel::Error => 3,
-        LogLevel::Warn => 4,
-        LogLevel::Info => 6,
-        LogLevel::Debug | LogLevel::Trace => 7,
-    }
-}
-
-/// Whether a message at `level` shows under `threshold`.
-pub fn shown(level: LogLevel, threshold: LogLevel) -> bool {
-    level <= threshold
-}
+use domicile_log::journal::{stderr_is_the_journal, Priority};
+use domicile_log::{line, shown, threshold_of};
 
 /// The most verbose level the launcher shows under `levels`: the session's,
 /// else everything's, else errors.
 pub fn threshold(levels: &LogLevels) -> LogLevel {
     threshold_of(Subsystem::Session, levels)
-}
-
-/// The most verbose level `subsystem` shows under `levels`: its own, else
-/// everything's, else errors.
-pub fn threshold_of(subsystem: Subsystem, levels: &LogLevels) -> LogLevel {
-    levels
-        .subsystems
-        .get(&subsystem)
-        .copied()
-        .or(levels.all)
-        .unwrap_or(LogLevel::Error)
 }
 
 /// The running launcher's threshold, as [`LogLevel`]'s position.
@@ -72,12 +39,7 @@ pub fn say(level: LogLevel, said: &str) {
     crate::recent_log::keep(crate::recent_log::Said {
         at: crate::recent_log::now(),
         identifier: "domicile".to_string(),
-        priority: match level {
-            LogLevel::Error => crate::journal::Priority::Error,
-            LogLevel::Warn => crate::journal::Priority::Warning,
-            LogLevel::Info => crate::journal::Priority::Info,
-            LogLevel::Debug | LogLevel::Trace => crate::journal::Priority::Debug,
-        },
+        priority: Priority::of(level),
         message: said.to_string(),
     });
 }

@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::journal::{Entry, Priority};
+use domicile_log::journal::{Entry, Priority};
 
 /// How many lines a running desktop keeps: at a few hundred bytes a line, a
 /// few megabytes, and minutes of the chattiest levels.

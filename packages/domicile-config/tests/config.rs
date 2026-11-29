@@ -2354,3 +2354,12 @@ fn rejects_a_spelling_language_that_is_not_a_language_tag() {
         );
     }
 }
+
+#[test]
+fn a_module_config_is_one_to_evaluate() {
+    use domicile_config::is_module;
+    use std::path::Path;
+    assert!(is_module(Path::new("/x/domicile.tsx")));
+    assert!(is_module(Path::new("/x/domicile.js")));
+    assert!(!is_module(Path::new("/x/domicile.json")));
+}

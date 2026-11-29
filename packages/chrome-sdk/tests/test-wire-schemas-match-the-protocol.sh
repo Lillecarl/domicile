@@ -13,7 +13,7 @@
 #
 # The schemas themselves are checked against the Rust types by
 # `domicile-protocol/tests/schema.rs` and `domicile-launch/tests/command_schema.rs` and
-# `domicile-launch/tests/app_host_schema.rs`. A protocol change that is not
+# `domicile-app-host/tests/app_host_schema.rs`. A protocol change that is not
 # regenerated leaves these reading lines the compositor no longer writes, or
 # the engine refusing a name the compositor sends. Fix
 # with `bun run generate` in `packages/chrome-sdk`.

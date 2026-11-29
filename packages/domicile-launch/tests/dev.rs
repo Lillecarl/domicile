@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use domicile_launch::control::{Request, Response};
+use domicile_control::{Request, Response};
 use domicile_launch::dev::{dev_socket, going_back, loading};
 use domicile_launch::shell_path::{Shell, ShellFiles};
 

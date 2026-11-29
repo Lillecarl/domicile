@@ -4,9 +4,9 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::control_socket::VARIABLE;
 use crate::shell_path::{Shell, ShellFiles};
 use crate::trace::{producer_socket, PRODUCER_VARIABLE};
+use domicile_control::socket::VARIABLE;
 
 /// The URL of the shell page the engine generates.
 ///
@@ -49,7 +49,7 @@ pub struct Runtime {
     /// `domicile load-shell`.
     ///
     /// Users' commands dial it, so it lives at
-    /// [`crate::control_socket::address`] rather than in the run directory.
+    /// [`domicile_control::socket::address`] rather than in the run directory.
     pub control: PathBuf,
     /// The engine profile, kept between runs. See [`crate::profile_path`].
     pub profile: PathBuf,

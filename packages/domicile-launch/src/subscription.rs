@@ -13,7 +13,8 @@ use std::path::Path;
 use domicile_protocol::HostMessage;
 
 use crate::compositor_socket::watch;
-use crate::control::{to_line, Response, Subscription};
+use crate::control::Subscription;
+use domicile_control::{to_line, Response};
 
 /// Forwards what the compositor at `chrome` says about `subscription`'s
 /// topics to its client, until either hangs up.

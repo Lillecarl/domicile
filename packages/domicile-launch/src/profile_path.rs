@@ -1,5 +1,5 @@
-//! Locates the engine's persistent profile, and Domicile's state directory it
-//! lives in.
+//! Locates the engine's persistent profile, in Domicile's state directory
+//! ([`domicile_xdg::base_dirs::domicile_state`]).
 //!
 //! `$XDG_STATE_HOME/domicile/profile`, falling back to
 //! `~/.local/state/domicile/profile`. Cookies and logins are state in the XDG
@@ -10,8 +10,7 @@
 
 use std::path::PathBuf;
 
-/// Our directory under the state home.
-const DIRECTORY: &str = "domicile";
+use domicile_xdg::base_dirs::domicile_state;
 
 /// The profile, passed to Chromium as `--user-data-dir`.
 const PROFILE: &str = "profile";
@@ -21,28 +20,5 @@ const PROFILE: &str = "profile";
 /// `None` when neither `HOME` nor `XDG_STATE_HOME` is set. We don't invent a
 /// place to store logins.
 pub fn profile_directory(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    state_directory(env).map(|directory| directory.join(PROFILE))
-}
-
-/// Returns Domicile's directory under the state home, which may not exist yet.
-///
-/// `None` when neither `HOME` nor `XDG_STATE_HOME` is set.
-pub fn state_directory(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    state_home(env).map(|home| home.join(DIRECTORY))
-}
-
-/// Returns the user's state home.
-///
-/// Per the XDG spec, a relative `XDG_STATE_HOME` is ignored, since it would
-/// resolve against the launcher's working directory.
-fn state_home(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    let absolute = |value: String| {
-        let path = PathBuf::from(value);
-        path.is_absolute().then_some(path)
-    };
-    env("XDG_STATE_HOME").and_then(absolute).or_else(|| {
-        env("HOME")
-            .and_then(absolute)
-            .map(|home| home.join(".local").join("state"))
-    })
+    domicile_state(env).map(|directory| directory.join(PROFILE))
 }

@@ -28,12 +28,11 @@ pub struct Tokens {
     saved: HashMap<String, Grant>,
 }
 
-/// Where grants kept until revoked live, from `XDG_STATE_HOME` and `HOME`.
-/// `None` without either, and then they last as long as the compositor.
-pub fn path(state_home: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
-    state_home
-        .or_else(|| home.map(|home| home.join(".local/state")))
-        .map(|state| state.join("domicile/remote-desktop.json"))
+/// Where grants kept until revoked live, in Domicile's state directory
+/// (`domicile_xdg::base_dirs::domicile_state`). `None` without one, and then
+/// they last as long as the compositor.
+pub fn path(domicile_state: Option<PathBuf>) -> Option<PathBuf> {
+    domicile_state.map(|state| state.join("remote-desktop.json"))
 }
 
 impl Tokens {
@@ -214,15 +213,9 @@ mod tests {
     #[test]
     fn the_file_lives_under_the_state_directory() {
         assert_eq!(
-            path(Some("/state".into()), Some("/home/me".into())),
+            path(Some("/state/domicile".into())),
             Some(PathBuf::from("/state/domicile/remote-desktop.json"))
         );
-        assert_eq!(
-            path(None, Some("/home/me".into())),
-            Some(PathBuf::from(
-                "/home/me/.local/state/domicile/remote-desktop.json"
-            ))
-        );
-        assert_eq!(path(None, None), None);
+        assert_eq!(path(None), None);
     }
 }

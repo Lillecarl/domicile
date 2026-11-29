@@ -14,7 +14,7 @@ use std::sync::RwLock;
 use domicile_protocol::LogLevels;
 
 use crate::engine_log_levels::Gate;
-use crate::journal::{Entry, Priority};
+use domicile_log::journal::{Entry, Priority};
 
 /// The name the engine's entries carry.
 pub const ENGINE: &str = "domicile-engine";

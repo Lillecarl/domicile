@@ -9,8 +9,8 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::control_socket::VARIABLE;
 use crate::paint::{Paint, Style};
+use domicile_control::socket::VARIABLE;
 
 /// The block's first line: `domicile`, then the version from the first line
 /// of `--version`, when it reads.

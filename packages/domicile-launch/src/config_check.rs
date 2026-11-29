@@ -7,7 +7,7 @@ use std::path::Path;
 
 use domicile_config::Config;
 
-use crate::config_path::is_module;
+use domicile_config::is_module;
 
 /// Parses `config` as the compositor does, or says why it refuses it.
 ///

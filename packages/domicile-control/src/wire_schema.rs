@@ -1,4 +1,4 @@
-//! The JSON Schema of a protocol this crate speaks, which the other side's
+//! The JSON Schema of a protocol built on these records, which the other side's
 //! code is generated from.
 
 use schemars::generate::{SchemaGenerator, SchemaSettings};
@@ -8,7 +8,7 @@ use schemars::Schema;
 /// serializes it, or `read` names as it deserializes it. A definition both
 /// name must be the same schema both ways, or one side would be generated
 /// from the wrong one.
-pub(crate) fn both_ways(
+pub fn both_ways(
     title: &str,
     description: &str,
     written: impl FnOnce(&mut SchemaGenerator) -> Vec<Schema>,

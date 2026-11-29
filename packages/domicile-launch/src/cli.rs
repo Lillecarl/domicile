@@ -14,8 +14,8 @@ use domicile_protocol::{
     Subsystem, WatchTopic, WindowAct,
 };
 
-use crate::control::{AppReuse, Request, Switch, ThemeChange};
 use crate::power::Power;
+use domicile_control::{AppReuse, Request, Switch, ThemeChange};
 use domicile_host::system::DisplayPower;
 
 /// An invalid `domicile` command line.

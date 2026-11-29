@@ -4,7 +4,7 @@
 #
 #   packages/e2e-harness/tests/test-the-app-host-edits-the-desktops-files.sh
 #
-# The unit tests cover the protocol (`domicile_launch::app_host`). This covers
+# The unit tests cover the protocol (`domicile_app_host`). This covers
 # the binary: the framing on real pipes, reading and writing real files, the
 # read-only check, and the change notice when a file is edited elsewhere or a
 # temporary change is made. The desktop is a fake that answers
@@ -18,7 +18,7 @@ command -v cargo >/dev/null 2>&1 || { echo "SKIP: no cargo"; exit 77; }
 command -v python3 >/dev/null 2>&1 || { echo "SKIP: no python3"; exit 77; }
 
 echo "== building domicile-app-host =="
-( cd "$ROOT" && cargo build -q -p domicile-launch --bin domicile-app-host ) || {
+( cd "$ROOT" && cargo build -q -p domicile-app-host --bin domicile-app-host ) || {
   echo "FAIL: domicile-app-host would not build"; exit 1; }
 HOST="$TARGET/debug/domicile-app-host"
 

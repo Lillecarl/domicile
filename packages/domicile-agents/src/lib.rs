@@ -50,12 +50,11 @@ pub type OpenWindows = Arc<dyn Fn() -> Vec<ListedWindow> + Send + Sync>;
 /// The time in milliseconds since the Unix epoch.
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
-/// Where remembered agents live, from `XDG_STATE_HOME` and `HOME`. `None`
-/// without either, and then they last as long as the compositor.
-pub fn path(state_home: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
-    state_home
-        .or_else(|| home.map(|home| home.join(".local/state")))
-        .map(|state| state.join("domicile/agents.json"))
+/// Where remembered agents live, in Domicile's state directory
+/// (`domicile_xdg::base_dirs::domicile_state`). `None` without one, and then
+/// they last as long as the compositor.
+pub fn path(domicile_state: Option<PathBuf>) -> Option<PathBuf> {
+    domicile_state.map(|state| state.join("agents.json"))
 }
 
 /// Whether apps build accessibility trees: AT-SPI's `IsEnabled`, which Qt,

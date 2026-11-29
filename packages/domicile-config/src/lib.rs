@@ -42,6 +42,15 @@ use domicile_protocol::Theme;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+/// Whether the config file at `path` is a module the shell's builder
+/// evaluates to this JSON, rather than the JSON itself.
+pub fn is_module(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|extension| extension.to_str()),
+        Some("ts" | "tsx" | "js" | "mjs")
+    )
+}
+
 /// An error loading a config.
 ///
 /// Holds rendered messages, so it is `Clone + PartialEq` and can be stored on

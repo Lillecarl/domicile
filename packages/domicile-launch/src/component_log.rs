@@ -7,8 +7,8 @@
 
 use std::io::Write;
 
-use crate::journal::{self, Entry, Journal, Priority};
 use crate::recent_log::{self, Said};
+use domicile_log::journal::{self, Entry, Journal, Priority};
 
 /// The name the compositor's entries carry.
 pub const COMPOSITOR: &str = "domicile-compositor";

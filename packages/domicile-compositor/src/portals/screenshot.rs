@@ -605,11 +605,12 @@ pub fn in_pictures() -> Save {
 /// The contents of `user-dirs.dirs`, if there is one, and the home folder.
 pub(super) fn user_dirs() -> (Option<String>, PathBuf) {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/".into()));
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".config"));
+    let config = domicile_xdg::base_dirs::home(
+        domicile_xdg::base_dirs::BaseDir::Config,
+        &domicile_xdg::base_dirs::process_env,
+    );
     (
-        std::fs::read_to_string(config.join("user-dirs.dirs")).ok(),
+        config.and_then(|config| std::fs::read_to_string(config.join("user-dirs.dirs")).ok()),
         home,
     )
 }

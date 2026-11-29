@@ -5,23 +5,23 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use domicile_config::AdBlocking;
+use domicile_control::extensions::{
+    ExtensionSettings, InstalledExtension, SiteAccess, SiteAccessMode,
+};
+use domicile_control::history::{BrowsingData, HistoryItem, HistoryQuery};
+use domicile_control::media_devices::{MediaDevice, MediaDevices, MediaKind};
+use domicile_control::site_data::SiteData;
+use domicile_control::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
+use domicile_control::site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection};
+use domicile_control::{parse_response, AppReuse, Response, SettingsFiles};
 use domicile_host::system::DisplayPower;
 use domicile_launch::command::BrowserWindowLayout;
 use domicile_launch::control::{
-    answer, parse_response, AppReuse, Desktop, IdleTimes, LoadShell, OpenUrl, Response, Screenshot,
-    SendShell, SettingsFiles, Shot,
+    answer, Desktop, IdleTimes, LoadShell, OpenUrl, Screenshot, SendShell, Shot,
 };
-use domicile_launch::extensions::{
-    ExtensionSettings, InstalledExtension, SiteAccess, SiteAccessMode,
-};
-use domicile_launch::history::{BrowsingData, HistoryItem, HistoryQuery};
-use domicile_launch::journal::Priority;
-use domicile_launch::media_devices::{MediaDevice, MediaDevices, MediaKind};
 use domicile_launch::recent_log::Said;
 use domicile_launch::shell_path::{Shell, ShellFiles};
-use domicile_launch::site_data::SiteData;
-use domicile_launch::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
-use domicile_launch::site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection};
+use domicile_log::journal::Priority;
 use domicile_protocol::{
     focused_window, AdaptiveSync, ChromeMessage, ConfigKey, ConfigOverride, DeskRect, DeskShot,
     DesktopStatus, DisplayChange, DisplayHdr, DisplayInfo, DisplayTransform, EmulatedInput,
@@ -2309,7 +2309,7 @@ fn export_logs_writes_them_with_urls_and_titles_hidden() {
     assert_eq!(
         reply_to(
             &format!(
-                "{{\"type\":\"export_logs\",\"file\":{:?},\"redact\":true}}",
+                "{{\"type\":\"export_logs\",\"to\":{{\"file\":{:?}}},\"redact\":true}}",
                 file.display().to_string()
             ),
             &desktop,
@@ -2325,7 +2325,7 @@ fn export_logs_writes_them_with_urls_and_titles_hidden() {
 
     reply_to(
         &format!(
-            "{{\"type\":\"export_logs\",\"file\":{:?},\"redact\":false}}",
+            "{{\"type\":\"export_logs\",\"to\":{{\"file\":{:?}}},\"redact\":false}}",
             file.display().to_string()
         ),
         &desktop,
@@ -2338,6 +2338,37 @@ fn export_logs_writes_them_with_urls_and_titles_hidden() {
 }
 
 #[test]
+fn export_logs_to_a_folder_names_the_file_for_when_it_was_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let logs = || Ok(vec![engine_said("said")]);
+    let Response::ExportedLogs { file, .. } = reply_to(
+        &format!(
+            "{{\"type\":\"export_logs\",\"to\":{{\"folder\":{:?}}},\"redact\":false}}",
+            dir.path().display().to_string()
+        ),
+        &Desktop {
+            logs: &logs,
+            windows: &|| Ok(Vec::new()),
+            displays: &|| Ok(Vec::new()),
+            inputs: &|| Ok(Vec::new()),
+            log_levels: &LogLevels::default,
+            ..nothing_dialed()
+        },
+    ) else {
+        panic!("the logs are exported");
+    };
+    assert_eq!(file.parent(), Some(dir.path()));
+    let name = file.file_name().unwrap().to_str().unwrap();
+    assert!(
+        name.starts_with("domicile-logs-") && name.ends_with(".txt"),
+        "{name}"
+    );
+    assert!(std::fs::read_to_string(&file)
+        .unwrap()
+        .contains("err: said"));
+}
+
+#[test]
 fn export_logs_without_the_compositor_still_exports_and_says_titles_may_show() {
     // A desktop whose compositor is down is when its logs are wanted most.
     let dir = tempfile::tempdir().unwrap();
@@ -2345,7 +2376,7 @@ fn export_logs_without_the_compositor_still_exports_and_says_titles_may_show() {
     let logs = || Ok(vec![engine_said("gone")]);
     let Response::ExportedLogs { unhidden, .. } = reply_to(
         &format!(
-            "{{\"type\":\"export_logs\",\"file\":{:?},\"redact\":true}}",
+            "{{\"type\":\"export_logs\",\"to\":{{\"file\":{:?}}},\"redact\":true}}",
             file.display().to_string()
         ),
         &Desktop {
@@ -2375,7 +2406,7 @@ fn export_logs_that_cannot_be_read_is_refused() {
     assert_eq!(
         reply_to(
             &format!(
-                "{{\"type\":\"export_logs\",\"file\":{:?},\"redact\":true}}",
+                "{{\"type\":\"export_logs\",\"to\":{{\"file\":{:?}}},\"redact\":true}}",
                 dir.path().join("logs.txt").display().to_string()
             ),
             &Desktop {

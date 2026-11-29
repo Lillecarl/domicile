@@ -7,9 +7,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use domicile_config::AdBlocking;
-use domicile_launch::browser_profiles::{
+use domicile_control::browser_profiles::{
     BrowserProfileList, ListedBrowserProfile, ListedBrowserSite, ProfileExtension,
 };
+use domicile_control::extensions::{ExtensionSettings, InstalledExtension};
+use domicile_control::history::{BrowsingData, HistoryItem, HistoryQuery};
+use domicile_control::media_devices::{MediaDevice, MediaDevices, MediaKind};
+use domicile_control::site_data::SiteData;
+use domicile_control::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
+use domicile_control::site_privacy::{SitePrivacy, SiteProtection};
 use domicile_launch::command::{
     browser_profiles_line, browser_windows_line, clear_browsing_data_line, clear_site_data_line,
     config_extensions_line, configure_extension_line, delete_history_line, devtools_line,
@@ -26,13 +32,7 @@ use domicile_launch::command_socket::{
     set_log_levels, set_media_device, set_site_permission, site_data, site_permissions,
     site_privacy, uninstall_extension, visits, CommandError,
 };
-use domicile_launch::extensions::{ExtensionSettings, InstalledExtension};
-use domicile_launch::history::{BrowsingData, HistoryItem, HistoryQuery};
-use domicile_launch::media_devices::{MediaDevice, MediaDevices, MediaKind};
 use domicile_launch::shell_path::{Shell, ShellFiles};
-use domicile_launch::site_data::SiteData;
-use domicile_launch::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
-use domicile_launch::site_privacy::{SitePrivacy, SiteProtection};
 
 /// Reply timeout: long enough for a loaded machine, short enough for a fast
 /// suite.

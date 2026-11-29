@@ -1,6 +1,6 @@
 // A client of `domicile-app-host`, the process an app module spawns for what
 // its sandbox cannot reach. They speak framed JSON (`./frames`) on its stdin
-// and stdout. The protocol is `domicile_launch::app_host`'s, whose schema the
+// and stdout. The protocol is `domicile_app_host`'s, whose schema the
 // messages here are generated from (`./wire-schemas`, `./wire-types`): each
 // request carries an `id`, and the host answers it with a reply of the same
 // `id`, or `refused` with why. A message without an `id` is an event.

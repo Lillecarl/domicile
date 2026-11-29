@@ -8,7 +8,7 @@ The History app: an app module, `history.js`, that replaces the blocked
 domicile open --app .vite/app/history.js
 ```
 
-- Spawns `domicile-app-host` (`domicile_launch::app_host`) and speaks length-prefixed JSON with it over
+- Spawns `domicile-app-host` (`domicile_app_host`) and speaks length-prefixed JSON with it over
   stdin and stdout.
 - Lists visits newest first under day headers, one row per page per day,
   150 pages at a time with infinite scroll.

@@ -1,5 +1,5 @@
 //! Where the server's own messages go. The `domicile` binary sends them
-//! through the desktop's log levels (`domicile_launch::desk_log`), which this
+//! through the desktop's log levels (`domicile_log::desk`), which this
 //! crate cannot reach; see [`say_through`].
 
 use std::io::Write;

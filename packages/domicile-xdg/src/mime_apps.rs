@@ -7,10 +7,10 @@
 //! changed default takes effect without a watch.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::base_dirs::{home, search_path, BaseDir};
 use crate::desk_terminal::wrapped;
 
 /// The group keys are read from in a desktop entry.
@@ -62,30 +62,20 @@ const URL_CODES: &[char] = &['u', 'U'];
 /// The field codes a local file takes the place of.
 const FILE_CODES: &[char] = &['f', 'F', 'u', 'U'];
 
-/// The `mimeapps.list` files, highest priority first.
-///
-/// `config_home` and `config_dirs` are `XDG_CONFIG_HOME` and
-/// `XDG_CONFIG_DIRS`; empty means unset. `application_dirs` are
-/// `applications/` under each of [`crate::data_dirs::data_dirs`]. Each directory offers
+/// The `mimeapps.list` files, highest priority first: under the config
+/// home, then `XDG_CONFIG_DIRS`, from the environment `env` gives, then
+/// `application_dirs`, the `applications/` under each of
+/// [`crate::data_dirs::data_dirs`]. Each directory offers
 /// `<desktop>-mimeapps.list` before `mimeapps.list`.
 pub fn lists(
-    config_home: Option<OsString>,
-    config_dirs: Option<OsString>,
+    env: &dyn Fn(&str) -> Option<String>,
     application_dirs: &[PathBuf],
-    home: Option<&Path>,
     desktop: &str,
 ) -> Vec<PathBuf> {
-    let config_home = config_home
-        .filter(|set| !set.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| home.map(|home| home.join(".config")));
-    let config_dirs = config_dirs
-        .filter(|set| !set.is_empty())
-        .unwrap_or_else(|| OsString::from(DEFAULT_CONFIG_DIRS));
     let ours = format!("{desktop}-mimeapps.list");
-    config_home
+    home(BaseDir::Config, env)
         .into_iter()
-        .chain(std::env::split_paths(&config_dirs))
+        .chain(search_path("XDG_CONFIG_DIRS", DEFAULT_CONFIG_DIRS, env))
         .chain(application_dirs.iter().cloned())
         .flat_map(|dir| [dir.join(&ours), dir.join("mimeapps.list")])
         .collect()

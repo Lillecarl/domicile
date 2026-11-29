@@ -305,20 +305,11 @@ impl Saved {
     }
 }
 
-/// Where the choices are kept: `$XDG_STATE_HOME/domicile/global-shortcuts.json`,
-/// else under `~/.local/state`. `None` when neither is set absolute.
-pub fn saved_file(state_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
-    let absolute = |value: &str| {
-        let path = PathBuf::from(value);
-        path.is_absolute().then_some(path)
-    };
-    state_home
-        .and_then(absolute)
-        .or_else(|| {
-            home.and_then(absolute)
-                .map(|home| home.join(".local").join("state"))
-        })
-        .map(|state| state.join("domicile").join("global-shortcuts.json"))
+/// Where the choices are kept: `global-shortcuts.json` in Domicile's state
+/// directory ([`domicile_xdg::base_dirs::domicile_state`]). `None` without
+/// one.
+pub fn saved_file(domicile_state: Option<PathBuf>) -> Option<PathBuf> {
+    domicile_state.map(|state| state.join("global-shortcuts.json"))
 }
 
 #[cfg(test)]
@@ -618,17 +609,11 @@ mod tests {
     }
 
     #[test]
-    fn the_file_is_under_the_state_home() {
+    fn the_file_is_in_the_state_directory() {
         assert_eq!(
-            saved_file(Some("/state"), Some("/home/u")),
+            saved_file(Some(PathBuf::from("/state/domicile"))),
             Some(PathBuf::from("/state/domicile/global-shortcuts.json"))
         );
-        assert_eq!(
-            saved_file(Some("relative"), Some("/home/u")),
-            Some(PathBuf::from(
-                "/home/u/.local/state/domicile/global-shortcuts.json"
-            ))
-        );
-        assert_eq!(saved_file(None, None), None);
+        assert_eq!(saved_file(None), None);
     }
 }

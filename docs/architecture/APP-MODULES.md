@@ -114,7 +114,7 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
 | History | `domicile-app-host`, over stdio | history, favicons, clearing browsing data |
 
 - Both spawn `domicile-app-host`, framed as a 4-byte length and JSON
-  (`domicile_launch::app_host`). It asks the desktop over `DOMICILE_SOCK`, and
+  (`domicile_app_host`). It asks the desktop over `DOMICILE_SOCK`, and
   the supervisor relays engine requests over the command socket.
 - New engine commands:
 

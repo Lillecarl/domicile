@@ -488,6 +488,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "domicile-app-host"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "domicile-config",
+ "domicile-control",
+ "domicile-host",
+ "domicile-log",
+ "domicile-mcp",
+ "domicile-protocol",
+ "domicile-xdg",
+ "libc",
+ "notify",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zbus",
+]
+
+[[package]]
 name = "domicile-atspi"
 version = "0.0.0"
 dependencies = [
@@ -505,6 +526,7 @@ dependencies = [
  "domicile-engine-abi",
  "domicile-host",
  "domicile-launch",
+ "domicile-log",
  "domicile-portal",
  "domicile-portal-access",
  "domicile-portal-account",
@@ -563,6 +585,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "domicile-control"
+version = "0.0.0"
+dependencies = [
+ "domicile-config",
+ "domicile-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "domicile-engine-abi"
 version = "0.0.0"
 dependencies = [
@@ -595,10 +630,11 @@ dependencies = [
 name = "domicile-launch"
 version = "0.0.0"
 dependencies = [
- "base64",
  "domicile-atspi",
  "domicile-config",
+ "domicile-control",
  "domicile-host",
+ "domicile-log",
  "domicile-mcp",
  "domicile-protocol",
  "domicile-xdg",
@@ -613,6 +649,16 @@ dependencies = [
  "tempfile",
  "thiserror",
  "zbus",
+]
+
+[[package]]
+name = "domicile-log"
+version = "0.0.0"
+dependencies = [
+ "domicile-control",
+ "domicile-protocol",
+ "libc",
+ "tempfile",
 ]
 
 [[package]]

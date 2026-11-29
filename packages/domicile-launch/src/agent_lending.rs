@@ -14,8 +14,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::compositor_socket::{agent, HeldAgent};
-use crate::control::{to_line, Admission, Request, Response};
+use crate::control::Admission;
 use crate::lending::{self, Lending};
+use domicile_control::{to_line, Request, Response};
 
 /// How long the user has to answer: the compositor's minute, and some.
 pub const DECIDING_WITHIN: Duration = Duration::from_secs(75);

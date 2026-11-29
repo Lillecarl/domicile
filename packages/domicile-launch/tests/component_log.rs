@@ -3,7 +3,7 @@
 use std::os::unix::net::UnixDatagram;
 
 use domicile_launch::component_log::{self, Sink};
-use domicile_launch::journal::{self, Entry, Journal, Priority};
+use domicile_log::journal::{self, Entry, Journal, Priority};
 
 fn listening() -> (tempfile::TempDir, UnixDatagram, Journal) {
     let dir = tempfile::tempdir().expect("a temporary directory");

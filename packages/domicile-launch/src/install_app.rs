@@ -78,18 +78,8 @@ pub fn icon_path(data_home: &Path, stem: &str, kind: IconKind) -> PathBuf {
 }
 
 /// `$XDG_DATA_HOME`, else `~/.local/share`, or `None` when neither is set.
-///
-/// A relative `XDG_DATA_HOME` is ignored, as the XDG spec says.
 pub fn data_home(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    let absolute = |value: String| {
-        let path = PathBuf::from(value);
-        path.is_absolute().then_some(path)
-    };
-    env("XDG_DATA_HOME").and_then(absolute).or_else(|| {
-        env("HOME")
-            .and_then(absolute)
-            .map(|home| home.join(".local/share"))
-    })
+    domicile_xdg::base_dirs::home(domicile_xdg::base_dirs::BaseDir::Data, env)
 }
 
 /// `url`, fetched.

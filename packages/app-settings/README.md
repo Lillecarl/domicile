@@ -9,7 +9,7 @@ config, its shell's source, its extensions, its site permissions and site data. 
 domicile open --app .vite/app/settings.js
 ```
 
-- Spawns `domicile-app-host` (`domicile_launch::app_host`) and speaks
+- Spawns `domicile-app-host` (`domicile_app_host`) and speaks
   length-prefixed JSON with it over stdin and stdout.
 - Writes each change as soon as it is made. A read-only or module config is
   shown, not changed, with the reason.

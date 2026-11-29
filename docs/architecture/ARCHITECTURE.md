@@ -106,6 +106,18 @@ engine or Smithay:
 - `domicile-protocol`: page-compositor messages and version negotiation.
 - `domicile-host`: decides where input goes and what the chrome is told. No
   Wayland.
+- `domicile-control`: the control socket a running desktop answers: its
+  requests and responses, the records they carry (history, site settings,
+  extensions, media devices, browser profiles) and the client that asks
+  them. `domicile`, `domicile-app-host` and the other desk programs ask
+  through it; `domicile-launch` answers.
+- `domicile-app-host`: the host Domicile's apps spawn. It answers Settings
+  and History from the running desktop, the files Settings edits and the
+  portal's folder chooser; `wire/app-host.schema.json` is the protocol the
+  apps' client is generated from.
+- `domicile-log`: how a desk's processes say a line: as written on a
+  terminal, with the priority journald reads on the journal or as native
+  journal entries, at the levels `domicile set-log-level` sets.
 - `domicile-launch`: the `domicile` binary. Decides which page to serve, which
   Ozone platform to use, where the components are and how to start them. The
   `[[bin]]` only does I/O; all decisions live in tested modules.

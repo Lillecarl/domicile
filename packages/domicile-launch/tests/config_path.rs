@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use domicile_launch::config_path::{config_file, is_module, ConfigFile};
+use domicile_launch::config_path::{config_file, ConfigFile};
 
 /// A fake environment with `XDG_CONFIG_HOME` and `HOME`.
 fn env(xdg: Option<&'static str>, home: Option<&'static str>) -> impl Fn(&str) -> Option<String> {
@@ -181,13 +181,6 @@ fn two_configs_where_one_lives_are_refused_by_name() {
         ])
     );
     assert_eq!(found.path(), None);
-}
-
-#[test]
-fn a_module_config_is_one_to_evaluate() {
-    assert!(is_module(Path::new("/x/domicile.tsx")));
-    assert!(is_module(Path::new("/x/domicile.js")));
-    assert!(!is_module(Path::new("/x/domicile.json")));
 }
 
 #[test]

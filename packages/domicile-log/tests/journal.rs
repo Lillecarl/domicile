@@ -5,7 +5,7 @@
 
 use std::os::unix::net::UnixDatagram;
 
-use domicile_launch::journal::{self, Entry, Journal, Priority};
+use domicile_log::journal::{self, Entry, Journal, Priority};
 
 fn entry(message: &str) -> Entry {
     Entry {
@@ -72,7 +72,7 @@ fn a_sent_entry_reaches_the_socket_as_encoded() {
 fn a_stream_names_its_lines_and_lets_them_say_their_own_priority() {
     // As `systemd-cat -t emacs -p info --level-prefix=true` opens one.
     assert_eq!(
-        domicile_launch::journal::stream_header("emacs", Priority::Info),
+        domicile_log::journal::stream_header("emacs", Priority::Info),
         "emacs\n\n6\n1\n0\n0\n0\n"
     );
 }
@@ -84,7 +84,7 @@ fn a_stream_sends_its_header_then_the_childs_lines() {
     let path = directory.join("stdout");
     let _ = std::fs::remove_file(&path);
     let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-    let mut stream = domicile_launch::journal::stream(&path, "emacs", Priority::Info).unwrap();
+    let mut stream = domicile_log::journal::stream(&path, "emacs", Priority::Info).unwrap();
     std::io::Write::write_all(&mut stream, b"Starting Emacs daemon.\n").unwrap();
     drop(stream);
     let (mut heard, _) = listener.accept().unwrap();

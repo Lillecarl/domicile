@@ -5,6 +5,7 @@
 
 pub mod app_names;
 pub mod autostart;
+pub mod base_dirs;
 pub mod data_dirs;
 pub mod desk_terminal;
 pub mod icon_theme;

@@ -1,7 +1,7 @@
 //! The host Domicile's apps spawn. An app spawns it, with the compositor's
 //! environment, and it stops when its stdin closes.
 //!
-//! The protocol is in `domicile_launch::app_host`; this file reads the
+//! The protocol is in this crate's library; this file reads the
 //! environment, the files and the sockets. See `docs/SETTINGS.md` and
 //! `docs/HISTORY.md`.
 
@@ -17,14 +17,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use domicile_launch::app_host::{
+use domicile_app_host::folder_chooser::{choose_folder, connected};
+use domicile_app_host::{
     answer, event_message, read_message, watched, write_message, AppEvent, Host,
 };
-use domicile_launch::control::{Request, Response};
-use domicile_launch::control_socket::{advertised, ask, listen, PATIENCE, VARIABLE};
-use domicile_launch::folder_chooser::choose_folder;
-use domicile_launch::history::CLEAR_WITHIN;
-use domicile_launch::notification::session_bus;
+use domicile_control::history::CLEAR_WITHIN;
+use domicile_control::socket::{advertised, ask, listen, PATIENCE, VARIABLE};
+use domicile_control::{Request, Response, EXPORT_WITHIN};
 use domicile_protocol::WatchTopic;
 use notify::Watcher as _;
 
@@ -41,7 +40,7 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     // Reading agents' sign-ins can say a line, at the desktop's log levels.
-    domicile_mcp::say_through(domicile_launch::desk_log::say);
+    domicile_mcp::say_through(domicile_log::desk::say);
     let socket =
         advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
     // The desktop waits up to PATIENCE on the engine for most requests, and
@@ -49,7 +48,7 @@ fn run() -> Result<(), String> {
     let asking = |request: &Request| {
         let patience = match request {
             Request::ClearBrowsingData(_) => CLEAR_WITHIN + PATIENCE,
-            Request::ExportLogs { .. } => domicile_launch::log_export::EXPORT_WITHIN,
+            Request::ExportLogs { .. } => EXPORT_WITHIN,
             _ => PATIENCE * 2,
         };
         ask(&socket, request, Some(patience)).map_err(|why| why.to_string())
@@ -61,21 +60,18 @@ fn run() -> Result<(), String> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let env = |name: &str| std::env::var(name).ok();
     let web_status = domicile_mcp::web::status_file(&env);
-    let signed_in = domicile_launch::profile_path::state_directory(&env)
+    let signed_in = domicile_xdg::base_dirs::domicile_state(&env)
         .map(|directory| directory.join(domicile_mcp::SIGNED_IN_FILE));
     // Where `xdg-user-dirs` names the Downloads folder.
-    let user_dirs = env("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| home.as_ref().map(|home| home.join(".config")))
+    let user_dirs = domicile_xdg::base_dirs::home(domicile_xdg::base_dirs::BaseDir::Config, &env)
         .and_then(|config| std::fs::read_to_string(config.join("user-dirs.dirs")).ok());
-    let downloads =
-        domicile_launch::app_host::downloads(&env, user_dirs.as_deref(), home.as_deref());
+    let downloads = domicile_app_host::downloads(&env, user_dirs.as_deref(), home.as_deref());
     let host = Host {
         ask: &asking,
         home: home.as_deref(),
         choose_folder: &|| {
-            let bus =
-                session_bus().map_err(|why| format!("cannot reach the session bus: {why}"))?;
+            let bus = connected(zbus::connection::Builder::session())
+                .map_err(|why| format!("cannot reach the session bus: {why}"))?;
             choose_folder(&bus, "Load an unpacked extension")
         },
         read: &|path| std::fs::read_to_string(path),

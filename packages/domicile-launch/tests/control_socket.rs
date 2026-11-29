@@ -6,12 +6,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use domicile_control::socket::{address, advertised, ask, hold, listen, AskError, NotInADesktop};
+use domicile_control::{Request, Response};
 use domicile_launch::cli::MonitorMode;
-use domicile_launch::control::{Request, Response};
-use domicile_launch::control_socket::{
-    address, advertised, answer_one, ask, hold, listen, serve_one, take, AskError, Lenders,
-    NotInADesktop, TakeError,
-};
+use domicile_launch::control_socket::{answer_one, serve_one, take, Lenders, TakeError};
 use domicile_protocol::{HostMessage, Scale, Theme, WatchTopic};
 
 /// Read timeout: long enough not to flake under load, short enough to keep the
@@ -150,7 +148,7 @@ fn a_command_reaches_the_desktop_and_the_answer_comes_back() {
                 &domicile_launch::control::Desktop {
                     capture: &|_| panic!("a question about this desktop reaches no engine"),
                     record: &|| panic!("a question about this desktop records nothing"),
-                    files: &domicile_launch::control::SettingsFiles::default(),
+                    files: &domicile_control::SettingsFiles::default(),
                     load: &|_| panic!("a question about this desktop reaches no engine"),
                     shell: &domicile_launch::shell_path::Shell {
                         files: domicile_launch::shell_path::ShellFiles::Directory,

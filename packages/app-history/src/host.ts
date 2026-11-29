@@ -1,6 +1,6 @@
 // `domicile-app-host`, the process the app runs, as History uses it: the
 // browser's history, its browsing data and its windows. Every reply is parsed.
-// The protocol is `domicile_launch::app_host`'s, which the client is
+// The protocol is `domicile_app_host`'s, which the client is
 // generated from.
 
 import { spawnedAppHost } from "@domicile-desktop/app-host-client";

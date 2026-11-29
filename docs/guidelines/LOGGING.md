@@ -35,7 +35,7 @@ user-facing side: where lines go and how to turn them up.
 |---|---|
 | The compositor | `tracing` (`error!`, `debug!`, …). Its module maps to a subsystem in `log_levels.rs`; a new module joins `MODULES`. |
 | The launcher (`domicile` running the desktop) | `domicile_launch::launcher_log` (`error`, `warn`, `info`, `debug`; `showing`). |
-| A process the desktop starts that `set-log-level` doesn't reach, such as `domicile mcp --relay` | `domicile_launch::desk_log::say(subsystem, level, …)`: asks the desktop's levels for each line below an error. |
+| A process the desktop starts that `set-log-level` doesn't reach, such as `domicile mcp --relay` | `domicile_log::desk::say(subsystem, level, …)`: asks the desktop's levels for each line below an error. |
 | The engine | `LOG(ERROR)` for errors, `VLOG(n)` below. A new file joins its subsystem's patterns in `engine_log_levels.rs`. Engine logging stays in `.cc` files. |
 | A shell, or the SDK | `logger(subsystem)` from `@domicile-desktop/sdk/logger`. |
 

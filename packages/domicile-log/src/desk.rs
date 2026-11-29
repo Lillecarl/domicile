@@ -8,9 +8,9 @@ use std::io::Write;
 
 use domicile_protocol::{LogLevel, LogLevels, Subsystem};
 
-use crate::control::{Request, Response};
-use crate::control_socket::{advertised, ask, VARIABLE};
-use crate::launcher_log::{line, shown, threshold_of};
+use crate::{line, shown, threshold_of};
+use domicile_control::socket::{advertised, ask, VARIABLE};
+use domicile_control::{Request, Response};
 
 /// How long the desktop has to say its levels.
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(2);

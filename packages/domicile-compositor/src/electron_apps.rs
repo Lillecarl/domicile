@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use tracing::{error, info};
 
 use domicile_host::electron_entries::write_electron_entries;
+use domicile_xdg::base_dirs::{home, process_env, BaseDir};
 use domicile_xdg::data_dirs::data_dirs;
 
 /// Writes the entries for `apps` into `out`, from the entries this
@@ -15,17 +16,8 @@ use domicile_xdg::data_dirs::data_dirs;
 /// An app without an entry, or whose entry is in the data home where no copy
 /// can override it, is logged as an error: starting it runs its own Electron.
 pub fn write_the_electron_entries(out: &Path, apps: &[String]) {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let dirs = data_dirs(
-        std::env::var_os("XDG_DATA_HOME"),
-        std::env::var_os("XDG_DATA_DIRS"),
-        home.as_deref(),
-    );
-    let data_home = std::env::var_os("XDG_DATA_HOME")
-        .filter(|set| !set.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| home.map(|home| home.join(".local/share")))
-        .map(|dir| dir.join("applications"));
+    let dirs = data_dirs(&process_env);
+    let data_home = home(BaseDir::Data, &process_env).map(|dir| dir.join("applications"));
     let applications: Vec<PathBuf> = dirs
         .iter()
         .filter(|dir| dir.as_path() != out)

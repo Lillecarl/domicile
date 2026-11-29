@@ -121,7 +121,7 @@ expect "the supervisor still ends its up line with its socket" "yes" \
      echo yes || echo no)"
 expect "and that variable is still the one the script matches on" "yes" \
   "$(grep -qF 'VARIABLE: &str = "DOMICILE_SOCK"' \
-       "$ROOT/packages/domicile-launch/src/control_socket.rs" && echo yes || echo no)"
+       "$ROOT/packages/domicile-control/src/socket.rs" && echo yes || echo no)"
 expect "and it still says when a desktop is up" "yes" \
   "$(grep -qF '"domicile is up.' "$SUPERVISOR" && echo yes || echo no)"
 

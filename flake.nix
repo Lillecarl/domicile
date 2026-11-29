@@ -738,7 +738,8 @@
         cargoBuildFlags = [
           "-p" "domicile-compositor" "--bin" "domicile-compositor"
           "-p" "domicile-recorder" "--bin" "domicile-recorder"
-          "-p" "domicile-launch" "--bin" "domicile" "--bin" "domicile-open-url" "--bin" "domicile-xdg-open" "--bin" "domicile-xdg-email" "--bin" "domicile-history" "--bin" "domicile-settings" "--bin" "domicile-app-host"
+          "-p" "domicile-launch" "--bin" "domicile" "--bin" "domicile-open-url" "--bin" "domicile-xdg-open" "--bin" "domicile-xdg-email" "--bin" "domicile-history" "--bin" "domicile-settings"
+          "-p" "domicile-app-host" "--bin" "domicile-app-host"
           "-p" "domicile-miracast" "--bin" "domicile-miracast"
         ];
 

@@ -33,6 +33,7 @@ use domicile_protocol::{
     SystemError, Theme,
 };
 use domicile_xdg::app_names::application_dirs;
+use domicile_xdg::base_dirs::{domicile_state, home, process_env, BaseDir};
 use domicile_xdg::data_dirs::data_dirs;
 use domicile_xdg::mime_apps::{default_handler, lists};
 use tracing::{debug, warn};
@@ -512,28 +513,21 @@ pub fn serve(
     casting: ScreenCasting,
 ) -> Portals {
     let environment = activation_environment(ours, in_a_window);
+    let state = domicile_state(&process_env);
     let (mut backends, changes) = Backends::new(
         notifications,
-        Tokens::load(domicile_portal::restore::path(
-            std::env::var_os("XDG_STATE_HOME").map(PathBuf::from),
-            std::env::var_os("HOME").map(PathBuf::from),
-        )),
-        Shortcuts::new(domicile_host::global_shortcuts::saved_file(
-            std::env::var("XDG_STATE_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
-        )),
+        Tokens::load(domicile_portal::restore::path(state.clone())),
+        Shortcuts::new(domicile_host::global_shortcuts::saved_file(state.clone())),
     );
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let state_home =
-        xdg_home("XDG_STATE_HOME", home.as_deref(), ".local/state").unwrap_or_else(|| {
-            warn!(
-                "neither XDG_STATE_HOME nor HOME is set; a wallpaper set \
-                 through the portal lasts until reboot"
-            );
-            std::env::temp_dir()
-        });
-    backends.pictures = Arc::new(Pictures::load(state_home.join("domicile/wallpaper")));
-    backends.config_home = xdg_home("XDG_CONFIG_HOME", home.as_deref(), ".config");
+    let kept = state.clone().unwrap_or_else(|| {
+        warn!(
+            "neither XDG_STATE_HOME nor HOME is an absolute path; a wallpaper \
+             set through the portal lasts until reboot"
+        );
+        std::env::temp_dir().join("domicile")
+    });
+    backends.pictures = Arc::new(Pictures::load(kept.join("wallpaper")));
+    backends.config_home = home(BaseDir::Config, &process_env);
     let shots = Shots {
         shoot: screenshot::shooting(casting.casting.clone()),
         shoot_window: screenshot::shooting_windows(casting.casting.clone()),
@@ -555,10 +549,7 @@ pub fn serve(
         links: links.clone(),
         agents: domicile_agents::Door::new(
             backends.queue.clone(),
-            domicile_agents::path(
-                std::env::var_os("XDG_STATE_HOME").map(PathBuf::from),
-                std::env::var_os("HOME").map(PathBuf::from),
-            ),
+            domicile_agents::path(state),
             recording::system_clock(),
             domicile_agents::PATIENCE,
             domicile_agents::accessibility::on_the_session_bus(),
@@ -609,15 +600,6 @@ pub fn serve(
     portals
 }
 
-/// An XDG base directory: `variable` when set and absolute, else `fallback`
-/// under `home`.
-fn xdg_home(variable: &str, home: Option<&std::path::Path>, fallback: &str) -> Option<PathBuf> {
-    std::env::var_os(variable)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| home.map(|home| home.join(fallback)))
-}
-
 /// Serves the interfaces, sets the activation environment each time this desk
 /// takes the name, and signals each change. Returns on failure or when every
 /// handle is dropped.
@@ -634,13 +616,12 @@ fn answer(
     in_a_window: bool,
     changes: &Receiver<Told>,
 ) -> Result<(), zbus::Error> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let data_dirs = data_dirs(
-        std::env::var_os("XDG_DATA_HOME"),
-        std::env::var_os("XDG_DATA_DIRS"),
-        home.as_deref(),
-    );
-    let home = home.unwrap_or_else(|| "/".into()).display().to_string();
+    let data_dirs = data_dirs(&process_env);
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/".into())
+        .display()
+        .to_string();
     let connection = zbus::block_on(
         export(
             Builder::session(),
@@ -988,19 +969,8 @@ fn mail_client(spawn: impl Fn(&[String]) + Send + Sync + 'static, links: Links) 
         if links.open(url, Some(app_id).filter(|id| !id.is_empty())) {
             return Ok(());
         }
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let applications = application_dirs(&data_dirs(
-            std::env::var_os("XDG_DATA_HOME"),
-            std::env::var_os("XDG_DATA_DIRS"),
-            home.as_deref(),
-        ));
-        let lists = lists(
-            std::env::var_os("XDG_CONFIG_HOME"),
-            std::env::var_os("XDG_CONFIG_DIRS"),
-            &applications,
-            home.as_deref(),
-            CURRENT_DESKTOP,
-        );
+        let applications = application_dirs(&data_dirs(&process_env));
+        let lists = lists(&process_env, &applications, CURRENT_DESKTOP);
         let terminal = domicile_xdg::desk_terminal::current();
         let handler = default_handler(
             &["x-scheme-handler/mailto"],

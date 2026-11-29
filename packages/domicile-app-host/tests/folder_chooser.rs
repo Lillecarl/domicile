@@ -5,8 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use domicile_launch::folder_chooser::choose_folder;
-use domicile_launch::notification::connected;
+use domicile_app_host::folder_chooser::{choose_folder, connected};
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 /// Where the fake portal says each request lives.

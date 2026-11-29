@@ -3,7 +3,8 @@
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 
-use domicile_launch::control::{to_line, Response, Subscription};
+use domicile_control::{to_line, Response};
+use domicile_launch::control::Subscription;
 use domicile_launch::subscription::follow;
 use domicile_protocol::{HostMessage, Theme, WatchTopic};
 

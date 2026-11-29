@@ -11,7 +11,7 @@
 
 #![allow(
     clippy::print_stderr,
-    reason = "a command's stderr is for whoever ran it; the desktop's own lines go through launcher_log, and agents' through desk_log"
+    reason = "a command's stderr is for whoever ran it; the desktop's own lines go through launcher_log, and agents' through domicile_log::desk"
 )]
 
 use std::io::{BufRead, BufReader, IsTerminal, Write};
@@ -25,6 +25,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use domicile_atspi::{self as accessibility, AtSpi, Element};
+use domicile_config::is_module;
+use domicile_control::history::CLEAR_WITHIN;
+use domicile_control::socket::{
+    address, advertised, ask, hold, listen, PATIENCE as ANSWER_WITHIN, VARIABLE,
+};
+use domicile_control::{ExportTo, Request, Response, SettingsFiles, EXPORT_WITHIN};
 use domicile_launch::agent_lending::{admit, forward_actions, DECIDING_WITHIN};
 use domicile_launch::app_entry::app_entry;
 use domicile_launch::build_progress::{bar, heard, Heard as BuilderHeard, Step};
@@ -51,15 +57,10 @@ use domicile_launch::compositor_socket::{
     shoot_desk, status, stop_agent, theme, windows,
 };
 use domicile_launch::config_check::check;
-use domicile_launch::config_path::{config_file, is_module, ConfigFile};
+use domicile_launch::config_path::{config_file, ConfigFile};
 use domicile_launch::config_watch;
-use domicile_launch::control::{
-    answer, AgentLetIn, Desktop as ControlDesktop, Request, Response, SettingsFiles,
-};
-use domicile_launch::control_socket::{
-    address, advertised, ask, hold, listen, serve_one, take, Control, Lenders,
-    PATIENCE as ANSWER_WITHIN, VARIABLE,
-};
+use domicile_launch::control::{answer, AgentLetIn, Desktop as ControlDesktop};
+use domicile_launch::control_socket::{serve_one, take, Control, Lenders};
 use domicile_launch::dev::{dev_socket, going_back, loading};
 use domicile_launch::electron_app::{
     app_icon, app_name, electron_app, journal_name, UNSUPPORTED_EXIT,
@@ -71,16 +72,13 @@ use domicile_launch::engine_log_levels::{engine_levels, starting_switches};
 use domicile_launch::graphical_session;
 use domicile_launch::heard::Heard;
 use domicile_launch::help::{command_help, error, overview, version_lines, with_usage};
-use domicile_launch::history::CLEAR_WITHIN;
 use domicile_launch::idle_inhibit::{exit_code, inhibit_idle};
 use domicile_launch::install_app::{data_home, install_app, Fetched};
-use domicile_launch::journal::{self, stderr_is_the_journal};
 use domicile_launch::launcher_log;
 use domicile_launch::listing::{
     agents_table, bindings_table, displays_table, inputs_table, log_levels_table,
     shell_commands_table, status_table, windows_table,
 };
-use domicile_launch::log_export;
 use domicile_launch::man;
 use domicile_launch::milestones::{reach, Milestone, Stalled};
 use domicile_launch::monitor_lending::{forward_sizes, lend};
@@ -92,7 +90,7 @@ use domicile_launch::paint::{Paint, Style};
 use domicile_launch::platform::platform;
 use domicile_launch::power::{confirmed, Power};
 use domicile_launch::profile_claim::claim;
-use domicile_launch::profile_path::{profile_directory, state_directory};
+use domicile_launch::profile_path::profile_directory;
 use domicile_launch::recent_log::{self, from_the_journal};
 use domicile_launch::restart::{
     clear_the_last_compositor, clear_the_last_engine, clear_the_last_one, keep_a_desktop_up,
@@ -115,8 +113,10 @@ use domicile_launch::supervise::{catch_interrupts, interrupted, Listener, Runnin
 use domicile_launch::trace::{self, producer_socket};
 use domicile_launch::uninstall_app::uninstall_app;
 use domicile_launch::version::engine as engine_version;
+use domicile_log::journal::{self, stderr_is_the_journal};
 use domicile_mcp as mcp;
 use domicile_protocol::{focused_window, LogLevels, Theme, WatchTopic, WindowKind};
+use domicile_xdg::base_dirs::domicile_state;
 use domicile_xdg::data_dirs::data_dirs;
 use domicile_xdg::desk_terminal;
 use domicile_xdg::mime_apps::lists;
@@ -165,7 +165,7 @@ const WORTH_REPEATING: usize = 20;
 
 fn main() -> ExitCode {
     // The MCP server's own lines follow the desktop's log levels.
-    domicile_mcp::say_through(domicile_launch::desk_log::say);
+    domicile_mcp::say_through(domicile_log::desk::say);
     // An Electron app's wrappers reached its program: see `electron_wrapper`.
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|first| first == RECORD) {
@@ -366,14 +366,17 @@ fn run() -> Result<ExitCode, String> {
         }
         Invocation::Logs { follow } => logs_printed(follow),
         Invocation::ExportLogs { file, redact } => {
-            let file = file.unwrap_or_else(|| log_export::file_name(recent_log::now()));
             // Absolute here, since the desktop does not share this working
             // directory.
-            asked(&Request::ExportLogs {
-                file: std::path::absolute(&file)
-                    .map_err(|why| format!("cannot tell where {file} is: {why}"))?,
-                redact,
-            })
+            let absolute = |path: &str| {
+                std::path::absolute(path)
+                    .map_err(|why| format!("cannot tell where {path} is: {why}"))
+            };
+            let to = match file {
+                Some(file) => ExportTo::File(absolute(&file)?),
+                None => ExportTo::Folder(absolute(".")?),
+            };
+            asked(&Request::ExportLogs { to, redact })
         }
         Invocation::InstallApp { url } => installed(&url),
         Invocation::UninstallApp { url } => uninstalled(&url),
@@ -663,22 +666,15 @@ fn own_stream(run: &mut Command, name: &str) {
 
 /// Where this desk's types and defaults are, from the XDG environment.
 fn places() -> Places {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let data_dirs = data_dirs(
-        std::env::var_os("XDG_DATA_HOME"),
-        std::env::var_os("XDG_DATA_DIRS"),
-        home.as_deref(),
-    );
+    let data_dirs = data_dirs(&domicile_xdg::base_dirs::process_env);
     let applications: Vec<PathBuf> = data_dirs
         .iter()
         .map(|dir| dir.join("applications"))
         .collect();
     Places {
         lists: lists(
-            std::env::var_os("XDG_CONFIG_HOME"),
-            std::env::var_os("XDG_CONFIG_DIRS"),
+            &domicile_xdg::base_dirs::process_env,
             &applications,
-            home.as_deref(),
             DESKTOP,
         ),
         data_dirs,
@@ -1173,7 +1169,7 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
         Request::ConfigureDisplay { .. } => Some(CONFIGURE_WITHIN + ANSWER_WITHIN),
         Request::ShootDesk { .. } => Some(CAPTURE_WITHIN + ANSWER_WITHIN),
         Request::DevTools { .. } => Some(DEVTOOLS_WITHIN + ANSWER_WITHIN),
-        Request::ExportLogs { .. } => Some(log_export::EXPORT_WITHIN),
+        Request::ExportLogs { .. } => Some(EXPORT_WITHIN),
         // Longer than the supervisor waits for the compositor, so its own
         // failure reaches this terminal rather than a timeout.
         Request::Launch { .. } => Some(ANSWER_WITHIN + ANSWER_WITHIN + ANSWER_WITHIN),
@@ -1383,7 +1379,7 @@ fn agents_served_over_http(http: domicile_launch::cli::McpHttp) -> Result<ExitCo
 
 /// Says `said` as an error of the agents this process serves.
 fn agents_error(said: &str) {
-    domicile_launch::desk_log::say(
+    domicile_log::desk::say(
         domicile_protocol::Subsystem::Agents,
         domicile_protocol::LogLevel::Error,
         said,
@@ -1400,7 +1396,7 @@ fn agents_served_through_relay(relay: Option<String>) -> Result<ExitCode, String
     let relay = relay.unwrap_or_else(|| mcp::web::RELAY.to_string());
     let host = mcp::web::reach(mcp::web::Reach {
         relay: relay.clone(),
-        state: state_directory(&|name| std::env::var(name).ok())
+        state: domicile_state(&|name| std::env::var(name).ok())
             .map(|directory| directory.join("relay.json")),
         directory: mcp::web::LETS_ENCRYPT.to_string(),
         local,
@@ -1425,7 +1421,7 @@ fn agents_served_at(listener: std::net::TcpListener, base: String) -> Result<Exi
     let web = mcp::Web {
         listener,
         base,
-        state: state_directory(&|name| std::env::var(name).ok())
+        state: domicile_state(&|name| std::env::var(name).ok())
             .map(|directory| directory.join(mcp::SIGNED_IN_FILE)),
         ask: Box::new(
             |client: &str, site: &str, matching: &str, answer: mcp::Answer| {
@@ -1447,7 +1443,7 @@ fn agents_served_at(listener: std::net::TcpListener, base: String) -> Result<Exi
         sweep_every: std::time::Duration::from_secs(60),
         let_go_after: mcp::LET_GO_AFTER,
         debug: Box::new(|said: &str| {
-            domicile_launch::desk_log::say(
+            domicile_log::desk::say(
                 domicile_protocol::Subsystem::Agents,
                 domicile_protocol::LogLevel::Debug,
                 said,
@@ -2528,7 +2524,7 @@ fn start_an_engine(desktop: &Desktop, running: &mut Running) -> Result<(), Down>
 /// registers only those, with an error in the log: the other apps run on
 /// their own Electron, as the engine does with a wrong switch.
 fn electron_schemes(env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
-    let Some(state) = state_directory(env) else {
+    let Some(state) = domicile_state(env) else {
         return schemes_switch(electron_schemes::KNOWN).expect("the known schemes register");
     };
     let path = state.join(electron_schemes::RECORD);

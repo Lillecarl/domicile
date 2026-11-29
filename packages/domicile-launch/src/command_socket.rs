@@ -11,7 +11,6 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
-use crate::browser_profiles::BrowserProfileList;
 use crate::command::{
     browser_profiles_line, browser_windows_line, clear_browsing_data_line, clear_site_data_line,
     config_extensions_line, configure_extension_line, delete_history_line, devtools_line,
@@ -22,14 +21,17 @@ use crate::command::{
     site_privacy_line, uninstall_extension_line, visits_line, BrowserWindowLayout, Reply,
     NO_SHELL_WINDOW,
 };
-use crate::control::AppReuse;
-use crate::extensions::{ExtensionSettings, InstalledExtension};
-use crate::history::{BrowsingData, HistoryItem, HistoryQuery};
-use crate::media_devices::{MediaDevices, MediaKind};
 use crate::shell_path::Shell;
-use crate::site_data::SiteData;
-use crate::site_permissions::{SitePermission, SiteSettings};
-use crate::site_privacy::{SitePrivacy, SitePrivacyChange};
+use domicile_control::{
+    browser_profiles::BrowserProfileList,
+    extensions::{ExtensionSettings, InstalledExtension},
+    history::{BrowsingData, HistoryItem, HistoryQuery},
+    media_devices::{MediaDevices, MediaKind},
+    site_data::SiteData,
+    site_permissions::{SitePermission, SiteSettings},
+    site_privacy::{SitePrivacy, SitePrivacyChange},
+    AppReuse,
+};
 
 /// Why the engine did not carry out a command.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

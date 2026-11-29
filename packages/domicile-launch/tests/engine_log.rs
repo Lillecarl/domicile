@@ -5,7 +5,7 @@
 //! engine's errors and not its chatter.
 
 use domicile_launch::engine_log::EngineLog;
-use domicile_launch::journal::{Entry, Priority};
+use domicile_log::journal::{Entry, Priority};
 
 fn one(line: &str) -> Entry {
     EngineLog::new().entry(line)

@@ -18,6 +18,9 @@
 //! is their schema, which the apps' client is generated from
 //! (`packages/app-host-client/src/wire-schemas.ts` and `wire-types.ts`).
 
+pub mod folder_chooser;
+mod shell_options;
+
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -28,16 +31,18 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::browser_profiles::BrowserProfileList;
-use crate::config_path::is_module;
-use crate::control::{Request, Response, SettingsFiles};
-use crate::extensions::{ExtensionSettings, InstalledExtension};
-use crate::history::{BrowsingData, HistoryItem, HistoryQuery};
-use crate::media_devices::{MediaDevices, MediaKind};
 use crate::shell_options::problems;
-use crate::site_data::SiteData;
-use crate::site_permissions::{SitePermission, SiteSettings};
-use crate::site_privacy::{SitePrivacy, SitePrivacyChange};
+use domicile_config::is_module;
+use domicile_control::{
+    browser_profiles::BrowserProfileList,
+    extensions::{ExtensionSettings, InstalledExtension},
+    history::{BrowsingData, HistoryItem, HistoryQuery},
+    media_devices::{MediaDevices, MediaKind},
+    site_data::SiteData,
+    site_permissions::{SitePermission, SiteSettings},
+    site_privacy::{SitePrivacy, SitePrivacyChange},
+    {ExportTo, Request, Response, SettingsFiles},
+};
 use domicile_mcp::web::WebStatus;
 use domicile_mcp::SignedIn;
 use domicile_protocol::{ConfigKey, ConfigOverride, KnownAgents, LogLevel, LogLevels, MonitorInfo};
@@ -379,7 +384,7 @@ struct ShownExtension {
 /// `wire/app-host.schema.json` holds it, and the apps' side of the protocol
 /// is generated from that.
 pub fn app_host_schema() -> schemars::Schema {
-    crate::wire_schema::both_ways(
+    domicile_control::wire_schema::both_ways(
         "AppHostMessage",
         "A message between an app and `domicile-app-host`: a request, the host's reply to it, or an event.",
         |writing| vec![writing.subschema_for::<AppReply>(), writing.subschema_for::<AppEvent>()],
@@ -602,8 +607,8 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<AppReply, String> {
                 .ok_or("HOME is not set, so there is no Downloads folder to save to")?;
             std::fs::create_dir_all(folder)
                 .map_err(|why| format!("cannot make {}: {why}", folder.display()))?;
-            let file = folder.join(crate::log_export::file_name(crate::recent_log::now()));
-            match (host.ask)(&Request::ExportLogs { file, redact })? {
+            let to = ExportTo::Folder(folder.to_path_buf());
+            match (host.ask)(&Request::ExportLogs { to, redact })? {
                 Response::ExportedLogs { file, unhidden } => Ok(AppReply::ExportedLogs {
                     path: file,
                     unhidden,

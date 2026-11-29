@@ -87,13 +87,13 @@ pub fn spawn_client(
 /// An app that can't have a stream writes where the compositor does, which
 /// is logged.
 pub fn own_stream(child: &mut Command, program: &str) {
-    if !domicile_launch::journal::is_the_journal(std::io::stdout().as_fd()) {
+    if !domicile_log::journal::is_the_journal(std::io::stdout().as_fd()) {
         return;
     }
     let name = stream_name(program);
-    if let Err(why) = domicile_launch::journal::give_stream(
+    if let Err(why) = domicile_log::journal::give_stream(
         child,
-        Path::new(domicile_launch::journal::STREAM_SOCKET),
+        Path::new(domicile_log::journal::STREAM_SOCKET),
         &name,
     ) {
         warn!("{name} writes to the compositor's stderr: no journal stream: {why}");

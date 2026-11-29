@@ -9,7 +9,7 @@
 
 use domicile_protocol::{LogLevel, LogLevels, Subsystem};
 
-use crate::journal::Priority;
+use domicile_log::journal::Priority;
 
 /// What the engine's `set_log_levels` takes.
 #[derive(Debug, Clone, PartialEq, Eq)]

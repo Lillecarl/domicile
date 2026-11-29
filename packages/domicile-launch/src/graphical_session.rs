@@ -20,7 +20,7 @@
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
-use crate::control_socket::VARIABLE;
+use domicile_control::socket::VARIABLE;
 
 /// The unit started while the desktop is the session. It has
 /// `BindsTo=graphical-session.target`.

@@ -4,20 +4,20 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use domicile_app_host::{answer, downloads, read_message, watched, write_message, Host};
 use domicile_config::AdBlocking;
-use domicile_launch::app_host::{answer, downloads, read_message, watched, write_message, Host};
-use domicile_launch::browser_profiles::{
+use domicile_control::browser_profiles::{
     BrowserProfileList, ListedBrowserProfile, ListedBrowserSite, ProfileExtension,
 };
-use domicile_launch::control::{Request, Response, SettingsFiles};
-use domicile_launch::extensions::{
+use domicile_control::extensions::{
     ExtensionSettings, InstalledExtension, SiteAccess, SiteAccessMode,
 };
-use domicile_launch::history::{BrowsingData, HistoryItem, HistoryQuery};
-use domicile_launch::media_devices::{MediaDevice, MediaDevices, MediaKind};
-use domicile_launch::site_data::SiteData;
-use domicile_launch::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
-use domicile_launch::site_privacy::{SitePrivacy, SitePrivacyChange};
+use domicile_control::history::{BrowsingData, HistoryItem, HistoryQuery};
+use domicile_control::media_devices::{MediaDevice, MediaDevices, MediaKind};
+use domicile_control::site_data::SiteData;
+use domicile_control::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
+use domicile_control::site_privacy::{SitePrivacy, SitePrivacyChange};
+use domicile_control::{ExportTo, Request, Response, SettingsFiles};
 use domicile_protocol::{DisplayHdr, LogLevel, LogLevels, MonitorInfo};
 use serde_json::{json, Value};
 
@@ -843,8 +843,11 @@ impl Fake {
                                 ..LogLevels::default()
                             },
                         },
-                        Request::ExportLogs { file, .. } => Response::ExportedLogs {
-                            file: file.clone(),
+                        Request::ExportLogs {
+                            to: ExportTo::Folder(folder),
+                            ..
+                        } => Response::ExportedLogs {
+                            file: folder.join("domicile-logs-2026-11-27-091203.txt"),
                             unhidden: None,
                         },
                         Request::MediaDevices => Response::MediaDevices(MediaDevices {
@@ -1032,16 +1035,18 @@ fn save_logs_exports_them_to_downloads() {
     let reply = host.answer(&json!({"id": 28, "type": "export_logs", "redact": true}));
     assert_eq!(reply["type"], "exported_logs", "{reply}");
     assert!(downloads.is_dir(), "Downloads is made if missing");
-    let [Request::ExportLogs { file, redact: true }] = &host.asked.take()[..] else {
-        panic!("the export is the desktop's");
-    };
-    assert_eq!(file.parent(), Some(downloads.as_path()));
-    let name = file.file_name().unwrap().to_str().unwrap();
-    assert!(
-        name.starts_with("domicile-logs-") && name.ends_with(".txt"),
-        "{name}"
+    assert_eq!(
+        host.asked.take(),
+        [Request::ExportLogs {
+            to: ExportTo::Folder(downloads.clone()),
+            redact: true,
+        }],
+        "the desktop names the file"
     );
-    assert_eq!(reply["path"], json!(file));
+    assert_eq!(
+        reply["path"],
+        json!(downloads.join("domicile-logs-2026-11-27-091203.txt"))
+    );
     assert_eq!(
         host.answer(&json!({"id": 29, "type": "open_downloads"})),
         json!({"id": 29, "type": "opened"})

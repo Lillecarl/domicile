@@ -1,8 +1,8 @@
 //! The lines a desktop said lately, kept for `domicile logs` and
 //! `domicile export-logs` when they did not go to the journal.
 
-use domicile_launch::journal::{Entry, Priority};
 use domicile_launch::recent_log::{compositor_line, from_journal, Recent, Said};
+use domicile_log::journal::{Entry, Priority};
 
 fn said(message: &str) -> Said {
     Said {

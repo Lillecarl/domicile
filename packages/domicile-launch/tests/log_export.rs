@@ -1,8 +1,8 @@
 //! The file `domicile export-logs` writes: what someone attaches to a bug.
 
-use domicile_launch::journal::Priority;
 use domicile_launch::log_export::{report, Report};
 use domicile_launch::recent_log::Said;
+use domicile_log::journal::Priority;
 use domicile_protocol::{LogLevel, LogLevels};
 
 fn said(message: &str) -> Said {

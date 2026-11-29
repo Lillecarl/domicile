@@ -27,6 +27,19 @@ pub enum Priority {
     Debug = 7,
 }
 
+impl Priority {
+    /// The priority a line at `level` is said at.
+    pub fn of(level: domicile_protocol::LogLevel) -> Priority {
+        use domicile_protocol::LogLevel;
+        match level {
+            LogLevel::Error => Priority::Error,
+            LogLevel::Warn => Priority::Warning,
+            LogLevel::Info => Priority::Info,
+            LogLevel::Debug | LogLevel::Trace => Priority::Debug,
+        }
+    }
+}
+
 /// One journal entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {

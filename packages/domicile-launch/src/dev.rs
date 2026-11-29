@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::control::{Request, Response};
 use crate::shell_path::{Shell, ShellFiles};
+use domicile_control::{Request, Response};
 
 /// Where the dev server of the `domicile dev` with process id `pid` listens:
 /// in the user's runtime directory, which only they can open.

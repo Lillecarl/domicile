@@ -1,6 +1,6 @@
-// Generated from `domicile-launch/wire/app-host.schema.json` by
+// Generated from `domicile-app-host/wire/app-host.schema.json` by
 // `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
-// `packages/domicile-launch/src/app_host.rs`, write its schema afresh (see
+// `packages/domicile-app-host/src/lib.rs`, write its schema afresh (see
 // `tests/app_host_schema.rs` there) and run `bun run generate` in
 // `packages/chrome-sdk`.
 //

@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
-use crate::control::{to_line, Request, Response};
+use domicile_control::{to_line, Request, Response};
 
 /// What the compositor holds for a lent connection.
 pub trait Lending: Send + Sync + 'static {

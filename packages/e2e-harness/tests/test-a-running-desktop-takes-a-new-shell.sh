@@ -31,7 +31,7 @@ command -v python3 >/dev/null 2>&1 || {
 }
 
 echo "== building domicile =="
-( cd "$ROOT" && cargo build -q -p domicile-launch --bins ) || {
+( cd "$ROOT" && cargo build -q -p domicile-launch --bins -p domicile-app-host ) || {
   echo "FAIL: domicile would not build"; exit 1; }
 DOMICILE="$TARGET/debug/domicile"
 [ -x "$DOMICILE" ] || { echo "FAIL: no binary at $DOMICILE"; exit 1; }

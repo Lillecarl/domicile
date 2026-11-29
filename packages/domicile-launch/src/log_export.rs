@@ -7,10 +7,6 @@ use domicile_protocol::LogLevels;
 use crate::recent_log::Said;
 use crate::redact::redacted;
 
-/// How long an export may take: it asks the compositor three things and
-/// reads the journal.
-pub const EXPORT_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
-
 /// The name an export takes at `now`, microseconds since the epoch:
 /// `domicile-logs-2026-11-27-091203.txt`, in local time.
 pub fn file_name(now: u64) -> String {

@@ -28,7 +28,7 @@ History page ─ spawn, stdio ─▶ domicile-app-host ─ DOMICILE_SOCK ─▶ 
 |---|---|
 | Visits and their favicons go into the profile's history | `AttachTabHelpers` gives every tab guest a `HistoryTabHelper` and a favicon driver (`chrome/browser/domicile/domicile_tab_helpers.cc`). An app window gets `AttachAppTabHelpers`, which leaves out the `HistoryTabHelper`. Patch 0106 lets the helper record a guest, which is in no `Browser`. |
 | The app | `history.js`, an app module in `libexec/domicile/app-modules/history`. `DOMICILE_APP_MODULES` names another directory of app modules. |
-| The host | `domicile-app-host`, which Settings also spawns ([SETTINGS.md](SETTINGS.md#how-it-works)). Protocol: `domicile_launch::app_host`. |
+| The host | `domicile-app-host`, which Settings also spawns ([SETTINGS.md](SETTINGS.md#how-it-works)). Protocol: `domicile_app_host`. |
 | Listing and searching | The engine's `history` command: the pages matching a search, last visited before a time, each with its favicon as a `data:` URL. `visits` gives the times a page was visited. |
 | Removing entries | The engine's `delete_history` command deletes visits by their times. |
 | Clearing browsing data | The engine's `clear_browsing_data` command clears the named data types since a time, for the named origins or every origin. |

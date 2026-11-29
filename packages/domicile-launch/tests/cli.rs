@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
+use domicile_control::{AppReuse, Request, Switch, ThemeChange};
 use domicile_launch::cli::{
     invocation, monitor_mode, monitor_size, CliError, Invocation, Listing, McpHttp, MonitorMode,
 };
 use domicile_launch::commands::COMMANDS;
-use domicile_launch::control::{AppReuse, Request, Switch, ThemeChange};
 use domicile_launch::power::Power;
 use domicile_protocol::{
     DeskRect, DisplayChange, DisplayTransform, EmulatedInput, LogLevel, PointerButton, Scale,
@@ -1929,7 +1929,7 @@ fn agent_takes_one_name() {
 
 #[test]
 fn agents_are_listed_stopped_by_session_and_forgotten_by_name() {
-    use domicile_launch::control::Request;
+    use domicile_control::Request;
     assert_eq!(
         run(&["list-agents", "--json"]),
         Ok(Invocation::List {

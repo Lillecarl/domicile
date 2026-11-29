@@ -4,6 +4,15 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use domicile_config::AdBlocking;
+use domicile_control::extensions::{
+    ExtensionSettings, InstalledExtension, SiteAccess, SiteAccessMode,
+};
+use domicile_control::history::{BrowsingData, HistoryItem, HistoryQuery};
+use domicile_control::media_devices::{MediaDevice, MediaDevices, MediaKind};
+use domicile_control::site_data::SiteData;
+use domicile_control::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
+use domicile_control::site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection};
+use domicile_control::AppReuse;
 use domicile_launch::command::{
     browser_profiles_line, browser_windows_line, clear_browsing_data_line, clear_site_data_line,
     config_extensions_line, configure_extension_line, delete_history_line, devtools_line,
@@ -13,16 +22,7 @@ use domicile_launch::command::{
     set_site_permission_line, set_site_privacy_line, site_data_line, site_permissions_line,
     site_privacy_line, uninstall_extension_line, visits_line, Reply,
 };
-use domicile_launch::control::AppReuse;
-use domicile_launch::extensions::{
-    ExtensionSettings, InstalledExtension, SiteAccess, SiteAccessMode,
-};
-use domicile_launch::history::{BrowsingData, HistoryItem, HistoryQuery};
-use domicile_launch::media_devices::{MediaDevice, MediaDevices, MediaKind};
 use domicile_launch::shell_path::{Shell, ShellFiles};
-use domicile_launch::site_data::SiteData;
-use domicile_launch::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
-use domicile_launch::site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection};
 
 #[test]
 fn a_load_shell_names_the_version_it_is_written_in() {

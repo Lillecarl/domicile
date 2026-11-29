@@ -94,15 +94,17 @@ use domicile_config::AdBlocking;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::browser_profiles::BrowserProfileList;
-use crate::control::AppReuse;
-use crate::extensions::{ExtensionSettings, InstalledExtension};
-use crate::history::{BrowsingData, HistoryItem, HistoryQuery};
-use crate::media_devices::{MediaDevices, MediaKind};
 use crate::shell_path::{Shell, ShellFiles};
-use crate::site_data::SiteData;
-use crate::site_permissions::{Permission, Setting, SitePermission, SiteSettings};
-use crate::site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection};
+use domicile_control::{
+    browser_profiles::BrowserProfileList,
+    extensions::{ExtensionSettings, InstalledExtension},
+    history::{BrowsingData, HistoryItem, HistoryQuery},
+    media_devices::{MediaDevices, MediaKind},
+    site_data::SiteData,
+    site_permissions::{Permission, Setting, SitePermission, SiteSettings},
+    site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection},
+    AppReuse,
+};
 
 /// The protocol version the supervisor sends and the engine checks.
 ///
@@ -469,7 +471,7 @@ pub fn browser_windows_line() -> String {
 /// When a type is held both ways and its two schemas differ, which one
 /// definition cannot say.
 pub fn command_schema() -> schemars::Schema {
-    crate::wire_schema::both_ways(
+    domicile_control::wire_schema::both_ways(
         "CommandLine",
         "A line on the engine's command socket: a request, or the engine's reply.",
         |writing| vec![writing.subschema_for::<Command>()],

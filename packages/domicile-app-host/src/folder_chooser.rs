@@ -23,6 +23,17 @@ const REQUEST: &str = "org.freedesktop.portal.Request";
 /// The `Response` code for a dialog the user dismissed.
 const CANCELED: u32 = 1;
 
+/// How long the portal has to answer a call. The user's choice is a signal
+/// after it, which waits as long as the user takes.
+pub const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A connection through `builder` whose calls time out after
+/// [`ANSWER_WITHIN`], so a portal that never answers is said rather than
+/// waited on.
+pub fn connected(builder: zbus::connection::Builder<'_>) -> Result<zbus::Connection, zbus::Error> {
+    zbus::block_on(builder.method_timeout(ANSWER_WITHIN).build())
+}
+
 /// Shows the portal's folder picker titled `title` and waits for it.
 ///
 /// Returns the folder, or `None` if the user canceled.

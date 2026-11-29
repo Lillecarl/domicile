@@ -1,6 +1,5 @@
 //! Which application opens a type: `mimeapps.list` and `MimeType`.
 
-use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -512,10 +511,12 @@ mod finding_the_lists {
     fn config_lists_come_before_data_lists_and_the_desktops_own_before_the_shared() {
         assert_eq!(
             lists(
-                Some(OsString::from("/home/u/.config")),
-                Some(OsString::from("/etc/xdg:/opt/xdg")),
+                &|name| match name {
+                    "XDG_CONFIG_HOME" => Some("/home/u/.config".to_string()),
+                    "XDG_CONFIG_DIRS" => Some("/etc/xdg:/opt/xdg".to_string()),
+                    _ => None,
+                },
                 &[PathBuf::from("/home/u/.local/share/applications")],
-                None,
                 "domicile",
             ),
             [
@@ -536,10 +537,12 @@ mod finding_the_lists {
     fn unset_config_directories_are_the_specs_defaults() {
         assert_eq!(
             lists(
-                None,
-                Some(OsString::new()),
+                &|name| match name {
+                    "XDG_CONFIG_DIRS" => Some(String::new()),
+                    "HOME" => Some("/home/u".to_string()),
+                    _ => None,
+                },
                 &[],
-                Some(Path::new("/home/u")),
                 "domicile"
             ),
             [

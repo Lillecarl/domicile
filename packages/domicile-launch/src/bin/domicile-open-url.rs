@@ -12,9 +12,9 @@
 
 use std::process::ExitCode;
 
+use domicile_control::socket::{advertised, ask, PATIENCE, VARIABLE};
+use domicile_control::Request;
 use domicile_launch::address::url_for;
-use domicile_launch::control::Request;
-use domicile_launch::control_socket::{advertised, ask, PATIENCE, VARIABLE};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -15,8 +15,9 @@ use std::time::Duration;
 
 use crate::cli::{monitor_mode, MonitorMode};
 use crate::compositor_socket::{virtual_monitor, HeldMonitor};
-use crate::control::{to_line, Lent, Request, Response};
+use crate::control::Lent;
 use crate::lending::{self, Lending};
+use domicile_control::{to_line, Request, Response};
 
 /// Holds the monitor `lent` asked for, from the compositor at `chrome`,
 /// until either side hangs up. `patience` is how long the compositor may take

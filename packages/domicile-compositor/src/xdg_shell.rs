@@ -62,8 +62,10 @@ impl XdgShellHandler for DomicileCompositor {
         {
             let mut host = self.hub.host.lock().unwrap();
             let listing = self.foreign_toplevels.listing();
-            let app_id = host.app_created(owner_of(surface.wl_surface()), listing.identifier());
-            debug!(%app_id, "toplevel created -> Host::app_created");
+            let app_id = host
+                .windows
+                .app_created(owner_of(surface.wl_surface()), listing.identifier());
+            debug!(%app_id, "toplevel created -> Windows::app_created");
             // Enter every output for now; the chrome has not placed the window.
             // Some toolkits (GLFW, kitty) wait for this before drawing.
             // `enter_the_displays_each_window_is_on` updates it on placement.
@@ -113,6 +115,7 @@ impl XdgShellHandler for DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .app_titled(&app_id, title.clone());
         if let Some(titled) = titled {
             self.hub.broadcast(titled);
@@ -147,6 +150,7 @@ impl XdgShellHandler for DomicileCompositor {
                 .host
                 .lock()
                 .unwrap()
+                .windows
                 .app_desktop_id(&app_id, desktop_id);
             if let Some(named) = named {
                 self.hub.broadcast(named);
@@ -170,6 +174,7 @@ impl XdgShellHandler for DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .app_transient_for(&app_id, parent);
         if let Some(parented) = parented {
             self.hub.broadcast(parented);
@@ -220,7 +225,7 @@ impl XdgShellHandler for DomicileCompositor {
         {
             let (app_id, _) = self.popups.remove(pos);
             self.by_surface.remove(surface.wl_surface());
-            debug!(%app_id, "popup destroyed -> Host::app_closed");
+            debug!(%app_id, "popup destroyed -> Windows::app_closed");
             self.forget(&app_id);
         }
         self.an_agents_menu_went(&surface);
@@ -419,7 +424,7 @@ impl XdgActivationHandler for DomicileCompositor {
             // Separate `let` so the host guard drops before the broadcast, as
             // in `title_changed`.
             let urgent =
-                app_id.and_then(|app_id| self.hub.host.lock().unwrap().app_urgent(&app_id));
+                app_id.and_then(|app_id| self.hub.host.lock().unwrap().windows.app_urgent(&app_id));
             if let Some(urgent) = urgent {
                 self.hub.broadcast(urgent);
             }
@@ -430,6 +435,7 @@ impl XdgActivationHandler for DomicileCompositor {
                     .host
                     .lock()
                     .unwrap()
+                    .windows
                     .app_launched_from(&app_id, from)
             });
             if let Some(launched) = launched {

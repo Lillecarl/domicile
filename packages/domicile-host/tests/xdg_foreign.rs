@@ -99,24 +99,30 @@ fn an_unexported_handle_names_nothing_and_leaves_other_exports() {
 #[test]
 fn a_closed_window_takes_its_exports_with_it() {
     let mut host = Host::new();
-    let closed = host.app_created(OWNER, LISTED.to_string());
-    let open = host.app_created(OWNER, LISTED.to_string());
-    let first = host.exports_mut().export(Some(closed.clone()));
-    let second = host.exports_mut().export(Some(closed.clone()));
-    let other = host.exports_mut().export(Some(open.clone()));
+    let closed = host.windows.app_created(OWNER, LISTED.to_string());
+    let open = host.windows.app_created(OWNER, LISTED.to_string());
+    let first = host.windows.exports_mut().export(Some(closed.clone()));
+    let second = host.windows.exports_mut().export(Some(closed.clone()));
+    let other = host.windows.exports_mut().export(Some(open.clone()));
 
-    host.app_closed(&closed);
+    host.windows.app_closed(&closed);
 
     assert_eq!(
-        host.exports().parent_window_app(&parent_window(&first)),
+        host.windows
+            .exports()
+            .parent_window_app(&parent_window(&first)),
         None
     );
     assert_eq!(
-        host.exports().parent_window_app(&parent_window(&second)),
+        host.windows
+            .exports()
+            .parent_window_app(&parent_window(&second)),
         None
     );
     assert_eq!(
-        host.exports().parent_window_app(&parent_window(&other)),
+        host.windows
+            .exports()
+            .parent_window_app(&parent_window(&other)),
         Some(open)
     );
 }

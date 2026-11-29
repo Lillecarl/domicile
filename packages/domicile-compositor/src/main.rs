@@ -3,7 +3,7 @@
 //! The web engine renders the desktop, so this binary does no drawing of its
 //! own. It serves the Wayland globals clients need, manages their surfaces and
 //! buffers, and drives [`domicile_host::Host`]: a mapped toplevel calls
-//! [`Host::app_appeared`] and a closed one calls [`Host::app_closed`].
+//! [`Windows::app_mapped`] and a closed one calls [`Windows::app_closed`].
 //!
 //! Client buffers reach the engine as viz surfaces (see `engine_session`).
 //! `wl_shm` frames are first copied into a GPU buffer, or into memory for an
@@ -939,13 +939,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Before any chrome connects, so the handshake carries the desktop.
     {
         let mut host = hub.host.lock().unwrap();
-        host.describe_displays(screens.outputs().map(Advertised::described).collect());
-        host.describe_monitors(screens.outputs().map(Advertised::monitor).collect());
+        host.desktop
+            .describe_displays(screens.outputs().map(Advertised::described).collect());
+        host.desktop
+            .describe_monitors(screens.outputs().map(Advertised::monitor).collect());
         hub.portals
             .displays(screens.outputs().map(Zone::from).collect());
         // The keymap, for the browser process to decode keys. Outside ChromeOS
         // nothing else gives Chromium's layout engine one. See `keymap`.
-        host.set_keymap(keymap);
+        host.desktop.set_keymap(keymap);
         // Keybindings and the shell's options, so a reloaded page gets them
         // again.
         hand_over_the_shell_config(&mut host, keys, shell_config::options(&config));
@@ -956,23 +958,23 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // `docs/architecture/BROWSER-PROFILES.md`.
         hand_over_the_browser_profiles(&mut host, &config.browser);
         // Sites the browser draws dark while the theme is dark.
-        host.set_force_dark(config.theme.force_dark.clone());
+        host.desktop.set_force_dark(config.theme.force_dark.clone());
         // Whether and in which languages the browser checks spelling.
-        host.set_spellcheck(
+        host.desktop.set_spellcheck(
             config.spellcheck.enabled,
             config.spellcheck.languages.clone(),
         );
         // The theme, so the page paints correctly the first time. Set, not
         // `take_up_the_theme`, since there is nobody to broadcast to yet.
-        host.set_theme(config.theme.mode);
-        host.set_windows_theme(config.theme.mode);
+        host.desktop.set_theme(config.theme.mode);
+        host.desktop.set_windows_theme(config.theme.mode);
         // The rest of the config's look, which the shell follows as the
         // settings portal's clients do.
-        host.set_appearance(shell_appearance(&config.theme));
+        host.desktop.set_appearance(shell_appearance(&config.theme));
     }
     // The system tray, published through the hub. Start with an empty tray so a
     // desktop without a session bus still reports one. See `tray`.
-    hub.host.lock().unwrap().set_tray(Vec::new());
+    hub.host.lock().unwrap().desktop.set_tray(Vec::new());
     let publishing = Arc::clone(&hub);
     if hub.log_filter.set(log_filter).is_err() {
         unreachable!("the log filter is set once, here");
@@ -983,7 +985,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         in_a_window,
         move |items| {
             // Release the host before broadcasting.
-            let told = publishing.host.lock().unwrap().set_tray(items);
+            let told = publishing.host.lock().unwrap().desktop.set_tray(items);
             if let Some(message) = told {
                 publishing.broadcast(message);
             }
@@ -993,7 +995,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // list. See `notifications`.
     let publishing = Arc::clone(&hub);
     notification_server.listen(move |items| {
-        let told = publishing.host.lock().unwrap().set_notifications(items);
+        let told = publishing
+            .host
+            .lock()
+            .unwrap()
+            .desktop
+            .set_notifications(items);
         if let Some(message) = told {
             publishing.broadcast(message);
         }
@@ -1005,6 +1012,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     hub.host
         .lock()
         .unwrap()
+        .desktop
         .set_portal_requests(Vec::new(), Vec::new());
     let publishing = Arc::clone(&hub);
     let asking = Arc::clone(&hub);
@@ -1015,6 +1023,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .host
                 .lock()
                 .unwrap()
+                .desktop
                 .set_portal_requests(items, capturing);
             if let Some(message) = told {
                 publishing.broadcast(message);
@@ -1026,6 +1035,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .host
                 .lock()
                 .unwrap()
+                .windows
                 .exports()
                 .parent_window_app(parent_window)
         },
@@ -1052,6 +1062,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .host
             .lock()
             .unwrap()
+            .desktop
             .set_global_shortcuts(shortcuts);
         if let Some(message) = told {
             publishing.broadcast(message);
@@ -1060,7 +1071,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // The Wallpaper portal's pictures ride with the dialogs. See `portals`.
     let showing = Arc::clone(&hub);
     hub.portals.show_wallpaper(move |wallpaper| {
-        let told = showing.host.lock().unwrap().set_portal_wallpaper(wallpaper);
+        let told = showing
+            .host
+            .lock()
+            .unwrap()
+            .desktop
+            .set_portal_wallpaper(wallpaper);
         if let Some(message) = told {
             showing.broadcast(message);
         }

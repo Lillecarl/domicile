@@ -710,7 +710,13 @@ impl DomicileCompositor {
                     // until it hears the windows' theme, so tell it now: unanswered,
                     // the wipe and the page's input stay held for good.
                     None => {
-                        let windows = self.hub.host.lock().unwrap().describe_windows_theme();
+                        let windows = self
+                            .hub
+                            .host
+                            .lock()
+                            .unwrap()
+                            .desktop
+                            .describe_windows_theme();
                         self.hub.broadcast(windows);
                     }
                 }

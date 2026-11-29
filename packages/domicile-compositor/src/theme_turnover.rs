@@ -49,7 +49,13 @@ impl DomicileCompositor {
                 if let Some(armed) = self.theme_turnover.deadline.take() {
                     self.loop_handle.remove(armed);
                 }
-                let told = self.hub.host.lock().unwrap().set_windows_theme(theme);
+                let told = self
+                    .hub
+                    .host
+                    .lock()
+                    .unwrap()
+                    .desktop
+                    .set_windows_theme(theme);
                 if let Some(message) = told {
                     self.hub.broadcast(message);
                 }

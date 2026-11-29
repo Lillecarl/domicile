@@ -66,6 +66,7 @@ impl DomicileCompositor {
             casting::Candidate {
                 source: casting::Source::Window(id.clone()),
                 title: host
+                    .windows
                     .app(id)
                     .and_then(|app| app.title.clone())
                     .unwrap_or_default(),

@@ -13,7 +13,6 @@
     "domicile-compositor::Idle": "Not split yet: the idle timers and lock, and what holds the desk awake (held_by_applications, inhibitors).",
     "domicile-compositor::Served": "Not split yet: input capture (capture, input) and the devices granted (devices, granted).",
     "domicile-compositor::Shortcuts": "Not split yet: the bus connection, and the saved and held choices.",
-    "domicile-host::Host": "Not split yet: windows and the scene, and the desktop's look and displays (appearances, darkness, displays, monitors, theme, portal requests).",
     "domicile-miracast::Talk": "Not split yet: the RTSP exchange (cseq, reader, unanswered_since), and the stream's state (playing, torn_down).",
     "domicile-test-client::Client": "Not split yet: the test window, and the outputs it is on (entered, scales)."
   }

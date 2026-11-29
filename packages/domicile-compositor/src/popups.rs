@@ -51,14 +51,14 @@ impl DomicileCompositor {
             return;
         }
         let (position, size) = committed_placement(surface);
-        let placed = self.hub.host.lock().unwrap().popup_placed(
+        let placed = self.hub.host.lock().unwrap().windows.popup_placed(
             &parent,
             position,
             size,
             self.grabbing.contains(&popup),
         );
         if let Some((app_id, message)) = placed {
-            debug!(%app_id, %parent, "popup mapped -> Host::popup_placed");
+            debug!(%app_id, %parent, "popup mapped -> Windows::popup_placed");
             self.presentations.appeared(&app_id);
             self.by_surface.insert(
                 surface.clone(),
@@ -85,6 +85,7 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .popup_moved(app_id, position, size);
         if let Some(message) = moved {
             self.tell_the_move(message);
@@ -116,7 +117,7 @@ impl DomicileCompositor {
         if !self.synced_moves.awaited() {
             return;
         }
-        let Some(frame) = self.hub.host.lock().unwrap().sync_frame(app_id) else {
+        let Some(frame) = self.hub.host.lock().unwrap().windows.sync_frame(app_id) else {
             return;
         };
         let session = self.engine.as_mut().expect("a held move needs an engine");

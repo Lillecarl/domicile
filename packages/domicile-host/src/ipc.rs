@@ -44,25 +44,25 @@ pub fn apply_chrome_message(
                     HostMessage::Welcome {
                         protocol_version: agreed,
                     },
-                    host.describe_desktop(),
+                    host.desktop.describe_desktop(),
                     // Needed before first paint, or the shell flashes the
                     // wrong theme.
-                    host.describe_theme(),
+                    host.desktop.describe_theme(),
                     // The theme the browser draws its own pages in.
-                    host.describe_windows_theme(),
-                    host.describe_appearance(),
+                    host.desktop.describe_windows_theme(),
+                    host.desktop.describe_appearance(),
                     // Before any site loads, so its first page is drawn dark.
-                    host.describe_force_dark(),
+                    host.desktop.describe_force_dark(),
                 ]
                 .into_iter()
-                .chain(host.describe_keymap())
-                .chain(host.describe_shell_config())
-                .chain(host.describe_extensions())
-                .chain(host.describe_browser_profiles())
-                .chain(host.describe_spellcheck())
-                .chain(host.describe_tray())
-                .chain(host.describe_notifications())
-                .chain(host.describe_portal_requests())
+                .chain(host.desktop.describe_keymap())
+                .chain(host.desktop.describe_shell_config())
+                .chain(host.desktop.describe_extensions())
+                .chain(host.desktop.describe_browser_profiles())
+                .chain(host.desktop.describe_spellcheck())
+                .chain(host.desktop.describe_tray())
+                .chain(host.desktop.describe_notifications())
+                .chain(host.desktop.describe_portal_requests())
                 .collect()
             }
             // Reply with this build's version so the chrome can report the
@@ -80,10 +80,10 @@ pub fn apply_chrome_message(
         },
         other if *ready => {
             // Placement/focus errors (e.g. an unknown app) are non-fatal.
-            let _ = host.handle_chrome_message(other);
+            let _ = host.windows.handle_chrome_message(other);
             // Focus changes are not returned: replies go only to this
             // chrome, but every chrome needs them. The compositor broadcasts
-            // `Host::focus_change` instead.
+            // `Windows::focus_change` instead.
             Vec::new()
         }
         _ => Vec::new(),

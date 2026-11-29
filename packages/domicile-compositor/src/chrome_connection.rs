@@ -114,19 +114,23 @@ fn freshened(hub: &ChromeHub, message: HostMessage) -> HostMessage {
     let message = {
         let host = hub.host.lock().unwrap();
         match message {
-            HostMessage::Displays { .. } => host.describe_desktop(),
-            HostMessage::Theme { .. } => host.describe_theme(),
-            HostMessage::WindowsTheme { .. } => host.describe_windows_theme(),
-            HostMessage::Appearance(_) => host.describe_appearance(),
-            HostMessage::ForceDark { .. } => host.describe_force_dark(),
-            HostMessage::Keymap { .. } => host.describe_keymap().expect(HELD),
-            HostMessage::ShellConfig { .. } => host.describe_shell_config().expect(HELD),
-            HostMessage::Extensions { .. } => host.describe_extensions().expect(HELD),
-            HostMessage::BrowserProfiles { .. } => host.describe_browser_profiles().expect(HELD),
-            HostMessage::Spellcheck { .. } => host.describe_spellcheck().expect(HELD),
-            HostMessage::Tray { .. } => host.describe_tray().expect(HELD),
-            HostMessage::Notifications { .. } => host.describe_notifications().expect(HELD),
-            HostMessage::PortalRequests { .. } => host.describe_portal_requests().expect(HELD),
+            HostMessage::Displays { .. } => host.desktop.describe_desktop(),
+            HostMessage::Theme { .. } => host.desktop.describe_theme(),
+            HostMessage::WindowsTheme { .. } => host.desktop.describe_windows_theme(),
+            HostMessage::Appearance(_) => host.desktop.describe_appearance(),
+            HostMessage::ForceDark { .. } => host.desktop.describe_force_dark(),
+            HostMessage::Keymap { .. } => host.desktop.describe_keymap().expect(HELD),
+            HostMessage::ShellConfig { .. } => host.desktop.describe_shell_config().expect(HELD),
+            HostMessage::Extensions { .. } => host.desktop.describe_extensions().expect(HELD),
+            HostMessage::BrowserProfiles { .. } => {
+                host.desktop.describe_browser_profiles().expect(HELD)
+            }
+            HostMessage::Spellcheck { .. } => host.desktop.describe_spellcheck().expect(HELD),
+            HostMessage::Tray { .. } => host.desktop.describe_tray().expect(HELD),
+            HostMessage::Notifications { .. } => host.desktop.describe_notifications().expect(HELD),
+            HostMessage::PortalRequests { .. } => {
+                host.desktop.describe_portal_requests().expect(HELD)
+            }
             other => other,
         }
     };
@@ -210,10 +214,14 @@ impl Agents for HubAgents {
     fn let_in(&self, agent: String, told: AgentTold) -> Result<LetIn, SystemError> {
         let hub = self.hub.clone();
         let windows: OpenWindows =
-            Arc::new(move || match hub.host.lock().unwrap().list_windows() {
-                HostMessage::WindowList { windows } => windows,
-                listed => unreachable!("the host lists windows as a window list, not {listed:?}"),
-            });
+            Arc::new(
+                move || match hub.host.lock().unwrap().windows.list_windows() {
+                    HostMessage::WindowList { windows } => windows,
+                    listed => {
+                        unreachable!("the host lists windows as a window list, not {listed:?}")
+                    }
+                },
+            );
         self.hub.portals.agents().let_in(agent, windows, told)
     }
 
@@ -312,7 +320,7 @@ fn read_chrome_messages(
         move |app_id, states| {
             // Checked here so the page hears of a bad id. A window that closes
             // before the Wayland thread gets this is logged there.
-            if hub.host.lock().unwrap().app(&app_id).is_none() {
+            if hub.host.lock().unwrap().windows.app(&app_id).is_none() {
                 return Err(SystemError {
                     kind: SystemErrorKind::NotFound,
                     message: format!("no window {app_id}"),
@@ -860,8 +868,8 @@ fn read_chrome_messages(
                             app_id: app_id.clone(),
                         },
                     );
-                    let window = host.window_under_popups(&app_id).to_string();
-                    (out, host.focus_holder(), window)
+                    let window = host.windows.window_under_popups(&app_id).to_string();
+                    (out, host.windows.focus_holder(), window)
                 };
                 if holder.as_deref() != Some(window.as_str()) {
                     debug!(app_id = %app_id, "keyboard focus -> a window this compositor does not know; the keyboard stays where it was");
@@ -963,9 +971,9 @@ fn read_chrome_messages(
         // keeping a per-message list in sync with the protocol.
         //
         // Broadcast, because focus belongs to the whole desktop and
-        // [`Host::focus_change`] reports each change once. Drop the guard
+        // [`Windows::focus_change`] reports each change once. Drop the guard
         // before broadcasting; the Wayland thread needs the lock.
-        let moved = hub.host.lock().unwrap().focus_change();
+        let moved = hub.host.lock().unwrap().windows.focus_change();
         for message in moved {
             hub.broadcast(message);
         }
@@ -976,7 +984,7 @@ fn read_chrome_messages(
 }
 
 /// The output name of the monitor a shell or the CLI called `display`, which
-/// may be any of its names (see [`domicile_host::Host::display_named`]).
+/// may be any of its names (see [`domicile_host::DesktopState::display_named`]).
 /// `None` stays `None`: every monitor.
 fn output_named(hub: &ChromeHub, display: Option<String>) -> Result<Option<String>, SystemError> {
     display
@@ -984,6 +992,7 @@ fn output_named(hub: &ChromeHub, display: Option<String>) -> Result<Option<Strin
             hub.host
                 .lock()
                 .unwrap()
+                .desktop
                 .display_named(&name)
                 .map(str::to_string)
                 .map_err(|message| SystemError {
@@ -1027,7 +1036,7 @@ fn act_on_window(hub: &ChromeHub, id: &str, act: WindowAct) -> Result<(), String
     if hub.the_desk_is_locked() {
         return Err("the desktop is locked".to_string());
     }
-    let (app_id, pid) = hub.host.lock().unwrap().native_window(id)?;
+    let (app_id, pid) = hub.host.lock().unwrap().windows.native_window(id)?;
     match act {
         // As an activation request: the shell shows it, or refuses.
         WindowAct::Focus => broadcast_focus_request(hub, &app_id),
@@ -1066,6 +1075,16 @@ fn shoot_desk(
     hub.portals.shoot_desk(file.into(), fit, area)
 }
 
+/// The desk's keyboard, as the compositor compiled it, or why there is none.
+fn desk_keyboard(hub: &ChromeHub) -> Result<Keyboard, String> {
+    let keymap = match hub.host.lock().unwrap().desktop.describe_keymap() {
+        Some(HostMessage::Keymap { keymap }) => keymap,
+        _ => return Err("the desktop has no keyboard yet".to_string()),
+    };
+    Ok(Keyboard::from_text(&keymap)
+        .expect("the compositor wrote this keymap, so xkb reads it back"))
+}
+
 /// Send `input` to the desk for `domicile pointer`, `key` and `type`, or say
 /// why not. Nothing is sent when any of it cannot be. Refused while locked,
 /// as [`crate::eis`] refuses every emulated event then.
@@ -1073,12 +1092,7 @@ fn emulate(hub: &ChromeHub, input: &[EmulatedInput]) -> Result<(), String> {
     if hub.the_desk_is_locked() {
         return Err("the desktop is locked".to_string());
     }
-    let keymap = match hub.host.lock().unwrap().describe_keymap() {
-        Some(HostMessage::Keymap { keymap }) => keymap,
-        _ => return Err("the desktop has no keyboard yet".to_string()),
-    };
-    let keyboard = Keyboard::from_text(&keymap)
-        .expect("the compositor wrote this keymap, so xkb reads it back");
+    let keyboard = desk_keyboard(hub)?;
     let steps = steps(input, &keyboard)?;
     if steps.iter().any(|step| matches!(step, Step::Focus { .. })) {
         return Err("only an agent's own keyboard is focused this way: \
@@ -1130,12 +1144,7 @@ fn emulate_for_an_agent(
                 .to_string(),
         );
     }
-    let keymap = match hub.host.lock().unwrap().describe_keymap() {
-        Some(HostMessage::Keymap { keymap }) => keymap,
-        _ => return Err("the desktop has no keyboard yet".to_string()),
-    };
-    let keyboard = Keyboard::from_text(&keymap)
-        .expect("the compositor wrote this keymap, so xkb reads it back");
+    let keyboard = desk_keyboard(hub)?;
     // Each run between waits goes to the Wayland thread at once.
     let mut runs = vec![(Vec::new(), None)];
     for step in steps(input, &keyboard)? {
@@ -1320,14 +1329,18 @@ fn aimed(hub: &ChromeHub, request: SystemRequest) -> Result<SystemRequest, Strin
         (None, None) => None,
         // An agent's command acts on its own focus, not the user's.
         (None, Some(session)) => Some(
-            host.focused_by(&format!("agent-{session}"))
+            host.windows
+                .focused_by(&format!("agent-{session}"))
                 .ok_or("your seat's keyboard is in no window: name one, or focus_window one first")?
                 .to_string(),
         ),
         (Some(said), agent) => {
-            let window = host.window_listed_as(&said).unwrap_or_else(|| said.clone());
+            let window = host
+                .windows
+                .window_listed_as(&said)
+                .unwrap_or_else(|| said.clone());
             if let Some(session) = agent {
-                if host.held_by(&window) != Some(format!("agent-{session}").as_str()) {
+                if host.windows.held_by(&window) != Some(format!("agent-{session}").as_str()) {
                     return Err(format!(
                         "your seat doesn't hold window {said}: focus_window it first, or act on it by ref"
                     ));
@@ -1377,12 +1390,12 @@ fn call_the_system(
 /// Answer a connection request.
 fn answered_on_the_connection(hub: &ChromeHub, request: ConnectionRequest) -> Vec<HostMessage> {
     match request {
-        ConnectionRequest::WhichTheme => vec![hub.host.lock().unwrap().describe_theme()],
+        ConnectionRequest::WhichTheme => vec![hub.host.lock().unwrap().desktop.describe_theme()],
         // So Settings can offer HDR only on the monitors that take it.
-        ConnectionRequest::WhichMonitors => vec![hub.host.lock().unwrap().monitors()],
+        ConnectionRequest::WhichMonitors => vec![hub.host.lock().unwrap().desktop.monitors()],
         // For `domicile list-displays` and `list-windows`.
-        ConnectionRequest::WhichDisplays => vec![hub.host.lock().unwrap().list_displays()],
-        ConnectionRequest::WhichWindows => vec![hub.host.lock().unwrap().list_windows()],
+        ConnectionRequest::WhichDisplays => vec![hub.host.lock().unwrap().desktop.list_displays()],
+        ConnectionRequest::WhichWindows => vec![hub.host.lock().unwrap().windows.list_windows()],
         // For `domicile status`, which works while locked to say so.
         ConnectionRequest::WhichStatus => vec![hub.status()],
         // For `domicile list-shell-commands`: what `send-shell` takes.
@@ -1394,7 +1407,7 @@ fn answered_on_the_connection(hub: &ChromeHub, request: ConnectionRequest) -> Ve
             bindings: hub.shell_commands.bindings(),
         }],
         // For `domicile list-inputs`.
-        ConnectionRequest::WhichInputs => vec![hub.host.lock().unwrap().list_inputs()],
+        ConnectionRequest::WhichInputs => vec![hub.host.lock().unwrap().desktop.list_inputs()],
         // For `domicile idle-time`, which Electron apps' powerMonitor asks.
         ConnectionRequest::WhichIdleTime => vec![hub.idle_time(Instant::now())],
         // A page has no filesystem, so the compositor searches for it. Safe
@@ -1652,18 +1665,22 @@ mod tests {
         ));
 
         let booted = vec![window_following("domicile-0", [1280, 800], 1)];
-        hub.host.lock().unwrap().describe_displays(booted);
+        hub.host.lock().unwrap().desktop.describe_displays(booted);
         let answers = vec![
             HostMessage::Welcome {
                 protocol_version: domicile_protocol::PROTOCOL_VERSION,
             },
-            hub.host.lock().unwrap().describe_desktop(),
+            hub.host.lock().unwrap().desktop.describe_desktop(),
         ];
 
         // The desktop changes between building and writing, as when
         // `set_output` lands in the gap.
         let now = vec![window_following("domicile-0", [1280, 800], 2)];
-        hub.host.lock().unwrap().describe_displays(now.clone());
+        hub.host
+            .lock()
+            .unwrap()
+            .desktop
+            .describe_displays(now.clone());
 
         assert!(
             write_responses(&hub, &writer, answers),
@@ -1709,6 +1726,7 @@ mod tests {
         hub.host
             .lock()
             .unwrap()
+            .desktop
             .describe_displays(described.clone());
 
         let built_earlier = HostMessage::Displays {
@@ -1814,30 +1832,34 @@ mod tests {
         } else {
             domicile_protocol::Theme::Light
         };
-        host.describe_displays(vec![window_following("domicile-0", [1280, 800], which)]);
-        host.set_theme(theme);
-        host.set_windows_theme(theme);
+        host.desktop
+            .describe_displays(vec![window_following("domicile-0", [1280, 800], which)]);
+        host.desktop.set_theme(theme);
+        host.desktop.set_windows_theme(theme);
         let appearance = domicile_protocol::Appearance {
             accent_color: Some(format!("#00000{which}")),
             ..Default::default()
         };
-        host.set_appearance(domicile_host::Appearances {
+        host.desktop.set_appearance(domicile_host::Appearances {
             dark: appearance.clone(),
             light: appearance,
         });
-        host.set_force_dark(vec![named("site")]);
-        host.set_keymap(named("keymap"));
-        host.set_shell_config(Default::default(), named("options"));
-        host.set_extensions(vec![named("extension")], Vec::new(), Default::default());
-        host.set_browser_profiles(
+        host.desktop.set_force_dark(vec![named("site")]);
+        host.desktop.set_keymap(named("keymap"));
+        host.desktop
+            .set_shell_config(Default::default(), named("options"));
+        host.desktop
+            .set_extensions(vec![named("extension")], Vec::new(), Default::default());
+        host.desktop.set_browser_profiles(
             Vec::new(),
             named("profile"),
             named("private"),
             Default::default(),
             Default::default(),
         );
-        host.set_spellcheck(which.is_multiple_of(2), vec![named("language")]);
-        host.set_tray(vec![domicile_protocol::TrayItem {
+        host.desktop
+            .set_spellcheck(which.is_multiple_of(2), vec![named("language")]);
+        host.desktop.set_tray(vec![domicile_protocol::TrayItem {
             id: named("item"),
             title: named("title"),
             icon: None,
@@ -1845,20 +1867,21 @@ mod tests {
             menu: None,
             item_is_menu: false,
         }]);
-        host.set_notifications(vec![domicile_protocol::Notification {
-            id: which,
-            app_name: String::new(),
-            summary: named("summary"),
-            body: String::new(),
-            icon: None,
-            urgency: domicile_protocol::Urgency::Critical,
-            actions: Vec::new(),
-            clickable: false,
-            timeout_ms: None,
-            time: 0,
-            browser_window: None,
-        }]);
-        host.set_portal_requests(
+        host.desktop
+            .set_notifications(vec![domicile_protocol::Notification {
+                id: which,
+                app_name: String::new(),
+                summary: named("summary"),
+                body: String::new(),
+                icon: None,
+                urgency: domicile_protocol::Urgency::Critical,
+                actions: Vec::new(),
+                clickable: false,
+                timeout_ms: None,
+                time: 0,
+                browser_window: None,
+            }]);
+        host.desktop.set_portal_requests(
             vec![domicile_protocol::PortalRequest {
                 id: which,
                 app_id: named("app"),

@@ -174,11 +174,12 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .popup_placed(&parent, position, size, false);
         let Some((app_id, message)) = placed else {
             return;
         };
-        debug!(%app_id, %parent, "candidate list drawn -> Host::popup_placed");
+        debug!(%app_id, %parent, "candidate list drawn -> Windows::popup_placed");
         self.place_window(surface, bounds);
         self.presentations.appeared(&app_id);
         self.by_surface
@@ -211,9 +212,10 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .popup_moved(&app_id, position, size);
         if let Some(message) = moved {
-            debug!(%app_id, "the editor's text cursor moved -> Host::popup_moved");
+            debug!(%app_id, "the editor's text cursor moved -> Windows::popup_moved");
             self.hub.broadcast(message);
         }
         if let Some(candidates) = &self.text_input.candidates {
@@ -299,7 +301,7 @@ impl DomicileCompositor {
             .wl_surface()
             .clone();
         self.by_surface.remove(&surface);
-        debug!(%app_id, "candidate list hidden -> Host::app_closed");
+        debug!(%app_id, "candidate list hidden -> Windows::app_closed");
         self.forget(&app_id);
     }
 

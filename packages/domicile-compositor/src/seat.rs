@@ -231,7 +231,14 @@ impl DomicileCompositor {
     /// shell's keybindings resolve against.
     pub fn keycode_of(&self, keysym: u32) -> Option<u32> {
         let name = smithay::input::keyboard::xkb::keysym_get_name(keysym.into());
-        match self.hub.host.lock().unwrap().describe_shell_config() {
+        match self
+            .hub
+            .host
+            .lock()
+            .unwrap()
+            .desktop
+            .describe_shell_config()
+        {
             Some(HostMessage::ShellConfig { keys, .. }) => keys.get(&name).map(|keys| keys[0]),
             _ => None,
         }

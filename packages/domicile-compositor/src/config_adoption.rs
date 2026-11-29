@@ -30,7 +30,7 @@ use crate::{pam, shell_config};
 ///
 /// Config paths came from JSON, so they are UTF-8 and `display` is lossless.
 pub fn hand_over_the_extensions(host: &mut Host, extensions: &ExtensionsConfig) {
-    host.set_extensions(
+    host.desktop.set_extensions(
         extensions.web_store.clone(),
         extensions
             .unpacked
@@ -47,7 +47,7 @@ pub fn hand_over_the_extensions(host: &mut Host, extensions: &ExtensionsConfig) 
 
 /// Give the host the config's `browser`, for chromes that connect later.
 pub fn hand_over_the_browser_profiles(host: &mut Host, browser: &BrowserConfig) {
-    host.set_browser_profiles(
+    host.desktop.set_browser_profiles(
         browser
             .ordered_profiles()
             .map(|(id, profile)| domicile_protocol::BrowserProfile {
@@ -114,7 +114,7 @@ pub fn hand_over_the_shell_config(
     keys: BTreeMap<String, Vec<u32>>,
     options: String,
 ) {
-    host.set_shell_config(keys, options);
+    host.desktop.set_shell_config(keys, options);
 }
 
 impl DomicileCompositor {
@@ -201,7 +201,7 @@ impl DomicileCompositor {
             let told = {
                 let mut host = self.hub.host.lock().unwrap();
                 hand_over_the_extensions(&mut host, extensions);
-                host.describe_extensions()
+                host.desktop.describe_extensions()
             };
             self.hub.broadcast(
                 told.expect("a host that has just been given extensions has them to state"),
@@ -212,7 +212,7 @@ impl DomicileCompositor {
             let told = {
                 let mut host = self.hub.host.lock().unwrap();
                 hand_over_the_browser_profiles(&mut host, browser);
-                host.describe_browser_profiles()
+                host.desktop.describe_browser_profiles()
             };
             self.hub.broadcast(
                 told.expect("a host that has just been given profiles has them to state"),
@@ -222,8 +222,8 @@ impl DomicileCompositor {
             // Store then broadcast, like the extensions.
             let told = {
                 let mut host = self.hub.host.lock().unwrap();
-                host.set_force_dark(sites.clone());
-                host.describe_force_dark()
+                host.desktop.set_force_dark(sites.clone());
+                host.desktop.describe_force_dark()
             };
             self.hub.broadcast(told);
         }
@@ -231,8 +231,9 @@ impl DomicileCompositor {
             // Store then broadcast, like the extensions.
             let told = {
                 let mut host = self.hub.host.lock().unwrap();
-                host.set_spellcheck(spellcheck.enabled, spellcheck.languages.clone());
-                host.describe_spellcheck()
+                host.desktop
+                    .set_spellcheck(spellcheck.enabled, spellcheck.languages.clone());
+                host.desktop.describe_spellcheck()
             };
             self.hub.broadcast(
                 told.expect("a host that has just been told how to check spelling has it to state"),
@@ -267,6 +268,7 @@ impl DomicileCompositor {
                 .host
                 .lock()
                 .unwrap()
+                .desktop
                 .set_appearance(shell_appearance(theme));
             if let Some(message) = told {
                 self.hub.broadcast(message);
@@ -396,8 +398,8 @@ impl DomicileCompositor {
         // chrome to connect gets the new keymap.
         let told = {
             let mut host = self.hub.host.lock().unwrap();
-            host.set_keymap(compiled);
-            host.describe_keymap()
+            host.desktop.set_keymap(compiled);
+            host.desktop.describe_keymap()
         };
         self.hub
             .broadcast(told.expect("a host that has just been given a keymap has one to state"));
@@ -423,7 +425,7 @@ impl DomicileCompositor {
                         resolved,
                         shell_config::options(self.config.current()),
                     );
-                    host.describe_shell_config()
+                    host.desktop.describe_shell_config()
                 };
                 self.hub.broadcast(
                     told.expect("a host that has just been given keys has them to state"),
@@ -559,7 +561,7 @@ mod tests {
             },
         );
         assert_eq!(
-            host.describe_extensions(),
+            host.desktop.describe_extensions(),
             Some(HostMessage::Extensions {
                 web_store: vec![DARK_READER.to_string(), TAMPERMONKEY.to_string()],
                 unpacked: vec!["/home/u/my-extension".to_string()],

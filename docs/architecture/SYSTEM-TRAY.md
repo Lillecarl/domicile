@@ -36,7 +36,7 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
   connection; pages have none. The desktop portal in `portals/` works the
   same way.
 - **The compositor sends the full tray** on every change and on connect, as it
-  does for `clipboard`. `Host::set_tray` sends nothing when nothing changed.
+  does for `clipboard`. `DesktopState::set_tray` sends nothing when nothing changed.
 - **Icons are sent as `data:` URLs.**
   - Named icons are looked up at 16 pixels, scale 2, in the item's
     `IconThemePath`, then in the config's `theme.icon_theme`, its parents and

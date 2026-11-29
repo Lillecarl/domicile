@@ -241,21 +241,8 @@ impl DomicileCompositor {
             chrome.send_configure();
         }
         // Update the display list the chrome lays out against (`<Screen>`
-        // positions). Store it for chromes that connect later and broadcast it
-        // to connected ones.
-        //
-        // Describe then broadcast, on this thread. [`freshened`] relies on that
-        // order.
-        let desktop = {
-            let mut host = self.hub.host.lock().unwrap();
-            host.describe_displays(self.screens.outputs().map(Advertised::described).collect());
-            host.describe_monitors(self.screens.outputs().map(Advertised::monitor).collect());
-            host.describe_desktop()
-        };
-        self.hub.broadcast(desktop);
-        self.hub
-            .portals
-            .displays(self.screens.outputs().map(Zone::from).collect());
+        // positions).
+        self.tell_of_the_displays();
     }
 
     /// Tell the engine which display each tablet or touchscreen covers.
@@ -374,12 +361,22 @@ impl DomicileCompositor {
         for (_, toplevel) in &self.toplevels {
             toplevel.send_configure();
         }
-        // Describe then broadcast on this thread, as in `set_output`.
+        self.tell_of_the_displays();
+    }
+
+    /// Store the displays for chromes that connect later, broadcast them to
+    /// connected ones, and hand them to the portals.
+    ///
+    /// Describe then broadcast, on this thread. [`freshened`] relies on that
+    /// order.
+    fn tell_of_the_displays(&self) {
         let desktop = {
             let mut host = self.hub.host.lock().unwrap();
-            host.describe_displays(self.screens.outputs().map(Advertised::described).collect());
-            host.describe_monitors(self.screens.outputs().map(Advertised::monitor).collect());
-            host.describe_desktop()
+            host.desktop
+                .describe_displays(self.screens.outputs().map(Advertised::described).collect());
+            host.desktop
+                .describe_monitors(self.screens.outputs().map(Advertised::monitor).collect());
+            host.desktop.describe_desktop()
         };
         self.hub.broadcast(desktop);
         self.hub

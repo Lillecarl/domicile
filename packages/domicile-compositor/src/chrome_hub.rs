@@ -187,10 +187,10 @@ impl ChromeHub {
     /// `domicile_host::theme_turnover`.
     ///
     /// Does nothing if the theme is unchanged, so rewriting the config does not
-    /// replay the theme transition. See `Host::set_theme`.
+    /// replay the theme transition. See `DesktopState::set_theme`.
     pub fn take_up_the_theme(&self, theme: Theme) {
         // The theme, then the new theme's appearance if it has its own.
-        let told = self.host.lock().unwrap().set_theme(theme);
+        let told = self.host.lock().unwrap().desktop.set_theme(theme);
         if !told.is_empty() {
             for message in told {
                 self.broadcast(message);
@@ -243,7 +243,7 @@ impl ChromeHub {
 
     /// How the desktop is, answering `which_status`.
     pub fn status(&self) -> HostMessage {
-        self.host.lock().unwrap().status(
+        self.host.lock().unwrap().desktop.status(
             self.the_desk_is_locked(),
             self.keymaps.listed().map(|listed| listed.active),
             self.idle_holds.holders(),
@@ -276,9 +276,9 @@ impl ChromeHub {
     /// The answer to a [`WatchTopic`], as its `which_*` gets it.
     pub fn watched(&self, topic: WatchTopic) -> HostMessage {
         match topic {
-            WatchTopic::Windows => self.host.lock().unwrap().list_windows(),
-            WatchTopic::Displays => self.host.lock().unwrap().list_displays(),
-            WatchTopic::Inputs => self.host.lock().unwrap().list_inputs(),
+            WatchTopic::Windows => self.host.lock().unwrap().windows.list_windows(),
+            WatchTopic::Displays => self.host.lock().unwrap().desktop.list_displays(),
+            WatchTopic::Inputs => self.host.lock().unwrap().desktop.list_inputs(),
             WatchTopic::Status => self.status(),
             WatchTopic::ConfigOverrides => HostMessage::ConfigOverrides {
                 overrides: self.config_overrides.lock().unwrap().clone(),
@@ -295,14 +295,14 @@ impl ChromeHub {
 
 /// Apply a focus change made by the compositor and tell every chrome.
 ///
-/// Broadcast because [`Host::focus_change`] reports each change once, and a
+/// Broadcast because [`Windows::focus_change`] reports each change once, and a
 /// chrome that misses it shows the wrong window as active.
 pub fn broadcast_focus_decision(hub: &ChromeHub, decision: ChromeMessage) {
     let moved = {
         let mut host = hub.host.lock().unwrap();
         let mut ready = true;
         let _ = apply_chrome_message(&mut host, &mut ready, decision);
-        host.focus_change()
+        host.windows.focus_change()
     };
     for message in moved {
         hub.broadcast(message);
@@ -316,7 +316,7 @@ pub fn broadcast_focus_decision(hub: &ChromeHub, decision: ChromeMessage) {
 /// windows cannot steal focus from what the user is typing in. Broadcast
 /// because the compositor does not know which chrome shows the desktop.
 pub fn broadcast_focus_request(hub: &ChromeHub, app_id: &str) {
-    let asked = hub.host.lock().unwrap().focus_requested(app_id);
+    let asked = hub.host.lock().unwrap().windows.focus_requested(app_id);
     if let Some(message) = asked {
         hub.broadcast(message);
     }
@@ -330,9 +330,9 @@ pub fn broadcast_focus_request(hub: &ChromeHub, app_id: &str) {
 pub fn broadcast_closed(hub: &ChromeHub, app_id: &str) {
     let (closed, focus) = {
         let mut host = hub.host.lock().unwrap();
-        let closed = host.app_closed(app_id);
+        let closed = host.windows.app_closed(app_id);
         // After the close, because closing the focused window moves focus.
-        (closed, host.focus_change())
+        (closed, host.windows.focus_change())
     };
     for message in closed.into_iter().chain(focus) {
         hub.broadcast(message);
@@ -348,7 +348,7 @@ pub fn broadcast_closed(hub: &ChromeHub, app_id: &str) {
 /// Releases the `host` lock before broadcasting, so a slow chrome cannot block
 /// the Wayland thread.
 pub fn announce_open_apps(hub: &ChromeHub) {
-    let announcements = hub.host.lock().unwrap().open_apps();
+    let announcements = hub.host.lock().unwrap().windows.open_apps();
     for announcement in announcements {
         hub.broadcast(announcement);
     }
@@ -450,7 +450,7 @@ pub mod fixture {
 
     /// A window that has drawn its first frame, announced to the chromes.
     pub fn drawn(host: &mut domicile_host::Host) -> String {
-        let app_id = host.app_created(
+        let app_id = host.windows.app_created(
             domicile_protocol::Owner {
                 pid: 1,
                 uid: 1000,
@@ -460,7 +460,7 @@ pub mod fixture {
             },
             "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".to_string(),
         );
-        host.app_mapped(
+        host.windows.app_mapped(
             &app_id,
             domicile_host::Mapped {
                 size: (100.0, 100.0),
@@ -514,7 +514,7 @@ mod tests {
             "the theme is broadcast"
         );
         assert_eq!(
-            hub.host.lock().unwrap().describe_theme(),
+            hub.host.lock().unwrap().desktop.describe_theme(),
             HostMessage::Theme {
                 theme: Theme::Light
             },
@@ -639,7 +639,7 @@ mod tests {
             "the request goes out, and no `focus_changed` with it"
         );
         assert_eq!(
-            hub.host.lock().unwrap().focus_holder(),
+            hub.host.lock().unwrap().windows.focus_holder(),
             None,
             "the keyboard is where it was"
         );

@@ -95,6 +95,7 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .app_inhibits_shortcuts(&app_id, inhibits);
         if let Some(message) = told {
             debug!(%app_id, inhibits, "keyboard shortcuts inhibitor -> app_inhibits_shortcuts");

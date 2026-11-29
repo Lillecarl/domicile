@@ -30,7 +30,15 @@ impl DomicileCompositor {
     /// Records an export of `surface` and returns its handle.
     fn export(&mut self, surface: &WlSurface) -> Exported {
         let app_id = self.app_id_of(surface);
-        Exported(self.hub.host.lock().unwrap().exports_mut().export(app_id))
+        Exported(
+            self.hub
+                .host
+                .lock()
+                .unwrap()
+                .windows
+                .exports_mut()
+                .export(app_id),
+        )
     }
 
     fn unexport(&mut self, exported: &Exported) {
@@ -38,6 +46,7 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .exports_mut()
             .unexport(&exported.0);
     }

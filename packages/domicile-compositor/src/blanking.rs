@@ -239,7 +239,7 @@ impl DomicileCompositor {
     pub fn state_the_connectors(&self) {
         // Every blanking edge passes here.
         self.tell_the_portal_about_the_screensaver();
-        self.hub.host.lock().unwrap().describe_darkness(
+        self.hub.host.lock().unwrap().desktop.describe_darkness(
             self.the_screens_are_dark() || self.blanking.display_sleep.asleep(),
             self.blanking.display_sleep.sleeping().to_vec(),
         );

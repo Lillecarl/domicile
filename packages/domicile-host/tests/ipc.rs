@@ -138,10 +138,13 @@ fn a_version_refused_after_one_was_agreed_takes_the_handshake_back() {
 fn messages_before_the_handshake_are_ignored() {
     // No message takes effect before `Hello`.
     let mut session = Session::new();
-    let id = session.host_mut().app_created(OWNER, LISTED.to_string());
+    let id = session
+        .host_mut()
+        .windows
+        .app_created(OWNER, LISTED.to_string());
     let _ = session.ingest(&to_line(&ChromeMessage::FocusApp { app_id: id.clone() }));
     assert_eq!(
-        session.host_mut().keyboard_target(),
+        session.host_mut().windows.keyboard_target(),
         domicile_scene::KeyboardTarget::Chrome
     );
 }
@@ -149,7 +152,10 @@ fn messages_before_the_handshake_are_ignored() {
 #[test]
 fn a_message_after_the_handshake_reaches_the_host() {
     let mut session = Session::new();
-    let id = session.host_mut().app_created(OWNER, LISTED.to_string());
+    let id = session
+        .host_mut()
+        .windows
+        .app_created(OWNER, LISTED.to_string());
     session.ingest(&to_line(&ChromeMessage::Hello {
         protocol_version: PROTOCOL_VERSION,
         checked: false,
@@ -157,7 +163,7 @@ fn a_message_after_the_handshake_reaches_the_host() {
 
     session.ingest(&to_line(&ChromeMessage::FocusApp { app_id: id.clone() }));
     assert_eq!(
-        session.host_mut().keyboard_target(),
+        session.host_mut().windows.keyboard_target(),
         domicile_scene::KeyboardTarget::App(id)
     );
 }
@@ -241,7 +247,7 @@ fn a_keymap_the_compositor_compiled_rides_with_the_handshake() {
     // so on a tty typing fails until it gets the compositor's keymap. A
     // reload opens a new channel, so the handshake must resend it.
     let mut session = Session::new();
-    session.host_mut().set_keymap(KEYMAP.into());
+    session.host_mut().desktop.set_keymap(KEYMAP.into());
 
     let out = session.ingest(&to_line(&ChromeMessage::Hello {
         protocol_version: PROTOCOL_VERSION,
@@ -272,12 +278,12 @@ fn the_extensions_the_config_names_ride_with_the_handshake() {
     // The browser process installs these. A reload opens a new channel, so
     // the handshake resends the list, like the keymap.
     let mut session = Session::new();
-    session.host_mut().set_keymap(KEYMAP.into());
+    session.host_mut().desktop.set_keymap(KEYMAP.into());
     let private = ExtensionSettings {
         file_access: Some(true),
         ..ExtensionSettings::default()
     };
-    session.host_mut().set_extensions(
+    session.host_mut().desktop.set_extensions(
         vec!["ddkjiahejlhfcafbddmgiahcphecmpfh".into()],
         vec!["/home/you/src/my-extension".into()],
         [("ddkjiahejlhfcafbddmgiahcphecmpfh".into(), private.clone())].into(),
@@ -321,7 +327,7 @@ fn the_browser_profiles_ride_with_the_handshake() {
     }];
     let sites: std::collections::BTreeMap<String, String> =
         [("github.com/acme".into(), "work".into())].into();
-    session.host_mut().set_browser_profiles(
+    session.host_mut().desktop.set_browser_profiles(
         profiles.clone(),
         "work".into(),
         "private".into(),
@@ -378,6 +384,7 @@ fn the_sites_to_force_dark_ride_with_the_handshake() {
     let mut session = Session::new();
     session
         .host_mut()
+        .desktop
         .set_force_dark(vec!["mail.google.com".into()]);
 
     let out = session.ingest(&to_line(&ChromeMessage::Hello {
@@ -413,6 +420,7 @@ fn spell_checking_rides_with_the_handshake_once_configured() {
     let mut session = Session::new();
     session
         .host_mut()
+        .desktop
         .set_spellcheck(false, vec!["de-DE".into()]);
     let out = session.ingest(&hello);
     assert!(
@@ -429,8 +437,8 @@ fn the_keyboard_and_the_shell_s_options_ride_with_the_handshake() {
     // A reloaded page has no resolved keys or options, so the handshake
     // resends them. The keys follow the keymap they were resolved against.
     let mut session = Session::new();
-    session.host_mut().set_keymap(KEYMAP.into());
-    session.host_mut().set_shell_config(
+    session.host_mut().desktop.set_keymap(KEYMAP.into());
+    session.host_mut().desktop.set_shell_config(
         [("Return".to_string(), vec![28])].into(),
         "{\"gaps\":4}".to_string(),
     );
@@ -466,7 +474,7 @@ fn the_tray_rides_with_the_handshake() {
         menu: None,
         item_is_menu: false,
     };
-    let told = session.host_mut().set_tray(vec![icon.clone()]);
+    let told = session.host_mut().desktop.set_tray(vec![icon.clone()]);
     assert_eq!(
         told,
         Some(HostMessage::Tray {
@@ -487,9 +495,9 @@ fn a_tray_that_did_not_change_says_nothing() {
     // Items emit signals without real changes, such as an unchanged tooltip.
     // Broadcasting each would redraw every bar for nothing.
     let mut session = Session::new();
-    session.host_mut().set_tray(vec![]);
+    session.host_mut().desktop.set_tray(vec![]);
 
-    assert_eq!(session.host_mut().set_tray(vec![]), None);
+    assert_eq!(session.host_mut().desktop.set_tray(vec![]), None);
 }
 
 #[test]
@@ -526,9 +534,10 @@ fn the_notifications_ride_with_the_handshake() {
         time: 1,
         browser_window: None,
     };
-    session.host_mut().set_tray(vec![]);
+    session.host_mut().desktop.set_tray(vec![]);
     let told = session
         .host_mut()
+        .desktop
         .set_notifications(vec![notification.clone()]);
     assert_eq!(
         told,
@@ -553,9 +562,9 @@ fn the_notifications_ride_with_the_handshake() {
 #[test]
 fn notifications_that_did_not_change_say_nothing() {
     let mut session = Session::new();
-    session.host_mut().set_notifications(vec![]);
+    session.host_mut().desktop.set_notifications(vec![]);
 
-    assert_eq!(session.host_mut().set_notifications(vec![]), None);
+    assert_eq!(session.host_mut().desktop.set_notifications(vec![]), None);
 }
 
 #[test]
@@ -600,6 +609,7 @@ fn the_portal_requests_ride_with_the_handshake() {
     };
     let told = session
         .host_mut()
+        .desktop
         .set_portal_requests(vec![request.clone()], Vec::new());
     assert_eq!(
         told,
@@ -613,6 +623,7 @@ fn the_portal_requests_ride_with_the_handshake() {
     assert_eq!(
         session
             .host_mut()
+            .desktop
             .set_portal_requests(vec![request.clone()], Vec::new()),
         None,
         "an unchanged list says nothing"
@@ -620,6 +631,7 @@ fn the_portal_requests_ride_with_the_handshake() {
     assert!(
         session
             .host_mut()
+            .desktop
             .set_portal_requests(vec![request.clone()], vec![remote.clone()])
             .is_some(),
         "a new session is a change"
@@ -644,6 +656,7 @@ fn bound_shortcuts_ride_with_the_dialogs_and_the_handshake() {
     let mut session = Session::new();
     session
         .host_mut()
+        .desktop
         .set_portal_requests(Vec::new(), Vec::new());
     let bound = BoundShortcut {
         id: 1,
@@ -658,17 +671,21 @@ fn bound_shortcuts_ride_with_the_dialogs_and_the_handshake() {
     };
 
     assert_eq!(
-        session.host_mut().set_global_shortcuts(vec![bound.clone()]),
+        session
+            .host_mut()
+            .desktop
+            .set_global_shortcuts(vec![bound.clone()]),
         Some(expected.clone())
     );
     assert_eq!(
-        session.host_mut().set_global_shortcuts(vec![bound]),
+        session.host_mut().desktop.set_global_shortcuts(vec![bound]),
         None,
         "an unchanged list says nothing"
     );
     assert_eq!(
         session
             .host_mut()
+            .desktop
             .set_portal_requests(Vec::new(), Vec::new()),
         None,
         "the dialogs did not change either"
@@ -691,6 +708,7 @@ fn a_portal_wallpaper_rides_with_the_requests() {
     let mut session = Session::new();
     session
         .host_mut()
+        .desktop
         .set_portal_requests(Vec::new(), Vec::new());
     let wallpaper = PortalWallpaper {
         background: Some("/state/background-1.jpg".into()),
@@ -704,11 +722,14 @@ fn a_portal_wallpaper_rides_with_the_requests() {
     };
 
     assert_eq!(
-        session.host_mut().set_portal_wallpaper(wallpaper.clone()),
+        session
+            .host_mut()
+            .desktop
+            .set_portal_wallpaper(wallpaper.clone()),
         Some(told.clone())
     );
     assert_eq!(
-        session.host_mut().set_portal_wallpaper(wallpaper),
+        session.host_mut().desktop.set_portal_wallpaper(wallpaper),
         None,
         "an unchanged wallpaper says nothing"
     );
@@ -738,11 +759,14 @@ fn the_configs_appearance_rides_with_the_handshake() {
     };
 
     assert_eq!(
-        session.host_mut().set_appearance(appearances.clone()),
+        session
+            .host_mut()
+            .desktop
+            .set_appearance(appearances.clone()),
         Some(HostMessage::Appearance(appearance.clone()))
     );
     assert_eq!(
-        session.host_mut().set_appearance(appearances),
+        session.host_mut().desktop.set_appearance(appearances),
         None,
         "an unchanged appearance says nothing"
     );

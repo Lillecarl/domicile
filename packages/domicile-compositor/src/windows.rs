@@ -130,7 +130,13 @@ impl DomicileCompositor {
         };
         // Collected so the host is unlocked before broadcasting. See
         // `title_changed`.
-        let announce = self.hub.host.lock().unwrap().app_mapped(app_id, mapped);
+        let announce = self
+            .hub
+            .host
+            .lock()
+            .unwrap()
+            .windows
+            .app_mapped(app_id, mapped);
         info!(%app_id, ?mapped, "toplevel drew -> app_appeared");
         for message in announce {
             self.hub.broadcast(message);
@@ -143,7 +149,13 @@ impl DomicileCompositor {
     /// The engine maps the pointer into the window by this size, so a stale
     /// one offsets every click.
     pub fn tell_the_size(&mut self, app_id: &str, size: (f64, f64)) {
-        let resized = self.hub.host.lock().unwrap().app_resized(app_id, size);
+        let resized = self
+            .hub
+            .host
+            .lock()
+            .unwrap()
+            .windows
+            .app_resized(app_id, size);
         if let Some(message) = resized {
             debug!(%app_id, ?size, "toplevel resized -> app_resized");
             self.hub.broadcast(message);
@@ -200,8 +212,12 @@ impl DomicileCompositor {
         // `title_changed`.
         let told: Vec<HostMessage> = {
             let mut host = self.hub.host.lock().unwrap();
-            let smallest = host.app_min_size(app_id, (f64::from(min.0), f64::from(min.1)));
-            let largest = host.app_max_size(app_id, (f64::from(max.0), f64::from(max.1)));
+            let smallest = host
+                .windows
+                .app_min_size(app_id, (f64::from(min.0), f64::from(min.1)));
+            let largest = host
+                .windows
+                .app_max_size(app_id, (f64::from(max.0), f64::from(max.1)));
             smallest.into_iter().chain(largest).collect()
         };
         for told in told {
@@ -302,7 +318,7 @@ impl DomicileCompositor {
             self.pointer.surface = None;
         }
         self.forget_pointer_constraint(app_id);
-        info!(%app_id, "gone -> Host::app_closed");
+        info!(%app_id, "gone -> Windows::app_closed");
         broadcast_closed(&self.hub, app_id);
     }
 

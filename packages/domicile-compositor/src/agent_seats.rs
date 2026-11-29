@@ -749,6 +749,7 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .describe_agent_holds(holds, focuses);
         self.agent_seats.told = seats.clone();
         self.hub.broadcast(HostMessage::Seats { seats });
@@ -775,7 +776,7 @@ impl DomicileCompositor {
         else {
             return Err(format!("no agent is in as session {session}"));
         };
-        let keymap = match self.hub.host.lock().unwrap().describe_keymap() {
+        let keymap = match self.hub.host.lock().unwrap().desktop.describe_keymap() {
             Some(HostMessage::Keymap { keymap }) => keymap,
             _ => return Err("the desktop has no keyboard yet".to_string()),
         };
@@ -885,7 +886,13 @@ impl DomicileCompositor {
             AgentStep::Focus { window: said } => {
                 // By the id list-windows gives it, or the compositor's or
                 // engine's own. Refusals name it as the agent did.
-                let listed = self.hub.host.lock().unwrap().window_listed_as(&said);
+                let listed = self
+                    .hub
+                    .host
+                    .lock()
+                    .unwrap()
+                    .windows
+                    .window_listed_as(&said);
                 let window = listed.unwrap_or_else(|| said.clone());
                 if self.toplevel_for(&window).is_some() {
                     self.agent_focuses(session, &window, &said)?;

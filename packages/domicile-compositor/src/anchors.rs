@@ -181,6 +181,7 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .app_anchored(app_id, committed_anchor(surface));
         if let Some(message) = anchored {
             self.hub.broadcast(message);

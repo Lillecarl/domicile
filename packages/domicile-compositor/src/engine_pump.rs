@@ -316,7 +316,7 @@ impl DomicileCompositor {
                             .collect::<Vec<_>>(),
                         "the engine's browser windows (id, app id, views)"
                     );
-                    self.hub.host.lock().unwrap().browser_windows(
+                    self.hub.host.lock().unwrap().windows.browser_windows(
                         windows
                             .iter()
                             .map(|window| domicile_host::BrowserWindow {
@@ -348,7 +348,7 @@ impl DomicileCompositor {
                 }
                 engine::Event::InputDevices(inputs) => {
                     tracing::debug!(target: "domicile::engine::input", devices = inputs.len(), "the engine's input devices changed");
-                    self.hub.host.lock().unwrap().input_devices(inputs);
+                    self.hub.host.lock().unwrap().desktop.input_devices(inputs);
                     // Not told to the chromes, so the watchers would not hear.
                     self.hub.outbound.watched();
                 }
@@ -358,7 +358,12 @@ impl DomicileCompositor {
                     error!("the engine this desktop was drawing through went away");
                     self.engine_link.disconnected = true;
                     // Its windows went with it.
-                    self.hub.host.lock().unwrap().browser_windows(Vec::new());
+                    self.hub
+                        .host
+                        .lock()
+                        .unwrap()
+                        .windows
+                        .browser_windows(Vec::new());
                     self.casting.browser_windows(&[], None);
                     let listed = self.foreign_toplevels.browser_windows(&[]);
                     self.browser_toplevels_listed(listed);
@@ -448,6 +453,7 @@ impl DomicileCompositor {
             .host
             .lock()
             .unwrap()
+            .windows
             .browser_toplevel_ids(toplevel_ids);
         if let Some(listed) = listed {
             self.hub.broadcast(listed);

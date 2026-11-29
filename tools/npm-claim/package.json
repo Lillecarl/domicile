@@ -1,0 +1,17 @@
+{
+  "description": "Claims new @domicile-desktop npm packages for publish-packages.yml, and removes their placeholders once CI has published them.",
+  "devDependencies": {
+    "@domicile-desktop/test-runner": "workspace:*"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/npm-claim",
+  "private": true,
+  "scripts": {
+    "test:shell": "test-runner tests/*.sh"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

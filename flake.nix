@@ -877,7 +877,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-Fhweg3tBvp8DR7OaM5V2PJyq165rx+8tM6whug1iKpQ=";
+        outputHash = "sha256-OhdE2GYw9KsLmz0Jyt6RzfYtbEakFyixe0eNuZa6BgE=";
       };
 
       # `distro/shell-workspace.sh` and the script it lists manifests with.
@@ -912,7 +912,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-cdGR6QEqW6MVtarCmG65Wn6+YgTdWAQQJhckcU9+xYY=";
+        outputHash = "sha256-idcQosJQoc50q4FYN5shrG9O1nCL37cTgeWEaQhGYf0=";
       };
 
 
@@ -3348,7 +3348,7 @@
             # npm: bun has no `dist-tag` or `unpublish`.
             runtimeInputs = [ pkgs.nodejs_24 pkgs.jq ];
             # The scripts source it beside them when run from the tree.
-            text = "NPM_OTP_LIB=${./.github/scripts/npm-otp.sh}\n" + builtins.readFile ./.github/scripts/${name}.sh;
+            text = "NPM_OTP_LIB=${./tools/npm-claim/bin/npm-otp.sh}\n" + builtins.readFile ./tools/npm-claim/bin/${name}.sh;
           };
         in
         {

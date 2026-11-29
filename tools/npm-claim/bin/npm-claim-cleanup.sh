@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Remove the placeholders `.github/scripts/npm-claim.sh` published, once
+# Remove the placeholders `npm-claim.sh` published, once
 # `publish-packages.yml` has published an alpha: point `latest` at the alpha on
 # `next`, as on the other packages, then drop the `placeholder` dist-tag and
 # unpublish `0.0.0-0` and the `0.0.0-stage` npm adds when it creates a package.
 # Skips what is already gone, so it can run again.
 #
-# Run as an owner of the scope, logged in (`npm login`):
+# Run as an owner of the scope; it runs `npm login` if you are not logged in:
 #   nix run .#npm-claim-cleanup -- @domicile-desktop/<name>...
 # It asks for an npm one-time code, and for a fresh one whenever npm turns
 # the last down.
@@ -14,6 +14,7 @@ set -euo pipefail
 [ "$#" -gt 0 ] || { echo "usage: npm-claim-cleanup @domicile-desktop/<name>..." >&2; exit 1; }
 # shellcheck source=/dev/null # npm-otp.sh, beside this or in the store
 source "${NPM_OTP_LIB:-$(dirname "$0")/npm-otp.sh}"
+npm_login
 PLACEHOLDER=0.0.0-0
 
 # Check every package before cleaning any. Unpublishing a package's only

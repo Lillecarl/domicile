@@ -113,6 +113,7 @@
     "@domicile-desktop/manganese-quick-settings": "manganese",
     "@domicile-desktop/manganese-wallpaper": "manganese",
     "@domicile-desktop/manganese-window-management": "manganese",
+    "@domicile-desktop/npm-claim": "tool",
     "@domicile-desktop/sdk": "sdk",
     "@domicile-desktop/sdk-component-library": "ui-kit",
     "@domicile-desktop/sdk-react": "sdk",

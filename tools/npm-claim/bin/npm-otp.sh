@@ -28,3 +28,9 @@ npm_write() {
     NPM_OTP=
   done
 }
+
+# npm_login: log in to npm unless already logged in. `npm login` needs the
+# terminal, so it keeps stdin.
+npm_login() {
+  npm whoami >/dev/null 2>&1 || npm login
+}

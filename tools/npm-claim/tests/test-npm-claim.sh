@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests `.github/scripts/npm-claim.sh` and `npm-claim-cleanup.sh`, which claim
+# Tests `bin/npm-claim.sh` and `npm-claim-cleanup.sh`, which claim
 # new npm packages for trusted publishing and then remove the placeholders,
 # against a stand-in `npm` that records its calls.
 set -u
 
-ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-CLAIM="$ROOT/.github/scripts/npm-claim.sh"
-CLEANUP="$ROOT/.github/scripts/npm-claim-cleanup.sh"
+BIN="$(cd "$(dirname "$0")/../bin" && pwd)"
+CLAIM="$BIN/npm-claim.sh"
+CLEANUP="$BIN/npm-claim-cleanup.sh"
 for script in "$CLAIM" "$CLEANUP"; do
   [ -x "$script" ] || { echo "no $script" >&2; exit 1; }
 done
@@ -45,6 +45,10 @@ mkdir -p "$WORK/bin"
 cat >"$WORK/bin/npm" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"$NPM_STAND_IN/calls"
+case "$1" in
+  whoami) [ -e "$NPM_STAND_IN/logged-in" ] || { echo "npm error code ENEEDAUTH" >&2; exit 1; }; echo cprussin; exit 0 ;;
+  login) touch "$NPM_STAND_IN/logged-in"; exit 0 ;;
+esac
 # npm asks for an OTP itself when it has a terminal; the scripts must not let it.
 [ -t 0 ] && { echo "stand-in npm: stdin is a terminal" >&2; exit 1; }
 # name <spec>: the package <spec> (`<pkg>` or `<pkg>@<version>`) names.
@@ -63,6 +67,7 @@ case "$1" in
   unpublish) pkg="$(name "$2")" ;;
 esac
 if [ "$1" != view ]; then
+  [ -e "$NPM_STAND_IN/logged-in" ] || { echo "npm error code ENEEDAUTH" >&2; exit 1; }
   otp="${NPM_CONFIG_OTP:-}"
   echo "$1 ${otp:-none}" >>"$NPM_STAND_IN/otps"
   uses="$NPM_STAND_IN/uses-${otp:-none}"
@@ -112,6 +117,7 @@ reset() {
   mkdir -p "$WORK/registry"
   : >"$WORK/calls"
   : >"$WORK/otps"
+  touch "$WORK/logged-in"
 }
 # reg <pkg>: the stand-in registry directory for <pkg>.
 reg() {
@@ -170,6 +176,18 @@ echo "$OTHER" >"$WORK/fail-at"
 "$CLAIM" "$PKG" "$OTHER" <<<111111 >"$WORK/log" 2>&1 && st=0 || st=$?
 check "stops on any other npm failure, naming what is left" bash -c "[ $st -ne 0 ] && grep -q 'not claimed: $OTHER\$' '$WORK/log'"
 check "stops at the publish that failed" bash -c "! grep -q '^trust github $OTHER' '$WORK/calls'"
+
+for script in "$CLAIM" "$CLEANUP"; do
+  reset
+  [ "$script" = "$CLEANUP" ] && alpha "$PKG"
+  rm "$WORK/logged-in"
+  "$script" "$PKG" <<<111111 >"$WORK/log" 2>&1 && st=0 || st=$?
+  check "$(basename "$script") logs in to npm when it is not" bash -c "[ $st -eq 0 ] && grep -qx login '$WORK/calls'"
+  reset
+  [ "$script" = "$CLEANUP" ] && alpha "$PKG"
+  "$script" "$PKG" <<<111111 >"$WORK/log" 2>&1
+  check "$(basename "$script") does not log in again" bash -c "! grep -qx login '$WORK/calls'"
+done
 
 # cleanup
 reset

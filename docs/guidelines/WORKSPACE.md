@@ -88,11 +88,11 @@ A new public package goes in `.github/scripts/published-packages`, after what
 it depends on. npm gives a trusted publisher only to a package it has, so
 before the merge that first publishes it, an owner of the scope publishes a
 placeholder version and names `publish-packages.yml` its trusted publisher:
-`nix run .#npm-claim -- @domicile-desktop/<name>...`. Once the merge has
+[`nix run .#npm-claim -- @domicile-desktop/<name>...`](/tools/npm-claim/README.md). Once the merge has
 published an alpha, `nix run .#npm-claim-cleanup -- @domicile-desktop/<name>...`
 points `latest` at it and unpublishes the placeholder. Both take any number of
-packages, ask for an npm one-time code, keep it while npm takes it, and ask for
-a fresh one when npm turns it down.
+packages, run `npm login` if needed, ask for an npm one-time code, keep it
+while npm takes it, and ask for a fresh one when npm turns it down.
 
 `biome.json`'s `overrides` turn `useSortedKeys` off for the published
 manifests whose `exports` use conditions, for the whole manifest, since the

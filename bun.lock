@@ -1912,6 +1912,13 @@
         "@domicile-desktop/test-runner": "workspace:*",
       },
     },
+    "tools/npm-claim": {
+      "name": "@domicile-desktop/npm-claim",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@domicile-desktop/test-runner": "workspace:*",
+      },
+    },
   },
   "catalog": {
     "@base-ui/react": "^1.9.0",
@@ -2177,6 +2184,8 @@
     "@domicile-desktop/manganese-wallpaper": ["@domicile-desktop/manganese-wallpaper@workspace:shells/manganese/wallpaper"],
 
     "@domicile-desktop/manganese-window-management": ["@domicile-desktop/manganese-window-management@workspace:shells/manganese/window-management"],
+
+    "@domicile-desktop/npm-claim": ["@domicile-desktop/npm-claim@workspace:tools/npm-claim"],
 
     "@domicile-desktop/sdk": ["@domicile-desktop/sdk@workspace:platform/sdk/core"],
 

@@ -4,7 +4,7 @@
 # dist-tag, then name the workflow its trusted publisher. npm attaches a
 # trusted publisher only to a package it has.
 #
-# Run as an owner of the scope, logged in (`npm login`):
+# Run as an owner of the scope; it runs `npm login` if you are not logged in:
 #   nix run .#npm-claim -- @domicile-desktop/<name>...
 # It asks for an npm one-time code, and for a fresh one whenever npm turns
 # the last down.
@@ -14,6 +14,7 @@ set -euo pipefail
 [ "$#" -gt 0 ] || { echo "usage: npm-claim @domicile-desktop/<name>..." >&2; exit 1; }
 # shellcheck source=/dev/null # npm-otp.sh, beside this or in the store
 source "${NPM_OTP_LIB:-$(dirname "$0")/npm-otp.sh}"
+npm_login
 # npm reserves `0.0.0-stage` for staged publishes.
 PLACEHOLDER=0.0.0-0
 

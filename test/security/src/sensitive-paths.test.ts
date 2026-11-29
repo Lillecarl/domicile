@@ -18,6 +18,25 @@ describe("sensitivePathFindings", () => {
     ]);
   });
 
+  it("flags a change to what configures the other checks", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "biome.json" },
+        { path: "test/architecture/layers.json" },
+        { path: "test/duplication/clones-baseline.json" },
+        { path: "bunfig.toml" },
+        { path: "renovate.json" },
+        { path: "platform/sdk/core/biome.json" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "biome.json",
+      "test/architecture/layers.json",
+      "test/duplication/clones-baseline.json",
+      "bunfig.toml",
+      "renovate.json",
+    ]);
+  });
+
   it("flags a file renamed out of a sensitive path", () => {
     expect(
       sensitivePathFindings([

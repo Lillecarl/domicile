@@ -23,6 +23,8 @@ import { addedLines, binaryFiles } from "./added-lines";
 import { isApproved, signaturesIn } from "./approval";
 import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
+import { fileModes } from "./file-modes";
+import { hiddenTextFindings } from "./hidden-text";
 import { sensitivePathFindings } from "./sensitive-paths";
 import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
@@ -67,10 +69,12 @@ const subject = {
 };
 const base = required("base");
 const files = await changedFiles(base, subject.head);
+const added = await addedLines(base, subject.head);
 const findings = [
   ...sensitivePathFindings(files),
+  ...hiddenTextFindings({ added, modes: await fileModes(base, subject.head) }),
   ...unreadableCodeFindings({
-    added: await addedLines(base, subject.head),
+    added,
     binaries: await binaryFiles(base, subject.head),
   }),
   ...supplyChainFindings(

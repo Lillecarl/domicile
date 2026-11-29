@@ -3330,7 +3330,7 @@
           let
             script = pkgs.writeShellApplication {
               name = "approve";
-              runtimeInputs = [ pkgs.gh pkgs.gnupg pkgs.gnused ];
+              runtimeInputs = [ pkgs.gh pkgs.gnupg pkgs.gnused pkgs.jq pkgs.less ];
               text = builtins.readFile ./test/security/scripts/approve.sh;
             };
           in

@@ -24,7 +24,10 @@ bun run turbo test --filter=@domicile-desktop/test-security
 
 | Rule | Flags |
 |---|---|
-| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), or to the check that proves a generated file. |
+| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), to what configures the other checks, installs or updates (`biome.json`, `turbo.json`, `bunfig.toml`, `renovate.json`, `.npmrc`, `test/architecture/*.json`, `test/duplication/*.json`), or to the check that proves a generated file. |
+| `hidden-text` | A bidi control or an invisible character. |
+| `lookalike-url` | A URL whose host holds a character outside ASCII. |
+| `link-or-submodule` | A symlink or a submodule. |
 | `binary-file` | A binary file, other than an image, video or font. |
 | `unusual-name` | A file name with a control character in it. |
 | `dynamic-code` | An added `eval(` or `new Function(`. |
@@ -46,7 +49,7 @@ are not read for the line rules.
 nix run github:cprussin/domicile#approve -- <pull request>
 ```
 
-- Signs `domicile-gate approve`, the repository, the pull request and its head
+- Shows the pull request's diff, then signs `domicile-gate approve`, the repository, the pull request and its head
   with your GPG key, and posts the signature as a comment.
 - A push voids it: the signature names the head.
 - `approvers.txt` lists the primary key fingerprints that may approve. Their

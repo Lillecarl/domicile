@@ -12,6 +12,12 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
       glob: new Bun.Glob("test/security/**"),
       why: "It is the security gate.",
     },
+    {
+      glob: new Bun.Glob(
+        "{biome.json,turbo.json,bunfig.toml,renovate.json,.gitattributes,.gitmodules,**/.npmrc,test/architecture/*.json,test/duplication/*.json}",
+      ),
+      why: "It configures the other checks, installs or updates.",
+    },
     ...GENERATED.map(({ check }) => ({
       glob: new Bun.Glob(check),
       why: "It proves a generated file, which the gate does not read, is what its source generates.",

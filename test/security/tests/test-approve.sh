@@ -26,16 +26,24 @@ mkdir "$WORK/bin"
 cat > "$WORK/bin/gh" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  ("pr view") printf 'abc123\n' ;;
-  ("pr diff") printf '.github/workflows/ci.yml\n' ;;
+  ("pr view") printf '{"headRefOid":"abc123","baseRefName":"main"}\n' ;;
+  ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n' ;;
+  ("api --paginate") printf 'a.ts\n' ;;
   ("pr comment") shift 2; printf '%s\n' "\$@" > "$WORK/comment" ;;
   (*) echo "unexpected gh \$*" >&2; exit 1 ;;
 esac
 STUB
 chmod +x "$WORK/bin/gh"
 
+export PAGER=cat
 printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
 expect "declining posts nothing" "no" "$([ -e "$WORK/comment" ] && echo yes || echo no)"
+expect "it shows the diff from the merge base to exactly the signed head" "yes" \
+  "$(grep -qx 'api -H Accept: application/vnd.github.diff repos/cprussin/domicile/compare/main...abc123' "$WORK/diffs" && echo yes || echo no)"
+expect "it pages the diff and links it on GitHub" "yes" \
+  "$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null \
+    | grep -c -e '^the diff$' -e '^This diff on GitHub: https://github.com/cprussin/domicile/compare/main...abc123$' \
+    | grep -qx 2 && echo yes || echo no)"
 
 printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
 sed -n '/BEGIN PGP SIGNATURE/,/END PGP SIGNATURE/p' "$WORK/comment" > "$WORK/sig.asc"

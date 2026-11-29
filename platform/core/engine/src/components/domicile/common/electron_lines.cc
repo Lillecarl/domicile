@@ -145,6 +145,15 @@ bool ReadFields(const base::DictValue& dict, RequestSetShape& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestClosePopupMenu& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestCloseWindow& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestDestroyWindow& out, Path& at);
+bool Named(std::string_view name, MenuItemType& out);
+bool Read(const base::Value& value, MenuItemType& out, Path& at);
+bool ReadFields(const base::DictValue& dict, MenuEntry& out, Path& at);
+bool Read(const base::Value& value, MenuEntry& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetMenuBar& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPopupMenu& out, Path& at);
+bool Named(std::string_view name, MessageBoxType& out);
+bool Read(const base::Value& value, MessageBoxType& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestShowMessageBox& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -656,6 +665,123 @@ bool ReadFields(const base::DictValue& dict, RequestDestroyWindow& out, Path& at
   return Required(dict, "window", out.window, at);
 }
 
+bool Named(std::string_view name, MenuItemType& out) {
+  if (name == "normal") {
+    out = MenuItemType::kNormal;
+    return true;
+  }
+  if (name == "separator") {
+    out = MenuItemType::kSeparator;
+    return true;
+  }
+  if (name == "submenu") {
+    out = MenuItemType::kSubmenu;
+    return true;
+  }
+  if (name == "checkbox") {
+    out = MenuItemType::kCheckbox;
+    return true;
+  }
+  if (name == "radio") {
+    out = MenuItemType::kRadio;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, MenuItemType& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no MenuItemType"}));
+}
+
+bool Read(const base::Value& value, MenuEntry& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, MenuEntry& out, Path& at) {
+  return Optional(dict, "accelerator", out.accelerator, at) &&
+         Required(dict, "checked", out.checked, at) &&
+         Required(dict, "enabled", out.enabled, at) &&
+         Optional(dict, "icon", out.icon, at) &&
+         Required(dict, "id", out.id, at) &&
+         Required(dict, "label", out.label, at) &&
+         Optional(dict, "submenu", out.submenu, at) &&
+         Required(dict, "type", out.type, at) &&
+         Required(dict, "visible", out.visible, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetMenuBar& out, Path& at) {
+  return Required(dict, "auto_hide", out.auto_hide, at) &&
+         Optional(dict, "menu", out.menu, at) &&
+         Required(dict, "visible", out.visible, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPopupMenu& out, Path& at) {
+  return Required(dict, "menu", out.menu, at) &&
+         Required(dict, "popup", out.popup, at) &&
+         Required(dict, "window", out.window, at) &&
+         Optional(dict, "x", out.x, at) &&
+         Optional(dict, "y", out.y, at);
+}
+
+bool Named(std::string_view name, MessageBoxType& out) {
+  if (name == "none") {
+    out = MessageBoxType::kNone;
+    return true;
+  }
+  if (name == "info") {
+    out = MessageBoxType::kInfo;
+    return true;
+  }
+  if (name == "error") {
+    out = MessageBoxType::kError;
+    return true;
+  }
+  if (name == "question") {
+    out = MessageBoxType::kQuestion;
+    return true;
+  }
+  if (name == "warning") {
+    out = MessageBoxType::kWarning;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, MessageBoxType& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no MessageBoxType"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestShowMessageBox& out, Path& at) {
+  return Required(dict, "box", out.box, at) &&
+         Required(dict, "box_type", out.box_type, at) &&
+         Required(dict, "buttons", out.buttons, at) &&
+         Required(dict, "cancel_id", out.cancel_id, at) &&
+         Required(dict, "checkbox_checked", out.checkbox_checked, at) &&
+         Required(dict, "checkbox_label", out.checkbox_label, at) &&
+         Required(dict, "default_id", out.default_id, at) &&
+         Required(dict, "detail", out.detail, at) &&
+         Required(dict, "message", out.message, at) &&
+         Required(dict, "title", out.title, at) &&
+         Required(dict, "window", out.window, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -739,6 +865,15 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   if (*tag == "destroy_window") {
     return ReadFields(dict, out.emplace<RequestDestroyWindow>(), at);
   }
+  if (*tag == "set_menu_bar") {
+    return ReadFields(dict, out.emplace<RequestSetMenuBar>(), at);
+  }
+  if (*tag == "popup_menu") {
+    return ReadFields(dict, out.emplace<RequestPopupMenu>(), at);
+  }
+  if (*tag == "show_message_box") {
+    return ReadFields(dict, out.emplace<RequestShowMessageBox>(), at);
+  }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
 }
@@ -803,6 +938,38 @@ std::string_view NameOf(StopFindAction value) {
   NOTREACHED();
 }
 
+std::string_view NameOf(MenuItemType value) {
+  switch (value) {
+    case MenuItemType::kNormal:
+      return "normal";
+    case MenuItemType::kSeparator:
+      return "separator";
+    case MenuItemType::kSubmenu:
+      return "submenu";
+    case MenuItemType::kCheckbox:
+      return "checkbox";
+    case MenuItemType::kRadio:
+      return "radio";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(MessageBoxType value) {
+  switch (value) {
+    case MessageBoxType::kNone:
+      return "none";
+    case MessageBoxType::kInfo:
+      return "info";
+    case MessageBoxType::kError:
+      return "error";
+    case MessageBoxType::kQuestion:
+      return "question";
+    case MessageBoxType::kWarning:
+      return "warning";
+  }
+  NOTREACHED();
+}
+
 bool ReadsRequest(std::string_view type) {
   return type == "hello" ||
          type == "open_window" ||
@@ -829,7 +996,10 @@ bool ReadsRequest(std::string_view type) {
          type == "set_shape" ||
          type == "close_popup_menu" ||
          type == "close_window" ||
-         type == "destroy_window";
+         type == "destroy_window" ||
+         type == "set_menu_bar" ||
+         type == "popup_menu" ||
+         type == "show_message_box";
 }
 
 }  // namespace domicile::electron_wire

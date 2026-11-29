@@ -146,9 +146,9 @@ struct ElectronDeskMessageBox {
 };
 
 // A popup menu over a window, as the desk lists it: the menu's entries as
-// JSON (see ElectronMenuJson), and where the app asked for it, in CSS pixels
-// from the page's top left. Without `x` and `y` it goes where the user last
-// pressed in the page.
+// JSON (see MenuEntry in electron.schema.json), and where the app asked for
+// it, in CSS pixels from the page's top left. Without `x` and `y` it goes
+// where the user last pressed in the page.
 struct ElectronDeskPopupMenu {
   std::string menu;
   std::optional<int> x;

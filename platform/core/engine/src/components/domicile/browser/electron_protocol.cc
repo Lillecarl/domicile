@@ -425,202 +425,7 @@ base::ListValue HeadersList(const ElectronHeaders& headers) {
 
 bool IsWindowRequest(std::string_view type) {
   return type == "ipc_send" || type == "ipc_post" || type == "port_post" ||
-         type == "port_close" || type == "set_menu_bar" ||
-         type == "show_message_box" || type == "popup_menu" ||
-         type == "execute_javascript";
-}
-
-// Entry `entry` of a menu, with only the keys the shell reads, or why it is
-// not one. `depth` counts the submenus it is in.
-base::expected<base::DictValue, std::string> MenuEntry(const base::Value& entry,
-                                                       int depth) {
-  // Electron's menus nest a few deep; this keeps a cycle-shaped mistake from
-  // recursing without end.
-  constexpr int kDeepest = 16;
-  const base::DictValue* dict = entry.GetIfDict();
-  if (dict == nullptr) {
-    return base::unexpected("each menu entry must be an object");
-  }
-  const std::optional<int> id = dict->FindInt("id");
-  const std::string* type = dict->FindString("type");
-  const std::string* label = dict->FindString("label");
-  const std::optional<bool> enabled = dict->FindBool("enabled");
-  const std::optional<bool> visible = dict->FindBool("visible");
-  const std::optional<bool> checked = dict->FindBool("checked");
-  const base::Value* accelerator = dict->Find("accelerator");
-  const base::Value* icon = dict->Find("icon");
-  const base::Value* submenu = dict->Find("submenu");
-  if (!id.has_value() || *id < 1) {
-    return base::unexpected(
-        "a menu entry's \"id\" must be a whole number from 1");
-  } else if (type == nullptr ||
-             (*type != "normal" && *type != "separator" && *type != "submenu" &&
-              *type != "checkbox" && *type != "radio")) {
-    return base::unexpected(
-        "a menu entry's \"type\" must be normal, separator, submenu, "
-        "checkbox or radio");
-  } else if (label == nullptr) {
-    return base::unexpected("a menu entry's \"label\" must be a string");
-  } else if (!enabled.has_value() || !visible.has_value() ||
-             !checked.has_value()) {
-    return base::unexpected(
-        "a menu entry's \"enabled\", \"visible\" and \"checked\" must be true "
-        "or false");
-  } else if (accelerator != nullptr && !accelerator->is_string()) {
-    return base::unexpected("a menu entry's \"accelerator\" must be a string");
-  } else if (icon != nullptr &&
-             (!icon->is_string() ||
-              !icon->GetString().starts_with("data:image/png;base64,"))) {
-    return base::unexpected("a menu entry's \"icon\" must be a PNG data: URL");
-  } else if (submenu != nullptr && !submenu->is_list()) {
-    return base::unexpected("a menu entry's \"submenu\" must be a list");
-  } else if (submenu != nullptr && depth == kDeepest) {
-    return base::unexpected("a menu nests more than 16 submenus deep");
-  }
-  base::DictValue kept;
-  kept.Set("id", *id);
-  kept.Set("type", *type);
-  kept.Set("label", *label);
-  kept.Set("enabled", *enabled);
-  kept.Set("visible", *visible);
-  kept.Set("checked", *checked);
-  if (accelerator != nullptr) {
-    kept.Set("accelerator", accelerator->GetString());
-  }
-  if (icon != nullptr) {
-    kept.Set("icon", icon->GetString());
-  }
-  if (submenu != nullptr) {
-    base::ListValue entries;
-    for (const base::Value& child : submenu->GetList()) {
-      ASSIGN_OR_RETURN(base::DictValue kept_child, MenuEntry(child, depth + 1));
-      entries.Append(std::move(kept_child));
-    }
-    kept.Set("submenu", std::move(entries));
-  }
-  return kept;
-}
-
-// A set_menu_bar request, or why it is not one.
-base::expected<ElectronRequest, ElectronRefusal> ParseSetMenuBar(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const base::Value* menu = request.Find("menu");
-  const std::optional<bool> visible = request.FindBool("visible");
-  const std::optional<bool> auto_hide = request.FindBool("auto_hide");
-  if (menu == nullptr || !(menu->is_none() || menu->is_list())) {
-    return Refuse("\"menu\" must be a list of entries, or null for none",
-                  window);
-  } else if (!visible.has_value() || !auto_hide.has_value()) {
-    return Refuse("\"visible\" and \"auto_hide\" must be true or false",
-                  window);
-  }
-  ElectronSetMenuBar set{
-      .window = window, .visible = *visible, .auto_hide = *auto_hide};
-  if (menu->is_list()) {
-    base::expected<std::string, std::string> json =
-        ElectronMenuJson(menu->GetList());
-    if (!json.has_value()) {
-      return Refuse(std::move(json.error()), window);
-    }
-    set.menu = std::move(*json);
-  }
-  return set;
-}
-
-// The Edit menu's commands, by their names on the wire.
-// A popup_menu request, or why it is not one.
-base::expected<ElectronRequest, ElectronRefusal> ParsePopupMenu(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const std::optional<int> popup = request.FindInt("popup");
-  const base::ListValue* menu = request.FindList("menu");
-  const base::Value* x = request.Find("x");
-  const base::Value* y = request.Find("y");
-  if (!popup.has_value() || *popup < 1) {
-    return Refuse("\"popup\" must be a whole number from 1", window);
-  } else if (menu == nullptr || menu->empty()) {
-    return Refuse("\"menu\" must be a list of entries, not empty", window);
-  } else if ((x == nullptr) != (y == nullptr) ||
-             (x != nullptr && !(x->is_int() && y->is_int()))) {
-    return Refuse(
-        "\"x\" and \"y\" must both be whole numbers, or both be left out",
-        window);
-  }
-  base::expected<std::string, std::string> json = ElectronMenuJson(*menu);
-  if (!json.has_value()) {
-    return Refuse(std::move(json.error()), window);
-  }
-  ElectronPopupMenu popped{
-      .window = window, .popup = *popup, .menu = std::move(*json)};
-  if (x != nullptr) {
-    popped.x = x->GetInt();
-    popped.y = y->GetInt();
-  }
-  return popped;
-}
-
-// A show_message_box request, or why it is not one.
-base::expected<ElectronRequest, ElectronRefusal> ParseShowMessageBox(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  constexpr size_t kMostButtons = 16;
-  const std::optional<int> box = request.FindInt("box");
-  const std::string* type = request.FindString("box_type");
-  const std::string* title = request.FindString("title");
-  const std::string* message = request.FindString("message");
-  const std::string* detail = request.FindString("detail");
-  const base::ListValue* buttons = request.FindList("buttons");
-  const std::optional<int> default_id = request.FindInt("default_id");
-  const std::optional<int> cancel_id = request.FindInt("cancel_id");
-  const std::string* checkbox_label = request.FindString("checkbox_label");
-  const std::optional<bool> checkbox_checked =
-      request.FindBool("checkbox_checked");
-  if (!box.has_value() || *box < 1) {
-    return Refuse("\"box\" must be a whole number from 1", window);
-  } else if (type == nullptr ||
-             (*type != "none" && *type != "info" && *type != "error" &&
-              *type != "question" && *type != "warning")) {
-    return Refuse("\"box_type\" must be none, info, error, question or warning",
-                  window);
-  } else if (title == nullptr || message == nullptr || detail == nullptr ||
-             checkbox_label == nullptr) {
-    return Refuse(
-        "\"title\", \"message\", \"detail\" and \"checkbox_label\" must be "
-        "strings",
-        window);
-  } else if (buttons == nullptr || buttons->empty() ||
-             buttons->size() > kMostButtons ||
-             !std::ranges::all_of(*buttons, &base::Value::is_string)) {
-    return Refuse("\"buttons\" must be a list of 1 to 16 labels", window);
-  }
-  const int count = static_cast<int>(buttons->size());
-  if (!default_id.has_value() || *default_id < -1 || *default_id >= count) {
-    return Refuse(
-        "\"default_id\" must be a button's index, or -1 for no default",
-        window);
-  } else if (!cancel_id.has_value() || *cancel_id < 0 || *cancel_id >= count) {
-    return Refuse("\"cancel_id\" must be a button's index", window);
-  } else if (!checkbox_checked.has_value()) {
-    return Refuse("\"checkbox_checked\" must be true or false", window);
-  }
-  base::DictValue kept;
-  kept.Set("type", *type);
-  kept.Set("title", *title);
-  kept.Set("message", *message);
-  kept.Set("detail", *detail);
-  kept.Set("buttons", buttons->Clone());
-  kept.Set("defaultId", *default_id);
-  kept.Set("cancelId", *cancel_id);
-  kept.Set("checkboxLabel", *checkbox_label);
-  kept.Set("checkboxChecked", *checkbox_checked);
-  std::string json;
-  CHECK(base::JSONWriter::Write(kept, &json));
-  return ElectronShowMessageBox{.window = window,
-                                .box = *box,
-                                .message_box = std::move(json),
-                                .buttons = count,
-                                .cancel_id = *cancel_id};
+         type == "port_close" || type == "execute_javascript";
 }
 
 // The "port" a port request names, or why it names none.
@@ -1362,6 +1167,135 @@ Read Convert(electron_wire::RequestClosePopupMenu line) {
   return ElectronClosePopupMenu{.window = line.window, .popup = line.popup};
 }
 
+// `entry`, with only the keys the shell reads, or why it is not one. `depth`
+// counts the submenus it is in.
+base::expected<base::DictValue, std::string> MenuEntryOf(
+    const electron_wire::MenuEntry& entry,
+    int depth) {
+  // Electron's menus nest a few deep. The JSON reader bounds how deep a line
+  // goes; this bounds what the shell is asked to draw.
+  constexpr int kDeepest = 16;
+  if (entry.id < 1) {
+    return base::unexpected(
+        "a menu entry's \"id\" must be a whole number from 1");
+  } else if (entry.icon.has_value() &&
+             !entry.icon->starts_with("data:image/png;base64,")) {
+    return base::unexpected("a menu entry's \"icon\" must be a PNG data: URL");
+  } else if (entry.submenu.has_value() && depth == kDeepest) {
+    return base::unexpected("a menu nests more than 16 submenus deep");
+  }
+  base::DictValue kept;
+  kept.Set("id", entry.id);
+  kept.Set("type", electron_wire::NameOf(entry.type));
+  kept.Set("label", entry.label);
+  kept.Set("enabled", entry.enabled);
+  kept.Set("visible", entry.visible);
+  kept.Set("checked", entry.checked);
+  if (entry.accelerator.has_value()) {
+    kept.Set("accelerator", *entry.accelerator);
+  }
+  if (entry.icon.has_value()) {
+    kept.Set("icon", *entry.icon);
+  }
+  if (entry.submenu.has_value()) {
+    base::ListValue entries;
+    for (const electron_wire::MenuEntry& child : *entry.submenu) {
+      ASSIGN_OR_RETURN(base::DictValue kept_child,
+                       MenuEntryOf(child, depth + 1));
+      entries.Append(std::move(kept_child));
+    }
+    kept.Set("submenu", std::move(entries));
+  }
+  return kept;
+}
+
+// `menu` as the JSON the shell reads, or why it is not a menu.
+base::expected<std::string, std::string> MenuJson(
+    const std::vector<electron_wire::MenuEntry>& menu) {
+  base::ListValue entries;
+  for (const electron_wire::MenuEntry& entry : menu) {
+    ASSIGN_OR_RETURN(base::DictValue kept, MenuEntryOf(entry, 0));
+    entries.Append(std::move(kept));
+  }
+  std::string json;
+  CHECK(base::JSONWriter::Write(entries, &json));
+  return base::ok(std::move(json));
+}
+
+Read Convert(electron_wire::RequestSetMenuBar line) {
+  ElectronSetMenuBar set{.window = line.window,
+                         .visible = line.visible,
+                         .auto_hide = line.auto_hide};
+  if (line.menu.has_value()) {
+    base::expected<std::string, std::string> json = MenuJson(*line.menu);
+    if (!json.has_value()) {
+      return Refuse(std::move(json.error()), line.window);
+    }
+    set.menu = std::move(*json);
+  }
+  return set;
+}
+
+Read Convert(electron_wire::RequestPopupMenu line) {
+  if (line.popup < 1) {
+    return Refuse("\"popup\" must be a whole number from 1", line.window);
+  } else if (line.menu.empty()) {
+    return Refuse("\"menu\" must be a list of entries, not empty",
+                  line.window);
+  } else if (line.x.has_value() != line.y.has_value()) {
+    return Refuse("\"x\" and \"y\" must both be given, or both be left out",
+                  line.window);
+  }
+  base::expected<std::string, std::string> json = MenuJson(line.menu);
+  if (!json.has_value()) {
+    return Refuse(std::move(json.error()), line.window);
+  }
+  return ElectronPopupMenu{.window = line.window,
+                           .popup = line.popup,
+                           .menu = std::move(*json),
+                           .x = line.x,
+                           .y = line.y};
+}
+
+Read Convert(electron_wire::RequestShowMessageBox line) {
+  constexpr size_t kMostButtons = 16;
+  if (line.box < 1) {
+    return Refuse("\"box\" must be a whole number from 1", line.window);
+  } else if (line.buttons.empty() || line.buttons.size() > kMostButtons) {
+    return Refuse("\"buttons\" must be a list of 1 to 16 labels",
+                  line.window);
+  }
+  const int count = static_cast<int>(line.buttons.size());
+  if (line.default_id < -1 || line.default_id >= count) {
+    return Refuse(
+        "\"default_id\" must be a button's index, or -1 for no default",
+        line.window);
+  } else if (line.cancel_id < 0 || line.cancel_id >= count) {
+    return Refuse("\"cancel_id\" must be a button's index", line.window);
+  }
+  base::ListValue buttons;
+  for (std::string& label : line.buttons) {
+    buttons.Append(std::move(label));
+  }
+  base::DictValue kept;
+  kept.Set("type", electron_wire::NameOf(line.box_type));
+  kept.Set("title", std::move(line.title));
+  kept.Set("message", std::move(line.message));
+  kept.Set("detail", std::move(line.detail));
+  kept.Set("buttons", std::move(buttons));
+  kept.Set("defaultId", line.default_id);
+  kept.Set("cancelId", line.cancel_id);
+  kept.Set("checkboxLabel", std::move(line.checkbox_label));
+  kept.Set("checkboxChecked", line.checkbox_checked);
+  std::string json;
+  CHECK(base::JSONWriter::Write(kept, &json));
+  return ElectronShowMessageBox{.window = line.window,
+                                .box = line.box,
+                                .message_box = std::move(json),
+                                .buttons = count,
+                                .cancel_id = line.cancel_id};
+}
+
 Read Convert(electron_wire::RequestCloseWindow line) {
   return ElectronCloseWindow{.window = line.window};
 }
@@ -1442,12 +1376,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
   const base::expected<ElectronWindow, std::string> window = WindowIn(*request);
   if (!window.has_value()) {
     return Refuse(window.error());
-  } else if (*type == "set_menu_bar") {
-    return ParseSetMenuBar(*request, *window);
-  } else if (*type == "show_message_box") {
-    return ParseShowMessageBox(*request, *window);
-  } else if (*type == "popup_menu") {
-    return ParsePopupMenu(*request, *window);
   } else if (*type == "ipc_send") {
     return ParseSendToPage(*request, *window);
   } else if (*type == "execute_javascript") {
@@ -1968,18 +1896,6 @@ std::string ElectronMessageBoxAnswered(ElectronWindow window,
       .checkbox_checked = checkbox_checked,
       .response = response,
       .window = window});
-}
-
-base::expected<std::string, std::string> ElectronMenuJson(
-    const base::ListValue& menu) {
-  base::ListValue entries;
-  for (const base::Value& entry : menu) {
-    ASSIGN_OR_RETURN(base::DictValue kept, MenuEntry(entry, 0));
-    entries.Append(std::move(kept));
-  }
-  std::string json;
-  CHECK(base::JSONWriter::Write(entries, &json));
-  return base::ok(std::move(json));
 }
 
 std::string ElectronIpcMessage(ElectronWindow window,

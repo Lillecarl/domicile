@@ -158,6 +158,34 @@ export const configSchema = z.strictObject({
     ).toThrow("Tree");
   });
 
+  it("writes only what it is asked for, past a cycle in what it leaves out", () => {
+    const zod = jsonSchemaToZod(
+      {
+        $defs: {
+          Leaf: { type: "string" },
+          Tree: {
+            properties: {
+              children: { items: { $ref: "#/$defs/Tree" }, type: "array" },
+              leaf: { $ref: "#/$defs/Leaf" },
+            },
+            type: "object",
+          },
+          Wanted: {
+            properties: { leaf: { $ref: "#/$defs/Leaf" } },
+            required: ["leaf"],
+            type: "object",
+          },
+        },
+        title: "Root",
+        type: "object",
+      },
+      { header: HEADER, only: ["Wanted"] },
+    );
+    expect(zod).toContain("export const leafSchema");
+    expect(zod).toContain("export const wantedSchema");
+    expect(zod).not.toContain("treeSchema");
+  });
+
   describe("read as a wire", () => {
     const wire = (root: JsonSchema): string =>
       jsonSchemaToZod(

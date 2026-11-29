@@ -191,7 +191,36 @@ describe("readerOfLines", () => {
         ),
         ["shown"],
       ),
-    ).toThrow("Tree holds itself");
+    ).toThrow("Tree holds itself other than in a list");
+  });
+
+  it("declares ahead a definition a list in it holds", () => {
+    const { header, source } = read(
+      linesOf(
+        { shown: { tree: { $ref: "#/$defs/Tree" } } },
+        { shown: ["tree"] },
+        {
+          Tree: {
+            properties: {
+              children: { items: { $ref: "#/$defs/Tree" }, type: "array" },
+              label: { type: "string" },
+            },
+            required: ["label"],
+            type: "object",
+          },
+        },
+      ),
+      ["shown"],
+    );
+    expect(header).toContain("struct Tree;\n\nstruct Tree {");
+    expect(header).toContain("std::optional<std::vector<Tree>> children;");
+    expect(source).toContain(
+      "bool ReadFields(const base::DictValue& dict, Tree& out, Path& at);",
+    );
+  });
+
+  it("declares nothing ahead when no list holds its own definition", () => {
+    expect(read(PRESENCES, ["shown"]).header).not.toMatch(/^struct \w+;$/m);
   });
 });
 

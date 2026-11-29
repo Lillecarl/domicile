@@ -3,10 +3,14 @@
 // `message_box_answered`. See "Desktop pieces" in
 // docs/architecture/ELECTRON-APPS.md.
 
+import type { z } from "zod";
+import type { electronEventSchema } from "../engine-wire-schemas";
+import type { ElectronRequest, MessageBoxType } from "../engine-wire-types";
+
 /** The most buttons the engine takes on one box. */
 export const MOST_BUTTONS = 16;
 
-export type MessageBoxType = "none" | "info" | "error" | "question" | "warning";
+export type { MessageBoxType };
 
 /** Electron's `MessageBoxOptions`, the parts a box over a window shows. */
 export type MessageBoxOptions = {
@@ -30,29 +34,16 @@ export type MessageBoxReturnValue = {
 };
 
 /** A box as the engine takes it. */
-export type ShowMessageBoxMessage = {
-  readonly type: "show_message_box";
-  readonly window: number;
-  readonly box: number;
-  readonly box_type: MessageBoxType;
-  readonly title: string;
-  readonly message: string;
-  readonly detail: string;
-  readonly buttons: readonly string[];
-  readonly default_id: number;
-  readonly cancel_id: number;
-  readonly checkbox_label: string;
-  readonly checkbox_checked: boolean;
-};
+export type ShowMessageBoxMessage = Extract<
+  ElectronRequest,
+  { type: "show_message_box" }
+>;
 
 /** The engine's answer to a box. */
-export type MessageBoxAnswered = {
-  readonly type: "message_box_answered";
-  readonly window: number;
-  readonly box: number;
-  readonly response: number;
-  readonly checkbox_checked: boolean;
-};
+export type MessageBoxAnswered = Extract<
+  z.infer<typeof electronEventSchema>,
+  { type: "message_box_answered" }
+>;
 
 const inRange = (index: number | undefined, count: number) =>
   index !== undefined && Number.isInteger(index) && index >= 0 && index < count;

@@ -61,9 +61,9 @@ export const jsonSchemaToZod = (
 ): string => {
   const definition = definitionWriter(options.reading ?? CONFIG);
   const used = usedBy($defs, options.only ?? []);
-  const names = ordered($defs).filter((name) =>
-    options.only === undefined ? true : used.has(name),
-  );
+  const wanted = (name: string) =>
+    options.only === undefined ? true : used.has(name);
+  const names = ordered($defs, wanted).filter(wanted);
   return [
     headerComment(options.header),
     'import { z } from "zod";',
@@ -75,31 +75,37 @@ export const jsonSchemaToZod = (
 };
 
 /** The definitions' names, each after the ones it refers to. */
+//
+// A cycle among definitions that are written fails, since a schema must be
+// declared before one that uses it. One among those left out, as the
+// Electron requests' menus are from its events' file, does not matter.
 const ordered = (
   $defs: Readonly<Record<string, JsonSchema>>,
+  wanted: (name: string) => boolean,
 ): readonly string[] =>
   Object.keys($defs)
     .toSorted()
     .reduce<readonly string[]>(
-      (done, name) => withUsed($defs, name, [], done),
+      (done, name) => withUsed($defs, wanted, name, [], done),
       [],
     );
 
 /** `done`, then what `name` refers to and `name`, unless already there. */
 const withUsed = (
   $defs: Readonly<Record<string, JsonSchema>>,
+  wanted: (name: string) => boolean,
   name: string,
   path: readonly string[],
   done: readonly string[],
 ): readonly string[] => {
-  if (path.includes(name)) {
+  if (path.includes(name) && wanted(name)) {
     throw new Error(`a reference cycle: ${[...path, name].join(" -> ")}`);
-  } else if (done.includes(name)) {
+  } else if (path.includes(name) || done.includes(name)) {
     return done;
   } else {
     const used = references(definitionOf($defs, name)).reduce(
       (before, reference) =>
-        withUsed($defs, reference, [...path, name], before),
+        withUsed($defs, wanted, reference, [...path, name], before),
       done,
     );
     return [...used, name];

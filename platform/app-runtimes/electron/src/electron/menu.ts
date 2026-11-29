@@ -6,15 +6,12 @@
 
 import { EventEmitter } from "node:events";
 
+import type { MenuItemType } from "../engine-wire-types";
 import type { NativeImage } from "./native-image";
 import { nativeImage } from "./native-image";
 
-export type MenuItemType =
-  | "normal"
-  | "separator"
-  | "submenu"
-  | "checkbox"
-  | "radio";
+/** What a menu entry is, as the engine takes it. */
+export type { MenuItemType };
 
 /** What a role does, and how it looks when the app gives no label. */
 type RoleSpec = {

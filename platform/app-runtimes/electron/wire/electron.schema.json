@@ -1553,6 +1553,156 @@
           },
           "required": ["type", "window"],
           "type": "object"
+        },
+        {
+          "description": "Menu.setApplicationMenu and BrowserWindow.setMenu: the menu bar the shell draws over the window.",
+          "properties": {
+            "auto_hide": {
+              "description": "Hidden until the user presses Alt.",
+              "type": "boolean"
+            },
+            "menu": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/MenuEntry"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The menu as the menu bar draws it, or null for no menu bar."
+            },
+            "type": {
+              "const": "set_menu_bar",
+              "type": "string"
+            },
+            "visible": {
+              "description": "Whether the menu bar shows.",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "menu", "visible", "auto_hide"],
+          "type": "object"
+        },
+        {
+          "description": "Menu.popup: the shell draws the menu over the window, and says popup_menu_closed when it goes.",
+          "properties": {
+            "menu": {
+              "description": "Its entries, at least one.",
+              "items": {
+                "$ref": "#/$defs/MenuEntry"
+              },
+              "type": "array"
+            },
+            "popup": {
+              "description": "Names this popup in its popup_menu_closed, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "popup_menu",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "x": {
+              "description": "Where, in CSS pixels from the page's left; with y, or else the last press.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "description": "Where, in CSS pixels from the page's top; with x, or else the last press.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "popup", "menu"],
+          "type": "object"
+        },
+        {
+          "description": "dialog.showMessageBox over the window, which the engine answers with message_box_answered.",
+          "properties": {
+            "box": {
+              "description": "Names the box in its message_box_answered, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "box_type": {
+              "$ref": "#/$defs/MessageBoxType"
+            },
+            "buttons": {
+              "description": "The buttons' labels, 1 to 16.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "cancel_id": {
+              "description": "The button Escape presses.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "checkbox_checked": {
+              "description": "Whether the checkbox starts checked.",
+              "type": "boolean"
+            },
+            "checkbox_label": {
+              "description": "The checkbox's label, or empty for no checkbox.",
+              "type": "string"
+            },
+            "default_id": {
+              "description": "The button Enter presses, or -1 for none.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "detail": {
+              "description": "The text under the message.",
+              "type": "string"
+            },
+            "message": {
+              "description": "The box's main text.",
+              "type": "string"
+            },
+            "title": {
+              "description": "The box's title.",
+              "type": "string"
+            },
+            "type": {
+              "const": "show_message_box",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "box",
+            "box_type",
+            "title",
+            "message",
+            "detail",
+            "buttons",
+            "default_id",
+            "cancel_id",
+            "checkbox_label",
+            "checkbox_checked"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1666,6 +1816,62 @@
     "MediaType": {
       "description": "What a context menu is over.",
       "enum": ["none", "image", "audio", "video", "canvas", "file", "plugin"],
+      "type": "string"
+    },
+    "MenuEntry": {
+      "description": "One entry of a menu the shell draws, with only what it shows.",
+      "properties": {
+        "accelerator": {
+          "description": "The keys that press it, as Electron spells an accelerator. Left out for none.",
+          "type": "string"
+        },
+        "checked": {
+          "description": "Whether a checkbox or radio entry shows its check.",
+          "type": "boolean"
+        },
+        "enabled": {
+          "description": "Whether it can be pressed.",
+          "type": "boolean"
+        },
+        "icon": {
+          "description": "Its icon as a PNG data: URL. Left out for none.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Names the entry in its menu_clicked, from 1.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "label": {
+          "description": "Its text, with Electron's & before an access key.",
+          "type": "string"
+        },
+        "submenu": {
+          "description": "A submenu entry's entries, at most 16 submenus deep. Left out for none.",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "type": {
+          "$ref": "#/$defs/MenuItemType"
+        },
+        "visible": {
+          "description": "Whether it shows.",
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "type", "label", "enabled", "visible", "checked"],
+      "type": "object"
+    },
+    "MenuItemType": {
+      "description": "What a menu entry is, as Electron's MenuItem type names it.",
+      "enum": ["normal", "separator", "submenu", "checkbox", "radio"],
+      "type": "string"
+    },
+    "MessageBoxType": {
+      "description": "The kind of box dialog.showMessageBox asks for, which picks its icon.",
+      "enum": ["none", "info", "error", "question", "warning"],
       "type": "string"
     },
     "Node": {

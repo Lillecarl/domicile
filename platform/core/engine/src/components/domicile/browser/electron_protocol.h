@@ -493,7 +493,7 @@ struct ElectronSetViews {
 struct ElectronSetMenuBar {
   ElectronWindow window;
   // The menu's entries as JSON, checked and with only the keys the shell
-  // reads; empty for no menu. See ElectronMenuJson.
+  // reads; empty for no menu.
   std::string menu;
   // Whether the bar shows. With `auto_hide`, it shows while Alt is held or
   // after Alt is tapped, as Electron's autoHideMenuBar.
@@ -508,7 +508,7 @@ struct ElectronPopupMenu {
   ElectronWindow window;
   int popup = 0;
   // The menu's entries as JSON, checked and with only the keys the shell
-  // reads. See ElectronMenuJson.
+  // reads.
   std::string menu;
   std::optional<int> x;
   std::optional<int> y;
@@ -1450,13 +1450,6 @@ std::string ElectronMessageBoxAnswered(ElectronWindow window,
                                        int response,
                                        bool checkbox_checked);
 
-// `menu`, a list of menu entries, as the JSON the shell reads, or why it is
-// not one. Each entry is an object with a whole "id" from 1, a "type"
-// (normal, separator, submenu, checkbox or radio), a string "label", true or
-// false "enabled", "visible" and "checked", and optionally a string
-// "accelerator", a PNG data: URL "icon" and a "submenu" list of entries.
-base::expected<std::string, std::string> ElectronMenuJson(
-    const base::ListValue& menu);
 std::string ElectronIpcMessage(ElectronWindow window,
                                std::string_view channel,
                                const base::ListValue& args);

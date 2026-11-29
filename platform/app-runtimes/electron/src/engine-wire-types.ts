@@ -226,6 +226,54 @@ export type ElectronRequest =
       type: "destroy_window";
       /** The window, numbered by the host from 1. */
       window: number;
+    }
+  | {
+      /** Hidden until the user presses Alt. */
+      auto_hide: boolean;
+      /** The menu as the menu bar draws it, or null for no menu bar. */
+      menu: readonly MenuEntry[] | null;
+      type: "set_menu_bar";
+      /** Whether the menu bar shows. */
+      visible: boolean;
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** Its entries, at least one. */
+      menu: readonly MenuEntry[];
+      /** Names this popup in its popup_menu_closed, from 1. */
+      popup: number;
+      type: "popup_menu";
+      /** The window, numbered by the host from 1. */
+      window: number;
+      /** Where, in CSS pixels from the page's left; with y, or else the last press. */
+      x?: number | undefined;
+      /** Where, in CSS pixels from the page's top; with x, or else the last press. */
+      y?: number | undefined;
+    }
+  | {
+      /** Names the box in its message_box_answered, from 1. */
+      box: number;
+      box_type: MessageBoxType;
+      /** The buttons' labels, 1 to 16. */
+      buttons: readonly string[];
+      /** The button Escape presses. */
+      cancel_id: number;
+      /** Whether the checkbox starts checked. */
+      checkbox_checked: boolean;
+      /** The checkbox's label, or empty for no checkbox. */
+      checkbox_label: string;
+      /** The button Enter presses, or -1 for none. */
+      default_id: number;
+      /** The text under the message. */
+      detail: string;
+      /** The box's main text. */
+      message: string;
+      /** The box's title. */
+      title: string;
+      type: "show_message_box";
+      /** The window, numbered by the host from 1. */
+      window: number;
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */
@@ -241,6 +289,38 @@ export type HistoryEntry = {
   title: string;
   url: string;
 };
+
+/** One entry of a menu the shell draws, with only what it shows. */
+export type MenuEntry = {
+  /** The keys that press it, as Electron spells an accelerator. Left out for none. */
+  accelerator?: string | undefined;
+  /** Whether a checkbox or radio entry shows its check. */
+  checked: boolean;
+  /** Whether it can be pressed. */
+  enabled: boolean;
+  /** Its icon as a PNG data: URL. Left out for none. */
+  icon?: string | undefined;
+  /** Names the entry in its menu_clicked, from 1. */
+  id: number;
+  /** Its text, with Electron's & before an access key. */
+  label: string;
+  /** A submenu entry's entries, at most 16 submenus deep. Left out for none. */
+  submenu?: readonly MenuEntry[] | undefined;
+  type: MenuItemType;
+  /** Whether it shows. */
+  visible: boolean;
+};
+
+/** What a menu entry is, as Electron's MenuItem type names it. */
+export type MenuItemType =
+  | "normal"
+  | "separator"
+  | "submenu"
+  | "checkbox"
+  | "radio";
+
+/** The kind of box dialog.showMessageBox asks for, which picks its icon. */
+export type MessageBoxType = "none" | "info" | "error" | "question" | "warning";
 
 /** Node.js in a window's page, as Electron gives a window that isn't sandboxed: its preload loads through Node's require, in its own world, or in the page's without context isolation. */
 export type Node = {

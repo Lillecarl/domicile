@@ -301,6 +301,14 @@ class Model {
   private readonly namedUses = new Map<string, number>();
   private readonly declared = new Set<string>();
   private readonly declaring = new Set<string>();
+  /**
+   * The structs a list holds while they are still being declared, as a menu
+   * entry holds its submenu's: declared ahead, since a `std::vector` may hold
+   * a type that is not complete yet.
+   */
+  readonly ahead = new Set<string>();
+  /** How many lists deep the type being read is, in this definition. */
+  private inList = 0;
 
   constructor(private readonly root: RootSchema) {}
 
@@ -308,12 +316,21 @@ class Model {
   definition(name: string): string {
     if (this.declared.has(name)) {
       return name;
+    } else if (this.declaring.has(name) && this.inList > 0) {
+      this.ahead.add(name);
+      return name;
     } else if (this.declaring.has(name)) {
-      throw new Error(`${name} holds itself, which a C++ value cannot`);
+      throw new Error(
+        `${name} holds itself other than in a list, which a C++ value cannot`,
+      );
     }
+    // A list in the definition that holds this one is not a list in this.
+    const inList = this.inList;
+    this.inList = 0;
     this.declaring.add(name);
     this.declare(name, definitionOf(this.root.$defs, name));
     this.declaring.delete(name);
+    this.inList = inList;
     return name;
   }
 
@@ -654,10 +671,18 @@ class Model {
     if (schema.items === undefined) {
       throw new Error(`${name} is an array of nothing`);
     }
+    const length =
+      schema.minItems !== undefined && schema.minItems === schema.maxItems
+        ? schema.minItems
+        : undefined;
+    // A `std::array` holds its items in itself, so only a vector's may be
+    // declared ahead.
+    this.inList += length === undefined ? 1 : 0;
     const of = this.typeOf(schema.items, `${name}Item`);
-    return schema.minItems !== undefined && schema.minItems === schema.maxItems
-      ? { kind: "array", length: schema.minItems, of }
-      : { kind: "vector", of };
+    this.inList -= length === undefined ? 1 : 0;
+    return length === undefined
+      ? { kind: "vector", of }
+      : { kind: "array", length, of };
   }
 }
 
@@ -925,6 +950,10 @@ ${declaration.values
 }`;
 
 /** The C++ include guard of the header at `path`. */
+/** The structs a list holds before they are complete, declared ahead. */
+const aheadOf = (names: Iterable<string>): string =>
+  [...names].map((name) => `struct ${name};\n\n`).join("");
+
 const guardOf = (path: string): string =>
   `${path.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}_`;
 
@@ -1221,7 +1250,7 @@ export const readerOfLines = (
 
 namespace ${namespace} {
 
-${declarations.map(declarationOf).join("\n\n")}
+${aheadOf(model.ahead)}${declarations.map(declarationOf).join("\n\n")}
 
 // Each enum's value by its name on the wire.
 ${enumsOf(declarations)
@@ -1569,7 +1598,7 @@ export const writerOfLines = (
 ${beside}
 namespace ${namespace} {
 
-${own.map(declarationOf).join("\n\n")}
+${aheadOf([...model.ahead].filter((name) => own.some((declaration) => declaration.name === name)))}${own.map(declarationOf).join("\n\n")}
 ${
   ownEnums.length === 0
     ? ""

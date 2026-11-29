@@ -814,24 +814,33 @@ TEST(ElectronProtocolTest, ABadPopupMenuIsRefusedAsTheWindows) {
       R"("visible":true,"checked":false})";
   const std::string menu = std::string(R"("menu":[)") + kEntry + "]";
   EXPECT_EQ(
-      ParseElectronRequest(R"({"type":"popup_menu","window":2,)" + menu + "}")
+      ParseElectronRequest(R"({"type":"popup_menu","window":2,"popup":0,)" +
+                           menu + "}")
           .error(),
       (ElectronRefusal{.why = "\"popup\" must be a whole number from 1",
                        .window = 2}));
   EXPECT_EQ(
+      ParseElectronRequest(R"({"type":"popup_menu","window":2,)" + menu + "}")
+          .error(),
+      (ElectronRefusal{.why = "popup_menu: has no `popup`", .window = 2}));
+  EXPECT_EQ(
       WhyRefused(R"({"type":"popup_menu","window":2,"popup":1,"menu":[]})"),
       "\"menu\" must be a list of entries, not empty");
-  for (const std::string& where :
-       {std::string(R"(,"x":1)"), std::string(R"(,"x":1,"y":"2")"),
-        std::string(R"(,"y":1.5,"x":1)")}) {
-    EXPECT_EQ(WhyRefused(R"({"type":"popup_menu","window":2,"popup":1,)" +
-                         menu + where + "}"),
-              "\"x\" and \"y\" must both be whole numbers, or both be left "
-              "out");
-  }
+  EXPECT_EQ(
+      WhyRefused(R"({"type":"popup_menu","window":2,"popup":1,)" + menu +
+                 R"(,"x":1})"),
+      "\"x\" and \"y\" must both be given, or both be left out");
+  EXPECT_EQ(
+      WhyRefused(R"({"type":"popup_menu","window":2,"popup":1,)" + menu +
+                 R"(,"x":1,"y":"2"})"),
+      "popup_menu: `y` is not a number");
+  EXPECT_EQ(
+      WhyRefused(R"({"type":"popup_menu","window":2,"popup":1,)" + menu +
+                 R"(,"y":1.5,"x":1})"),
+      "popup_menu: `y` is not a whole number in its type's range");
   EXPECT_EQ(WhyRefused(R"({"type":"popup_menu","window":2,"popup":1,)"
                        R"("menu":[1]})"),
-            "each menu entry must be an object");
+            "popup_menu: `menu[0]` is not an object");
   EXPECT_EQ(WhyRefused(R"({"type":"close_popup_menu","window":2})"),
             "close_popup_menu: has no `popup`");
 }
@@ -839,17 +848,17 @@ TEST(ElectronProtocolTest, ABadPopupMenuIsRefusedAsTheWindows) {
 TEST(ElectronProtocolTest, ABadSetMenuBarIsRefusedAsTheWindows) {
   const std::string flags = R"("visible":true,"auto_hide":false)";
   const std::string entry = R"("enabled":true,"visible":true,"checked":false)";
-  EXPECT_EQ(ParseElectronRequest(R"({"type":"set_menu_bar","window":4,)" +
+  EXPECT_EQ(ParseElectronRequest(R"({"type":"set_menu_bar","window":4,)"
+                                 R"("menu":{},)" +
                                  flags + "}")
                 .error(),
-            (ElectronRefusal{
-                .why = "\"menu\" must be a list of entries, or null for none",
-                .window = 4}));
+            (ElectronRefusal{.why = "set_menu_bar: `menu` is not a list",
+                             .window = 4}));
   EXPECT_EQ(WhyRefused(R"({"type":"set_menu_bar","window":1,"menu":[]})"),
-            "\"visible\" and \"auto_hide\" must be true or false");
+            "set_menu_bar: has no `auto_hide`");
   EXPECT_EQ(WhyRefused(R"({"type":"set_menu_bar","window":1,"menu":[1],)" +
                        flags + "}"),
-            "each menu entry must be an object");
+            "set_menu_bar: `menu[0]` is not an object");
   EXPECT_EQ(WhyRefused(R"({"type":"set_menu_bar","window":1,"menu":[{"id":0,)"
                        R"("type":"normal","label":"",)" +
                        entry + "}]," + flags + "}"),
@@ -857,8 +866,8 @@ TEST(ElectronProtocolTest, ABadSetMenuBarIsRefusedAsTheWindows) {
   EXPECT_EQ(WhyRefused(R"({"type":"set_menu_bar","window":1,"menu":[{"id":1,)"
                        R"("type":"button","label":"",)" +
                        entry + "}]," + flags + "}"),
-            "a menu entry's \"type\" must be normal, separator, submenu, "
-            "checkbox or radio");
+            "set_menu_bar: `menu[0].type` is `button`, which names no "
+            "MenuItemType");
   EXPECT_EQ(WhyRefused(R"({"type":"set_menu_bar","window":1,"menu":[{"id":1,)"
                        R"("type":"normal","label":"","icon":"x.png",)" +
                        entry + "}]," + flags + "}"),
@@ -866,8 +875,16 @@ TEST(ElectronProtocolTest, ABadSetMenuBarIsRefusedAsTheWindows) {
   EXPECT_EQ(WhyRefused(R"({"type":"set_menu_bar","window":1,"menu":[{"id":1,)"
                        R"("type":"submenu","label":"","submenu":[{"id":2}],)" +
                        entry + "}]," + flags + "}"),
-            "a menu entry's \"type\" must be normal, separator, submenu, "
-            "checkbox or radio");
+            "set_menu_bar: `menu[0].submenu[0]` has no `checked`");
+  // A submenu in each submenu, 17 deep.
+  std::string nested = R"({"id":1,"type":"normal","label":"",)" + entry + "}";
+  for (int depth = 0; depth < 17; ++depth) {
+    nested = R"({"id":1,"type":"submenu","label":"","submenu":[)" + nested +
+             "]," + entry + "}";
+  }
+  EXPECT_EQ(WhyRefused(R"({"type":"set_menu_bar","window":1,"menu":[)" +
+                       nested + "]," + flags + "}"),
+            "a menu nests more than 16 submenus deep");
 }
 
 TEST(ElectronProtocolTest, AShowMessageBoxKeepsWhatTheShellShows) {
@@ -910,7 +927,7 @@ TEST(ElectronProtocolTest, ABadShowMessageBoxIsRefusedAsTheWindows) {
   EXPECT_EQ(box(R"("box":1,"buttons":[],"default_id":0,"cancel_id":0)"),
             "\"buttons\" must be a list of 1 to 16 labels");
   EXPECT_EQ(box(R"("box":1,"buttons":[1],"default_id":0,"cancel_id":0)"),
-            "\"buttons\" must be a list of 1 to 16 labels");
+            "show_message_box: `buttons[0]` is not a string");
   EXPECT_EQ(box(R"("box":1,"buttons":["OK"],"default_id":1,"cancel_id":0)"),
             "\"default_id\" must be a button's index, or -1 for no default");
   EXPECT_EQ(box(R"("box":1,"buttons":["OK"],"default_id":-1,"cancel_id":1)"),
@@ -920,7 +937,8 @@ TEST(ElectronProtocolTest, ABadShowMessageBoxIsRefusedAsTheWindows) {
                        R"("detail":"","checkbox_label":"",)"
                        R"("checkbox_checked":false,"buttons":["OK"],)"
                        R"("default_id":0,"cancel_id":0})"),
-            "\"box_type\" must be none, info, error, question or warning");
+            "show_message_box: `box_type` is `alert`, which names no "
+            "MessageBoxType");
 }
 
 TEST(ElectronProtocolTest, EventsAreOneLineEach) {

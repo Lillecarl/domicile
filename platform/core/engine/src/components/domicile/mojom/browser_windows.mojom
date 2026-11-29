@@ -117,9 +117,10 @@ struct BrowserWindow {
   // it until its app shows it again.
   bool hidden;
   // An Electron app window's menu bar, for the shell to draw under its tab:
-  // its entries as JSON (see ElectronMenuJson in electron_protocol.h), empty
-  // for none; whether it shows; and whether it hides until Alt, as Electron's
-  // autoHideMenuBar. Click an entry with BrowserWindows.ClickMenu.
+  // its entries as JSON (see MenuEntry in electron-host's
+  // wire/electron.schema.json), empty for none; whether it shows; and whether
+  // it hides until Alt, as Electron's autoHideMenuBar. Click an entry with
+  // BrowserWindows.ClickMenu.
   string menu;
   bool menu_bar_visible;
   bool menu_bar_auto_hide;

@@ -25,6 +25,8 @@
 
 namespace domicile::electron_wire {
 
+struct MenuEntry;
+
 // The app's first line: what it is, which its pages are told.
 struct RequestHello {
   // The app's desktop id, never empty.
@@ -360,6 +362,100 @@ struct RequestDestroyWindow {
   int32_t window = 0;
 };
 
+// What a menu entry is, as Electron's MenuItem type names it.
+enum class MenuItemType {
+  kNormal,
+  kSeparator,
+  kSubmenu,
+  kCheckbox,
+  kRadio,
+};
+
+// One entry of a menu the shell draws, with only what it shows.
+struct MenuEntry {
+  // The keys that press it, as Electron spells an accelerator. Left out for
+  // none.
+  std::optional<std::string> accelerator;
+  // Whether a checkbox or radio entry shows its check.
+  bool checked = false;
+  // Whether it can be pressed.
+  bool enabled = false;
+  // Its icon as a PNG data: URL. Left out for none.
+  std::optional<std::string> icon;
+  // Names the entry in its menu_clicked, from 1.
+  int32_t id = 0;
+  // Its text, with Electron's & before an access key.
+  std::string label;
+  // A submenu entry's entries, at most 16 submenus deep. Left out for none.
+  std::optional<std::vector<MenuEntry>> submenu;
+  MenuItemType type;
+  // Whether it shows.
+  bool visible = false;
+};
+
+// Menu.setApplicationMenu and BrowserWindow.setMenu: the menu bar the shell
+// draws over the window.
+struct RequestSetMenuBar {
+  // Hidden until the user presses Alt.
+  bool auto_hide = false;
+  // The menu as the menu bar draws it, or null for no menu bar.
+  std::optional<std::vector<MenuEntry>> menu;
+  // Whether the menu bar shows.
+  bool visible = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// Menu.popup: the shell draws the menu over the window, and says
+// popup_menu_closed when it goes.
+struct RequestPopupMenu {
+  // Its entries, at least one.
+  std::vector<MenuEntry> menu;
+  // Names this popup in its popup_menu_closed, from 1.
+  int32_t popup = 0;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+  // Where, in CSS pixels from the page's left; with y, or else the last press.
+  std::optional<int32_t> x;
+  // Where, in CSS pixels from the page's top; with x, or else the last press.
+  std::optional<int32_t> y;
+};
+
+// The kind of box dialog.showMessageBox asks for, which picks its icon.
+enum class MessageBoxType {
+  kNone,
+  kInfo,
+  kError,
+  kQuestion,
+  kWarning,
+};
+
+// dialog.showMessageBox over the window, which the engine answers with
+// message_box_answered.
+struct RequestShowMessageBox {
+  // Names the box in its message_box_answered, from 1.
+  int32_t box = 0;
+  MessageBoxType box_type;
+  // The buttons' labels, 1 to 16.
+  std::vector<std::string> buttons;
+  // The button Escape presses.
+  int32_t cancel_id = 0;
+  // Whether the checkbox starts checked.
+  bool checkbox_checked = false;
+  // The checkbox's label, or empty for no checkbox.
+  std::string checkbox_label;
+  // The button Enter presses, or -1 for none.
+  int32_t default_id = 0;
+  // The text under the message.
+  std::string detail;
+  // The box's main text.
+  std::string message;
+  // The box's title.
+  std::string title;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
 // A line electron-host writes and the engine reads.
 // Which one its `type` names.
 using Request = std::variant<
@@ -388,12 +484,17 @@ using Request = std::variant<
     RequestSetShape,
     RequestClosePopupMenu,
     RequestCloseWindow,
-    RequestDestroyWindow>;
+    RequestDestroyWindow,
+    RequestSetMenuBar,
+    RequestPopupMenu,
+    RequestShowMessageBox>;
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(WindowOpenAction value);
 std::string_view NameOf(EditCommand value);
 std::string_view NameOf(StopFindAction value);
+std::string_view NameOf(MenuItemType value);
+std::string_view NameOf(MessageBoxType value);
 
 // `line` as the Request its `type` names, or where and why it is not
 // one. A `type` this engine does not read is an error too: ask

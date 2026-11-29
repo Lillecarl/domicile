@@ -13,8 +13,6 @@ import type {
   IncomingDownloadUpdate,
   IncomingWillDownload,
 } from "./electron/downloads";
-import type { MenuEntry } from "./electron/menu";
-import type { ShowMessageBoxMessage } from "./electron/message-boxes";
 import type { PortRequest } from "./electron/message-port-main";
 import type { PageMethod } from "./electron/page-control";
 import type { PageEventRequest } from "./electron/page-events";
@@ -86,44 +84,6 @@ export type { EditCommand };
 export type EngineRequest =
   | ElectronRequest
   | {
-      readonly type: "set_menu_bar";
-      readonly window: number;
-      /** The menu as the menu bar draws it, or none for no menu bar. */
-      readonly menu: readonly MenuEntry[] | null;
-      readonly visible: boolean;
-      /** Hidden until the user presses Alt. */
-      readonly auto_hide: boolean;
-    }
-  | {
-      /**
-       * `maximize`, `minimize`, `setFullScreen` and their undoing: what the
-       * app asks the shell to make the window. The shell decides, and says
-       * what it did with `window_state`.
-       */
-      readonly type: "set_window_state";
-      readonly window: number;
-      readonly maximized: boolean;
-      readonly minimized: boolean;
-      readonly fullscreen: boolean;
-    }
-  | {
-      /** `Menu.popup`: the shell draws `menu` over the window. */
-      readonly type: "popup_menu";
-      readonly window: number;
-      /** Names this popup in its `popup_menu_closed`. */
-      readonly popup: number;
-      readonly menu: readonly MenuEntry[];
-      /** Where, in CSS pixels from the page's top left; else the last press. */
-      readonly x?: number;
-      readonly y?: number;
-    }
-  | {
-      /** `Menu.closePopup`: puts popup `popup` away, if it is still up. */
-      readonly type: "close_popup_menu";
-      readonly window: number;
-      readonly popup: number;
-    }
-  | {
       readonly type: "ipc_send";
       readonly window: number;
       readonly channel: string;
@@ -160,7 +120,6 @@ export type EngineRequest =
       readonly window: number;
       readonly call: number;
     } & PageMethod)
-  | ShowMessageBoxMessage
   | PortRequest
   | ProtocolRequest
   | WebRequestMessage

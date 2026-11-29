@@ -6,7 +6,7 @@
 # directory on every start. A check, not a workflow step, so `run-checks.sh`
 # works the same for a person on `crux` as in CI.
 #
-# Building `domicile-compositor` also builds `domicile-test-client`.
+# Building `domicile-compositor` also builds `test-client`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"

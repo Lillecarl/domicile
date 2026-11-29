@@ -1,4 +1,4 @@
-import { storybookConfig } from "@domicile-desktop/story-harness/storybook-config";
+import { storybookConfig } from "@domicile-desktop/test-harness-stories/storybook-config";
 
 export default storybookConfig({
   addons: ["@storybook/addon-docs", "@storybook/addon-themes"],

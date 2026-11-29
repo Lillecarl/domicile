@@ -4,7 +4,7 @@
   },
   "description": "Runs a shell from this checkout in Domicile and reloads it on every rebuild.",
   "devDependencies": {
-    "@domicile-desktop/check-runner": "workspace:*"
+    "@domicile-desktop/test-runner": "workspace:*"
   },
   "engines": {
     "bun": ">=1.4.2"
@@ -13,7 +13,7 @@
   "name": "@domicile-desktop/dev-shell",
   "private": true,
   "scripts": {
-    "test:shell": "check-runner tests/*.sh"
+    "test:shell": "test-runner tests/*.sh"
   },
   "type": "module",
   "version": "0.0.3"

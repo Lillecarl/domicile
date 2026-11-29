@@ -12,7 +12,7 @@ Two pieces of work:
   then shader effects where they add something.
 
 Shaders make motion richer, not cheaper. Every manganese motion already runs
-on the compositor thread (`packages/animated-properties`). A shaded element
+on the compositor thread (`packages/test-animated-properties`). A shaded element
 costs one more render pass.
 
 ## Shader primitive
@@ -182,7 +182,7 @@ app[data-closing] {
 From a Hyprland setup on r/unixporn (frames: project files
 `shader-effects/reference-contact-*.png`). Domicile ships none of them as is;
 a shell can build each.
-[`packages/shell-effects-example`](/packages/shell-effects-example) builds
+[`packages/example-shell-effects`](/packages/example-shell-effects) builds
 smoke, cloth, swarm, liquid and cube.
 
 | Effect | What it does | Built with |
@@ -209,7 +209,7 @@ smoke, cloth, swarm, liquid and cube.
 - **From its cause.** A panel grows from its bar button, a dialog from the
   window that asked, a sent window toward its workspace in the switcher.
 - **Compositor only.** `transform`, `opacity`, `filter` and `clip-path`, as
-  `animated-properties` enforces. A sized animation becomes a transform.
+  `test-animated-properties` enforces. A sized animation becomes a transform.
 - **Reduced motion** keeps its fastest-duration override
   (`html[data-reduced-motion]`). Shader effects are off under it.
 - **Shader effects are on by default**, with a Settings switch
@@ -326,7 +326,7 @@ Shader primitive (engine):
       opened it
 - [x] guard on `crux` for CSS 3D transforms on `<app>`
       (`guard-app-3d-transform.sh`)
-- [x] `packages/shell-effects-example`: smoke, cloth, swarm, liquid and
+- [x] `packages/example-shell-effects`: smoke, cloth, swarm, liquid and
       cube, as proof each reference effect builds
 - [x] docs: `SHELL-SHADER-EFFECTS.md` with the API, costs and the timing note
 

@@ -78,6 +78,6 @@ tail -300 "$LOG" | sed 's/^/  | /'
 }
 
 # Prints the guard's `PASS:` lines unquoted, from the whole log, because
-# `check-runner` shows only those for a passing check. Fails under `set -e` if the
+# `test-runner` shows only those for a passing check. Fails under `set -e` if the
 # guard stated none.
 grep -a '^PASS: ' "$LOG"

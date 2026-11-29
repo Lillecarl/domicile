@@ -49,7 +49,7 @@ builds. It runs in `turbo test`. It catches:
 
 Two more checks cover this manifest as written:
 
-- [`/packages/ci/tests/test-the-example-shell-names-one-release.sh`](/packages/ci/tests/test-the-example-shell-names-one-release.sh)
+- [`/packages/test-ci-workflows/tests/test-the-example-shell-names-one-release.sh`](/packages/test-ci-workflows/tests/test-the-example-shell-names-one-release.sh)
   (`turbo test`): the SDK is an exact published version, and the
   commands above name its commit and the built file.
 - [`/.github/scripts/example-shell-from-npm.sh`](/.github/scripts/example-shell-from-npm.sh)

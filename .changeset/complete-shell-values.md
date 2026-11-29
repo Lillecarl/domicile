@@ -2,7 +2,7 @@
 "domicile": minor
 "@domicile-desktop/engine": minor
 "@domicile-desktop/sdk": minor
-"@domicile-desktop/e2e-harness": patch
+"@domicile-desktop/test-harness-e2e": patch
 "@domicile-desktop/manganese-window-management": minor
 ---
 

@@ -2,7 +2,7 @@
 //! from the header, so no struct, callback or signature is restated by hand.
 //!
 //! `domicile-engine-abi` holds the bindgen configuration, and
-//! `packages/rust-checks/tests/rust-engine-abi-only-grows.sh` checks that the
+//! `packages/test-cargo/tests/rust-engine-abi-only-grows.sh` checks that the
 //! header keeps what the released engine has.
 
 #![allow(

@@ -14,7 +14,7 @@ _Unreleased_
 
 Draw your own SkSL shaders over any element, including closing windows: register one with `domicile.effects.register()`, then use it in `filter: domicile-shader(…)`.
 
-[Shader effects](SHELL-SHADER-EFFECTS.md) · [`shell-effects-example`](/packages/shell-effects-example) · [Design](architecture/MOTION.md#shader-primitive)
+[Shader effects](SHELL-SHADER-EFFECTS.md) · [`example-shell-effects`](/packages/example-shell-effects) · [Design](architecture/MOTION.md#shader-primitive)
 
 ### Agents work beside the user
 

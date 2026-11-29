@@ -1,5 +1,5 @@
-//! An application and a shell for `packages/e2e-harness/tests/e2e-a-screen-cast-through-the-portal.sh`
-//! and `packages/e2e-harness/tests/e2e-a-monitor-casts-through-the-portal.sh`.
+//! An application and a shell for `packages/test-harness-e2e/tests/e2e-a-screen-cast-through-the-portal.sh`
+//! and `packages/test-harness-e2e/tests/e2e-a-monitor-casts-through-the-portal.sh`.
 //!
 //!     domicile-test-screencast CHROME_SOCKET (--window TITLE | --monitor)
 //!
@@ -34,7 +34,7 @@ use domicile_protocol::{
     Capturing, CastPick, CastSource, ChromeMessage, HostMessage, PortalAnswer, PortalKind,
     PortalRequest, ScreenCastDialog,
 };
-use domicile_test_chrome::Chrome;
+use test_chrome::Chrome;
 use zbus::Connection;
 use zbus::{ObjectPath, OwnedVariant, Variant};
 

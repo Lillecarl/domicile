@@ -27,7 +27,7 @@ const WHEREVER_THE_KEYBOARD_IS: &str = "wherever-the-keyboard-is";
 ///
 /// The compositor ignores `app_id` and sends the key to the seat's focus. One
 /// placeholder is used everywhere so nobody reads it as a route.
-fn key(chrome: &mut domicile_test_chrome::Chrome, keycode: u32, pressed: bool) {
+fn key(chrome: &mut test_chrome::Chrome, keycode: u32, pressed: bool) {
     chrome
         .say(&ChromeMessage::Key {
             app_id: WHEREVER_THE_KEYBOARD_IS.to_string(),
@@ -38,7 +38,7 @@ fn key(chrome: &mut domicile_test_chrome::Chrome, keycode: u32, pressed: bool) {
 }
 
 /// Give the window the keyboard.
-fn focus(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
+fn focus(chrome: &mut test_chrome::Chrome, app_id: &str) {
     chrome
         .say(&ChromeMessage::FocusApp {
             app_id: app_id.to_string(),

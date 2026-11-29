@@ -7,7 +7,7 @@
 #     ./packages/domicile-engine/scripts/under-wayland.sh /build/chromium/src \
 #     ./packages/domicile-engine/scripts/guard-scrolling-bubble.sh /build/chromium/src
 #
-# `domicile-test-client --scrolling-bubble` scrolls a #339966 stripe down its
+# `test-client --scrolling-bubble` scrolls a #339966 stripe down its
 # window, a step each frame, and moves a sync subsurface bubble (#C04020) onto
 # the stripe in the same commit. The shell (guard-scrolling-bubble.js) draws
 # the window's one `<app>`; the bubble is in the window's frame, which embeds
@@ -41,7 +41,7 @@ fi
 
 ROOT="$(cd "$SCRIPTS/../../.." && pwd)"
 
-# `POPUP_COLOR` and `STRIPE_COLOR` in packages/domicile-test-client/src/window.rs.
+# `POPUP_COLOR` and `STRIPE_COLOR` in packages/test-client/src/window.rs.
 BUBBLE="C04020"
 STRIPE="339966"
 
@@ -69,7 +69,7 @@ COMP_LOG="${COMP_LOG:-/tmp/domicile-scrolling-bubble$WHICH-compositor.log}"
 FRAMES_LOG="${FRAMES_LOG:-/tmp/domicile-scrolling-bubble$WHICH-frames.log}"
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
 COMPOSITOR="$ROOT/target/debug/domicile-compositor"
-CLIENT="$ROOT/target/debug/domicile-test-client"
+CLIENT="$ROOT/target/debug/test-client"
 READER="$ROOT/target/debug/domicile-test-cast-reader"
 # In /tmp, not the job's deep `$TMPDIR`: PipeWire's socket is in it, and a
 # socket path has a 107-byte limit.
@@ -188,7 +188,7 @@ CLIENT_DISPLAY=$(grep -a "apps connect here" "$COMP_LOG" | grep -aoE "wayland-[0
 
 # 4. The client: its window and the bubble over it.
 rm -f "$CLI_LOG"
-echo "driving domicile-test-client --scrolling-bubble"
+echo "driving test-client --scrolling-bubble"
 WAYLAND_DISPLAY="$CLIENT_DISPLAY" timeout "$CLIENT_LIVES_FOR" \
   "$CLIENT" --title scrolling --scrolling-bubble "${LATE[@]}" >"$CLI_LOG" 2>&1 &
 STARTED+=($!)

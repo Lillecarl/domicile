@@ -17,7 +17,7 @@ const ONE_DISPLAY: &str = r#"
 /// A chrome's `close_app` closes the client and the chrome hears `app_closed`.
 ///
 /// Waiting for the client to exit shows the close was received, not only sent.
-/// `domicile-test-client` exits zero on `xdg_toplevel::Event::Close`. Both
+/// `test-client` exits zero on `xdg_toplevel::Event::Close`. Both
 /// halves are checked because they fail independently.
 #[test]
 fn a_close_from_the_chrome_reaches_the_client_and_comes_back() {
@@ -271,7 +271,7 @@ fn a_client_that_reaches_the_socket_is_said_to_have_arrived() {
 /// dialog, and a request to draw its own frame, which the test client always
 /// makes.
 ///
-/// `domicile-test-client` cannot rename its window, so `app_titled` and
+/// `test-client` cannot rename its window, so `app_titled` and
 /// `app_desktop_id` after the first frame are covered in `domicile-host`.
 #[test]
 fn a_fixed_size_window_is_announced_as_a_dialog_at_the_size_it_drew() {
@@ -297,7 +297,7 @@ fn a_fixed_size_window_is_announced_as_a_dialog_at_the_size_it_drew() {
         unreachable!("the wait matched on this variant")
     };
     assert_eq!(title.as_deref(), Some("a dialog"));
-    // The id `domicile-test-client` sets.
+    // The id `test-client` sets.
     assert_eq!(
         desktop_id.as_deref(),
         Some("com.domicile_desktop.test-client")
@@ -314,7 +314,7 @@ fn a_window_made_a_dialog_after_it_drew_has_the_chrome_told_whose() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut chrome = compositor.chrome();
     let _client = compositor.client_with("a window with a dialog", &["--dialog"]);
-    let appeared = |chrome: &mut domicile_test_chrome::Chrome| {
+    let appeared = |chrome: &mut test_chrome::Chrome| {
         let appeared = chrome
             .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
             .expect("a client that drew a window is announced to the chrome");

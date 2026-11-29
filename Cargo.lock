@@ -544,8 +544,6 @@ dependencies = [
  "domicile-portal-wallpaper",
  "domicile-protocol",
  "domicile-scene",
- "domicile-test-chrome",
- "domicile-test-client",
  "domicile-xdg",
  "libc",
  "libloading 0.9.1",
@@ -557,6 +555,8 @@ dependencies = [
  "serde_json",
  "smithay",
  "tempfile",
+ "test-chrome",
+ "test-client",
  "thiserror",
  "tracing",
  "tracing-journald",
@@ -898,29 +898,6 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "domicile-test-chrome"
-version = "0.0.0"
-dependencies = [
- "domicile-host",
- "domicile-protocol",
- "serde_json",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "domicile-test-client"
-version = "0.0.0"
-dependencies = [
- "thiserror",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-misc",
- "wayland-scanner",
- "zbus",
 ]
 
 [[package]]
@@ -2813,6 +2790,29 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "test-chrome"
+version = "0.0.0"
+dependencies = [
+ "domicile-host",
+ "domicile-protocol",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "test-client"
+version = "0.0.0"
+dependencies = [
+ "thiserror",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-scanner",
+ "zbus",
 ]
 
 [[package]]

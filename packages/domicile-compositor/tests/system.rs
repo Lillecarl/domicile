@@ -28,13 +28,13 @@ const A_DESK_THAT_LOCKS_IN_A_SECOND: &str = r#"
 }
 "#;
 
-fn call(chrome: &mut domicile_test_chrome::Chrome, id: u32, request: SystemRequest) {
+fn call(chrome: &mut test_chrome::Chrome, id: u32, request: SystemRequest) {
     chrome
         .say(&ChromeMessage::SystemRequest { id, request })
         .expect("the chrome socket takes a system call");
 }
 
-fn reply(chrome: &mut domicile_test_chrome::Chrome, id: u32) -> SystemReply {
+fn reply(chrome: &mut test_chrome::Chrome, id: u32) -> SystemReply {
     let replied = chrome
         .wait_for(|message| matches!(message, HostMessage::SystemReply { id: of, .. } if *of == id))
         .expect("a system call is answered");
@@ -45,7 +45,7 @@ fn reply(chrome: &mut domicile_test_chrome::Chrome, id: u32) -> SystemReply {
 }
 
 /// The first line a process prints on stdout.
-fn first_line(chrome: &mut domicile_test_chrome::Chrome, id: u32) -> String {
+fn first_line(chrome: &mut test_chrome::Chrome, id: u32) -> String {
     let printed = chrome
         .wait_for(|message| {
             matches!(

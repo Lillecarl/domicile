@@ -3,7 +3,7 @@
 "@domicile-desktop/component-library": patch
 "@domicile-desktop/electron-host": patch
 "@domicile-desktop/manganese-bar-module-network": patch
-"@domicile-desktop/popover-harness": patch
+"@domicile-desktop/test-harness-popovers": patch
 "domicile": patch
 ---
 

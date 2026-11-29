@@ -210,7 +210,7 @@ fn memory(length: u64) -> OwnedFd {
 /// Starts an editor and gives it the keyboard. Returns it and its app id.
 fn a_focused_editor(
     compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     title: &str,
 ) -> (Client, String) {
     let editor = compositor.client_with(title, &["--text-input"]);
@@ -224,7 +224,7 @@ fn a_focused_editor(
 }
 
 /// The id of the next window the chrome is told about.
-fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -506,7 +506,7 @@ fn nothing_reaches_an_editor_on_a_locked_desk() {
 }
 
 /// The test client's text cursor rectangle, from `--text-input`.
-const CARET: (i32, i32, i32, i32) = domicile_test_client::CARET;
+const CARET: (i32, i32, i32, i32) = test_client::CARET;
 
 /// The candidate list's size as the input method draws it.
 const CANDIDATES: (i32, i32) = (120, 30);
@@ -516,7 +516,7 @@ const CANDIDATES: (i32, i32) = (120, 30);
 /// id.
 struct Shown {
     compositor: Compositor,
-    chrome: domicile_test_chrome::Chrome,
+    chrome: test_chrome::Chrome,
     ime: Peer,
     editor: Client,
     editor_id: String,
@@ -620,7 +620,7 @@ fn the_candidate_list_follows_the_text_cursor() {
         shown.editor.trace()
     );
 
-    let moved_to = under_a_caret_at(CARET.0 + 2 * domicile_test_client::CARET_ADVANCE);
+    let moved_to = under_a_caret_at(CARET.0 + 2 * test_client::CARET_ADVANCE);
     let app_id = shown.app_id.clone();
     let moved = shown.chrome.wait_for(|message| {
         matches!(
@@ -729,7 +729,7 @@ fn a_page_field(text: &str) -> ChromeMessage {
 }
 
 /// The browser's next composition, waiting for it.
-fn composed(chrome: &mut domicile_test_chrome::Chrome, compositor: &Compositor) -> HostMessage {
+fn composed(chrome: &mut test_chrome::Chrome, compositor: &Compositor) -> HostMessage {
     chrome
         .wait_for(|message| matches!(message, HostMessage::Composition { .. }))
         .unwrap_or_else(|_| {
@@ -742,7 +742,7 @@ fn composed(chrome: &mut domicile_test_chrome::Chrome, compositor: &Compositor) 
 
 /// An input method holding the keyboard, and a page field with the keyboard
 /// as its editor, the browser told its keys go to the input method first.
-fn a_composing_page(compositor: &Compositor, chrome: &mut domicile_test_chrome::Chrome) -> Peer {
+fn a_composing_page(compositor: &Compositor, chrome: &mut test_chrome::Chrome) -> Peer {
     let mut ime = Peer::an_input_method(compositor);
     let handle = ime.queue.handle();
     ime.input_method().grab_keyboard(&handle, ());

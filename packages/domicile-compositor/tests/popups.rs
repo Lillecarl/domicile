@@ -8,8 +8,8 @@
 mod running;
 
 use domicile_protocol::{ChromeMessage, HostMessage};
-use domicile_test_chrome::Chrome;
-use domicile_test_client::{POPUP, POPUP_MOVED};
+use test_chrome::Chrome;
+use test_client::{POPUP, POPUP_MOVED};
 
 use crate::running::Compositor;
 

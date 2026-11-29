@@ -15,7 +15,7 @@ on:
       - flake.nix
       - flake.lock
       - packages/domicile-engine/engine-*.nix
-      - packages/check-runner/**
+      - packages/test-runner/**
       - packages/distro/**
       - .github/scripts/distro-packages-publish.sh
       - .github/workflows/distro-packages.yml

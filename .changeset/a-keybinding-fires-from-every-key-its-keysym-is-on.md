@@ -1,6 +1,6 @@
 ---
 "@domicile-desktop/engine": patch
-"@domicile-desktop/e2e-harness": patch
+"@domicile-desktop/test-harness-e2e": patch
 "domicile": patch
 ---
 

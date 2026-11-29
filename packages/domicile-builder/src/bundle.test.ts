@@ -184,7 +184,7 @@ describe("bundle", () => {
     const entry = path.join(
       DOMICILE,
       "packages",
-      "shell-effects-example",
+      "example-shell-effects",
       "src",
       "index.ts",
     );

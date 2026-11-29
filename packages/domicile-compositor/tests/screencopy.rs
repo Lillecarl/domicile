@@ -17,7 +17,7 @@ use std::process::Stdio;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use domicile_protocol::{ChromeMessage, CursorImage, HostMessage};
-use domicile_test_client::{BUBBLE_GROWN, POPUP_COLOR};
+use test_client::{BUBBLE_GROWN, POPUP_COLOR};
 use wayland_client::protocol::{
     wl_buffer, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool,
 };

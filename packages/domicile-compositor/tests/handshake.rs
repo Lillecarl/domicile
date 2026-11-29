@@ -11,7 +11,7 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use domicile_protocol::{ChromeMessage, HostMessage, PROTOCOL_VERSION};
-use domicile_test_chrome::{hear, say, ChromeError};
+use test_chrome::{hear, say, ChromeError};
 
 use crate::running::Compositor;
 

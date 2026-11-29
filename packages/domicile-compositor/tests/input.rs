@@ -92,7 +92,7 @@ const EVDEV_KEY_C: u32 = 46;
 /// Focuses the window, then moves the pointer, clicks and types `a`.
 ///
 /// Coordinates are surface-local, so the window needs no placement.
-fn drive(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
+fn drive(chrome: &mut test_chrome::Chrome, app_id: &str) {
     for message in [
         ChromeMessage::FocusApp {
             app_id: app_id.to_string(),
@@ -144,7 +144,7 @@ fn drive(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
 /// it creates the toplevel that `app_appeared` announces.
 fn a_client_being_typed_at(
     compositor: &Compositor,
-) -> (domicile_test_chrome::Chrome, crate::running::Client, String) {
+) -> (test_chrome::Chrome, crate::running::Client, String) {
     let mut chrome = compositor.chrome();
     let client = compositor.client("app");
 
@@ -464,7 +464,7 @@ fn button(app_id: &str, button: u32, pressed: bool) -> ChromeMessage {
 }
 
 /// The id of the next window the chrome is told about.
-fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -552,11 +552,7 @@ fn a_cursor_a_client_draws_reaches_the_chrome_as_its_image() {
 }
 
 /// The next cursor image for `app_id` that is `size` pixels square.
-fn drawn_cursor(
-    chrome: &mut domicile_test_chrome::Chrome,
-    app_id: &str,
-    size: u32,
-) -> AppCursorImage {
+fn drawn_cursor(chrome: &mut test_chrome::Chrome, app_id: &str, size: u32) -> AppCursorImage {
     let told = chrome
         .wait_for(|message| {
             matches!(
@@ -831,7 +827,7 @@ fn a_confinement_is_offered_with_its_region() {
 }
 
 /// Wait for the one window to appear and move the pointer over it.
-fn an_app_under_the_pointer(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn an_app_under_the_pointer(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -850,7 +846,7 @@ fn an_app_under_the_pointer(chrome: &mut domicile_test_chrome::Chrome) -> String
     app_id
 }
 
-fn say(chrome: &mut domicile_test_chrome::Chrome, message: ChromeMessage) {
+fn say(chrome: &mut test_chrome::Chrome, message: ChromeMessage) {
     chrome
         .say(&message)
         .expect("the chrome can talk to the compositor");
@@ -1171,7 +1167,7 @@ fn disconnecting_the_sender_cancels_its_pinch() {
     );
 }
 
-fn say_json(chrome: &mut domicile_test_chrome::Chrome, frame: serde_json::Value) {
+fn say_json(chrome: &mut test_chrome::Chrome, frame: serde_json::Value) {
     chrome
         .say(&serde_json::from_value::<ChromeMessage>(frame).unwrap())
         .unwrap();
@@ -1274,7 +1270,7 @@ fn disconnecting_the_sender_cancels_its_hold() {
 fn a_window(
     compositor: &Compositor,
     extra: &[&str],
-) -> (domicile_test_chrome::Chrome, crate::running::Client, String) {
+) -> (test_chrome::Chrome, crate::running::Client, String) {
     let mut chrome = compositor.chrome();
     let client = compositor.client_with("app", extra);
     let appeared = chrome

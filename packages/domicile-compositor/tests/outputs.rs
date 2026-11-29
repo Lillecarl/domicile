@@ -158,7 +158,7 @@ fn a_window_open_across_a_reload_is_told_about_the_display_that_arrived() {
 }
 
 /// The id of the next window the chrome is told about.
-fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -169,12 +169,7 @@ fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
 }
 
 /// The page put `app_id`'s window at `position` with `size`.
-fn placed(
-    chrome: &mut domicile_test_chrome::Chrome,
-    app_id: &str,
-    position: [f64; 2],
-    size: [f64; 2],
-) {
+fn placed(chrome: &mut test_chrome::Chrome, app_id: &str, position: [f64; 2], size: [f64; 2]) {
     chrome
         .say(&ChromeMessage::SetAppBounds {
             app_id: app_id.to_string(),

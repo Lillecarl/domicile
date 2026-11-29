@@ -1,0 +1,19 @@
+{
+  "description": "Checks that the repository defines each codec and helper once.",
+  "devDependencies": {
+    "@domicile-desktop/test-runner": "workspace:*",
+    "jscpd": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/test-duplication",
+  "private": true,
+  "scripts": {
+    "clones:baseline": "cd ../.. && jscpd --config packages/test-duplication/jscpd.json --baseline packages/test-duplication/clones-baseline.json --update-baseline --reporters silent . && biome check --write packages/test-duplication/clones-baseline.json",
+    "test:shell": "test-runner tests/*.sh"
+  },
+  "type": "module",
+  "version": "0.0.1"
+}

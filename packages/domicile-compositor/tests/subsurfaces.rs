@@ -9,8 +9,8 @@ mod running;
 use std::time::{Duration, Instant};
 
 use domicile_protocol::{ChromeMessage, HostMessage};
-use domicile_test_chrome::Chrome;
-use domicile_test_client::{BUBBLE, BUBBLE_GROWN};
+use test_chrome::Chrome;
+use test_client::{BUBBLE, BUBBLE_GROWN};
 
 use crate::running::{Client, Compositor};
 

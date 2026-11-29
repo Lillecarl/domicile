@@ -34,13 +34,13 @@ outside `default-members` with a comment saying why.
 ### A test that needs another crate's binary owns the target
 
 `domicile-compositor`'s integration tests start a real Wayland client, and the
-client is `domicile-test-client` — a separate crate, so that its command line
+client is `test-client` — a separate crate, so that its command line
 can be tested in the core shell without Smithay. Cargo builds every **binary**
 of the package under test before running that package's tests, and has no
 stable way to depend on another package's binary (`artifact = "bin"` is still
-`-Z bindeps`). So the `domicile-test-client` executable is declared as a
+`-Z bindeps`). So the `test-client` executable is declared as a
 `[[bin]]` of `domicile-compositor`, whose source is one line calling
-`domicile_test_client::run`; the client's own crate is a library.
+`test_client::run`; the client's own crate is a library.
 
 That is what makes `cargo test -p domicile-compositor` work on a clean tree.
 Before it, whether those tests passed depended on which cargo command had run

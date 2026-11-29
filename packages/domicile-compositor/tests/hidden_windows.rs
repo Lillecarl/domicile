@@ -224,7 +224,7 @@ fn frames(client: &running::Client) -> usize {
 }
 
 /// The id of the next window the chrome is told about.
-fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -235,7 +235,7 @@ fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
 }
 
 /// The chrome hears that `app_id` was suspended, or no longer is.
-fn suspended(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, suspended: bool) {
+fn suspended(chrome: &mut test_chrome::Chrome, app_id: &str, suspended: bool) {
     let told = HostMessage::AppSuspended {
         app_id: app_id.to_string(),
         suspended,
@@ -246,7 +246,7 @@ fn suspended(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, suspended:
 }
 
 /// The page put `app_id`'s window at the origin with `size`.
-fn placed(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, size: [f64; 2]) {
+fn placed(chrome: &mut test_chrome::Chrome, app_id: &str, size: [f64; 2]) {
     chrome
         .say(&ChromeMessage::SetAppBounds {
             app_id: app_id.to_string(),

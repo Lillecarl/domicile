@@ -10,7 +10,7 @@
 # - The alpha version is `packages/distro/stamp-version.sh`'s.
 #
 # DOMICILE_PUBLISH_DRY_RUN=<dir> packs into <dir> and publishes nothing, for
-# packages/ci/tests/test-publish-packages.sh.
+# packages/test-ci-workflows/tests/test-publish-packages.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -40,7 +40,7 @@ trap restore EXIT
 # Panda `styled-system/` the component library and manganese's packages
 # import. Manganese depends on every other package published here. Built
 # before the versions are stamped, which the builds do not read, so the
-# packages/ci check that runs this finds them in turbo's cache.
+# packages/test-ci-workflows check that runs this finds them in turbo's cache.
 bun run turbo run build:publish --filter @domicile-desktop/manganese
 
 MANIFESTS=()

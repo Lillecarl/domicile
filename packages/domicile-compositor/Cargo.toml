@@ -11,23 +11,23 @@ name = "domicile-compositor"
 path = "src/main.rs"
 
 # The Wayland client the integration tests open windows with. Its code lives
-# in `domicile-test-client`; the target is declared here because cargo builds a
+# in `test-client`; the target is declared here because cargo builds a
 # package's own binaries before its tests and has no stable way to depend on
 # another package's binary (`artifact = "bin"` needs `-Z bindeps`). This makes
-# `cargo test -p domicile-compositor` set `CARGO_BIN_EXE_domicile-test-client`.
+# `cargo test -p domicile-compositor` set `CARGO_BIN_EXE_test-client`.
 [[bin]]
-name = "domicile-test-client"
-path = "src/bin/domicile-test-client.rs"
+name = "test-client"
+path = "src/bin/test-client.rs"
 
-# A PipeWire consumer for `packages/e2e-harness/tests/e2e-a-window-casts-to-pipewire.sh`. Here so
+# A PipeWire consumer for `packages/test-harness-e2e/tests/e2e-a-window-casts-to-pipewire.sh`. Here so
 # the check builds it with the compositor, and links nothing new.
 [[bin]]
 name = "domicile-test-cast-reader"
 path = "src/bin/domicile-test-cast-reader.rs"
 
 # An application and a shell for
-# `packages/e2e-harness/tests/e2e-a-screen-cast-through-the-portal.sh` and
-# `packages/e2e-harness/tests/e2e-a-monitor-casts-through-the-portal.sh`, which drive the
+# `packages/test-harness-e2e/tests/e2e-a-screen-cast-through-the-portal.sh` and
+# `packages/test-harness-e2e/tests/e2e-a-monitor-casts-through-the-portal.sh`, which drive the
 # ScreenCast portal over D-Bus and the chrome socket.
 [[bin]]
 name = "domicile-test-screencast"
@@ -69,10 +69,10 @@ domicile-xdg = { path = "../domicile-xdg" }
 # For the test client above. A regular dependency because a `[[bin]]` cannot
 # use dev-dependencies. Adds no crates: Smithay already pulls in
 # `wayland-client` and `wayland-protocols`.
-domicile-test-client = { path = "../domicile-test-client" }
+test-client = { path = "../test-client" }
 # For the ScreenCast check's binary above, which answers its source picker as
 # the shell. Adds no crates.
-domicile-test-chrome = { path = "../domicile-test-chrome" }
+test-chrome = { path = "../test-chrome" }
 # A client's own cursor goes to the chrome as a PNG (see
 # `src/cursor_surface.rs`); tests also read back the portal's screenshots.
 png.workspace = true

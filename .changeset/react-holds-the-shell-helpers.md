@@ -20,7 +20,7 @@
 "@domicile-desktop/manganese-lock": patch
 "@domicile-desktop/manganese-notifications": patch
 "@domicile-desktop/manganese-window-management": patch
-"@domicile-desktop/ci": patch
+"@domicile-desktop/test-ci-workflows": patch
 ---
 
 `@domicile-desktop/react` has the helpers that were in `@domicile-desktop/manganese-host`, which is gone: `use-shell-options`, `use-requests`, `use-named-icons`, `followed-icon-theme`, `watch-host`, `use-provided` and `superseded`. JSX types for `<app>` and `<webview>` are `@domicile-desktop/react/elements`. `useProvided` throws `<what> was not provided`, and `useDomicile` and `useAppDomicile` use it.

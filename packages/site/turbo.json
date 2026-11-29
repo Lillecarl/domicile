@@ -5,7 +5,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/scripts/docs-media-writeback.sh",
-        "$TURBO_ROOT$/packages/check-runner/**"
+        "$TURBO_ROOT$/packages/test-runner/**"
       ]
     }
   }

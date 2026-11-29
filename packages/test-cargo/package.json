@@ -1,0 +1,18 @@
+{
+  "description": "The cargo workspace's required checks: fmt, clippy and test.",
+  "devDependencies": {
+    "@domicile-desktop/test-runner": "workspace:*"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/test-cargo",
+  "private": true,
+  "scripts": {
+    "test:rust": "test-runner tests/rust-*.sh",
+    "test:shell": "test-runner tests/test-*.sh"
+  },
+  "type": "module",
+  "version": "0.0.1"
+}

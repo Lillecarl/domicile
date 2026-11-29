@@ -3,11 +3,13 @@
 Index of context files for this repo. Domicile is mixed-language, and both
 languages share one package tree: `packages/*` holds the Rust crates that make
 up the compositor and host (`domicile-*`) alongside the TypeScript libraries
-for the chrome and the shell packages that use them (`shell-*`). A package is a
-cargo crate or a bun workspace depending on whether it carries a `Cargo.toml`
-or a `package.json`; `packages/domicile-engine` is neither, and holds the
-Chromium pin and the patch series that make the fork. Each entry below is
-tagged with an authority level so its weight is unambiguous.
+for the chrome and the shell packages that use them (`shell-*`). A package
+that only tests or checks the repo, in either language, is named `test-*`, and
+an example for shell authors `example-*`. A package is a cargo crate or a bun
+workspace depending on whether it carries a `Cargo.toml` or a `package.json`;
+`packages/domicile-engine` is neither, and holds the Chromium pin and the
+patch series that make the fork. Each entry below is tagged with an authority
+level so its weight is unambiguous.
 
 ## Authority levels
 
@@ -33,7 +35,7 @@ reason is mechanical rather than aesthetic: you read this tree before you write
 in it, so whichever spelling is in it is the spelling that comes back out, and
 a tree holding both teaches both.
 
-`packages/spelling/tests/test-american-english.sh` is what says so, and it runs
+`packages/test-spelling/tests/test-american-english.sh` is what says so, and it runs
 in `turbo test`. The one exemption is a spelling that is somebody
 else's API — `nix-store --realise` is Nix's flag, not a word.
 
@@ -157,7 +159,7 @@ every TS file you write or modify.
 | Doc | Load when |
 |---|---|
 | [/docs/guidelines/LOGGING.md](/docs/guidelines/LOGGING.md) | You add, change or remove a log line, or write to stderr or the console. Quiet by default, a level and subsystem on every line, which logger each part uses, and what may print bare. |
-| [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `packages/domicile-*` packages). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
+| [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `packages/domicile-*` packages, `packages/test-chrome` and `packages/test-client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
 | [/docs/guidelines/REACT.md](/docs/guidelines/REACT.md) | You author or modify a component, hook, or JSX. No `className`/`style` prop, Phosphor icon imports, wrapping `@base-ui/react`, the error-boundary contract, and never suppress `useExhaustiveDependencies`. |
 | [/docs/guidelines/STYLING.md](/docs/guidelines/STYLING.md) | Any UI styling work. **Mandatory for any UI package.** Panda CSS is the only styling system; all packages extend the `@domicile-desktop/component-library` preset and use its components where possible. |
 | [/docs/guidelines/APP_NAMES.md](/docs/guidelines/APP_NAMES.md) | You show a person an application (a window, a portal request, a notification, a holder). Name it from its desktop entry through `domicile_host::app_names` or `useApps`, never by its id. |
@@ -233,7 +235,7 @@ How to use, configure and debug Domicile. No authority level.
 | [/docs/PORTALS.md](/docs/PORTALS.md) | Domicile as the only `xdg-desktop-portal` backend: the request channel, the shell's dialogs, each interface and the decisions behind it. |
 | [/docs/SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md) | Files, processes and D-Bus for shell authors: the page API, the system libraries, the wire and the security rules. |
 | [/docs/SHELL-IDLE-AND-LOCK.md](/docs/SHELL-IDLE-AND-LOCK.md) | Idle and lock for shell authors: the idle message, what is blocked while locked, drawing a lock screen. |
-| [/docs/SHELL-SHADER-EFFECTS.md](/docs/SHELL-SHADER-EFFECTS.md) | Shader effects for shell authors: registering SkSL, uniforms and arguments, meshes, arrays, animating on the compositor, closing windows, cost and limits. Example: `packages/shell-effects-example`. |
+| [/docs/SHELL-SHADER-EFFECTS.md](/docs/SHELL-SHADER-EFFECTS.md) | Shader effects for shell authors: registering SkSL, uniforms and arguments, meshes, arrays, animating on the compositor, closing windows, cost and limits. Example: `packages/example-shell-effects`. |
 | [/docs/SHELL-PACKAGING.md](/docs/SHELL-PACKAGING.md) | Packaging a shell: required Vite settings, inlined CSS, avoiding a theme flash, distributing, building with `domicile`. |
 | [/docs/DISPLAYS.md](/docs/DISPLAYS.md) | Displays on a tty: display-list sources, profiles, which connectors light, pointer crossing, tablets, rotation, shell windows per CRTC, monitor names. |
 | [/docs/CASTING-TO-TVS.md](/docs/CASTING-TO-TVS.md) | Casting to TVs: Google Cast in the engine, `domicile-miracast` for Miracast, Extend onto a virtual monitor or Cast… through the share picker. |
@@ -257,7 +259,7 @@ How to use, configure and debug Domicile. No authority level.
 | [/packages/domicile-engine/docs/GUARDS.md](/packages/domicile-engine/docs/GUARDS.md) | One line per guard, helper and spike script in the engine package's `scripts/`, by area. |
 | [/packages/domicile-engine/docs/SOURCE-MAP.md](/packages/domicile-engine/docs/SOURCE-MAP.md) | Where the surface-embedding code lives under `src/`. |
 | [/packages/domicile-engine/docs/TESTING.md](/packages/domicile-engine/docs/TESTING.md) | Engine unit test suites, their filters and minimum counts, and the command that runs what CI runs. |
-| [/packages/e2e-harness/docs/SCRIPT-VERDICTS.md](/packages/e2e-harness/docs/SCRIPT-VERDICTS.md) | Exit codes, `packages/e2e-harness/lib/harness.sh` helpers, required script structure, and the rules `src/verdicts.ts` enforces. |
+| [/packages/test-harness-e2e/docs/SCRIPT-VERDICTS.md](/packages/test-harness-e2e/docs/SCRIPT-VERDICTS.md) | Exit codes, `packages/test-harness-e2e/lib/harness.sh` helpers, required script structure, and the rules `src/verdicts.ts` enforces. |
 | [/packages/manganese-window-management/docs/WINDOW-MANAGEMENT.md](/packages/manganese-window-management/docs/WINDOW-MANAGEMENT.md) | Layout tree, screens and workspaces, focus, pointer warping, dragging, title bars, animations. |
 | [/packages/manganese-window-management/docs/FOCUS-INTERNALS.md](/packages/manganese-window-management/docs/FOCUS-INTERNALS.md) | How pointer warping, browser-window focus and modifier drags over clients work. |
 | [/packages/manganese-window-management/docs/KEYS.md](/packages/manganese-window-management/docs/KEYS.md) | Default bindings, resize mode, commands, keysym rules, a sample config, differences from sway. |

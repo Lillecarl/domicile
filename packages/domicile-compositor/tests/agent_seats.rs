@@ -28,10 +28,7 @@ const BTN_LEFT: u32 = 0x110;
 /// Asks to let an agent in, as `domicile agent` does, and lets it reach the
 /// whole desk from the shell's dialog. Returns the connection that holds it
 /// in, and its session.
-fn an_agent_let_in(
-    compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
-) -> (UnixStream, u32) {
+fn an_agent_let_in(compositor: &Compositor, chrome: &mut test_chrome::Chrome) -> (UnixStream, u32) {
     let mut held = UnixStream::connect(compositor.socket()).expect("the chrome socket is up");
     let asked = serde_json::to_string(&ChromeMessage::SystemRequest {
         id: 1,
@@ -114,7 +111,7 @@ const THE_SHELL: &str = "the shell is at that point: act on it by ref";
 /// why the input was refused.
 fn as_the_agent_over_pages(
     compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     session: u32,
     input: Vec<EmulatedInput>,
     asks: usize,
@@ -153,7 +150,7 @@ fn as_the_agent_over_pages(
 }
 
 /// The next quiet event an agent seat's input sent the browser.
-fn quietly_told(chrome: &mut domicile_test_chrome::Chrome) -> AgentPageInput {
+fn quietly_told(chrome: &mut test_chrome::Chrome) -> AgentPageInput {
     let told = chrome
         .wait_for(|message| matches!(message, HostMessage::AgentInput { quiet: true, .. }))
         .expect("the browser is told");
@@ -189,7 +186,7 @@ fn tap(key: &str) -> Vec<EmulatedInput> {
 /// Two windows: the user's on the left, at the origin, and another to the
 /// right of it, at x 1000. The user's has their pointer and keyboard.
 struct TwoWindows {
-    chrome: domicile_test_chrome::Chrome,
+    chrome: test_chrome::Chrome,
     users: (Client, String),
     other: (Client, String),
     /// The other window's id as `list-windows` gives it.
@@ -287,7 +284,7 @@ fn an_agent_focuses_a_native_window_by_its_listed_id() {
 /// window, and waits for the reply. The agent's command comes over another
 /// connection, which the compositor may read first, so only the reply says the
 /// shell will hear it.
-fn listening_for_shell_commands(chrome: &mut domicile_test_chrome::Chrome, id: u32) {
+fn listening_for_shell_commands(chrome: &mut test_chrome::Chrome, id: u32) {
     chrome
         .say(&ChromeMessage::SystemRequest {
             id,
@@ -722,7 +719,7 @@ fn an_agent_that_left_sends_nothing() {
 /// returns it with its app id.
 fn a_window(
     compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     title: &str,
     extra: &[&str],
 ) -> (Client, String) {
@@ -741,7 +738,7 @@ fn a_window(
 /// Gives the user's keyboard to `app_id`, as the shell does on a click.
 fn the_user_focuses(
     compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     app_id: &str,
     times: usize,
 ) {
@@ -910,7 +907,7 @@ fn a_menu_the_user_opens_takes_the_app_from_the_agents_keyboard() {
 
 /// The seats the shell was last told of.
 fn told_seats(
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     until: impl Fn(&[domicile_protocol::AgentSeat]) -> bool,
 ) -> Vec<domicile_protocol::AgentSeat> {
     let told = chrome
@@ -1154,7 +1151,7 @@ fn a_closed_window_leaves_the_agents_seats() {
     drop(users);
 }
 
-/// Starts `domicile-test-client --title <title>` as `domicile exec --agent
+/// Starts `test-client --title <title>` as `domicile exec --agent
 /// <session>` does, under a shell so the window is the started program's
 /// child's, and returns why it was refused.
 fn the_agent_starts(compositor: &Compositor, session: u32, title: &str) -> Option<String> {
@@ -1165,7 +1162,7 @@ fn the_agent_starts(compositor: &Compositor, session: u32, title: &str) -> Optio
             "-c".to_string(),
             format!(
                 "{} --title {title}; true",
-                env!("CARGO_BIN_EXE_domicile-test-client")
+                env!("CARGO_BIN_EXE_test-client")
             ),
         ],
         agent: Some(session),
@@ -1217,7 +1214,7 @@ fn a_window_an_agent_starts_is_held_by_it_from_the_start() {
 /// Agent session `session`'s seat as the shell was last told it, once
 /// `until` holds for it.
 fn told_seat(
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     session: u32,
     until: impl Fn(&domicile_protocol::AgentSeat) -> bool,
 ) -> domicile_protocol::AgentSeat {

@@ -152,7 +152,7 @@ engine or Smithay:
 - `domicile-relay`: a server, not part of a desk, that passes web agents'
   connections to desks without decrypting them. See
   [AGENTS.md](../AGENTS.md#the-relay).
-- `domicile-test-chrome`, `domicile-test-client`: a chrome and a Wayland client
+- `test-chrome`, `test-client`: a chrome and a Wayland client
   for integration tests.
 
 Outside the default members (needs Smithay and native Wayland; build in
@@ -204,13 +204,13 @@ Web side:
 - `packages/shell-simple`: a desktop with only windows.
 - `packages/shell-splash`: the page shown while `domicile` builds a shell on
   first start.
-- `packages/shell-effects-example`: an example shell that builds the
+- `packages/example-shell-effects`: an example shell that builds the
   reference shader effects in [MOTION.md](MOTION.md#reference-effects).
 - `packages/system-network`, `packages/system-bluetooth`: NetworkManager, iwd
   or wpa_supplicant, and BlueZ, on the SDK's D-Bus calls.
 - `examples/minimal-shell`: the smallest shell; the worked example in
   [WRITING-A-SHELL.md](../WRITING-A-SHELL.md).
-- `packages/e2e-harness`, `packages/test-support`: fixtures for the e2e scripts
+- `packages/test-harness-e2e`, `packages/test-support`: fixtures for the e2e scripts
   and DOM tests.
 
 Engine:

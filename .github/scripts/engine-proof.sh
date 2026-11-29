@@ -56,7 +56,7 @@ case "${1:-}" in
     # 0 when HEAD^..HEAD changes nothing engine.yml runs on but the
     # engine's package.json `version`.
     paths=(packages/domicile-engine .github/workflows/engine.yml
-           ':(glob).github/scripts/engine-*.sh' packages/check-runner/src/report.sh
+           ':(glob).github/scripts/engine-*.sh' packages/test-runner/src/report.sh
            ':(exclude,glob)**/*.md'
            ':(exclude)packages/domicile-engine/engine-release.nix'
            ':(exclude)packages/domicile-engine/engine-official.nix'
@@ -83,7 +83,7 @@ case "${1:-}" in
         *) exit 3 ;;
       esac
       case $proved_by in
-        0) "${DOMICILE_PINNED_ENGINE_CHECK:-packages/ci/tests/test-the-pinned-engine-is-this-series.sh}" \
+        0) "${DOMICILE_PINNED_ENGINE_CHECK:-packages/test-ci-workflows/tests/test-the-pinned-engine-is-this-series.sh}" \
              >/dev/null 2>&1 && proved=true ;;
         1) ;;
         *) exit 3 ;;

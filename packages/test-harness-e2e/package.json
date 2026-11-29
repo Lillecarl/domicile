@@ -1,0 +1,33 @@
+{
+  "dependencies": {
+    "@domicile-desktop/sdk": "workspace:*",
+    "zod": "catalog:"
+  },
+  "description": "Headless chrome stand-ins that drive the repo's end-to-end scripts, and the check on those scripts' own machinery.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-runner": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    "./chrome-socket": "./src/chrome-socket.ts",
+    "./mock-chrome": "./src/mock-chrome.ts"
+  },
+  "files": [
+    "src/**/*"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/test-harness-e2e",
+  "private": true,
+  "scripts": {
+    "test:e2e": "test-runner tests/*.sh",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

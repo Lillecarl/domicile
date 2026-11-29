@@ -63,7 +63,7 @@ fn the_window_with_the_keyboard_is_the_activated_one() {
 }
 
 /// The id of the next window the chrome is told about.
-fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -99,11 +99,11 @@ fn a_request_made_since_the_keyboard_last_moved_reaches_the_shell() {
 }
 
 /// The shell's spawn of a test client that answers its launch token.
-fn launch(chrome: &mut domicile_test_chrome::Chrome, from: Option<&str>) {
+fn launch(chrome: &mut test_chrome::Chrome, from: Option<&str>) {
     chrome
         .say(&ChromeMessage::Spawn {
             command: vec![
-                env!("CARGO_BIN_EXE_domicile-test-client").to_string(),
+                env!("CARGO_BIN_EXE_test-client").to_string(),
                 "--title".to_string(),
                 "launched".to_string(),
                 "--ask-for-focus-with-its-launch-token".to_string(),
@@ -114,7 +114,7 @@ fn launch(chrome: &mut domicile_test_chrome::Chrome, from: Option<&str>) {
 }
 
 /// Whichever the shell hears first: where a launch started, or the request.
-fn launch_or_request(chrome: &mut domicile_test_chrome::Chrome) -> HostMessage {
+fn launch_or_request(chrome: &mut test_chrome::Chrome) -> HostMessage {
     chrome
         .wait_for(|message| {
             matches!(
@@ -364,7 +364,7 @@ fn a_clicked_tray_menus_app_is_heard_asking_with_its_own_token() {
 }
 
 /// The first tray icon the chrome is told about.
-fn tray_icon(chrome: &mut domicile_test_chrome::Chrome) -> TrayItem {
+fn tray_icon(chrome: &mut test_chrome::Chrome) -> TrayItem {
     let listed = chrome
         .wait_for(|message| matches!(message, HostMessage::Tray { items } if !items.is_empty()))
         .expect("a registered tray icon is listed to the chrome");
@@ -375,7 +375,7 @@ fn tray_icon(chrome: &mut domicile_test_chrome::Chrome) -> TrayItem {
 }
 
 /// The id of the first notification the chrome is told about.
-fn notified(chrome: &mut domicile_test_chrome::Chrome) -> u32 {
+fn notified(chrome: &mut test_chrome::Chrome) -> u32 {
     let listed = chrome
         .wait_for(
             |message| matches!(message, HostMessage::Notifications { items } if !items.is_empty()),
@@ -388,7 +388,7 @@ fn notified(chrome: &mut domicile_test_chrome::Chrome) -> u32 {
 }
 
 /// Gives `app_id` the keyboard and waits for the chrome to be told.
-fn focus(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
+fn focus(chrome: &mut test_chrome::Chrome, app_id: &str) {
     chrome
         .say(&ChromeMessage::FocusApp {
             app_id: app_id.to_string(),
@@ -408,7 +408,7 @@ fn focus(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
 ///
 /// Messages arrive in order, so a request broadcast before the dropped one
 /// was logged would come ahead of the change.
-fn assert_not_heard(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
+fn assert_not_heard(chrome: &mut test_chrome::Chrome, app_id: &str) {
     chrome
         .say(&ChromeMessage::FocusChrome)
         .expect("the chrome socket takes a focus");

@@ -29,7 +29,7 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-# Overridable so packages/ci/tests/test-crux-check-repeat.sh can stand in for
+# Overridable so packages/test-ci-workflows/tests/test-crux-check-repeat.sh can stand in for
 # them.
 RUN_CHECKS="${RUN_CHECKS:-$ROOT/packages/domicile-engine/scripts/run-checks.sh}"
 RENDER_NODE_LOCK="${RENDER_NODE_LOCK:-$ROOT/.github/scripts/engine-render-node-lock.sh}"

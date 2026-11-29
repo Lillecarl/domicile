@@ -2,7 +2,7 @@
 "@domicile-desktop/engine": minor
 "@domicile-desktop/sdk": minor
 "@domicile-desktop/app-settings": minor
-"@domicile-desktop/e2e-harness": patch
+"@domicile-desktop/test-harness-e2e": patch
 "domicile": minor
 ---
 

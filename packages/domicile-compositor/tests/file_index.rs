@@ -165,7 +165,7 @@ const BETWEEN_ASKS: Duration = Duration::from_millis(500);
 /// event bursts sees a partial index.
 fn settles_on(
     compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     query: &str,
     expected: &[&str],
 ) {
@@ -178,7 +178,7 @@ fn settles_on(
 /// lost for good. Rewriting each turn avoids depending on the watch being up.
 fn settles_on_once_written(
     compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     home: &Path,
     path: &str,
     query: &str,
@@ -197,7 +197,7 @@ fn settles_on_once_written(
 /// so an early search would time out in `Chrome::wait_for`.
 fn asked_until_settled(
     compositor: &Compositor,
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     query: &str,
     expected: &[&str],
     again: impl Fn(),

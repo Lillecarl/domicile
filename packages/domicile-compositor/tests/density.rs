@@ -28,7 +28,7 @@ const DENSITY: f64 = 2.0;
 ///
 /// Start clients only after this returns: a client that binds the output
 /// earlier is told scale 1.
-fn a_chrome_reporting_two(compositor: &Compositor) -> domicile_test_chrome::Chrome {
+fn a_chrome_reporting_two(compositor: &Compositor) -> test_chrome::Chrome {
     let mut chrome = compositor.chrome();
     chrome
         .wait_for(|message| matches!(message, HostMessage::Displays { .. }))

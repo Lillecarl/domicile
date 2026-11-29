@@ -355,7 +355,7 @@ fn a_move_after_the_release_is_dropped() {
 }
 
 /// The pointer over `app_id`'s corner.
-fn point_at(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
+fn point_at(chrome: &mut test_chrome::Chrome, app_id: &str) {
     chrome
         .say(&ChromeMessage::PointerMotion {
             app_id: app_id.to_string(),
@@ -367,7 +367,7 @@ fn point_at(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
 }
 
 /// The left button pressed or released over `app_id`.
-fn button(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, pressed: bool) {
+fn button(chrome: &mut test_chrome::Chrome, app_id: &str, pressed: bool) {
     chrome
         .say(&ChromeMessage::PointerButton {
             app_id: app_id.to_string(),
@@ -410,7 +410,7 @@ fn released_after_leave(trace: &str) -> bool {
 }
 
 /// The id of the next window the chrome is told about.
-fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -422,7 +422,7 @@ fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
 
 /// Set `app_id`'s states under `id`, and return the reply.
 fn set(
-    chrome: &mut domicile_test_chrome::Chrome,
+    chrome: &mut test_chrome::Chrome,
     id: u32,
     app_id: &str,
     states: Vec<WindowState>,
@@ -446,7 +446,7 @@ fn set(
 }
 
 /// Listen for window requests under `id`.
-fn listen(chrome: &mut domicile_test_chrome::Chrome, id: u32) {
+fn listen(chrome: &mut test_chrome::Chrome, id: u32) {
     chrome
         .say(&ChromeMessage::SystemRequest {
             id,
@@ -464,7 +464,7 @@ fn listen(chrome: &mut domicile_test_chrome::Chrome, id: u32) {
 }
 
 /// The next window request heard under `id`.
-fn requested(chrome: &mut domicile_test_chrome::Chrome, id: u32) -> SystemEvent {
+fn requested(chrome: &mut test_chrome::Chrome, id: u32) -> SystemEvent {
     let heard = chrome
         .wait_for(|message| matches!(message, HostMessage::SystemEvent { id: of, .. } if *of == id))
         .expect("a client's request reaches the page");

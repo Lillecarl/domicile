@@ -310,7 +310,7 @@ const OUTPUTS: readonly Output[] = [
       "The chrome socket's lines, both ways. A parse drops keys it does not know,",
       "so a newer compositor can add fields.",
     ],
-    target: "packages/e2e-harness/src/wire.ts",
+    target: "packages/test-harness-e2e/src/wire.ts",
     write: (root, header) => jsonSchemaToZod(root, { header, reading: WIRE }),
   },
   {

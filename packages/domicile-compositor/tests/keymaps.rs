@@ -193,16 +193,13 @@ fn a_reload_that_drops_the_active_keymap_goes_back_to_the_first() {
 
 /// Listen for the keymaps under `id`, and return the names in the first
 /// list heard.
-fn listen(chrome: &mut domicile_test_chrome::Chrome, id: u32) -> (Vec<String>, String) {
+fn listen(chrome: &mut test_chrome::Chrome, id: u32) -> (Vec<String>, String) {
     let (keymaps, active) = listen_described(chrome, id);
     (names(keymaps), active)
 }
 
 /// Listen for the keymaps under `id`, and return the first list heard.
-fn listen_described(
-    chrome: &mut domicile_test_chrome::Chrome,
-    id: u32,
-) -> (Vec<ListedKeymap>, String) {
+fn listen_described(chrome: &mut test_chrome::Chrome, id: u32) -> (Vec<ListedKeymap>, String) {
     chrome
         .say(&ChromeMessage::SystemRequest {
             id,
@@ -226,7 +223,7 @@ fn listen_described(
 }
 
 /// The names in the next keymap list heard under `id`.
-fn heard_list(chrome: &mut domicile_test_chrome::Chrome, id: u32) -> (Vec<String>, String) {
+fn heard_list(chrome: &mut test_chrome::Chrome, id: u32) -> (Vec<String>, String) {
     let (keymaps, active) = heard_described(chrome, id);
     (names(keymaps), active)
 }
@@ -236,10 +233,7 @@ fn names(keymaps: Vec<ListedKeymap>) -> Vec<String> {
 }
 
 /// The next keymap list heard under `id`.
-fn heard_described(
-    chrome: &mut domicile_test_chrome::Chrome,
-    id: u32,
-) -> (Vec<ListedKeymap>, String) {
+fn heard_described(chrome: &mut test_chrome::Chrome, id: u32) -> (Vec<ListedKeymap>, String) {
     let told = chrome
         .wait_for(|message| {
             matches!(
@@ -259,17 +253,17 @@ fn heard_described(
 }
 
 /// The active keymap's name in the next list heard under `id`.
-fn heard(chrome: &mut domicile_test_chrome::Chrome, id: u32) -> String {
+fn heard(chrome: &mut test_chrome::Chrome, id: u32) -> String {
     heard_list(chrome, id).1
 }
 
 /// Switch to the next keymap, and return the one heard under id 1.
-fn heard_after_next(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn heard_after_next(chrome: &mut test_chrome::Chrome) -> String {
     select(chrome, 9, KeymapChoice::Next);
     heard(chrome, 1)
 }
 
-fn select(chrome: &mut domicile_test_chrome::Chrome, id: u32, keymap: KeymapChoice) -> SystemReply {
+fn select(chrome: &mut test_chrome::Chrome, id: u32, keymap: KeymapChoice) -> SystemReply {
     chrome
         .say(&ChromeMessage::SystemRequest {
             id,
@@ -286,7 +280,7 @@ fn select(chrome: &mut domicile_test_chrome::Chrome, id: u32, keymap: KeymapChoi
 }
 
 /// The keysym-to-key map in the next shell config the chrome is told.
-fn keys(chrome: &mut domicile_test_chrome::Chrome) -> std::collections::BTreeMap<String, Vec<u32>> {
+fn keys(chrome: &mut test_chrome::Chrome) -> std::collections::BTreeMap<String, Vec<u32>> {
     let told = chrome
         .wait_for(|message| matches!(message, HostMessage::ShellConfig { .. }))
         .expect("the shell config is told");

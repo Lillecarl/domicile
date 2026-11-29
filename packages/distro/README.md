@@ -30,4 +30,4 @@ DOMICILE_DISTRO_REPO=$PWD/distro-repo \
 - `lib/nix-check.sh` skips a check when nix is missing.
   `lib/distro-installed.sh` checks an installed package from inside its
   container.
-- Each check is run by [`check-runner`](../check-runner/README.md).
+- Each check is run by [`test-runner`](../test-runner/README.md).

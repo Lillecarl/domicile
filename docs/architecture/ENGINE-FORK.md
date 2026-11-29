@@ -314,7 +314,7 @@ Callbacks (engine → compositor):
   at the end: an older engine reads the prefix it knows. Removing an item is
   fine. Add a new struct with a new function or callback instead of changing
   one.
-- `packages/rust-checks/tests/rust-engine-abi-only-grows.sh` enforces that
+- `packages/test-cargo/tests/rust-engine-abi-only-grows.sh` enforces that
   against the headers of the engine the base commit pins
   (`engine-release.nix`'s `commit`).
 

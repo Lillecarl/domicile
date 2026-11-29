@@ -6,7 +6,7 @@
 #     ./packages/domicile-engine/scripts/under-wayland.sh /build/chromium/src \
 #     ./packages/domicile-engine/scripts/guard-buffer-formats.sh /build/chromium/src
 #
-# `domicile-test-client --format <format>` draws `DEEP_COLOR` (#3366CC). The
+# `test-client --format <format>` draws `DEEP_COLOR` (#3366CC). The
 # compositor copies the frame into a GPU buffer of the same format and the
 # engine imports it in its viz format. A swapped channel, a refused format or
 # padding read as alpha (the formats without alpha leave it zero) shows as
@@ -36,7 +36,7 @@ fi
 
 ROOT="$(cd "$SCRIPTS/../../.." && pwd)"
 
-# `DEEP_COLOR` in packages/domicile-test-client/src/window.rs.
+# `DEEP_COLOR` in packages/test-client/src/window.rs.
 COLOR="3366CC"
 FORMATS=(abgr2101010 xbgr2101010 abgr16161616f xbgr16161616f)
 
@@ -53,7 +53,7 @@ BROKER="${BROKER:-/tmp/domicile-buffer-formats-broker}"
 PROFILE="${PROFILE:-/tmp/domicile-buffer-formats-profile}"
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
 COMPOSITOR="$ROOT/target/debug/domicile-compositor"
-CLIENT="$ROOT/target/debug/domicile-test-client"
+CLIENT="$ROOT/target/debug/test-client"
 
 ENGINE_LOG=$(mktemp)
 COMP_LOG=$(mktemp)

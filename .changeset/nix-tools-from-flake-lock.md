@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/ci": patch
+"@domicile-desktop/test-ci-workflows": patch
 "@domicile-desktop/site": patch
 ---
 

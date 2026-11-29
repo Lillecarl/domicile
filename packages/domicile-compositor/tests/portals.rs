@@ -84,7 +84,7 @@ fn fd(message: zbus::message::Message) -> OwnedFd {
 
 /// A remote desktop session granted the keyboard and the clipboard: the
 /// application asks, and the chrome answers.
-fn granted(connection: &Connection, chrome: &mut domicile_test_chrome::Chrome) {
+fn granted(connection: &Connection, chrome: &mut test_chrome::Chrome) {
     call(
         connection,
         REMOTE_DESKTOP,
@@ -196,7 +196,7 @@ fn type_over_eis(socket: OwnedFd, key: u32) {
 }
 
 /// Give the keyboard to the window with this title, and wait until it has it.
-fn focus(chrome: &mut domicile_test_chrome::Chrome, title: &str) {
+fn focus(chrome: &mut test_chrome::Chrome, title: &str) {
     let named = chrome
         .wait_for(|message| {
             matches!(message, HostMessage::AppAppeared { title: Some(named), .. } if named == title)

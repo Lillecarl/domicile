@@ -56,7 +56,7 @@ const LET_GO: HostMessage = HostMessage::Modifiers {
     logo: false,
 };
 
-fn key(chrome: &mut domicile_test_chrome::Chrome, keycode: u32, pressed: bool) {
+fn key(chrome: &mut test_chrome::Chrome, keycode: u32, pressed: bool) {
     chrome
         .say(&ChromeMessage::Key {
             app_id: WHOEVER_HOLDS_IT.to_string(),

@@ -17,9 +17,9 @@ bun run turbo run test:e2e   # one task: test, test:rust, test:e2e, test:nix, te
 ```
 
 - Each package's `tests/*.sh` runs in its turbo `test:shell`, or `test:e2e`
-  for `e2e-harness`. A new script there runs automatically. There is no
+  for `test-harness-e2e`. A new script there runs automatically. There is no
   top-level `scripts/`: a check belongs to the package it checks.
-- `packages/e2e-harness/bin/smoke-compositor.sh` is not in `bun run check`. Run
+- `packages/test-harness-e2e/bin/smoke-compositor.sh` is not in `bun run check`. Run
   it by hand.
 - No test needs a display.
 - The flake has no app for running checks; use a checkout.

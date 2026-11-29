@@ -82,7 +82,7 @@ See [docs/ELEMENTS.md](docs/ELEMENTS.md) for `<app>` input and focus, and the
 Internal, not needed by shells: `./cursor-shape`.
 
 The compositor's JSON socket protocol lives in
-[`@domicile-desktop/e2e-harness`](../e2e-harness/README.md); a page never
+[`@domicile-desktop/test-harness-e2e`](../test-harness-e2e/README.md); a page never
 speaks it.
 
 ## Design

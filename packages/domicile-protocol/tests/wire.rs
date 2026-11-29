@@ -1,7 +1,7 @@
 //! Checks that this crate writes exactly the lines in
 //! `wire/host-messages.jsonl`.
 //!
-//! `e2e-harness/src/wire-fixture.test.ts` checks that the harness's Zod schemas,
+//! `test-harness-e2e/src/wire-fixture.test.ts` checks that the harness's Zod schemas,
 //! generated from this crate's schema, read the same file. A mismatch would
 //! otherwise show up only at runtime, as the chrome silently dropping messages
 //! it cannot parse. Message tags come from serde itself, so a

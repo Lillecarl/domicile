@@ -62,7 +62,7 @@ fn idle(id: u32, idle: bool) -> impl Fn(&HostMessage) -> bool {
 }
 
 /// Starts watch `id` going idle after `seconds`.
-fn watch(chrome: &mut domicile_test_chrome::Chrome, id: u32, seconds: u64) {
+fn watch(chrome: &mut test_chrome::Chrome, id: u32, seconds: u64) {
     chrome
         .say(&ChromeMessage::SystemRequest {
             id,
@@ -497,7 +497,7 @@ fn inhibit(connection: &zbus::Connection) -> u32 {
 
 /// The page put `app_id`'s window at the origin with `size`; an empty one
 /// hides it.
-fn placed(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, size: [f64; 2]) {
+fn placed(chrome: &mut test_chrome::Chrome, app_id: &str, size: [f64; 2]) {
     chrome
         .say(&ChromeMessage::SetAppBounds {
             app_id: app_id.to_string(),

@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/rust-checks": patch
+"@domicile-desktop/test-cargo": patch
 "domicile": patch
 ---
 

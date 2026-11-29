@@ -7,7 +7,7 @@
         "$TURBO_ROOT$/packages/*/tests/*.sh",
         "$TURBO_ROOT$/packages/domicile-protocol/wire/**",
         "$TURBO_ROOT$/packages/domicile-engine/src/components/domicile/renderer/electron_preload.cc",
-        "$TURBO_ROOT$/packages/shell-effects-example/src/**"
+        "$TURBO_ROOT$/packages/example-shell-effects/src/**"
       ]
     }
   }

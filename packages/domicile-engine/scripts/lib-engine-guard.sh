@@ -24,7 +24,7 @@ ENGINE_SCRIPTS="$ROOT/packages/domicile-engine/scripts"
 # visible outside the long job log.
 . "$ENGINE_SCRIPTS/lib-annotate.sh"
 
-# Exit status for a check that could not run, matching `check-runner`. See
+# Exit status for a check that could not run, matching `test-runner`. See
 # `packages/distro/lib/nix-check.sh` for why each library defines its own.
 readonly ENGINE_SKIPPED_STATUS=77
 
@@ -70,7 +70,7 @@ engine_guard_and_control() { # guard script name, args...
 #
 # `pinned-engine.yml` and `engine-release.yml` set `DOMICILE_GUARD_CONTROL=0`:
 # `engine.yml` already runs the controls, and a second run doubles the cost.
-# `packages/ci/tests/test-the-workflows-delegate-their-checks.sh` asserts that
+# `packages/test-ci-workflows/tests/test-the-workflows-delegate-their-checks.sh` asserts that
 # `engine.yml` never opts out.
 wants_control() {
   [ "${DOMICILE_GUARD_CONTROL:-1}" != "0" ]

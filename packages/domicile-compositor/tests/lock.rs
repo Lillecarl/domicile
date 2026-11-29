@@ -50,7 +50,7 @@ const A_DESK_THAT_LOCKS_IN_A_SECOND: &str = r#"
 /// Takes the caller's chrome rather than connecting one: a new connection
 /// sends `hello`, which releases every held key and would interfere with the
 /// held-key test.
-fn lock_the_desk(compositor: &Compositor, chrome: &mut domicile_test_chrome::Chrome) {
+fn lock_the_desk(compositor: &Compositor, chrome: &mut test_chrome::Chrome) {
     // Consume the `locked: false` sent on `hello`. Otherwise a later wait for
     // the unlock would match this stale message, and keys sent then would
     // arrive while the passphrase is still being checked and be refused.
@@ -69,14 +69,14 @@ fn lock_the_desk(compositor: &Compositor, chrome: &mut domicile_test_chrome::Chr
 }
 
 /// Type a key at whichever window has the keyboard, press and release.
-fn press_a(chrome: &mut domicile_test_chrome::Chrome, app_id: &str) {
+fn press_a(chrome: &mut test_chrome::Chrome, app_id: &str) {
     for pressed in [true, false] {
         say_a(chrome, app_id, pressed);
     }
 }
 
 /// One half of that keystroke, for the test that never releases.
-fn say_a(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, pressed: bool) {
+fn say_a(chrome: &mut test_chrome::Chrome, app_id: &str, pressed: bool) {
     chrome
         .say(&ChromeMessage::Key {
             app_id: app_id.to_string(),
@@ -92,7 +92,7 @@ fn say_a(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, pressed: bool)
 /// focus that never landed.
 fn a_client_being_typed_at(
     compositor: &Compositor,
-) -> (domicile_test_chrome::Chrome, crate::running::Client, String) {
+) -> (test_chrome::Chrome, crate::running::Client, String) {
     let mut chrome = compositor.chrome();
     let client = compositor.client("app");
 
@@ -377,7 +377,7 @@ fn a_locked_desk_starts_no_program_and_the_passphrase_lets_the_next_one_run() {
 ///
 /// It writes by rename, because a plain redirect creates the file before
 /// writing to it.
-fn say_start(chrome: &mut domicile_test_chrome::Chrome, reported: &std::path::Path) {
+fn say_start(chrome: &mut test_chrome::Chrome, reported: &std::path::Path) {
     chrome
         .say(&ChromeMessage::Spawn {
             command: vec![
@@ -521,7 +521,7 @@ fn a_desk_whose_pam_service_the_machine_lacks_warns_and_does_not_lock() {
 }
 
 /// A chrome on a desktop whose home is indexed, then locked.
-fn an_indexed_desk_locked(compositor: &Compositor) -> domicile_test_chrome::Chrome {
+fn an_indexed_desk_locked(compositor: &Compositor) -> test_chrome::Chrome {
     let mut chrome = compositor.chrome();
     compositor.wait_for_log("the home directory is indexed");
     lock_the_desk(compositor, &mut chrome);
@@ -530,7 +530,7 @@ fn an_indexed_desk_locked(compositor: &Compositor) -> domicile_test_chrome::Chro
 
 /// Type the passphrase and return the first of: the unlock message, or a
 /// result from the home directory.
-fn opened_or_answered(chrome: &mut domicile_test_chrome::Chrome) -> HostMessage {
+fn opened_or_answered(chrome: &mut test_chrome::Chrome) -> HostMessage {
     chrome
         .say(&ChromeMessage::Unlock {
             passphrase: Passphrase::from(THE_PASSPHRASE),
@@ -546,7 +546,7 @@ fn opened_or_answered(chrome: &mut domicile_test_chrome::Chrome) -> HostMessage 
         .expect("the passphrase opens the desk and every chrome is told")
 }
 
-fn say_search(chrome: &mut domicile_test_chrome::Chrome, query: &str) {
+fn say_search(chrome: &mut test_chrome::Chrome, query: &str) {
     chrome
         .say(&ChromeMessage::SearchFiles {
             query: query.to_string(),

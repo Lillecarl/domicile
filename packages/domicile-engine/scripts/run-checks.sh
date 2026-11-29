@@ -318,7 +318,7 @@ listed() { # name, names...
 
 # Runs every check in order and reports each, stopping at the first failure.
 every() {
-  . "$ROOT/packages/check-runner/src/report.sh"
+  . "$ROOT/packages/test-runner/src/report.sh"
   report_start
   # `engine-diagnostics.sh` prints every kept log, so keep only this run's.
   rm -rf "$KEEP_LOGS"; mkdir -p "$KEEP_LOGS"

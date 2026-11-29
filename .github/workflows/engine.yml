@@ -14,7 +14,7 @@ name: Engine
 on:
   push:
     branches: [main]
-    # `.github/scripts/engine-*.sh` and `check-runner`'s report are the steps
+    # `.github/scripts/engine-*.sh` and `test-runner`'s report are the steps
     # and the runner of this job, so a change to them must run it. The
     # package's `tests/` run on `ubuntu-latest` and must not take `crux`.
     # Written out twice because GitHub does not resolve YAML anchors.
@@ -26,7 +26,7 @@ on:
     # job never reads them: it builds `CHROMIUM_PIN` plus `patches/`.
     # nix-build.yml fetches the tarball they name and so checks a repin.
     # `CHROMIUM_VERSION` is only for the website; the build reads the pin.
-    # packages/ci/tests/test-engine-path-filter.sh asserts that nix-build.yml keeps
+    # packages/test-ci-workflows/tests/test-engine-path-filter.sh asserts that nix-build.yml keeps
     # running on every change.
     paths:
       - packages/domicile-engine/**
@@ -38,7 +38,7 @@ on:
       - "!packages/domicile-engine/scripts/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
-      - packages/check-runner/src/report.sh
+      - packages/test-runner/src/report.sh
   pull_request:
     paths:
       - packages/domicile-engine/**
@@ -50,7 +50,7 @@ on:
       - "!packages/domicile-engine/scripts/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
-      - packages/check-runner/src/report.sh
+      - packages/test-runner/src/report.sh
   workflow_dispatch:
 
 # Keyed by ref, so a push can evict only the pending run it supersedes. A
@@ -64,7 +64,7 @@ on:
 #
 # Runs are kept apart on `crux` by `engine-tree-pool.sh pick`,
 # `engine-compile-slot.sh` and `engine-tree-lock.sh`, not by this group.
-# packages/ci/tests/test-engine-concurrency.sh asserts this.
+# packages/test-ci-workflows/tests/test-engine-concurrency.sh asserts this.
 concurrency:
   group: engine-${{ github.ref }}
   cancel-in-progress: false
@@ -173,7 +173,7 @@ jobs:
     # cold builds (~9h measured), and the slot wait can be another run's pin
     # roll. Under 24h because GITHUB_TOKEN expires then. `timeout-minutes` is
     # fixed before the job knows which case it is in, so it covers the worst.
-    # packages/ci/tests/test-the-engine-budget-holds-both-builds.sh asserts this.
+    # packages/test-ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh asserts this.
     timeout-minutes: 1200
 
     env:
@@ -371,7 +371,7 @@ jobs:
 
       # Nothing after this compiles Chromium, so the slot is released for
       # other runs. `drop` is a no-op on a slot already dropped. See
-      # packages/ci/tests/test-the-compile-slot-covers-only-the-compile.sh.
+      # packages/test-ci-workflows/tests/test-the-compile-slot-covers-only-the-compile.sh.
       - name: Drop the compile slot, the compile is done
         run: .github/scripts/engine-compile-slot.sh drop "$LOCK_OWNER"
 
@@ -468,7 +468,7 @@ jobs:
           DOMICILE_CARGO_TARGET: /build/cargo-target/${{ runner.name }}
           DOMICILE_CHECK_STRICT: "1"
           # The compile slot's wait, since the compile it waits out can be a
-          # cold build. See packages/ci/tests/test-the-engine-budget-holds-both-builds.sh.
+          # cold build. See packages/test-ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh.
           DOMICILE_RENDER_NODE_QUIET_WAIT: 36000
           # Where a failing check's full log goes. /tmp because $TMPDIR inside
           # `nix develop` is per command; `engine-diagnostics.sh` reads it.
@@ -502,7 +502,7 @@ jobs:
       #
       # It keeps its control, because no step of this workflow may set
       # `DOMICILE_GUARD_CONTROL`. See
-      # packages/ci/tests/test-the-workflows-delegate-their-checks.sh.
+      # packages/test-ci-workflows/tests/test-the-workflows-delegate-their-checks.sh.
       - name: The packaged release passes the guard
         if: ${{ needs.build.outputs.build == 'true' }}
         run: |
@@ -528,7 +528,7 @@ jobs:
 
       # Only for a pull request from this repository: this job never commits to
       # main, and a fork's branch is not writable. On main,
-      # packages/ci/tests/test-the-pinned-engine-is-this-series.sh fails instead.
+      # packages/test-ci-workflows/tests/test-the-pinned-engine-is-this-series.sh fails instead.
       #
       # Commits onto the branch tip, not the merge ref, so main is not merged
       # into the branch. If main changed the series during the run, this

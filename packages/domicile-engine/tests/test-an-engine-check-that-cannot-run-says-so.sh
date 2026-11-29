@@ -10,8 +10,8 @@ ENGINE_LIB="$ROOT/packages/domicile-engine/scripts/lib-engine-guard.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# shellcheck source=packages/check-runner/src/skip-assertions.sh
-. "$ROOT/packages/check-runner/src/skip-assertions.sh"
+# shellcheck source=packages/test-runner/src/skip-assertions.sh
+. "$ROOT/packages/test-runner/src/skip-assertions.sh"
 
 echo "an engine check with no warm tree"
 
@@ -129,7 +129,7 @@ fi
 # The control runs by default. `pinned-engine.yml` and `engine-release.yml` opt
 # out with `DOMICILE_GUARD_CONTROL=0`, since `engine.yml` already runs each
 # control. Defaulting on means a caller that forgets still gets the control.
-# `packages/ci/tests/test-the-workflows-delegate-their-checks.sh` checks `engine.yml`
+# `packages/test-ci-workflows/tests/test-the-workflows-delegate-their-checks.sh` checks `engine.yml`
 # never opts out.
 echo "whether the control runs"
 

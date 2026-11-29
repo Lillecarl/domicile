@@ -25,8 +25,8 @@
   "devDependencies": {
     "@cprussin/option-result": "catalog:",
     "@cprussin/tsconfig": "catalog:",
-    "@domicile-desktop/story-harness": "workspace:*",
     "@domicile-desktop/system-apps": "workspace:*",
+    "@domicile-desktop/test-harness-stories": "workspace:*",
     "@domicile-desktop/test-support": "workspace:*",
     "@pandacss/preset-panda": "catalog:",
     "@storybook/addon-docs": "catalog:",

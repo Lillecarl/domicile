@@ -1,4 +1,4 @@
-# Release notes: the shader effects, in packages/shell-effects-example. The
+# Release notes: the shader effects, in packages/example-shell-effects. The
 # cube turns between workspaces, and windows close in smoke, cloth and a
 # swarm, picked on the liquid glass bar. Driven with `send-shell`, as the
 # manganese scenes are.
@@ -30,7 +30,7 @@ shell_listening() {
   exit 1
 }
 
-desktop "$ROOT/packages/shell-effects-example/src/index.ts"
+desktop "$ROOT/packages/example-shell-effects/src/index.ts"
 shell_listening
 game 1890x1100
 "$DOMICILE_BIN" send-shell workspace 2

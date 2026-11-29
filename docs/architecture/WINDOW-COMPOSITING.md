@@ -94,7 +94,7 @@ extension popups and other bubbles as them.
 - **Check:** `guard-scrolling-bubble.sh` scrolls a window under a sync
   subsurface on `crux` and reads a monitor cast: each frame shows the
   subsurface at the window's content. Its control moves the subsurface a
-  frame late (`domicile-test-client --late-bubble`) and shows it off.
+  frame late (`test-client --late-bubble`) and shows it off.
 
 ## Synced frames
 
@@ -348,7 +348,7 @@ Translucent chrome above an `<app>` should blur the window beneath it.
 A `wl_shm` client has no dmabuf. The compositor copies each frame into its own
 GBM buffer and submits that (`uploads.rs`, `shm_upload.rs`).
 
-- **Checks:** `guard-buffer-transform.sh` drives `domicile-test-client`, a
+- **Checks:** `guard-buffer-transform.sh` drives `test-client`, a
   `wl_shm` client, on `crux`'s render node (NVIDIA's proprietary driver), and
   finds its pixels on the page. That covers the GBM allocation and the
   browser's import: shm frames have no other path, and without a GBM device the

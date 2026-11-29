@@ -283,7 +283,7 @@ fn a_copied_image_is_a_row_and_pastes_back_whole() {
 ///
 /// Selections are offered to the client with the keyboard, so the move must
 /// be complete first.
-fn focus(chrome: &mut domicile_test_chrome::Chrome, title: &str) {
+fn focus(chrome: &mut test_chrome::Chrome, title: &str) {
     let named = chrome
         .wait_for(|message| {
             matches!(message, HostMessage::AppAppeared { title: Some(named), .. } if named == title)

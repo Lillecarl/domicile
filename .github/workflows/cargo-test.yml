@@ -1,7 +1,7 @@
 name: Cargo test
 
 # The cargo workspace's required checks (`fmt`, `clippy -D warnings`, `test`;
-# see /docs/guidelines/RUST.md): `rust-checks`' `test:rust`.
+# see /docs/guidelines/RUST.md): `test-cargo`' `test:rust`.
 on:
   pull_request:
   push:

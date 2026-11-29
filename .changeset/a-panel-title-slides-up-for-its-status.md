@@ -1,6 +1,6 @@
 ---
 "@domicile-desktop/component-library": patch
-"@domicile-desktop/popover-harness": patch
+"@domicile-desktop/test-harness-popovers": patch
 ---
 
 A `PanelHeader` that reserves its status line centers its title in it while

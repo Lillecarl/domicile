@@ -110,7 +110,7 @@ fn the_shell_switches_the_keyboard_windows_inhibitor() {
 }
 
 /// The id of the next window the chrome is told about.
-fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
+fn appeared(chrome: &mut test_chrome::Chrome) -> String {
     let appeared = chrome
         .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
         .expect("a client that opened a window is announced to the chrome");
@@ -121,7 +121,7 @@ fn appeared(chrome: &mut domicile_test_chrome::Chrome) -> String {
 }
 
 /// Wait for the chrome to hear whether `app_id` inhibits the shortcuts.
-fn inhibits(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, inhibits: bool) {
+fn inhibits(chrome: &mut test_chrome::Chrome, app_id: &str, inhibits: bool) {
     let wanted = HostMessage::AppInhibitsShortcuts {
         app_id: app_id.to_string(),
         inhibits,
@@ -132,11 +132,7 @@ fn inhibits(chrome: &mut domicile_test_chrome::Chrome, app_id: &str, inhibits: b
 }
 
 /// Switch the keyboard window's inhibitor under `id`, and return the reply.
-fn switch(
-    chrome: &mut domicile_test_chrome::Chrome,
-    id: u32,
-    action: InhibitorAction,
-) -> SystemReply {
+fn switch(chrome: &mut test_chrome::Chrome, id: u32, action: InhibitorAction) -> SystemReply {
     chrome
         .say(&ChromeMessage::SystemRequest {
             id,

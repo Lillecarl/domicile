@@ -24,10 +24,10 @@ branch="$1"
 sha="$2"
 
 # engine.yml's `paths:` as git pathspecs, the same list engine-proof.sh's
-# `version-only` uses. packages/ci/tests/test-crux-still-head.sh checks that it
+# `version-only` uses. packages/test-ci-workflows/tests/test-crux-still-head.sh checks that it
 # matches engine.yml.
 ENGINE_PATHS=(packages/domicile-engine .github/workflows/engine.yml
-              ':(glob).github/scripts/engine-*.sh' packages/check-runner/src/report.sh
+              ':(glob).github/scripts/engine-*.sh' packages/test-runner/src/report.sh
               ':(exclude,glob)**/*.md'
               ':(exclude)packages/domicile-engine/engine-release.nix'
               ':(exclude)packages/domicile-engine/engine-official.nix'

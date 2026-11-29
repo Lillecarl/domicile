@@ -18,9 +18,16 @@ TypeScript side; the Rust side is in
 
 Every bun workspace in this repo lives in `/packages`, whether it is a library
 (`chrome-sdk`, `system-battery`, `component-library`, the `manganese-*`
-packages manganese composes, `test-support`, `e2e-harness`) or a shell —
+packages manganese composes, `test-support`, `test-harness-e2e`) or a shell —
 a chrome package, named `shell-*` (`shell-manganese`, `shell-simple`). A shell
 is not a program: it is a built web page, and Domicile is what runs it.
+
+Two more prefixes group packages by purpose:
+
+- **`test-*`:** a package that only tests or checks the repo, in either
+  language (`test-runner`, `test-harness-e2e`, `test-client`).
+- **`example-*`:** a package that shows shell authors how to use a feature
+  (`example-shell-effects`).
 
 The `shell-` prefix is a directory convention, not part of a shell's identity:
 `packages/` is shared with the cargo crates, and the prefix is what keeps the
@@ -87,10 +94,11 @@ points there rather than at `src/` — a consumer outside this repo has no
 TypeScript toolchain of ours to transpile our source with. Everything that
 depends on it therefore depends on `^build` in `turbo.json`.
 
-`/packages` is shared with the Rust side: the `domicile-*` crates live there
-too, as members of the cargo workspace declared in the root `Cargo.toml`. One
-package tree, two build systems — a package is a crate when it carries a
-`Cargo.toml` and a bun workspace when it carries a `package.json`. Nothing in
+`/packages` is shared with the Rust side: the `domicile-*` crates and the
+`test-chrome` and `test-client` crates live there too, as members of the cargo
+workspace declared in the root `Cargo.toml`. One package tree, two build
+systems — a package is a crate when it carries a `Cargo.toml` and a bun
+workspace when it carries a `package.json`. Nothing in
 this doc applies to the crates; see
 [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md).
 
@@ -165,7 +173,7 @@ its own, for when that is all you have changed.
 All TypeScript code should pass all checks run via
 `bun run turbo test -- --ui stream`. This runs linting, formatting,
 typechecking, unit tests and each package's shell checks (`test:shell`, run by
-[`check-runner`](/packages/check-runner/README.md)), and builds the shells' Vite bundles so a green
+[`test-runner`](/packages/test-runner/README.md)), and builds the shells' Vite bundles so a green
 run means they actually build. If code is failing, first try
 `bun run turbo fix -- --ui stream` to apply auto-fixes.
 

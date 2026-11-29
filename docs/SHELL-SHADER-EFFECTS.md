@@ -7,7 +7,7 @@ page never reads a window's pixels. Part of
 [WRITING-A-SHELL.md](WRITING-A-SHELL.md). Design:
 [MOTION.md](architecture/MOTION.md#shader-primitive).
 
-[`packages/shell-effects-example`](/packages/shell-effects-example) builds
+[`packages/example-shell-effects`](/packages/example-shell-effects) builds
 each of the [reference effects](architecture/MOTION.md#reference-effects)
 this way: smoke, cloth, swarm, liquid glass and a workspace cube. Its files
 are the examples this page names.

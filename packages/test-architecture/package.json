@@ -2,7 +2,7 @@
   "description": "Checks the repository's architecture: each package's layer and what it may use, that something reaches each file, and that each package is one cluster.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
-    "@domicile-desktop/check-runner": "workspace:*",
+    "@domicile-desktop/test-runner": "workspace:*",
     "@types/bun": "catalog:",
     "oxc-parser": "catalog:",
     "typescript": "catalog:"
@@ -14,7 +14,7 @@
   "name": "@domicile-desktop/test-architecture",
   "private": true,
   "scripts": {
-    "test:shell": "check-runner tests/*.sh",
+    "test:shell": "test-runner tests/*.sh",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

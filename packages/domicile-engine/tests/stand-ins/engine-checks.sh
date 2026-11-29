@@ -6,9 +6,9 @@
 # check. Each check runs `<repo>/stand-in.sh <check>`, which the caller writes.
 stand_in_engine_checks() { # repo
   local repo="$1" scripts="$1/packages/domicile-engine/scripts" script
-  mkdir -p "$scripts" "$repo/packages/check-runner/src" "$repo/.github/scripts"
+  mkdir -p "$scripts" "$repo/packages/test-runner/src" "$repo/.github/scripts"
   cp "$ROOT/packages/domicile-engine/scripts/run-checks.sh" "$scripts/"
-  cp "$ROOT/packages/check-runner/src/report.sh" "$repo/packages/check-runner/src/"
+  cp "$ROOT/packages/test-runner/src/report.sh" "$repo/packages/test-runner/src/"
   cp "$ROOT/.github/scripts/engine-render-node-lock.sh" "$repo/.github/scripts/"
   for script in build-produced-what-the-guards-load unit-tests drm-unit-tests build-the-compositor; do
     stand_in_script "$repo" "$script" "$script"

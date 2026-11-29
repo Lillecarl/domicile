@@ -6,7 +6,7 @@
 #     ./packages/domicile-engine/scripts/under-wayland.sh /build/chromium/src \
 #     ./packages/domicile-engine/scripts/guard-buffer-transform.sh /build/chromium/src
 #
-# `domicile-test-client --buffer-transform 90` draws its buffer on its side:
+# `test-client --buffer-transform 90` draws its buffer on its side:
 # #3366CC on the buffer's left half, #CC6633 on its right. A quarter turn puts
 # the buffer's left at the window's bottom, so upright, #CC6633 is above
 # #3366CC. Shown as drawn, they would sit side by side.
@@ -34,7 +34,7 @@ fi
 
 ROOT="$(cd "$SCRIPTS/../../.." && pwd)"
 
-# `TURNED_COLORS` in packages/domicile-test-client/src/window.rs.
+# `TURNED_COLORS` in packages/test-client/src/window.rs.
 LEFT="3366CC"
 RIGHT="CC6633"
 APP="${APP:-app-1}"
@@ -52,7 +52,7 @@ BROKER="${BROKER:-/tmp/domicile-buffer-transform-broker}"
 PROFILE="${PROFILE:-/tmp/domicile-buffer-transform-profile}"
 RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
 COMPOSITOR="$ROOT/target/debug/domicile-compositor"
-CLIENT="$ROOT/target/debug/domicile-test-client"
+CLIENT="$ROOT/target/debug/test-client"
 
 ENGINE_LOG=$(mktemp)
 COMP_LOG=$(mktemp)
@@ -143,7 +143,7 @@ fi
 CLIENT_DISPLAY=$(grep -oE "wayland-[0-9]+" "$COMP_LOG" | head -1)
 CLIENT_DISPLAY="${CLIENT_DISPLAY:-wayland-1}"
 
-echo "driving domicile-test-client, its buffer turned $TURN"
+echo "driving test-client, its buffer turned $TURN"
 WAYLAND_DISPLAY="$CLIENT_DISPLAY" timeout "$CLIENT_LIVES_FOR" \
   "$CLIENT" --title turned --buffer-transform "$TURN" >"$CLI_LOG" 2>&1 &
 STARTED+=($!)

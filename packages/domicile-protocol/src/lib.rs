@@ -20,7 +20,7 @@ pub mod touch;
 /// their versions cannot differ. Start bumping it when a chrome ships apart
 /// from the host. The compatibility rule then has to change in three places:
 /// [`negotiate`] here, the engine's welcome check, and `greet` in
-/// `domicile-test-chrome`.
+/// `test-chrome`.
 ///
 /// The `#[serde(default)]` attributes below are not a compatibility floor.
 /// They let this crate read older messages, such as test fixtures and lines

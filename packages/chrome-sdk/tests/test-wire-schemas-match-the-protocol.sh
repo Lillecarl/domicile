@@ -21,7 +21,7 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 CHECKED_IN=(
-  "$ROOT/packages/e2e-harness/src/wire.ts"
+  "$ROOT/packages/test-harness-e2e/src/wire.ts"
   "$ROOT/packages/chrome-sdk/src/desktop/portal-wire-schemas.ts"
   "$ROOT/packages/chrome-sdk/src/desktop/portal-wire-types.ts"
   "$ROOT/packages/chrome-sdk/src/wire-enums.ts"

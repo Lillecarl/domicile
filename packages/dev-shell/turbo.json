@@ -4,7 +4,7 @@
     "test:shell": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/check-runner/**",
+        "$TURBO_ROOT$/packages/test-runner/**",
         "$TURBO_ROOT$/packages/domicile-launch/src/**"
       ]
     }

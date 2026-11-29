@@ -734,7 +734,7 @@
 
         # `domicile-compositor` and `domicile-recorder` must be named because
         # `default-members` omits them. Binaries are named too, so the
-        # test-only `domicile-test-client` binary is not installed.
+        # test-only `test-client` binary is not installed.
         cargoBuildFlags = [
           "-p" "domicile-compositor" "--bin" "domicile-compositor"
           "-p" "domicile-recorder" "--bin" "domicile-recorder"
@@ -789,11 +789,11 @@
         '';
       };
 
-      # `domicile-test-client`, for the VM tests that need a window which
+      # `test-client`, for the VM tests that need a window which
       # prints every event it gets. Not installed by any package.
       testClient = domicileBinaries.overrideAttrs {
-        pname = "domicile-test-client";
-        cargoBuildFlags = [ "-p" "domicile-compositor" "--bin" "domicile-test-client" ];
+        pname = "test-client";
+        cargoBuildFlags = [ "-p" "domicile-compositor" "--bin" "test-client" ];
         postFixup = "";
       };
 
@@ -851,7 +851,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-0FfgSpmHyXQIo5gJrmMIo9kAQg/TuVHS/S+P9JcMSik=";
+        outputHash = "sha256-A7YHIVZw9Sx+o/nvjhTpyY+CP8enHs7aNpo+ajeT+Xs=";
       };
 
       # The production modules `shellWorkspace` ships, from
@@ -877,7 +877,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-D7HbS0vOXYXCLPi1MJz1Sqbsm7MnoQiLkIX8ZvT6K58=";
+        outputHash = "sha256-0X/L/3F43qQvOTXOVpD3AqyZv1pWrthw1Wmia9pLocg=";
       };
 
 
@@ -2373,7 +2373,7 @@
             CLIENT = (
                 "su alice -c 'XDG_RUNTIME_DIR=/run/user/1000 "
                 "WAYLAND_DISPLAY=$(basename $(ls /run/user/1000/wayland-[0-9] | head -1)) "
-                "${testClient}/bin/domicile-test-client --trace --title gestures' "
+                "${testClient}/bin/test-client --trace --title gestures' "
                 ">/tmp/client.log 2>&1 &"
             )
 
@@ -2665,7 +2665,7 @@
             CLIENT = (
                 "su alice -c 'XDG_RUNTIME_DIR=/run/user/1000 "
                 "WAYLAND_DISPLAY=$(basename $(ls /run/user/1000/wayland-[0-9] | head -1)) "
-                "${testClient}/bin/domicile-test-client --trace --title touch' "
+                "${testClient}/bin/test-client --trace --title touch' "
                 ">/tmp/client.log 2>&1 &"
             )
 

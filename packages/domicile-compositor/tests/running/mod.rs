@@ -17,7 +17,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use domicile_test_chrome::Chrome;
+use test_chrome::Chrome;
 
 /// How long a compositor gets to publish its session.
 ///
@@ -208,7 +208,7 @@ impl Compositor {
             .expect("a chrome can connect to a compositor that published a session")
     }
 
-    /// Start a traced `domicile-test-client` on the apps' display.
+    /// Start a traced `test-client` on the apps' display.
     ///
     /// Its trace shows what the client was told, which the chrome socket does
     /// not. Killed on drop.
@@ -257,7 +257,7 @@ impl Compositor {
     ) -> Client {
         // The client is a target of this crate so cargo builds it first and
         // gives its path, whatever the profile or target directory.
-        let mut child = Command::new(env!("CARGO_BIN_EXE_domicile-test-client"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_test-client"))
             .arg("--title")
             .arg(title)
             .arg("--trace")
@@ -743,7 +743,7 @@ fn what_a_pipe_was_cut_off_mid_character_saying_is_still_reported() {
     }
 }
 
-/// A `domicile-test-client` talking to the compositor.
+/// A `test-client` talking to the compositor.
 pub struct Client {
     child: Child,
     said: Arc<Mutex<String>>,

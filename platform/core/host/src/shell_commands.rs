@@ -48,6 +48,8 @@ struct Page {
     bindings: Vec<ShellBinding>,
     /// One of its commands acts on a window.
     on_a_window: bool,
+    /// One of its commands is one an agent runs on its own desk.
+    for_agents: bool,
     /// It completes commands.
     completes: bool,
 }
@@ -58,14 +60,23 @@ pub(crate) type Heard = (Vec<String>, u64, Sent);
 /// What a page does with the words it hears.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Sent {
-    /// Run them, on this window if given, else on the user's focus.
-    Run(Option<String>),
+    /// Run them, on `window` if given, else on the user's focus. With
+    /// `agent` (`agent-<session>`), that agent's seat sent them, to run on
+    /// its own desk.
+    Run {
+        window: Option<String>,
+        agent: Option<String>,
+    },
     /// Answer with what can follow them.
     Complete,
 }
 
 /// Why a command on a window fails when no page runs one.
 const NO_PAGE_AIMS: &str = "the shell runs no command on a given window, only on the user's focus";
+
+/// Why an agent's command on no window fails when no page runs one.
+const NO_PAGE_SERVES_AGENTS: &str =
+    "the shell runs no agent's command on its own desk, only on its windows";
 
 /// Why a completion fails when no page completes.
 const NO_PAGE_COMPLETES: &str = "the shell completes no command";
@@ -114,6 +125,7 @@ impl ShellCommands {
             Page {
                 hear,
                 on_a_window: commands.iter().any(|command| command.window),
+                for_agents: commands.iter().any(|command| command.agent),
                 commands,
                 bindings,
                 completes,
@@ -127,8 +139,9 @@ impl ShellCommands {
 
     /// Sends `command` to every page listening, and calls `done` once one ran
     /// it, every one refused it, or none answered in time. A command on a
-    /// window goes only to pages that run one, and a completion only to pages
-    /// that complete; either fails at once when no such page listens. Returns
+    /// window goes only to pages that run one, an agent's command on no window
+    /// only to pages that run an agent's, and a completion only to pages that
+    /// complete; each fails at once when no such page listens. Returns
     /// false, and never calls `done`, when no page listens.
     pub(crate) fn send(&self, command: &[String], sending: Sent, done: Done) -> bool {
         let (sent, hearing) = {
@@ -140,8 +153,17 @@ impl ShellCommands {
                 .pages
                 .values()
                 .filter(|page| match &sending {
-                    Sent::Run(None) => true,
-                    Sent::Run(Some(_)) => page.on_a_window,
+                    Sent::Run {
+                        window: Some(_), ..
+                    } => page.on_a_window,
+                    Sent::Run {
+                        window: None,
+                        agent: Some(_),
+                    } => page.for_agents,
+                    Sent::Run {
+                        window: None,
+                        agent: None,
+                    } => true,
                     Sent::Complete => page.completes,
                 })
                 .map(|page| Arc::clone(&page.hear))
@@ -149,7 +171,8 @@ impl ShellCommands {
             if hearing.is_empty() {
                 drop(shared);
                 done(Err(match sending {
-                    Sent::Run(_) => NO_PAGE_AIMS,
+                    Sent::Run { window: None, .. } => NO_PAGE_SERVES_AGENTS,
+                    Sent::Run { .. } => NO_PAGE_AIMS,
                     Sent::Complete => NO_PAGE_COMPLETES,
                 }
                 .to_string()));

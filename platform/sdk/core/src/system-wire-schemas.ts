@@ -244,6 +244,10 @@ export const systemEventSchema = z.union([
     path: z.string(),
   }),
   z.object({
+    agent: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
     command: z.array(z.string()),
     kind: z.literal("shell_command"),
     sent: z.number().int().min(0),

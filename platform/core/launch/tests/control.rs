@@ -676,6 +676,7 @@ fn a_desktop_asked_its_displays_or_windows_asks_the_compositor() {
         usage: "lock".to_string(),
         description: "Lock the desktop.".to_string(),
         window: false,
+        agent: false,
     };
     assert_eq!(
         reply_to(

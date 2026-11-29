@@ -269,9 +269,11 @@ const INSTRUCTIONS: &str = "Read and act on windows as text first: list_windows,
     can't. They are refused in a window the user is in, and over the shell, which you \
     act on by ref. A tool that acts on a window acts on the one your own keyboard is in \
     when you name none, never the user's: send_shell too, to move a window of yours to \
-    another workspace say. Unless the task makes more sense in front of the user, \
-    such as showing them something, work out of their way: move the windows you \
-    open to a workspace they aren't on, where they keep working while unseen. \
+    another workspace say. By default, work out of the user's way: before you open a \
+    window, make a workspace they aren't on your own with send_shell [\"workspace\", \
+    \"<name>\"], and the windows you open then open there, where they keep working \
+    while unseen. When what the user asked clearly belongs in front of them, such as \
+    showing them something, stay on their workspace instead. \
     Call stop_using_desktop as soon as you are done with \
     the desktop. Before you wait on anything else, such as an approval, a background \
     job or the user, call stop_using_desktop too: asking again later is quick, and a \
@@ -449,7 +451,7 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
             vec![],
         ),
         Tool::SendShell => (
-            "Run a shell command, as a keybinding does, on a window of yours, and answer what it printed. list_shell_commands lists them; those that act on a window take --window <id> after their first word. It acts on the window your keyboard is in, or on the one --window names, which it takes with your keyboard first, as focus_window does. Never on the user's focus: refused in a window the user is in, and for a command that acts on no window, such as one that changes the user's workspace.",
+            "Run a shell command, as a keybinding does, on a window of yours, and answer what it printed. list_shell_commands lists them; those that act on a window take --window <id> after their first word. It acts on the window your keyboard is in, or on the one --window names, which it takes with your keyboard first, as focus_window does. Never on the user's focus: refused in a window the user is in. A command that acts on no window acts on your own desk where the shell allows it, such as workspace <name>, which opens your windows there; others are refused.",
             json!({
                 "words": {"type": "array", "items": {"type": "string"}, "description": "The command and its arguments, such as [\"floating\", \"toggle\"] or [\"move\", \"--window\", \"n1\", \"container\", \"to\", \"workspace\", \"3\"]."}
             }),

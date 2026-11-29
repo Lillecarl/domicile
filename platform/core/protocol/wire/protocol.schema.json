@@ -7593,6 +7593,10 @@
       "description": "One command a shell runs, as `domicile list-shell-commands` prints it.",
       "type": "object",
       "properties": {
+        "agent": {
+          "description": "An agent runs it on its own desk, changing where the agent works\nrather than what the user sees, such as choosing the workspace its\nwindows open on.",
+          "type": "boolean"
+        },
         "description": {
           "description": "What it does, in a sentence.",
           "type": "string"
@@ -7995,9 +7999,15 @@
           ]
         },
         {
-          "description": "A command sent with [`SystemRequest::SendShell`], numbered `sent` for\n[`SystemRequest::AnswerShellCommand`]. With `window`, it acts on that\nwindow, by its app id or a browser window's engine id, not the\nuser's focus.",
+          "description": "A command sent with [`SystemRequest::SendShell`], numbered `sent` for\n[`SystemRequest::AnswerShellCommand`]. With `window`, it acts on that\nwindow, by its app id or a browser window's engine id, not the\nuser's focus. With `agent`, the agent seat that sent it\n(`agent-<session>`) runs it on its own desk, and `window` is the one\nit named or its own focus.",
           "type": "object",
           "properties": {
+            "agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "command": {
               "type": "array",
               "items": {

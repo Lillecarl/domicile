@@ -655,6 +655,7 @@ describe("shell commands", () => {
     ]);
     expect(await Array.fromAsync(commands.items)).toStrictEqual([
       {
+        agent: undefined,
         complete: false,
         sent: 4,
         window: undefined,
@@ -681,11 +682,17 @@ describe("shell commands", () => {
       { bindings: [], call: "shell_commands", commands: [], completes: true },
     ]);
     expect(await Array.fromAsync(commands.items)).toStrictEqual([
-      { complete: true, sent: 6, window: undefined, words: ["workspace"] },
+      {
+        agent: undefined,
+        complete: true,
+        sent: 6,
+        window: undefined,
+        words: ["workspace"],
+      },
     ]);
   });
 
-  it("hears commands on a window, naming it", async () => {
+  it("hears commands on a window, naming it and the agent that sent it", async () => {
     const host = new FakeHost();
     const help = [
       { description: "Close the window.", usage: "kill", window: true },
@@ -694,6 +701,7 @@ describe("shell commands", () => {
     host.reply(1, { kind: "started" });
     const commands = started(await listening);
     host.event(1, {
+      agent: "agent-3",
       command: ["move", "container", "to", "workspace", "3"],
       kind: "shell_command",
       sent: 4,
@@ -708,6 +716,7 @@ describe("shell commands", () => {
     ]);
     expect(await Array.fromAsync(commands.items)).toStrictEqual([
       {
+        agent: "agent-3",
         complete: false,
         sent: 4,
         window: "app-3",

@@ -109,15 +109,15 @@ describe("windowChanges", () => {
       ]);
     });
 
-    it("says an agent holds it, when one opened it", () => {
+    it("names the agent holding it, when one opened it", () => {
       expect(
         windowChanges(NO_RULES, [], [{ ...TERM, heldBy: "agent-3" }]),
       ).toStrictEqual([
-        WindowAction.AppAppeared("term", "Terminal", undefined, true),
+        WindowAction.AppAppeared("term", "Terminal", undefined, "agent-3"),
       ]);
     });
 
-    it("says an agent holds it when it opens floating", () => {
+    it("names the agent holding it when it opens floating", () => {
       expect(
         windowChanges(
           NO_RULES,
@@ -139,7 +139,7 @@ describe("windowChanges", () => {
           [400, 300],
           false,
           undefined,
-          true,
+          "agent-3",
         ),
       ]);
     });

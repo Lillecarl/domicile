@@ -218,6 +218,7 @@ fn the_shells_commands_print_with_their_usage_lined_up() {
         usage: usage.to_string(),
         description: description.to_string(),
         window,
+        agent: false,
     };
     assert_eq!(
         shell_commands_table(

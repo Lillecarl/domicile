@@ -54,6 +54,7 @@ fn shell_commands() -> Vec<ShellCommandHelp> {
         usage: usage.to_string(),
         description: description.to_string(),
         window: usage.starts_with("fullscreen"),
+        agent: false,
     })
     .to_vec()
 }

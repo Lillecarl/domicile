@@ -1059,10 +1059,11 @@ impl System {
                             tell(HostMessage::SystemEvent {
                                 id,
                                 event: match sending {
-                                    Sent::Run(window) => SystemEvent::ShellCommand {
+                                    Sent::Run { window, agent } => SystemEvent::ShellCommand {
                                         command,
                                         sent,
                                         window: window.clone(),
+                                        agent: agent.clone(),
                                     },
                                     Sent::Complete => {
                                         SystemEvent::CompleteShellCommand { command, sent }
@@ -1146,8 +1147,15 @@ impl System {
                 Mark::BeforeBlanking(Duration::from_secs(seconds)),
             ),
             // The compositor checked `agent` holds the window named.
-            SystemRequest::SendShell { command, .. } => match named_window(&command) {
-                Ok((window, command)) => self.send_shell(id, &command, Sent::Run(window)),
+            SystemRequest::SendShell { command, agent } => match named_window(&command) {
+                Ok((window, command)) => self.send_shell(
+                    id,
+                    &command,
+                    Sent::Run {
+                        window,
+                        agent: agent.map(|session| format!("agent-{session}")),
+                    },
+                ),
                 Err(message) => {
                     (self.tell)(HostMessage::SystemReply {
                         id,

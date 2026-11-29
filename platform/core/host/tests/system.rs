@@ -882,6 +882,7 @@ mod shell_commands {
                         command,
                         sent,
                         window: None,
+                        agent: None,
                     },
                 ..
             } if command == focus_right() => sent,
@@ -1017,6 +1018,7 @@ mod shell_commands {
                 usage: "focus left|right".into(),
                 description: "Move focus.".into(),
                 window: true,
+                agent: false,
             }]),
         );
         reply(&aiming_heard, 7);
@@ -1030,6 +1032,7 @@ mod shell_commands {
                         command,
                         sent,
                         window: Some(window),
+                        agent: None,
                     },
                 ..
             } if window == "app-3" && command == focus_right() => sent,
@@ -1060,6 +1063,81 @@ mod shell_commands {
             SystemReply::Failed { error } => assert_eq!(
                 error.message,
                 "the shell runs no command on a given window, only on the user's focus"
+            ),
+            other => panic!("expected a failure, got {other:?}"),
+        }
+        assert!(page_heard.try_recv().is_err());
+    }
+
+    /// `workspace 7` from agent 4's seat, naming no window.
+    fn send_from_an_agent() -> SystemRequest {
+        SystemRequest::SendShell {
+            command: vec!["workspace".into(), "7".into()],
+            agent: Some(4),
+        }
+    }
+
+    #[test]
+    fn an_agents_command_off_a_window_goes_only_to_pages_that_run_one() {
+        // A page that runs no agent's command would run it on the user's desk.
+        let commands = commands();
+        let home = std::env::temp_dir();
+        let ((plain, plain_heard), (agents, agents_heard)) = two_pages(&commands);
+        let (sender, sender_heard) = system_in(&home);
+        let sender = sender.sharing_shell_commands(commands.clone());
+        plain.handle(7, listening(Vec::new()));
+        reply(&plain_heard, 7);
+        agents.handle(
+            7,
+            listening(vec![ShellCommandHelp {
+                usage: "workspace <name>".into(),
+                description: "Go to a workspace.".into(),
+                window: false,
+                agent: true,
+            }]),
+        );
+        reply(&agents_heard, 7);
+
+        sender.handle(1, send_from_an_agent());
+
+        let sent = match next(&agents_heard) {
+            HostMessage::SystemEvent {
+                event:
+                    SystemEvent::ShellCommand {
+                        command,
+                        sent,
+                        window: None,
+                        agent: Some(agent),
+                    },
+                ..
+            } if agent == "agent-4" && command == ["workspace", "7"] => sent,
+            other => panic!("expected agent 4's workspace 7, heard {other:?}"),
+        };
+        assert!(plain_heard.try_recv().is_err());
+        agents.handle(
+            8,
+            SystemRequest::AnswerShellCommand {
+                sent,
+                refused: None,
+                output: None,
+            },
+        );
+        assert_eq!(reply(&sender_heard, 1), SystemReply::Sent { output: None });
+    }
+
+    #[test]
+    fn an_agents_command_off_a_window_no_page_runs_says_so() {
+        let commands = commands();
+        let ((page, page_heard), (sender, sender_heard)) = two_pages(&commands);
+        page.handle(7, listening(Vec::new()));
+        reply(&page_heard, 7);
+
+        sender.handle(1, send_from_an_agent());
+
+        match reply(&sender_heard, 1) {
+            SystemReply::Failed { error } => assert_eq!(
+                error.message,
+                "the shell runs no agent's command on its own desk, only on its windows"
             ),
             other => panic!("expected a failure, got {other:?}"),
         }
@@ -1218,11 +1296,13 @@ mod shell_commands {
             usage: "focus left|right|up|down".into(),
             description: "Move focus.".into(),
             window: true,
+            agent: false,
         };
         let lock = ShellCommandHelp {
             usage: "lock".into(),
             description: "Lock the desktop.".into(),
             window: false,
+            agent: false,
         };
         first.handle(7, listening(vec![focus.clone()]));
         reply(&first_heard, 7);

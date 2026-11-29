@@ -12,6 +12,7 @@ import { WindowActionKind } from "../window-state";
 import {
   COMMAND_HELP,
   completeCommand,
+  parseAgentCommand,
   parseCommand,
   parseWindowCommand,
 } from "./command";
@@ -114,14 +115,38 @@ export const useKeybindings = ({
     },
   );
 
+  // An agent's command acts on its own desk: its windows and the workspace
+  // they open on, never the user's focus.
+  const onAgentCommand = useEffectEvent(
+    (
+      args: readonly string[],
+      window: string | undefined,
+      agent: string,
+    ): Result<CommandRan, string> => {
+      const id = window === undefined ? undefined : windowNamed(window);
+      return window !== undefined && id === undefined
+        ? Err(`manganese: no workspace holds window ${window}`)
+        : parseAgentCommand(args, agent, id).map((action) => {
+            onAction(action);
+            return "ran" as const;
+          });
+    },
+  );
+
   const onCommand = useEffectEvent(
     (
       args: readonly string[],
       window: string | undefined,
-    ): Result<CommandRan, string> =>
-      window === undefined
-        ? onFocusCommand(args)
-        : onWindowCommand(args, window),
+      agent: string | undefined,
+    ): Result<CommandRan, string> => {
+      if (agent !== undefined) {
+        return onAgentCommand(args, window, agent);
+      } else if (window === undefined) {
+        return onFocusCommand(args);
+      } else {
+        return onWindowCommand(args, window);
+      }
+    },
   );
 
   const reportRefusal = useEffectEvent((why: string) => {

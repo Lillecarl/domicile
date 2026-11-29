@@ -363,16 +363,20 @@ describe("bindKeys", () => {
       ]);
     });
 
-    it("runs a command on a window through onCommand, naming the window", async () => {
+    it("runs a command on a window through onCommand, naming the window and the agent that sent it", async () => {
       const host = new FakeHost();
       const help = [
         { description: "Close the window.", usage: "kill", window: true },
       ];
-      const aimed: (readonly [readonly string[], string | undefined])[] = [];
+      const aimed: (readonly [
+        readonly string[],
+        string | undefined,
+        string | undefined,
+      ])[] = [];
       unbind = bindKeys(keysOf(host), DESK, {
         commands: help,
-        onCommand: (args, window) => {
-          aimed.push([args, window]);
+        onCommand: (args, window, agent) => {
+          aimed.push([args, window, agent]);
           return Ok("ran");
         },
         onModeChanged: () => undefined,
@@ -382,6 +386,7 @@ describe("bindKeys", () => {
 
       host.answer({
         event: {
+          agent: "agent-3",
           command: ["kill"],
           kind: "shell_command",
           sent: 4,
@@ -402,7 +407,7 @@ describe("bindKeys", () => {
         ],
         [2, { call: "answer_shell_command", sent: 4 }],
       ]);
-      expect(aimed).toStrictEqual([[["kill"], "app-3"]]);
+      expect(aimed).toStrictEqual([[["kill"], "app-3", "agent-3"]]);
     });
 
     it("answers words to complete with what onComplete offers, running nothing", async () => {

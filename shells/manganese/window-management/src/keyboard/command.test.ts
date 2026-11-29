@@ -9,12 +9,14 @@ import type { WindowAction as Action } from "../window-state";
 import {
   ON_A_WINDOW,
   WindowAction,
+  WindowActionKind,
   WORKSPACES,
   windowActedOn,
 } from "../window-state";
 import {
   COMMAND_HELP,
   completeCommand,
+  parseAgentCommand,
   parseCommand,
   parseWindowCommand,
 } from "./command";
@@ -209,6 +211,21 @@ describe("COMMAND_HELP", () => {
     },
   );
 
+  it.each(COMMAND_HELP)(
+    "says whether an agent runs `$usage` on its own desk, as it runs",
+    ({ usage, agent = false }) => {
+      for (const command of commandsOf(usage)) {
+        expect([
+          command,
+          parseAgentCommand(command.split(" "), "agent-3", "app:app-3").mapOr(
+            false,
+            ({ kind }) => kind === WindowActionKind.AgentWorkspaceChosen,
+          ),
+        ]).toStrictEqual([command, agent]);
+      }
+    },
+  );
+
   it("describes every command manganese runs", () => {
     // A sample of each verb `parseCommand` takes, so a new command needs a
     // line of help before this passes.
@@ -301,4 +318,45 @@ describe("completeCommand", () => {
   it("offers nothing after words that take no workspace", () => {
     expect(completeCommand(["keymap"])).toStrictEqual([]);
   });
+});
+
+describe("parseAgentCommand", () => {
+  it("makes the workspace an agent goes to its own, whatever window it is in", () => {
+    // Its windows open there; the user's screens stay as they are.
+    expect(
+      [undefined, "app:app-3"].map((window) =>
+        parseAgentCommand(["workspace", "7"], "agent-3", window),
+      ),
+    ).toStrictEqual([
+      Ok(WindowAction.AgentWorkspaceChosen("agent-3", "7")),
+      Ok(WindowAction.AgentWorkspaceChosen("agent-3", "7")),
+    ]);
+  });
+
+  it("runs a command on a window on the agent's window", () => {
+    expect(parseAgentCommand(["kill"], "agent-3", "app:app-3")).toStrictEqual(
+      Ok(windowActedOn("app:app-3", WindowAction.WindowKilled())),
+    );
+  });
+
+  it("refuses a command on a window when the agent is in none", () => {
+    expect(parseAgentCommand(["kill"], "agent-3", undefined)).toStrictEqual(
+      Err(
+        "manganese: your seat's keyboard is in no window: name one with --window, or focus_window one first",
+      ),
+    );
+  });
+
+  it.each(["lock", "workspace next_on_output"])(
+    "refuses `%s`, which acts on the user's desk",
+    (command) => {
+      expect(
+        parseAgentCommand(command.split(" "), "agent-3", "app:app-3"),
+      ).toStrictEqual(
+        Err(
+          `manganese: \`${command}\` acts on the user's desk, so an agent can't run it`,
+        ),
+      );
+    },
+  );
 });

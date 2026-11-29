@@ -724,6 +724,7 @@ export const shellBindingSchema = z.object({
 
 /** One command a shell runs, as `domicile list-shell-commands` prints it. */
 export const shellCommandHelpSchema = z.object({
+  agent: z.boolean().optional(),
   description: z.string(),
   usage: z.string(),
   window: z.boolean().optional(),
@@ -2258,6 +2259,10 @@ export const systemEventSchema = z.union([
     path: z.string(),
   }),
   z.object({
+    agent: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
     command: z.array(z.string()),
     kind: z.literal("shell_command"),
     sent: z.number().int().min(0),

@@ -281,7 +281,7 @@ fn an_agent_focuses_a_native_window_by_its_listed_id() {
 }
 
 /// Has the shell listen under `id` for shell commands, one of them on a
-/// window, and waits for the reply. The agent's command comes over another
+/// window and one an agent runs on its own desk, and waits for the reply. The agent's command comes over another
 /// connection, which the compositor may read first, so only the reply says the
 /// shell will hear it.
 fn listening_for_shell_commands(chrome: &mut test_chrome::Chrome, id: u32) {
@@ -289,11 +289,20 @@ fn listening_for_shell_commands(chrome: &mut test_chrome::Chrome, id: u32) {
         .say(&ChromeMessage::SystemRequest {
             id,
             request: SystemRequest::ShellCommands {
-                commands: vec![ShellCommandHelp {
-                    usage: "kill".into(),
-                    description: "Close the window.".into(),
-                    window: true,
-                }],
+                commands: vec![
+                    ShellCommandHelp {
+                        usage: "kill".into(),
+                        description: "Close the window.".into(),
+                        window: true,
+                        agent: false,
+                    },
+                    ShellCommandHelp {
+                        usage: "workspace <name>".into(),
+                        description: "Go to a workspace.".into(),
+                        window: false,
+                        agent: true,
+                    },
+                ],
                 bindings: Vec::new(),
                 completes: false,
             },
@@ -391,6 +400,7 @@ fn an_agents_shell_command_acts_on_a_window_it_holds() {
                 command,
                 sent: number,
                 window,
+                agent,
             },
         ..
     } = heard
@@ -398,6 +408,7 @@ fn an_agents_shell_command_acts_on_a_window_it_holds() {
         unreachable!("the wait matched on this variant")
     };
     assert_eq!(window, Some(desk.other.1.clone()));
+    assert_eq!(agent, Some(format!("agent-{session}")));
     assert_eq!(command, ["move", "container", "to", "workspace", "3"]);
     desk.chrome
         .say(&ChromeMessage::SystemRequest {
@@ -415,23 +426,25 @@ fn an_agents_shell_command_acts_on_a_window_it_holds() {
     );
 }
 
-/// An agent's shell command that names no window acts on the window the
-/// agent's own keyboard is in, not the user's focus; with its keyboard in no
-/// window, it is refused.
+/// An agent's shell command that names no window reaches the shell with the
+/// agent's seat and the window the agent's own keyboard is in, not the user's
+/// focus, or no window while its keyboard is in none.
 #[test]
 fn an_agents_shell_command_naming_no_window_acts_on_its_own_focus() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut desk = two_windows(&compositor);
     let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
     listening_for_shell_commands(&mut desk.chrome, 7);
+    let agent = Some(format!("agent-{session}"));
 
-    let unfocused = shell_command_as_the_agent(&compositor, session, None, &["floating", "toggle"]);
-    let SystemReply::Failed { error } = unfocused.join().expect("the agent's call ends") else {
-        panic!("a command from a seat focusing nothing was sent");
-    };
+    let _unfocused = shell_command_as_the_agent(&compositor, session, None, &["workspace", "7"]);
     assert_eq!(
-        error.message,
-        "your seat's keyboard is in no window: name one, or focus_window one first"
+        heard_shell_command(&mut desk.chrome),
+        (
+            vec!["workspace".to_string(), "7".to_string()],
+            None,
+            agent.clone()
+        )
     );
 
     assert_eq!(
@@ -445,8 +458,22 @@ fn an_agents_shell_command_naming_no_window_acts_on_its_own_focus() {
         None
     );
     let _sent = shell_command_as_the_agent(&compositor, session, None, &["floating", "toggle"]);
-    let heard = desk
-        .chrome
+    assert_eq!(
+        heard_shell_command(&mut desk.chrome),
+        (
+            vec!["floating".to_string(), "toggle".to_string()],
+            Some(desk.other.1.clone()),
+            agent
+        )
+    );
+}
+
+/// The words, window and agent of the next shell command the shell listening
+/// under id 7 hears.
+fn heard_shell_command(
+    chrome: &mut test_chrome::Chrome,
+) -> (Vec<String>, Option<String>, Option<String>) {
+    let heard = chrome
         .wait_for(|message| {
             matches!(
                 message,
@@ -458,16 +485,19 @@ fn an_agents_shell_command_naming_no_window_acts_on_its_own_focus() {
         })
         .expect("the shell hears the agent's command");
     let HostMessage::SystemEvent {
-        event: SystemEvent::ShellCommand {
-            command, window, ..
-        },
+        event:
+            SystemEvent::ShellCommand {
+                command,
+                window,
+                agent,
+                ..
+            },
         ..
     } = heard
     else {
         unreachable!("the wait matched on this variant")
     };
-    assert_eq!(window, Some(desk.other.1.clone()));
-    assert_eq!(command, ["floating", "toggle"]);
+    (command, window, agent)
 }
 
 /// An agent's shell command on a window its seat doesn't hold, such as the

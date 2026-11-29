@@ -210,6 +210,11 @@ export type WindowState = {
    */
   mode: string;
   /**
+   * The workspace each agent chose as its own, by seat id
+   * (`DomicileSeat.id`): the windows it opens open there.
+   */
+  agentWorkspaces: Readonly<Partial<Record<string, string>>>;
+  /**
    * The previously shown workspace, for `workspaceAutoBackAndForth`.
    */
   previous: string | undefined;
@@ -238,6 +243,7 @@ export type WindowState = {
 
 /** The initial state: no windows open. */
 export const NO_WINDOWS: WindowState = {
+  agentWorkspaces: {},
   background: [],
   clipboardOpen: false,
   draggingId: undefined,
@@ -431,6 +437,7 @@ export const activeIsPrivate = (state: WindowState): boolean => {
 };
 
 export enum WindowActionKind {
+  AgentWorkspaceChosen,
   AppAppeared,
   AppAppearedFloating,
   AppClosed,
@@ -528,18 +535,28 @@ export enum WindowActionKind {
 
 export const WindowAction = {
   /**
+   * Agent `agent` (a seat id) chose workspace `name` as its own: the windows
+   * it opens open there, and the user's screens stay as they are.
+   */
+  AgentWorkspaceChosen: (agent: string, name: string) => ({
+    agent,
+    kind: WindowActionKind.AgentWorkspaceChosen as const,
+    name,
+  }),
+
+  /**
    * The host announced a Wayland client, a dialog for client `opener` if
-   * given. `held` says an agent's seat holds it: an agent opened it, so it
-   * opens without taking the user's focus.
+   * given. `agent` is the seat holding it: an agent opened it, so it opens
+   * on the agent's workspace, or without taking the user's focus.
    */
   AppAppeared: (
     appId: string,
     title: string | undefined,
     opener: string | undefined = undefined,
-    held = false,
+    agent: string | undefined = undefined,
   ) => ({
+    agent,
     appId,
-    held,
     kind: WindowActionKind.AppAppeared as const,
     opener,
     title,
@@ -548,7 +565,7 @@ export const WindowAction = {
   /**
    * The host announced a Wayland client that opens floating, at the `size` it
    * drew. `bare` drops the title bar for a client that draws its own frame.
-   * `opener` is the client it is a dialog for, if any. `held` is as for
+   * `opener` is the client it is a dialog for, if any. `agent` is as for
    * {@link WindowAction.AppAppeared}.
    */
   AppAppearedFloating: (
@@ -557,11 +574,11 @@ export const WindowAction = {
     size: readonly [width: number, height: number],
     bare: boolean,
     opener: string | undefined = undefined,
-    held = false,
+    agent: string | undefined = undefined,
   ) => ({
+    agent,
     appId,
     bare,
-    held,
     kind: WindowActionKind.AppAppearedFloating as const,
     opener,
     size,
@@ -1441,16 +1458,27 @@ const reduceAction = (
   action: WindowAction,
 ): WindowState => {
   switch (action.kind) {
+    case WindowActionKind.AgentWorkspaceChosen: {
+      return {
+        ...state,
+        agentWorkspaces: {
+          ...state.agentWorkspaces,
+          [action.agent]: action.name,
+        },
+      };
+    }
     case WindowActionKind.AppAppeared: {
-      return focusKept(
+      return openedFor(
         state,
-        openApp(state, action.appId, action.title, action.opener),
-        action.held,
+        action.agent,
+        (on) => openApp(state, action.appId, action.title, action.opener, on),
         true,
       );
     }
     case WindowActionKind.AppAppearedFloating: {
-      return focusKept(state, openFloatingApp(state, action), action.held);
+      return openedFor(state, action.agent, (on) =>
+        openFloatingApp(state, action, on),
+      );
     }
     case WindowActionKind.AppClosed: {
       // Popups and windows share one id space without overlap.
@@ -2038,6 +2066,23 @@ const actedOn = (
   };
 };
 
+// A window agent `agent` opened opens on the workspace it chose as its own,
+// taking that workspace's focus. One the user opened, or an agent with no
+// workspace of its own or the user's, opens where the user is (`focusKept`).
+// `open` opens it on the workspace it names.
+const openedFor = (
+  before: WindowState,
+  agent: string | undefined,
+  open: (on: string) => WindowState,
+  apart = false,
+): WindowState => {
+  const here = currentHere(before);
+  const own = agent === undefined ? undefined : before.agentWorkspaces[agent];
+  return own === undefined || own === here
+    ? focusKept(before, open(here), agent !== undefined, apart)
+    : open(own);
+};
+
 // A window an agent holds opens without taking the user's focus: the window
 // focused `before` keeps it, so the shell never hands the user's keyboard to
 // the agent's window. A tiled one opens `apart`, in a group of its own beside
@@ -2073,10 +2118,11 @@ const openApp = (
   appId: string,
   title: string | undefined,
   opener: string | undefined,
+  on: string,
 ): WindowState => {
   const window = Window.App(appId, title ?? appId, opener);
   return windowOf(state, window.id) === undefined
-    ? openWindow(state, window)
+    ? openWindow(state, window, on)
     : state;
 };
 
@@ -2093,16 +2139,18 @@ const openFloatingApp = (
     size: [width, height],
     title,
   }: ReturnType<typeof WindowAction.AppAppearedFloating>,
+  on: string,
 ): WindowState => {
   const window = Window.App(appId, title ?? appId, opener);
   return windowOf(state, window.id) === undefined
-    ? onCurrent(
+    ? onWorkspace(
         { ...state, windows: [...state.windows, window] },
+        on,
         (workspace) =>
           openedCentered(
             workspace,
             window.id,
-            screenHere(state),
+            screenFor(state, on),
             width,
             bare ? height : height + TITLE_BAR - SURFACE_TUCK,
             bare,
@@ -2136,13 +2184,15 @@ const listBrowsers = (
           return { ...opening, windows: [...opening.windows, window] };
         }
         // An agent opened it: it opens as a window it holds.
-        const held = entry.agent !== undefined;
         return entry.width === 0 && entry.height === 0
-          ? focusKept(opening, openWindow(opening, window), held, true)
-          : focusKept(
+          ? openedFor(
               opening,
-              openPopupWindow(opening, window, entry.width, entry.height),
-              held,
+              entry.agent,
+              (on) => openWindow(opening, window, on),
+              true,
+            )
+          : openedFor(opening, entry.agent, (on) =>
+              openPopupWindow(opening, window, entry.width, entry.height, on),
             );
       },
       appsHidOrShowed(
@@ -2260,16 +2310,31 @@ const openPopupWindow = (
   window: ShellWindow,
   width: number,
   height: number,
+  on: string,
 ): WindowState =>
-  onCurrent({ ...state, windows: [...state.windows, window] }, (workspace) =>
-    openedFloating(workspace, window.id, screenHere(state), width, height),
+  onWorkspace(
+    { ...state, windows: [...state.windows, window] },
+    on,
+    (workspace) =>
+      openedFloating(workspace, window.id, screenFor(state, on), width, height),
   );
 
-// New windows tile on the current workspace and take focus, as in sway.
-const openWindow = (state: WindowState, window: ShellWindow): WindowState =>
-  onCurrent({ ...state, windows: [...state.windows, window] }, (workspace) =>
-    opened(workspace, window.id),
+// New windows tile on workspace `on` and take its focus, as in sway.
+const openWindow = (
+  state: WindowState,
+  window: ShellWindow,
+  on: string,
+): WindowState =>
+  onWorkspace(
+    { ...state, windows: [...state.windows, window] },
+    on,
+    (workspace) => opened(workspace, window.id),
   );
+
+// The box of the screen workspace `name` shows on: its home, or the focused
+// screen for one with none yet.
+const screenFor = (state: WindowState, name: string): Rect =>
+  screenNamed(state, state.homes[name] ?? state.focused).box;
 
 // A background app's window, listed but on no workspace until it asks to be
 // in front.

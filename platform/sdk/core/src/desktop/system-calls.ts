@@ -1032,6 +1032,7 @@ const readShellCommand = (event: Event): ShellCommand => {
   switch (event.kind) {
     case "shell_command": {
       return {
+        agent: event.agent,
         complete: false,
         sent: event.sent,
         window: event.window,
@@ -1040,6 +1041,7 @@ const readShellCommand = (event: Event): ShellCommand => {
     }
     case "complete_shell_command": {
       return {
+        agent: undefined,
         complete: true,
         sent: event.sent,
         window: undefined,

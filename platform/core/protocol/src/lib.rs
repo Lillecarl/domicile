@@ -3160,12 +3160,16 @@ pub enum SystemEvent {
     /// A command sent with [`SystemRequest::SendShell`], numbered `sent` for
     /// [`SystemRequest::AnswerShellCommand`]. With `window`, it acts on that
     /// window, by its app id or a browser window's engine id, not the
-    /// user's focus.
+    /// user's focus. With `agent`, the agent seat that sent it
+    /// (`agent-<session>`) runs it on its own desk, and `window` is the one
+    /// it named or its own focus.
     ShellCommand {
         command: Vec<String>,
         sent: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
     },
     /// Words typed so far, sent with [`SystemRequest::CompleteShell`],
     /// numbered `sent` for [`SystemRequest::AnswerShellCommand`]. The page
@@ -3502,6 +3506,11 @@ pub struct ShellCommandHelp {
     /// `--window <id>` names.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub window: bool,
+    /// An agent runs it on its own desk, changing where the agent works
+    /// rather than what the user sees, such as choosing the workspace its
+    /// windows open on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
 }
 
 impl ShellCommandHelp {

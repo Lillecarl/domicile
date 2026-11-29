@@ -15,6 +15,13 @@ export type ShellCommandHelp = {
    * `--window <id>` names, which `domicile` shows after its first word.
    */
   readonly window?: boolean;
+  /**
+   * An agent runs it on its own desk, changing where the agent works rather
+   * than what the user sees, such as choosing the workspace its windows open
+   * on. Only a page with such a command hears an agent's command off a
+   * window.
+   */
+  readonly agent?: boolean;
 };
 
 /** A command `domicile send-shell` sent, for the page to run and answer. */
@@ -29,6 +36,11 @@ export type ShellCommand = {
    * command that acts on a window hears one.
    */
   readonly window: string | undefined;
+  /**
+   * The agent seat that sent it (`DomicileSeat.id`), or `undefined` for the
+   * user. Run an agent's command on the agent's own desk, never the user's.
+   */
+  readonly agent: string | undefined;
   /**
    * The page answers with the words that can follow `words`, as a JSON list
    * in its output, and runs nothing. Only a page that completes commands

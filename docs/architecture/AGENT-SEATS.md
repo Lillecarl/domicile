@@ -190,12 +190,16 @@ domicile.seats.giveBack(windowId);
   is the window the agent's seat keyboard is in (`focused_by` in
   `list-windows --json`), never the user's focus. The CLI does the same:
   `--agent` with no `--window` acts on the agent's focus.
-- `send_shell` always acts on a window the agent's seat holds, and doesn't
-  wait. `SystemRequest::SendShell` names the agent session, and its words
-  maybe `--window <id>`; the compositor fills in the seat's focus when they
-  name none, checks the seat holds it, and names it as the shell knows it.
-  Only a page with a command that acts on a window hears it, and the shell
-  refuses it for a desk command.
+- `send_shell` acts on a window the agent's seat holds, or on the agent's own
+  desk, and doesn't wait. `SystemRequest::SendShell` names the agent session,
+  and its words maybe `--window <id>`; the compositor fills in the seat's
+  focus when they name none, checks the seat holds it, and names it as the
+  shell knows it. The shell hears `agent` (the seat id) beside `window`. With
+  no window, only a page with a command marked `agent` hears it.
+- An agent keeps its windows off the user's workspace with a workspace of its
+  own: manganese takes an agent's `workspace <name>` as that, and opens every
+  window the agent's seat opens there without changing any screen. The MCP
+  instructions tell agents to choose one first.
 - `list_windows` adds `heldBy` and `focusedBy`.
 
 ## Key decisions

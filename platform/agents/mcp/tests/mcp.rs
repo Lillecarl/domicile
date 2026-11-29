@@ -132,6 +132,13 @@ fn initialize_names_the_server_and_offers_tools() {
         instructions.contains("Before you wait on anything else"),
         "{instructions}"
     );
+    // Agents choose a workspace of their own first, so the windows they open
+    // never open under the user.
+    assert!(
+        instructions.contains("send_shell [\"workspace\", \"<name>\"]")
+            && instructions.contains("stay on their workspace instead"),
+        "{instructions}"
+    );
 }
 
 #[test]

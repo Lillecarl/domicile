@@ -1018,7 +1018,7 @@ describe("the workspaces", () => {
   it("opens a window an agent holds without taking the user's focus", () => {
     const state = reduce(
       desktop("kitty"),
-      WindowAction.AppAppeared("browser", "browser", undefined, true),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
     );
 
     expect(windowsOn(workspaceHere(state))).toEqual([
@@ -1032,7 +1032,7 @@ describe("the workspaces", () => {
     // Not a tab behind the user's, where nobody could watch the agent.
     const state = reduce(
       desktop("kitty"),
-      WindowAction.AppAppeared("browser", "browser", undefined, true),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
     );
 
     expect(workspaceHere(state).tiling.root).toMatchObject({
@@ -1056,7 +1056,7 @@ describe("the workspaces", () => {
 
     const state = reduce(
       before,
-      WindowAction.AppAppeared("browser", "browser", undefined, true),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
     );
 
     // It tabs into the float, whose box stays as the user left it.
@@ -1111,7 +1111,7 @@ describe("the workspaces", () => {
         [400, 300],
         false,
         undefined,
-        true,
+        "agent-3",
       ),
     );
 
@@ -1123,7 +1123,7 @@ describe("the workspaces", () => {
     // The user's keyboard has nowhere else to be.
     const state = reduce(
       desktop(),
-      WindowAction.AppAppeared("browser", "browser", undefined, true),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
     );
 
     expect(activeIdOf(state)).toBe(APP("browser"));
@@ -1218,6 +1218,77 @@ describe("the workspaces", () => {
 
     expect(windowsOn(workspaceNamed(state, "2"))).toEqual([]);
     expect(state.windows.map(({ id }) => id)).toEqual([APP("kitty")]);
+  });
+});
+
+describe("an agent's own workspace", () => {
+  /** Kitty focused on workspace 1, and agent 3 working on workspace 7. */
+  const pinned = () =>
+    reduce(desktop("kitty"), WindowAction.AgentWorkspaceChosen("agent-3", "7"));
+
+  it("opens the agent's windows there, leaving the user's screen and focus", () => {
+    const state = reduce(
+      pinned(),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "7"))).toEqual([APP("browser")]);
+    expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
+    expect(currentHere(state)).toBe("1");
+    expect(activeIdOf(state)).toBe(APP("kitty"));
+  });
+
+  it("focuses the agent's new window on its workspace", () => {
+    const state = reduce(
+      pinned(),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+      WindowAction.AppAppeared("editor", "editor", undefined, "agent-3"),
+    );
+
+    expect(focusedNodeOf(workspaceNamed(state, "7").tiling)).toMatchObject({
+      id: APP("editor"),
+    });
+  });
+
+  it("opens the agent's floating windows there", () => {
+    const state = reduce(
+      pinned(),
+      WindowAction.AppAppearedFloating(
+        "dialog",
+        "dialog",
+        [400, 300],
+        false,
+        undefined,
+        "agent-3",
+      ),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "7"))).toEqual([APP("dialog")]);
+    expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
+  });
+
+  it("opens the browser windows the agent opened there", () => {
+    const state = reduce(
+      pinned(),
+      WindowAction.BrowserWindowsListed([
+        { ...listed("1", "https://example.com/"), agent: "agent-3" },
+      ]),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "7"))).toEqual([BROWSER("1")]);
+    expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
+  });
+
+  it("opens another agent's windows beside the user's", () => {
+    const state = reduce(
+      pinned(),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-4"),
+    );
+
+    expect(windowsOn(workspaceHere(state))).toEqual([
+      APP("kitty"),
+      APP("browser"),
+    ]);
   });
 });
 

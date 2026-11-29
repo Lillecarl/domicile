@@ -64,10 +64,17 @@ export type KeyHandlers = {
    * agent's own focus. Only a page with a command in `commands` that acts on
    * a window hears one, and it refuses `window` for a command that acts on
    * none.
+   *
+   * `agent` is the agent seat that sent it (`DomicileSeat.id`), or
+   * `undefined` for the user and for a pressed binding. An agent's command
+   * runs on the agent's own desk: its `window` may be the agent's focus for a
+   * command that acts on none. Only a page with a command marked `agent`
+   * hears an agent's command that names no window.
    */
   onCommand: (
     args: readonly string[],
     window: string | undefined,
+    agent: string | undefined,
   ) => Result<CommandRan, string>;
   /**
    * The words that can follow `args` in a command, for `domicile
@@ -141,7 +148,7 @@ export const bindKeys = (
   const run = (action: OneKeyAction | undefined) => {
     switch (action?.kind) {
       case KeyActionKind.SendShell: {
-        onCommand(action.args, undefined).match({
+        onCommand(action.args, undefined, undefined).match({
           Err: reportRefusal,
           Ok: () => undefined,
         });
@@ -372,11 +379,12 @@ const hearCommands = (
     listening: Listening<ShellCommand> | undefined;
   } = { listening: undefined, stopped: false };
   const run = ({
+    agent,
     complete,
     window,
     words,
   }: ShellCommand): Result<CommandRan, string> =>
-    complete ? completed(words, onComplete) : onCommand(words, window);
+    complete ? completed(words, onComplete) : onCommand(words, window, agent);
   const runAndAnswer = (command: ShellCommand) => {
     shell
       .answer(command.sent, run(command))

@@ -1316,9 +1316,10 @@ fn answer_an_app(
 /// `request`, with the window a shell command's `--window` names named as
 /// the shell knows it: a native window's app id or a browser window's engine
 /// id, for one given by its `list-windows` id. An agent's command that names
-/// none acts on the window its own keyboard is in, never the user's focus.
-/// Errs when an agent's command names a window its seat doesn't hold, so an
-/// agent acts only on its own windows.
+/// none names the window its own keyboard is in, never the user's focus, or
+/// none while its keyboard is in no window: the shell runs a command on no
+/// window on the agent's own desk. Errs when an agent's command names a
+/// window its seat doesn't hold, so an agent acts only on its own windows.
 fn aimed(hub: &ChromeHub, request: SystemRequest) -> Result<SystemRequest, String> {
     let SystemRequest::SendShell { command, agent } = request else {
         return Ok(request);
@@ -1328,12 +1329,10 @@ fn aimed(hub: &ChromeHub, request: SystemRequest) -> Result<SystemRequest, Strin
     let window = match (window, agent) {
         (None, None) => None,
         // An agent's command acts on its own focus, not the user's.
-        (None, Some(session)) => Some(
-            host.windows
-                .focused_by(&format!("agent-{session}"))
-                .ok_or("your seat's keyboard is in no window: name one, or focus_window one first")?
-                .to_string(),
-        ),
+        (None, Some(session)) => host
+            .windows
+            .focused_by(&format!("agent-{session}"))
+            .map(str::to_string),
         (Some(said), agent) => {
             let window = host
                 .windows

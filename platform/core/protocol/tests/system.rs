@@ -491,6 +491,7 @@ fn a_shell_command_goes_to_each_page_that_listens_for_one() {
                     usage: "lock".into(),
                     description: "Lock the desktop.".into(),
                     window: false,
+                    agent: false,
                 }],
                 bindings: Vec::new(),
                 completes: false,
@@ -562,6 +563,7 @@ fn a_shell_command_goes_to_each_page_that_listens_for_one() {
                 command: vec!["focus".into(), "right".into()],
                 sent: 4,
                 window: None,
+                agent: None,
             },
         }),
         r#"{"type":"system_event","id":12,"event":{"kind":"shell_command","command":["focus","right"],"sent":4}}"#
@@ -584,6 +586,7 @@ fn a_shell_command_can_act_on_a_window_it_names() {
                     usage: "kill".into(),
                     description: "Close the window.".into(),
                     window: true,
+                    agent: false,
                 }],
                 bindings: Vec::new(),
                 completes: false,
@@ -611,9 +614,46 @@ fn a_shell_command_can_act_on_a_window_it_names() {
                 command: vec!["kill".into()],
                 sent: 5,
                 window: Some("app-3".into()),
+                agent: None,
             },
         }),
         r#"{"type":"system_event","id":12,"event":{"kind":"shell_command","command":["kill"],"sent":5,"window":"app-3"}}"#
+    );
+}
+
+/// A shell says which of its commands an agent runs on its own desk; the page
+/// hears which agent's seat sent a command, as `DomicileSeat.id` names it.
+#[test]
+fn a_shell_command_names_the_agent_that_sent_it() {
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":12,"request":{"call":"shell_commands","commands":[{"usage":"workspace <name>","description":"Go to a workspace.","agent":true}]}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 12,
+            request: SystemRequest::ShellCommands {
+                commands: vec![ShellCommandHelp {
+                    usage: "workspace <name>".into(),
+                    description: "Go to a workspace.".into(),
+                    window: false,
+                    agent: true,
+                }],
+                bindings: Vec::new(),
+                completes: false,
+            },
+        }
+    );
+    assert_eq!(
+        host(&HostMessage::SystemEvent {
+            id: 12,
+            event: SystemEvent::ShellCommand {
+                command: vec!["workspace".into(), "7".into()],
+                sent: 6,
+                window: None,
+                agent: Some("agent-4".into()),
+            },
+        }),
+        r#"{"type":"system_event","id":12,"event":{"kind":"shell_command","command":["workspace","7"],"sent":6,"agent":"agent-4"}}"#
     );
 }
 
@@ -653,6 +693,7 @@ fn a_command_on_a_window_shows_it_takes_one() {
         usage: usage.into(),
         description: String::new(),
         window,
+        agent: false,
     };
     assert_eq!(
         help("move left|right", true).shown_usage(),

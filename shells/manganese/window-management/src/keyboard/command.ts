@@ -24,6 +24,7 @@ import type { WindowAction as Action } from "../window-state";
 import {
   ON_A_WINDOW,
   WindowAction,
+  WindowActionKind,
   WORKSPACES,
   windowActedOn,
 } from "../window-state";
@@ -175,7 +176,9 @@ export const COMMAND_HELP: readonly ShellCommandHelp[] = [
     window: true,
   },
   {
-    description: "Go to workspace 1–10, or back if it is shown.",
+    agent: true,
+    description:
+      "Go to workspace 1–10, or back if it is shown. From an agent: open its windows there.",
     usage: "workspace <name>",
   },
   {
@@ -366,6 +369,34 @@ export const parseWindowCommand = (
           `manganese: \`${args.join(" ")}\` acts on no window, so it runs only on the focus`,
         ),
   );
+
+/**
+ * Parse the words of a command agent `agent` (a seat id) sent. `window` is
+ * the window it acts on: the one its `--window` named, or the agent's own
+ * focus. `workspace <name>` makes that workspace the agent's own, where its
+ * windows open, and changes no screen. A command on a window acts on
+ * `window`. Every other command acts on the user's desk, so it is refused.
+ */
+export const parseAgentCommand = (
+  args: readonly string[],
+  agent: string,
+  window: string | undefined,
+): Result<Action, string> =>
+  parseCommand(args).andThen((action) => {
+    if (action.kind === WindowActionKind.WorkspaceSelected) {
+      return Ok(WindowAction.AgentWorkspaceChosen(agent, action.name));
+    } else if (!ON_A_WINDOW.has(action.kind)) {
+      return Err(
+        `manganese: \`${args.join(" ")}\` acts on the user's desk, so an agent can't run it`,
+      );
+    } else if (window === undefined) {
+      return Err(
+        "manganese: your seat's keyboard is in no window: name one with --window, or focus_window one first",
+      );
+    } else {
+      return Ok(windowActedOn(window, action));
+    }
+  });
 
 /** Look up a command in {@link COMMANDS}. */
 const parseNamed = (args: readonly string[]): Result<Action, string> => {

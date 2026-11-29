@@ -810,6 +810,12 @@ when the shell first sees it, with the agent's keyboard in it. Open it
 without focusing it: focusing it gives it the user's keyboard, which takes it
 from the agent.
 
+Give each agent a place of its own to open windows, so they never open under
+the user. An agent's `send-shell` reaches `onCommand` with its seat id as
+`agent` ([Keybindings](#keybindings)); mark a command `agent: true`, such as
+manganese's `workspace <name>`, and open each window whose `heldBy` or
+`agent` names that seat there.
+
 ### Focus follows the mouse
 
 If focus follows the pointer, a keyboard focus change can be undone at once:
@@ -943,9 +949,17 @@ bindKeys(
   or a browser window's engine id, as seats name windows. `Err` it for a
   command that acts on no window. Only a page with a command marked `window`
   hears one.
+- `onCommand(args, window, agent)` gets an `agent`, the seat id
+  (`agent-<session>`), for a command an agent sent. Run it on the agent's own
+  desk, never the user's: its `window` may be the agent's focus even for a
+  command that acts on none. Only a page with a command marked `agent` hears
+  an agent's command with no `window`. Manganese runs `workspace <name>` from
+  an agent as "open this agent's windows there", leaving the user's screens
+  alone; a window whose `agent` or `heldBy` names that seat then opens on it.
 - `commands` describes what `onCommand` runs: `domicile list-shell-commands`
   (and `send-shell --help`) prints it. `window: true` marks a command that
-  acts on a window, which then takes `--window <id>` after its first word. `domicile list-bindings` prints your
+  acts on a window, which then takes `--window <id>` after its first word.
+  `agent: true` marks one an agent runs on its own desk. `domicile list-bindings` prints your
   keybindings, which `bindKeys` describes for you.
 - Tab completion of `send-shell` reads each `usage`: `a|b` is a choice,
   `[...]` optional, `<name>` a value. Call a window id `<window>` and a

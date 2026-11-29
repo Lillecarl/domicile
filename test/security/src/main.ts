@@ -21,17 +21,22 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { addedLines, binaryFiles } from "./added-lines";
 import { isApproved, signaturesIn } from "./approval";
+import { CAPABILITIES } from "./capabilities";
+import { capabilityFindings } from "./capability-findings";
 import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
 import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
 import { hiddenTextFindings } from "./hidden-text";
+import { runCommand } from "./run-command";
 import { sensitivePathFindings } from "./sensitive-paths";
 import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
 import { verdict } from "./verdict";
 
 const footprint = z.object({ directories: z.array(z.string()) });
+
+const capabilityMap = z.record(z.string(), z.array(z.enum(CAPABILITIES)));
 
 // `gh api --paginate --slurp repos/<repo>/issues/<n>/comments`: one array per page.
 const commentPages = z.array(z.array(z.object({ body: z.string() })));
@@ -85,6 +90,18 @@ const findings = [
       base,
       subject.head,
       files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
+    ),
+  ),
+  ...capabilityFindings(
+    added,
+    await packageRoots([base, subject.head]),
+    capabilityMap.parse(
+      JSON.parse(
+        await readFile(
+          join(import.meta.dir, "..", "capabilities.json"),
+          "utf8",
+        ),
+      ),
     ),
   ),
   ...engineFootprintFindings(
@@ -162,6 +179,28 @@ async function withKeys<T>(
       `none of the approvers' key sources answered: ${urls.join(", ")}`,
     );
   }
+}
+
+/**
+ * The directories holding a package.json or Cargo.toml in any of `commits`.
+ * Both sides count, so neither adding nor removing a manifest moves code into
+ * a package with more capabilities: a new package starts with none.
+ */
+async function packageRoots(commits: readonly string[]): Promise<string[]> {
+  const lists = await Promise.all(
+    commits.map((commit) =>
+      runCommand(["git", "ls-tree", "-r", "-z", "--name-only", commit]),
+    ),
+  );
+  return [
+    ...new Set(
+      lists
+        .flatMap((list) => list.split("\0"))
+        .filter((file) => /(?:^|\/)(?:package\.json|Cargo\.toml)$/u.test(file))
+        .filter((file) => file.includes("/"))
+        .map((file) => file.slice(0, file.lastIndexOf("/"))),
+    ),
+  ];
 }
 
 async function download(url: string): Promise<string> {

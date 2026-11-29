@@ -397,8 +397,9 @@ const THIRD: &str =
 const ZOOMED: &str =
     "{\"place\":{\"position\":[300,150],\"size\":[600,300]},\"width\":600,\"height\":300}\n";
 
-/// Stands in for `domicile`: writes a PNG for `screenshot` and records every
-/// other run in `ran`, and each `--area` asked for.
+/// Stands in for `domicile`: writes a PNG for `screenshot`, which must hide
+/// private windows, and records every other run in `ran`, and each `--area`
+/// asked for.
 fn desk<'a>(ran: &'a mut Vec<Vec<String>>) -> impl FnMut(&[String]) -> io::Result<Ran> + 'a {
     move |args| {
         if args[0] == "idle-time" {
@@ -406,9 +407,10 @@ fn desk<'a>(ran: &'a mut Vec<Vec<String>>) -> impl FnMut(&[String]) -> io::Resul
         } else if args[0] == "screenshot" {
             assert_eq!(args[1..3], ["--fit", "1280"]);
             std::fs::write(args.last().unwrap(), b"\x89PNG").unwrap();
+            // Private windows are always blacked out.
             match &args[3..] {
-                [_] => printed(THIRD),
-                [flag, area, _] if flag == "--area" => {
+                [hide, _] if hide == "--hide-private" => printed(THIRD),
+                [flag, area, hide, _] if flag == "--area" && hide == "--hide-private" => {
                     ran.push(vec![flag.clone(), area.clone()]);
                     printed(ZOOMED)
                 }
@@ -610,7 +612,7 @@ fn arguments_that_are_not_an_object_are_a_tool_error() {
 
 /// The DevTools methods the engine sends for `domicile devtools`, as
 /// `kDevToolsMethods` in the engine's `command_protocol.h` lists them.
-const AGENTS_METHODS: [&str; 18] = [
+const AGENTS_METHODS: [&str; 19] = [
     "Accessibility.getFullAXTree",
     "Accessibility.getPartialAXTree",
     "Accessibility.queryAXTree",
@@ -618,6 +620,7 @@ const AGENTS_METHODS: [&str; 18] = [
     "DOM.getBoxModel",
     "DOM.getContentQuads",
     "DOM.scrollIntoViewIfNeeded",
+    "DOMSnapshot.captureSnapshot",
     "Domicile.chooseFiles",
     "Domicile.fileChooser",
     "Input.dispatchKeyEvent",
@@ -665,7 +668,7 @@ fn page<'a>(
 ) -> impl FnMut(&[String]) -> io::Result<Ran> + 'a {
     move |args| {
         if args == ["list-windows", "--json"] {
-            return printed("[{\"id\": \"w1\", \"views\": []}]\n");
+            return printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]\n");
         }
         if args[0] == "focus-window" {
             ran.push((args.join(" "), json!({})));
@@ -1295,7 +1298,7 @@ fn electron_window<'a>(
     move |args| {
         if args == ["list-windows", "--json"] {
             return printed(
-                "[{\"id\": \"w1\", \"views\": [{\"id\": \"9\", \"position\": [200, 40], \"size\": [600, 560]}]}]\n",
+                "[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": [{\"id\": \"9\", \"position\": [200, 40], \"size\": [600, 560]}]}]\n",
             );
         }
         let args = for_the_agent(args);
@@ -1792,10 +1795,12 @@ fn what_an_agent_did_is_listed_with_the_windows_title_and_never_what_it_typed() 
             ),
             call("browser_snapshot", json!({"window": "w1"})),
         ],
-        |args| match args[0].as_str() {
+        |args| {
+            match args[0].as_str() {
             "devtools" => printed("{\"nodes\": []}"),
-            "list-windows" => printed("[{\"id\": \"w1\", \"views\": []}]"),
+            "list-windows" => printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]"),
             _ => printed(""),
+        }
         },
         move |_| Ok(grant.take().expect("asked once")),
     );
@@ -1820,12 +1825,14 @@ fn what_an_agent_did_in_a_browser_window_names_the_page_it_shows_now() {
             ),
             call("browser_key", json!({"window": "w1", "key": "Tab"})),
         ],
-        move |args| match args[0].as_str() {
-            "list-windows" => printed("[{\"id\": \"w1\", \"title\": \"Sway\", \"views\": []}]"),
+        move |args| {
+            match args[0].as_str() {
+            "list-windows" => printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"Sway\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]"),
             "devtools" if method_of(args) == "Accessibility.getFullAXTree" => {
                 printed(&format!("{new_page}\n"))
             }
             _ => printed("{}"),
+        }
         },
         move |_| Ok(grant.take().expect("asked once")),
     );
@@ -1964,7 +1971,7 @@ fn changing_page(trees: Vec<Value>) -> impl FnMut(&[String]) -> io::Result<Ran> 
     let mut read = 0;
     move |args| {
         if args == ["list-windows", "--json"] {
-            return printed("[{\"id\": \"w1\", \"views\": []}]\n");
+            return printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]\n");
         }
         let answer = match method_of(args) {
             "Accessibility.getFullAXTree" => {
@@ -2163,31 +2170,123 @@ fn an_act_whose_window_cannot_be_read_again_says_so_and_that_it_acted() {
         .all(|reply| reply["result"]["isError"] == false));
 }
 
+/// Stands in for `domicile` reading the shell's page: its tree, its DOM
+/// snapshot and the windows open.
+fn shell_page<'a>(
+    tree: Value,
+    snapshot: Value,
+    windows: &'a str,
+    ran: &'a mut Vec<Vec<String>>,
+) -> impl FnMut(&[String]) -> io::Result<Ran> + 'a {
+    move |args: &[String]| {
+        ran.push(args.to_vec());
+        match (args[0].as_str(), method_of(args)) {
+            ("list-windows", _) => printed(windows),
+            (_, "Accessibility.getFullAXTree") => printed(&format!("{tree}\n")),
+            (_, "DOMSnapshot.captureSnapshot") => printed(&format!("{snapshot}\n")),
+            _ => panic!("ran {args:?}"),
+        }
+    }
+}
+
+/// A browser window as `list-windows --json` prints it.
+const NO_PRIVATE_WINDOWS: &str = "[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"Mail\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": \"https://mail.example/\", \"private\": false, \"engine_id\": \"1\", \"views\": []}]\n";
+
 #[test]
 fn the_browser_tools_read_the_shells_own_page_as_window_shell() {
     let mut ran = Vec::new();
     let replies = served(
         &[call("browser_snapshot", json!({"window": "shell"}))],
-        |args: &[String]| {
-            ran.push(args.to_vec());
-            printed(&format!("{}\n", one_button("Wi-Fi")))
-        },
+        shell_page(
+            one_button("Wi-Fi"),
+            json!({"documents": [{"nodes": {"parentIndex": [-1, 0], "backendNodeId": [1, 12], "attributes": [[], []]}}], "strings": []}),
+            NO_PRIVATE_WINDOWS,
+            &mut ran,
+        ),
     );
     // The shell holds no views, and list-windows doesn't list it.
     assert_eq!(
         ran,
-        [[
-            "devtools",
-            "--window",
-            "shell",
-            "Accessibility.getFullAXTree",
-            "{}"
-        ]]
+        [
+            vec![
+                "devtools",
+                "--window",
+                "shell",
+                "Accessibility.getFullAXTree",
+                "{}"
+            ],
+            vec![
+                "devtools",
+                "--window",
+                "shell",
+                "DOMSnapshot.captureSnapshot",
+                "{\"computedStyles\":[]}"
+            ],
+            vec!["list-windows", "--json"],
+        ]
     );
     assert_eq!(
         replies[0]["result"]["content"][0]["text"],
         "- RootWebArea \"Inbox\" [ref=1]\n  - button \"Wi-Fi\" [ref=12]\n"
     );
+}
+
+#[test]
+fn a_snapshot_of_the_shell_hides_what_it_shows_of_a_private_window() {
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "Domicile"}, "childIds": ["2", "4", "6"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "tab"}, "name": {"value": "Mail"}, "childIds": ["3"], "backendDOMNodeId": 2},
+        {"nodeId": "3", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Mail"}, "childIds": [], "backendDOMNodeId": 3},
+        // A tab names itself by the title within it, which is marked.
+        {"nodeId": "4", "ignored": false, "role": {"value": "tab"}, "name": {"value": "my search - Google Search"}, "childIds": ["5"], "backendDOMNodeId": 4},
+        {"nodeId": "5", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "my search - Google Search"}, "childIds": [], "backendDOMNodeId": 5},
+        // The address bar of a private window, marked whole.
+        {"nodeId": "6", "ignored": false, "role": {"value": "form"}, "name": {"value": ""}, "childIds": ["7"], "backendDOMNodeId": 6},
+        {"nodeId": "7", "ignored": false, "role": {"value": "textbox"}, "name": {"value": "Address"}, "value": {"value": "google.com/search?q=my+search"}, "childIds": [], "backendDOMNodeId": 8}
+    ]});
+    // The text node 5 is in span 7, which is marked, and the input 8 is in
+    // the marked form 6; its shadow root is node 9.
+    let snapshot = json!({
+        "documents": [{"nodes": {
+            "parentIndex": [-1, 0, 1, 0, 3, 4, 0, 6, 6],
+            "backendNodeId": [1, 2, 3, 4, 7, 5, 6, 9, 8],
+            "attributes": [[], [], [], [], [0, 1], [], [0, 1, 2, 3], [], []]
+        }}],
+        "strings": ["data-domicile-private", "", "class", "bar"]
+    });
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("browser_snapshot", json!({"window": "shell"}))],
+        shell_page(
+            tree,
+            snapshot,
+            "[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"Mail\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": \"https://mail.example/\", \"private\": false, \"engine_id\": \"1\", \"views\": []},
+              {\"id\": \"w2\", \"kind\": \"browser\", \"title\": \"my search - Google Search\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": \"https://www.google.com/search?q=my+search\", \"private\": true, \"engine_id\": \"2\", \"views\": []}]\n",
+            &mut ran,
+        ),
+    );
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "- RootWebArea \"Domicile\" [ref=1]\n  \
+         - tab \"Mail\" [ref=2]\n  \
+         - tab \"(hidden: private window)\" [ref=4]\n    \
+         - (hidden: private window)\n  \
+         - (hidden: private window)\n"
+    );
+}
+
+#[test]
+fn a_snapshot_of_the_shell_it_cannot_read_the_marks_of_is_refused() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("browser_snapshot", json!({"window": "shell"}))],
+        shell_page(one_button("Wi-Fi"), json!({}), NO_PRIVATE_WINDOWS, &mut ran),
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
+    assert!(replies[0]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("can't be hidden"));
 }
 
 #[test]

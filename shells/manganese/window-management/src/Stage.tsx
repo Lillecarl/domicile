@@ -637,6 +637,7 @@ export const Stage = memo(
                   focused={focused}
                   fullscreen={desk.fullscreen.get(window.id) === false}
                   icon={iconOf(window, clientIcons)}
+                  isPrivate={isPrivateWindow(window)}
                   key={window.id}
                   motion={motion}
                   onAim={setAim}
@@ -854,6 +855,7 @@ export const Stage = memo(
                   // `placement.ts`.
                   fullscreen={desk.fullscreen.get(tab.id) === false}
                   icon={iconOf(tabbed, clientIcons)}
+                  isPrivate={isPrivateWindow(tabbed)}
                   key={tabKeyOf(tab)}
                   motion={motion}
                   on={screenNamed(desk, screen)}
@@ -1190,6 +1192,8 @@ type WindowBarProps = {
   description: string | undefined;
   dragging: boolean;
   float: Float | undefined;
+  /** Whether it is a private browser window. */
+  isPrivate: boolean;
   focused: boolean;
   fullscreen: boolean;
   icon: string | undefined;
@@ -1230,6 +1234,7 @@ const WindowBar = memo(
     dragging,
     float,
     focused,
+    isPrivate,
     fullscreen,
     icon,
     motion,
@@ -1328,6 +1333,7 @@ const WindowBar = memo(
           frame={placement.frame}
           fullscreen={fullscreen}
           icon={icon}
+          isPrivate={isPrivate}
           mark={mark}
           motion={barMotion(motion)}
           onAim={onAim}
@@ -1356,6 +1362,8 @@ const WindowBar = memo(
 type ContainerTabProps = {
   /** The page description of the window the tab is named after. */
   description: string | undefined;
+  /** Whether the window the tab is named after is a private one. */
+  isPrivate: boolean;
   dragging: boolean;
   floating: boolean;
   focused: boolean;
@@ -1395,6 +1403,7 @@ const ContainerTab = memo(
   ({
     description,
     dragging,
+    isPrivate,
     floating,
     focused,
     fullscreen,
@@ -1473,6 +1482,7 @@ const ContainerTab = memo(
           fullscreen={fullscreen}
           group={{ layout: tab.group, windows: tab.windows }}
           icon={icon}
+          isPrivate={isPrivate}
           motion={motion}
           node={node}
           onAim={onAim}
@@ -1840,6 +1850,10 @@ const iconOf = (
 /** A browser window's page description; a client's window has none. */
 const descriptionOf = (window: ShellWindow): string | undefined =>
   window.kind === WindowKind.App ? undefined : window.description;
+
+/** Whether `window` is a private browser window. */
+const isPrivateWindow = (window: ShellWindow): boolean =>
+  window.kind === WindowKind.Browser && window.isPrivate;
 
 /**
  * Returns the engine's id behind a browser window's window id. Every browser

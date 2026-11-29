@@ -19,6 +19,11 @@ type Props = {
   disabled: boolean;
   /** The history, or nothing from an engine without history entries. */
   history: PageHistoryChoice | undefined;
+  /**
+   * Whether the page is private: its menu's pages are marked so, which an
+   * agent never sees.
+   */
+  isPrivate: boolean;
   label: "Back" | "Forward";
   /** Takes one step, for a click. */
   onStep: () => void;
@@ -36,6 +41,7 @@ export const HistoryButton = ({
   children,
   disabled,
   history,
+  isPrivate,
   label,
   onShowAllHistory,
   onStep,
@@ -108,6 +114,7 @@ export const HistoryButton = ({
         >
           {menu.pages.map((page) => (
             <ContextMenu.Item
+              data-domicile-private={isPrivate ? "" : undefined}
               icon={<PageIcon page={page} />}
               key={page.id}
               {...newTabClick(

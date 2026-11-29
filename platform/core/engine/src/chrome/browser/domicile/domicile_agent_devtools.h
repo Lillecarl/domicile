@@ -14,9 +14,10 @@ namespace domicile {
 
 // Carries out the command protocol's `devtools`: sends one DevTools Protocol
 // method to browser window `window`'s page for an agent, agent seat `agent`
-// when named, and answers with its result. Refuses a window that is not open or is private. Attaches a client
-// of its own for the one method and detaches once answered, so DevTools the
-// user has open on the page keeps working.
+// when named, and answers with its result. Refuses a window that is not open
+// or is private, and a picture of the shell's page while it shows a private
+// window. Attaches a client of its own for the one method and detaches once
+// answered, so DevTools the user has open on the page keeps working.
 void SendDevToolsToBrowserWindow(const std::string& window,
                                  const std::optional<std::string>& agent,
                                  const std::string& method,

@@ -447,6 +447,28 @@ void Answer(const command_wire::CommandBrowserWindows&,
   std::move(reply).Run(Line(listed));
 }
 
+void Answer(const command_wire::CommandPrivateAreas&,
+            const CommandActions& actions,
+            CommandReply reply) {
+  actions.find_private_areas(base::BindOnce(
+      [](CommandReply reply,
+         base::expected<std::vector<gfx::Rect>, std::string> found) {
+        if (!found.has_value()) {
+          std::move(reply).Run(RefusedCommand(found.error()));
+          return;
+        }
+        command_wire::ReplyPrivateAreas listed;
+        for (const gfx::Rect& area : found.value()) {
+          listed.areas.push_back({.height = area.height(),
+                                  .width = area.width(),
+                                  .x = area.x(),
+                                  .y = area.y()});
+        }
+        std::move(reply).Run(Line(listed));
+      },
+      std::move(reply)));
+}
+
 void Answer(const command_wire::CommandSitePermissions&,
             const CommandActions& actions,
             CommandReply reply) {

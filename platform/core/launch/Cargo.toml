@@ -22,6 +22,8 @@ domicile-xdg = { path = "../../system/xdg" }
 domicile-protocol = { path = "../protocol" }
 libc.workspace = true
 notify.workspace = true
+# Blacks out private windows in an agent's screenshot.
+png.workspace = true
 # Finds a JavaScript shell's imports, to tell a bundle from an entry.
 oxc_allocator.workspace = true
 oxc_parser.workspace = true

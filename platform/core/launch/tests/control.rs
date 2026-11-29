@@ -15,7 +15,7 @@ use domicile_control::site_permissions::{Permission, Setting, SitePermission, Si
 use domicile_control::site_privacy::{SitePrivacy, SitePrivacyChange, SiteProtection};
 use domicile_control::{parse_response, AppReuse, Response, SettingsFiles};
 use domicile_host::system::DisplayPower;
-use domicile_launch::command::BrowserWindowLayout;
+use domicile_launch::command::{BrowserWindowLayout, PrivateArea};
 use domicile_launch::control::{
     answer, Desktop, IdleTimes, LoadShell, OpenUrl, Screenshot, SendShell, Shot,
 };
@@ -1692,6 +1692,7 @@ fn nothing_dialed() -> Desktop<'static> {
         lock: &|| panic!("only lock locks the desktop"),
         act_on_window: &|_, _| panic!("only act_on_window acts on a window"),
         shoot_desk: &|_, _, _| panic!("only shoot_desk shoots the desk"),
+        private_areas: &|| panic!("only shoot_desk hiding private windows asks where they are"),
         emulate: &|_, _| panic!("only emulate sends input"),
         devtools: &|_, _, _, _| panic!("only devtools sends DevTools methods"),
         configure_display: &|_, _| panic!("only configure_display configures a display"),
@@ -1814,6 +1815,95 @@ fn a_resize_with_no_monitor_held_is_refused() {
         &|_| panic!("a resize reaches no engine"),
     );
     assert!(matches!(refused, Response::Refused { .. }), "{refused:?}");
+}
+
+/// Writes a white `width` by `height` PNG to `file`, as the compositor's shot.
+fn white_png(file: &Path, width: u32, height: u32) {
+    let mut encoder = png::Encoder::new(
+        std::fs::File::create(file).expect("a scratch file opens"),
+        width,
+        height,
+    );
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&vec![255; (width * height * 4) as usize]))
+        .expect("a PNG writes");
+}
+
+/// The RGBA of pixel `x`, `y` of the PNG at `file`.
+fn pixel(file: &Path, x: u32, y: u32) -> [u8; 4] {
+    let mut reader = png::Decoder::new(std::io::BufReader::new(
+        std::fs::File::open(file).expect("the shot is there"),
+    ))
+    .read_info()
+    .expect("the shot is a PNG");
+    let mut rgba = vec![0; reader.output_buffer_size().expect("it fits")];
+    let info = reader.next_frame(&mut rgba).expect("the shot reads");
+    let at = (y * info.width + x) as usize * 4;
+    [rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]]
+}
+
+#[test]
+fn a_desk_shot_hiding_private_windows_blacks_out_where_they_were_and_are() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let file = scratch.path().join("desk.png");
+    // The desk is twice the shot's pixels across and down. A private window
+    // moves between the asks: both places are hidden.
+    let asked = Cell::new(0);
+    let shot = DeskShot {
+        place: DeskRect {
+            position: (0, 0),
+            size: (400, 200),
+        },
+        width: 200,
+        height: 100,
+    };
+    let answered = reply_to(
+        &format!(
+            "{{\"type\":\"shoot_desk\",\"file\":{:?},\"fit\":200,\"hide_private\":true}}",
+            file.display().to_string()
+        ),
+        &Desktop {
+            private_areas: &|| {
+                asked.set(asked.get() + 1);
+                Ok(vec![PrivateArea {
+                    x: if asked.get() == 1 { 20 } else { 300 },
+                    y: 20,
+                    width: 60,
+                    height: 60,
+                }])
+            },
+            shoot_desk: &|written, _, _| {
+                assert_eq!(asked.get(), 1, "asked where private windows are first");
+                white_png(written, 200, 100);
+                Ok(shot)
+            },
+            ..nothing_dialed()
+        },
+    );
+    assert_eq!(answered, Response::DeskShot { shot });
+    assert_eq!(asked.get(), 2);
+    assert_eq!(pixel(&file, 10, 10), [0, 0, 0, 255]);
+    assert_eq!(pixel(&file, 150, 10), [0, 0, 0, 255]);
+    assert_eq!(pixel(&file, 9, 9), [255, 255, 255, 255]);
+    assert_eq!(pixel(&file, 100, 50), [255, 255, 255, 255]);
+}
+
+#[test]
+fn a_desk_shot_hiding_private_windows_is_refused_when_nobody_can_say_where_they_are() {
+    let answered = reply_to(
+        "{\"type\":\"shoot_desk\",\"file\":\"/tmp/desk.png\",\"fit\":200,\"hide_private\":true}",
+        &Desktop {
+            private_areas: &|| Err("the engine is gone".to_string()),
+            ..nothing_dialed()
+        },
+    );
+    let Response::Refused { why } = answered else {
+        panic!("not refused: {answered:?}");
+    };
+    assert!(why.contains("the engine is gone"), "{why}");
 }
 
 #[test]

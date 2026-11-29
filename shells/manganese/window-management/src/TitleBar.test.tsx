@@ -133,6 +133,23 @@ const MIDDLE_TAB = {
 
 // The bar and the contents are separate elements, so they must animate
 // identically or the window splits apart.
+// An agent's screenshot blacks out what the shell marks private.
+describe("TitleBar's private mark", () => {
+  it("marks a private window's title", () => {
+    const { container } = render(<TitleBar {...barProps} isPrivate />);
+
+    expect(
+      container.querySelector("[data-domicile-private]")?.textContent,
+    ).toBe("kitty");
+  });
+
+  it("leaves any other window's title unmarked", () => {
+    const { container } = render(<TitleBar {...barProps} />);
+
+    expect(container.querySelector("[data-domicile-private]")).toBeNull();
+  });
+});
+
 describe("TitleBar's icon", () => {
   const icon = (container: HTMLElement): Element => {
     const element = face(container).querySelector("[data-icon]");

@@ -194,6 +194,8 @@ export const AddressBar = ({
   return (
     <form
       className={barStyles}
+      // An agent's screenshot hides a private window's address too.
+      data-domicile-private={isPrivate ? "" : undefined}
       data-private={isPrivate ? "" : undefined}
       onSubmit={submit}
     >
@@ -201,6 +203,7 @@ export const AddressBar = ({
         <HistoryButton
           disabled={!canGoBack}
           history={history}
+          isPrivate={isPrivate}
           label="Back"
           onShowAllHistory={onShowAllHistory}
           onStep={onBack}
@@ -211,6 +214,7 @@ export const AddressBar = ({
         <HistoryButton
           disabled={!canGoForward}
           history={history}
+          isPrivate={isPrivate}
           label="Forward"
           onShowAllHistory={onShowAllHistory}
           onStep={onForward}

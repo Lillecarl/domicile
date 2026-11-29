@@ -18,6 +18,7 @@
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -36,6 +37,7 @@
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/devtools_agent_host_client.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 
 namespace domicile {
@@ -310,13 +312,12 @@ void ChooseFiles(const std::string& window,
           window, std::move(paths), std::move(answered)));
 }
 
-}  // namespace
-
-void SendDevToolsToBrowserWindow(const std::string& window,
-                                 const std::optional<std::string>& agent,
-                                 const std::string& method,
-                                 base::DictValue params,
-                                 DevToolsAnswered answered) {
+// SendDevToolsToBrowserWindow, past asking where private windows are drawn.
+void SendDevToolsNow(const std::string& window,
+                     const std::optional<std::string>& agent,
+                     const std::string& method,
+                     base::DictValue params,
+                     DevToolsAnswered answered) {
   CHECK_CURRENTLY_ON(content::BrowserThread::UI);
   content::WebContents* page = window == kShellWindow
                                    ? DeskShellContents()
@@ -390,6 +391,81 @@ void SendDevToolsToBrowserWindow(const std::string& window,
   (new OneMethod(content::DevToolsAgentHost::GetOrCreateFor(page),
                  std::move(shown), std::move(answered)))
       ->Send(method, std::move(params));
+}
+
+// Why the shell's page is not pictured while `areas` are private, or nothing
+// when none are.
+std::optional<std::string> ShellShowsPrivate(
+    const base::expected<std::vector<gfx::Rect>, std::string>& areas) {
+  if (!areas.has_value()) {
+    return base::StrCat(
+        {"the shell's page is not pictured: where private "
+         "windows are drawn is unknown: ",
+         areas.error()});
+  }
+  if (!areas->empty()) {
+    return "the shell's page is not pictured while it shows a private "
+           "window; the desktop's screenshot blacks private windows out";
+  }
+  return std::nullopt;
+}
+
+// Answers the shell's picture, `answer`, unless a private window is shown now.
+void AnswerShellPicture(
+    DevToolsAnswered answered,
+    base::expected<base::DictValue, std::string> answer,
+    base::expected<std::vector<gfx::Rect>, std::string> areas) {
+  if (std::optional<std::string> refused = ShellShowsPrivate(areas)) {
+    LOG(WARNING) << "domicile: " << *refused;
+    std::move(answered).Run(base::unexpected(*std::move(refused)));
+    return;
+  }
+  std::move(answered).Run(std::move(answer));
+}
+
+// Takes the shell's picture unless a private window is shown, asking again
+// once it is taken, so one shown meanwhile is not pictured either.
+void PictureShellUnlessPrivate(
+    std::string window,
+    std::optional<std::string> agent,
+    std::string method,
+    base::DictValue params,
+    DevToolsAnswered answered,
+    base::expected<std::vector<gfx::Rect>, std::string> areas) {
+  if (std::optional<std::string> refused = ShellShowsPrivate(areas)) {
+    LOG(WARNING) << "domicile: " << *refused;
+    std::move(answered).Run(base::unexpected(*std::move(refused)));
+    return;
+  }
+  SendDevToolsNow(
+      window, agent, method, std::move(params),
+      base::BindOnce(
+          [](DevToolsAnswered answered,
+             base::expected<base::DictValue, std::string> answer) {
+            FindShellPrivateAreas(base::BindOnce(
+                &AnswerShellPicture, std::move(answered), std::move(answer)));
+          },
+          std::move(answered)));
+}
+
+}  // namespace
+
+void SendDevToolsToBrowserWindow(const std::string& window,
+                                 const std::optional<std::string>& agent,
+                                 const std::string& method,
+                                 base::DictValue params,
+                                 DevToolsAnswered answered) {
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (window != kShellWindow || method != kCaptureScreenshot) {
+    SendDevToolsNow(window, agent, method, std::move(params),
+                    std::move(answered));
+    return;
+  }
+  // The shell's page draws a private window's tabs and address bar, and the
+  // window's page with them, so its picture is refused while one is shown.
+  FindShellPrivateAreas(base::BindOnce(&PictureShellUnlessPrivate, window,
+                                       agent, method, std::move(params),
+                                       std::move(answered)));
 }
 
 }  // namespace domicile

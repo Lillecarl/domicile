@@ -16,6 +16,9 @@ The user guide's [Agents](use/AGENTS.md) page is the short version of this.
      them through their accessibility trees and their own screenshots, and
      never moves your pointer or types elsewhere. Private browser windows are
      never offered.
+   - Either way, an agent never sees a private window: its desktop
+     `screenshot` blacks each one out, labeled "Contents hidden: private
+     window", and `list_windows` lists it without its title or address.
    - **Remember for Claude Code**, shown with the entire desktop, lets it in
      from then on without asking.
    - Cancel, or a minute without an answer, refuses it.
@@ -166,9 +169,21 @@ agent ── MCP (stdio) ── domicile mcp ── domicile agent <name> ──
   `forget_agent` forgets a name. `domicile list-agents`, `stop-agent` and
   `forget-agent` are the same, and Settings' host calls them on the control
   socket. All three are refused while the desk is locked, and to apps.
-- **Private windows are never offered.** The dialog lists every window but
-  private browser windows, the engine refuses DevTools on them anyway, and
-  `list_windows` lists them with no title or `url`.
+- **Private windows are never offered, nor seen.** The dialog lists every
+  window but private browser windows, the engine refuses DevTools on them
+  anyway, and `list_windows` lists them with no title or `url`. `screenshot`
+  runs `domicile screenshot --hide-private`: the supervisor asks the engine's
+  command socket for `private_areas` before and after the shot, and blacks out
+  both, so one that moves meanwhile stays hidden. The engine answers each
+  private page the shell shows, and each element of the shell's marked
+  `data-domicile-private` (through open shadow roots), such as a private
+  window's title. A private page's popups, such as a `<select>`'s list, are
+  its own widgets and are blacked out with it. When it can't say, the
+  screenshot is refused. Reading the shell as window `shell`,
+  `browser_snapshot` puts "(hidden: private window)" in place of each marked
+  element, and of any name or value holding a private window's title or
+  address, as a tab's button does; `browser_screenshot` of the shell is
+  refused while it shows a private window.
 - **Signing in is allowed on the desk; the dialog still decides.**
   `domicile mcp --http` is its own OAuth 2.1 authorization server
   (`mcp::oauth`): dynamic registration, PKCE S256 only, and an authorization

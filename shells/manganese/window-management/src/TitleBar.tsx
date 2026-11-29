@@ -74,6 +74,11 @@ type Props = {
    */
   description?: string | undefined;
   /**
+   * Whether it names a private window. Its title and description are marked
+   * `data-domicile-private`, so an agent's screenshot hides them.
+   */
+  isPrivate?: boolean | undefined;
+  /**
    * Whether the window is being dragged. Disables easing so the bar keeps up
    * with the pointer and its contents.
    */
@@ -170,6 +175,7 @@ export const TitleBar = ({
   crossing = false,
   depth,
   description,
+  isPrivate = false,
   dragging,
   floating,
   focus,
@@ -287,7 +293,12 @@ export const TitleBar = ({
         ...collapsedAlong(tabbed),
       }}
     >
-      <TabTooltip description={description} strip={strip} title={title}>
+      <TabTooltip
+        description={description}
+        isPrivate={isPrivate}
+        strip={strip}
+        title={title}
+      >
         <div
           className={cx(
             strip === undefined
@@ -315,6 +326,7 @@ export const TitleBar = ({
             <span
               className={titleStyles({ hoverable: fill.hoverable, lit })}
               data-title={title}
+              {...privateMark(isPrivate)}
             >
               <span>{title}</span>
             </span>
@@ -374,6 +386,13 @@ export const TitleBar = ({
 };
 
 /**
+ * Marks what shows a private window's title as such: `data-domicile-private`,
+ * which an agent's screenshot blacks out. See `docs/AGENTS.md`.
+ */
+const privateMark = (isPrivate: boolean) =>
+  isPrivate ? { "data-domicile-private": "" } : {};
+
+/**
  * Shows a tab's whole title and its page's description while the pointer
  * rests on it, since a tab is cut to its slot. A window's own bar spans the
  * window, so it shows `children` alone.
@@ -384,11 +403,13 @@ export const TitleBar = ({
 const TabTooltip = ({
   children,
   description,
+  isPrivate,
   strip,
   title,
 }: {
   children: ReactElement;
   description: string | undefined;
+  isPrivate: boolean;
   strip: StripPlace | undefined;
   title: string;
 }) =>
@@ -398,7 +419,7 @@ const TabTooltip = ({
     <PopupBoundary box={strip.area}>
       <Tooltip
         content={
-          <span className={summaryStyles}>
+          <span className={summaryStyles} {...privateMark(isPrivate)}>
             <span className={summaryTitleStyles}>{title}</span>
             {description !== undefined && (
               <span className={summaryDescriptionStyles}>{description}</span>

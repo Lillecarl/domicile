@@ -25,6 +25,8 @@ type Props = {
   depth: number;
   /** The page's description. See {@link TitleBar}. */
   description?: string | undefined;
+  /** Whether it is a private window. See {@link TitleBar}. */
+  isPrivate?: boolean | undefined;
   /** Whether this window is being dragged. See {@link TitleBar}. */
   dragging: boolean;
   /** The window's float, or `undefined` while it is tiled. */
@@ -92,6 +94,7 @@ export const WindowTitleBar = ({
   float,
   focus,
   frame,
+  isPrivate,
   fullscreen,
   icon,
   mark,
@@ -158,6 +161,7 @@ export const WindowTitleBar = ({
       }
       hanging={float?.scratchpad === true}
       icon={icon}
+      isPrivate={isPrivate}
       mark={mark}
       motion={motion}
       onClose={onClose}

@@ -38,8 +38,8 @@ use domicile_launch::cli::{invocation, CliError, Invocation, Listing, MonitorMod
 use domicile_launch::command_socket::{
     browser_profiles, browser_windows, clear_browsing_data, clear_site_data, config_extensions,
     configure_extension, delete_history, devtools, disable_while_typing, extensions, history,
-    load_shell, load_unpacked, media_devices, open_app, open_url, pin_browser_site, run_app,
-    set_extension_enabled, set_log_levels as set_engine_log_levels, set_media_device,
+    load_shell, load_unpacked, media_devices, open_app, open_url, pin_browser_site, private_areas,
+    run_app, set_extension_enabled, set_log_levels as set_engine_log_levels, set_media_device,
     set_site_permission, set_site_privacy, site_data, site_permissions, site_privacy,
     uninstall_extension, visits,
 };
@@ -288,11 +288,17 @@ fn run() -> Result<ExitCode, String> {
                 .transpose()?,
         }),
         // Absolute here, as for `Screenshot`.
-        Invocation::ShootDesk { file, fit, area } => asked(&Request::ShootDesk {
+        Invocation::ShootDesk {
+            file,
+            fit,
+            area,
+            hide_private,
+        } => asked(&Request::ShootDesk {
             file: std::path::absolute(&file)
                 .map_err(|why| format!("cannot tell where {file} is: {why}"))?,
             fit,
             area,
+            hide_private,
         }),
         Invocation::Check { config } => check(&config).map(|()| ExitCode::SUCCESS),
         Invocation::Power { power } => powered(power),
@@ -2748,6 +2754,9 @@ fn answer_a_command(
                     shoot_desk: &|file, fit, area| {
                         shoot_desk(chrome, file, fit, area, Some(CAPTURE_WITHIN))
                             .map_err(|why| why.to_string())?
+                    },
+                    private_areas: &|| {
+                        private_areas(engine, ANSWER_WITHIN).map_err(|why| why.to_string())
                     },
                     emulate: &|input, agent| {
                         emulate(chrome, input, agent, Some(ANSWER_WITHIN))

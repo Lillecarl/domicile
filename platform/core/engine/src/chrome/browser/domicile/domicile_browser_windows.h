@@ -11,12 +11,14 @@
 #include "base/callback_list.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
+#include "base/types/expected.h"
 #include "components/domicile/browser/desk_pointer.h"
 #include "components/domicile/browser/electron_app.h"
 #include "components/domicile/browser/web_view_partition.h"
 #include "components/domicile/mojom/browser_windows.mojom.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 
 class GURL;
@@ -242,6 +244,16 @@ content::BrowserContext* DeskShellContext();
 // The browser windows whose pages `at`, a point in the shell page's CSS
 // pixels, is on, and where on each. Empty while there is no shell.
 std::vector<PointerOverWindow> BrowserWindowsAt(const gfx::PointF& at);
+
+// Runs once with where private pages are drawn now, in the shell page's CSS
+// pixels: each private page the shell shows, with its frames and popups
+// (such as a <select>'s list), and each element of the shell's
+// marked kPrivateAttribute (components/domicile/browser/private_areas.h). Or
+// with why the engine can't tell. None while there is no shell.
+void FindShellPrivateAreas(
+    base::OnceCallback<
+        void(base::expected<std::vector<gfx::Rect>, std::string> areas)>
+        found);
 
 // Binds BrowserWindows for `frame`. Sends the whole list on binding and on
 // every change, and takes the shell's opens and closes.

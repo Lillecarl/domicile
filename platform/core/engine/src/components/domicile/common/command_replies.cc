@@ -136,6 +136,9 @@ base::DictValue FieldsOf(const ReplyDevtools& value);
 base::DictValue FieldsOf(const BrowserWindowLayout& value);
 base::Value ValueOf(const BrowserWindowLayout& value);
 base::DictValue FieldsOf(const ReplyBrowserWindows& value);
+base::DictValue FieldsOf(const PrivateArea& value);
+base::Value ValueOf(const PrivateArea& value);
+base::DictValue FieldsOf(const ReplyPrivateAreas& value);
 base::DictValue FieldsOf(const ReplyRefused& value);
 
 template <typename T>
@@ -528,6 +531,25 @@ base::DictValue FieldsOf(const ReplyBrowserWindows& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const PrivateArea& value) {
+  base::DictValue dict;
+  dict.Set("height", ValueOf(value.height));
+  dict.Set("width", ValueOf(value.width));
+  dict.Set("x", ValueOf(value.x));
+  dict.Set("y", ValueOf(value.y));
+  return dict;
+}
+
+base::Value ValueOf(const PrivateArea& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const ReplyPrivateAreas& value) {
+  base::DictValue dict;
+  dict.Set("areas", ValueOf(value.areas));
+  return dict;
+}
+
 base::DictValue FieldsOf(const ReplyRefused& value) {
   base::DictValue dict;
   dict.Set("why", ValueOf(value.why));
@@ -647,6 +669,12 @@ base::DictValue WriteLine(const ReplyDevtools& line) {
 base::DictValue WriteLine(const ReplyBrowserWindows& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "browser_windows");
+  return dict;
+}
+
+base::DictValue WriteLine(const ReplyPrivateAreas& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "private_areas");
   return dict;
 }
 

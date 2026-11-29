@@ -767,7 +767,7 @@ pub const COMMANDS: &[Command] = &[
         summary: "Take a screenshot",
         forms: &[
             "screenshot [file]",
-            "screenshot --fit <px> [--area <x>,<y>,<w>x<h>] <file>",
+            "screenshot --fit <px> [--area <area>] [--hide-private] <file>",
         ],
         about: &[
             "With no file, opens the shell's screenshot picker and prints where the \
@@ -784,6 +784,10 @@ pub const COMMANDS: &[Command] = &[
                 (
                     "--area <x>,<y>,<w>x<h>",
                     "Take only that area of the desk, in logical pixels",
+                ),
+                (
+                    "--hide-private",
+                    "Black out private windows, as an agent's screenshot does",
                 ),
             ],
         }],

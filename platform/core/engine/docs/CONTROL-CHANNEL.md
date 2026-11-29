@@ -370,6 +370,9 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
 
 {"type":"devtools","version":1,"window":"3","method":"DOM.getContentQuads","params":{"backendNodeId":42}}
 {"type":"devtools","result":{"quads":[[10,20,110,20,110,40,10,40]]}}   |   {"type":"refused","why":"…"}
+
+{"type":"private_areas","version":1}
+{"type":"private_areas","areas":[{"x":100,"y":50,"width":1280,"height":720}]}   |   {"type":"refused","why":"…"}
 ```
 
 - Without the switch, the engine binds nothing. Every desktop `domicile`
@@ -502,11 +505,22 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
   ([CLI.md](/docs/CLI.md#domicile-devtools-window-method-params)), which
   `domicile mcp` drives browser windows with. `window` is the engine's id for
   a browser window, or `shell` for the shell's page, which refuses
-  `Page.navigate`, `navigateToHistoryEntry` and `reload`. It attaches a DevTools client of its own for the one
+  `Page.navigate`, `navigateToHistoryEntry` and `reload`, and
+  `Page.captureScreenshot` while `private_areas` would answer any, asked
+  before and after. It attaches a DevTools client of its own for the one
   method and detaches once answered, so DevTools the user has open keeps
   working. Only `kDevToolsMethods` in `command_protocol.h` go through, and
   `Page.navigate` only to http and https; a private window is refused, and so
   is a page that does not answer within 10 seconds.
+- `private_areas` is `domicile screenshot --hide-private`'s, which an
+  agent's `screenshot` runs ([AGENTS.md](/docs/AGENTS.md)): where private
+  pages are drawn, in the shell page's CSS pixels, which are the desk's. Each
+  widget of a private page that is showing, by its view's bounds: the page,
+  its frames in processes of their own, and its popups, such as a
+  `<select>`'s list. Then each element of the shell's marked
+  `data-domicile-private`, read by a script in Chrome's internal isolated
+  world (`private_areas.h`). Refused when the shell's page goes
+  before it answers. None without a shell.
 - It is its own socket because the compositor has no part in choosing the
   shell. The supervisor also passes it at
   launch as `--domicile-shell-root` and `--domicile-shell-module`. See

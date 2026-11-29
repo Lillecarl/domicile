@@ -161,6 +161,8 @@ source_set("domicile") {
     "//components/domicile:browser_window_capture_target",
     # Lists each browser window for capture tools.
     "//components/domicile:browser_window_listing",
+    # Where a shell marks what shows a private page.
+    "//components/domicile:private_areas",
     "//components/domicile:command_protocol",
     # An Electron window's context menus, as its app hears them.
     "//components/domicile:context_menu",

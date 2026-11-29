@@ -127,12 +127,17 @@ With no file, open the shell's screenshot picker. The picture goes in
 it instead. With a file, write every monitor to it as a PNG, without asking.
 Exits 1 if the picker is dismissed.
 
-## `domicile screenshot --fit <px> [--area <x>,<y>,<w>x<h>] <file>`
+## `domicile screenshot --fit <px> [--area <x>,<y>,<w>x<h>] [--hide-private] <file>`
 
 Write a PNG of every monitor to `<file>`, shrunk so neither side is over
 `<px>` pixels, without asking. Print what it shows as JSON: the desktop it
 covers in logical pixels, and its size. `--area` takes only that area of the
 desk, in logical pixels; an area not all on the desk is refused.
+
+`--hide-private` blacks out private windows, labeled "Contents hidden:
+private window", as an agent's `screenshot` does: their pages, and whatever
+the shell marks `data-domicile-private`, such as their titles. Refused when
+the engine can't say where they are.
 
 ```
 $ domicile screenshot --fit 1280 desk.png
@@ -738,19 +743,19 @@ Each tool runs a verb and answers what it printed, or its error:
 | `focus_window` | `focus-window --agent <window>` |
 | `close_window` | `close-window --agent`, on the window the agent's keyboard is in; given `window`, `focus-window --agent` on it, then `close-window --agent --window <window>` |
 | `theme` | `theme [light\|dark\|toggle]` |
-| `screenshot` | `screenshot --fit 1280 [--area <area>] <file>`, answered as the PNG; `area` zooms into part of the last screenshot |
+| `screenshot` | `screenshot --fit 1280 [--area <area>] --hide-private <file>`, answered as the PNG; `area` zooms into part of the last screenshot |
 | `click`, `move_pointer` | `pointer`, with the point scaled from the last screenshot's pixels to the desk's |
 | `drag` | `drag`, with both points scaled the same way |
 | `scroll` | `pointer`, then `scroll` |
 | `key`, `type_text` | `key [--window <window>] <chord>`, `type [--window <window>] <text>` |
-| `browser_snapshot` | `devtools --window <window> Accessibility.getFullAXTree`, then the same for each view the window holds, answered as an outline of the page and each view, one element a line with its ref. A view's refs are `<view>:<element>` |
+| `browser_snapshot` | `devtools --window <window> Accessibility.getFullAXTree`, then the same for each view the window holds, answered as an outline of the page and each view, one element a line with its ref. A view's refs are `<view>:<element>`. For `shell`, then `DOMSnapshot.captureSnapshot` and `list-windows --json`: what the shell marks `data-domicile-private`, and any name or value holding a private window's title or address, reads "(hidden: private window)" |
 | `browser_click` | `devtools` scrolling the element into view, finding its box, and clicking its middle; or, given `at`, pressing at that point of the page, in `browser_screenshot`'s pixels, with `button` and `count`. Then `focus-window --agent` on the window, unless it clicked in a view, so `key` and `type_text` type there; when the window can't have the agent's keyboard, the answer says why |
 | `browser_drag` | `devtools` pressing at `from`, moving to `to` in steps, and letting go |
 | `browser_scroll` | `devtools` turning the wheel at `at` by `by` |
 | `browser_type` | `devtools` focusing the element, if given a ref, then `Input.insertText` |
 | `browser_key` | `devtools` pressing and releasing Enter, Tab, Escape, an arrow or another named key |
 | `browser_navigate` | `devtools --window <window> Page.navigate` |
-| `browser_screenshot` | `devtools --window <window> [--view <view>] Page.captureScreenshot`, answered as a WebP |
+| `browser_screenshot` | `devtools --window <window> [--view <view>] Page.captureScreenshot`, answered as a WebP. The engine refuses `shell` while it shows a private window |
 | `browser_choose_files` | `devtools --window <window> [--view <view>] Domicile.chooseFiles` with `paths` or `cancel`: answers the file chooser the agent's press or key opened, which never reaches the shell. `browser_click`, `browser_drag` and `browser_key` ask `Domicile.fileChooser` after and say when the page waits on one |
 | `app_snapshot` | `accessibility --window <window>` |
 | `app_click`, `app_focus`, `app_set_text` | `accessibility-act --window <window> <ref> click\|focus\|set-text <text>` |

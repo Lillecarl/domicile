@@ -337,6 +337,13 @@ struct CommandBrowserWindows {
                          const CommandBrowserWindows&) = default;
 };
 
+struct CommandPrivateAreas {
+  uint32_t version = 0;
+
+  friend bool operator==(const CommandPrivateAreas&,
+                         const CommandPrivateAreas&) = default;
+};
+
 // A request to the engine, as `command_schema` names it.
 //
 // Field order matches the documented key order, so live lines are easy to
@@ -369,7 +376,8 @@ using Command = std::variant<
     CommandSetLogLevels,
     CommandDisableWhileTyping,
     CommandDevtools,
-    CommandBrowserWindows>;
+    CommandBrowserWindows,
+    CommandPrivateAreas>;
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(AppReuse value);
@@ -472,6 +480,9 @@ inline constexpr std::string_view kTypeOf<CommandDevtools> =
 template <>
 inline constexpr std::string_view kTypeOf<CommandBrowserWindows> =
     "browser_windows";
+template <>
+inline constexpr std::string_view kTypeOf<CommandPrivateAreas> =
+    "private_areas";
 
 }  // namespace domicile::command_wire
 

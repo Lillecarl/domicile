@@ -84,7 +84,8 @@ ask to sign in again.
   give it back.
 - An agent waits to run shell commands, like switching workspaces, until
   you've left the keyboard and mouse alone for 30 seconds.
-- Private browser windows are never offered to an agent.
+- Private browser windows are never offered to an agent, and an agent's
+  screenshots black them out, title, address and menus included.
 - An agent you cancel or stop asks again the next time it tries.
 - An agent can leave on its own when it's done, and its pill goes away. It
   asks again the next time it needs your desktop.

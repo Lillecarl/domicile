@@ -148,6 +148,12 @@ view.addEventListener(WEBVIEW_WILL_NAVIGATE_EVENT, (event) => {
   window or a `<webview private>`. The next private page starts empty.
 - A private window's new windows are private too.
 - Only the extensions switched on in the private profile see its pages.
+- An agent's screenshot blacks out every private page, popups included. Mark
+  whatever else shows one, such as its title, address or history,
+  `data-domicile-private`, and it is blacked out too, and left out of an
+  agent's `browser_snapshot` of your page. A mark in a closed shadow root is
+  not found.
+  [Agents](AGENTS.md)
 
 ## Browser profiles
 

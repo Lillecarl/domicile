@@ -807,8 +807,8 @@ void SetEngineLogLevels(int min_level, const std::string& vmodule) {
 // Runs on the UI thread because `ShellSource` is unlocked and UI-thread only,
 // and loading a shell navigates a window. `reply` is bound to the IO thread,
 // so it may be called from any thread, and later for `load_shell`, `run_app`,
-// `open_url`, `load_unpacked`, the History app's commands, site data and
-// `devtools`.
+// `open_url`, `load_unpacked`, the History app's commands, site data,
+// `devtools` and `private_areas`.
 void AnswerOnUIThread(const std::string& line, CommandReply reply) {
   CHECK_CURRENTLY_ON(content::BrowserThread::UI);
   AnswerCommand(line,
@@ -840,7 +840,8 @@ void AnswerOnUIThread(const std::string& line, CommandReply reply) {
                  .disable_while_typing = &DisableTouchpadsWhileTyping,
                  .send_devtools = &SendDevToolsToBrowserWindow,
                  .set_log_levels = &SetEngineLogLevels,
-                 .list_browser_windows = &ListDeskBrowserWindows},
+                 .list_browser_windows = &ListDeskBrowserWindows,
+                 .find_private_areas = &FindShellPrivateAreas},
                 std::move(reply));
 }
 

@@ -15,11 +15,11 @@ use crate::command::{
     browser_profiles_line, browser_windows_line, clear_browsing_data_line, clear_site_data_line,
     config_extensions_line, configure_extension_line, delete_history_line, devtools_line,
     disable_while_typing_line, extensions_line, history_line, load_shell_line, load_unpacked_line,
-    media_devices_line, open_app_line, open_url_line, pin_browser_site_line, reply, run_app_line,
-    set_extension_enabled_line, set_log_levels_line, set_media_device_line,
+    media_devices_line, open_app_line, open_url_line, pin_browser_site_line, private_areas_line,
+    reply, run_app_line, set_extension_enabled_line, set_log_levels_line, set_media_device_line,
     set_site_permission_line, set_site_privacy_line, site_data_line, site_permissions_line,
-    site_privacy_line, uninstall_extension_line, visits_line, BrowserWindowLayout, Reply,
-    NO_SHELL_WINDOW,
+    site_privacy_line, uninstall_extension_line, visits_line, BrowserWindowLayout, PrivateArea,
+    Reply, NO_SHELL_WINDOW,
 };
 use crate::shell_path::Shell;
 use domicile_control::{
@@ -103,6 +103,14 @@ pub fn browser_windows(
 ) -> Result<Vec<BrowserWindowLayout>, CommandError> {
     match answered(socket, &browser_windows_line(), patience)? {
         Reply::BrowserWindows { windows } => Ok(windows),
+        other => Err(unexpected(socket, &other)),
+    }
+}
+
+/// Asks the engine at `socket` where private pages are drawn.
+pub fn private_areas(socket: &Path, patience: Duration) -> Result<Vec<PrivateArea>, CommandError> {
+    match answered(socket, &private_areas_line(), patience)? {
+        Reply::PrivateAreas { areas } => Ok(areas),
         other => Err(unexpected(socket, &other)),
     }
 }

@@ -1510,6 +1510,7 @@ fn screenshot_fit_shrinks_the_desk_into_a_file() {
             file: "desk.png".to_string(),
             fit: 1280,
             area: None,
+            hide_private: false,
         })
     );
     assert_eq!(
@@ -1528,6 +1529,36 @@ fn screenshot_fit_shrinks_the_desk_into_a_file() {
                 position: (-10, 20),
                 size: (300, 200),
             }),
+            hide_private: false,
+        })
+    );
+    assert_eq!(
+        run(&[
+            "screenshot",
+            "--fit",
+            "1280",
+            "--area",
+            "0,0,10x10",
+            "--hide-private",
+            "desk.png"
+        ]),
+        Ok(Invocation::ShootDesk {
+            file: "desk.png".to_string(),
+            fit: 1280,
+            area: Some(DeskRect {
+                position: (0, 0),
+                size: (10, 10),
+            }),
+            hide_private: true,
+        })
+    );
+    assert_eq!(
+        run(&["screenshot", "--fit", "1280", "--hide-private", "desk.png"]),
+        Ok(Invocation::ShootDesk {
+            file: "desk.png".to_string(),
+            fit: 1280,
+            area: None,
+            hide_private: true,
         })
     );
     assert!(run(&["screenshot", "--fit", "1280", "--area", "10,20", "desk.png"]).is_err());

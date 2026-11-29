@@ -24,10 +24,11 @@ use domicile_protocol::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::command::BrowserWindowLayout;
+use crate::command::{BrowserWindowLayout, PrivateArea};
 use crate::log_export::{file_name, report, Report};
 use crate::log_levels::changed;
 use crate::paint::Paint;
+use crate::private_shots;
 use crate::recent_log::{local_offset, Said};
 use crate::shell_path::{Shell, ShellFiles};
 use domicile_control::{
@@ -81,6 +82,11 @@ pub type Launch<'a> = &'a dyn Fn(&[String], Option<u32>) -> Result<(), String>;
 ///
 /// [`crate::compositor_socket::open_link`] in a desktop; a closure in tests.
 pub type OpenLink<'a> = &'a dyn Fn(&str) -> Result<bool, String>;
+
+/// Asks the engine where private pages are drawn.
+///
+/// [`crate::command_socket::private_areas`] in a desktop; a closure in tests.
+pub type FindingPrivateAreas<'a> = &'a dyn Fn() -> Result<Vec<PrivateArea>, String>;
 
 /// Tells the compositor to take a screenshot, into the file if one is given.
 ///
@@ -419,6 +425,7 @@ pub struct Desktop<'a> {
     pub lock: Locking<'a>,
     pub act_on_window: ActingOnWindows<'a>,
     pub shoot_desk: ShootingTheDesk<'a>,
+    pub private_areas: FindingPrivateAreas<'a>,
     pub emulate: Emulating<'a>,
     pub devtools: SendDevTools<'a>,
     pub configure_display: ConfiguringDisplays<'a>,
@@ -787,12 +794,17 @@ pub fn answer(line: &str, desktop: &Desktop) -> String {
                 Err(why) => Response::Refused { why },
             })
         }
-        Ok(Request::ShootDesk { file, fit, area }) => {
-            to_line(&match (desktop.shoot_desk)(&file, fit, area) {
+        Ok(Request::ShootDesk {
+            file,
+            fit,
+            area,
+            hide_private,
+        }) => to_line(
+            &match shot_of_the_desk(desktop, &file, fit, area, hide_private) {
                 Ok(shot) => Response::DeskShot { shot },
                 Err(why) => Response::Refused { why },
-            })
-        }
+            },
+        ),
         Ok(Request::Emulate {
             input,
             agent,
@@ -935,6 +947,33 @@ fn opened(
 /// The window `said` names, or the focused one as [`focused_window`] finds
 /// it. With `agent`, only a window that agent's seat holds, so an agent acts
 /// on its own windows.
+/// Shoots the desk into `file` with `shoot_desk`. With `hide_private`, asks
+/// where private windows are before and after, and blacks out both, so one
+/// that moves meanwhile stays hidden. Refused when nobody can say where they
+/// are.
+fn shot_of_the_desk(
+    desktop: &Desktop,
+    file: &Path,
+    fit: u32,
+    area: Option<DeskRect>,
+    hide_private: bool,
+) -> Result<DeskShot, String> {
+    if !hide_private {
+        return (desktop.shoot_desk)(file, fit, area);
+    }
+    let unknown = |why: String| {
+        format!("no screenshot: where private windows are drawn is unknown, so they can't be hidden: {why}")
+    };
+    let before = (desktop.private_areas)().map_err(unknown)?;
+    let shot = (desktop.shoot_desk)(file, fit, area)?;
+    let after = (desktop.private_areas)().map_err(unknown)?;
+    let areas = [before, after].concat();
+    if !areas.is_empty() {
+        private_shots::hide_private(file, &shot, &areas)?;
+    }
+    Ok(shot)
+}
+
 fn aimed_window(
     desktop: &Desktop,
     said: Option<&str>,

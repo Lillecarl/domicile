@@ -844,6 +844,24 @@
             "type",
             "version"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "private_areas"
+            },
+            "version": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "version"
+          ]
         }
       ]
     },
@@ -1064,6 +1082,34 @@
         "local-fonts",
         "idle-detection",
         "automatic-downloads"
+      ]
+    },
+    "PrivateArea": {
+      "description": "A rectangle of the desk that shows a private page: the page itself, or\nwhat the shell marks `data-domicile-private`, such as its title. In the\nshell page's CSS pixels, which are the desk's logical pixels.",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "width": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "x": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
       ]
     },
     "ProfileExtension": {
@@ -1405,6 +1451,26 @@
           "required": [
             "type",
             "windows"
+          ]
+        },
+        {
+          "description": "Where private pages, and what the shell marks as showing them, are\ndrawn now.",
+          "type": "object",
+          "properties": {
+            "areas": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PrivateArea"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "private_areas"
+            }
+          },
+          "required": [
+            "type",
+            "areas"
           ]
         },
         {

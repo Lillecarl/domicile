@@ -262,12 +262,15 @@ pub enum Request {
         agent: Option<u32>,
     },
     /// Write a PNG of the desk, or of its `area`, to `file`, its longer
-    /// side at most `fit` pixels. See `domicile screenshot --fit`.
+    /// side at most `fit` pixels, with private windows blacked out when
+    /// `hide_private`. See `domicile screenshot --fit`.
     ShootDesk {
         file: PathBuf,
         fit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         area: Option<DeskRect>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hide_private: bool,
     },
     /// Send `input` to the desk, or to agent session `agent`'s own seat,
     /// focusing `window` with that keyboard first when given. See `domicile

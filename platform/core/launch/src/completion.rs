@@ -371,6 +371,10 @@ fn takes(verb: &str) -> Option<Takes> {
                     name: "--area",
                     value: Some(Value::Free),
                 },
+                Flag {
+                    name: "--hide-private",
+                    value: None,
+                },
             ],
             args: &[Value::File],
             rest: None,

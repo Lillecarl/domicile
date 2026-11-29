@@ -83,6 +83,7 @@ pub mod open;
 pub mod paint;
 pub mod platform;
 pub mod power;
+pub mod private_shots;
 pub mod profile_claim;
 pub mod profile_path;
 pub mod recent_log;

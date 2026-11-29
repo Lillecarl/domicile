@@ -3,11 +3,10 @@
 //! through `domicile devtools`. They need no screenshot and work on a window
 //! the desk hides.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 
-use domicile_protocol::ListedView;
-use serde::Deserialize;
+use domicile_protocol::{ListedView, ListedWindow};
 use serde_json::{json, Map, Value};
 
 use super::changes::{changed, SETTLE};
@@ -45,7 +44,7 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
     let at = json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[x, y] in the pixels of browser_screenshot of the same page or view."});
     match tool {
         Browser::Snapshot => (
-            "Read a browser window's page, then each view it holds, as accessibility trees: one element a line, with the ref the other browser tools take. An Electron app such as Claude or Slack draws its page in views. Works on hidden windows; private ones are refused.",
+            "Read a browser window's page, then each view it holds, as accessibility trees: one element a line, with the ref the other browser tools take. An Electron app such as Claude or Slack draws its page in views. Works on hidden windows; private ones are refused, and the shell shows what it holds of them as \"(hidden: private window)\".",
             json!({"window": window}),
             vec![],
         ),
@@ -87,7 +86,7 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
             vec!["url"],
         ),
         Browser::Screenshot => (
-            "Take a WebP of a browser window's page or view as it draws, on screen or not, such as on another workspace.",
+            "Take a WebP of a browser window's page or view as it draws, on screen or not, such as on another workspace. The shell's is refused while it shows a private window: take screenshot instead, which blacks them out.",
             json!({"window": window, "view": view}),
             vec![],
         ),
@@ -311,29 +310,50 @@ impl<D: FnMut(&[String]) -> io::Result<Ran>> Page<'_, D> {
     /// The views the window holds, as `domicile list-windows` lists them, or
     /// why there are none.
     fn views(&mut self) -> io::Result<Result<Vec<ListedView>, String>> {
-        let ran = (self.domicile)(&["list-windows".to_string(), "--json".to_string()])?;
-        if !ran.success {
-            return Ok(Err(ran.stderr));
-        }
-        let windows: Vec<Listed> = serde_json::from_str(&ran.stdout).map_err(|why| {
-            io::Error::other(format!(
-                "domicile list-windows printed {:?}, which is not its windows: {why}",
-                ran.stdout
-            ))
-        })?;
+        let windows = match self.listed()? {
+            Ok(windows) => windows,
+            Err(why) => return Ok(Err(why)),
+        };
         Ok(windows
             .into_iter()
             .find(|listed| listed.id == self.window)
             .map(|listed| listed.views)
             .ok_or_else(|| format!("window {} closed", self.window)))
     }
-}
 
-/// What the browser tools read of a window `domicile list-windows` lists.
-#[derive(Deserialize)]
-struct Listed {
-    id: String,
-    views: Vec<ListedView>,
+    /// The titles and addresses of the private windows open, or why they
+    /// can't be listed. A window with no title is named after its site.
+    fn private_texts(&mut self) -> io::Result<Result<Vec<String>, String>> {
+        let windows = match self.listed()? {
+            Ok(windows) => windows,
+            Err(why) => return Ok(Err(why)),
+        };
+        let mut texts = Vec::new();
+        for window in windows.into_iter().filter(|window| window.private) {
+            let site = window.url.as_deref().and_then(|url| {
+                let host = url.split_once("://")?.1.split(['/', '?', '#']).next()?;
+                Some(host.to_string())
+            });
+            let title = (!window.title.is_empty()).then_some(window.title);
+            texts.extend(title.or(site).into_iter().chain(window.url));
+        }
+        texts.retain(|text| !text.trim().is_empty());
+        Ok(Ok(texts))
+    }
+
+    /// The windows `domicile list-windows` lists, or why it can't.
+    fn listed(&mut self) -> io::Result<Result<Vec<ListedWindow>, String>> {
+        let ran = (self.domicile)(&["list-windows".to_string(), "--json".to_string()])?;
+        if !ran.success {
+            return Ok(Err(ran.stderr));
+        }
+        serde_json::from_str(&ran.stdout).map(Ok).map_err(|why| {
+            io::Error::other(format!(
+                "domicile list-windows printed {:?}, which is not its windows: {why}",
+                ran.stdout
+            ))
+        })
+    }
 }
 
 /// Sends `$method` with `$params`, returning the tool's refusal if it fails.
@@ -403,14 +423,31 @@ fn outline_of<D: FnMut(&[String]) -> io::Result<Ran>>(
     page: &mut Page<'_, D>,
 ) -> io::Result<Result<String, String>> {
     let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+    // The shell's page holds no views, and is no window list-windows lists.
+    // It shows private windows' titles, which it marks: read after the tree,
+    // so every element the tree has is in the DOM read.
+    if page.window == SHELL {
+        let snapshot = sent!(
+            page,
+            "DOMSnapshot.captureSnapshot",
+            json!({"computedStyles": []})
+        );
+        let nodes = match private_nodes(&snapshot) {
+            Ok(nodes) => nodes,
+            Err(why) => return Ok(Err(why)),
+        };
+        let marks = match page.private_texts()? {
+            Ok(texts) => PrivateMarks { nodes, texts },
+            Err(why) => return Ok(Err(why)),
+        };
+        page.title =
+            Some(marks.unless_private(tree["nodes"][0]["name"]["value"].as_str().unwrap_or("")));
+        return Ok(Ok(outline(&tree, 0, "", &marks)));
+    }
     page.title = tree["nodes"][0]["name"]["value"]
         .as_str()
         .map(str::to_string);
-    let mut lines = outline(&tree, 0, "");
-    // The shell's page holds no views, and is no window list-windows lists.
-    if page.window == SHELL {
-        return Ok(Ok(lines));
-    }
+    let mut lines = outline(&tree, 0, "", &PrivateMarks::default());
     let views = match page.views()? {
         Ok(views) => views,
         Err(why) => return Ok(Err(why)),
@@ -424,7 +461,12 @@ fn outline_of<D: FnMut(&[String]) -> io::Result<Ran>>(
             "- view {}, at {x},{y}, {width}x{height}\n",
             view.id
         ));
-        lines.push_str(&outline(&tree, 1, &format!("{}:", view.id)));
+        lines.push_str(&outline(
+            &tree,
+            1,
+            &format!("{}:", view.id),
+            &PrivateMarks::default(),
+        ));
     }
     Ok(Ok(lines))
 }
@@ -763,7 +805,10 @@ const GROUPING: [&str; 4] = ["generic", "none", "presentation", "LineBreak"];
 /// text that repeats its parent's name is left out, as are the text boxes
 /// that split a text's name into lines. At most [`MOST`] elements, then a
 /// line saying it was cut.
-fn outline(tree: &Value, depth: usize, prefix: &str) -> String {
+///
+/// What `marks` holds is left out: one line for each element marked, and
+/// [`HIDDEN`] for any name or value that says what one holds.
+fn outline(tree: &Value, depth: usize, prefix: &str, marks: &PrivateMarks) -> String {
     let nodes: Vec<&Value> = tree["nodes"]
         .as_array()
         .map_or(Vec::new(), |nodes| nodes.iter().collect());
@@ -777,7 +822,7 @@ fn outline(tree: &Value, depth: usize, prefix: &str) -> String {
         cut: false,
     };
     if let Some(root) = nodes.first() {
-        write_node(root, &by_id, depth, "", prefix, &mut outline);
+        write_node(root, &by_id, depth, "", prefix, marks, &mut outline);
     }
     if outline.cut {
         outline
@@ -802,10 +847,20 @@ fn write_node(
     depth: usize,
     parent_name: &str,
     prefix: &str,
+    marks: &PrivateMarks,
     outline: &mut Outline,
 ) {
+    if node["backendDOMNodeId"]
+        .as_u64()
+        .is_some_and(|element| marks.nodes.contains(&element))
+    {
+        outline.lines.push_str(&"  ".repeat(depth));
+        outline.lines.push_str(&format!("- {HIDDEN}\n"));
+        return;
+    }
     let role = node["role"]["value"].as_str().unwrap_or("");
-    let name = node["name"]["value"].as_str().unwrap_or("");
+    let name = marks.unless_private(node["name"]["value"].as_str().unwrap_or(""));
+    let name = name.as_str();
     let ignored = node["ignored"].as_bool().unwrap_or(false);
     let shown = !ignored
         && role != "InlineTextBox"
@@ -831,7 +886,8 @@ fn write_node(
             .as_str()
             .filter(|value| !value.is_empty())
         {
-            lines.push_str(&format!(" value={:?}", shortened(value)));
+            let value = marks.unless_private(value);
+            lines.push_str(&format!(" value={:?}", shortened(&value)));
         }
         for property in node["properties"].as_array().into_iter().flatten() {
             let state = property["name"].as_str().unwrap_or("");
@@ -854,9 +910,107 @@ fn write_node(
     };
     for child in node["childIds"].as_array().into_iter().flatten() {
         if let Some(child) = child.as_str().and_then(|id| by_id.get(id)) {
-            write_node(child, by_id, depth_below, name_below, prefix, outline);
+            write_node(
+                child,
+                by_id,
+                depth_below,
+                name_below,
+                prefix,
+                marks,
+                outline,
+            );
         }
     }
+}
+
+/// The attribute the shell marks what it shows of a private window with, as
+/// `kPrivateAttribute` in the engine's `components/domicile/browser/
+/// private_areas.h` names it.
+const PRIVATE_MARK: &str = "data-domicile-private";
+
+/// What a snapshot of the shell says in place of what it shows of a private
+/// window.
+const HIDDEN: &str = "(hidden: private window)";
+
+/// What the shell's page shows of private windows.
+#[derive(Debug, Default)]
+struct PrivateMarks {
+    /// The DOM nodes marked [`PRIVATE_MARK`], and every node within them.
+    nodes: HashSet<u64>,
+    /// The private windows' titles and addresses.
+    texts: Vec<String>,
+}
+
+impl PrivateMarks {
+    /// `said`, or [`HIDDEN`] when it holds a private window's title or
+    /// address, as a tab's button names itself by the title within it.
+    fn unless_private(&self, said: &str) -> String {
+        if self.texts.iter().any(|text| said.contains(text.as_str())) {
+            HIDDEN.to_string()
+        } else {
+            said.to_string()
+        }
+    }
+}
+
+/// The nodes marked [`PRIVATE_MARK`] in DOMSnapshot.captureSnapshot's
+/// answer for the shell's page, and every node within them, or why it can't
+/// be read. Its nodes come parents first, by `parentIndex`, with shadow roots
+/// under their hosts.
+fn private_nodes(snapshot: &Value) -> Result<HashSet<u64>, String> {
+    let unreadable = |what: &str| {
+        format!("the shell's page answered a DOM snapshot with {what}, so what it shows of private windows can't be hidden")
+    };
+    let mark = snapshot["strings"]
+        .as_array()
+        .ok_or_else(|| unreadable("no strings"))?
+        .iter()
+        .position(|string| string == PRIVATE_MARK);
+    let mut hidden = HashSet::new();
+    let documents = snapshot["documents"]
+        .as_array()
+        .ok_or_else(|| unreadable("no documents"))?;
+    for document in documents {
+        let nodes = &document["nodes"];
+        let (Some(parents), Some(elements), Some(attributes)) = (
+            nodes["parentIndex"].as_array(),
+            nodes["backendNodeId"].as_array(),
+            nodes["attributes"].as_array(),
+        ) else {
+            return Err(unreadable(&format!("nodes it can't read: {nodes}")));
+        };
+        let mut marked = vec![false; elements.len()];
+        for (index, element) in elements.iter().enumerate() {
+            let element = element
+                .as_u64()
+                .ok_or_else(|| unreadable("a node id that is not a number"))?;
+            let within = match parents.get(index).and_then(Value::as_i64) {
+                Some(-1) | None => false,
+                Some(parent) => usize::try_from(parent)
+                    .ok()
+                    .filter(|parent| *parent < index)
+                    .map(|parent| marked[parent])
+                    .ok_or_else(|| unreadable("a node before its parent"))?,
+            };
+            // Its attributes are name and value string indexes in turn.
+            let carries_mark = mark.is_some_and(|mark| {
+                attributes
+                    .get(index)
+                    .and_then(Value::as_array)
+                    .is_some_and(|pairs| {
+                        pairs
+                            .iter()
+                            .step_by(2)
+                            .any(|name| name.as_u64() == Some(mark as u64))
+                    })
+            });
+            if within || carries_mark {
+                marked[index] = true;
+                hidden.insert(element);
+            }
+        }
+    }
+    Ok(hidden)
 }
 
 /// `text` cut to [`LONGEST`] characters.

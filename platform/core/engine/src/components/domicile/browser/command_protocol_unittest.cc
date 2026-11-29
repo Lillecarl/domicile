@@ -22,6 +22,7 @@
 #include "components/domicile/mojom/web_view_names.mojom-shared.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/gfx/geometry/rect.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -474,6 +475,16 @@ std::string Answer(std::string_view line,
     told->min_log_level = min_level;
     told->vmodule = vmodule;
   };
+  // One private page and the shell's title over it; without a shell, why
+  // the engine can't tell.
+  auto find_private_areas = [has_window](PrivateAreasFound found) {
+    if (!has_window) {
+      std::move(found).Run(base::unexpected("the shell's page went away"));
+      return;
+    }
+    std::move(found).Run(base::ok(std::vector<gfx::Rect>{
+        gfx::Rect(10, 40, 1280, 720), gfx::Rect(-4, 8, 300, 32)}));
+  };
   // Window "3" has the shell's focus; window "7" isn't drawn.
   auto list_browser_windows = [has_window]() {
     return has_window ? std::vector<BrowserWindowLayout>{{.id = "3",
@@ -512,7 +523,8 @@ std::string Answer(std::string_view line,
                  .disable_while_typing = disable_while_typing,
                  .send_devtools = send_devtools,
                  .set_log_levels = set_log_levels,
-                 .list_browser_windows = list_browser_windows},
+                 .list_browser_windows = list_browser_windows,
+                 .find_private_areas = find_private_areas},
                 base::BindOnce([](std::string* out,
                                   std::string line) { *out = std::move(line); },
                                &told->reply));
@@ -1046,6 +1058,26 @@ TEST(CommandProtocolTest, ListsNoBrowserWindowsWithoutAShell) {
             base::JSONReader::ReadDict(
                 R"({"type":"browser_windows","windows":[]})",
                 base::JSON_PARSE_RFC));
+}
+
+TEST(CommandProtocolTest, SaysWherePrivatePagesAreDrawn) {
+  Told told;
+  const std::string reply =
+      Answer(R"({"type":"private_areas","version":1})", &told);
+  EXPECT_EQ(base::JSONReader::ReadDict(reply, base::JSON_PARSE_RFC),
+            base::JSONReader::ReadDict(
+                R"({"type":"private_areas","areas":[)"
+                R"({"x":10,"y":40,"width":1280,"height":720},)"
+                R"({"x":-4,"y":8,"width":300,"height":32}]})",
+                base::JSON_PARSE_RFC));
+}
+
+TEST(CommandProtocolTest, RefusesPrivateAreasItCannotFind) {
+  Told told;
+  const std::string reply = Answer(R"({"type":"private_areas","version":1})",
+                                   &told, /*has_window=*/false);
+  EXPECT_EQ(TypeOf(reply), "refused");
+  EXPECT_THAT(WhyOf(reply), HasSubstr("the shell's page went away"));
 }
 
 TEST(CommandProtocolTest, ListsEachPermissionsDefaultAndEachSitesSetting) {

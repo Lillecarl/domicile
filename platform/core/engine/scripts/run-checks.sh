@@ -164,6 +164,7 @@ TOGETHER=(
   guard-electron-protocol
   guard-electron-web-request
   guard-agent-devtools-shell
+  guard-agent-private-areas
   guard-display-capture
   guard-webview-chrome-sheets
   guard-desktop-geometry
@@ -197,6 +198,7 @@ LAST=(
 ONCE=(
   node-runs-on-the-engine
   guard-agent-devtools-shell
+  guard-agent-private-areas
   guard-app-only-in-shell
   guard-asks-promise
   guard-browser-brand

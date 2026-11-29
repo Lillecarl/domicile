@@ -487,7 +487,7 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
             vec![],
         ),
         Tool::Screenshot => (
-            "Take a PNG of every monitor, or of an area of the last screenshot, at most 1280 pixels across. The pointer tools take points in its pixels. Slower and larger than browser_snapshot and app_snapshot: use it only for what they can't show. To read small text, take an area rather than changing windows or the layout.",
+            "Take a PNG of every monitor, or of an area of the last screenshot, at most 1280 pixels across, with private windows blacked out. The pointer tools take points in its pixels. Slower and larger than browser_snapshot and app_snapshot: use it only for what they can't show. To read small text, take an area rather than changing windows or the layout.",
             json!({"area": {"type": "array", "items": coordinate, "minItems": 4, "maxItems": 4, "description": "[x, y, width, height] of the last screenshot, to zoom into."}}),
             vec![],
         ),
@@ -1398,8 +1398,8 @@ fn string(arguments: &Map<String, Value>, name: &str) -> Result<Option<String>, 
     }
 }
 
-/// Runs `domicile screenshot --fit` into a temporary file, of argument
-/// `area` of the last screenshot if given, answers the PNG, and keeps how its
+/// Runs `domicile screenshot --fit --hide-private` into a temporary file, of
+/// argument `area` of the last screenshot if given, answers the PNG, and keeps how its
 /// pixels map to the desk's in `view`.
 fn screenshot(
     arguments: &Map<String, Value>,
@@ -1423,6 +1423,8 @@ fn screenshot(
             area.into_iter()
                 .flat_map(|area| ["--area".to_string(), area]),
         )
+        // Agents never see private windows.
+        .chain(["--hide-private".to_string()])
         .chain([file.to_string_lossy().into_owned()])
         .collect::<Vec<_>>(),
     )?;

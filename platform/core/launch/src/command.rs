@@ -171,6 +171,9 @@ pub enum Reply {
     DevTools { result: serde_json::Value },
     /// Every browser window as the user has it now, in open order.
     BrowserWindows { windows: Vec<BrowserWindowLayout> },
+    /// Where private pages, and what the shell marks as showing them, are
+    /// drawn now.
+    PrivateAreas { areas: Vec<PrivateArea> },
     /// The engine refused, with its reason.
     Refused { why: String },
 }
@@ -188,6 +191,17 @@ pub struct BrowserWindowLayout {
     pub width: Option<u32>,
     #[serde(default)]
     pub height: Option<u32>,
+}
+
+/// A rectangle of the desk that shows a private page: the page itself, or
+/// what the shell marks `data-domicile-private`, such as its title. In the
+/// shell page's CSS pixels, which are the desk's logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+pub struct PrivateArea {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 /// The request to serve `shell`.
@@ -459,6 +473,11 @@ pub fn browser_windows_line() -> String {
     line(&Command::BrowserWindows { version: VERSION })
 }
 
+/// The request for where private pages are drawn.
+pub fn private_areas_line() -> String {
+    line(&Command::PrivateAreas { version: VERSION })
+}
+
 /// The JSON Schema of the command socket: each [`Command`] as this side
 /// writes it and each [`Reply`] as this side reads it, with every type they
 /// hold as a definition.
@@ -651,6 +670,9 @@ enum Command<'a> {
         params: &'a serde_json::Value,
     },
     BrowserWindows {
+        version: u32,
+    },
+    PrivateAreas {
         version: u32,
     },
 }

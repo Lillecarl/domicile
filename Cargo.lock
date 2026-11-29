@@ -643,6 +643,7 @@ dependencies = [
  "oxc_allocator",
  "oxc_parser",
  "oxc_span",
+ "png",
  "schemars",
  "serde",
  "serde_json",

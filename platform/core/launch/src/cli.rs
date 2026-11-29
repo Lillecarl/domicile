@@ -118,7 +118,8 @@ pub enum CliError {
     ExtraToSave { extra: String },
     #[error(
         "screenshot --fit takes the most pixels the picture may be across or \
-         down, maybe --area and an area of the desk, then the file to write:\n\n    \
+         down, maybe --area and an area of the desk, maybe --hide-private, then \
+         the file to write:\n\n    \
          domicile screenshot --fit 1280 --area 0,0,1920x1080 desk.png\n"
     )]
     NotAFit,
@@ -390,6 +391,8 @@ pub enum Invocation {
         file: String,
         fit: u32,
         area: Option<DeskRect>,
+        /// Black out private windows, for an agent.
+        hide_private: bool,
     },
     /// Check that the compositor takes this config, without running a desktop.
     Check { config: PathBuf },
@@ -749,14 +752,18 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
                         ),
                         None => None,
                     };
+                    let hide_private = args.next_if(|said| said == "--hide-private").is_some();
                     match (
                         fit.and_then(|fit| fit.parse().ok()),
                         args.next(),
                         args.next(),
                     ) {
-                        (Some(fit), Some(file), None) => {
-                            Ok(Invocation::ShootDesk { file, fit, area })
-                        }
+                        (Some(fit), Some(file), None) => Ok(Invocation::ShootDesk {
+                            file,
+                            fit,
+                            area,
+                            hide_private,
+                        }),
                         _ => Err(CliError::NotAFit),
                     }
                 }

@@ -54,12 +54,14 @@
 #include "components/domicile/browser/browser_window_listing.h"
 #include "components/domicile/browser/context_menu.h"
 #include "components/domicile/browser/notification_window.h"
+#include "components/domicile/browser/private_areas.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "components/domicile/browser/web_view_partition.h"
 #include "components/domicile/common/domicile_scheme.h"
 #include "components/embedder_support/user_agent_utils.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/browser_context.h"
+#include "content/public/browser/browser_thread.h"
 #include "content/public/browser/document_service.h"
 #include "content/public/browser/domicile_agent_input.h"
 #include "content/public/browser/navigation_controller.h"
@@ -68,9 +70,11 @@
 #include "content/public/browser/notification_event_dispatcher.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
+#include "content/public/browser/render_widget_host_iterator.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "content/public/common/isolated_world_ids.h"
 #include "content/public/common/url_constants.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
@@ -81,6 +85,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 #include "url/gurl.h"
 
@@ -2382,6 +2387,79 @@ std::vector<PointerOverWindow> BrowserWindowsAt(const gfx::PointF& at) {
   return DeskWindows::For(
              Profile::FromBrowserContext(shell->GetBrowserContext()))
       .At(on_screen);
+}
+
+namespace {
+
+// The world FindShellPrivateAreas reads the shell's page in: Chrome's internal
+// one, ISOLATED_WORLD_ID_CHROME_INTERNAL, which no page script reaches.
+constexpr int32_t kChromeInternalWorld =
+    content::ISOLATED_WORLD_ID_CONTENT_END + 1;
+
+}  // namespace
+
+void FindShellPrivateAreas(
+    base::OnceCallback<void(
+        base::expected<std::vector<gfx::Rect>, std::string> areas)> found) {
+  CHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  content::WebContents* shell = ShellContentsIn(nullptr);
+  if (shell == nullptr) {
+    std::move(found).Run(std::vector<gfx::Rect>());
+    return;
+  }
+  content::RenderWidgetHostView* page = shell->GetRenderWidgetHostView();
+  if (page == nullptr) {
+    std::move(found).Run(base::unexpected(
+        "the shell's page has no view, so where it draws private pages is "
+        "unknown"));
+    return;
+  }
+  // Each widget of a private page the desk shows: the page, its frames in
+  // processes of their own, and its popups, such as a <select>'s list. As
+  // BrowserWindowsAt finds a point's: its view's bounds on screen, less the
+  // shell page's.
+  const gfx::Vector2d shell_origin = page->GetViewBounds().OffsetFromOrigin();
+  std::vector<gfx::Rect> areas;
+  std::unique_ptr<content::RenderWidgetHostIterator> widgets =
+      content::RenderWidgetHost::GetRenderWidgetHosts();
+  while (content::RenderWidgetHost* widget = widgets->GetNextHost()) {
+    content::WebContents* owner = content::DomicilePageOfWidget(widget);
+    content::RenderWidgetHostView* view = widget->GetView();
+    if (owner == nullptr || !owner->GetBrowserContext()->IsOffTheRecord() ||
+        view == nullptr || !view->IsShowing() ||
+        view->GetViewBounds().IsEmpty()) {
+      continue;
+    }
+    areas.push_back(view->GetViewBounds() - shell_origin);
+  }
+  VLOG(1) << "domicile: " << areas.size()
+          << " widgets of private pages are drawn; asking the shell what "
+             "else it marks private";
+  // A shell page that goes before it answers leaves nothing to answer for:
+  // refused, so a screenshot that asked is not taken.
+  shell->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+      kMarkedPrivateScript,
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+          base::BindOnce(
+              [](std::vector<gfx::Rect> areas,
+                 base::OnceCallback<void(base::expected<std::vector<gfx::Rect>,
+                                                        std::string>)> found,
+                 base::Value said) {
+                base::expected<std::vector<gfx::Rect>, std::string> marked =
+                    MarkedPrivateAreas(said);
+                if (!marked.has_value()) {
+                  LOG(WARNING) << "domicile: " << marked.error();
+                  std::move(found).Run(base::unexpected(marked.error()));
+                  return;
+                }
+                VLOG(1) << "domicile: the shell marks " << marked->size()
+                        << " areas private";
+                areas.insert(areas.end(), marked->begin(), marked->end());
+                std::move(found).Run(std::move(areas));
+              },
+              std::move(areas), std::move(found)),
+          base::Value()),
+      kChromeInternalWorld);
 }
 
 void BindBrowserWindows(content::RenderFrameHost* frame,

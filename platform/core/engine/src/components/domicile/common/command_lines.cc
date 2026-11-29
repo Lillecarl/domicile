@@ -152,6 +152,7 @@ bool ReadFields(const base::DictValue& dict, CommandSetLogLevels& out, Path& at)
 bool ReadFields(const base::DictValue& dict, CommandDisableWhileTyping& out, Path& at);
 bool ReadFields(const base::DictValue& dict, CommandDevtools& out, Path& at);
 bool ReadFields(const base::DictValue& dict, CommandBrowserWindows& out, Path& at);
+bool ReadFields(const base::DictValue& dict, CommandPrivateAreas& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Command& out, Path& at);
 
 template <typename T>
@@ -713,6 +714,10 @@ bool ReadFields(const base::DictValue& dict, CommandBrowserWindows& out, Path& a
   return Required(dict, "version", out.version, at);
 }
 
+bool ReadFields(const base::DictValue& dict, CommandPrivateAreas& out, Path& at) {
+  return Required(dict, "version", out.version, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Command& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -798,6 +803,9 @@ bool ReadFields(const base::DictValue& dict, Command& out, Path& at) {
   }
   if (*tag == "browser_windows") {
     return ReadFields(dict, out.emplace<CommandBrowserWindows>(), at);
+  }
+  if (*tag == "private_areas") {
+    return ReadFields(dict, out.emplace<CommandPrivateAreas>(), at);
   }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
@@ -924,7 +932,8 @@ bool ReadsCommand(std::string_view type) {
          type == "set_log_levels" ||
          type == "disable_while_typing" ||
          type == "devtools" ||
-         type == "browser_windows";
+         type == "browser_windows" ||
+         type == "private_areas";
 }
 
 }  // namespace domicile::command_wire

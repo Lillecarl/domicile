@@ -106,7 +106,7 @@ pub fn start<C: Connection>(
     // M5: set it up; the TV answers with M6 SETUP and M7 PLAY.
     talk.exchange(trigger("SETUP"))?;
     let deadline = Instant::now() + ANSWER_WITHIN;
-    while !talk.playing {
+    while !talk.stream.playing {
         talk.hear(deadline)?;
     }
     Ok(Playing { talk, negotiated })
@@ -118,13 +118,13 @@ impl<C: Connection> Playing<C> {
     pub fn serve(mut self, stop: &AtomicBool) -> Result<Ended, SessionError> {
         let keepalive = SESSION_TIMEOUT / 2;
         let mut next_keepalive = Instant::now() + keepalive;
-        while !self.talk.torn_down {
+        while !self.talk.stream.torn_down {
             if stop.load(Ordering::Relaxed) {
                 // M5: ask the TV to tear it down; it says TEARDOWN. A TV that
                 // does not is left: the stream stops either way.
                 self.talk.send(trigger("TEARDOWN"))?;
                 let deadline = Instant::now() + ANSWER_WITHIN;
-                while !self.talk.torn_down && self.talk.hear(deadline).is_ok() {}
+                while !self.talk.stream.torn_down && self.talk.hear(deadline).is_ok() {}
                 return Ok(Ended::Stopped);
             }
             if Instant::now() >= next_keepalive {
@@ -157,7 +157,15 @@ struct Talk<C: Connection> {
     cseq: u32,
     /// Since when the oldest request sent is unanswered.
     unanswered_since: Option<Instant>,
+    stream: Stream,
+}
+
+/// What the TV's requests have done to the stream, and how each is answered.
+#[derive(Debug, Default)]
+struct Stream {
+    /// The TV said `PLAY`.
     playing: bool,
+    /// The TV said `TEARDOWN`.
     torn_down: bool,
 }
 
@@ -167,8 +175,7 @@ impl<C: Connection> Talk<C> {
             reader: BufReader::new(connection),
             cseq: 0,
             unanswered_since: None,
-            playing: false,
-            torn_down: false,
+            stream: Stream::default(),
         }
     }
 
@@ -253,13 +260,15 @@ impl<C: Connection> Talk<C> {
                 Ok(Some(response))
             }
             Message::Request(request) => {
-                let answer = self.answer(&request);
+                let answer = self.stream.answer(&request);
                 rtsp::write(self.reader.get_mut(), &Message::Response(answer))?;
                 Ok(None)
             }
         }
     }
+}
 
+impl Stream {
     /// The answer to the TV's `request`.
     fn answer(&mut self, request: &Request) -> Response {
         let ok = request.ok();

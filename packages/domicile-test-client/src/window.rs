@@ -470,6 +470,13 @@ struct Client {
     /// name the compositor passes to the chrome. `None` until the seat has a
     /// pointer.
     cursor: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
+    /// The outputs, and which the surface is on.
+    outputs: Outputs,
+}
+
+/// The bound outputs, their scales, and which the surface is on.
+#[derive(Default)]
+struct Outputs {
     /// Each output's scale.
     ///
     /// Per output because a surface on two screens draws for the denser
@@ -482,7 +489,63 @@ struct Client {
     /// `wl_registry.global_remove` identifies outputs by this name, so it is
     /// needed to drop a removed output's `scales` and `entered` entries. No
     /// test removes an output yet, so this path is untested.
-    outputs: Vec<(u32, wl_output::WlOutput)>,
+    bound: Vec<(u32, wl_output::WlOutput)>,
+}
+
+impl Outputs {
+    /// Keep `output`, announced as `name`.
+    fn bound(&mut self, name: u32, output: wl_output::WlOutput) {
+        self.bound.push((name, output));
+    }
+
+    /// The first output bound, which a fullscreen window asks for.
+    fn first(&self) -> Option<&wl_output::WlOutput> {
+        self.bound.first().map(|(_, output)| output)
+    }
+
+    /// Forget the output announced as `name`. Whether one was bound.
+    fn removed(&mut self, name: u32) -> bool {
+        let Some(at) = self.bound.iter().position(|(named, _)| named == &name) else {
+            return false;
+        };
+        let gone = self.bound.remove(at).1.id();
+        self.scales.retain(|(id, _)| id != &gone);
+        self.entered.retain(|id| id != &gone);
+        true
+    }
+
+    /// The surface entered output `on`.
+    fn entered(&mut self, on: ObjectId) {
+        if !self.entered.contains(&on) {
+            self.entered.push(on);
+        }
+    }
+
+    /// The surface left output `off`.
+    fn left(&mut self, off: &ObjectId) {
+        self.entered.retain(|on| on != off);
+    }
+
+    /// Output `of` draws at `factor`.
+    fn scaled(&mut self, of: ObjectId, factor: i32) {
+        match self.scales.iter_mut().find(|(id, _)| id == &of) {
+            Some((_, scale)) => *scale = factor,
+            None => self.scales.push((of, factor)),
+        }
+    }
+
+    /// The highest scale among the outputs the surface is on.
+    ///
+    /// `None` before the first `wl_surface.enter`, and after the surface leaves
+    /// its last output. The caller keeps the current scale then, rather than
+    /// dropping to 1x and back.
+    fn wanted_scale(&self) -> Option<i32> {
+        self.entered
+            .iter()
+            .filter_map(|on| self.scales.iter().find(|(id, _)| id == on))
+            .map(|(_, scale)| *scale)
+            .max()
+    }
 }
 
 /// The clipboard and primary selection devices.
@@ -739,9 +802,7 @@ impl Client {
             configured: false,
             frame: 0,
             cursor: None,
-            scales: Vec::new(),
-            entered: Vec::new(),
-            outputs: Vec::new(),
+            outputs: Outputs::default(),
         }
     }
 
@@ -1145,19 +1206,6 @@ impl Client {
         Ok(())
     }
 
-    /// The highest scale among the outputs the surface is on.
-    ///
-    /// `None` before the first `wl_surface.enter`, and after the surface leaves
-    /// its last output. The caller keeps the current scale then, rather than
-    /// dropping to 1x and back.
-    fn wanted_scale(&self) -> Option<i32> {
-        self.entered
-            .iter()
-            .filter_map(|on| self.scales.iter().find(|(id, _)| id == on))
-            .map(|(_, scale)| *scale)
-            .max()
-    }
-
     /// Rebuild the buffers if the wanted scale changed.
     ///
     /// The buffer grows and the surface does not; `tests/density.rs` checks
@@ -1165,7 +1213,7 @@ impl Client {
     fn follow(&mut self, handle: &QueueHandle<Client>) -> Result<(), ClientError> {
         let paint = self.paint();
         // On no output: keep the current scale.
-        let Some(wanted) = self.wanted_scale() else {
+        let Some(wanted) = self.outputs.wanted_scale() else {
             return Ok(());
         };
         // Outputs announce their scale before `open` creates the surface.
@@ -2013,7 +2061,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 if interface == "wl_output" {
                     let output: wl_output::WlOutput =
                         registry.bind(name, version.min(4), handle, ());
-                    client.outputs.push((name, output));
+                    client.outputs.bound(name, output);
                 }
                 client.globals.named.push((name, interface, version));
             }
@@ -2021,12 +2069,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 // The compositor sends no `wl_surface.leave` for a removed
                 // output, so drop its state here and rescale.
                 client.globals.named.retain(|(named, _, _)| named != &name);
-                let Some(at) = client.outputs.iter().position(|(named, _)| named == &name) else {
+                if !client.outputs.removed(name) {
                     return;
-                };
-                let gone = client.outputs.remove(at).1.id();
-                client.scales.retain(|(id, _)| id != &gone);
-                client.entered.retain(|id| id != &gone);
+                }
                 follow_or_stop(client, handle);
             }
             _ => {}
@@ -2289,7 +2334,7 @@ fn ask(client: &Client, toplevel: &xdg_toplevel::XdgToplevel, ask_to: AskTo) {
             crate::say!(toplevel.id(), "unset_maximized()");
         }
         AskTo::Fullscreen => {
-            let output = client.outputs.first().map(|(_, output)| output);
+            let output = client.outputs.first();
             toplevel.set_fullscreen(output);
             crate::say!(
                 toplevel.id(),
@@ -2989,15 +3034,11 @@ impl Dispatch<wl_surface::WlSurface, ()> for Client {
         match event {
             wl_surface::Event::Enter { output } => {
                 crate::say!(surface.id(), "enter({})", output.id());
-                let on = output.id();
-                if !client.entered.contains(&on) {
-                    client.entered.push(on);
-                }
+                client.outputs.entered(output.id());
             }
             wl_surface::Event::Leave { output } => {
                 crate::say!(surface.id(), "leave({})", output.id());
-                let off = output.id();
-                client.entered.retain(|on| on != &off);
+                client.outputs.left(&output.id());
             }
             _ => return,
         }
@@ -3065,11 +3106,7 @@ impl Dispatch<wl_output::WlOutput, ()> for Client {
             }
             wl_output::Event::Scale { factor } => {
                 crate::say!(output.id(), "scale({})", factor);
-                let of = output.id();
-                match client.scales.iter_mut().find(|(id, _)| id == &of) {
-                    Some((_, scale)) => *scale = factor,
-                    None => client.scales.push((of, factor)),
-                }
+                client.outputs.scaled(output.id(), factor);
             }
             wl_output::Event::Done => {
                 crate::say!(output.id(), "done()");

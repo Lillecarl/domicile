@@ -9,6 +9,40 @@ import {
   writerOfLines,
 } from "./wire-cpp";
 
+/** A line whose `method` names which of its alternatives' keys it has. */
+const FLATTENED: RootSchema = {
+  $defs: {
+    Line: {
+      oneOf: [
+        {
+          oneOf: [
+            {
+              properties: {
+                method: { const: "get", type: "string" },
+                url: { type: "string" },
+              },
+              required: ["method", "url"],
+              type: "object",
+            },
+            {
+              properties: { method: { const: "flush", type: "string" } },
+              required: ["method"],
+              type: "object",
+            },
+          ],
+          properties: {
+            call: { format: "int32", type: "integer" },
+            type: { const: "call", type: "string" },
+          },
+          required: ["type", "call"],
+          type: "object",
+        },
+      ],
+    },
+  },
+  title: "Line",
+};
+
 /** A union of lines, as schemars writes `HostMessage`. */
 const linesOf = (
   lines: Readonly<Record<string, Readonly<Record<string, JsonSchema>>>>,
@@ -219,6 +253,58 @@ describe("readerOfLines", () => {
     );
   });
 
+  it("names the type of each line it reads by the line's struct", () => {
+    const { header } = read(PRESENCES, ["shown"]);
+    expect(header).toContain(
+      "template <typename Line>\ninline constexpr std::string_view kTypeOf = std::string_view();",
+    );
+    expect(header).toContain(
+      'template <>\ninline constexpr std::string_view kTypeOf<TestLineShown> =\n    "shown";',
+    );
+    expect(header).not.toContain("kTypeOf<TestLineUnread>");
+  });
+
+  it("reads a union flattened into a line from the line's own keys", () => {
+    const { header, source } = read(FLATTENED, ["call"]);
+    expect(header).toContain(
+      "struct TestLineCallGet {\n  std::string url;\n};",
+    );
+    expect(header).toContain(
+      "using TestLineCallMethod = std::variant<TestLineCallGet, TestLineCallFlush>;",
+    );
+    expect(header).toContain(
+      "  int32_t call = 0;\n  TestLineCallMethod method;\n};",
+    );
+    expect(source).toContain(
+      'Required(dict, "call", out.call, at) &&\n         ReadFields(dict, out.method, at)',
+    );
+    expect(source).toContain('dict.FindString("method")');
+  });
+
+  it("refuses flattened alternatives that name no tag", () => {
+    const untagged: RootSchema = {
+      $defs: {
+        Line: {
+          oneOf: [
+            {
+              oneOf: [
+                { properties: { url: { type: "string" } }, type: "object" },
+                { properties: { all: { type: "boolean" } }, type: "object" },
+              ],
+              properties: { type: { const: "call", type: "string" } },
+              required: ["type"],
+              type: "object",
+            },
+          ],
+        },
+      },
+      title: "Line",
+    };
+    expect(() => read(untagged, ["call"])).toThrow(
+      "TestLineCall's alternatives have no tag they all name",
+    );
+  });
+
   it("declares nothing ahead when no list holds its own definition", () => {
     expect(read(PRESENCES, ["shown"]).header).not.toMatch(/^struct \w+;$/m);
   });
@@ -275,6 +361,16 @@ describe("writerOfLines", () => {
     expect(beside.header).not.toContain("enum class Tilt {");
     expect(beside.header).not.toContain("NameOf(Tilt");
     expect(beside.header).toContain('#include "components/test/test_lines.h"');
+  });
+
+  it("writes a flattened union's keys beside the line's own", () => {
+    const { source } = writerOfLines(FLATTENED, {
+      header: ["A test."],
+      lines: [{ name: "TestOut", union: "Line", writes: ["call"] }],
+      path: "components/test/test_out.h",
+    });
+    expect(source).toContain("  dict.Merge(FieldsOf(value.method));\n");
+    expect(source).toContain('dict.Set("method", TagOf(held));');
   });
 
   it("writes a line the reader beside it reads with that reader's struct", () => {

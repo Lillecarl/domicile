@@ -175,6 +175,44 @@ bool ReadFields(const base::DictValue& dict, RequestDownloadAnswer& out, Path& a
 bool Named(std::string_view name, DownloadAction& out);
 bool Read(const base::Value& value, DownloadAction& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestDownloadControl& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesGetFilter& out, Path& at);
+bool Read(const base::Value& value, RequestSessionCallCookiesGetFilter& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesGet& out, Path& at);
+bool Named(std::string_view name, CookieSameSite& out);
+bool Read(const base::Value& value, CookieSameSite& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesSetDetails& out, Path& at);
+bool Read(const base::Value& value, RequestSessionCallCookiesSetDetails& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesSet& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesRemove& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesFlush& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesWatch& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearStorageData& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearCache& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallSetUserAgent& out, Path& at);
+bool Named(std::string_view name, OriginMatchingMode& out);
+bool Read(const base::Value& value, OriginMatchingMode& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearData& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearAuthCache& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearCodeCaches& out, Path& at);
+bool Named(std::string_view name, HostCacheUsage& out);
+bool Read(const base::Value& value, HostCacheUsage& out, Path& at);
+bool Named(std::string_view name, DnsQueryType& out);
+bool Read(const base::Value& value, DnsQueryType& out, Path& at);
+bool Named(std::string_view name, SecureDnsPolicy& out);
+bool Read(const base::Value& value, SecureDnsPolicy& out, Path& at);
+bool Named(std::string_view name, HostResolverSource& out);
+bool Read(const base::Value& value, HostResolverSource& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallResolveHost& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallPreconnectSockets& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallStoragePath& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallSetCodeCachePath& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearSharedDictionaryCache& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearSharedDictionaryCacheForIsolationKey& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallGetSharedDictionaryInfo& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallGetSharedDictionaryUsageInfo& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallServiceWorkersWatch& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCallMethod& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSessionCall& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -977,6 +1015,392 @@ bool ReadFields(const base::DictValue& dict, RequestDownloadControl& out, Path& 
          Required(dict, "download", out.download, at);
 }
 
+bool Read(const base::Value& value, RequestSessionCallCookiesGetFilter& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesGetFilter& out, Path& at) {
+  return Optional(dict, "domain", out.domain, at) &&
+         Optional(dict, "http_only", out.http_only, at) &&
+         Optional(dict, "name", out.name, at) &&
+         Optional(dict, "path", out.path, at) &&
+         Optional(dict, "secure", out.secure, at) &&
+         Optional(dict, "session", out.session, at) &&
+         Optional(dict, "url", out.url, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesGet& out, Path& at) {
+  return Optional(dict, "filter", out.filter, at);
+}
+
+bool Named(std::string_view name, CookieSameSite& out) {
+  if (name == "unspecified") {
+    out = CookieSameSite::kUnspecified;
+    return true;
+  }
+  if (name == "no_restriction") {
+    out = CookieSameSite::kNoRestriction;
+    return true;
+  }
+  if (name == "lax") {
+    out = CookieSameSite::kLax;
+    return true;
+  }
+  if (name == "strict") {
+    out = CookieSameSite::kStrict;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, CookieSameSite& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no CookieSameSite"}));
+}
+
+bool Read(const base::Value& value, RequestSessionCallCookiesSetDetails& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesSetDetails& out, Path& at) {
+  return Optional(dict, "domain", out.domain, at) &&
+         Optional(dict, "expiration_date", out.expiration_date, at) &&
+         Defaulted(dict, "http_only", out.http_only, at) &&
+         Optional(dict, "name", out.name, at) &&
+         Optional(dict, "path", out.path, at) &&
+         Optional(dict, "same_site", out.same_site, at) &&
+         Defaulted(dict, "secure", out.secure, at) &&
+         Required(dict, "url", out.url, at) &&
+         Optional(dict, "value", out.value, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesSet& out, Path& at) {
+  return Required(dict, "details", out.details, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesRemove& out, Path& at) {
+  return Required(dict, "name", out.name, at) &&
+         Required(dict, "url", out.url, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesFlush& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallCookiesWatch& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearStorageData& out, Path& at) {
+  return Optional(dict, "origin", out.origin, at) &&
+         Optional(dict, "storages", out.storages, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearCache& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallSetUserAgent& out, Path& at) {
+  return Required(dict, "user_agent", out.user_agent, at);
+}
+
+bool Named(std::string_view name, OriginMatchingMode& out) {
+  if (name == "third-parties-included") {
+    out = OriginMatchingMode::kThirdPartiesIncluded;
+    return true;
+  }
+  if (name == "origin-in-all-contexts") {
+    out = OriginMatchingMode::kOriginInAllContexts;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, OriginMatchingMode& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no OriginMatchingMode"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearData& out, Path& at) {
+  return Defaulted(dict, "avoid_closing_connections", out.avoid_closing_connections, at) &&
+         Optional(dict, "data_types", out.data_types, at) &&
+         Optional(dict, "exclude_origins", out.exclude_origins, at) &&
+         Optional(dict, "origin_matching_mode", out.origin_matching_mode, at) &&
+         Optional(dict, "origins", out.origins, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearAuthCache& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearCodeCaches& out, Path& at) {
+  return Optional(dict, "urls", out.urls, at);
+}
+
+bool Named(std::string_view name, HostCacheUsage& out) {
+  if (name == "allowed") {
+    out = HostCacheUsage::kAllowed;
+    return true;
+  }
+  if (name == "staleAllowed") {
+    out = HostCacheUsage::kStaleAllowed;
+    return true;
+  }
+  if (name == "disallowed") {
+    out = HostCacheUsage::kDisallowed;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, HostCacheUsage& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no HostCacheUsage"}));
+}
+
+bool Named(std::string_view name, DnsQueryType& out) {
+  if (name == "A") {
+    out = DnsQueryType::kA;
+    return true;
+  }
+  if (name == "AAAA") {
+    out = DnsQueryType::kAAAA;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, DnsQueryType& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no DnsQueryType"}));
+}
+
+bool Named(std::string_view name, SecureDnsPolicy& out) {
+  if (name == "allow") {
+    out = SecureDnsPolicy::kAllow;
+    return true;
+  }
+  if (name == "disable") {
+    out = SecureDnsPolicy::kDisable;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, SecureDnsPolicy& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no SecureDnsPolicy"}));
+}
+
+bool Named(std::string_view name, HostResolverSource& out) {
+  if (name == "any") {
+    out = HostResolverSource::kAny;
+    return true;
+  }
+  if (name == "system") {
+    out = HostResolverSource::kSystem;
+    return true;
+  }
+  if (name == "dns") {
+    out = HostResolverSource::kDns;
+    return true;
+  }
+  if (name == "mdns") {
+    out = HostResolverSource::kMdns;
+    return true;
+  }
+  if (name == "localOnly") {
+    out = HostResolverSource::kLocalOnly;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, HostResolverSource& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no HostResolverSource"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallResolveHost& out, Path& at) {
+  return Optional(dict, "cache_usage", out.cache_usage, at) &&
+         Required(dict, "host", out.host, at) &&
+         Optional(dict, "query_type", out.query_type, at) &&
+         Optional(dict, "secure_dns_policy", out.secure_dns_policy, at) &&
+         Optional(dict, "source", out.source, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallPreconnectSockets& out, Path& at) {
+  return Required(dict, "sockets", out.sockets, at) &&
+         Required(dict, "url", out.url, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallStoragePath& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallSetCodeCachePath& out, Path& at) {
+  return Required(dict, "path", out.path, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearSharedDictionaryCache& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallClearSharedDictionaryCacheForIsolationKey& out, Path& at) {
+  return Required(dict, "frame_origin", out.frame_origin, at) &&
+         Required(dict, "top_frame_site", out.top_frame_site, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallGetSharedDictionaryInfo& out, Path& at) {
+  return Required(dict, "frame_origin", out.frame_origin, at) &&
+         Required(dict, "top_frame_site", out.top_frame_site, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallGetSharedDictionaryUsageInfo& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallServiceWorkersWatch& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCallMethod& out, Path& at) {
+  const std::string* tag = dict.FindString("method");
+  if (!tag) {
+    return at.Fail("has no string `method`");
+  }
+  if (*tag == "cookies_get") {
+    return ReadFields(dict, out.emplace<RequestSessionCallCookiesGet>(), at);
+  }
+  if (*tag == "cookies_set") {
+    return ReadFields(dict, out.emplace<RequestSessionCallCookiesSet>(), at);
+  }
+  if (*tag == "cookies_remove") {
+    return ReadFields(dict, out.emplace<RequestSessionCallCookiesRemove>(), at);
+  }
+  if (*tag == "cookies_flush") {
+    return ReadFields(dict, out.emplace<RequestSessionCallCookiesFlush>(), at);
+  }
+  if (*tag == "cookies_watch") {
+    return ReadFields(dict, out.emplace<RequestSessionCallCookiesWatch>(), at);
+  }
+  if (*tag == "clear_storage_data") {
+    return ReadFields(dict, out.emplace<RequestSessionCallClearStorageData>(), at);
+  }
+  if (*tag == "clear_cache") {
+    return ReadFields(dict, out.emplace<RequestSessionCallClearCache>(), at);
+  }
+  if (*tag == "set_user_agent") {
+    return ReadFields(dict, out.emplace<RequestSessionCallSetUserAgent>(), at);
+  }
+  if (*tag == "clear_data") {
+    return ReadFields(dict, out.emplace<RequestSessionCallClearData>(), at);
+  }
+  if (*tag == "clear_auth_cache") {
+    return ReadFields(dict, out.emplace<RequestSessionCallClearAuthCache>(), at);
+  }
+  if (*tag == "clear_code_caches") {
+    return ReadFields(dict, out.emplace<RequestSessionCallClearCodeCaches>(), at);
+  }
+  if (*tag == "resolve_host") {
+    return ReadFields(dict, out.emplace<RequestSessionCallResolveHost>(), at);
+  }
+  if (*tag == "preconnect_sockets") {
+    return ReadFields(dict, out.emplace<RequestSessionCallPreconnectSockets>(), at);
+  }
+  if (*tag == "storage_path") {
+    return ReadFields(dict, out.emplace<RequestSessionCallStoragePath>(), at);
+  }
+  if (*tag == "set_code_cache_path") {
+    return ReadFields(dict, out.emplace<RequestSessionCallSetCodeCachePath>(), at);
+  }
+  if (*tag == "clear_shared_dictionary_cache") {
+    return ReadFields(dict, out.emplace<RequestSessionCallClearSharedDictionaryCache>(), at);
+  }
+  if (*tag == "clear_shared_dictionary_cache_for_isolation_key") {
+    return ReadFields(dict, out.emplace<RequestSessionCallClearSharedDictionaryCacheForIsolationKey>(), at);
+  }
+  if (*tag == "get_shared_dictionary_info") {
+    return ReadFields(dict, out.emplace<RequestSessionCallGetSharedDictionaryInfo>(), at);
+  }
+  if (*tag == "get_shared_dictionary_usage_info") {
+    return ReadFields(dict, out.emplace<RequestSessionCallGetSharedDictionaryUsageInfo>(), at);
+  }
+  if (*tag == "service_workers_watch") {
+    return ReadFields(dict, out.emplace<RequestSessionCallServiceWorkersWatch>(), at);
+  }
+  return at.Fail(base::StrCat(
+      {"has a `method` of `", *tag, "`, which this engine does not read"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSessionCall& out, Path& at) {
+  return Required(dict, "call", out.call, at) &&
+         Required(dict, "session", out.session, at) &&
+         ReadFields(dict, out.method, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -1120,6 +1544,9 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   if (*tag == "download_control") {
     return ReadFields(dict, out.emplace<RequestDownloadControl>(), at);
   }
+  if (*tag == "session_call") {
+    return ReadFields(dict, out.emplace<RequestSessionCall>(), at);
+  }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
 }
@@ -1250,6 +1677,78 @@ std::string_view NameOf(DownloadAction value) {
   NOTREACHED();
 }
 
+std::string_view NameOf(CookieSameSite value) {
+  switch (value) {
+    case CookieSameSite::kUnspecified:
+      return "unspecified";
+    case CookieSameSite::kNoRestriction:
+      return "no_restriction";
+    case CookieSameSite::kLax:
+      return "lax";
+    case CookieSameSite::kStrict:
+      return "strict";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(OriginMatchingMode value) {
+  switch (value) {
+    case OriginMatchingMode::kThirdPartiesIncluded:
+      return "third-parties-included";
+    case OriginMatchingMode::kOriginInAllContexts:
+      return "origin-in-all-contexts";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(HostCacheUsage value) {
+  switch (value) {
+    case HostCacheUsage::kAllowed:
+      return "allowed";
+    case HostCacheUsage::kStaleAllowed:
+      return "staleAllowed";
+    case HostCacheUsage::kDisallowed:
+      return "disallowed";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(DnsQueryType value) {
+  switch (value) {
+    case DnsQueryType::kA:
+      return "A";
+    case DnsQueryType::kAAAA:
+      return "AAAA";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(SecureDnsPolicy value) {
+  switch (value) {
+    case SecureDnsPolicy::kAllow:
+      return "allow";
+    case SecureDnsPolicy::kDisable:
+      return "disable";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(HostResolverSource value) {
+  switch (value) {
+    case HostResolverSource::kAny:
+      return "any";
+    case HostResolverSource::kSystem:
+      return "system";
+    case HostResolverSource::kDns:
+      return "dns";
+    case HostResolverSource::kMdns:
+      return "mdns";
+    case HostResolverSource::kLocalOnly:
+      return "localOnly";
+  }
+  NOTREACHED();
+}
+
 bool ReadsRequest(std::string_view type) {
   return type == "hello" ||
          type == "open_window" ||
@@ -1296,7 +1795,8 @@ bool ReadsRequest(std::string_view type) {
          type == "permission_handler" ||
          type == "permission_answer" ||
          type == "download_answer" ||
-         type == "download_control";
+         type == "download_control" ||
+         type == "session_call";
 }
 
 }  // namespace domicile::electron_wire

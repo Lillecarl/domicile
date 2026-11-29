@@ -40,6 +40,12 @@ std::string Line(base::DictValue event) {
   return line;
 }
 
+// Whether `type` names a line read as one of `Lines`.
+template <typename... Lines>
+bool IsLineOf(std::string_view type) {
+  return ((type == electron_wire::kTypeOf<Lines>) || ...);
+}
+
 // `event`'s line, as its generated writer writes it.
 template <typename Wire>
 std::string LineOf(const Wire& event) {
@@ -79,20 +85,6 @@ base::expected<ElectronRequest, ElectronRefusal> RefuseRequest(std::string why,
       ElectronRefusal{.why = std::move(why), .request = request});
 }
 
-// The "session" a request names: "" when it names none and may leave it out.
-base::expected<std::string, std::string> SessionIn(
-    const base::DictValue& request,
-    bool optional) {
-  const base::Value* session = request.Find("session");
-  if (session == nullptr && optional) {
-    return base::ok(std::string());
-  } else if (session == nullptr || !session->is_string()) {
-    return base::unexpected("\"session\" must be a string");
-  } else {
-    return base::ok(session->GetString());
-  }
-}
-
 // `headers` as the wire's [name, value] pairs.
 std::vector<std::array<std::string, 2>> PairsOf(
     const ElectronHeaders& headers) {
@@ -127,9 +119,6 @@ constexpr std::string_view kElectronStorages[] = {
     "shadercache", "websql",     "serviceworkers", "cachestorage",
 };
 
-constexpr std::string_view kSameSites[] = {"unspecified", "no_restriction",
-                                           "lax", "strict"};
-
 base::expected<ElectronRequest, ElectronRefusal> ParsePageCall(
     base::DictValue& request) {
   const base::expected<ElectronWindow, std::string> window = WindowIn(request);
@@ -156,209 +145,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParsePageCall(
   }
   return ElectronPageCall{
       .window = *window, .call = *call, .method = std::move(*method)};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> RefuseCall(std::string why,
-                                                            int call) {
-  return base::unexpected(ElectronRefusal{.why = std::move(why), .call = call});
-}
-
-base::expected<std::optional<std::string>, std::string> OptionalStringIn(
-    const base::DictValue& dict,
-    std::string_view key) {
-  const base::Value* value = dict.Find(key);
-  if (value == nullptr) {
-    return std::nullopt;
-  } else if (!value->is_string()) {
-    return base::unexpected(base::StrCat({"\"", key, "\" must be a string"}));
-  }
-  return std::optional(value->GetString());
-}
-
-base::expected<std::optional<bool>, std::string> OptionalBoolIn(
-    const base::DictValue& dict,
-    std::string_view key) {
-  const base::Value* value = dict.Find(key);
-  if (value == nullptr) {
-    return std::nullopt;
-  } else if (!value->is_bool()) {
-    return base::unexpected(
-        base::StrCat({"\"", key, "\" must be true or false"}));
-  }
-  return std::optional(value->GetBool());
-}
-
-base::expected<std::optional<GURL>, std::string> OptionalUrlIn(
-    const base::DictValue& dict,
-    std::string_view key) {
-  ASSIGN_OR_RETURN(std::optional<std::string> text,
-                   OptionalStringIn(dict, key));
-  if (!text.has_value()) {
-    return std::nullopt;
-  }
-  GURL url(*text);
-  if (!url.is_valid()) {
-    return base::unexpected(base::StrCat({"\"", key, "\" must be a URL"}));
-  }
-  return std::optional(std::move(url));
-}
-
-base::expected<GURL, std::string> RequiredUrlIn(const base::DictValue& dict) {
-  ASSIGN_OR_RETURN(std::optional<GURL> url, OptionalUrlIn(dict, "url"));
-  if (!url.has_value()) {
-    return base::unexpected("\"url\" must be a string");
-  }
-  return std::move(*url);
-}
-
-base::expected<ElectronSessionMethod, std::string> GetCookiesIn(
-    const base::DictValue& request) {
-  const base::Value* found = request.Find("filter");
-  if (found == nullptr) {
-    return ElectronGetCookies{};
-  } else if (!found->is_dict()) {
-    return base::unexpected("\"filter\" must be an object");
-  }
-  const base::DictValue& filter = found->GetDict();
-  ElectronCookieFilter parsed;
-  ASSIGN_OR_RETURN(parsed.url, OptionalUrlIn(filter, "url"));
-  ASSIGN_OR_RETURN(parsed.name, OptionalStringIn(filter, "name"));
-  ASSIGN_OR_RETURN(parsed.domain, OptionalStringIn(filter, "domain"));
-  ASSIGN_OR_RETURN(parsed.path, OptionalStringIn(filter, "path"));
-  ASSIGN_OR_RETURN(parsed.secure, OptionalBoolIn(filter, "secure"));
-  ASSIGN_OR_RETURN(parsed.session, OptionalBoolIn(filter, "session"));
-  ASSIGN_OR_RETURN(parsed.http_only, OptionalBoolIn(filter, "http_only"));
-  return ElectronGetCookies{.filter = std::move(parsed)};
-}
-
-base::expected<ElectronSessionMethod, std::string> SetCookieIn(
-    const base::DictValue& request) {
-  const base::DictValue* details = request.FindDict("details");
-  if (details == nullptr) {
-    return base::unexpected("\"details\" must be an object");
-  }
-  ElectronCookieDetails parsed;
-  ASSIGN_OR_RETURN(parsed.url, RequiredUrlIn(*details));
-  ASSIGN_OR_RETURN(std::optional<std::string> name,
-                   OptionalStringIn(*details, "name"));
-  parsed.name = name.value_or("");
-  ASSIGN_OR_RETURN(std::optional<std::string> value,
-                   OptionalStringIn(*details, "value"));
-  parsed.value = value.value_or("");
-  ASSIGN_OR_RETURN(parsed.domain, OptionalStringIn(*details, "domain"));
-  ASSIGN_OR_RETURN(parsed.path, OptionalStringIn(*details, "path"));
-  ASSIGN_OR_RETURN(std::optional<bool> secure,
-                   OptionalBoolIn(*details, "secure"));
-  parsed.secure = secure.value_or(false);
-  ASSIGN_OR_RETURN(std::optional<bool> http_only,
-                   OptionalBoolIn(*details, "http_only"));
-  parsed.http_only = http_only.value_or(false);
-  if (const base::Value* expires = details->Find("expiration_date")) {
-    if (!expires->is_int() && !expires->is_double()) {
-      return base::unexpected("\"expiration_date\" must be a number");
-    }
-    parsed.expiration_date = expires->GetDouble();
-  }
-  ASSIGN_OR_RETURN(std::optional<std::string> same_site,
-                   OptionalStringIn(*details, "same_site"));
-  if (same_site.has_value()) {
-    if (std::ranges::find(kSameSites, *same_site) == std::end(kSameSites)) {
-      return base::unexpected(
-          "\"same_site\" must be unspecified, no_restriction, lax or strict");
-    }
-    parsed.same_site = std::move(*same_site);
-  }
-  return ElectronSetCookie{.details = std::move(parsed)};
-}
-
-base::expected<ElectronSessionMethod, std::string> RemoveCookieIn(
-    const base::DictValue& request) {
-  ASSIGN_OR_RETURN(GURL url, RequiredUrlIn(request));
-  const std::string* name = request.FindString("name");
-  if (name == nullptr) {
-    return base::unexpected("\"name\" must be a string");
-  }
-  return ElectronRemoveCookie{.url = std::move(url), .name = *name};
-}
-
-base::expected<ElectronSessionMethod, std::string> ClearStorageIn(
-    const base::DictValue& request) {
-  ElectronClearStorage clear;
-  ASSIGN_OR_RETURN(clear.origin, OptionalUrlIn(request, "origin"));
-  if (const base::Value* storages = request.Find("storages")) {
-    if (!storages->is_list()) {
-      return base::unexpected("\"storages\" must be an array");
-    }
-    for (const base::Value& storage : storages->GetList()) {
-      if (!storage.is_string()) {
-        return base::unexpected("\"storages\" must hold strings");
-      } else if (!IsElectronStorage(storage.GetString())) {
-        return base::unexpected(
-            base::StrCat({"\"", storage.GetString(),
-                          "\" is not a storage clearStorageData knows"}));
-      }
-      clear.storages.insert(storage.GetString());
-    }
-  }
-  return clear;
-}
-
-base::expected<ElectronSessionMethod, std::string> SessionMethodIn(
-    std::string_view method,
-    const base::DictValue& request) {
-  if (method == "cookies_get") {
-    return GetCookiesIn(request);
-  } else if (method == "cookies_set") {
-    return SetCookieIn(request);
-  } else if (method == "cookies_remove") {
-    return RemoveCookieIn(request);
-  } else if (method == "cookies_flush") {
-    return ElectronFlushCookies{};
-  } else if (method == "cookies_watch") {
-    return ElectronWatchCookies{};
-  } else if (method == "clear_storage_data") {
-    return ClearStorageIn(request);
-  } else if (method == "clear_cache") {
-    return ElectronClearCache{};
-  } else if (method == "set_user_agent") {
-    const std::string* agent = request.FindString("user_agent");
-    if (agent == nullptr) {
-      return base::unexpected("\"user_agent\" must be a string");
-    }
-    return ElectronSetUserAgent{.user_agent = *agent};
-  } else if (method == "service_workers_watch") {
-    return ElectronWatchServiceWorkers{};
-  } else if (std::optional<base::expected<ElectronNetworkCall, std::string>>
-                 network = ParseElectronNetworkCall(method, request)) {
-    return std::move(*network).transform(
-        [](ElectronNetworkCall call) -> ElectronSessionMethod { return call; });
-  }
-  return base::unexpected(base::StrCat({"no session call is named ", method}));
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseSessionCall(
-    const base::DictValue& request) {
-  const std::optional<int> call = request.FindInt("call");
-  if (!call.has_value() || *call < 1) {
-    return Refuse("\"call\" must be a whole number from 1");
-  }
-  base::expected<std::string, std::string> session =
-      SessionIn(request, /*optional=*/false);
-  if (!session.has_value()) {
-    return RefuseCall(std::move(session.error()), *call);
-  }
-  const std::string* method = request.FindString("method");
-  if (method == nullptr) {
-    return RefuseCall("\"method\" must be a string", *call);
-  }
-  base::expected<ElectronSessionMethod, std::string> parsed =
-      SessionMethodIn(*method, request);
-  if (!parsed.has_value()) {
-    return RefuseCall(std::move(parsed.error()), *call);
-  }
-  return ElectronSessionCall{.call = *call,
-                             .session = std::move(*session),
-                             .method = std::move(*parsed)};
 }
 
 }  // namespace
@@ -1087,6 +873,126 @@ Read Convert(electron_wire::RequestDownloadControl line) {
                                      .action = line.action};
 }
 
+using Method = base::expected<ElectronSessionMethod, std::string>;
+
+base::expected<std::optional<GURL>, std::string> OptionalUrlOf(
+    std::string_view key,
+    const std::optional<std::string>& text) {
+  if (!text.has_value()) {
+    return std::nullopt;
+  }
+  GURL url(*text);
+  if (!url.is_valid()) {
+    return base::unexpected(base::StrCat({"\"", key, "\" must be a URL"}));
+  }
+  return std::optional(std::move(url));
+}
+
+Method MethodOf(electron_wire::RequestSessionCallCookiesGet line) {
+  if (!line.filter.has_value()) {
+    return ElectronGetCookies{};
+  }
+  electron_wire::RequestSessionCallCookiesGetFilter& filter = *line.filter;
+  ASSIGN_OR_RETURN(std::optional<GURL> url, OptionalUrlOf("url", filter.url));
+  return ElectronGetCookies{
+      .filter = ElectronCookieFilter{.url = std::move(url),
+                                     .name = std::move(filter.name),
+                                     .domain = std::move(filter.domain),
+                                     .path = std::move(filter.path),
+                                     .secure = filter.secure,
+                                     .session = filter.session,
+                                     .http_only = filter.http_only}};
+}
+
+Method MethodOf(electron_wire::RequestSessionCallCookiesSet line) {
+  electron_wire::RequestSessionCallCookiesSetDetails& details = line.details;
+  ASSIGN_OR_RETURN(std::optional<GURL> url,
+                   OptionalUrlOf("url", std::move(details.url)));
+  ElectronCookieDetails cookie{.url = std::move(*url),
+                               .name = std::move(details.name).value_or(""),
+                               .value = std::move(details.value).value_or(""),
+                               .domain = std::move(details.domain),
+                               .path = std::move(details.path),
+                               .secure = details.secure,
+                               .http_only = details.http_only,
+                               .expiration_date = details.expiration_date};
+  if (details.same_site.has_value()) {
+    cookie.same_site = electron_wire::NameOf(*details.same_site);
+  }
+  return ElectronSetCookie{.details = std::move(cookie)};
+}
+
+Method MethodOf(electron_wire::RequestSessionCallCookiesRemove line) {
+  ASSIGN_OR_RETURN(std::optional<GURL> url,
+                   OptionalUrlOf("url", std::move(line.url)));
+  return ElectronRemoveCookie{.url = std::move(*url),
+                              .name = std::move(line.name)};
+}
+
+Method MethodOf(electron_wire::RequestSessionCallCookiesFlush) {
+  return ElectronFlushCookies{};
+}
+
+Method MethodOf(electron_wire::RequestSessionCallCookiesWatch) {
+  return ElectronWatchCookies{};
+}
+
+Method MethodOf(electron_wire::RequestSessionCallClearStorageData line) {
+  ElectronClearStorage clear;
+  ASSIGN_OR_RETURN(clear.origin, OptionalUrlOf("origin", line.origin));
+  for (std::string& storage :
+       line.storages.value_or(std::vector<std::string>())) {
+    if (!IsElectronStorage(storage)) {
+      return base::unexpected(base::StrCat(
+          {"\"", storage, "\" is not a storage clearStorageData knows"}));
+    }
+    clear.storages.insert(std::move(storage));
+  }
+  return clear;
+}
+
+Method MethodOf(electron_wire::RequestSessionCallClearCache) {
+  return ElectronClearCache{};
+}
+
+Method MethodOf(electron_wire::RequestSessionCallSetUserAgent line) {
+  return ElectronSetUserAgent{.user_agent = std::move(line.user_agent)};
+}
+
+Method MethodOf(electron_wire::RequestSessionCallServiceWorkersWatch) {
+  return ElectronWatchServiceWorkers{};
+}
+
+Read Convert(electron_wire::RequestSessionCall line) {
+  if (line.call < 1) {
+    return Refuse("\"call\" must be a whole number from 1");
+  }
+  std::optional<base::expected<ElectronNetworkCall, std::string>> network =
+      ElectronNetworkCallOf(line.method);
+  Method method =
+      network.has_value()
+          ? std::move(*network).transform(
+                [](ElectronNetworkCall call) -> ElectronSessionMethod {
+                  return call;
+                })
+          : std::visit(
+                [](auto& held) -> Method {
+                  if constexpr (requires { MethodOf(std::move(held)); }) {
+                    return MethodOf(std::move(held));
+                  } else {
+                    NOTREACHED();
+                  }
+                },
+                line.method);
+  if (!method.has_value()) {
+    return base::unexpected(
+        ElectronRefusal{.why = std::move(method.error()), .call = line.call});
+  }
+  return ElectronSessionCall{.call = line.call,
+                             .session = std::move(line.session),
+                             .method = std::move(*method)};
+}
+
 Read Convert(electron_wire::RequestWebRequestAnswer line) {
   if (line.ask < 1) {
     return Refuse("\"ask\" must be a whole number from 1");
@@ -1151,20 +1057,26 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     base::expected<electron_wire::Request, std::string> read =
         electron_wire::ReadRequest(*request);
     if (!read.has_value()) {
-      // A protocol answer that names its request fails that request.
-      const std::optional<int> answers = request->FindInt("request");
+      // A protocol answer fails the request it names, and a session call is
+      // answered as the call it names.
+      const auto named = [&](std::string_view key,
+                             bool names) -> std::optional<int> {
+        const std::optional<int> number = request->FindInt(key);
+        return names && number.has_value() && *number >= 1 ? number
+                                                           : std::nullopt;
+      };
       return base::unexpected(ElectronRefusal{
           .why = base::StrCat({*type, ": ", read.error()}),
           .window = window,
-          .request = answers.has_value() && *answers >= 1 &&
-                             base::StartsWith(*type, "protocol_")
-                         ? answers
-                         : std::nullopt});
+          .request = named("request",
+                           IsLineOf<electron_wire::RequestProtocolResponse,
+                                    electron_wire::RequestProtocolData,
+                                    electron_wire::RequestProtocolEnd>(*type)),
+          .call = named("call",
+                        IsLineOf<electron_wire::RequestSessionCall>(*type))});
     }
     return std::visit(
         [](auto& read_line) { return Convert(std::move(read_line)); }, *read);
-  } else if (*type == "session_call") {
-    return ParseSessionCall(*request);
   } else if (*type == "page_call") {
     return ParsePageCall(*request);
   } else if (IsElectronSignInReply(*type)) {

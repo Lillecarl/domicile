@@ -1080,6 +1080,136 @@ base::expected<HostLine, std::string> ReadHostLine(
 // Whether `type` is a line ReadHostLine reads.
 bool ReadsHostLine(std::string_view type);
 
+// The `type` each line ReadHostLine reads has, by its struct.
+template <typename Line>
+inline constexpr std::string_view kTypeOf = std::string_view();
+template <>
+inline constexpr std::string_view kTypeOf<HostLineKeymap> =
+    "keymap";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineExtensions> =
+    "extensions";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineBrowserProfiles> =
+    "browser_profiles";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineForceDark> =
+    "force_dark";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineSpellcheck> =
+    "spellcheck";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineInputMethod> =
+    "input_method";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAgentInput> =
+    "agent_input";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineComposition> =
+    "composition";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineKeyPassed> =
+    "key_passed";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineWelcome> =
+    "welcome";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppTitled> =
+    "app_titled";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppDesktopId> =
+    "app_desktop_id";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppInhibitsShortcuts> =
+    "app_inhibits_shortcuts";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppAppeared> =
+    "app_appeared";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineBrowserToplevelIds> =
+    "browser_toplevel_ids";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppMinSize> =
+    "app_min_size";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppMaxSize> =
+    "app_max_size";
+template <>
+inline constexpr std::string_view kTypeOf<HostLinePopupPlaced> =
+    "popup_placed";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppResized> =
+    "app_resized";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppTransientFor> =
+    "app_transient_for";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppAnchored> =
+    "app_anchored";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppLaunchedFrom> =
+    "app_launched_from";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppUrgent> =
+    "app_urgent";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppClosed> =
+    "app_closed";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppCursor> =
+    "app_cursor";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppPointerConstraint> =
+    "app_pointer_constraint";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppPresented> =
+    "app_presented";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppSuspended> =
+    "app_suspended";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineModifiers> =
+    "modifiers";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineDisplays> =
+    "displays";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineFoundFiles> =
+    "found_files";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineTheme> =
+    "theme";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineWindowsTheme> =
+    "windows_theme";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineAppearance> =
+    "appearance";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineClipboard> =
+    "clipboard";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineSeats> =
+    "seats";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineTray> =
+    "tray";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineNotifications> =
+    "notifications";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineIdle> =
+    "idle";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineLocked> =
+    "locked";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineFocusChanged> =
+    "focus_changed";
+template <>
+inline constexpr std::string_view kTypeOf<HostLineFocusRequested> =
+    "focus_requested";
+
 }  // namespace domicile::wire
 
 #endif  // COMPONENTS_DOMICILE_COMMON_HOST_LINES_H_

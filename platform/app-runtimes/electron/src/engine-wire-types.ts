@@ -5,6 +5,16 @@
 // The lines electron-host writes on the Electron socket. Types only: the
 // engine checks each line.
 
+/** A cookie's SameSite, as Electron names it. */
+export type CookieSameSite =
+  | "unspecified"
+  | "no_restriction"
+  | "lax"
+  | "strict";
+
+/** resolveHost's queryType. */
+export type DnsQueryType = "A" | "AAAA";
+
 /** What download_control does: DownloadItem's pause, resume or cancel. */
 export type DownloadAction = "pause" | "resume" | "cancel";
 
@@ -426,6 +436,246 @@ export type ElectronRequest =
       /** The download, from 1. */
       download: number;
       type: "download_control";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      /** Electron's CookiesGetFilter. Left out, it matches every cookie. */
+      filter?:
+        | {
+            /** Only cookies of this domain or one inside it. */
+            domain?: string | undefined;
+            /** Only HttpOnly cookies, or only others. */
+            http_only?: boolean | undefined;
+            /** Only cookies of this name. */
+            name?: string | undefined;
+            /** Only cookies of this path. */
+            path?: string | undefined;
+            /** Only Secure cookies, or only others. */
+            secure?: boolean | undefined;
+            /** Only session cookies, or only others. */
+            session?: boolean | undefined;
+            /** Only cookies a request to this URL would carry. */
+            url?: string | undefined;
+          }
+        | undefined;
+      method: "cookies_get";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      /** Electron's CookiesSetDetails. */
+      details: {
+        /** Its domain; host-only when left out. */
+        domain?: string | undefined;
+        /** When it expires, in seconds since the epoch; a session cookie when left out. */
+        expiration_date?: number | undefined;
+        /** Whether it is HttpOnly. */
+        http_only?: boolean | undefined;
+        /** Its name: "" when left out. */
+        name?: string | undefined;
+        /** Its path. */
+        path?: string | undefined;
+        same_site?: CookieSameSite | undefined;
+        /** Whether it is Secure. */
+        secure?: boolean | undefined;
+        /** The URL the cookie is for. */
+        url: string;
+        /** Its value: "" when left out. */
+        value?: string | undefined;
+      };
+      method: "cookies_set";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "cookies_remove";
+      /** The cookie's name. */
+      name: string;
+      /** The URL. */
+      url: string;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "cookies_flush";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "cookies_watch";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "clear_storage_data";
+      /** Only this origin's, a URL. */
+      origin?: string | undefined;
+      /** Only these, by Electron's names: cookies, filesystem, indexdb, localstorage, shadercache, websql, serviceworkers, cachestorage. Every one when left out. */
+      storages?: readonly string[] | undefined;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "clear_cache";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "set_user_agent";
+      /** The user agent. */
+      user_agent: string;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      /** Leave the network connections open. */
+      avoid_closing_connections?: boolean | undefined;
+      /** Only these, by Electron's names. Every type when left out. */
+      data_types?: readonly string[] | undefined;
+      /** Every origin's but these, as URLs. Never with `origins`. */
+      exclude_origins?: readonly string[] | undefined;
+      method: "clear_data";
+      origin_matching_mode?: OriginMatchingMode | undefined;
+      /** Only these origins' data, as URLs. */
+      origins?: readonly string[] | undefined;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "clear_auth_cache";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "clear_code_caches";
+      /** Only these scripts' caches. Every one when left out. */
+      urls?: readonly string[] | undefined;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      cache_usage?: HostCacheUsage | undefined;
+      /** The host name. */
+      host: string;
+      method: "resolve_host";
+      query_type?: DnsQueryType | undefined;
+      secure_dns_policy?: SecureDnsPolicy | undefined;
+      source?: HostResolverSource | undefined;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "preconnect_sockets";
+      /** How many sockets, from 1 to 6. */
+      sockets: number;
+      /** The URL to connect to. */
+      url: string;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "storage_path";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "set_code_cache_path";
+      /** An absolute path. */
+      path: string;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "clear_shared_dictionary_cache";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      /** The frame's origin, a URL. */
+      frame_origin: string;
+      method: "clear_shared_dictionary_cache_for_isolation_key";
+      /** Its top-level site, a URL. */
+      top_frame_site: string;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      /** The frame's origin, a URL. */
+      frame_origin: string;
+      method: "get_shared_dictionary_info";
+      /** Its top-level site, a URL. */
+      top_frame_site: string;
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "get_shared_dictionary_usage_info";
+    }
+  | {
+      /** Names the call in its session_result, from 1. */
+      call: number;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "session_call";
+      method: "service_workers_watch";
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */
@@ -441,6 +691,17 @@ export type HistoryEntry = {
   title: string;
   url: string;
 };
+
+/** resolveHost's cacheUsage. */
+export type HostCacheUsage = "allowed" | "staleAllowed" | "disallowed";
+
+/** resolveHost's source. */
+export type HostResolverSource =
+  | "any"
+  | "system"
+  | "dns"
+  | "mdns"
+  | "localOnly";
 
 /** One entry of a menu the shell draws, with only what it shows. */
 export type MenuEntry = {
@@ -488,6 +749,11 @@ export type Node = {
   preload?: string | undefined;
 };
 
+/** clearData's originMatchingMode. */
+export type OriginMatchingMode =
+  | "third-parties-included"
+  | "origin-in-all-contexts";
+
 /** A rectangle of a window's page, in its CSS pixels from its top left. */
 export type Rect = {
   height: number;
@@ -495,6 +761,9 @@ export type Rect = {
   x: number;
   y: number;
 };
+
+/** resolveHost's secureDnsPolicy. */
+export type SecureDnsPolicy = "allow" | "disable";
 
 /** What webContents.stopFindInPage does with the match it found. */
 export type StopFindAction =

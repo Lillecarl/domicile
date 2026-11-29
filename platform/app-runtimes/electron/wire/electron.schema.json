@@ -5,6 +5,16 @@
       "enum": ["browser-backward", "browser-forward"],
       "type": "string"
     },
+    "CookieSameSite": {
+      "description": "A cookie's SameSite, as Electron names it.",
+      "enum": ["unspecified", "no_restriction", "lax", "strict"],
+      "type": "string"
+    },
+    "DnsQueryType": {
+      "description": "resolveHost's queryType.",
+      "enum": ["A", "AAAA"],
+      "type": "string"
+    },
     "DownloadAction": {
       "description": "What download_control does: DownloadItem's pause, resume or cancel.",
       "enum": ["pause", "resume", "cancel"],
@@ -2716,6 +2726,431 @@
           },
           "required": ["type", "download", "action"],
           "type": "object"
+        },
+        {
+          "description": "A call on a session, which the engine answers with a session_result under its `call`. Its `method` names which.",
+          "oneOf": [
+            {
+              "description": "cookies.get: the cookies `filter` matches.",
+              "properties": {
+                "filter": {
+                  "description": "Electron's CookiesGetFilter. Left out, it matches every cookie.",
+                  "properties": {
+                    "domain": {
+                      "description": "Only cookies of this domain or one inside it.",
+                      "type": "string"
+                    },
+                    "http_only": {
+                      "description": "Only HttpOnly cookies, or only others.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "Only cookies of this name.",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Only cookies of this path.",
+                      "type": "string"
+                    },
+                    "secure": {
+                      "description": "Only Secure cookies, or only others.",
+                      "type": "boolean"
+                    },
+                    "session": {
+                      "description": "Only session cookies, or only others.",
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "description": "Only cookies a request to this URL would carry.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "method": {
+                  "const": "cookies_get",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "cookies.set.",
+              "properties": {
+                "details": {
+                  "description": "Electron's CookiesSetDetails.",
+                  "properties": {
+                    "domain": {
+                      "description": "Its domain; host-only when left out.",
+                      "type": "string"
+                    },
+                    "expiration_date": {
+                      "description": "When it expires, in seconds since the epoch; a session cookie when left out.",
+                      "type": "number"
+                    },
+                    "http_only": {
+                      "default": false,
+                      "description": "Whether it is HttpOnly.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "Its name: \"\" when left out.",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Its path.",
+                      "type": "string"
+                    },
+                    "same_site": {
+                      "$ref": "#/$defs/CookieSameSite"
+                    },
+                    "secure": {
+                      "default": false,
+                      "description": "Whether it is Secure.",
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "description": "The URL the cookie is for.",
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Its value: \"\" when left out.",
+                      "type": "string"
+                    }
+                  },
+                  "required": ["url"],
+                  "type": "object"
+                },
+                "method": {
+                  "const": "cookies_set",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "details"],
+              "type": "object"
+            },
+            {
+              "description": "cookies.remove: the cookie `name` that requests to `url` carry.",
+              "properties": {
+                "method": {
+                  "const": "cookies_remove",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The cookie's name.",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "The URL.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "url", "name"],
+              "type": "object"
+            },
+            {
+              "description": "cookies.flushStore.",
+              "properties": {
+                "method": {
+                  "const": "cookies_flush",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "The session's cookie changes come as cookie_changed from now on.",
+              "properties": {
+                "method": {
+                  "const": "cookies_watch",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearStorageData.",
+              "properties": {
+                "method": {
+                  "const": "clear_storage_data",
+                  "type": "string"
+                },
+                "origin": {
+                  "description": "Only this origin's, a URL.",
+                  "type": "string"
+                },
+                "storages": {
+                  "description": "Only these, by Electron's names: cookies, filesystem, indexdb, localstorage, shadercache, websql, serviceworkers, cachestorage. Every one when left out.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearCache.",
+              "properties": {
+                "method": {
+                  "const": "clear_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "setUserAgent, for the session's pages from now on.",
+              "properties": {
+                "method": {
+                  "const": "set_user_agent",
+                  "type": "string"
+                },
+                "user_agent": {
+                  "description": "The user agent.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "user_agent"],
+              "type": "object"
+            },
+            {
+              "description": "clearData.",
+              "properties": {
+                "avoid_closing_connections": {
+                  "default": false,
+                  "description": "Leave the network connections open.",
+                  "type": "boolean"
+                },
+                "data_types": {
+                  "description": "Only these, by Electron's names. Every type when left out.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude_origins": {
+                  "description": "Every origin's but these, as URLs. Never with `origins`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "method": {
+                  "const": "clear_data",
+                  "type": "string"
+                },
+                "origin_matching_mode": {
+                  "$ref": "#/$defs/OriginMatchingMode"
+                },
+                "origins": {
+                  "description": "Only these origins' data, as URLs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearAuthCache.",
+              "properties": {
+                "method": {
+                  "const": "clear_auth_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearCodeCaches.",
+              "properties": {
+                "method": {
+                  "const": "clear_code_caches",
+                  "type": "string"
+                },
+                "urls": {
+                  "description": "Only these scripts' caches. Every one when left out.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "resolveHost.",
+              "properties": {
+                "cache_usage": {
+                  "$ref": "#/$defs/HostCacheUsage"
+                },
+                "host": {
+                  "description": "The host name.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "resolve_host",
+                  "type": "string"
+                },
+                "query_type": {
+                  "$ref": "#/$defs/DnsQueryType"
+                },
+                "secure_dns_policy": {
+                  "$ref": "#/$defs/SecureDnsPolicy"
+                },
+                "source": {
+                  "$ref": "#/$defs/HostResolverSource"
+                }
+              },
+              "required": ["method", "host"],
+              "type": "object"
+            },
+            {
+              "description": "preconnect.",
+              "properties": {
+                "method": {
+                  "const": "preconnect_sockets",
+                  "type": "string"
+                },
+                "sockets": {
+                  "description": "How many sockets, from 1 to 6.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "url": {
+                  "description": "The URL to connect to.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "url", "sockets"],
+              "type": "object"
+            },
+            {
+              "description": "storagePath: where the engine keeps the session's data.",
+              "properties": {
+                "method": {
+                  "const": "storage_path",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "setCodeCachePath.",
+              "properties": {
+                "method": {
+                  "const": "set_code_cache_path",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "An absolute path.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "path"],
+              "type": "object"
+            },
+            {
+              "description": "clearSharedDictionaryCache.",
+              "properties": {
+                "method": {
+                  "const": "clear_shared_dictionary_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearSharedDictionaryCacheForIsolationKey.",
+              "properties": {
+                "frame_origin": {
+                  "description": "The frame's origin, a URL.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "clear_shared_dictionary_cache_for_isolation_key",
+                  "type": "string"
+                },
+                "top_frame_site": {
+                  "description": "Its top-level site, a URL.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "frame_origin", "top_frame_site"],
+              "type": "object"
+            },
+            {
+              "description": "getSharedDictionaryInfo.",
+              "properties": {
+                "frame_origin": {
+                  "description": "The frame's origin, a URL.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "get_shared_dictionary_info",
+                  "type": "string"
+                },
+                "top_frame_site": {
+                  "description": "Its top-level site, a URL.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "frame_origin", "top_frame_site"],
+              "type": "object"
+            },
+            {
+              "description": "getSharedDictionaryUsageInfo.",
+              "properties": {
+                "method": {
+                  "const": "get_shared_dictionary_usage_info",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "serviceWorkers: the session's service workers' changes come as service_worker from now on, and the result is those running.",
+              "properties": {
+                "method": {
+                  "const": "service_workers_watch",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            }
+          ],
+          "properties": {
+            "call": {
+              "description": "Names the call in its session_result, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "session_call",
+              "type": "string"
+            }
+          },
+          "required": ["type", "call", "session"],
+          "type": "object"
         }
       ]
     },
@@ -2765,6 +3200,16 @@
       },
       "required": ["url", "title"],
       "type": "object"
+    },
+    "HostCacheUsage": {
+      "description": "resolveHost's cacheUsage.",
+      "enum": ["allowed", "staleAllowed", "disallowed"],
+      "type": "string"
+    },
+    "HostResolverSource": {
+      "description": "resolveHost's source.",
+      "enum": ["any", "system", "dns", "mdns", "localOnly"],
+      "type": "string"
     },
     "MediaFlags": {
       "description": "What a context menu's media is and can do.",
@@ -2920,6 +3365,11 @@
       "required": [],
       "type": "object"
     },
+    "OriginMatchingMode": {
+      "description": "clearData's originMatchingMode.",
+      "enum": ["third-parties-included", "origin-in-all-contexts"],
+      "type": "string"
+    },
     "Rect": {
       "description": "A rectangle of a window's page, in its CSS pixels from its top left.",
       "properties": {
@@ -2959,6 +3409,11 @@
       },
       "required": ["scheme", "privileges"],
       "type": "object"
+    },
+    "SecureDnsPolicy": {
+      "description": "resolveHost's secureDnsPolicy.",
+      "enum": ["allow", "disable"],
+      "type": "string"
     },
     "StopFindAction": {
       "description": "What webContents.stopFindInPage does with the match it found.",

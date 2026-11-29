@@ -6,35 +6,20 @@
 import { EventEmitter } from "node:events";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
+import type { ElectronRequest } from "../engine-wire-types";
 
 /** The calls the host makes on a session, by their names on the wire. */
-export type SessionCallMessage = {
-  readonly type: "session_call";
-  readonly call: number;
-  readonly session: string;
-  readonly method:
-    | "cookies_get"
-    | "cookies_set"
-    | "cookies_remove"
-    | "cookies_flush"
-    | "cookies_watch"
-    | "clear_storage_data"
-    | "clear_cache"
-    | "set_user_agent"
-    | "clear_data"
-    | "clear_auth_cache"
-    | "clear_code_caches"
-    | "resolve_host"
-    | "preconnect_sockets"
-    | "storage_path"
-    | "set_code_cache_path"
-    | "clear_shared_dictionary_cache"
-    | "clear_shared_dictionary_cache_for_isolation_key"
-    | "get_shared_dictionary_info"
-    | "get_shared_dictionary_usage_info"
-    | "service_workers_watch";
-  readonly [argument: string]: unknown;
-};
+export type SessionCallMessage = Extract<
+  ElectronRequest,
+  { readonly type: "session_call" }
+>;
+
+/** A session call's method and its arguments: all of it but its numbers. */
+type Method = SessionCallMessage extends infer Line
+  ? Line extends SessionCallMessage
+    ? Omit<Line, "type" | "call" | "session">
+    : never
+  : never;
 
 /** The engine's answer to a session call. */
 export type SessionResult =
@@ -265,10 +250,10 @@ const isolationKey = (key: SharedDictionaryIsolationKey) => ({
 });
 
 /** Drops the keys whose value is undefined, so the line leaves them out. */
-const defined = (fields: Record<string, unknown>) =>
+const defined = <Fields extends object>(fields: Fields): Fields =>
   Object.fromEntries(
     Object.entries(fields).filter(([, value]) => value !== undefined),
-  );
+  ) as Fields;
 
 /**
  * The session calls of an app whose requests to the engine go through
@@ -285,15 +270,11 @@ export const createSessionCalls = (
   >();
   let next = 1;
 
-  const call = (
-    session: string,
-    method: SessionCallMessage["method"],
-    args: Record<string, unknown> = {},
-  ) =>
+  const call = (session: string, method: Method) =>
     new Promise<unknown>((resolve, reject) => {
       const number = next++;
       waiting.set(number, { reject, resolve });
-      send({ ...args, call: number, method, session, type: "session_call" });
+      send({ ...method, call: number, session, type: "session_call" });
     });
 
   const nothing = (promise: Promise<unknown>) => promise.then(() => undefined);
@@ -318,7 +299,7 @@ export const createSessionCalls = (
         watching = true;
         // A refusal is the engine's bug, and its rejection goes unhandled,
         // loudly.
-        void call(session, "cookies_watch");
+        void call(session, { method: "cookies_watch" });
       }
     });
     return emitter;
@@ -327,48 +308,49 @@ export const createSessionCalls = (
   const forSession = (session: string): SessionCalls => {
     let userAgent: string | undefined;
     return {
-      clearAuthCache: () => nothing(call(session, "clear_auth_cache")),
-      clearCache: () => nothing(call(session, "clear_cache")),
+      clearAuthCache: () =>
+        nothing(call(session, { method: "clear_auth_cache" })),
+      clearCache: () => nothing(call(session, { method: "clear_cache" })),
       clearCodeCaches: (options) =>
         nothing(
-          call(session, "clear_code_caches", defined({ urls: options.urls })),
+          call(session, {
+            ...defined({ urls: options.urls }),
+            method: "clear_code_caches",
+          }),
         ),
       clearData: (options = {}) =>
         nothing(
-          call(
-            session,
-            "clear_data",
-            defined({
+          call(session, {
+            ...defined({
               avoid_closing_connections: options.avoidClosingConnections,
               data_types: options.dataTypes,
               exclude_origins: options.excludeOrigins,
               origin_matching_mode: options.originMatchingMode,
               origins: options.origins,
             }),
-          ),
+            method: "clear_data",
+          }),
         ),
       clearSharedDictionaryCache: () =>
-        nothing(call(session, "clear_shared_dictionary_cache")),
+        nothing(call(session, { method: "clear_shared_dictionary_cache" })),
       clearSharedDictionaryCacheForIsolationKey: (key) =>
         nothing(
-          call(
-            session,
-            "clear_shared_dictionary_cache_for_isolation_key",
-            isolationKey(key),
-          ),
+          call(session, {
+            ...isolationKey(key),
+            method: "clear_shared_dictionary_cache_for_isolation_key",
+          }),
         ),
       clearStorageData: (options = {}) =>
         nothing(
-          call(
-            session,
-            "clear_storage_data",
-            defined({ origin: options.origin, storages: options.storages }),
-          ),
+          call(session, {
+            ...defined({ origin: options.origin, storages: options.storages }),
+            method: "clear_storage_data",
+          }),
         ),
       cookies: Object.assign<EventEmitter, Cookies>(cookiesEmitter(session), {
-        flushStore: () => nothing(call(session, "cookies_flush")),
+        flushStore: () => nothing(call(session, { method: "cookies_flush" })),
         get: async (filter) =>
-          (await call(session, "cookies_get", {
+          (await call(session, {
             filter: defined({
               domain: filter.domain,
               http_only: filter.httpOnly,
@@ -378,12 +360,13 @@ export const createSessionCalls = (
               session: filter.session,
               url: filter.url,
             }),
+            method: "cookies_get",
           })) as Cookie[],
         remove: (url, name) =>
-          nothing(call(session, "cookies_remove", { name, url })),
+          nothing(call(session, { method: "cookies_remove", name, url })),
         set: (details) =>
           nothing(
-            call(session, "cookies_set", {
+            call(session, {
               details: defined({
                 domain: details.domain,
                 expiration_date: details.expirationDate,
@@ -395,16 +378,20 @@ export const createSessionCalls = (
                 url: details.url,
                 value: details.value,
               }),
+              method: "cookies_set",
             }),
           ),
       }),
       getSharedDictionaryInfo: async (key) =>
         wireDictionaries.parse(
-          await call(session, "get_shared_dictionary_info", isolationKey(key)),
+          await call(session, {
+            ...isolationKey(key),
+            method: "get_shared_dictionary_info",
+          }),
         ),
       getSharedDictionaryUsageInfo: async () =>
         wireUsage.parse(
-          await call(session, "get_shared_dictionary_usage_info"),
+          await call(session, { method: "get_shared_dictionary_usage_info" }),
         ),
       getUserAgent: () => userAgent ?? userAgentFallback(),
       preconnect: ({ numSockets = 1, url }) => {
@@ -414,26 +401,27 @@ export const createSessionCalls = (
           );
         }
         // Electron's is synchronous and says nothing back.
-        call(session, "preconnect_sockets", { sockets: numSockets, url }).catch(
-          (error: unknown) => {
-            // biome-ignore lint/suspicious/noConsole: a refusal is the engine's bug
-            console.error(`the engine refused to preconnect to ${url}`, error);
-          },
-        );
+        call(session, {
+          method: "preconnect_sockets",
+          sockets: numSockets,
+          url,
+        }).catch((error: unknown) => {
+          // biome-ignore lint/suspicious/noConsole: a refusal is the engine's bug
+          console.error(`the engine refused to preconnect to ${url}`, error);
+        });
       },
       resolveHost: async (host, options = {}) =>
         wireResolvedHost.parse(
-          await call(
-            session,
-            "resolve_host",
-            defined({
+          await call(session, {
+            ...defined({
               cache_usage: options.cacheUsage,
               host,
               query_type: options.queryType,
               secure_dns_policy: options.secureDnsPolicy,
               source: options.source,
             }),
-          ),
+            method: "resolve_host",
+          }),
         ),
       setCodeCachePath: (path) => {
         if (!isAbsolute(path)) {
@@ -443,7 +431,7 @@ export const createSessionCalls = (
           );
         }
         // Electron's is synchronous and says nothing back.
-        call(session, "set_code_cache_path", { path }).catch(
+        call(session, { method: "set_code_cache_path", path }).catch(
           (error: unknown) => {
             // biome-ignore lint/suspicious/noConsole: a refusal is the engine's bug
             console.error(
@@ -457,12 +445,14 @@ export const createSessionCalls = (
         userAgent = agent;
         // Electron's is synchronous; a refusal is the engine's bug, and its
         // rejection goes unhandled, loudly.
-        void call(session, "set_user_agent", { user_agent: agent });
+        void call(session, { method: "set_user_agent", user_agent: agent });
       },
       storagePath: async () =>
-        z.string().parse(await call(session, "storage_path")),
+        z.string().parse(await call(session, { method: "storage_path" })),
       watchServiceWorkers: async () =>
-        wireRunningWorkers.parse(await call(session, "service_workers_watch")),
+        wireRunningWorkers.parse(
+          await call(session, { method: "service_workers_watch" }),
+        ),
     };
   };
 

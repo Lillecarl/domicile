@@ -15,6 +15,7 @@
 #include "base/files/file_path.h"
 #include "base/types/expected.h"
 #include "base/values.h"
+#include "components/domicile/common/electron_lines.h"
 #include "url/gurl.h"
 
 namespace domicile {
@@ -152,11 +153,10 @@ struct ElectronWatchServiceWorkers {
                          const ElectronWatchServiceWorkers&) = default;
 };
 
-// The network call `method` names, with its arguments from `request`; or
-// why they are not its; or nothing when `method` names none of these.
+// The network call `method` is, or why its arguments are not one's; or
+// nothing when it is none of these.
 std::optional<base::expected<ElectronNetworkCall, std::string>>
-ParseElectronNetworkCall(std::string_view method,
-                         const base::DictValue& request);
+ElectronNetworkCallOf(electron_wire::RequestSessionCallMethod method);
 
 struct ElectronRunningServiceWorker {
   int64_t version_id = 0;

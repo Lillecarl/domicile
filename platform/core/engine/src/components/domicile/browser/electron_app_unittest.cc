@@ -2216,7 +2216,7 @@ TEST_F(ElectronAppTest, ABadSessionCallIsAnsweredWithWhy) {
   EXPECT_EQ(desk_.calls, Lines{});
   EXPECT_EQ(
       sent_,
-      (Lines{"{\"call\":6,\"error\":\"\\\"url\\\" must be a string\","
+      (Lines{"{\"call\":6,\"error\":\"session_call: has no `name`\","
              "\"type\":\"session_result\"}\n",
              "{\"call\":7,\"error\":\"a partition of \\\"persist:\\\" "
              "names no partition to keep\",\"type\":\"session_result\"}\n"}));

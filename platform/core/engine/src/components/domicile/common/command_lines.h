@@ -303,6 +303,91 @@ base::expected<Command, std::string> ReadCommand(
 // Whether `type` is a line ReadCommand reads.
 bool ReadsCommand(std::string_view type);
 
+// The `type` each line ReadCommand reads has, by its struct.
+template <typename Line>
+inline constexpr std::string_view kTypeOf = std::string_view();
+template <>
+inline constexpr std::string_view kTypeOf<CommandLoadShell> =
+    "load_shell";
+template <>
+inline constexpr std::string_view kTypeOf<CommandRunApp> =
+    "run_app";
+template <>
+inline constexpr std::string_view kTypeOf<CommandOpenUrl> =
+    "open_url";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSitePermissions> =
+    "site_permissions";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSetSitePermission> =
+    "set_site_permission";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSitePrivacy> =
+    "site_privacy";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSetSitePrivacy> =
+    "set_site_privacy";
+template <>
+inline constexpr std::string_view kTypeOf<CommandLoadUnpacked> =
+    "load_unpacked";
+template <>
+inline constexpr std::string_view kTypeOf<CommandUninstallExtension> =
+    "uninstall_extension";
+template <>
+inline constexpr std::string_view kTypeOf<CommandConfigExtensions> =
+    "config_extensions";
+template <>
+inline constexpr std::string_view kTypeOf<CommandMediaDevices> =
+    "media_devices";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSetMediaDevice> =
+    "set_media_device";
+template <>
+inline constexpr std::string_view kTypeOf<CommandExtensions> =
+    "extensions";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSetExtensionEnabled> =
+    "set_extension_enabled";
+template <>
+inline constexpr std::string_view kTypeOf<CommandBrowserProfiles> =
+    "browser_profiles";
+template <>
+inline constexpr std::string_view kTypeOf<CommandPinBrowserSite> =
+    "pin_browser_site";
+template <>
+inline constexpr std::string_view kTypeOf<CommandConfigureExtension> =
+    "configure_extension";
+template <>
+inline constexpr std::string_view kTypeOf<CommandHistory> =
+    "history";
+template <>
+inline constexpr std::string_view kTypeOf<CommandVisits> =
+    "visits";
+template <>
+inline constexpr std::string_view kTypeOf<CommandDeleteHistory> =
+    "delete_history";
+template <>
+inline constexpr std::string_view kTypeOf<CommandClearBrowsingData> =
+    "clear_browsing_data";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSiteData> =
+    "site_data";
+template <>
+inline constexpr std::string_view kTypeOf<CommandClearSiteData> =
+    "clear_site_data";
+template <>
+inline constexpr std::string_view kTypeOf<CommandSetLogLevels> =
+    "set_log_levels";
+template <>
+inline constexpr std::string_view kTypeOf<CommandDisableWhileTyping> =
+    "disable_while_typing";
+template <>
+inline constexpr std::string_view kTypeOf<CommandDevtools> =
+    "devtools";
+template <>
+inline constexpr std::string_view kTypeOf<CommandBrowserWindows> =
+    "browser_windows";
+
 }  // namespace domicile::command_wire
 
 #endif  // COMPONENTS_DOMICILE_COMMON_COMMAND_LINES_H_

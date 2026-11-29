@@ -1800,31 +1800,41 @@ TEST(ElectronProtocolTest, ABadSessionCallIsRefused) {
   EXPECT_EQ(
       WhyRefused(
           R"({"type":"session_call","session":"","method":"clear_cache"})"),
-      "\"call\" must be a whole number from 1");
+      "session_call: has no `call`");
   EXPECT_EQ(
       WhyRefused(R"({"type":"session_call","call":1,"method":"clear_cache"})"),
-      "\"session\" must be a string");
+      "session_call: has no `session`");
   EXPECT_EQ(
       WhyRefused(
           R"({"type":"session_call","call":1,"session":"","method":"x"})"),
-      "no session call is named x");
+      "session_call: has a `method` of `x`, which this engine does not read");
   EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":1,"session":"",)"
                        R"("method":"cookies_set","details":{}})"),
-            "\"url\" must be a string");
+            "session_call: `details` has no `url`");
   EXPECT_EQ(
       WhyRefused(R"({"type":"session_call","call":1,"session":"",)"
                  R"("method":"cookies_set","details":{"url":"https://a.test/",)"
                  R"("same_site":"sometimes"}})"),
-      "\"same_site\" must be unspecified, no_restriction, lax or strict");
+      "session_call: `details.same_site` is `sometimes`, which names no "
+      "CookieSameSite");
+  EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":1,"session":"",)"
+                       R"("method":"cookies_set","details":{"url":"a"}})"),
+            "\"url\" must be a URL");
   EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":1,"session":"",)"
                        R"("method":"cookies_get","filter":{"secure":"yes"}})"),
-            "\"secure\" must be true or false");
+            "session_call: `filter.secure` is not true or false");
   EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":1,"session":"",)"
                        R"("method":"clear_storage_data","storages":["disk"]})"),
             "\"disk\" is not a storage clearStorageData knows");
   EXPECT_EQ(WhyRefused(R"({"type":"session_call","call":1,"session":"",)"
                        R"("method":"set_user_agent"})"),
-            "\"user_agent\" must be a string");
+            "session_call: has no `user_agent`");
+
+  // A line the schema refuses is still answered as the call it names.
+  const auto shapeless = ParseElectronRequest(
+      R"({"type":"session_call","call":5,"session":"","method":"x"})");
+  ASSERT_FALSE(shapeless.has_value());
+  EXPECT_EQ(shapeless.error().call, 5);
 }
 
 TEST(ElectronProtocolTest, ASessionResultIsOneLine) {

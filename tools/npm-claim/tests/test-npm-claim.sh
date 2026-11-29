@@ -202,6 +202,14 @@ check "runs again without touching what is already gone" bash -c "[ $st -eq 0 ] 
 
 reset
 alpha "$PKG"
+echo 1.2.0 >>"$(reg "$PKG")/versions"
+echo 1.2.0 >"$(reg "$PKG")/tag-latest"
+"$CLEANUP" "$PKG" <<<111111 >"$WORK/log" 2>&1
+check "leaves latest on a release" test "$(cat "$(reg "$PKG")/tag-latest")" = 1.2.0
+check "still removes a released package's placeholders" bash -c "[ ! -e '$(reg "$PKG")/tag-placeholder' ] && [ \"\$(cat '$(reg "$PKG")/versions')\" = \$'0.0.0-alpha-abc\\n1.2.0' ]"
+
+reset
+alpha "$PKG"
 alpha "$OTHER"
 echo 3 >"$WORK/otp-lifetime"
 "$CLEANUP" "$PKG" "$OTHER" <<<$'111111\n222222\n333333' >"$WORK/log" 2>&1

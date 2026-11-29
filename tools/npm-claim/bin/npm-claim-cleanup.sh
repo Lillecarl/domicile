@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Remove the placeholders `npm-claim.sh` published, once
 # `publish-packages.yml` has published an alpha: point `latest` at the alpha on
-# `next`, as on the other packages, then drop the `placeholder` dist-tag and
-# unpublish `0.0.0-0` and the `0.0.0-stage` npm adds when it creates a package.
+# `next` unless a release already holds it, then drop the `placeholder`
+# dist-tag and unpublish `0.0.0-0` and the `0.0.0-stage` npm adds when it
+# creates a package.
 # Skips what is already gone, so it can run again.
 #
 # Run as an owner of the scope; it runs `npm login` if you are not logged in:
@@ -33,7 +34,10 @@ LEFT=("$@")
 # On a failure, name what is left to rerun.
 trap '[ "${#LEFT[@]}" -eq 0 ] || echo "stopped; not cleaned up: ${LEFT[*]}" >&2' EXIT
 for pkg in "$@"; do
-  npm_write dist-tag add "$pkg@${NEXT[$pkg]}" latest
+  latest="$(npm view "$pkg" dist-tags.latest)"
+  if [ -z "$latest" ] || [ "$latest" = "$PLACEHOLDER" ] || [ "$latest" = 0.0.0-stage ]; then
+    npm_write dist-tag add "$pkg@${NEXT[$pkg]}" latest
+  fi
   if [ -n "$(npm view "$pkg" dist-tags.placeholder)" ]; then
     npm_write dist-tag rm "$pkg" placeholder
   fi
@@ -45,5 +49,5 @@ for pkg in "$@"; do
     fi
   done
   LEFT=("${LEFT[@]:1}")
-  echo "$pkg: latest is ${NEXT[$pkg]}, placeholders removed"
+  echo "$pkg: latest is $(npm view "$pkg" dist-tags.latest), placeholders removed"
 done

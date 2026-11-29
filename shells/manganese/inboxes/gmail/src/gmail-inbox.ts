@@ -12,7 +12,7 @@ import {
   InboxReadingKind,
 } from "@domicile-desktop/manganese-notifications/inbox";
 import { AppReuse } from "@domicile-desktop/sdk/desktop/browser";
-import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
+import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";

@@ -42,8 +42,6 @@ export const Shell = mount(Focused);
   and says which are pending and which were refused.
 - `./use-named-icons`: `useNamedIcons(domicile, names, icons, failure)`, the
   icons a lookup finds for `names`.
-- `./followed-icon-theme`: `sharedIconTheme(domicile)`, the config's icon
-  theme followed once per desktop.
 - `./superseded`: `superseded(error)`, whether a host request such as
   `searchFiles` failed only because a newer one replaced it.
 - Hooks over the desktop's core state, each rerendering on change:
@@ -63,9 +61,9 @@ export const Shell = mount(Focused);
 - Shared watches, for state a library watches (UPower, BlueZ, `pactl`):
   - `./shared-watch`: `sharedWatch(start)` runs one watch for every
     subscriber, from the first to the last.
-  - `./per-desktop`: `perDesktop(make)`, one value per desktop.
   - `./use-shared-watch`: `useSharedWatch(watch)`, and `useDeskWatch(desk)`
-    for a `perDesktop` watch of the desktop above.
+    for a `perDesktop` watch (from `@domicile-desktop/sdk/per-desktop`) of
+    the desktop above.
   - `./watch-presence`: `watchPresence(read, onPresent)` looks for hardware
     in `/sys` every 10 seconds; `isAbsent` says whether to hide for want of
     it.

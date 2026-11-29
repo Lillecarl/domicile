@@ -1,4 +1,4 @@
-import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import type { Domicile } from "./desktop/desktop";
 
 /**
  * `make`, run once per desktop: every caller with the same `domicile` gets the

@@ -1,5 +1,5 @@
 import type { Keymaps } from "@domicile-desktop/sdk/keymap-choice";
-import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
+import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 

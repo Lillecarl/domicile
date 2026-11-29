@@ -109,6 +109,7 @@ import {
 import type { Workspaces } from "@domicile-desktop/manganese-window-management/workspaces-context";
 import { WorkspacesContext } from "@domicile-desktop/manganese-window-management/workspaces-context";
 import { previewFile } from "@domicile-desktop/sdk/file-preview";
+import { sharedIconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
 import { DEFAULT_NOTIFICATION_ACTION } from "@domicile-desktop/sdk/notification";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import { ownedChords } from "@domicile-desktop/sdk/own-keybindings";
@@ -123,7 +124,6 @@ import { usePictureUrl } from "@domicile-desktop/sdk-component-library/usePictur
 import { usePortalWallpaper } from "@domicile-desktop/sdk-component-library/usePortalWallpaper";
 import { useAppearance } from "@domicile-desktop/sdk-react/appearance";
 import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
-import { sharedIconTheme } from "@domicile-desktop/sdk-react/followed-icon-theme";
 import { usePointerLock } from "@domicile-desktop/sdk-react/pointer-lock";
 import { useSeats } from "@domicile-desktop/sdk-react/seats";
 import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";

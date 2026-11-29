@@ -1,7 +1,7 @@
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import { eachOf } from "@domicile-desktop/sdk/streams";
 import type { Listening } from "@domicile-desktop/sdk/system";
-import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
 import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 

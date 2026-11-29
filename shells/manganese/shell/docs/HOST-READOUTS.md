@@ -7,7 +7,7 @@ The page reads both itself through libraries, as it does the battery; see
 ## One watch per desk
 
 - The battery, backlight, sound, network and Bluetooth watches are made once
-  per desktop (`perDesktop`, `@domicile-desktop/sdk-react/per-desktop`):
+  per desktop (`perDesktop`, `@domicile-desktop/sdk/per-desktop`):
   `deskBattery`, `deskSound`, `deskNetwork` and `deskBluetooth` in their
   `system-*` package's `/react`, `deskBacklight` among them.
   Every bar and the lock screen read the same ones.

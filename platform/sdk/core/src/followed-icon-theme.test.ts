@@ -1,12 +1,11 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import type { Option, Result } from "@cprussin/option-result";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
-import type { watchIconTheme } from "@domicile-desktop/sdk/icon-theme";
-import type { SystemError } from "@domicile-desktop/sdk/system";
-import { SystemErrorKind } from "@domicile-desktop/sdk/system";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
-
+import { FakeDomicileHost } from "./fake-host";
 import { followIconTheme } from "./followed-icon-theme";
+import type { watchIconTheme } from "./icon-theme";
+import type { SystemError } from "./system";
+import { SystemErrorKind } from "./system";
 
 type Report = (theme: Result<Option<string>, SystemError>) => void;
 
@@ -25,7 +24,7 @@ const watching = () => {
 describe("followIconTheme", () => {
   it("answers with the theme as last reported, from one watch", async () => {
     const { report, state, watch } = watching();
-    const theme = followIconTheme(fakeDesktop({}), watch);
+    const theme = followIconTheme(new FakeDomicileHost().domicile, watch);
     const first = theme();
 
     (await report)(Ok(Some("Papirus")));
@@ -43,7 +42,7 @@ describe("followIconTheme", () => {
       logged.resolve(args);
     });
     const { report, watch } = watching();
-    const theme = followIconTheme(fakeDesktop({}), watch);
+    const theme = followIconTheme(new FakeDomicileHost().domicile, watch);
     const refused = { kind: SystemErrorKind.Dbus, message: "no portal" };
 
     (await report)(Err(refused));

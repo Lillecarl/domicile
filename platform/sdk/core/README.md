@@ -76,6 +76,8 @@ See [docs/ELEMENTS.md](docs/ELEMENTS.md) for `<app>` input and focus, and the
 | `./pointer-lock`, `./pointer-confinement`, `./pointer-constraint` | Which window may lock or confine the pointer: the one with the keyboard, whose client asked. `PointerConstraint` names what a client can ask. `followPointerLock(windows, document)` holds a lock for it; `confinementAsk` and `confinementBoxes` say when and where to call `pointer.confine`. See [WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md#windows). |
 | `./logger` | `logger(subsystem)`: a shell's logs by part, each line starting `[subsystem]`. Errors show by default; `domicile set-log-level debug shell` shows the rest. See [LOGGING.md](/docs/LOGGING.md#a-shells-logs). |
 | `./options` | `defineOptions` and `option`: the options a shell declares as its `options` export, which the Settings app edits. `watchShellOptions` reads the config's values of them, live. See [WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md#options). |
+| `./per-desktop` | `perDesktop(make)`: `make` run once per desktop, for watches and stores every bar, panel and the lock screen share without a provider passing them down. |
+| `./followed-icon-theme` | `sharedIconTheme(domicile)`: the config's icon theme, followed once per desktop and shared by everything that draws icons by name. `followIconTheme` follows it for one host. |
 | `./icon-theme` | `readIconTheme(domicile)`: the config's `theme.icon_theme`, read from the compositor's Settings portal, or `None` for `hicolor` only. `watchIconTheme` reads it and follows `SettingChanged`. `@domicile-desktop/system-apps/app-icons` takes it. |
 | `./extension`, `./tray`, `./notification`, `./theme`, `./display-transform` | Data types and Zod schemas for what the desktop holds. |
 

@@ -1,5 +1,5 @@
+import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import { createHandle } from "@domicile-desktop/sdk-component-library/Popover";
-import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
 
 import type { PageBars } from "./page-bars";
 import { pageBars } from "./page-bars";

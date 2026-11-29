@@ -39,10 +39,6 @@
       "types": "./dist/fake-domicile.d.ts",
       "default": "./dist/fake-domicile.js"
     },
-    "./followed-icon-theme": {
-      "types": "./dist/followed-icon-theme.d.ts",
-      "default": "./dist/followed-icon-theme.js"
-    },
     "./mount": {
       "types": "./dist/mount.d.ts",
       "default": "./dist/mount.js"
@@ -50,10 +46,6 @@
     "./nested-shell": {
       "types": "./dist/nested-shell.d.ts",
       "default": "./dist/nested-shell.js"
-    },
-    "./per-desktop": {
-      "types": "./dist/per-desktop.d.ts",
-      "default": "./dist/per-desktop.js"
     },
     "./pointer-confinement": {
       "types": "./dist/pointer-confinement.d.ts",

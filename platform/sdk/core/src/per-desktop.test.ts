@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { FakeDomicileHost } from "./fake-host";
 
 import { perDesktop } from "./per-desktop";
 

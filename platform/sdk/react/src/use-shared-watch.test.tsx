@@ -1,9 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { perDesktop } from "@domicile-desktop/sdk/per-desktop";
 import { act, render, screen } from "@testing-library/react";
-
 import { FakeDomicile } from "./fake-domicile";
-import { perDesktop } from "./per-desktop";
 import { sharedWatch } from "./shared-watch";
 import { useDeskWatch, useSharedWatch } from "./use-shared-watch";
 

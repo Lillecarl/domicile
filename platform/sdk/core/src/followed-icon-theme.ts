@@ -1,9 +1,9 @@
 // The config's icon theme, followed once per desktop and shared by everything
 // that draws icons by name.
 
-import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
-import type { IconThemeDesktop } from "@domicile-desktop/sdk/icon-theme";
-import { watchIconTheme } from "@domicile-desktop/sdk/icon-theme";
+import type { Domicile } from "./desktop/desktop";
+import type { IconThemeDesktop } from "./icon-theme";
+import { watchIconTheme } from "./icon-theme";
 
 import { perDesktop } from "./per-desktop";
 

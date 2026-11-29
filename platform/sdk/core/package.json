@@ -186,6 +186,10 @@
       "types": "./dist/file-preview.d.ts",
       "default": "./dist/file-preview.js"
     },
+    "./followed-icon-theme": {
+      "types": "./dist/followed-icon-theme.d.ts",
+      "default": "./dist/followed-icon-theme.js"
+    },
     "./global-shortcuts": {
       "types": "./dist/global-shortcuts.d.ts",
       "default": "./dist/global-shortcuts.js"
@@ -197,6 +201,10 @@
     "./key-action": {
       "types": "./dist/key-action.d.ts",
       "default": "./dist/key-action.js"
+    },
+    "./per-desktop": {
+      "types": "./dist/per-desktop.d.ts",
+      "default": "./dist/per-desktop.js"
     },
     "./shell-command": {
       "types": "./dist/shell-command.d.ts",

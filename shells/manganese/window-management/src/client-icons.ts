@@ -4,9 +4,9 @@
 import type { Option, Result } from "@cprussin/option-result";
 import { None, Ok } from "@cprussin/option-result";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import type { IconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
+import { sharedIconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
 import type { SystemError } from "@domicile-desktop/sdk/system";
-import type { IconTheme } from "@domicile-desktop/sdk-react/followed-icon-theme";
-import { sharedIconTheme } from "@domicile-desktop/sdk-react/followed-icon-theme";
 import type { IconLookup } from "@domicile-desktop/system-apps/app-icons";
 import { appIcons } from "@domicile-desktop/system-apps/app-icons";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";

@@ -119,6 +119,13 @@ base::DictValue FieldsOf(const EventFrameLoaded& value);
 base::DictValue FieldsOf(const EventFrameCreated& value);
 base::DictValue FieldsOf(const EventWillPreventUnload& value);
 base::DictValue FieldsOf(const EventPageGone& value);
+base::DictValue FieldsOf(const EventIpcMessage& value);
+base::DictValue FieldsOf(const EventIpcInvoke& value);
+base::DictValue FieldsOf(const EventIpcSendSync& value);
+base::DictValue FieldsOf(const EventIpcPost& value);
+base::DictValue FieldsOf(const EventPortMessage& value);
+base::DictValue FieldsOf(const EventPortClosed& value);
+base::DictValue FieldsOf(const EventJavascriptResult& value);
 
 template <typename T>
 base::Value ValueOf(const std::optional<T>& value) {
@@ -513,6 +520,69 @@ base::DictValue FieldsOf(const EventPageGone& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const EventIpcMessage& value) {
+  base::DictValue dict;
+  dict.Set("args", ValueOf(value.args));
+  dict.Set("channel", ValueOf(value.channel));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventIpcInvoke& value) {
+  base::DictValue dict;
+  dict.Set("args", ValueOf(value.args));
+  dict.Set("channel", ValueOf(value.channel));
+  dict.Set("invoke", ValueOf(value.invoke));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventIpcSendSync& value) {
+  base::DictValue dict;
+  dict.Set("args", ValueOf(value.args));
+  dict.Set("channel", ValueOf(value.channel));
+  dict.Set("invoke", ValueOf(value.invoke));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventIpcPost& value) {
+  base::DictValue dict;
+  dict.Set("channel", ValueOf(value.channel));
+  dict.Set("message", ValueOf(value.message));
+  dict.Set("ports", ValueOf(value.ports));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPortMessage& value) {
+  base::DictValue dict;
+  dict.Set("data", ValueOf(value.data));
+  dict.Set("port", ValueOf(value.port));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPortClosed& value) {
+  base::DictValue dict;
+  dict.Set("port", ValueOf(value.port));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventJavascriptResult& value) {
+  base::DictValue dict;
+  dict.Set("call", ValueOf(value.call));
+  if (value.error) {
+    dict.Set("error", ValueOf(*value.error));
+  }
+  if (value.result) {
+    dict.Set("result", ValueOf(*value.result));
+  }
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
 }  // namespace
 
 base::DictValue WriteLine(const EventReady& line) {
@@ -680,6 +750,48 @@ base::DictValue WriteLine(const EventWillPreventUnload& line) {
 base::DictValue WriteLine(const EventPageGone& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "page_gone");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventIpcMessage& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "ipc_message");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventIpcInvoke& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "ipc_invoke");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventIpcSendSync& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "ipc_send_sync");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventIpcPost& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "ipc_post");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPortMessage& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "port_message");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPortClosed& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "port_closed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventJavascriptResult& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "javascript_result");
   return dict;
 }
 

@@ -154,6 +154,12 @@ bool ReadFields(const base::DictValue& dict, RequestPopupMenu& out, Path& at);
 bool Named(std::string_view name, MessageBoxType& out);
 bool Read(const base::Value& value, MessageBoxType& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestShowMessageBox& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestIpcSend& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestIpcPost& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPortPost& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPortClose& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestExecuteJavascript& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestIpcReply& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -782,6 +788,43 @@ bool ReadFields(const base::DictValue& dict, RequestShowMessageBox& out, Path& a
          Required(dict, "window", out.window, at);
 }
 
+bool ReadFields(const base::DictValue& dict, RequestIpcSend& out, Path& at) {
+  return Required(dict, "args", out.args, at) &&
+         Required(dict, "channel", out.channel, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestIpcPost& out, Path& at) {
+  return Required(dict, "channel", out.channel, at) &&
+         Required(dict, "message", out.message, at) &&
+         Optional(dict, "ports", out.ports, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPortPost& out, Path& at) {
+  return Required(dict, "data", out.data, at) &&
+         Required(dict, "port", out.port, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPortClose& out, Path& at) {
+  return Required(dict, "port", out.port, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestExecuteJavascript& out, Path& at) {
+  return Required(dict, "call", out.call, at) &&
+         Required(dict, "code", out.code, at) &&
+         Defaulted(dict, "user_gesture", out.user_gesture, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestIpcReply& out, Path& at) {
+  return Optional(dict, "error", out.error, at) &&
+         Required(dict, "invoke", out.invoke, at) &&
+         Optional(dict, "result", out.result, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -873,6 +916,24 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   }
   if (*tag == "show_message_box") {
     return ReadFields(dict, out.emplace<RequestShowMessageBox>(), at);
+  }
+  if (*tag == "ipc_send") {
+    return ReadFields(dict, out.emplace<RequestIpcSend>(), at);
+  }
+  if (*tag == "ipc_post") {
+    return ReadFields(dict, out.emplace<RequestIpcPost>(), at);
+  }
+  if (*tag == "port_post") {
+    return ReadFields(dict, out.emplace<RequestPortPost>(), at);
+  }
+  if (*tag == "port_close") {
+    return ReadFields(dict, out.emplace<RequestPortClose>(), at);
+  }
+  if (*tag == "execute_javascript") {
+    return ReadFields(dict, out.emplace<RequestExecuteJavascript>(), at);
+  }
+  if (*tag == "ipc_reply") {
+    return ReadFields(dict, out.emplace<RequestIpcReply>(), at);
   }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
@@ -999,7 +1060,13 @@ bool ReadsRequest(std::string_view type) {
          type == "destroy_window" ||
          type == "set_menu_bar" ||
          type == "popup_menu" ||
-         type == "show_message_box";
+         type == "show_message_box" ||
+         type == "ipc_send" ||
+         type == "ipc_post" ||
+         type == "port_post" ||
+         type == "port_close" ||
+         type == "execute_javascript" ||
+         type == "ipc_reply";
 }
 
 }  // namespace domicile::electron_wire

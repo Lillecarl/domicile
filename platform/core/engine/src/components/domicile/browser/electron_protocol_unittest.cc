@@ -1072,7 +1072,7 @@ TEST(ElectronProtocolTest, IpcSendCarriesItsChannelAndArguments) {
       R"({"type":"ipc_send","window":2,"channel":"ping"})");
   ASSERT_FALSE(refused.has_value());
   EXPECT_EQ(refused.error(),
-            (ElectronRefusal{.why = "\"args\" must be an array", .window = 2}));
+            (ElectronRefusal{.why = "ipc_send: has no `args`", .window = 2}));
 }
 
 TEST(ElectronProtocolTest, ExecuteJavaScriptCarriesItsCodeAndGesture) {
@@ -1096,7 +1096,8 @@ TEST(ElectronProtocolTest, ExecuteJavaScriptCarriesItsCodeAndGesture) {
       R"({"type":"execute_javascript","window":2,"call":7})");
   ASSERT_FALSE(refused.has_value());
   EXPECT_EQ(refused.error(),
-            (ElectronRefusal{.why = "\"code\" must be a string", .window = 2}));
+            (ElectronRefusal{.why = "execute_javascript: has no `code`",
+                             .window = 2}));
   const auto no_call = ParseElectronRequest(
       R"({"type":"execute_javascript","window":2,"code":"x"})");
   ASSERT_FALSE(no_call.has_value());
@@ -1145,7 +1146,7 @@ TEST(ElectronProtocolTest, IpcReplyIsOneOrTheOther) {
   EXPECT_EQ(WhyRefused(R"({"type":"ipc_reply","invoke":0})"),
             "\"invoke\" must be a whole number from 1");
   EXPECT_EQ(WhyRefused(R"({"type":"ipc_reply","invoke":1,"error":2})"),
-            "\"error\" must be a string");
+            "ipc_reply: `error` is not a string");
 }
 
 TEST(ElectronProtocolTest, IpcEventsAreOneLineEach) {
@@ -1202,10 +1203,10 @@ TEST(ElectronProtocolTest, IpcPostRefusesThePagesPortsAndRepeats) {
                        R"("message":1,"ports":["m1","m1"]})"),
             "a port is posted once");
   EXPECT_EQ(WhyRefused(R"({"type":"ipc_post","window":2,"channel":"c"})"),
-            "\"message\" is missing");
+            "ipc_post: has no `message`");
   EXPECT_EQ(WhyRefused(R"({"type":"ipc_post","window":2,"channel":"c",)"
                        R"("message":1,"ports":"m1"})"),
-            "\"ports\" must be an array");
+            "ipc_post: `ports` is not a list");
 }
 
 TEST(ElectronProtocolTest, PortRequestsNameTheirPort) {
@@ -1225,7 +1226,7 @@ TEST(ElectronProtocolTest, PortRequestsNameTheirPort) {
   EXPECT_EQ(WhyRefused(R"({"type":"port_close","window":1,"port":"2"})"),
             "\"port\" must name a port: \"m\" or \"r\", then a number");
   EXPECT_EQ(WhyRefused(R"({"type":"port_post","window":1,"port":"m2"})"),
-            "\"data\" is missing");
+            "port_post: has no `data`");
 }
 
 TEST(ElectronProtocolTest, SyncPortAndPageEventsAreOneLineEach) {

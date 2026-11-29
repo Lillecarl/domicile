@@ -131,6 +131,7 @@ const definitionWriter = (
   };
 
   const WRITER: Writer = {
+    any: "unknown",
     constOf: (value) => JSON.stringify(value),
     enumOf: (values) => values.map((value) => JSON.stringify(value)),
     extension: (name, own, indent) =>

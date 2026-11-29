@@ -32,7 +32,8 @@ namespace {
 
 std::string Line(base::DictValue event) {
   std::string line;
-  // Events hold only strings and small integers, so a write failure is a bug.
+  // Events hold strings, small integers and values that came from JSON, the
+  // page's or the app's, so a write failure is a bug.
   CHECK(base::JSONWriter::Write(event, &line));
   line.push_back('\n');
   return line;
@@ -44,11 +45,14 @@ std::string LineOf(const Wire& event) {
   return Line(electron_wire::WriteLine(event));
 }
 
-base::DictValue Event(std::string_view type, ElectronWindow window) {
-  base::DictValue event;
-  event.Set("type", type);
-  event.Set("window", window);
-  return event;
+// `list`'s values, for a line that holds a page's structured clone.
+std::vector<base::Value> ValuesOf(const base::ListValue& list) {
+  std::vector<base::Value> values;
+  values.reserve(list.size());
+  for (const base::Value& value : list) {
+    values.push_back(value.Clone());
+  }
+  return values;
 }
 
 base::expected<ElectronWindow, std::string> WindowIn(
@@ -421,139 +425,6 @@ base::ListValue HeadersList(const ElectronHeaders& headers) {
     list.Append(std::move(pair));
   }
   return list;
-}
-
-bool IsWindowRequest(std::string_view type) {
-  return type == "ipc_send" || type == "ipc_post" || type == "port_post" ||
-         type == "port_close" || type == "execute_javascript";
-}
-
-// The "port" a port request names, or why it names none.
-base::expected<std::string, std::string> PortIn(
-    const base::DictValue& request) {
-  const std::string* port = request.FindString("port");
-  if (port == nullptr || !IsElectronPortName(*port)) {
-    return base::unexpected(
-        "\"port\" must name a port: \"m\" or \"r\", then a number");
-  }
-  return base::ok(*port);
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParsePostToPage(
-    base::DictValue& request,
-    ElectronWindow window) {
-  const std::string* channel = request.FindString("channel");
-  const base::ListValue* ports = request.FindList("ports");
-  if (channel == nullptr) {
-    return Refuse("\"channel\" must be a string", window);
-  } else if (!request.contains("message")) {
-    return Refuse("\"message\" is missing", window);
-  }
-  std::vector<std::string> names;
-  if (ports != nullptr) {
-    for (const base::Value& port : *ports) {
-      // The main process posts only ports it made: the page's own are
-      // already the page's.
-      if (!port.is_string() || !IsElectronPortName(port.GetString()) ||
-          port.GetString()[0] != 'm') {
-        return Refuse(
-            "\"ports\" must name the main process's own ports: \"m\", then "
-            "a number",
-            window);
-      } else if (std::ranges::find(names, port.GetString()) != names.end()) {
-        return Refuse("a port is posted once", window);
-      }
-      names.push_back(port.GetString());
-    }
-  } else if (request.contains("ports")) {
-    return Refuse("\"ports\" must be an array", window);
-  }
-  return ElectronPostToPage{.window = window,
-                            .channel = *channel,
-                            .message = *request.Extract("message"),
-                            .ports = std::move(names)};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParsePortPost(
-    base::DictValue& request,
-    ElectronWindow window) {
-  base::expected<std::string, std::string> port = PortIn(request);
-  if (!port.has_value()) {
-    return Refuse(std::move(port.error()), window);
-  } else if (!request.contains("data")) {
-    return Refuse("\"data\" is missing", window);
-  }
-  return ElectronPortPost{.window = window,
-                          .port = std::move(*port),
-                          .data = *request.Extract("data")};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseReply(
-    base::DictValue& request) {
-  const std::optional<int> invoke = request.FindInt("invoke");
-  if (!invoke.has_value() || *invoke < 1) {
-    return Refuse("\"invoke\" must be a whole number from 1");
-  }
-  if (const base::Value* error = request.Find("error")) {
-    if (!error->is_string()) {
-      return Refuse("\"error\" must be a string");
-    } else if (request.contains("result")) {
-      return Refuse("a reply has a \"result\" or an \"error\", not both");
-    }
-    return ElectronReply{.invoke = *invoke,
-                         .answer = base::unexpected(error->GetString())};
-  }
-  // A handler that returns nothing answers null, as JSON has no undefined.
-  std::optional<base::Value> result = request.Extract("result");
-  return ElectronReply{
-      .invoke = *invoke,
-      .answer = result.has_value() ? std::move(*result) : base::Value()};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseExecuteJavaScript(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const std::optional<int> call = request.FindInt("call");
-  const std::string* code = request.FindString("code");
-  const base::Value* user_gesture = request.Find("user_gesture");
-  if (!call.has_value() || *call < 1) {
-    return Refuse("\"call\" must be a whole number from 1", window);
-  } else if (code == nullptr) {
-    return Refuse("\"code\" must be a string", window);
-  } else if (user_gesture != nullptr && !user_gesture->is_bool()) {
-    return Refuse("\"user_gesture\" must be true or false", window);
-  }
-  return ElectronExecuteJavaScript{
-      .window = window,
-      .call = *call,
-      .code = *code,
-      .user_gesture = user_gesture != nullptr && user_gesture->GetBool()};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseSendToPage(
-    base::DictValue& request,
-    ElectronWindow window) {
-  const std::string* channel = request.FindString("channel");
-  base::ListValue* args = request.FindList("args");
-  if (channel == nullptr) {
-    return Refuse("\"channel\" must be a string", window);
-  } else if (args == nullptr) {
-    return Refuse("\"args\" must be an array", window);
-  }
-  return ElectronSendToPage{
-      .window = window, .channel = *channel, .args = std::move(*args)};
-}
-
-std::string WithChannel(base::DictValue event,
-                        std::string_view channel,
-                        const base::ListValue& args) {
-  event.Set("channel", channel);
-  event.Set("args", args.Clone());
-  std::string line;
-  // From a page's JSON.stringify, so it writes.
-  CHECK(base::JSONWriter::Write(event, &line));
-  line.push_back('\n');
-  return line;
 }
 
 std::string Written(base::DictValue event) {
@@ -1296,6 +1167,86 @@ Read Convert(electron_wire::RequestShowMessageBox line) {
                                 .cancel_id = line.cancel_id};
 }
 
+constexpr char kNotPort[] =
+    "\"port\" must name a port: \"m\" or \"r\", then a number";
+
+// The values of a page's structured clone, as a list again.
+base::ListValue ListOf(std::vector<base::Value> values) {
+  base::ListValue list;
+  for (base::Value& value : values) {
+    list.Append(std::move(value));
+  }
+  return list;
+}
+
+Read Convert(electron_wire::RequestIpcSend line) {
+  return ElectronSendToPage{.window = line.window,
+                            .channel = std::move(line.channel),
+                            .args = ListOf(std::move(line.args))};
+}
+
+Read Convert(electron_wire::RequestIpcPost line) {
+  std::vector<std::string> ports =
+      std::move(line.ports).value_or(std::vector<std::string>());
+  for (auto port = ports.begin(); port != ports.end(); ++port) {
+    // The main process posts only ports it made: the page's own are already
+    // the page's.
+    if (!IsElectronPortName(*port) || (*port)[0] != 'm') {
+      return Refuse(
+          "\"ports\" must name the main process's own ports: \"m\", then a "
+          "number",
+          line.window);
+    } else if (std::find(ports.begin(), port, *port) != port) {
+      return Refuse("a port is posted once", line.window);
+    }
+  }
+  return ElectronPostToPage{.window = line.window,
+                            .channel = std::move(line.channel),
+                            .message = std::move(line.message),
+                            .ports = std::move(ports)};
+}
+
+Read Convert(electron_wire::RequestPortPost line) {
+  if (!IsElectronPortName(line.port)) {
+    return Refuse(kNotPort, line.window);
+  }
+  return ElectronPortPost{.window = line.window,
+                          .port = std::move(line.port),
+                          .data = std::move(line.data)};
+}
+
+Read Convert(electron_wire::RequestPortClose line) {
+  if (!IsElectronPortName(line.port)) {
+    return Refuse(kNotPort, line.window);
+  }
+  return ElectronPortClose{.window = line.window, .port = std::move(line.port)};
+}
+
+Read Convert(electron_wire::RequestExecuteJavascript line) {
+  if (line.call < 1) {
+    return Refuse("\"call\" must be a whole number from 1", line.window);
+  }
+  return ElectronExecuteJavaScript{.window = line.window,
+                                   .call = line.call,
+                                   .code = std::move(line.code),
+                                   .user_gesture = line.user_gesture};
+}
+
+Read Convert(electron_wire::RequestIpcReply line) {
+  if (line.invoke < 1) {
+    return Refuse("\"invoke\" must be a whole number from 1");
+  } else if (line.error.has_value() && line.result.has_value()) {
+    return Refuse("a reply has a \"result\" or an \"error\", not both");
+  } else if (line.error.has_value()) {
+    return ElectronReply{.invoke = line.invoke,
+                         .answer = base::unexpected(std::move(*line.error))};
+  }
+  // A handler that returns nothing answers null, as JSON has no undefined.
+  return ElectronReply{
+      .invoke = line.invoke,
+      .answer = std::move(line.result).value_or(base::Value())};
+}
+
 Read Convert(electron_wire::RequestCloseWindow line) {
   return ElectronCloseWindow{.window = line.window};
 }
@@ -1338,8 +1289,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     }
     return std::visit(
         [](auto& read_line) { return Convert(std::move(read_line)); }, *read);
-  } else if (*type == "ipc_reply") {
-    return ParseReply(*request);
   } else if (*type == "handle_protocol" || *type == "unhandle_protocol") {
     return ParseHandleProtocol(*request, *type == "handle_protocol");
   } else if (*type == "protocol_response" || *type == "protocol_data" ||
@@ -1370,28 +1319,8 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     return std::move(*reply);
   } else if (IsElectronPageRequest(*type)) {
     return ParsePageRequest(*type, *request);
-  } else if (!IsWindowRequest(*type)) {
-    return Refuse(base::StrCat({"no request is named ", *type}));
   }
-  const base::expected<ElectronWindow, std::string> window = WindowIn(*request);
-  if (!window.has_value()) {
-    return Refuse(window.error());
-  } else if (*type == "ipc_send") {
-    return ParseSendToPage(*request, *window);
-  } else if (*type == "execute_javascript") {
-    return ParseExecuteJavaScript(*request, *window);
-  } else if (*type == "ipc_post") {
-    return ParsePostToPage(*request, *window);
-  } else if (*type == "port_post") {
-    return ParsePortPost(*request, *window);
-  } else {
-    CHECK_EQ(*type, "port_close");
-    base::expected<std::string, std::string> port = PortIn(*request);
-    if (!port.has_value()) {
-      return Refuse(std::move(port.error()), *window);
-    }
-    return ElectronPortClose{.window = *window, .port = std::move(*port)};
-  }
+  return Refuse(base::StrCat({"no request is named ", *type}));
 }
 
 std::string_view ElectronWebRequestEventName(ElectronWebRequestEvent event) {
@@ -1667,23 +1596,23 @@ std::string ElectronJavaScriptResult(
     ElectronWindow window,
     int call,
     const base::expected<base::Value, std::string>& result) {
-  base::DictValue event = Event("javascript_result", window);
-  event.Set("call", call);
-  if (result.has_value()) {
-    event.Set("result", result->Clone());
-    std::string line;
-    if (base::JSONWriter::Write(event, &line)) {
-      line.push_back('\n');
-      return line;
-    }
-    // A value of the page's that JSON can't carry is the page's to fix,
-    // as Electron's structured clone refuses what it can't carry.
-    event.Remove("result");
-    event.Set("error", "the script's result can't be carried to the app");
-    return Line(std::move(event));
+  electron_wire::EventJavascriptResult event{.call = call, .window = window};
+  if (!result.has_value()) {
+    event.error = result.error();
+    return LineOf(event);
   }
-  event.Set("error", result.error());
-  return Line(std::move(event));
+  event.result = result->Clone();
+  base::DictValue line = electron_wire::WriteLine(event);
+  std::string written;
+  if (base::JSONWriter::Write(line, &written)) {
+    written.push_back('\n');
+    return written;
+  }
+  // A value of the page's that JSON can't carry is the page's to fix, as
+  // Electron's structured clone refuses what it can't carry.
+  event.result.reset();
+  event.error = "the script's result can't be carried to the app";
+  return LineOf(event);
 }
 
 std::string ElectronSessionResult(
@@ -1901,55 +1830,51 @@ std::string ElectronMessageBoxAnswered(ElectronWindow window,
 std::string ElectronIpcMessage(ElectronWindow window,
                                std::string_view channel,
                                const base::ListValue& args) {
-  return WithChannel(Event("ipc_message", window), channel, args);
+  return LineOf(electron_wire::EventIpcMessage{
+      .args = ValuesOf(args), .channel = std::string(channel), .window = window});
 }
 
 std::string ElectronIpcInvoke(ElectronWindow window,
                               int invoke,
                               std::string_view channel,
                               const base::ListValue& args) {
-  base::DictValue event = Event("ipc_invoke", window);
-  event.Set("invoke", invoke);
-  return WithChannel(std::move(event), channel, args);
+  return LineOf(electron_wire::EventIpcInvoke{.args = ValuesOf(args),
+                                              .channel = std::string(channel),
+                                              .invoke = invoke,
+                                              .window = window});
 }
 
 std::string ElectronIpcSendSync(ElectronWindow window,
                                 int invoke,
                                 std::string_view channel,
                                 const base::ListValue& args) {
-  base::DictValue event = Event("ipc_send_sync", window);
-  event.Set("invoke", invoke);
-  return WithChannel(std::move(event), channel, args);
+  return LineOf(electron_wire::EventIpcSendSync{
+      .args = ValuesOf(args),
+      .channel = std::string(channel),
+      .invoke = invoke,
+      .window = window});
 }
 
 std::string ElectronIpcPost(ElectronWindow window,
                             std::string_view channel,
                             const base::Value& message,
                             const std::vector<std::string>& ports) {
-  base::DictValue event = Event("ipc_post", window);
-  event.Set("channel", channel);
-  event.Set("message", message.Clone());
-  base::ListValue names;
-  for (const std::string& port : ports) {
-    names.Append(port);
-  }
-  event.Set("ports", std::move(names));
-  return Written(std::move(event));
+  return LineOf(electron_wire::EventIpcPost{.channel = std::string(channel),
+                                            .message = message.Clone(),
+                                            .ports = ports,
+                                            .window = window});
 }
 
 std::string ElectronPortMessage(ElectronWindow window,
                                 std::string_view port,
                                 const base::Value& data) {
-  base::DictValue event = Event("port_message", window);
-  event.Set("port", port);
-  event.Set("data", data.Clone());
-  return Written(std::move(event));
+  return LineOf(electron_wire::EventPortMessage{
+      .data = data.Clone(), .port = std::string(port), .window = window});
 }
 
 std::string ElectronPortClosed(ElectronWindow window, std::string_view port) {
-  base::DictValue event = Event("port_closed", window);
-  event.Set("port", port);
-  return Line(std::move(event));
+  return LineOf(
+      electron_wire::EventPortClosed{.port = std::string(port), .window = window});
 }
 
 std::string ElectronPageGone(ElectronWindow window) {

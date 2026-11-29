@@ -13,7 +13,6 @@ import type {
   IncomingDownloadUpdate,
   IncomingWillDownload,
 } from "./electron/downloads";
-import type { PortRequest } from "./electron/message-port-main";
 import type { PageMethod } from "./electron/page-control";
 import type { PageEventRequest } from "./electron/page-events";
 import { pageEventSchemas } from "./electron/page-events";
@@ -83,44 +82,12 @@ export type { EditCommand };
  */
 export type EngineRequest =
   | ElectronRequest
-  | {
-      readonly type: "ipc_send";
-      readonly window: number;
-      readonly channel: string;
-      readonly args: unknown[];
-    }
-  | {
-      readonly type: "ipc_reply";
-      readonly invoke: number;
-      readonly result: unknown;
-    }
-  | {
-      readonly type: "ipc_reply";
-      readonly invoke: number;
-      readonly error: string;
-    }
-  | {
-      readonly type: "ipc_post";
-      readonly window: number;
-      readonly channel: string;
-      readonly message: unknown;
-      /** The names of the app's ports that go with it, each "m" and a number. */
-      readonly ports: string[];
-    }
-  | {
-      readonly type: "execute_javascript";
-      readonly window: number;
-      readonly call: number;
-      readonly code: string;
-      readonly user_gesture?: true;
-    }
   /** A webContents member the engine carries out, answered by `page_result`. */
   | ({
       readonly type: "page_call";
       readonly window: number;
       readonly call: number;
     } & PageMethod)
-  | PortRequest
   | ProtocolRequest
   | WebRequestMessage
   | SessionCallMessage
@@ -225,52 +192,6 @@ const serviceWorkerEvent = z.discriminatedUnion("event", [
 
 /** What the engine says that `wire/electron.schema.json` does not name yet. */
 const engineEvent = z.discriminatedUnion("type", [
-  z.object({
-    args: z.array(z.unknown()),
-    channel: z.string(),
-    type: z.literal("ipc_message"),
-    window: z.number(),
-  }),
-  z.object({
-    args: z.array(z.unknown()),
-    channel: z.string(),
-    invoke: z.number(),
-    type: z.literal("ipc_invoke"),
-    window: z.number(),
-  }),
-  z.object({
-    args: z.array(z.unknown()),
-    channel: z.string(),
-    invoke: z.number(),
-    type: z.literal("ipc_send_sync"),
-    window: z.number(),
-  }),
-  z.object({
-    channel: z.string(),
-    message: z.unknown(),
-    ports: z.array(z.string()),
-    type: z.literal("ipc_post"),
-    window: z.number(),
-  }),
-  z.object({
-    data: z.unknown(),
-    port: z.string(),
-    type: z.literal("port_message"),
-    window: z.number(),
-  }),
-  z.object({
-    port: z.string(),
-    type: z.literal("port_closed"),
-    window: z.number(),
-  }),
-  /** What the app's executeJavaScript `call` gave, or why it gave nothing. */
-  z.object({
-    call: z.number(),
-    error: z.string().optional(),
-    result: z.unknown().optional(),
-    type: z.literal("javascript_result"),
-    window: z.number(),
-  }),
   /** What a `page_call` gave, or why it gave nothing. */
   z.object({
     call: z.number(),

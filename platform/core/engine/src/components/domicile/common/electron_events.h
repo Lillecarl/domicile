@@ -376,6 +376,81 @@ struct EventPageGone {
   int32_t window = 0;
 };
 
+// ipcRenderer.send in the page.
+struct EventIpcMessage {
+  // Its arguments, as the page's structured clone made them JSON.
+  std::vector<base::Value> args;
+  // The IPC channel.
+  std::string channel;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// ipcRenderer.invoke in the page, answered by ipc_reply.
+struct EventIpcInvoke {
+  // Its arguments, as the page's structured clone made them JSON.
+  std::vector<base::Value> args;
+  // The IPC channel.
+  std::string channel;
+  // Names the call in its ipc_reply, from 1.
+  int32_t invoke = 0;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// ipcRenderer.sendSync in the page, which waits for its ipc_reply.
+struct EventIpcSendSync {
+  // Its arguments, as the page's structured clone made them JSON.
+  std::vector<base::Value> args;
+  // The IPC channel.
+  std::string channel;
+  // Names the call in its ipc_reply, from 1.
+  int32_t invoke = 0;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// ipcRenderer.postMessage in the page: a message and the page's ends of ports.
+struct EventIpcPost {
+  // The IPC channel.
+  std::string channel;
+  base::Value message;
+  // The page's ports that go with it, each "r" then a number.
+  std::vector<std::string> ports;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// Data the page posted on a port whose other end is the main process's.
+struct EventPortMessage {
+  base::Value data;
+  // The port: "m" for one the main process made or "r" for the page's, then a
+  // number.
+  std::string port;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// The page's end of a port closed.
+struct EventPortClosed {
+  // The port: "m" for one the main process made or "r" for the page's, then a
+  // number.
+  std::string port;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// What an execute_javascript gave, or why it gave nothing.
+struct EventJavascriptResult {
+  // The execute_javascript's number.
+  int32_t call = 0;
+  // Why it gave nothing. Left out when it gave a result.
+  std::optional<std::string> error;
+  std::optional<base::Value> result;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
 // Each enum's value by its name on the wire.
 std::string_view NameOf(MediaType value);
 std::string_view NameOf(AppCommand value);
@@ -409,6 +484,13 @@ base::DictValue WriteLine(const EventFrameLoaded& line);
 base::DictValue WriteLine(const EventFrameCreated& line);
 base::DictValue WriteLine(const EventWillPreventUnload& line);
 base::DictValue WriteLine(const EventPageGone& line);
+base::DictValue WriteLine(const EventIpcMessage& line);
+base::DictValue WriteLine(const EventIpcInvoke& line);
+base::DictValue WriteLine(const EventIpcSendSync& line);
+base::DictValue WriteLine(const EventIpcPost& line);
+base::DictValue WriteLine(const EventPortMessage& line);
+base::DictValue WriteLine(const EventPortClosed& line);
+base::DictValue WriteLine(const EventJavascriptResult& line);
 
 }  // namespace domicile::electron_wire
 

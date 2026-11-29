@@ -916,6 +916,186 @@
           },
           "required": ["type", "window"],
           "type": "object"
+        },
+        {
+          "description": "ipcRenderer.send in the page.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "type": {
+              "const": "ipc_message",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "ipcRenderer.invoke in the page, answered by ipc_reply.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "invoke": {
+              "description": "Names the call in its ipc_reply, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "ipc_invoke",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "invoke", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "ipcRenderer.sendSync in the page, which waits for its ipc_reply.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "invoke": {
+              "description": "Names the call in its ipc_reply, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "ipc_send_sync",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "invoke", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "ipcRenderer.postMessage in the page: a message and the page's ends of ports.",
+          "properties": {
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "message": true,
+            "ports": {
+              "description": "The page's ports that go with it, each \"r\" then a number.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ipc_post",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "message", "ports"],
+          "type": "object"
+        },
+        {
+          "description": "Data the page posted on a port whose other end is the main process's.",
+          "properties": {
+            "data": true,
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_message",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port", "data"],
+          "type": "object"
+        },
+        {
+          "description": "The page's end of a port closed.",
+          "properties": {
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_closed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port"],
+          "type": "object"
+        },
+        {
+          "description": "What an execute_javascript gave, or why it gave nothing.",
+          "properties": {
+            "call": {
+              "description": "The execute_javascript's number.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "Why it gave nothing. Left out when it gave a result.",
+              "type": "string"
+            },
+            "result": true,
+            "type": {
+              "const": "javascript_result",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call"],
+          "type": "object"
         }
       ]
     },
@@ -1702,6 +1882,151 @@
             "checkbox_label",
             "checkbox_checked"
           ],
+          "type": "object"
+        },
+        {
+          "description": "webContents.send: a message to the page's ipcRenderer.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "type": {
+              "const": "ipc_send",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.postMessage: a message and the main process's ends of ports to the page.",
+          "properties": {
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "message": true,
+            "ports": {
+              "description": "The main process's own ports that go with it, each \"m\" then a number. Left out for none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ipc_post",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "message"],
+          "type": "object"
+        },
+        {
+          "description": "MessagePortMain.postMessage: data on a port whose other end is the page's.",
+          "properties": {
+            "data": true,
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_post",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port", "data"],
+          "type": "object"
+        },
+        {
+          "description": "MessagePortMain.close: the main process closed a port.",
+          "properties": {
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_close",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.executeJavaScript: runs code in the page's main world, answered by javascript_result.",
+          "properties": {
+            "call": {
+              "description": "Names the call in its javascript_result, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "code": {
+              "description": "The script.",
+              "type": "string"
+            },
+            "type": {
+              "const": "execute_javascript",
+              "type": "string"
+            },
+            "user_gesture": {
+              "default": false,
+              "description": "Run it as if the user had acted.",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call", "code"],
+          "type": "object"
+        },
+        {
+          "description": "ipcMain.handle's answer to an ipc_invoke or ipc_send_sync: its result, or the error it threw.",
+          "properties": {
+            "error": {
+              "description": "What the handler threw. Left out when it returned.",
+              "type": "string"
+            },
+            "invoke": {
+              "description": "The ipc_invoke's or ipc_send_sync's number, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "result": true,
+            "type": {
+              "const": "ipc_reply",
+              "type": "string"
+            }
+          },
+          "required": ["type", "invoke"],
           "type": "object"
         }
       ]

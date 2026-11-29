@@ -30,6 +30,10 @@ const typeOf = (schema: JsonSchema): string => {
 };
 
 describe("jsonSchemaToTypeScript", () => {
+  it("writes any value, the schema `true`, as unknown", () => {
+    expect(typeOf({ items: { any: true }, type: "array" })).toBe("unknown[]");
+  });
+
   it("starts with the header", () => {
     expect(emit({ type: "object" })).toStartWith("// Generated.\n");
   });

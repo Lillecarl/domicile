@@ -30,6 +30,12 @@ const schemaOf = (schema: JsonSchema): string => {
 };
 
 describe("jsonSchemaToZod", () => {
+  it("writes any value, the schema `true`, as z.unknown()", () => {
+    expect(schemaOf({ items: { any: true }, type: "array" })).toBe(
+      "z.array(z.unknown())",
+    );
+  });
+
   it("starts with the header and imports Zod", () => {
     expect(emit({ type: "object" })).toStartWith(
       '// Generated.\n\nimport { z } from "zod";\n',

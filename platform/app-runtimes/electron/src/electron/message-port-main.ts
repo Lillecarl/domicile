@@ -3,21 +3,14 @@
 // "Message ports" in docs/architecture/ELECTRON-APPS.md.
 
 import { EventEmitter } from "node:events";
+import type { ElectronRequest } from "../engine-wire-types";
 import { toWire } from "./wire-values";
 
 /** What the host asks the engine for a port shared with a page. */
-export type PortRequest =
-  | {
-      readonly type: "port_post";
-      readonly window: number;
-      readonly port: string;
-      readonly data: unknown;
-    }
-  | {
-      readonly type: "port_close";
-      readonly window: number;
-      readonly port: string;
-    };
+export type PortRequest = Extract<
+  ElectronRequest,
+  { type: "port_post" | "port_close" }
+>;
 
 /** Where a port's messages go: the other end, here or in a page. */
 type Peer = {

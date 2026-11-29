@@ -456,6 +456,71 @@ struct RequestShowMessageBox {
   int32_t window = 0;
 };
 
+// webContents.send: a message to the page's ipcRenderer.
+struct RequestIpcSend {
+  // Its arguments, as the page's structured clone made them JSON.
+  std::vector<base::Value> args;
+  // The IPC channel.
+  std::string channel;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// webContents.postMessage: a message and the main process's ends of ports to
+// the page.
+struct RequestIpcPost {
+  // The IPC channel.
+  std::string channel;
+  base::Value message;
+  // The main process's own ports that go with it, each "m" then a number. Left
+  // out for none.
+  std::optional<std::vector<std::string>> ports;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// MessagePortMain.postMessage: data on a port whose other end is the page's.
+struct RequestPortPost {
+  base::Value data;
+  // The port: "m" for one the main process made or "r" for the page's, then a
+  // number.
+  std::string port;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// MessagePortMain.close: the main process closed a port.
+struct RequestPortClose {
+  // The port: "m" for one the main process made or "r" for the page's, then a
+  // number.
+  std::string port;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// webContents.executeJavaScript: runs code in the page's main world, answered
+// by javascript_result.
+struct RequestExecuteJavascript {
+  // Names the call in its javascript_result, from 1.
+  int32_t call = 0;
+  // The script.
+  std::string code;
+  // Run it as if the user had acted.
+  bool user_gesture = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// ipcMain.handle's answer to an ipc_invoke or ipc_send_sync: its result, or the
+// error it threw.
+struct RequestIpcReply {
+  // What the handler threw. Left out when it returned.
+  std::optional<std::string> error;
+  // The ipc_invoke's or ipc_send_sync's number, from 1.
+  int32_t invoke = 0;
+  std::optional<base::Value> result;
+};
+
 // A line electron-host writes and the engine reads.
 // Which one its `type` names.
 using Request = std::variant<
@@ -487,7 +552,13 @@ using Request = std::variant<
     RequestDestroyWindow,
     RequestSetMenuBar,
     RequestPopupMenu,
-    RequestShowMessageBox>;
+    RequestShowMessageBox,
+    RequestIpcSend,
+    RequestIpcPost,
+    RequestPortPost,
+    RequestPortClose,
+    RequestExecuteJavascript,
+    RequestIpcReply>;
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(WindowOpenAction value);

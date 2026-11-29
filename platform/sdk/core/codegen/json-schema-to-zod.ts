@@ -292,6 +292,7 @@ const definitionWriter = (
   };
 
   const WRITER: Writer = {
+    any: "z.unknown()",
     constOf: (value) => `z.literal(${JSON.stringify(value)})`,
     enumOf: (values) => [
       `z.enum([${values.map((value) => JSON.stringify(value)).join(", ")}])`,

@@ -274,6 +274,59 @@ export type ElectronRequest =
       type: "show_message_box";
       /** The window, numbered by the host from 1. */
       window: number;
+    }
+  | {
+      /** Its arguments, as the page's structured clone made them JSON. */
+      args: readonly unknown[];
+      /** The IPC channel. */
+      channel: string;
+      type: "ipc_send";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** The IPC channel. */
+      channel: string;
+      message: unknown;
+      /** The main process's own ports that go with it, each "m" then a number. Left out for none. */
+      ports?: readonly string[] | undefined;
+      type: "ipc_post";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      data: unknown;
+      /** The port: "m" for one the main process made or "r" for the page's, then a number. */
+      port: string;
+      type: "port_post";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** The port: "m" for one the main process made or "r" for the page's, then a number. */
+      port: string;
+      type: "port_close";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** Names the call in its javascript_result, from 1. */
+      call: number;
+      /** The script. */
+      code: string;
+      type: "execute_javascript";
+      /** Run it as if the user had acted. */
+      user_gesture?: boolean | undefined;
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** What the handler threw. Left out when it returned. */
+      error?: string | undefined;
+      /** The ipc_invoke's or ipc_send_sync's number, from 1. */
+      invoke: number;
+      result?: unknown | undefined;
+      type: "ipc_reply";
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */

@@ -16,6 +16,8 @@ export type Writer = {
   /** An enum of strings: one member, or one for each value. */
   readonly enumOf: (values: readonly string[]) => readonly string[];
   readonly constOf: (value: string) => string;
+  /** Any JSON value, as the schema `true` allows. */
+  readonly any: string;
   /** A schema of a single `type`, which may hold others at `indent`. */
   readonly typed: (
     type: TypeName,
@@ -50,7 +52,9 @@ export const alternativesOf = (
   writer: Writer,
 ): readonly string[] => {
   const variants = schema.oneOf ?? schema.anyOf;
-  if (schema.$ref !== undefined && schema.properties !== undefined) {
+  if (schema.any === true) {
+    return [writer.any];
+  } else if (schema.$ref !== undefined && schema.properties !== undefined) {
     const { $ref, ...own } = schema;
     return [writer.extension(definitionNamed($ref), own, indent)];
   } else if (schema.$ref !== undefined) {

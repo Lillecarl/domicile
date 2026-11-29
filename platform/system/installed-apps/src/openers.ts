@@ -6,7 +6,7 @@ import { None, Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import type { AppsDesktop } from "./apps-desktop";
 
-import { contentTypeOf } from "./content-type";
+import { contentTypeOf, readsAsText } from "./content-type";
 import { dataDirs } from "./data-dirs";
 import type { DesktopEntry } from "./desktop-entry";
 import { inTerminal } from "./desktop-entry";
@@ -26,8 +26,9 @@ export type Openers = {
    * The installed applications for the type and its supertypes (see
    * `./supertypes`), nearest first: every type's defaults from
    * `mimeapps.list` in their order (see `./mime-apps`), then, type by type,
-   * the rest whose `MimeType` lists it, by name. The first is the one to
-   * open it with.
+   * the rest whose `MimeType` lists it, by name. When none opens the type
+   * and the file reads as text, such as a PEM key, those for text/plain. The
+   * first is the one to open it with.
    */
   apps: DesktopEntry[];
   /** The argv that opens the file with `app`. */
@@ -57,7 +58,7 @@ export const openers = async (
           (
             await contentType.match({
               None: () => Promise.resolve(Ok<DesktopEntry[], SystemError>([])),
-              Some: (type) => appsFor(domicile, dirs, type, terminal),
+              Some: (type) => appsOrText(domicile, dirs, path, type, terminal),
             })
           ).andThenAsync(async (apps) =>
             (await openedWith(domicile, dirs, file, terminal)).map((first) => ({
@@ -92,6 +93,31 @@ const openedWith = async (
       ? Promise.resolve(Ok(None<DesktopEntry>()))
       : installedApp(domicile, dirs, id, terminal);
   });
+
+/** The type a file that reads as text opens as when nothing opens its own. */
+const TEXT = "text/plain";
+
+/**
+ * The installed applications for `contentType`, or for text/plain when there
+ * are none and `path` reads as text, as `domicile open` falls back.
+ */
+const appsOrText = async (
+  domicile: AppsDesktop,
+  dirs: readonly string[],
+  path: string,
+  contentType: string,
+  terminal: readonly string[] | undefined,
+): Promise<Result<DesktopEntry[], SystemError>> =>
+  (await appsFor(domicile, dirs, contentType, terminal)).andThenAsync(
+    async (apps) =>
+      apps.length > 0 || contentType.startsWith("inode/")
+        ? Ok<DesktopEntry[], SystemError>(apps)
+        : (await readsAsText(domicile, path)).andThenAsync(async (text) =>
+            text
+              ? appsFor(domicile, dirs, TEXT, terminal)
+              : Ok<DesktopEntry[], SystemError>(apps),
+          ),
+  );
 
 /** The installed applications for `contentType`, in `Openers.apps`'s order. */
 const appsFor = async (

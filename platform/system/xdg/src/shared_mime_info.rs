@@ -31,10 +31,9 @@ const NO_GLOBS: &str = "__NOGLOBS__";
 ///   matching its name, then the longest, then the earliest directory's. A
 ///   type's `__NOGLOBS__` drops its globs from later directories. Missing
 ///   `globs2` files are skipped; unreadable ones are an error.
-/// - A file no glob matches is `text/plain` if its start is UTF-8 without
-///   control characters other than whitespace and backspace, as GIO guesses,
-///   and `application/octet-stream` otherwise. An empty file is text, so it
-///   opens in an editor. Magic is not read.
+/// - A file no glob matches is `text/plain` if it [`reads_as_text`], so an
+///   empty file opens in an editor, and `application/octet-stream`
+///   otherwise. Magic is not read.
 pub fn content_type(path: &Path, data_dirs: &[PathBuf]) -> io::Result<String> {
     let kind = fs::metadata(path)?.file_type();
     let inode = if kind.is_dir() {
@@ -229,6 +228,13 @@ fn parents(subclasses: &[(String, String)], child: &str) -> Vec<String> {
 
 /// `text/plain` or `application/octet-stream`, by the start of `path`.
 fn sniffed(path: &Path) -> io::Result<String> {
+    Ok(if reads_as_text(path)? { TEXT } else { BYTES }.to_string())
+}
+
+/// Whether the file at `path` starts as text: UTF-8 without control
+/// characters other than whitespace and backspace, as GIO guesses. An empty
+/// file is text.
+pub fn reads_as_text(path: &Path) -> io::Result<bool> {
     let mut start = Vec::new();
     File::open(path)?.take(SNIFFED).read_to_end(&mut start)?;
     let cut = start.len() as u64 == SNIFFED;
@@ -241,5 +247,5 @@ fn sniffed(path: &Path) -> io::Result<String> {
     let plain = start.iter().all(|&byte| {
         !byte.is_ascii_control() || byte.is_ascii_whitespace() || matches!(byte, b'\x08' | b'\x0b')
     });
-    Ok(if utf8 && plain { TEXT } else { BYTES }.to_string())
+    Ok(utf8 && plain)
 }

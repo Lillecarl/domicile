@@ -19,6 +19,7 @@ const GLOBS = [
   "50:image/png:*.png",
   "50:text/markdown:*.md",
   "50:application/x-thing:*.thing",
+  "50:application/x-x509-ca-cert:*.pem",
   "",
 ].join("\n");
 
@@ -185,6 +186,36 @@ describe("openers", () => {
       "--which",
       "/home/me/a b.txt",
     ]);
+  });
+
+  it("offers text/plain's apps for a text file of a type nothing opens", async () => {
+    const system = desktop({
+      "key.pem": "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n",
+    });
+
+    expect(await ids(system, "key.pem")).toStrictEqual([
+      "editor.desktop",
+      "notes.desktop",
+    ]);
+  });
+
+  it("offers nothing for bytes of a type nothing opens", async () => {
+    const system = desktop({ "cert.pem": new Uint8Array([0x30, 0x82, 0x00]) });
+
+    expect(await ids(system, "cert.pem")).toStrictEqual([]);
+  });
+
+  it("offers only the type's apps when one opens it, though it reads as text", async () => {
+    const system = desktop({
+      "/share/applications/certs.desktop": app(
+        "Certs",
+        "certs %f",
+        "application/x-x509-ca-cert;",
+      ),
+      "key.pem": "-----BEGIN CERTIFICATE-----\n",
+    });
+
+    expect(await ids(system, "key.pem")).toStrictEqual(["certs.desktop"]);
   });
 
   it("offers nothing for a file of no known type", async () => {

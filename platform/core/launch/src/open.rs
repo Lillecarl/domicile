@@ -4,7 +4,8 @@
 //! `mimeapps.list` says. Anything else runs the application its type's
 //! default names: the type's own default, then its supertypes' (see
 //! `domicile_xdg::shared_mime_info`), then an entry that declares one of
-//! them. See `domicile_xdg::mime_apps::default_handler`.
+//! them. See `domicile_xdg::mime_apps::default_handler`. A file nothing opens
+//! by its type that reads as text, such as a PEM key, opens as `text/plain`.
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
@@ -12,9 +13,12 @@ use std::path::{Path, PathBuf};
 
 use domicile_host::uri::percent_decoded;
 use domicile_xdg::mime_apps::{default_handler, Handler};
-use domicile_xdg::shared_mime_info::{aliases, content_type, supertypes};
+use domicile_xdg::shared_mime_info::{aliases, content_type, reads_as_text, supertypes};
 
 use crate::address::{has_scheme, url_for};
+
+/// The type a file that reads as text opens as when nothing opens its own.
+const TEXT: &str = "text/plain";
 
 /// The desktop whose own `<desktop>-mimeapps.list` is read first. Matches the
 /// compositor's `XDG_CURRENT_DESKTOP`.
@@ -220,7 +224,18 @@ fn file_opening(target: &str, path: &Path, places: &Places) -> Result<Resolved, 
         mimes.extend(other_names);
     }
     let mimes: Vec<&str> = mimes.iter().map(String::as_str).collect();
-    let handler = handler(target, &mimes, places)?;
+    let handler = match handler(target, &mimes, places) {
+        // A text file of a type nothing opens, such as a PEM key's
+        // `application/x-x509-ca-cert`, opens in a text editor. Only then,
+        // so an app for the type still wins over the `text/plain` default.
+        Err(nothing) if !mimes.contains(&TEXT) && path.is_file() => {
+            match reads_as_text(path).map_err(unreadable)? {
+                true => handler(target, &[TEXT], places).map_err(|_| nothing)?,
+                false => return Err(nothing),
+            }
+        }
+        found => found?,
+    };
     run(
         target,
         &handler,

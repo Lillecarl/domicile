@@ -153,6 +153,62 @@ fn nothing_to_open_it_with_names_its_type() {
 }
 
 #[test]
+fn a_text_file_of_a_type_nothing_opens_opens_as_text() {
+    let desk = written(&[
+        ("mime/globs2", "50:application/x-x509-ca-cert:*.pem\n"),
+        (
+            "applications/editor.desktop",
+            &app("editor %f", "text/plain;"),
+        ),
+    ]);
+    let home = written(&[
+        ("key.pem", "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n"),
+        ("cert.pem", "\u{0}\u{1}binary"),
+    ]);
+    let places = places(desk.path(), "");
+
+    assert_eq!(
+        opening("key.pem", home.path(), &places),
+        Ok(Opening::Run(vec![
+            "editor".into(),
+            home.path().join("key.pem").display().to_string()
+        ]))
+    );
+    assert_eq!(
+        opening("cert.pem", home.path(), &places),
+        Err(OpenError::NoApplication {
+            target: "cert.pem".into(),
+            mime: "application/x-x509-ca-cert".into()
+        })
+    );
+}
+
+#[test]
+fn an_app_for_the_type_wins_over_the_text_default() {
+    let desk = written(&[
+        ("mime/globs2", "50:application/x-x509-ca-cert:*.pem\n"),
+        (
+            "applications/editor.desktop",
+            &app("editor %f", "text/plain;"),
+        ),
+        (
+            "applications/certs.desktop",
+            &app("certs %f", "application/x-x509-ca-cert;"),
+        ),
+    ]);
+    let home = written(&[("key.pem", "-----BEGIN CERTIFICATE-----\n")]);
+    let places = places(desk.path(), "text/plain=editor.desktop\n");
+
+    assert_eq!(
+        opening("key.pem", home.path(), &places),
+        Ok(Opening::Run(vec![
+            "certs".into(),
+            home.path().join("key.pem").display().to_string()
+        ]))
+    );
+}
+
+#[test]
 fn a_missing_file_is_an_error() {
     let desk = desk();
     let home = written(&[]);

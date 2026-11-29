@@ -1409,7 +1409,9 @@ fn answered_on_the_connection(hub: &ChromeHub, request: ConnectionRequest) -> Ve
         // For `domicile list-inputs`.
         ConnectionRequest::WhichInputs => vec![hub.host.lock().unwrap().desktop.list_inputs()],
         // For `domicile idle-time`, which Electron apps' powerMonitor asks.
-        ConnectionRequest::WhichIdleTime => vec![hub.idle_time(Instant::now())],
+        ConnectionRequest::WhichIdleTime => {
+            vec![hub.last_input.lock().unwrap().idle_time(Instant::now())]
+        }
         // A page has no filesystem, so the compositor searches for it. Safe
         // because `search_files` names no path; this side decides what is read.
         //

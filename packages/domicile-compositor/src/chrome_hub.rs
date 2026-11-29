@@ -123,14 +123,53 @@ pub struct ChromeHub {
     /// and sets this as it takes up each change
     /// ([`crate::config_overrides`]).
     pub config_overrides: Mutex<Vec<domicile_protocol::ConfigOverride>>,
+    /// When the desktop was last used, for `which_idle_time`. The Wayland
+    /// thread records input; connection threads answer.
+    pub last_input: Mutex<LastInput>,
+}
+
+/// When the desktop was last used.
+pub struct LastInput {
     /// The last input the idle clock counts, or when the hub was made if there
-    /// has been none. The Wayland thread sets it with [`ChromeHub::stirred`];
-    /// see [`ChromeHub::idle_time`].
-    stirred_at: Mutex<Instant>,
+    /// has been none. See [`LastInput::stirred`].
+    stirred_at: Instant,
     /// The last input from this computer's own devices, whether or not the
     /// idle clock counts it, or when the hub was made if there has been none.
-    /// The Wayland thread sets it with [`ChromeHub::touched`].
-    touched_at: Mutex<Instant>,
+    /// See [`LastInput::touched`].
+    touched_at: Instant,
+}
+
+impl LastInput {
+    /// No input yet: the desktop was last used at `now`.
+    pub fn at(now: Instant) -> Self {
+        LastInput {
+            stirred_at: now,
+            touched_at: now,
+        }
+    }
+
+    /// Records input at `now` that the idle clock counts, for
+    /// [`LastInput::idle_time`]'s `seconds`.
+    pub fn stirred(&mut self, now: Instant) {
+        self.stirred_at = now;
+    }
+
+    /// Records input at `now` from this computer's own devices, for
+    /// [`LastInput::idle_time`]'s `local_seconds`. See
+    /// [`crate::idle::from_this_computer`].
+    pub fn touched(&mut self, now: Instant) {
+        self.touched_at = now;
+    }
+
+    /// How long nobody has used the desktop as of `now`, answering
+    /// `which_idle_time`.
+    pub fn idle_time(&self, now: Instant) -> HostMessage {
+        let since = |at: Instant| now.duration_since(at).as_secs();
+        HostMessage::IdleTime {
+            seconds: since(self.stirred_at),
+            local_seconds: since(self.touched_at),
+        }
+    }
 }
 
 impl ChromeHub {
@@ -174,8 +213,7 @@ impl ChromeHub {
             keymaps: Keymaps::default(),
             watchers: Watchers::default(),
             config_overrides: Mutex::new(Vec::new()),
-            stirred_at: Mutex::new(Instant::now()),
-            touched_at: Mutex::new(Instant::now()),
+            last_input: Mutex::new(LastInput::at(Instant::now())),
         });
         (hub, outbound_rx)
     }
@@ -248,29 +286,6 @@ impl ChromeHub {
             self.keymaps.listed().map(|listed| listed.active),
             self.idle_holds.holders(),
         )
-    }
-
-    /// Records input at `now` that the idle clock counts, for
-    /// [`ChromeHub::idle_time`]'s `seconds`.
-    pub fn stirred(&self, now: Instant) {
-        *self.stirred_at.lock().unwrap() = now;
-    }
-
-    /// Records input at `now` from this computer's own devices, for
-    /// [`ChromeHub::idle_time`]'s `local_seconds`. See
-    /// [`crate::idle::from_this_computer`].
-    pub fn touched(&self, now: Instant) {
-        *self.touched_at.lock().unwrap() = now;
-    }
-
-    /// How long nobody has used the desktop as of `now`, answering
-    /// `which_idle_time`.
-    pub fn idle_time(&self, now: Instant) -> HostMessage {
-        let since = |at: &Mutex<Instant>| now.duration_since(*at.lock().unwrap()).as_secs();
-        HostMessage::IdleTime {
-            seconds: since(&self.stirred_at),
-            local_seconds: since(&self.touched_at),
-        }
     }
 
     /// The answer to a [`WatchTopic`], as its `which_*` gets it.
@@ -686,18 +701,21 @@ mod tests {
         let (hub, _outbound, _) = hub_with_an_app();
         let input = std::time::Instant::now();
 
-        hub.touched(input);
-        hub.stirred(input);
+        hub.last_input.lock().unwrap().touched(input);
+        hub.last_input.lock().unwrap().stirred(input);
 
         assert_eq!(
-            hub.idle_time(input + Duration::from_millis(90_700)),
+            hub.last_input
+                .lock()
+                .unwrap()
+                .idle_time(input + Duration::from_millis(90_700)),
             HostMessage::IdleTime {
                 seconds: 90,
                 local_seconds: 90
             }
         );
         assert_eq!(
-            hub.idle_time(input),
+            hub.last_input.lock().unwrap().idle_time(input),
             HostMessage::IdleTime {
                 seconds: 0,
                 local_seconds: 0
@@ -710,12 +728,18 @@ mod tests {
         let (hub, _outbound, _) = hub_with_an_app();
         let input = std::time::Instant::now();
 
-        hub.touched(input);
-        hub.stirred(input);
-        hub.stirred(input + Duration::from_secs(60));
+        hub.last_input.lock().unwrap().touched(input);
+        hub.last_input.lock().unwrap().stirred(input);
+        hub.last_input
+            .lock()
+            .unwrap()
+            .stirred(input + Duration::from_secs(60));
 
         assert_eq!(
-            hub.idle_time(input + Duration::from_secs(90)),
+            hub.last_input
+                .lock()
+                .unwrap()
+                .idle_time(input + Duration::from_secs(90)),
             HostMessage::IdleTime {
                 seconds: 30,
                 local_seconds: 90

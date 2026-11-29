@@ -106,7 +106,7 @@ impl DomicileCompositor {
     /// they ignore it, since agents wait on it to keep out of the user's way.
     pub fn keep_the_desktop_awake(&mut self, request: &ClientRequest) {
         if from_this_computer(request, self.engine_takes_input) {
-            self.hub.touched(Instant::now());
+            self.hub.last_input.lock().unwrap().touched(Instant::now());
         }
         let Some(input) = somebody_is_here(request, self.blanking.idle.ignores_pointer_motion())
         else {
@@ -134,7 +134,7 @@ impl DomicileCompositor {
                 "input restarts the idle clock"
             );
         }
-        self.hub.stirred(now);
+        self.hub.last_input.lock().unwrap().stirred(now);
         match idle.stirred(now) {
             Some(Blanking::ComeBack) => {
                 info!("somebody is at this desktop again; its screens come back on");

@@ -1888,6 +1888,25 @@ fn with_only_some_windows_list_windows_lists_only_those() {
 }
 
 #[test]
+fn list_windows_lists_a_private_window_without_its_title_or_address() {
+    let replies = served(&[call("list_windows", json!({}))], |_| {
+        printed(
+            r#"[{"id": "n1", "title": "Notes", "url": null, "private": false},
+                {"id": "w9", "title": "my search - Google Search", "url": "https://www.google.com/search?q=my%20search", "private": true}]"#,
+        )
+    });
+    let listed: Value =
+        serde_json::from_str(replies[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        listed,
+        json!([
+            {"id": "n1", "title": "Notes", "url": null, "private": false},
+            {"id": "w9", "title": "", "url": null, "private": true}
+        ])
+    );
+}
+
+#[test]
 fn a_change_the_user_makes_applies_from_the_next_call() {
     let reach = Rc::new(RefCell::new(AgentReach::Desk));
     let changing = Rc::clone(&reach);

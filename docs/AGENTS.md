@@ -167,7 +167,8 @@ agent ── MCP (stdio) ── domicile mcp ── domicile agent <name> ──
   `forget-agent` are the same, and Settings' host calls them on the control
   socket. All three are refused while the desk is locked, and to apps.
 - **Private windows are never offered.** The dialog lists every window but
-  private browser windows, and the engine refuses DevTools on them anyway.
+  private browser windows, the engine refuses DevTools on them anyway, and
+  `list_windows` lists them with no title or `url`.
 - **Signing in is allowed on the desk; the dialog still decides.**
   `domicile mcp --http` is its own OAuth 2.1 authorization server
   (`mcp::oauth`): dynamic registration, PKCE S256 only, and an authorization

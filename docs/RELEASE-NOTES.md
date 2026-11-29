@@ -65,6 +65,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Fixes
 
+- An agent's `list_windows` no longer shows a private window's title or address. [Agents](AGENTS.md)
 - A window that draws in shared memory before the engine falls back to the CPU shows once it does, instead of staying blank until it draws again. [Software output](architecture/A-DESKTOP-ON-A-TTY.md#software-output)
 - The SDK's `logger` writes an object as its JSON and an error as its stack, so the journal no longer shows `[object Object]`.
 - `Popover`, `ModalDialog` and `Autocomplete` ease their height without a ResizeObserver loop, which the engine logged as the shell's error each time.

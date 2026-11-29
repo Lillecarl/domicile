@@ -419,7 +419,7 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
         json!({"type": "string", "description": "An element's ref, from app_snapshot."});
     match tool {
         Tool::Listing("list-windows") => (
-            "List the windows, native and browser, as JSON: id, kind, title, app, pid, size, focused, url, private, held_by (the agent seat whose pointer or keyboard is in it, absent when it is the user's), and the views a browser window holds.",
+            "List the windows, native and browser, as JSON: id, kind, title, app, pid, size, focused, url, private (with no title or url), held_by (the agent seat whose pointer or keyboard is in it, absent when it is the user's), and the views a browser window holds.",
             json!({}),
             vec![],
         ),
@@ -912,8 +912,9 @@ fn within(
     }
 }
 
-/// `list_windows`'s answer with only the windows `reach` reaches, noting
-/// each one's title in `titles`.
+/// `list_windows`'s answer with only the windows `reach` reaches, a private
+/// window's title and address left out, noting each other one's title in
+/// `titles`.
 fn listed_windows(
     answered: Value,
     reach: &AgentReach,
@@ -925,19 +926,28 @@ fn listed_windows(
     else {
         return answered;
     };
-    for window in &windows {
+    let private = |window: &Value| window["private"] == json!(true);
+    for window in windows.iter().filter(|window| !private(window)) {
         if let (Some(id), Some(title)) = (window["id"].as_str(), window["title"].as_str()) {
             titles.insert(id.to_string(), title.to_string());
         }
     }
-    let AgentReach::Windows { windows: shared } = reach else {
-        return answered;
+    let shared = match reach {
+        AgentReach::Windows { windows: shared } => Some(shared),
+        AgentReach::Desk if windows.iter().any(private) => None,
+        AgentReach::Desk => return answered,
     };
-    windows.retain(|window| {
-        shared
-            .iter()
-            .any(|shared| window["id"] == shared.id.as_str())
-    });
+    if let Some(shared) = shared {
+        windows.retain(|window| {
+            shared
+                .iter()
+                .any(|shared| window["id"] == shared.id.as_str())
+        });
+    }
+    for window in windows.iter_mut().filter(|window| private(window)) {
+        window["title"] = json!("");
+        window["url"] = Value::Null;
+    }
     let mut printed = serde_json::to_string_pretty(&windows).expect("windows serialize");
     printed.push('\n');
     said(true, printed)

@@ -676,6 +676,203 @@ export type ElectronRequest =
       session: string;
       type: "session_call";
       method: "service_workers_watch";
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "reload_ignoring_cache";
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      /** The style sheet. */
+      css: string;
+      method: "insert_css";
+      /** Whether it is a user style sheet, rather than the author's. */
+      user: boolean;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      /** insertCSS's key. */
+      key: string;
+      method: "remove_inserted_css";
+      /** Whether insertCSS inserted it as a user style sheet. */
+      user: boolean;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "execute_in_isolated_world";
+      /** The scripts, in order; never empty. */
+      scripts: readonly {
+        /** The script. */
+        code: string;
+        /** Its URL, for stack traces. */
+        url?: string | undefined;
+      }[];
+      /** Whether the scripts run as from a user gesture. */
+      user_gesture: boolean;
+      /** The world: 0 is the page's, 999 the preload's. */
+      world: number;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "copy_image_at";
+      /** Across, in the page's CSS pixels. */
+      x: number;
+      /** Down, in the page's CSS pixels. */
+      y: number;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "copy_video_frame_at";
+      /** Across, in the page's CSS pixels. */
+      x: number;
+      /** Down, in the page's CSS pixels. */
+      y: number;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      /** How far to move its end. */
+      end: number;
+      method: "adjust_selection";
+      /** How far to move the selection's start. */
+      start: number;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      /** Whether it is on. */
+      enabled: boolean;
+      method: "set_caret_browsing";
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "set_webrtc_ip_policy";
+      policy: WebRtcIpPolicy;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      /** Whether it ignores it. */
+      ignore: boolean;
+      method: "set_ignore_input";
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "save_video_frame_at";
+      /** Across, in the page's CSS pixels. */
+      x: number;
+      /** Down, in the page's CSS pixels. */
+      y: number;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "set_image_animation_policy";
+      policy: ImageAnimationPolicy;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      /** The greatest port. */
+      max: number;
+      method: "set_webrtc_udp_port_range";
+      /** The least port. */
+      min: number;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "crash_renderer";
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "printers";
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      /** On webContents.debugger's client, rather than the host members'. */
+      debugger?: boolean | undefined;
+      /** The DevTools method, such as Page.captureScreenshot. */
+      devtools_method: string;
+      method: "devtools";
+      /** Its parameters. */
+      params: Record<string, unknown>;
+      /** A target the client attached to; the page when left out. */
+      session_id?: string | undefined;
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "debugger_attach";
+    }
+  | {
+      /** Names the call in its page_result, from 1. */
+      call: number;
+      type: "page_call";
+      /** The window. */
+      window: number;
+      method: "debugger_detach";
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */
@@ -702,6 +899,9 @@ export type HostResolverSource =
   | "dns"
   | "mdns"
   | "localOnly";
+
+/** setImageAnimationPolicy's policy. */
+export type ImageAnimationPolicy = "animate" | "animate_once" | "no_animation";
 
 /** One entry of a menu the shell draws, with only what it shows. */
 export type MenuEntry = {
@@ -792,6 +992,13 @@ export type WebRequestEvent =
   | "before_redirect"
   | "completed"
   | "error_occurred";
+
+/** setWebRTCIPHandlingPolicy's policy. */
+export type WebRtcIpPolicy =
+  | "default"
+  | "default_public_interface_only"
+  | "default_public_and_private_interfaces"
+  | "disable_non_proxied_udp";
 
 /** Whether the app's setWindowOpenHandler lets a page's new window open. */
 export type WindowOpenAction = "allow" | "deny";

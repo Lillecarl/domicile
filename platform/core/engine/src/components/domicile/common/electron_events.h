@@ -589,6 +589,40 @@ struct EventDownloadUpdated {
   double total_bytes = 0;
 };
 
+// The answer to a page_call.
+struct EventPageResult {
+  // The page_call's call.
+  int32_t call = 0;
+  // Why it failed.
+  std::optional<std::string> error;
+  std::optional<base::Value> result;
+  // The window.
+  int32_t window = 0;
+};
+
+// An event of one of the page's DevTools clients, which page calls drive.
+struct EventDevtoolsEvent {
+  // Whether it is webContents.debugger's client's, not the host members'. Left
+  // out when not.
+  std::optional<bool> debugger;
+  // The DevTools event.
+  std::string method;
+  // Its parameters.
+  base::DictValue params;
+  // The target it came from, when not the page.
+  std::optional<std::string> session_id;
+  // The window.
+  int32_t window = 0;
+};
+
+// webContents.debugger's client went, with its page or for `reason`.
+struct EventDebuggerDetached {
+  // Why.
+  std::string reason;
+  // The window.
+  int32_t window = 0;
+};
+
 // Each enum's value by its name on the wire.
 std::string_view NameOf(MediaType value);
 std::string_view NameOf(AppCommand value);
@@ -635,6 +669,9 @@ base::DictValue WriteLine(const EventWebRequest& line);
 base::DictValue WriteLine(const EventPermissionRequest& line);
 base::DictValue WriteLine(const EventWillDownload& line);
 base::DictValue WriteLine(const EventDownloadUpdated& line);
+base::DictValue WriteLine(const EventPageResult& line);
+base::DictValue WriteLine(const EventDevtoolsEvent& line);
+base::DictValue WriteLine(const EventDebuggerDetached& line);
 
 }  // namespace domicile::electron_wire
 

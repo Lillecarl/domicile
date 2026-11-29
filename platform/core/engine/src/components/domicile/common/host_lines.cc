@@ -88,6 +88,9 @@ bool Read(const base::Value& value, T& out, Path& at);
 template <typename T>
   requires std::is_same_v<T, base::Value>
 bool Read(const base::Value& value, T& out, Path& at);
+template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+bool Read(const base::Value& value, T& out, Path& at);
 
 bool Read(const base::Value& value, std::string& out, Path& at) {
   if (const std::string* text = value.GetIfString()) {
@@ -247,6 +250,17 @@ bool Read(const base::Value& value, T& out, Path& at) {
   (void)at;
   out = value.Clone();
   return true;
+}
+
+// Any object, handed on as it is.
+template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+bool Read(const base::Value& value, T& out, Path& at) {
+  if (const base::DictValue* dict = value.GetIfDict()) {
+    out = dict->Clone();
+    return true;
+  }
+  return at.Fail("is not an object");
 }
 
 template <typename T>

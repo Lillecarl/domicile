@@ -71,6 +71,12 @@ base::Value ValueOf(const T& value) {
 }
 
 template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+base::Value ValueOf(const T& value) {
+  return base::Value(value.Clone());
+}
+
+template <typename T>
 base::Value ValueOf(const std::optional<T>& value);
 template <typename T>
 base::Value ValueOf(const std::vector<T>& value);
@@ -131,6 +137,9 @@ base::DictValue FieldsOf(const EventWebRequest& value);
 base::DictValue FieldsOf(const EventPermissionRequest& value);
 base::DictValue FieldsOf(const EventWillDownload& value);
 base::DictValue FieldsOf(const EventDownloadUpdated& value);
+base::DictValue FieldsOf(const EventPageResult& value);
+base::DictValue FieldsOf(const EventDevtoolsEvent& value);
+base::DictValue FieldsOf(const EventDebuggerDetached& value);
 
 template <typename T>
 base::Value ValueOf(const std::optional<T>& value) {
@@ -698,6 +707,40 @@ base::DictValue FieldsOf(const EventDownloadUpdated& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const EventPageResult& value) {
+  base::DictValue dict;
+  dict.Set("call", ValueOf(value.call));
+  if (value.error) {
+    dict.Set("error", ValueOf(*value.error));
+  }
+  if (value.result) {
+    dict.Set("result", ValueOf(*value.result));
+  }
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventDevtoolsEvent& value) {
+  base::DictValue dict;
+  if (value.debugger) {
+    dict.Set("debugger", ValueOf(*value.debugger));
+  }
+  dict.Set("method", ValueOf(value.method));
+  dict.Set("params", ValueOf(value.params));
+  if (value.session_id) {
+    dict.Set("session_id", ValueOf(*value.session_id));
+  }
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventDebuggerDetached& value) {
+  base::DictValue dict;
+  dict.Set("reason", ValueOf(value.reason));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
 }  // namespace
 
 base::DictValue WriteLine(const EventReady& line) {
@@ -937,6 +980,24 @@ base::DictValue WriteLine(const EventWillDownload& line) {
 base::DictValue WriteLine(const EventDownloadUpdated& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "download_updated");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPageResult& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "page_result");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventDevtoolsEvent& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "devtools_event");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventDebuggerDetached& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "debugger_detached");
   return dict;
 }
 

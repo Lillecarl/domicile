@@ -424,4 +424,24 @@ export const electronEventSchema = z.union([
     total_bytes: z.number(),
     type: z.literal("download_updated"),
   }),
+  z.object({
+    call: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    error: z.string().optional(),
+    result: z.unknown().optional(),
+    type: z.literal("page_result"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    debugger: z.boolean().optional(),
+    method: z.string(),
+    params: z.record(z.string(), z.unknown()),
+    session_id: z.string().optional(),
+    type: z.literal("devtools_event"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    reason: z.string(),
+    type: z.literal("debugger_detached"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
 ]);

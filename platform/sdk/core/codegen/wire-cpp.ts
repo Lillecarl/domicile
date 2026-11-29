@@ -31,7 +31,9 @@ type CppType =
   | { readonly kind: "map"; readonly of: CppType }
   | { readonly kind: "named"; readonly name: string }
   /** Any JSON value, handed on as it is. */
-  | { readonly kind: "any" };
+  | { readonly kind: "any" }
+  /** Any JSON object, handed on as it is. */
+  | { readonly kind: "object" };
 
 /** What a JSON value is, which tells an untagged union's alternatives apart. */
 type JsonKind = "string" | "bool" | "number" | "list" | "dict";
@@ -488,6 +490,7 @@ class Model {
       case "array":
         return "list";
       case "map":
+      case "object":
         return "dict";
       case "optional":
         throw new Error("an untagged union's alternative may be null");
@@ -669,6 +672,11 @@ class Model {
       case "object":
         if (schema.additionalProperties !== undefined) {
           if (
+            schema.additionalProperties === true &&
+            schema.properties === undefined
+          ) {
+            return { kind: "object" };
+          } else if (
             schema.additionalProperties === true ||
             schema.properties !== undefined
           ) {
@@ -765,6 +773,8 @@ const spelled = (type: CppType): string => {
       return type.name;
     case "any":
       return "base::Value";
+    case "object":
+      return "base::DictValue";
   }
 };
 
@@ -1057,6 +1067,9 @@ bool Read(const base::Value& value, T& out, Path& at);
 template <typename T>
   requires std::is_same_v<T, base::Value>
 bool Read(const base::Value& value, T& out, Path& at);
+template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+bool Read(const base::Value& value, T& out, Path& at);
 
 bool Read(const base::Value& value, std::string& out, Path& at) {
   if (const std::string* text = value.GetIfString()) {
@@ -1111,6 +1124,17 @@ bool Read(const base::Value& value, T& out, Path& at) {
   (void)at;
   out = value.Clone();
   return true;
+}
+
+// Any object, handed on as it is.
+template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+bool Read(const base::Value& value, T& out, Path& at) {
+  if (const base::DictValue* dict = value.GetIfDict()) {
+    out = dict->Clone();
+    return true;
+  }
+  return at.Fail("is not an object");
 }
 
 template <typename T>
@@ -1451,6 +1475,12 @@ template <typename T>
   requires std::is_same_v<T, base::Value>
 base::Value ValueOf(const T& value) {
   return value.Clone();
+}
+
+template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+base::Value ValueOf(const T& value) {
+  return base::Value(value.Clone());
 }
 
 template <typename T>

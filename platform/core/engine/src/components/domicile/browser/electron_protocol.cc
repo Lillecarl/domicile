@@ -119,34 +119,6 @@ constexpr std::string_view kElectronStorages[] = {
     "shadercache", "websql",     "serviceworkers", "cachestorage",
 };
 
-base::expected<ElectronRequest, ElectronRefusal> ParsePageCall(
-    base::DictValue& request) {
-  const base::expected<ElectronWindow, std::string> window = WindowIn(request);
-  if (!window.has_value()) {
-    return Refuse(window.error());
-  }
-  const std::optional<int> call = request.FindInt("call");
-  if (!call.has_value() || *call < 1) {
-    return Refuse("\"call\" must be a whole number from 1", *window);
-  }
-  const std::string* name = request.FindString("method");
-  if (name == nullptr) {
-    return base::unexpected(
-        ElectronRefusal{.why = "\"method\" must be a string",
-                        .window = *window,
-                        .page_call = *call});
-  }
-  base::expected<ElectronPageMethod, std::string> method =
-      ElectronPageMethodIn(*name, request);
-  if (!method.has_value()) {
-    return base::unexpected(ElectronRefusal{.why = std::move(method.error()),
-                                            .window = *window,
-                                            .page_call = *call});
-  }
-  return ElectronPageCall{
-      .window = *window, .call = *call, .method = std::move(*method)};
-}
-
 }  // namespace
 
 base::expected<WebViewPartition, std::string> ElectronSessionPartition(
@@ -993,6 +965,21 @@ Read Convert(electron_wire::RequestSessionCall line) {
                              .method = std::move(*method)};
 }
 
+Read Convert(electron_wire::RequestPageCall line) {
+  if (line.call < 1) {
+    return Refuse("\"call\" must be a whole number from 1", line.window);
+  }
+  base::expected<ElectronPageMethod, std::string> method =
+      ElectronPageMethodOf(std::move(line.method));
+  if (!method.has_value()) {
+    return base::unexpected(ElectronRefusal{.why = std::move(method.error()),
+                                            .window = line.window,
+                                            .page_call = line.call});
+  }
+  return ElectronPageCall{
+      .window = line.window, .call = line.call, .method = std::move(*method)};
+}
+
 Read Convert(electron_wire::RequestWebRequestAnswer line) {
   if (line.ask < 1) {
     return Refuse("\"ask\" must be a whole number from 1");
@@ -1057,8 +1044,8 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     base::expected<electron_wire::Request, std::string> read =
         electron_wire::ReadRequest(*request);
     if (!read.has_value()) {
-      // A protocol answer fails the request it names, and a session call is
-      // answered as the call it names.
+      // A protocol answer fails the request it names, and a session or page
+      // call is answered as the call it names.
       const auto named = [&](std::string_view key,
                              bool names) -> std::optional<int> {
         const std::optional<int> number = request->FindInt(key);
@@ -1073,12 +1060,12 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
                                     electron_wire::RequestProtocolData,
                                     electron_wire::RequestProtocolEnd>(*type)),
           .call = named("call",
-                        IsLineOf<electron_wire::RequestSessionCall>(*type))});
+                        IsLineOf<electron_wire::RequestSessionCall>(*type)),
+          .page_call = named(
+              "call", IsLineOf<electron_wire::RequestPageCall>(*type))});
     }
     return std::visit(
         [](auto& read_line) { return Convert(std::move(read_line)); }, *read);
-  } else if (*type == "page_call") {
-    return ParsePageCall(*request);
   } else if (IsElectronSignInReply(*type)) {
     base::expected<ElectronSignInReply, std::string> reply =
         ParseElectronSignInReply(*type, *request);

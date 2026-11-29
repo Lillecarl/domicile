@@ -2598,7 +2598,8 @@ TEST_F(ElectronAppTest, APageCallTheEngineCantMakeFailsAsThatCall) {
 
   EXPECT_TRUE(desk_.calls.empty());
   EXPECT_EQ(sent_,
-            (Lines{"{\"call\":1,\"error\":\"no page call is named fly\","
+            (Lines{"{\"call\":1,\"error\":\"page_call: has a `method` of "
+                   "`fly`, which this engine does not read\","
                    "\"type\":\"page_result\",\"window\":3}\n",
                    "{\"call\":2,\"error\":\"window 4 is not open\","
                    "\"type\":\"page_result\",\"window\":4}\n"}));

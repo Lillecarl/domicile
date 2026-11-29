@@ -133,10 +133,9 @@ TEST(ElectronPageCallTest, AMethodMissingWhatItNeedsIsRefusedAsThatCall) {
                            R"("method":"insert_css","css":"a{}"})");
 
   ASSERT_FALSE(request.has_value());
-  EXPECT_EQ(request.error(),
-            (ElectronRefusal{.why = "\"user\" must be true or false",
-                             .window = 2,
-                             .page_call = 5}));
+  EXPECT_EQ(request.error(), (ElectronRefusal{.why = "page_call: has no `user`",
+                                              .window = 2,
+                                              .page_call = 5}));
   EXPECT_EQ(RefusalOf(R"({"type":"page_call","window":1,"call":1,)"
                       R"("method":"execute_in_isolated_world","world":-1,)"
                       R"("user_gesture":false,"scripts":[{"code":"1"}]})"),
@@ -147,16 +146,17 @@ TEST(ElectronPageCallTest, AMethodMissingWhatItNeedsIsRefusedAsThatCall) {
             "\"scripts\" must be a list of scripts");
   EXPECT_EQ(RefusalOf(R"({"type":"page_call","window":1,"call":1,)"
                       R"("method":"set_webrtc_ip_policy","policy":"all"})"),
-            "no WebRTC IP handling policy is named all");
+            "page_call: `policy` is `all`, which names no WebRtcIpPolicy");
   EXPECT_EQ(RefusalOf(R"({"type":"page_call","window":1,"call":1,)"
                       R"("method":"devtools",)"
                       R"("devtools_method":"Page.reload","params":{},)"
                       R"("session_id":1})"),
-            "\"session_id\" must be a string");
+            "page_call: `session_id` is not a string");
   EXPECT_EQ(RefusalOf(R"({"type":"page_call","window":1,"call":1,)"
                       R"("method":"set_image_animation_policy",)"
                       R"("policy":"spin"})"),
-            "no image animation policy is named spin");
+            "page_call: `policy` is `spin`, which names no "
+            "ImageAnimationPolicy");
   for (const std::string_view range :
        {R"("min":0,"max":5)", R"("min":9,"max":5)", R"("min":1,"max":65536)"}) {
     EXPECT_EQ(

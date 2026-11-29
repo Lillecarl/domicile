@@ -86,6 +86,9 @@ bool Read(const base::Value& value, T& out, Path& at);
 template <typename T>
   requires std::is_same_v<T, base::Value>
 bool Read(const base::Value& value, T& out, Path& at);
+template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+bool Read(const base::Value& value, T& out, Path& at);
 
 bool Read(const base::Value& value, std::string& out, Path& at) {
   if (const std::string* text = value.GetIfString()) {
@@ -213,6 +216,32 @@ bool ReadFields(const base::DictValue& dict, RequestSessionCallGetSharedDictiona
 bool ReadFields(const base::DictValue& dict, RequestSessionCallServiceWorkersWatch& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestSessionCallMethod& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestSessionCall& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallReloadIgnoringCache& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallInsertCss& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallRemoveInsertedCss& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallExecuteInIsolatedWorldScriptsItem& out, Path& at);
+bool Read(const base::Value& value, RequestPageCallExecuteInIsolatedWorldScriptsItem& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallExecuteInIsolatedWorld& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallCopyImageAt& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallCopyVideoFrameAt& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallAdjustSelection& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetCaretBrowsing& out, Path& at);
+bool Named(std::string_view name, WebRtcIpPolicy& out);
+bool Read(const base::Value& value, WebRtcIpPolicy& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetWebrtcIpPolicy& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetIgnoreInput& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallSaveVideoFrameAt& out, Path& at);
+bool Named(std::string_view name, ImageAnimationPolicy& out);
+bool Read(const base::Value& value, ImageAnimationPolicy& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetImageAnimationPolicy& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetWebrtcUdpPortRange& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallCrashRenderer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallPrinters& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallDevtools& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallDebuggerAttach& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallDebuggerDetach& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCallMethod& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPageCall& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -251,6 +280,17 @@ bool Read(const base::Value& value, T& out, Path& at) {
   (void)at;
   out = value.Clone();
   return true;
+}
+
+// Any object, handed on as it is.
+template <typename T>
+  requires std::is_same_v<T, base::DictValue>
+bool Read(const base::Value& value, T& out, Path& at) {
+  if (const base::DictValue* dict = value.GetIfDict()) {
+    out = dict->Clone();
+    return true;
+  }
+  return at.Fail("is not an object");
 }
 
 template <typename T>
@@ -1401,6 +1441,243 @@ bool ReadFields(const base::DictValue& dict, RequestSessionCall& out, Path& at) 
          ReadFields(dict, out.method, at);
 }
 
+bool ReadFields(const base::DictValue& dict, RequestPageCallReloadIgnoringCache& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallInsertCss& out, Path& at) {
+  return Required(dict, "css", out.css, at) &&
+         Required(dict, "user", out.user, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallRemoveInsertedCss& out, Path& at) {
+  return Required(dict, "key", out.key, at) &&
+         Required(dict, "user", out.user, at);
+}
+
+bool Read(const base::Value& value, RequestPageCallExecuteInIsolatedWorldScriptsItem& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallExecuteInIsolatedWorldScriptsItem& out, Path& at) {
+  return Required(dict, "code", out.code, at) &&
+         Optional(dict, "url", out.url, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallExecuteInIsolatedWorld& out, Path& at) {
+  return Required(dict, "scripts", out.scripts, at) &&
+         Required(dict, "user_gesture", out.user_gesture, at) &&
+         Required(dict, "world", out.world, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallCopyImageAt& out, Path& at) {
+  return Required(dict, "x", out.x, at) &&
+         Required(dict, "y", out.y, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallCopyVideoFrameAt& out, Path& at) {
+  return Required(dict, "x", out.x, at) &&
+         Required(dict, "y", out.y, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallAdjustSelection& out, Path& at) {
+  return Required(dict, "end", out.end, at) &&
+         Required(dict, "start", out.start, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetCaretBrowsing& out, Path& at) {
+  return Required(dict, "enabled", out.enabled, at);
+}
+
+bool Named(std::string_view name, WebRtcIpPolicy& out) {
+  if (name == "default") {
+    out = WebRtcIpPolicy::kDefault;
+    return true;
+  }
+  if (name == "default_public_interface_only") {
+    out = WebRtcIpPolicy::kDefaultPublicInterfaceOnly;
+    return true;
+  }
+  if (name == "default_public_and_private_interfaces") {
+    out = WebRtcIpPolicy::kDefaultPublicAndPrivateInterfaces;
+    return true;
+  }
+  if (name == "disable_non_proxied_udp") {
+    out = WebRtcIpPolicy::kDisableNonProxiedUdp;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, WebRtcIpPolicy& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no WebRtcIpPolicy"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetWebrtcIpPolicy& out, Path& at) {
+  return Required(dict, "policy", out.policy, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetIgnoreInput& out, Path& at) {
+  return Required(dict, "ignore", out.ignore, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallSaveVideoFrameAt& out, Path& at) {
+  return Required(dict, "x", out.x, at) &&
+         Required(dict, "y", out.y, at);
+}
+
+bool Named(std::string_view name, ImageAnimationPolicy& out) {
+  if (name == "animate") {
+    out = ImageAnimationPolicy::kAnimate;
+    return true;
+  }
+  if (name == "animate_once") {
+    out = ImageAnimationPolicy::kAnimateOnce;
+    return true;
+  }
+  if (name == "no_animation") {
+    out = ImageAnimationPolicy::kNoAnimation;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, ImageAnimationPolicy& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no ImageAnimationPolicy"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetImageAnimationPolicy& out, Path& at) {
+  return Required(dict, "policy", out.policy, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallSetWebrtcUdpPortRange& out, Path& at) {
+  return Required(dict, "max", out.max, at) &&
+         Required(dict, "min", out.min, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallCrashRenderer& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallPrinters& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallDevtools& out, Path& at) {
+  return Defaulted(dict, "debugger", out.debugger, at) &&
+         Required(dict, "devtools_method", out.devtools_method, at) &&
+         Required(dict, "params", out.params, at) &&
+         Optional(dict, "session_id", out.session_id, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallDebuggerAttach& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallDebuggerDetach& out, Path& at) {
+  (void)dict;
+  (void)out;
+  (void)at;
+  return true;
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCallMethod& out, Path& at) {
+  const std::string* tag = dict.FindString("method");
+  if (!tag) {
+    return at.Fail("has no string `method`");
+  }
+  if (*tag == "reload_ignoring_cache") {
+    return ReadFields(dict, out.emplace<RequestPageCallReloadIgnoringCache>(), at);
+  }
+  if (*tag == "insert_css") {
+    return ReadFields(dict, out.emplace<RequestPageCallInsertCss>(), at);
+  }
+  if (*tag == "remove_inserted_css") {
+    return ReadFields(dict, out.emplace<RequestPageCallRemoveInsertedCss>(), at);
+  }
+  if (*tag == "execute_in_isolated_world") {
+    return ReadFields(dict, out.emplace<RequestPageCallExecuteInIsolatedWorld>(), at);
+  }
+  if (*tag == "copy_image_at") {
+    return ReadFields(dict, out.emplace<RequestPageCallCopyImageAt>(), at);
+  }
+  if (*tag == "copy_video_frame_at") {
+    return ReadFields(dict, out.emplace<RequestPageCallCopyVideoFrameAt>(), at);
+  }
+  if (*tag == "adjust_selection") {
+    return ReadFields(dict, out.emplace<RequestPageCallAdjustSelection>(), at);
+  }
+  if (*tag == "set_caret_browsing") {
+    return ReadFields(dict, out.emplace<RequestPageCallSetCaretBrowsing>(), at);
+  }
+  if (*tag == "set_webrtc_ip_policy") {
+    return ReadFields(dict, out.emplace<RequestPageCallSetWebrtcIpPolicy>(), at);
+  }
+  if (*tag == "set_ignore_input") {
+    return ReadFields(dict, out.emplace<RequestPageCallSetIgnoreInput>(), at);
+  }
+  if (*tag == "save_video_frame_at") {
+    return ReadFields(dict, out.emplace<RequestPageCallSaveVideoFrameAt>(), at);
+  }
+  if (*tag == "set_image_animation_policy") {
+    return ReadFields(dict, out.emplace<RequestPageCallSetImageAnimationPolicy>(), at);
+  }
+  if (*tag == "set_webrtc_udp_port_range") {
+    return ReadFields(dict, out.emplace<RequestPageCallSetWebrtcUdpPortRange>(), at);
+  }
+  if (*tag == "crash_renderer") {
+    return ReadFields(dict, out.emplace<RequestPageCallCrashRenderer>(), at);
+  }
+  if (*tag == "printers") {
+    return ReadFields(dict, out.emplace<RequestPageCallPrinters>(), at);
+  }
+  if (*tag == "devtools") {
+    return ReadFields(dict, out.emplace<RequestPageCallDevtools>(), at);
+  }
+  if (*tag == "debugger_attach") {
+    return ReadFields(dict, out.emplace<RequestPageCallDebuggerAttach>(), at);
+  }
+  if (*tag == "debugger_detach") {
+    return ReadFields(dict, out.emplace<RequestPageCallDebuggerDetach>(), at);
+  }
+  return at.Fail(base::StrCat(
+      {"has a `method` of `", *tag, "`, which this engine does not read"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPageCall& out, Path& at) {
+  return Required(dict, "call", out.call, at) &&
+         Required(dict, "window", out.window, at) &&
+         ReadFields(dict, out.method, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -1546,6 +1823,9 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   }
   if (*tag == "session_call") {
     return ReadFields(dict, out.emplace<RequestSessionCall>(), at);
+  }
+  if (*tag == "page_call") {
+    return ReadFields(dict, out.emplace<RequestPageCall>(), at);
   }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
@@ -1749,6 +2029,32 @@ std::string_view NameOf(HostResolverSource value) {
   NOTREACHED();
 }
 
+std::string_view NameOf(WebRtcIpPolicy value) {
+  switch (value) {
+    case WebRtcIpPolicy::kDefault:
+      return "default";
+    case WebRtcIpPolicy::kDefaultPublicInterfaceOnly:
+      return "default_public_interface_only";
+    case WebRtcIpPolicy::kDefaultPublicAndPrivateInterfaces:
+      return "default_public_and_private_interfaces";
+    case WebRtcIpPolicy::kDisableNonProxiedUdp:
+      return "disable_non_proxied_udp";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(ImageAnimationPolicy value) {
+  switch (value) {
+    case ImageAnimationPolicy::kAnimate:
+      return "animate";
+    case ImageAnimationPolicy::kAnimateOnce:
+      return "animate_once";
+    case ImageAnimationPolicy::kNoAnimation:
+      return "no_animation";
+  }
+  NOTREACHED();
+}
+
 bool ReadsRequest(std::string_view type) {
   return type == "hello" ||
          type == "open_window" ||
@@ -1796,7 +2102,8 @@ bool ReadsRequest(std::string_view type) {
          type == "permission_answer" ||
          type == "download_answer" ||
          type == "download_control" ||
-         type == "session_call";
+         type == "session_call" ||
+         type == "page_call";
 }
 
 }  // namespace domicile::electron_wire

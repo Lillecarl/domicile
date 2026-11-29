@@ -166,6 +166,23 @@ describe("readerOfLines", () => {
     expect(anySource).toContain("out = value.Clone();");
   });
 
+  it("hands any object on as it is", () => {
+    const { header, source } = read(
+      linesOf(
+        {
+          shown: {
+            params: { additionalProperties: true, type: "object" },
+          },
+        },
+        { shown: ["params"] },
+      ),
+      ["shown"],
+    );
+    expect(header).toContain("  base::DictValue params;\n");
+    expect(source).toContain("out = dict->Clone();");
+    expect(source).toContain('return at.Fail("is not an object");');
+  });
+
   it("tells a null that unsets from a key left out", () => {
     const { header: unsetHeader, source: unsetSource } = read(
       linesOf(

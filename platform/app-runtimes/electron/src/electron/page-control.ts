@@ -6,70 +6,18 @@
 
 import type { EventEmitter } from "node:events";
 import { z } from "zod";
+import type { ElectronRequest, WebRtcIpPolicy } from "../engine-wire-types";
 import { Priority, say } from "../journal";
 import type { NativeImage } from "./native-image";
 import { nativeImage } from "./native-image";
 
 /** What a `page_call` asks of a page, by the engine's names. */
 export type PageMethod =
-  | { readonly method: "reload_ignoring_cache" }
-  | {
-      readonly method: "insert_css";
-      readonly css: string;
-      readonly user: boolean;
-    }
-  | {
-      readonly method: "remove_inserted_css";
-      readonly key: string;
-      readonly user: boolean;
-    }
-  | {
-      readonly method: "execute_in_isolated_world";
-      readonly world: number;
-      readonly scripts: readonly { code: string; url?: string }[];
-      readonly user_gesture: boolean;
-    }
-  | { readonly method: "copy_image_at"; readonly x: number; readonly y: number }
-  | {
-      readonly method: "copy_video_frame_at";
-      readonly x: number;
-      readonly y: number;
-    }
-  | {
-      readonly method: "adjust_selection";
-      readonly start: number;
-      readonly end: number;
-    }
-  | { readonly method: "set_caret_browsing"; readonly enabled: boolean }
-  | { readonly method: "set_webrtc_ip_policy"; readonly policy: string }
-  | { readonly method: "set_ignore_input"; readonly ignore: boolean }
-  | {
-      readonly method: "save_video_frame_at";
-      readonly x: number;
-      readonly y: number;
-    }
-  | {
-      readonly method: "set_image_animation_policy";
-      readonly policy: "animate" | "animate_once" | "no_animation";
-    }
-  | {
-      readonly method: "set_webrtc_udp_port_range";
-      readonly min: number;
-      readonly max: number;
-    }
-  | { readonly method: "crash_renderer" }
-  | { readonly method: "printers" }
-  | {
-      readonly method: "devtools";
-      readonly devtools_method: string;
-      readonly params: Readonly<Record<string, unknown>>;
-      /** For webContents.debugger's client, not the host members'. */
-      readonly debugger?: true;
-      /** A target the client attached to; the page when left out. */
-      readonly session_id?: string;
-    }
-  | { readonly method: "debugger_attach" }
-  | { readonly method: "debugger_detach" };
+  Extract<ElectronRequest, { readonly type: "page_call" }> extends infer Line
+    ? Line extends { readonly type: "page_call" }
+      ? Omit<Line, "type" | "window" | "call">
+      : never
+    : never;
 
 /** The page's DevTools events, by DevTools method. */
 export type DevToolsEvents = EventEmitter<
@@ -147,12 +95,15 @@ const PAPER_SIZES: Readonly<Record<string, { width: number; height: number }>> =
 const DEFAULT_MARGIN = 0.4;
 
 /** The policies setWebRTCIPHandlingPolicy takes, by Electron's names. */
-const WEBRTC_IP_POLICIES = new Set([
+const WEBRTC_IP_POLICIES: ReadonlySet<string> = new Set<WebRtcIpPolicy>([
   "default",
   "default_public_interface_only",
   "default_public_and_private_interfaces",
   "disable_non_proxied_udp",
 ]);
+
+const isWebRtcIpPolicy = (policy: string): policy is WebRtcIpPolicy =>
+  WEBRTC_IP_POLICIES.has(policy);
 
 /** setImageAnimationPolicy's policies, by Electron's names. */
 const IMAGE_ANIMATION_POLICIES = new Map<
@@ -432,7 +383,7 @@ export const createPageControl = (page: PageCaller) => {
     },
 
     setWebRTCIPHandlingPolicy: (policy: string) => {
-      if (WEBRTC_IP_POLICIES.has(policy)) {
+      if (isWebRtcIpPolicy(policy)) {
         webRtcIpPolicy = policy;
         page.set({ method: "set_webrtc_ip_policy", policy });
       } else {

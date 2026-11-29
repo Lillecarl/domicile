@@ -1494,6 +1494,85 @@
             "mime_type"
           ],
           "type": "object"
+        },
+        {
+          "description": "The answer to a page_call.",
+          "properties": {
+            "call": {
+              "description": "The page_call's call.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "Why it failed.",
+              "type": "string"
+            },
+            "result": true,
+            "type": {
+              "const": "page_result",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call"],
+          "type": "object"
+        },
+        {
+          "description": "An event of one of the page's DevTools clients, which page calls drive.",
+          "properties": {
+            "debugger": {
+              "description": "Whether it is webContents.debugger's client's, not the host members'. Left out when not.",
+              "type": "boolean"
+            },
+            "method": {
+              "description": "The DevTools event.",
+              "type": "string"
+            },
+            "params": {
+              "additionalProperties": true,
+              "description": "Its parameters.",
+              "type": "object"
+            },
+            "session_id": {
+              "description": "The target it came from, when not the page.",
+              "type": "string"
+            },
+            "type": {
+              "const": "devtools_event",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "method", "params"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.debugger's client went, with its page or for `reason`.",
+          "properties": {
+            "reason": {
+              "description": "Why.",
+              "type": "string"
+            },
+            "type": {
+              "const": "debugger_detached",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "reason"],
+          "type": "object"
         }
       ]
     },
@@ -3151,6 +3230,352 @@
           },
           "required": ["type", "call", "session"],
           "type": "object"
+        },
+        {
+          "description": "A webContents member the engine carries out on a window's page, answered by page_result under its `call`. Its `method` names which.",
+          "oneOf": [
+            {
+              "description": "reloadIgnoringCache.",
+              "properties": {
+                "method": {
+                  "const": "reload_ignoring_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "insertCSS, in the main frame's document; the result is its key.",
+              "properties": {
+                "css": {
+                  "description": "The style sheet.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "insert_css",
+                  "type": "string"
+                },
+                "user": {
+                  "description": "Whether it is a user style sheet, rather than the author's.",
+                  "type": "boolean"
+                }
+              },
+              "required": ["method", "css", "user"],
+              "type": "object"
+            },
+            {
+              "description": "removeInsertedCSS.",
+              "properties": {
+                "key": {
+                  "description": "insertCSS's key.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "remove_inserted_css",
+                  "type": "string"
+                },
+                "user": {
+                  "description": "Whether insertCSS inserted it as a user style sheet.",
+                  "type": "boolean"
+                }
+              },
+              "required": ["method", "key", "user"],
+              "type": "object"
+            },
+            {
+              "description": "executeJavaScriptInIsolatedWorld; the result is the last script's.",
+              "properties": {
+                "method": {
+                  "const": "execute_in_isolated_world",
+                  "type": "string"
+                },
+                "scripts": {
+                  "description": "The scripts, in order; never empty.",
+                  "items": {
+                    "properties": {
+                      "code": {
+                        "description": "The script.",
+                        "type": "string"
+                      },
+                      "url": {
+                        "description": "Its URL, for stack traces.",
+                        "type": "string"
+                      }
+                    },
+                    "required": ["code"],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "user_gesture": {
+                  "description": "Whether the scripts run as from a user gesture.",
+                  "type": "boolean"
+                },
+                "world": {
+                  "description": "The world: 0 is the page's, 999 the preload's.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "world", "user_gesture", "scripts"],
+              "type": "object"
+            },
+            {
+              "description": "copyImageAt.",
+              "properties": {
+                "method": {
+                  "const": "copy_image_at",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "Across, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "y": {
+                  "description": "Down, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "x", "y"],
+              "type": "object"
+            },
+            {
+              "description": "copyVideoFrameAt.",
+              "properties": {
+                "method": {
+                  "const": "copy_video_frame_at",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "Across, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "y": {
+                  "description": "Down, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "x", "y"],
+              "type": "object"
+            },
+            {
+              "description": "adjustSelection.",
+              "properties": {
+                "end": {
+                  "description": "How far to move its end.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "method": {
+                  "const": "adjust_selection",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "How far to move the selection's start.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "start", "end"],
+              "type": "object"
+            },
+            {
+              "description": "Caret browsing, on or off.",
+              "properties": {
+                "enabled": {
+                  "description": "Whether it is on.",
+                  "type": "boolean"
+                },
+                "method": {
+                  "const": "set_caret_browsing",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "enabled"],
+              "type": "object"
+            },
+            {
+              "description": "setWebRTCIPHandlingPolicy.",
+              "properties": {
+                "method": {
+                  "const": "set_webrtc_ip_policy",
+                  "type": "string"
+                },
+                "policy": {
+                  "$ref": "#/$defs/WebRtcIpPolicy"
+                }
+              },
+              "required": ["method", "policy"],
+              "type": "object"
+            },
+            {
+              "description": "win.setEnabled, and a modal's parent: whether the page ignores the user's input.",
+              "properties": {
+                "ignore": {
+                  "description": "Whether it ignores it.",
+                  "type": "boolean"
+                },
+                "method": {
+                  "const": "set_ignore_input",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "ignore"],
+              "type": "object"
+            },
+            {
+              "description": "saveVideoFrameAs: the frame goes to the app's will-download.",
+              "properties": {
+                "method": {
+                  "const": "save_video_frame_at",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "Across, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "y": {
+                  "description": "Down, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "x", "y"],
+              "type": "object"
+            },
+            {
+              "description": "setImageAnimationPolicy.",
+              "properties": {
+                "method": {
+                  "const": "set_image_animation_policy",
+                  "type": "string"
+                },
+                "policy": {
+                  "$ref": "#/$defs/ImageAnimationPolicy"
+                }
+              },
+              "required": ["method", "policy"],
+              "type": "object"
+            },
+            {
+              "description": "setWebRTCUDPPortRange: ports from 1 to 65535, the least first, or both 0 for any.",
+              "properties": {
+                "max": {
+                  "description": "The greatest port.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "method": {
+                  "const": "set_webrtc_udp_port_range",
+                  "type": "string"
+                },
+                "min": {
+                  "description": "The least port.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "min", "max"],
+              "type": "object"
+            },
+            {
+              "description": "forcefullyCrashRenderer.",
+              "properties": {
+                "method": {
+                  "const": "crash_renderer",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "getPrintersAsync.",
+              "properties": {
+                "method": {
+                  "const": "printers",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "A DevTools method, on one of the page's DevTools clients; the result is its.",
+              "properties": {
+                "debugger": {
+                  "default": false,
+                  "description": "On webContents.debugger's client, rather than the host members'.",
+                  "type": "boolean"
+                },
+                "devtools_method": {
+                  "description": "The DevTools method, such as Page.captureScreenshot.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "devtools",
+                  "type": "string"
+                },
+                "params": {
+                  "additionalProperties": true,
+                  "description": "Its parameters.",
+                  "type": "object"
+                },
+                "session_id": {
+                  "description": "A target the client attached to; the page when left out.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "devtools_method", "params"],
+              "type": "object"
+            },
+            {
+              "description": "webContents.debugger.attach.",
+              "properties": {
+                "method": {
+                  "const": "debugger_attach",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "webContents.debugger.detach.",
+              "properties": {
+                "method": {
+                  "const": "debugger_detach",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            }
+          ],
+          "properties": {
+            "call": {
+              "description": "Names the call in its page_result, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "page_call",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call"],
+          "type": "object"
         }
       ]
     },
@@ -3209,6 +3634,11 @@
     "HostResolverSource": {
       "description": "resolveHost's source.",
       "enum": ["any", "system", "dns", "mdns", "localOnly"],
+      "type": "string"
+    },
+    "ImageAnimationPolicy": {
+      "description": "setImageAnimationPolicy's policy.",
+      "enum": ["animate", "animate_once", "no_animation"],
       "type": "string"
     },
     "MediaFlags": {
@@ -3463,6 +3893,16 @@
         "before_redirect",
         "completed",
         "error_occurred"
+      ],
+      "type": "string"
+    },
+    "WebRtcIpPolicy": {
+      "description": "setWebRTCIPHandlingPolicy's policy.",
+      "enum": [
+        "default",
+        "default_public_interface_only",
+        "default_public_and_private_interfaces",
+        "disable_non_proxied_udp"
       ],
       "type": "string"
     },

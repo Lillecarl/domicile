@@ -895,6 +895,181 @@ struct RequestSessionCall {
   RequestSessionCallMethod method;
 };
 
+// reloadIgnoringCache.
+struct RequestPageCallReloadIgnoringCache {
+};
+
+// insertCSS, in the main frame's document; the result is its key.
+struct RequestPageCallInsertCss {
+  // The style sheet.
+  std::string css;
+  // Whether it is a user style sheet, rather than the author's.
+  bool user = false;
+};
+
+// removeInsertedCSS.
+struct RequestPageCallRemoveInsertedCss {
+  // insertCSS's key.
+  std::string key;
+  // Whether insertCSS inserted it as a user style sheet.
+  bool user = false;
+};
+
+struct RequestPageCallExecuteInIsolatedWorldScriptsItem {
+  // The script.
+  std::string code;
+  // Its URL, for stack traces.
+  std::optional<std::string> url;
+};
+
+// executeJavaScriptInIsolatedWorld; the result is the last script's.
+struct RequestPageCallExecuteInIsolatedWorld {
+  // The scripts, in order; never empty.
+  std::vector<RequestPageCallExecuteInIsolatedWorldScriptsItem> scripts;
+  // Whether the scripts run as from a user gesture.
+  bool user_gesture = false;
+  // The world: 0 is the page's, 999 the preload's.
+  int32_t world = 0;
+};
+
+// copyImageAt.
+struct RequestPageCallCopyImageAt {
+  // Across, in the page's CSS pixels.
+  int32_t x = 0;
+  // Down, in the page's CSS pixels.
+  int32_t y = 0;
+};
+
+// copyVideoFrameAt.
+struct RequestPageCallCopyVideoFrameAt {
+  // Across, in the page's CSS pixels.
+  int32_t x = 0;
+  // Down, in the page's CSS pixels.
+  int32_t y = 0;
+};
+
+// adjustSelection.
+struct RequestPageCallAdjustSelection {
+  // How far to move its end.
+  int32_t end = 0;
+  // How far to move the selection's start.
+  int32_t start = 0;
+};
+
+// Caret browsing, on or off.
+struct RequestPageCallSetCaretBrowsing {
+  // Whether it is on.
+  bool enabled = false;
+};
+
+// setWebRTCIPHandlingPolicy's policy.
+enum class WebRtcIpPolicy {
+  kDefault,
+  kDefaultPublicInterfaceOnly,
+  kDefaultPublicAndPrivateInterfaces,
+  kDisableNonProxiedUdp,
+};
+
+// setWebRTCIPHandlingPolicy.
+struct RequestPageCallSetWebrtcIpPolicy {
+  WebRtcIpPolicy policy;
+};
+
+// win.setEnabled, and a modal's parent: whether the page ignores the user's
+// input.
+struct RequestPageCallSetIgnoreInput {
+  // Whether it ignores it.
+  bool ignore = false;
+};
+
+// saveVideoFrameAs: the frame goes to the app's will-download.
+struct RequestPageCallSaveVideoFrameAt {
+  // Across, in the page's CSS pixels.
+  int32_t x = 0;
+  // Down, in the page's CSS pixels.
+  int32_t y = 0;
+};
+
+// setImageAnimationPolicy's policy.
+enum class ImageAnimationPolicy {
+  kAnimate,
+  kAnimateOnce,
+  kNoAnimation,
+};
+
+// setImageAnimationPolicy.
+struct RequestPageCallSetImageAnimationPolicy {
+  ImageAnimationPolicy policy;
+};
+
+// setWebRTCUDPPortRange: ports from 1 to 65535, the least first, or both 0 for
+// any.
+struct RequestPageCallSetWebrtcUdpPortRange {
+  // The greatest port.
+  int32_t max = 0;
+  // The least port.
+  int32_t min = 0;
+};
+
+// forcefullyCrashRenderer.
+struct RequestPageCallCrashRenderer {
+};
+
+// getPrintersAsync.
+struct RequestPageCallPrinters {
+};
+
+// A DevTools method, on one of the page's DevTools clients; the result is its.
+struct RequestPageCallDevtools {
+  // On webContents.debugger's client, rather than the host members'.
+  bool debugger = false;
+  // The DevTools method, such as Page.captureScreenshot.
+  std::string devtools_method;
+  // Its parameters.
+  base::DictValue params;
+  // A target the client attached to; the page when left out.
+  std::optional<std::string> session_id;
+};
+
+// webContents.debugger.attach.
+struct RequestPageCallDebuggerAttach {
+};
+
+// webContents.debugger.detach.
+struct RequestPageCallDebuggerDetach {
+};
+
+// Which one its `method` names.
+using RequestPageCallMethod = std::variant<
+    RequestPageCallReloadIgnoringCache,
+    RequestPageCallInsertCss,
+    RequestPageCallRemoveInsertedCss,
+    RequestPageCallExecuteInIsolatedWorld,
+    RequestPageCallCopyImageAt,
+    RequestPageCallCopyVideoFrameAt,
+    RequestPageCallAdjustSelection,
+    RequestPageCallSetCaretBrowsing,
+    RequestPageCallSetWebrtcIpPolicy,
+    RequestPageCallSetIgnoreInput,
+    RequestPageCallSaveVideoFrameAt,
+    RequestPageCallSetImageAnimationPolicy,
+    RequestPageCallSetWebrtcUdpPortRange,
+    RequestPageCallCrashRenderer,
+    RequestPageCallPrinters,
+    RequestPageCallDevtools,
+    RequestPageCallDebuggerAttach,
+    RequestPageCallDebuggerDetach>;
+
+// A webContents member the engine carries out on a window's page, answered by
+// page_result under its `call`. Its `method` names which.
+struct RequestPageCall {
+  // Names the call in its page_result, from 1.
+  int32_t call = 0;
+  // The window.
+  int32_t window = 0;
+  RequestPageCallMethod method;
+};
+
 // A line electron-host writes and the engine reads.
 // Which one its `type` names.
 using Request = std::variant<
@@ -944,7 +1119,8 @@ using Request = std::variant<
     RequestPermissionAnswer,
     RequestDownloadAnswer,
     RequestDownloadControl,
-    RequestSessionCall>;
+    RequestSessionCall,
+    RequestPageCall>;
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(WindowOpenAction value);
@@ -960,6 +1136,8 @@ std::string_view NameOf(HostCacheUsage value);
 std::string_view NameOf(DnsQueryType value);
 std::string_view NameOf(SecureDnsPolicy value);
 std::string_view NameOf(HostResolverSource value);
+std::string_view NameOf(WebRtcIpPolicy value);
+std::string_view NameOf(ImageAnimationPolicy value);
 
 // `line` as the Request its `type` names, or where and why it is not
 // one. A `type` this engine does not read is an error too: ask
@@ -1114,6 +1292,9 @@ inline constexpr std::string_view kTypeOf<RequestDownloadControl> =
 template <>
 inline constexpr std::string_view kTypeOf<RequestSessionCall> =
     "session_call";
+template <>
+inline constexpr std::string_view kTypeOf<RequestPageCall> =
+    "page_call";
 
 }  // namespace domicile::electron_wire
 

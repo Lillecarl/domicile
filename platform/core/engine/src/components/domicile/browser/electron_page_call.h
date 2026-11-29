@@ -11,6 +11,7 @@
 
 #include "base/types/expected.h"
 #include "base/values.h"
+#include "components/domicile/common/electron_lines.h"
 
 class GURL;
 
@@ -155,12 +156,7 @@ struct ElectronSetCaretBrowsing {
 };
 
 // setWebRTCIPHandlingPolicy's policies, by Electron's names.
-enum class ElectronWebRtcIpPolicy {
-  kDefault,
-  kDefaultPublicInterfaceOnly,
-  kDefaultPublicAndPrivateInterfaces,
-  kDisableNonProxiedUdp,
-};
+using ElectronWebRtcIpPolicy = electron_wire::WebRtcIpPolicy;
 
 struct ElectronSetWebRtcIpPolicy {
   ElectronWebRtcIpPolicy policy = ElectronWebRtcIpPolicy::kDefault;
@@ -182,11 +178,7 @@ struct ElectronSaveVideoFrameAt {
 };
 
 // setImageAnimationPolicy's policies.
-enum class ElectronImageAnimationPolicy {
-  kAnimate,
-  kAnimateOnce,
-  kNoAnimation,
-};
+using ElectronImageAnimationPolicy = electron_wire::ImageAnimationPolicy;
 
 struct ElectronSetImageAnimationPolicy {
   ElectronImageAnimationPolicy policy = ElectronImageAnimationPolicy::kAnimate;
@@ -263,10 +255,9 @@ struct ElectronPageCall {
                          const ElectronPageCall&) = default;
 };
 
-// Page method `name` with what it takes from `request`, or why it is none.
-base::expected<ElectronPageMethod, std::string> ElectronPageMethodIn(
-    std::string_view name,
-    base::DictValue& request);
+// The page method `method` is, or why it is none.
+base::expected<ElectronPageMethod, std::string> ElectronPageMethodOf(
+    electron_wire::RequestPageCallMethod method);
 
 // The answer to window `window`'s page call `call`: what it gave (null for
 // nothing), or why it gave nothing.

@@ -12,7 +12,6 @@ import type {
   IncomingDownloadUpdate,
   IncomingWillDownload,
 } from "./electron/downloads";
-import type { PageMethod } from "./electron/page-control";
 import type { PageEventRequest } from "./electron/page-events";
 import { pageEventSchemas } from "./electron/page-events";
 import type { IncomingPermissionRequest } from "./electron/permissions";
@@ -75,12 +74,6 @@ export type { EditCommand };
  */
 export type EngineRequest =
   | ElectronRequest
-  /** A webContents member the engine carries out, answered by `page_result`. */
-  | ({
-      readonly type: "page_call";
-      readonly window: number;
-      readonly call: number;
-    } & PageMethod)
   | SessionCallMessage
   | PageEventRequest
   | SignInMessage;
@@ -181,32 +174,6 @@ const serviceWorkerEvent = z.discriminatedUnion("event", [
 
 /** What the engine says that `wire/electron.schema.json` does not name yet. */
 const engineEvent = z.discriminatedUnion("type", [
-  /** What a `page_call` gave, or why it gave nothing. */
-  z.object({
-    call: z.number(),
-    error: z.string().optional(),
-    result: z.unknown().optional(),
-    type: z.literal("page_result"),
-    window: z.number(),
-  }),
-  /**
-   * An event of one of the page's DevTools clients, which page calls drive:
-   * webContents.debugger's with `debugger`, the host members' without.
-   */
-  z.object({
-    debugger: z.literal(true).optional(),
-    method: z.string(),
-    params: z.record(z.string(), z.unknown()),
-    session_id: z.string().optional(),
-    type: z.literal("devtools_event"),
-    window: z.number(),
-  }),
-  /** webContents.debugger's client went, with its page or for `reason`. */
-  z.object({
-    reason: z.string(),
-    type: z.literal("debugger_detached"),
-    window: z.number(),
-  }),
   z.object({
     call: z.number(),
     error: z.string().optional(),

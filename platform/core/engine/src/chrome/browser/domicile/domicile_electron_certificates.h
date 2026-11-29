@@ -5,9 +5,10 @@
 #define CHROME_BROWSER_DOMICILE_DOMICILE_ELECTRON_CERTIFICATES_H_
 
 #include <memory>
+#include <vector>
 
 #include "base/functional/callback.h"
-#include "base/values.h"
+#include "components/domicile/common/electron_events.h"
 #include "content/public/browser/certificate_request_result_type.h"
 #include "net/ssl/client_cert_identity.h"
 
@@ -33,9 +34,10 @@ namespace domicile {
 // SelectClientCertificate (patch 0268); a page that is no Electron app's
 // goes on to Chrome, as before.
 
-// `certificate` as Electron's Certificate, with its issuer's as
-// "issuerCert" when the chain has it.
-base::DictValue ElectronCertificateOf(const net::X509Certificate& certificate);
+// `certificate` as Electron's Certificates: itself, then each intermediate in
+// its chain up to the first net could not parse, as Electron leaves those out.
+std::vector<electron_wire::Certificate> ElectronCertificateChainOf(
+    const net::X509Certificate& certificate);
 
 // Whether `contents` is an Electron app's page, whose app was asked: then
 // `callback` is taken, and run with the app's answer, or with a refusal

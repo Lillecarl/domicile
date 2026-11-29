@@ -21,11 +21,7 @@ import type {
   SessionCallMessage,
   SessionResult,
 } from "./electron/session-calls";
-import type {
-  Certificate,
-  IncomingSignIn,
-  SignInMessage,
-} from "./electron/sign-ins";
+import type { IncomingSignIn } from "./electron/sign-ins";
 import type { IncomingWebRequest } from "./electron/web-request";
 import type { frameSchema } from "./engine-wire-schemas";
 import { electronEventSchema } from "./engine-wire-schemas";
@@ -70,68 +66,7 @@ export type { EditCommand };
  * What this host asks of the engine: the lines `wire/electron.schema.json`
  * names, and those it does not name yet.
  */
-export type EngineRequest =
-  | ElectronRequest
-  | SessionCallMessage
-  | SignInMessage;
-
-const principal = z.object({
-  commonName: z.string(),
-  country: z.string(),
-  locality: z.string(),
-  organizations: z.array(z.string()),
-  organizationUnits: z.array(z.string()),
-  state: z.string(),
-});
-
-/** Electron's `Certificate`, with its issuer's when the engine has it. */
-const certificate: z.ZodType<Certificate> = z.lazy(() =>
-  z.object({
-    data: z.string(),
-    fingerprint: z.string(),
-    issuer: principal,
-    issuerCert: certificate.exactOptional(),
-    issuerName: z.string(),
-    serialNumber: z.string(),
-    subject: principal,
-    subjectName: z.string(),
-    validExpiry: z.number(),
-    validStart: z.number(),
-  }),
-);
-
-/** The questions of a page's connection: see electron/sign-ins.ts. */
-const signInEvents = [
-  z.object({
-    ask: z.number(),
-    auth_info: z.object({
-      host: z.string(),
-      is_proxy: z.boolean(),
-      port: z.number(),
-      realm: z.string(),
-      scheme: z.string(),
-    }),
-    type: z.literal("login"),
-    url: z.string(),
-    window: z.number().optional(),
-  }),
-  z.object({
-    ask: z.number(),
-    certificate,
-    error: z.string(),
-    is_main_frame: z.boolean(),
-    type: z.literal("certificate_error"),
-    url: z.string(),
-    window: z.number().optional(),
-  }),
-  z.object({
-    ask: z.number(),
-    certificates: z.array(certificate),
-    type: z.literal("select_client_certificate"),
-    url: z.string(),
-    window: z.number().optional(),
-  }),
-] as const;
+export type EngineRequest = ElectronRequest | SessionCallMessage;
 
 /** A change to a session's service workers: see electron/service-workers.ts. */
 const serviceWorkerEvent = z.discriminatedUnion("event", [
@@ -206,7 +141,6 @@ const engineEvent = z.discriminatedUnion("type", [
     type: z.literal("spellcheck_dictionary_initialized"),
   }),
   z.object({ type: z.literal("gpu_info_update") }),
-  ...signInEvents,
 ]);
 
 /** What the engine says, a service worker report included. */

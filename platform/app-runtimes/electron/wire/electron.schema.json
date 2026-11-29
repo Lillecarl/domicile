@@ -5,6 +5,103 @@
       "enum": ["browser-backward", "browser-forward"],
       "type": "string"
     },
+    "Certificate": {
+      "description": "Electron's Certificate, without its issuer's: a chain lists those.",
+      "properties": {
+        "data": {
+          "description": "Its PEM.",
+          "type": "string"
+        },
+        "fingerprint": {
+          "description": "\"sha256/\" and the base64 of its DER's SHA-256.",
+          "type": "string"
+        },
+        "issuer": {
+          "$ref": "#/$defs/CertificatePrincipal",
+          "description": "Who issued it."
+        },
+        "issuerName": {
+          "description": "Its issuer's common name.",
+          "type": "string"
+        },
+        "serialNumber": {
+          "description": "Its serial number, in hex.",
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/CertificatePrincipal",
+          "description": "Who it names."
+        },
+        "subjectName": {
+          "description": "Its subject's common name.",
+          "type": "string"
+        },
+        "validExpiry": {
+          "description": "When it expires, in seconds since the epoch.",
+          "type": "number"
+        },
+        "validStart": {
+          "description": "When it starts, in seconds since the epoch.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "data",
+        "issuer",
+        "issuerName",
+        "subject",
+        "subjectName",
+        "serialNumber",
+        "validStart",
+        "validExpiry",
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "CertificatePrincipal": {
+      "description": "Electron's CertificatePrincipal: who a certificate names.",
+      "properties": {
+        "commonName": {
+          "description": "Its common name.",
+          "type": "string"
+        },
+        "country": {
+          "description": "Its country.",
+          "type": "string"
+        },
+        "locality": {
+          "description": "Its locality.",
+          "type": "string"
+        },
+        "organizations": {
+          "description": "Its organizations.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "organizationUnits": {
+          "description": "Its organizational units.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "state": {
+          "description": "Its state or province.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "commonName",
+        "organizations",
+        "organizationUnits",
+        "locality",
+        "state",
+        "country"
+      ],
+      "type": "object"
+    },
     "ConsoleLevel": {
       "description": "console-message's level, by Electron's name.",
       "enum": ["debug", "info", "warning", "error"],
@@ -1981,6 +2078,158 @@
             }
           },
           "required": ["type", "window", "event"],
+          "type": "object"
+        },
+        {
+          "description": "A sign-in a site or a proxy asks for: login.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "auth_info": {
+              "description": "The challenge.",
+              "properties": {
+                "host": {
+                  "description": "The host that asks.",
+                  "type": "string"
+                },
+                "is_proxy": {
+                  "description": "Whether a proxy asks.",
+                  "type": "boolean"
+                },
+                "port": {
+                  "description": "Its port.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "realm": {
+                  "description": "Its realm.",
+                  "type": "string"
+                },
+                "scheme": {
+                  "description": "The scheme, lowercase: \"basic\", \"digest\", \"ntlm\", \"negotiate\".",
+                  "type": "string"
+                }
+              },
+              "required": ["is_proxy", "scheme", "host", "port", "realm"],
+              "type": "object"
+            },
+            "session": {
+              "description": "The session's partition, \"\" for the default one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "login",
+              "type": "string"
+            },
+            "url": {
+              "description": "The page's URL.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked. Left out when no window's page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "session", "url", "auth_info"],
+          "type": "object"
+        },
+        {
+          "description": "A certificate the engine could not verify: certificate-error.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "chain": {
+              "description": "The certificate, then each issuer's the engine could parse, in order.",
+              "items": {
+                "$ref": "#/$defs/Certificate"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "error": {
+              "description": "net's name for the error, \"net::ERR_CERT_AUTHORITY_INVALID\".",
+              "type": "string"
+            },
+            "is_main_frame": {
+              "description": "Whether the page's main frame asked.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session's partition, \"\" for the default one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "certificate_error",
+              "type": "string"
+            },
+            "url": {
+              "description": "The URL asked for.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked. Left out when no window's page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "ask",
+            "session",
+            "url",
+            "error",
+            "chain",
+            "is_main_frame"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A client certificate a site asks for, from the ones the system has: select-client-certificate.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "chains": {
+              "description": "Each certificate offered, as its chain. Never none.",
+              "items": {
+                "description": "The certificate, then each issuer's the engine could parse, in order.",
+                "items": {
+                  "$ref": "#/$defs/Certificate"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "session": {
+              "description": "The session's partition, \"\" for the default one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "select_client_certificate",
+              "type": "string"
+            },
+            "url": {
+              "description": "The site's host and port, \"a.test:443\".",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked. Left out when no window's page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "session", "url", "chains"],
           "type": "object"
         }
       ]
@@ -4134,6 +4383,75 @@
           },
           "required": ["type", "window", "user_agent"],
           "type": "object"
+        },
+        {
+          "description": "The app's answer to a login.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/LoginAction",
+              "description": "Its answer."
+            },
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "password": {
+              "description": "With sign_in, the password.",
+              "type": "string"
+            },
+            "type": {
+              "const": "login_answer",
+              "type": "string"
+            },
+            "username": {
+              "description": "With sign_in, the username.",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "action"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a certificate_error.",
+          "properties": {
+            "allow": {
+              "description": "Whether the page goes on with the certificate.",
+              "type": "boolean"
+            },
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "certificate_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "allow"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a select_client_certificate.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "certificate": {
+              "description": "The index of the one chosen in what the engine offered. Left out for none.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "client_certificate_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask"],
+          "type": "object"
         }
       ]
     },
@@ -4362,6 +4680,11 @@
     "KeyInputType": {
       "description": "before-input-event's kinds of key event.",
       "enum": ["keyDown", "keyUp"],
+      "type": "string"
+    },
+    "LoginAction": {
+      "description": "How the app answers a sign-in: with a username and password, by canceling it, or by leaving it to the shell, which asks the user, when no listener took it.",
+      "enum": ["sign_in", "cancel", "default"],
       "type": "string"
     },
     "MediaFlags": {

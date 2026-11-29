@@ -1046,6 +1046,121 @@ struct EventInputEvent {
                          const EventInputEvent&) = default;
 };
 
+// The challenge.
+struct EventLoginAuthInfo {
+  // The host that asks.
+  std::string host;
+  // Whether a proxy asks.
+  bool is_proxy = false;
+  // Its port.
+  int32_t port = 0;
+  // Its realm.
+  std::string realm;
+  // The scheme, lowercase: "basic", "digest", "ntlm", "negotiate".
+  std::string scheme;
+
+  friend bool operator==(const EventLoginAuthInfo&,
+                         const EventLoginAuthInfo&) = default;
+};
+
+// A sign-in a site or a proxy asks for: login.
+struct EventLogin {
+  // Its ask, from 1, which its answer names.
+  int32_t ask = 0;
+  // The challenge.
+  EventLoginAuthInfo auth_info;
+  // The session's partition, "" for the default one.
+  std::string session;
+  // The page's URL.
+  std::string url;
+  // The window whose page asked. Left out when no window's page did.
+  std::optional<int32_t> window;
+
+  friend bool operator==(const EventLogin&, const EventLogin&) = default;
+};
+
+// Electron's CertificatePrincipal: who a certificate names.
+struct CertificatePrincipal {
+  // Its common name.
+  std::string commonName;
+  // Its country.
+  std::string country;
+  // Its locality.
+  std::string locality;
+  // Its organizations.
+  std::vector<std::string> organizations;
+  // Its organizational units.
+  std::vector<std::string> organizationUnits;
+  // Its state or province.
+  std::string state;
+
+  friend bool operator==(const CertificatePrincipal&,
+                         const CertificatePrincipal&) = default;
+};
+
+// Electron's Certificate, without its issuer's: a chain lists those.
+struct Certificate {
+  // Its PEM.
+  std::string data;
+  // "sha256/" and the base64 of its DER's SHA-256.
+  std::string fingerprint;
+  // Who issued it.
+  CertificatePrincipal issuer;
+  // Its issuer's common name.
+  std::string issuerName;
+  // Its serial number, in hex.
+  std::string serialNumber;
+  // Who it names.
+  CertificatePrincipal subject;
+  // Its subject's common name.
+  std::string subjectName;
+  // When it expires, in seconds since the epoch.
+  double validExpiry = 0;
+  // When it starts, in seconds since the epoch.
+  double validStart = 0;
+
+  friend bool operator==(const Certificate&, const Certificate&) = default;
+};
+
+// A certificate the engine could not verify: certificate-error.
+struct EventCertificateError {
+  // Its ask, from 1, which its answer names.
+  int32_t ask = 0;
+  // The certificate, then each issuer's the engine could parse, in order.
+  std::vector<Certificate> chain;
+  // net's name for the error, "net::ERR_CERT_AUTHORITY_INVALID".
+  std::string error;
+  // Whether the page's main frame asked.
+  bool is_main_frame = false;
+  // The session's partition, "" for the default one.
+  std::string session;
+  // The URL asked for.
+  std::string url;
+  // The window whose page asked. Left out when no window's page did.
+  std::optional<int32_t> window;
+
+  friend bool operator==(const EventCertificateError&,
+                         const EventCertificateError&) = default;
+};
+
+// A client certificate a site asks for, from the ones the system has:
+// select-client-certificate.
+struct EventSelectClientCertificate {
+  // Its ask, from 1, which its answer names.
+  int32_t ask = 0;
+  // Each certificate offered, as its chain. Never none.
+  std::vector<std::vector<Certificate>> chains;
+  // The session's partition, "" for the default one.
+  std::string session;
+  // The site's host and port, "a.test:443".
+  std::string url;
+  // The window whose page asked. Left out when no window's page did.
+  std::optional<int32_t> window;
+
+  friend bool operator==(const EventSelectClientCertificate&,
+                         const EventSelectClientCertificate&) = default;
+};
+
 // Each enum's value by its name on the wire.
 std::string_view NameOf(MediaType value);
 std::string_view NameOf(AppCommand value);
@@ -1113,6 +1228,9 @@ base::DictValue WriteLine(const EventContentBounds& line);
 base::DictValue WriteLine(const EventBeforeInput& line);
 base::DictValue WriteLine(const EventBeforeMouse& line);
 base::DictValue WriteLine(const EventInputEvent& line);
+base::DictValue WriteLine(const EventLogin& line);
+base::DictValue WriteLine(const EventCertificateError& line);
+base::DictValue WriteLine(const EventSelectClientCertificate& line);
 
 }  // namespace domicile::electron_wire
 

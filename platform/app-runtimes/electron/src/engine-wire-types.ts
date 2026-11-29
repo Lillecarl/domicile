@@ -926,6 +926,31 @@ export type ElectronRequest =
       user_agent: string;
       /** The window. */
       window: number;
+    }
+  | {
+      /** Its answer. */
+      action: LoginAction;
+      /** Its ask, from 1, which its answer names. */
+      ask: number;
+      /** With sign_in, the password. */
+      password?: string | undefined;
+      type: "login_answer";
+      /** With sign_in, the username. */
+      username?: string | undefined;
+    }
+  | {
+      /** Whether the page goes on with the certificate. */
+      allow: boolean;
+      /** Its ask, from 1, which its answer names. */
+      ask: number;
+      type: "certificate_answer";
+    }
+  | {
+      /** Its ask, from 1, which its answer names. */
+      ask: number;
+      /** The index of the one chosen in what the engine offered. Left out for none. */
+      certificate?: number | undefined;
+      type: "client_certificate_answer";
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */
@@ -968,6 +993,9 @@ export type InputType =
   | "mouseLeave"
   | "contextMenu"
   | "mouseWheel";
+
+/** How the app answers a sign-in: with a username and password, by canceling it, or by leaving it to the shell, which asks the user, when no listener took it. */
+export type LoginAction = "sign_in" | "cancel" | "default";
 
 /** One entry of a menu the shell draws, with only what it shows. */
 export type MenuEntry = {

@@ -4,7 +4,13 @@ import { EventEmitter } from "node:events";
 import type { Certificate, IncomingSignIn, SignInMessage } from "./sign-ins";
 import { createSignIns } from "./sign-ins";
 
-const certificate = (commonName: string): Certificate => {
+/** A certificate as the engine sends one, without its issuer's. */
+type WireCertificate = Extract<
+  IncomingSignIn,
+  { type: "certificate_error" }
+>["chain"][number];
+
+const certificate = (commonName: string): WireCertificate => {
   const principal = {
     commonName,
     country: "",
@@ -49,6 +55,7 @@ const login = (more: Partial<Login> = {}): Login => ({
     realm: "office",
     scheme: "basic",
   },
+  session: "",
   type: "login",
   url: "https://a.test/",
   window: 1,
@@ -133,9 +140,10 @@ describe(createSignIns, () => {
   describe("certificate-error", () => {
     const error = (): IncomingSignIn => ({
       ask: 4,
-      certificate: certificate("a.test"),
+      chain: [certificate("a.test"), certificate("ca")],
       error: "net::ERR_CERT_AUTHORITY_INVALID",
       is_main_frame: true,
+      session: "",
       type: "certificate_error",
       url: "https://a.test/",
       window: 1,
@@ -160,7 +168,7 @@ describe(createSignIns, () => {
           true,
           "https://a.test/",
           "net::ERR_CERT_AUTHORITY_INVALID",
-          certificate("a.test"),
+          { ...certificate("a.test"), issuerCert: certificate("ca") },
           true,
         ],
       ]);
@@ -183,7 +191,8 @@ describe(createSignIns, () => {
   describe("select-client-certificate", () => {
     const select = (): IncomingSignIn => ({
       ask: 5,
-      certificates: [certificate("one"), certificate("two")],
+      chains: [[certificate("one")], [certificate("two")]],
+      session: "",
       type: "select_client_certificate",
       url: "a.test:443",
       window: 1,

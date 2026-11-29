@@ -160,6 +160,15 @@ base::DictValue FieldsOf(const InputEvent& value);
 base::Value ValueOf(const InputEvent& value);
 base::DictValue FieldsOf(const EventBeforeMouse& value);
 base::DictValue FieldsOf(const EventInputEvent& value);
+base::DictValue FieldsOf(const EventLoginAuthInfo& value);
+base::Value ValueOf(const EventLoginAuthInfo& value);
+base::DictValue FieldsOf(const EventLogin& value);
+base::DictValue FieldsOf(const CertificatePrincipal& value);
+base::Value ValueOf(const CertificatePrincipal& value);
+base::DictValue FieldsOf(const Certificate& value);
+base::Value ValueOf(const Certificate& value);
+base::DictValue FieldsOf(const EventCertificateError& value);
+base::DictValue FieldsOf(const EventSelectClientCertificate& value);
 
 template <typename T>
 base::Value ValueOf(const std::optional<T>& value) {
@@ -977,6 +986,91 @@ base::DictValue FieldsOf(const EventInputEvent& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const EventLoginAuthInfo& value) {
+  base::DictValue dict;
+  dict.Set("host", ValueOf(value.host));
+  dict.Set("is_proxy", ValueOf(value.is_proxy));
+  dict.Set("port", ValueOf(value.port));
+  dict.Set("realm", ValueOf(value.realm));
+  dict.Set("scheme", ValueOf(value.scheme));
+  return dict;
+}
+
+base::Value ValueOf(const EventLoginAuthInfo& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventLogin& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  dict.Set("auth_info", ValueOf(value.auth_info));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("url", ValueOf(value.url));
+  if (value.window) {
+    dict.Set("window", ValueOf(*value.window));
+  }
+  return dict;
+}
+
+base::DictValue FieldsOf(const CertificatePrincipal& value) {
+  base::DictValue dict;
+  dict.Set("commonName", ValueOf(value.commonName));
+  dict.Set("country", ValueOf(value.country));
+  dict.Set("locality", ValueOf(value.locality));
+  dict.Set("organizations", ValueOf(value.organizations));
+  dict.Set("organizationUnits", ValueOf(value.organizationUnits));
+  dict.Set("state", ValueOf(value.state));
+  return dict;
+}
+
+base::Value ValueOf(const CertificatePrincipal& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const Certificate& value) {
+  base::DictValue dict;
+  dict.Set("data", ValueOf(value.data));
+  dict.Set("fingerprint", ValueOf(value.fingerprint));
+  dict.Set("issuer", ValueOf(value.issuer));
+  dict.Set("issuerName", ValueOf(value.issuerName));
+  dict.Set("serialNumber", ValueOf(value.serialNumber));
+  dict.Set("subject", ValueOf(value.subject));
+  dict.Set("subjectName", ValueOf(value.subjectName));
+  dict.Set("validExpiry", ValueOf(value.validExpiry));
+  dict.Set("validStart", ValueOf(value.validStart));
+  return dict;
+}
+
+base::Value ValueOf(const Certificate& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventCertificateError& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  dict.Set("chain", ValueOf(value.chain));
+  dict.Set("error", ValueOf(value.error));
+  dict.Set("is_main_frame", ValueOf(value.is_main_frame));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("url", ValueOf(value.url));
+  if (value.window) {
+    dict.Set("window", ValueOf(*value.window));
+  }
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventSelectClientCertificate& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  dict.Set("chains", ValueOf(value.chains));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("url", ValueOf(value.url));
+  if (value.window) {
+    dict.Set("window", ValueOf(*value.window));
+  }
+  return dict;
+}
+
 }  // namespace
 
 base::DictValue WriteLine(const EventReady& line) {
@@ -1330,6 +1424,24 @@ base::DictValue WriteLine(const EventBeforeMouse& line) {
 base::DictValue WriteLine(const EventInputEvent& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "input_event");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventLogin& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "login");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventCertificateError& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "certificate_error");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventSelectClientCertificate& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "select_client_certificate");
   return dict;
 }
 

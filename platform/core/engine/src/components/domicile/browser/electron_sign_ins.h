@@ -9,37 +9,19 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include "base/functional/callback.h"
-#include "base/types/expected.h"
-#include "base/values.h"
+#include "components/domicile/common/electron_events.h"
+#include "components/domicile/common/electron_lines.h"
 #include "url/gurl.h"
 
 namespace domicile {
 
 // What a page's connection asks an Electron app, as `login`,
-// `certificate-error` and `select-client-certificate`:
-//
-//   -> {"type":"login","ask":1,"window":1,"session":"",
-//       "url":"https://a.test/",
-//       "auth_info":{"is_proxy":false,"scheme":"basic","host":"a.test",
-//                    "port":443,"realm":"office"}}
-//   {"type":"login_answer","ask":1,"action":"sign_in","username":"u",
-//    "password":"p"}                       (or "action":"cancel", or
-//                                           "default": no listener took it,
-//                                           and the shell asks the user)
-//   -> {"type":"certificate_error","ask":2,"window":1,"session":"",
-//       "url":"https://a.test/","error":"net::ERR_CERT_AUTHORITY_INVALID",
-//       "certificate":{...Electron's Certificate...},"is_main_frame":true}
-//   {"type":"certificate_answer","ask":2,"allow":true}
-//   -> {"type":"select_client_certificate","ask":3,"window":1,"session":"",
-//       "url":"a.test:443","certificates":[{...},{...}]}
-//   {"type":"client_certificate_answer","ask":3,"certificate":0}
-//                                          (the index of the one chosen;
-//                                           left out for none)
-//
-// "window" is left out when no window's page asked. Asks are numbered by the
-// engine, per app, from 1.
+// `certificate-error` and `select-client-certificate`, and the app's answers.
+// The lines are electron-host's wire/electron.schema.json's. Asks are
+// numbered by the engine, per app, from 1.
 
 // A sign-in a site or a proxy asks for.
 struct ElectronLoginAsk {
@@ -52,7 +34,7 @@ struct ElectronLoginAsk {
   std::string realm;
 };
 
-enum class ElectronLoginAction { kSignIn, kCancel, kDefault };
+using ElectronLoginAction = electron_wire::LoginAction;
 
 struct ElectronLoginAnswer {
   ElectronLoginAction action = ElectronLoginAction::kCancel;
@@ -69,8 +51,8 @@ struct ElectronCertificateErrorAsk {
   GURL url;
   // net's name for the error, "net::ERR_CERT_AUTHORITY_INVALID".
   std::string error;
-  // Electron's Certificate.
-  base::DictValue certificate;
+  // The certificate, then each issuer's net could parse.
+  std::vector<electron_wire::Certificate> chain;
   bool is_main_frame = false;
 };
 
@@ -78,8 +60,8 @@ struct ElectronCertificateErrorAsk {
 struct ElectronClientCertificateAsk {
   // The site's host and port, "a.test:443".
   std::string host_and_port;
-  // Each an Electron Certificate, never none.
-  base::ListValue certificates;
+  // Each certificate offered as its chain, as `chain` above; never none.
+  std::vector<std::vector<electron_wire::Certificate>> chains;
 };
 
 struct ElectronLoginReply {
@@ -107,13 +89,6 @@ struct ElectronClientCertificateReply {
 using ElectronSignInReply = std::variant<ElectronLoginReply,
                                          ElectronCertificateReply,
                                          ElectronClientCertificateReply>;
-
-// Whether a request of type `type` is one of the answers above.
-bool IsElectronSignInReply(std::string_view type);
-// The answer of type `type` in `request`, or why it is not one.
-base::expected<ElectronSignInReply, std::string> ParseElectronSignInReply(
-    std::string_view type,
-    const base::DictValue& request);
 
 // The lines that ask, for session `session`, by window `window`'s page when
 // one asked.

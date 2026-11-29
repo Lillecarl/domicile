@@ -21,6 +21,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/types/expected.h"
 #include "base/types/expected_macros.h"
 #include "base/values.h"
@@ -1014,6 +1015,42 @@ Read Convert(electron_wire::RequestSetPageUserAgent line) {
                                  .user_agent = std::move(line.user_agent)}};
 }
 
+Read Convert(electron_wire::RequestLoginAnswer line) {
+  if (line.ask < 1) {
+    return Refuse("\"ask\" must be a whole number from 1");
+  }
+  ElectronLoginAnswer answer{.action = line.action};
+  if (line.action == ElectronLoginAction::kSignIn) {
+    if (!line.username.has_value() || !line.password.has_value()) {
+      return Refuse(
+          "a sign-in's \"username\" and \"password\" must be strings");
+    }
+    answer.username = base::UTF8ToUTF16(*line.username);
+    answer.password = base::UTF8ToUTF16(*line.password);
+  }
+  return ElectronSignInReply(
+      ElectronLoginReply{.ask = line.ask, .answer = std::move(answer)});
+}
+
+Read Convert(electron_wire::RequestCertificateAnswer line) {
+  if (line.ask < 1) {
+    return Refuse("\"ask\" must be a whole number from 1");
+  }
+  return ElectronSignInReply(
+      ElectronCertificateReply{.ask = line.ask, .allow = line.allow});
+}
+
+Read Convert(electron_wire::RequestClientCertificateAnswer line) {
+  if (line.ask < 1) {
+    return Refuse("\"ask\" must be a whole number from 1");
+  } else if (line.certificate.value_or(0) < 0) {
+    return Refuse(
+        "\"certificate\" must be the index of one the engine offered");
+  }
+  return ElectronSignInReply(ElectronClientCertificateReply{
+      .ask = line.ask, .certificate = line.certificate});
+}
+
 Read Convert(electron_wire::RequestWebRequestAnswer line) {
   if (line.ask < 1) {
     return Refuse("\"ask\" must be a whole number from 1");
@@ -1100,13 +1137,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     }
     return std::visit(
         [](auto& read_line) { return Convert(std::move(read_line)); }, *read);
-  } else if (IsElectronSignInReply(*type)) {
-    base::expected<ElectronSignInReply, std::string> reply =
-        ParseElectronSignInReply(*type, *request);
-    if (!reply.has_value()) {
-      return Refuse(std::move(reply.error()));
-    }
-    return std::move(*reply);
   }
   return Refuse(base::StrCat({"no request is named ", *type}));
 }

@@ -33,22 +33,34 @@
 namespace domicile {
 namespace {
 
-base::ListValue Strings(const std::vector<std::string>& strings) {
-  base::ListValue list;
-  for (const std::string& each : strings) {
-    list.Append(each);
-  }
-  return list;
+electron_wire::CertificatePrincipal PrincipalOf(
+    const net::CertPrincipal& principal) {
+  return {.commonName = principal.common_name,
+          .country = principal.country_name,
+          .locality = principal.locality_name,
+          .organizations = principal.organization_names,
+          .organizationUnits = principal.organization_unit_names,
+          .state = principal.state_or_province_name};
 }
 
-base::DictValue PrincipalOf(const net::CertPrincipal& principal) {
-  return base::DictValue()
-      .Set("commonName", principal.common_name)
-      .Set("organizations", Strings(principal.organization_names))
-      .Set("organizationUnits", Strings(principal.organization_unit_names))
-      .Set("locality", principal.locality_name)
-      .Set("state", principal.state_or_province_name)
-      .Set("country", principal.country_name);
+electron_wire::Certificate CertificateOf(
+    const net::X509Certificate& certificate) {
+  std::string pem;
+  // A certificate net parsed has DER to encode: a failure is a bug.
+  CHECK(net::X509Certificate::GetPEMEncoded(certificate.cert_buffer(), &pem));
+  return {.data = std::move(pem),
+          .fingerprint =
+              net::HashValue(net::HASH_VALUE_SHA256,
+                             net::X509Certificate::CalculateFingerprint256(
+                                 certificate.cert_buffer()))
+                  .ToString(),
+          .issuer = PrincipalOf(certificate.issuer()),
+          .issuerName = certificate.issuer().common_name,
+          .serialNumber = base::HexEncode(certificate.serial_number()),
+          .subject = PrincipalOf(certificate.subject()),
+          .subjectName = certificate.subject().common_name,
+          .validExpiry = certificate.valid_expiry().InSecondsFSinceUnixEpoch(),
+          .validStart = certificate.valid_start().InSecondsFSinceUnixEpoch()};
 }
 
 // The page's app's session and its window, when `contents` is an Electron
@@ -73,42 +85,20 @@ std::optional<ElectronPageOf> PageOf(content::WebContents* contents) {
 
 }  // namespace
 
-base::DictValue ElectronCertificateOf(const net::X509Certificate& certificate) {
-  std::string pem;
-  // A certificate net parsed has DER to encode: a failure is a bug.
-  CHECK(net::X509Certificate::GetPEMEncoded(certificate.cert_buffer(), &pem));
-  base::DictValue value;
-  value.Set("data", std::move(pem));
-  value.Set("issuer", PrincipalOf(certificate.issuer()));
-  value.Set("issuerName", certificate.issuer().common_name);
-  value.Set("subject", PrincipalOf(certificate.subject()));
-  value.Set("subjectName", certificate.subject().common_name);
-  value.Set("serialNumber", base::HexEncode(certificate.serial_number()));
-  value.Set("validStart", certificate.valid_start().InSecondsFSinceUnixEpoch());
-  value.Set("validExpiry",
-            certificate.valid_expiry().InSecondsFSinceUnixEpoch());
-  value.Set("fingerprint",
-            net::HashValue(net::HASH_VALUE_SHA256,
-                           net::X509Certificate::CalculateFingerprint256(
-                               certificate.cert_buffer()))
-                .ToString());
-  // The issuer is the chain's next certificate, as Electron gives it.
-  const auto intermediates = certificate.intermediate_buffers();
-  if (!intermediates.empty()) {
-    std::vector<bssl::UniquePtr<CRYPTO_BUFFER>> rest;
-    for (const bssl::UniquePtr<CRYPTO_BUFFER>& each :
-         intermediates.subspan(1u)) {
-      rest.push_back(bssl::UpRef(each.get()));
-    }
+std::vector<electron_wire::Certificate> ElectronCertificateChainOf(
+    const net::X509Certificate& certificate) {
+  std::vector<electron_wire::Certificate> chain = {CertificateOf(certificate)};
+  for (const bssl::UniquePtr<CRYPTO_BUFFER>& intermediate :
+       certificate.intermediate_buffers()) {
     scoped_refptr<net::X509Certificate> issuer =
-        net::X509Certificate::CreateFromBuffer(
-            bssl::UpRef(intermediates.front().get()), std::move(rest));
-    // An intermediate net could not parse is left out, as Electron does.
-    if (issuer) {
-      value.Set("issuerCert", ElectronCertificateOf(*issuer));
+        net::X509Certificate::CreateFromBuffer(bssl::UpRef(intermediate.get()),
+                                               {});
+    if (!issuer) {
+      break;
     }
+    chain.push_back(CertificateOf(*issuer));
   }
-  return value;
+  return chain;
 }
 
 bool AskElectronAboutCertificateError(
@@ -122,13 +112,13 @@ bool AskElectronAboutCertificateError(
   if (!page.has_value()) {
     return false;
   }
-  ElectronCertificateErrorAsk ask{
+  // net reports a certificate error only with the certificate it refused.
+  CHECK(ssl_info.cert);
+  const ElectronCertificateErrorAsk ask{
       .url = request_url,
       .error = net::ErrorToString(cert_error),
+      .chain = ElectronCertificateChainOf(*ssl_info.cert),
       .is_main_frame = is_primary_main_frame_request};
-  if (ssl_info.cert) {
-    ask.certificate = ElectronCertificateOf(*ssl_info.cert);
-  }
   page->session->AskAboutCertificateError(
       page->window, ask,
       base::BindOnce(
@@ -165,7 +155,7 @@ bool AskElectronForClientCertificate(
                                        request.host_and_port.ToString()};
   for (const std::unique_ptr<net::ClientCertIdentity>& identity :
        certificates) {
-    ask.certificates.Append(ElectronCertificateOf(*identity->certificate()));
+    ask.chains.push_back(ElectronCertificateChainOf(*identity->certificate()));
   }
   page->session->AskForClientCertificate(
       page->window, ask,

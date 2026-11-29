@@ -10,6 +10,29 @@ import { z } from "zod";
 /** The mouse's back or forward button, as Electron's app-command names it. */
 export const appCommandSchema = z.enum(["browser-backward", "browser-forward"]);
 
+/** Electron's CertificatePrincipal: who a certificate names. */
+export const certificatePrincipalSchema = z.object({
+  commonName: z.string(),
+  country: z.string(),
+  locality: z.string(),
+  organizations: z.array(z.string()),
+  organizationUnits: z.array(z.string()),
+  state: z.string(),
+});
+
+/** Electron's Certificate, without its issuer's: a chain lists those. */
+export const certificateSchema = z.object({
+  data: z.string(),
+  fingerprint: z.string(),
+  issuer: certificatePrincipalSchema,
+  issuerName: z.string(),
+  serialNumber: z.string(),
+  subject: certificatePrincipalSchema,
+  subjectName: z.string(),
+  validExpiry: z.number(),
+  validStart: z.number(),
+});
+
 /** console-message's level, by Electron's name. */
 export const consoleLevelSchema = z.enum(["debug", "info", "warning", "error"]);
 
@@ -609,5 +632,37 @@ export const electronEventSchema = z.union([
     event: inputEventSchema,
     type: z.literal("input_event"),
     window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    auth_info: z.object({
+      host: z.string(),
+      is_proxy: z.boolean(),
+      port: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+      realm: z.string(),
+      scheme: z.string(),
+    }),
+    session: z.string(),
+    type: z.literal("login"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    chain: z.array(certificateSchema).min(1),
+    error: z.string(),
+    is_main_frame: z.boolean(),
+    session: z.string(),
+    type: z.literal("certificate_error"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    chains: z.array(z.array(certificateSchema).min(1)).min(1),
+    session: z.string(),
+    type: z.literal("select_client_certificate"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
   }),
 ]);

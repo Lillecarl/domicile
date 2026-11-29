@@ -255,6 +255,11 @@ bool ReadFields(const base::DictValue& dict, RequestSetAudioMuted& out, Path& at
 bool ReadFields(const base::DictValue& dict, RequestSetIgnoreMenuShortcuts& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestEnablePreferredSizeMode& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestSetPageUserAgent& out, Path& at);
+bool Named(std::string_view name, LoginAction& out);
+bool Read(const base::Value& value, LoginAction& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestLoginAnswer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestCertificateAnswer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestClientCertificateAnswer& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -1836,6 +1841,49 @@ bool ReadFields(const base::DictValue& dict, RequestSetPageUserAgent& out, Path&
          Required(dict, "window", out.window, at);
 }
 
+bool Named(std::string_view name, LoginAction& out) {
+  if (name == "sign_in") {
+    out = LoginAction::kSignIn;
+    return true;
+  }
+  if (name == "cancel") {
+    out = LoginAction::kCancel;
+    return true;
+  }
+  if (name == "default") {
+    out = LoginAction::kDefault;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, LoginAction& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no LoginAction"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestLoginAnswer& out, Path& at) {
+  return Required(dict, "action", out.action, at) &&
+         Required(dict, "ask", out.ask, at) &&
+         Optional(dict, "password", out.password, at) &&
+         Optional(dict, "username", out.username, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestCertificateAnswer& out, Path& at) {
+  return Required(dict, "allow", out.allow, at) &&
+         Required(dict, "ask", out.ask, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestClientCertificateAnswer& out, Path& at) {
+  return Required(dict, "ask", out.ask, at) &&
+         Optional(dict, "certificate", out.certificate, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -2005,6 +2053,15 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   }
   if (*tag == "set_page_user_agent") {
     return ReadFields(dict, out.emplace<RequestSetPageUserAgent>(), at);
+  }
+  if (*tag == "login_answer") {
+    return ReadFields(dict, out.emplace<RequestLoginAnswer>(), at);
+  }
+  if (*tag == "certificate_answer") {
+    return ReadFields(dict, out.emplace<RequestCertificateAnswer>(), at);
+  }
+  if (*tag == "client_certificate_answer") {
+    return ReadFields(dict, out.emplace<RequestClientCertificateAnswer>(), at);
   }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
@@ -2272,6 +2329,18 @@ std::string_view NameOf(InputType value) {
   NOTREACHED();
 }
 
+std::string_view NameOf(LoginAction value) {
+  switch (value) {
+    case LoginAction::kSignIn:
+      return "sign_in";
+    case LoginAction::kCancel:
+      return "cancel";
+    case LoginAction::kDefault:
+      return "default";
+  }
+  NOTREACHED();
+}
+
 bool ReadsRequest(std::string_view type) {
   return type == "hello" ||
          type == "open_window" ||
@@ -2327,7 +2396,10 @@ bool ReadsRequest(std::string_view type) {
          type == "set_audio_muted" ||
          type == "set_ignore_menu_shortcuts" ||
          type == "enable_preferred_size_mode" ||
-         type == "set_page_user_agent";
+         type == "set_page_user_agent" ||
+         type == "login_answer" ||
+         type == "certificate_answer" ||
+         type == "client_certificate_answer";
 }
 
 }  // namespace domicile::electron_wire

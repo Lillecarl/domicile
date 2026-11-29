@@ -1500,6 +1500,51 @@ struct RequestSetPageUserAgent {
                          const RequestSetPageUserAgent&) = default;
 };
 
+// How the app answers a sign-in: with a username and password, by canceling it,
+// or by leaving it to the shell, which asks the user, when no listener took it.
+enum class LoginAction {
+  kSignIn,
+  kCancel,
+  kDefault,
+};
+
+// The app's answer to a login.
+struct RequestLoginAnswer {
+  // Its answer.
+  LoginAction action;
+  // Its ask, from 1, which its answer names.
+  int32_t ask = 0;
+  // With sign_in, the password.
+  std::optional<std::string> password;
+  // With sign_in, the username.
+  std::optional<std::string> username;
+
+  friend bool operator==(const RequestLoginAnswer&,
+                         const RequestLoginAnswer&) = default;
+};
+
+// The app's answer to a certificate_error.
+struct RequestCertificateAnswer {
+  // Whether the page goes on with the certificate.
+  bool allow = false;
+  // Its ask, from 1, which its answer names.
+  int32_t ask = 0;
+
+  friend bool operator==(const RequestCertificateAnswer&,
+                         const RequestCertificateAnswer&) = default;
+};
+
+// The app's answer to a select_client_certificate.
+struct RequestClientCertificateAnswer {
+  // Its ask, from 1, which its answer names.
+  int32_t ask = 0;
+  // The index of the one chosen in what the engine offered. Left out for none.
+  std::optional<int32_t> certificate;
+
+  friend bool operator==(const RequestClientCertificateAnswer&,
+                         const RequestClientCertificateAnswer&) = default;
+};
+
 // A line electron-host writes and the engine reads.
 // Which one its `type` names.
 using Request = std::variant<
@@ -1557,7 +1602,10 @@ using Request = std::variant<
     RequestSetAudioMuted,
     RequestSetIgnoreMenuShortcuts,
     RequestEnablePreferredSizeMode,
-    RequestSetPageUserAgent>;
+    RequestSetPageUserAgent,
+    RequestLoginAnswer,
+    RequestCertificateAnswer,
+    RequestClientCertificateAnswer>;
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(WindowOpenAction value);
@@ -1577,6 +1625,7 @@ std::string_view NameOf(WebRtcIpPolicy value);
 std::string_view NameOf(ImageAnimationPolicy value);
 std::string_view NameOf(MouseButton value);
 std::string_view NameOf(InputType value);
+std::string_view NameOf(LoginAction value);
 
 // `line` as the Request its `type` names, or where and why it is not
 // one. A `type` this engine does not read is an error too: ask
@@ -1755,6 +1804,15 @@ inline constexpr std::string_view kTypeOf<RequestEnablePreferredSizeMode> =
 template <>
 inline constexpr std::string_view kTypeOf<RequestSetPageUserAgent> =
     "set_page_user_agent";
+template <>
+inline constexpr std::string_view kTypeOf<RequestLoginAnswer> =
+    "login_answer";
+template <>
+inline constexpr std::string_view kTypeOf<RequestCertificateAnswer> =
+    "certificate_answer";
+template <>
+inline constexpr std::string_view kTypeOf<RequestClientCertificateAnswer> =
+    "client_certificate_answer";
 
 }  // namespace domicile::electron_wire
 

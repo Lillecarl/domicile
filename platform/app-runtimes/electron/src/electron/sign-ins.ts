@@ -6,6 +6,9 @@
 // "Requests" in docs/architecture/ELECTRON-APPS.md.
 
 import type { EventEmitter } from "node:events";
+import type { z } from "zod";
+import type { electronEventSchema } from "../engine-wire-schemas";
+import type { ElectronRequest } from "../engine-wire-types";
 
 /** Electron's `CertificatePrincipal`. */
 export type CertificatePrincipal = {
@@ -35,65 +38,40 @@ export type Certificate = {
 };
 
 /** A question of a page's connection, as the engine sends it. */
-export type IncomingSignIn =
-  | {
-      readonly type: "login";
-      readonly ask: number;
-      readonly window?: number | undefined;
-      readonly url: string;
-      readonly auth_info: {
-        readonly is_proxy: boolean;
-        readonly scheme: string;
-        readonly host: string;
-        readonly port: number;
-        readonly realm: string;
-      };
-    }
-  | {
-      readonly type: "certificate_error";
-      readonly ask: number;
-      readonly window?: number | undefined;
-      readonly url: string;
-      /** Chromium's name for it, "net::ERR_CERT_AUTHORITY_INVALID". */
-      readonly error: string;
-      readonly certificate: Certificate;
-      readonly is_main_frame: boolean;
-    }
-  | {
-      readonly type: "select_client_certificate";
-      readonly ask: number;
-      readonly window?: number | undefined;
-      /** The site's host and port. */
-      readonly url: string;
-      readonly certificates: readonly Certificate[];
-    };
+export type IncomingSignIn = Extract<
+  z.infer<typeof electronEventSchema>,
+  {
+    readonly type: "login" | "certificate_error" | "select_client_certificate";
+  }
+>;
 
 /** The host's answer to each. */
-export type SignInMessage =
-  | {
-      readonly type: "login_answer";
-      readonly ask: number;
-      readonly action: "sign_in";
-      readonly username: string;
-      readonly password: string;
-    }
-  | {
-      readonly type: "login_answer";
-      readonly ask: number;
-      /** `default`: no listener took it, and the desktop asks the user. */
-      readonly action: "cancel" | "default";
-    }
-  | {
-      readonly type: "certificate_answer";
-      readonly ask: number;
-      readonly allow: boolean;
-    }
-  | {
-      readonly type: "client_certificate_answer";
-      readonly ask: number;
-      /** The index of the one chosen in what the engine offered; none for none. */
-      readonly certificate?: number;
-    };
+export type SignInMessage = Extract<
+  ElectronRequest,
+  {
+    readonly type:
+      | "login_answer"
+      | "certificate_answer"
+      | "client_certificate_answer";
+  }
+>;
+
+type WireCertificate = Extract<
+  IncomingSignIn,
+  { type: "certificate_error" }
+>["chain"][number];
+
+/** A chain the engine sends, leaf first, as Electron's nested Certificate. */
+const certificateOf = (chain: readonly WireCertificate[]): Certificate => {
+  const [leaf, ...issuers] = chain;
+  if (leaf === undefined) {
+    throw new Error("the engine sent a certificate chain with no certificate");
+  } else {
+    return issuers.length === 0
+      ? leaf
+      : { ...leaf, issuerCert: certificateOf(issuers) };
+  }
+};
 
 /**
  * The questions of an app's pages' connections. `send` answers the engine,
@@ -181,7 +159,7 @@ export const createSignIns = (
           [
             incoming.url,
             incoming.error,
-            incoming.certificate,
+            certificateOf(incoming.chain),
             (isTrusted: boolean) => {
               answer(isTrusted);
             },
@@ -195,6 +173,7 @@ export const createSignIns = (
         break;
       }
       case "select_client_certificate": {
+        const offered = incoming.chains.map(certificateOf);
         const answer = (certificate: number | undefined) => {
           once.answer({
             ask: incoming.ask,
@@ -207,18 +186,18 @@ export const createSignIns = (
           "select-client-certificate",
           [
             incoming.url,
-            incoming.certificates,
+            offered,
             (certificate?: Certificate) => {
               answer(
                 certificate === undefined
                   ? undefined
-                  : offeredIndex(incoming.certificates, certificate),
+                  : offeredIndex(offered, certificate),
               );
             },
           ],
           once.answered,
           () => {
-            answer(incoming.certificates.length === 0 ? undefined : 0);
+            answer(0);
           },
         );
         break;

@@ -2479,10 +2479,10 @@ TEST_F(ElectronAppTest, AClientCertificateNeverOfferedGoesOnWithNone) {
   Hello();
   app_->Take(kOpenOwn);
   std::optional<std::optional<int>> chosen;
-  base::ListValue offered;
-  offered.Append(base::DictValue().Set("subjectName", "one"));
   desk_.sessions.at("10")->AskForClientCertificate(
-      "10", {.host_and_port = "a.test:443", .certificates = std::move(offered)},
+      "10",
+      {.host_and_port = "a.test:443",
+       .chains = {{electron_wire::Certificate{.subjectName = "one"}}}},
       IntoAny(chosen));
   sent_.clear();
 

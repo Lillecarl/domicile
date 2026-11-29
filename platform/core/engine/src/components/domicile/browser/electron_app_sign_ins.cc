@@ -43,8 +43,8 @@ void ElectronSession::AskForClientCertificate(
     const std::optional<std::string>& window,
     const ElectronClientCertificateAsk& select,
     ElectronSignInAsks::ClientCertificateAnswered answered) {
-  const int ask = app_->sign_ins_.Add(
-      std::move(answered), static_cast<int>(select.certificates.size()));
+  const int ask = app_->sign_ins_.Add(std::move(answered),
+                                      static_cast<int>(select.chains.size()));
   app_->send_.Run(ElectronClientCertificateAsked(
       ask, window.has_value() ? app_->NumberOf(*window) : std::nullopt, name_,
       select));

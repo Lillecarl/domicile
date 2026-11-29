@@ -1905,6 +1905,8 @@ TEST(ElectronProtocolTest, ASignInAnswerSignsInCancelsOrLeavesItToTheShell) {
   EXPECT_EQ(WhyRefused(R"({"type":"login_answer","ask":1,"action":"sign_in"})"),
             "a sign-in's \"username\" and \"password\" must be strings");
   EXPECT_EQ(WhyRefused(R"({"type":"login_answer","action":"cancel"})"),
+            "login_answer: has no `ask`");
+  EXPECT_EQ(WhyRefused(R"({"type":"login_answer","ask":0,"action":"cancel"})"),
             "\"ask\" must be a whole number from 1");
 }
 
@@ -1928,7 +1930,7 @@ TEST(ElectronProtocolTest, ACertificateAnswerAllowsOrPicksOneOrNone) {
             ElectronSignInReply(ElectronClientCertificateReply{.ask = 5}));
 
   EXPECT_EQ(WhyRefused(R"({"type":"certificate_answer","ask":3})"),
-            "\"allow\" must be true or false");
+            "certificate_answer: has no `allow`");
   EXPECT_EQ(
       WhyRefused(
           R"({"type":"client_certificate_answer","ask":5,"certificate":-1})"),
@@ -1948,6 +1950,33 @@ TEST(ElectronProtocolTest, ALoginAskNamesItsChallenge) {
             R"("session":"persist:a","type":"login","url":"https://a.test/",)"
             R"("window":2})"
             "\n");
+}
+
+TEST(ElectronProtocolTest, ACertificateErrorCarriesTheChain) {
+  EXPECT_EQ(
+      ElectronCertificateErrorAsked(
+          3, std::nullopt, "",
+          {.url = GURL("https://a.test/"),
+           .error = "net::ERR_CERT_DATE_INVALID",
+           .chain = {{.data = "leaf", .subjectName = "a.test"},
+                     {.data = "ca", .subjectName = "ca"}},
+           .is_main_frame = true}),
+      R"({"ask":3,"chain":[{"data":"leaf","fingerprint":"",)"
+      R"("issuer":{"commonName":"","country":"","locality":"",)"
+      R"("organizationUnits":[],"organizations":[],"state":""},)"
+      R"("issuerName":"","serialNumber":"","subject":{"commonName":"",)"
+      R"("country":"","locality":"","organizationUnits":[],)"
+      R"("organizations":[],"state":""},"subjectName":"a.test",)"
+      R"("validExpiry":0.0,"validStart":0.0},{"data":"ca",)"
+      R"("fingerprint":"","issuer":{"commonName":"","country":"",)"
+      R"("locality":"","organizationUnits":[],"organizations":[],)"
+      R"("state":""},"issuerName":"","serialNumber":"","subject":)"
+      R"({"commonName":"","country":"","locality":"",)"
+      R"("organizationUnits":[],"organizations":[],"state":""},)"
+      R"("subjectName":"ca","validExpiry":0.0,"validStart":0.0}],)"
+      R"("error":"net::ERR_CERT_DATE_INVALID","is_main_frame":true,)"
+      R"("session":"","type":"certificate_error","url":"https://a.test/"})"
+      "\n");
 }
 
 TEST(ElectronProtocolTest, ANetworkSessionCallCarriesElectronsOptions) {

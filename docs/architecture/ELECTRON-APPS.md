@@ -271,7 +271,11 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     `centerSelection` send `edit {window, command}`, which the engine does
     at the page's focus (`ElectronPage::Edit`); `replace` and
     `replaceMisspelling` send `replace {window, text, misspelling}`. The
-    Edit menu's roles call them on the window clicked. `findInPage` numbers
+    Edit menu's roles call them on the window clicked. One chosen from a
+    menu the shell draws comes while that menu has focus, when the page has
+    no focused frame, so the engine does each at the page's last focused
+    frame (`ElectronPage::EditedFrame`), which its `FrameEditorAgent` edits
+    whatever has focus (`guard-electron-spellcheck.sh`). `findInPage` numbers
     each search from 1 and sends `find_in_page {window, request, text,
     forward, find_next, match_case}`; the engine answers a search once, when
     Chromium's last reply for it comes, with `found_in_page {window,

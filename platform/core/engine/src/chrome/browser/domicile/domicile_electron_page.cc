@@ -24,6 +24,7 @@
 #include "base/values.h"
 #include "components/domicile/browser/electron_downloads.h"
 #include "components/domicile/browser/electron_protocol.h"
+#include "components/domicile/browser/frame_edits.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "components/domicile/common/electron_node_switches.h"
 #include "components/download/public/common/download_item.h"
@@ -476,48 +477,59 @@ void ElectronPage::RenderFrameCreated(content::RenderFrameHost* frame) {
   }
 }
 
-void ElectronPage::Edit(ElectronEditCommand command) {
-  content::WebContents& contents = *web_contents();
+namespace {
+
+// The editor's command for `command`.
+mojom::FrameEdit FrameEditOf(ElectronEditCommand command) {
   switch (command) {
     case ElectronEditCommand::kUndo:
-      contents.Undo();
-      return;
+      return mojom::FrameEdit::kUndo;
     case ElectronEditCommand::kRedo:
-      contents.Redo();
-      return;
+      return mojom::FrameEdit::kRedo;
     case ElectronEditCommand::kCut:
-      contents.Cut();
-      return;
+      return mojom::FrameEdit::kCut;
     case ElectronEditCommand::kCopy:
-      contents.Copy();
-      return;
+      return mojom::FrameEdit::kCopy;
     case ElectronEditCommand::kPaste:
-      contents.Paste();
-      return;
+      return mojom::FrameEdit::kPaste;
     case ElectronEditCommand::kPasteAndMatchStyle:
-      contents.PasteAndMatchStyle();
-      return;
+      return mojom::FrameEdit::kPasteAndMatchStyle;
     case ElectronEditCommand::kDelete:
-      contents.Delete();
-      return;
+      return mojom::FrameEdit::kDelete;
     case ElectronEditCommand::kSelectAll:
-      contents.SelectAll();
-      return;
+      return mojom::FrameEdit::kSelectAll;
     case ElectronEditCommand::kUnselect:
-      contents.CollapseSelection();
-      return;
+      return mojom::FrameEdit::kUnselect;
     case ElectronEditCommand::kCenterSelection:
-      contents.CenterSelection();
-      return;
+      return mojom::FrameEdit::kCenterSelection;
   }
 }
 
+}  // namespace
+
+void ElectronPage::Edit(ElectronEditCommand command) {
+  EditFrame(EditedFrame(), FrameEditOf(command));
+}
+
 void ElectronPage::Replace(const std::string& text, bool misspelling) {
+  VLOG(1) << "domicile: an Electron app replaces "
+          << (misspelling ? "the misspelling" : "the word")
+          << " at its page's selection.";
   if (misspelling) {
-    web_contents()->ReplaceMisspelling(base::UTF8ToUTF16(text));
+    ReplaceMisspellingInFrame(EditedFrame(), text);
   } else {
-    web_contents()->Replace(base::UTF8ToUTF16(text));
+    ReplaceInFrame(EditedFrame(), text);
   }
+}
+
+content::RenderFrameHost& ElectronPage::EditedFrame() {
+  if (content::RenderFrameHost* focused = web_contents()->GetFocusedFrame()) {
+    return *focused;
+  }
+  content::RenderFrameHost* last = last_focused_.AsRenderFrameHostIfValid();
+  return last != nullptr && last->IsActive()
+             ? *last
+             : *web_contents()->GetPrimaryMainFrame();
 }
 
 void ElectronPage::FindInPage(const ElectronFindInPage& find) {
@@ -655,7 +667,19 @@ void ElectronPage::DidStopLoading() {
 void ElectronPage::OnWebContentsFocused(
     content::RenderWidgetHost* render_widget_host) {
   focused_ = true;
+  NoteFocusedFrame();
   ReportState();
+}
+
+void ElectronPage::OnFocusChangedInPage(
+    const content::FocusedNodeDetails& details) {
+  NoteFocusedFrame();
+}
+
+void ElectronPage::NoteFocusedFrame() {
+  if (content::RenderFrameHost* focused = web_contents()->GetFocusedFrame()) {
+    last_focused_ = focused->GetWeakDocumentPtr();
+  }
 }
 
 void ElectronPage::OnWebContentsLostFocus(

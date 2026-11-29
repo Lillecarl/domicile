@@ -21,6 +21,7 @@ mojom("mojom") {
     "electron_frame.mojom",
     "extension_tray.mojom",
     "external_surface.mojom",
+    "frame_editor.mojom",
     "frame_sink_broker.mojom",
     "picture_in_picture.mojom",
     "shader_effects.mojom",

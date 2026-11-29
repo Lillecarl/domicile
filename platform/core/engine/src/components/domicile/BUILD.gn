@@ -760,6 +760,42 @@ source_set("unfocused_web_views") {
   ]
 }
 
+# Edits at a named frame's selection, wherever the focus is, and the
+# renderer's half that does them. See browser/frame_edits.h.
+source_set("frame_edits") {
+  sources = [
+    "browser/frame_edits.cc",
+    "browser/frame_edits.h",
+  ]
+
+  public_deps = [ "//components/domicile/mojom" ]
+
+  deps = [
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public/common",
+  ]
+}
+
+source_set("frame_editor_agent") {
+  sources = [
+    "renderer/frame_editor_agent.cc",
+    "renderer/frame_editor_agent.h",
+  ]
+
+  public_deps = [
+    "//components/domicile/mojom",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+  ]
+
+  deps = [
+    "//base",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common",
+  ]
+}
+
 source_set("web_view_guest") {
   sources = [
     # Here, not a target of its own: it closes and asks the guest, and the
@@ -777,6 +813,7 @@ source_set("web_view_guest") {
     # Favicons as data: URLs, for the history menus.
     ":extension_tray_entry",
     ":file_choice",
+    ":frame_edits",
     ":guest_dialogs",
     ":history_menu",
     ":page_matches",

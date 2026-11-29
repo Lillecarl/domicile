@@ -1295,9 +1295,6 @@ class WebViewGuest : public mojom::WebViewGuest,
                const std::string& window_id,
                std::optional<int> popup_window);
 
-  // One of WebContents' edit commands, which act on the focused frame.
-  using EditCommand = base::RepeatingCallback<void(content::WebContents*)>;
-
   // Whether `menu` is the newest context menu, which an action acts on. Reports
   // a bad message for an id the element was never sent.
   bool IsNewestContextMenu(int32_t menu);
@@ -1312,13 +1309,6 @@ class WebViewGuest : public mojom::WebViewGuest,
                    std::string suggested_name,
                    std::string folder,
                    FilesAnswered answered);
-
-  // Runs `command` once this guest has focus, retrying up to `tries` times.
-  //
-  // Edits act on the focused frame. The element refocuses the page first, but
-  // that arrives on another channel and can lag; running early would paste
-  // into the shell.
-  void EditWhenFocused(EditCommand command, int tries);
 
   // Copies `url` as text, like Chrome's "copy link address".
   void CopyAddress(const GURL& url);

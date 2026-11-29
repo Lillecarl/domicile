@@ -17,6 +17,7 @@
 #include "components/domicile/browser/electron_app.h"
 #include "components/domicile/mojom/electron_frame.mojom.h"
 #include "content/public/browser/download_manager.h"
+#include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
 #include "mojo/public/cpp/bindings/associated_receiver.h"
@@ -36,6 +37,7 @@ class WebInputEvent;
 }
 
 namespace content {
+struct FocusedNodeDetails;
 class RenderFrameHost;
 class RenderProcessHost;
 class SiteInstance;
@@ -146,9 +148,10 @@ class ElectronPage final : public content::WebContentsObserver,
   // Has `guest`, whose page this is, ask the app before the page navigates
   // itself or redirects, and when its `beforeunload` asks to stay.
   void DecideFor(WebViewGuest& guest);
-  // webContents.undo and the rest of the Edit menu, at the page's focus.
+  // webContents.undo and the rest of the Edit menu, at EditedFrame's
+  // selection whether or not the page has focus.
   void Edit(ElectronEditCommand command);
-  // webContents.replace and replaceMisspelling.
+  // webContents.replace and replaceMisspelling, as Edit.
   void Replace(const std::string& text, bool misspelling);
   // webContents.findInPage. Its last answer reaches the app as `found`.
   void FindInPage(const ElectronFindInPage& find);
@@ -205,6 +208,8 @@ class ElectronPage final : public content::WebContentsObserver,
   void DidStopLoading() override;
   void OnWebContentsFocused(
       content::RenderWidgetHost* render_widget_host) override;
+  void OnFocusChangedInPage(
+      const content::FocusedNodeDetails& details) override;
   void OnWebContentsLostFocus(
       content::RenderWidgetHost* render_widget_host) override;
   void DidReceiveFindReply(int request_id,
@@ -249,6 +254,13 @@ class ElectronPage final : public content::WebContentsObserver,
                ElectronPageCalls calls,
                base::WeakPtr<ElectronSession> session);
 
+  // The frame an edit from the app goes to: the one with focus, or, while
+  // focus is outside the page (in the shell's menu the edit was chosen from),
+  // the last one that had it, as in Electron, where a window's page keeps its
+  // focused frame. The main frame before any had it.
+  content::RenderFrameHost& EditedFrame();
+  // Keeps the focused frame as `last_focused_`, if one has focus.
+  void NoteFocusedFrame();
   // The page's arguments as a list, or nothing after reporting the renderer.
   std::optional<base::ListValue> ArgsFrom(const std::string& args_json);
   // The page's JSON, or nothing after reporting the renderer.
@@ -295,6 +307,8 @@ class ElectronPage final : public content::WebContentsObserver,
   std::optional<ElectronPageState> state_;
   // Whether the page has the keyboard focus, as Chromium last said.
   bool focused_ = false;
+  // The document that last had focus: see EditedFrame.
+  content::WeakDocumentPtr last_focused_;
   // What the shell last made the window; normal until it says otherwise.
   ElectronWindowState window_state_;
   // The app's searches still running, by Chromium's request ids, with what

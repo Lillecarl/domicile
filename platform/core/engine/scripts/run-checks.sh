@@ -138,6 +138,7 @@ TOGETHER=(
   guard-webview-tabs
   guard-app-routes-input
   guard-electron-menu-bar
+  guard-electron-spellcheck
   guard-webview-will-navigate
   guard-locked-keys-stay-on-the-page
   guard-extension-menu
@@ -209,6 +210,7 @@ ONCE=(
   guard-engine-stays-quiet
   guard-shell-hmr
   guard-electron-menu-bar
+  guard-electron-spellcheck
   guard-electron-window-state
   guard-electron-message-box
   guard-electron-node

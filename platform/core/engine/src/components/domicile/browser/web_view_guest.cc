@@ -42,6 +42,7 @@
 #include "components/domicile/browser/desk_faults.h"
 #include "components/domicile/browser/extension_tray_entry.h"
 #include "components/domicile/browser/file_choice.h"
+#include "components/domicile/browser/frame_edits.h"
 #include "components/domicile/browser/history_menu.h"
 #include "components/domicile/browser/page_matches.h"
 #include "components/domicile/browser/placeholder_stage.h"
@@ -607,11 +608,6 @@ mojom::WebViewSecurity AsWebViewSecurity(security_state::SecurityLevel level) {
       NOTREACHED();
   }
 }
-
-// How long a context menu edit waits for the page to regain focus: 25 tries
-// 20 ms apart. See WebViewGuest::EditWhenFocused.
-constexpr int kEditTries = 25;
-constexpr base::TimeDelta kEditRetry = base::Milliseconds(20);
 
 // How long the pointer rests before a tooltip shows: Chrome's on Aura
 // (TooltipController's delay). The renderer reports a title at once.
@@ -2150,36 +2146,28 @@ void WebViewGuest::RunContextMenuAction(
             << static_cast<int>(action) << ".";
   switch (action) {
     case mojom::WebViewContextMenuAction::kUndo:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::Undo),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kUndo);
       return;
     case mojom::WebViewContextMenuAction::kRedo:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::Redo),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kRedo);
       return;
     case mojom::WebViewContextMenuAction::kCut:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::Cut),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kCut);
       return;
     case mojom::WebViewContextMenuAction::kCopy:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::Copy),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kCopy);
       return;
     case mojom::WebViewContextMenuAction::kPaste:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::Paste),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kPaste);
       return;
     case mojom::WebViewContextMenuAction::kPasteAndMatchStyle:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::PasteAndMatchStyle),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kPasteAndMatchStyle);
       return;
     case mojom::WebViewContextMenuAction::kDelete:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::Delete),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kDelete);
       return;
     case mojom::WebViewContextMenuAction::kSelectAll:
-      EditWhenFocused(base::BindRepeating(&content::WebContents::SelectAll),
-                      kEditTries);
+      EditFrame(*frame, mojom::FrameEdit::kSelectAll);
       return;
     // Chrome also copies the unfiltered URL.
     case mojom::WebViewContextMenuAction::kCopyLinkAddress:
@@ -2240,16 +2228,18 @@ void WebViewGuest::ReplaceMisspelling(int32_t menu, const std::string& word) {
         "menu is not over.");
     return;
   }
+  // The frame navigated away after the menu was drawn.
+  content::RenderFrameHost* frame =
+      content::RenderFrameHost::FromID(context_menu_frame_);
+  if (frame == nullptr) {
+    LOG(INFO) << "domicile: the page a <webview>'s context menu was for is "
+                 "gone; dropping the misspelling's replacement.";
+    return;
+  }
   LOG(INFO) << "domicile: a <webview>'s context menu replaced a misspelling.";
   // Chrome's menu does the same: the renderer replaces the word around the
   // selection it made for the menu.
-  EditWhenFocused(
-      base::BindRepeating(
-          [](const std::u16string& replacement, content::WebContents* page) {
-            page->ReplaceMisspelling(replacement);
-          },
-          base::UTF8ToUTF16(word)),
-      kEditTries);
+  ReplaceMisspellingInFrame(*frame, word);
 }
 
 void WebViewGuest::RunContextMenuExtensionItem(int32_t menu, int32_t item) {
@@ -2283,26 +2273,6 @@ bool WebViewGuest::IsNewestContextMenu(int32_t menu) {
     return false;
   }
   return true;
-}
-
-void WebViewGuest::EditWhenFocused(EditCommand command, int tries) {
-  CHECK(guest_contents_);
-  // Null while focus is outside this guest, when an edit would go to the
-  // shell.
-  if (guest_contents_->GetFocusedFrame() != nullptr) {
-    command.Run(guest_contents_.get());
-    return;
-  }
-  if (tries == 0) {
-    LOG(WARNING) << "domicile: a <webview>'s page never took the focus back "
-                    "for an edit from its context menu; the edit is dropped.";
-    return;
-  }
-  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
-      FROM_HERE,
-      base::BindOnce(&WebViewGuest::EditWhenFocused,
-                     weak_factory_.GetWeakPtr(), command, tries - 1),
-      kEditRetry);
 }
 
 void WebViewGuest::PointerLeft() {

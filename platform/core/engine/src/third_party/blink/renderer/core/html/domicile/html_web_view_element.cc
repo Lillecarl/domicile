@@ -619,8 +619,9 @@ void HTMLWebViewElement::RunContextMenuAction(
     return;
   }
   CHECK(guest_.is_bound());
-  // Edits act on the focused element, but the shell's menu has focus. Refocus
-  // the page first; the browser waits for it (WebViewGuest::EditWhenFocused).
+  // The browser edits the frame the menu was over, whatever has focus; the
+  // page takes the focus back from the shell's menu too, so typing goes on
+  // there, as after Chrome's menu.
   if (IsEdit(action)) {
     // Qualified: a frame owner's Focus(const FocusParams&) override hides the
     // no-argument overload.

@@ -1,0 +1,36 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+module domicile.mojom;
+
+// One of the Edit menu's commands.
+enum FrameEdit {
+  kUndo,
+  kRedo,
+  kCut,
+  kCopy,
+  kPaste,
+  kPasteAndMatchStyle,
+  kDelete,
+  kSelectAll,
+  kUnselect,
+  kCenterSelection,
+};
+
+// A frame's edits, in the renderer: done at the frame's selection whether
+// or not the frame has focus. WebContents' own edits go to the focused frame,
+// which is none while a menu the shell draws has focus, so a choice from it
+// would edit nothing. The browser names the frame instead: the one a context
+// menu was over, or an Electron page's last focused one. See
+// components/domicile/browser/frame_edits.h.
+interface FrameEditor {
+  Edit(FrameEdit edit);
+
+  // Replaces the selection, or the word at the caret when nothing is
+  // selected, with `text` (webContents.replace).
+  Replace(string text);
+
+  // Replaces the misspelled word at the selection with `word`, as Chrome's
+  // spelling suggestions do. Nothing when nothing is selected.
+  ReplaceMisspelling(string word);
+};

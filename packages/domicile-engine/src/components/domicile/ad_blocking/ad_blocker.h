@@ -4,6 +4,7 @@
 #ifndef COMPONENTS_DOMICILE_AD_BLOCKING_AD_BLOCKER_H_
 #define COMPONENTS_DOMICILE_AD_BLOCKING_AD_BLOCKER_H_
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -173,6 +174,27 @@ class AdBlocker {
   // How long a filter list's `text` says to keep it before it is fetched
   // again (`! Expires: 4 days`), or nothing when it says nothing.
   static std::optional<base::TimeDelta> ListExpiry(std::string_view text);
+
+  // The paths of the lists a filter list's `text` includes (`!#include
+  // filters-2024.txt`), as written, in the `!#if` branches that hold for
+  // Domicile: a Chromium browser running uBlock Origin's scriptlets, on no
+  // phone. `text` must be UTF-8.
+  static std::vector<std::string> IncludesIn(std::string_view text);
+
+  // Where `list`'s `!#include path` is: beside `list` or below it, on its
+  // origin for an `https:` list. Nothing for any other path, such as one
+  // with a scheme, an absolute one or one with `..`, which uBlock Origin
+  // doesn't follow either.
+  static std::optional<std::string> IncludedFrom(std::string_view list,
+                                                 std::string_view path);
+
+  // A filter list's `text` as the blocker reads it: only the `!#if`
+  // branches that hold, and each `!#include` of a path in `included` replaced
+  // by that list's text, read the same way. Any other include, or one in an
+  // included list, is left a comment. Every text must be UTF-8.
+  static std::string Assembled(
+      std::string_view text,
+      const std::map<std::string, std::string>& included);
 
   // What the page at `page` hides, the cookie banner lists' too with
   // `hide_cookie_banners`. See docs/architecture/AD-BLOCKING.md.

@@ -4,6 +4,7 @@
 #include "components/domicile/ad_blocking/ad_blocker.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -414,6 +415,82 @@ TEST(AdBlockerListExpiryTest, IsNothingWithoutOne) {
             std::nullopt);
   EXPECT_EQ(AdBlocker::ListExpiry("! Expires: soon\n"), std::nullopt);
   EXPECT_EQ(AdBlocker::ListExpiry(""), std::nullopt);
+}
+
+TEST(AdBlockerIncludesTest, AreThoseInTheBranchesThatHold) {
+  EXPECT_EQ(AdBlocker::IncludesIn("! Title: A\n"
+                                  "||ads.example^\n"
+                                  "!#include filters-2024.txt\n"
+                                  "!#if env_mobile\n"
+                                  "!#include filters-mobile.txt\n"
+                                  "!#endif\n"
+                                  "!#if env_chromium && !cap_html_filtering\n"
+                                  "!#include sub/chromium.txt\n"
+                                  "!#else\n"
+                                  "!#include firefox.txt\n"
+                                  "!#endif\n"),
+            (std::vector<std::string>{"filters-2024.txt", "sub/chromium.txt"}));
+  EXPECT_EQ(AdBlocker::IncludesIn("||ads.example^\n"),
+            std::vector<std::string>{});
+}
+
+TEST(AdBlockerIncludesTest, AreBesideTheList) {
+  EXPECT_EQ(AdBlocker::IncludedFrom(
+                "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+                "filters-2024.txt"),
+            "https://ublockorigin.github.io/uAssets/filters/filters-2024.txt");
+  EXPECT_EQ(
+      AdBlocker::IncludedFrom("https://lists.example/a/list.txt", "more/b.txt"),
+      "https://lists.example/a/more/b.txt");
+  EXPECT_EQ(AdBlocker::IncludedFrom("/etc/lists/mine.txt", "more.txt"),
+            "/etc/lists/more.txt");
+}
+
+TEST(AdBlockerIncludesTest, AreNothingAnywhereElse) {
+  for (const char* path :
+       {"", "../up.txt", "a/../../up.txt", "/etc/passwd", "//evil.example/x",
+        "https://evil.example/x", "a//b.txt", "./a.txt", "a.txt?x", "a\\b"}) {
+    EXPECT_FALSE(
+        AdBlocker::IncludedFrom("https://lists.example/a/list.txt", path)
+            .has_value())
+        << path;
+    EXPECT_FALSE(
+        AdBlocker::IncludedFrom("/etc/lists/mine.txt", path).has_value())
+        << path;
+  }
+}
+
+TEST(AdBlockerIncludesTest, AreReadInTheirPlace) {
+  EXPECT_EQ(AdBlocker::Assembled("! Expires: 4 days\n"
+                                 "||a.example^\n"
+                                 "!#include one.txt\n"
+                                 "!#if env_firefox\n"
+                                 "||firefox.example^\n"
+                                 "!#endif\n"
+                                 "!#include two.txt\n"
+                                 "||z.example^\n",
+                                 {{"one.txt",
+                                   "||b.example^\r\n"
+                                   "!#if !env_chromium\n"
+                                   "||c.example^\n"
+                                   "!#endif\n"
+                                   "!#include deeper.txt\n"}}),
+            "! Expires: 4 days\n"
+            "||a.example^\n"
+            "||b.example^\n"
+            "! !#include deeper.txt (not followed: included by an included "
+            "list)\n"
+            "! !#include two.txt (not followed)\n"
+            "||z.example^\n");
+}
+
+TEST(AdBlockerIncludesTest, BlockWhatAnIncludedListNames) {
+  EXPECT_EQ(
+      Decide(*BuiltOf({AdBlocker::Assembled(
+                 "!#include more.txt\n", {{"more.txt", "||ads.example^\n"}})}),
+             "https://ads.example/a.js", "https://news.example/")
+          .kind,
+      Kind::kBlock);
 }
 
 TEST(AdBlockerScriptletsTest, ReadsAResourcesFilesScriptlets) {

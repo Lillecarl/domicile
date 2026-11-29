@@ -12,11 +12,13 @@
 #include <vector>
 
 #include "base/files/file_path.h"
-#include "base/functional/callback_forward.h"
+#include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+
+class GURL;
 
 namespace content {
 class RenderFrameHost;
@@ -117,9 +119,26 @@ class AdBlocking {
   // Fetches each `https:` list kept for as long as KeepFor says, or not
   // kept.
   void FetchStale();
+  // What a fetch answers: its loader, for its error, and the body, if any.
+  using FetchDone =
+      base::OnceCallback<void(std::unique_ptr<network::SimpleURLLoader>,
+                              std::optional<std::string>)>;
+  // Fetches `url` through the system's network context, with no cookies.
+  void StartFetch(const GURL& url, FetchDone done);
+  // A list fetched. One that includes others (`!#include`) is kept only once
+  // all of them are fetched, in IncludeFetched.
   void Fetched(const std::string& list,
                std::unique_ptr<network::SimpleURLLoader> loader,
                std::optional<std::string> body);
+  void IncludeFetched(const std::string& list,
+                      const std::string& path,
+                      std::unique_ptr<network::SimpleURLLoader> loader,
+                      std::optional<std::string> body);
+  // Every include of `list` is in, or left out: keeps it with them, unless
+  // one failed.
+  void Included(const std::string& list);
+  // Keeps `text`, a fetched list as the blocker reads it, and rebuilds.
+  void Keep(const std::string& list, std::string text);
 
   base::FilePath kept_dir_;
   std::vector<std::string> lists_;
@@ -146,6 +165,18 @@ class AdBlocking {
   // How long each list in hand is kept before it is fetched again.
   std::map<std::string, base::TimeDelta> keep_for_;
   std::set<std::string> fetching_;
+  // A fetched list waiting for the lists it includes.
+  struct Including {
+    // The list's own text.
+    std::string text;
+    // The includes not yet answered.
+    size_t waiting = 0;
+    // Each include fetched, by its path as the list writes it.
+    std::map<std::string, std::string> included;
+    // Whether one could not be fetched.
+    bool failed = false;
+  };
+  std::map<std::string, Including> including_;
   bool block_in_electron_apps_ = false;
   std::unique_ptr<AdBlocker> blocker_;
   base::RepeatingTimer refresh_;

@@ -85,6 +85,15 @@ mod ffi {
         /// How long a list says to keep it before fetching it again, by its
         /// `! Expires:`, in hours: 0 when it names none.
         fn list_expires_hours(text: &str) -> u32;
+        /// The paths of the lists `text` includes (`!#include
+        /// filters-2024.txt`), in the `!#if` branches that hold for
+        /// Domicile, as written.
+        fn list_includes(text: &str) -> Vec<String>;
+        /// `text` with only the `!#if` branches that hold for Domicile, and
+        /// each `!#include` of one of `paths` replaced by the matching one of
+        /// `texts`, read the same way. An include of any other path, or one
+        /// inside an included list, is left a comment: one level is followed.
+        fn assembled_list(text: &str, paths: &Vec<String>, texts: &Vec<String>) -> String;
         /// Gives the engine `scriptlets` for its `##+js(...)` rules to run,
         /// in place of any it had.
         fn use_scriptlets(self: &mut FilterEngine, scriptlets: &Vec<Scriptlet>);
@@ -171,6 +180,170 @@ fn list_expires_hours(text: &str) -> u32 {
         Some(ExpiresInterval::Days(days)) => u32::from(days) * 24,
         None => 0,
     }
+}
+
+/// The names uBlock Origin's `!#if` tests that hold for Domicile: a Chromium
+/// browser that runs uBlock Origin's scriptlets and styles pages with user
+/// stylesheets. Any other, such as `env_firefox`, `env_mobile`, `ext_ubol` or
+/// `cap_html_filtering`, is false, as uBlock Origin takes a name it doesn't
+/// know.
+const PREPROCESSOR_NAMES: [&str; 3] = ["env_chromium", "ext_ublock", "cap_user_stylesheet"];
+
+/// `text`'s lines in the `!#if` branches that hold, without the directives.
+/// An `!#if` left open runs to the end, and a stray `!#else` or `!#endif` is
+/// dropped, as uBlock Origin's preparser does.
+fn holding_lines(text: &str) -> Vec<&str> {
+    // Whether each open `!#if`'s current branch holds, innermost last.
+    let mut open: Vec<bool> = Vec::new();
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        let directive = line.trim();
+        if let Some(condition) = directive.strip_prefix("!#if ") {
+            open.push(holds(condition));
+        } else if directive == "!#else" {
+            if let Some(branch) = open.last_mut() {
+                *branch = !*branch;
+            }
+        } else if directive == "!#endif" {
+            open.pop();
+        } else if open.iter().all(|branch| *branch) {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// A token of an `!#if` condition.
+#[derive(Clone, Copy, PartialEq)]
+enum Token<'a> {
+    Not,
+    And,
+    Or,
+    Open,
+    Close,
+    Name(&'a str),
+}
+
+/// The tokens of `condition`, or nothing if it holds anything else.
+fn tokens_of(condition: &str) -> Option<Vec<Token<'_>>> {
+    let mut tokens = Vec::new();
+    let mut rest = condition.trim_start();
+    while !rest.is_empty() {
+        let (token, length) = if rest.starts_with("&&") {
+            (Token::And, 2)
+        } else if rest.starts_with("||") {
+            (Token::Or, 2)
+        } else if rest.starts_with('!') {
+            (Token::Not, 1)
+        } else if rest.starts_with('(') {
+            (Token::Open, 1)
+        } else if rest.starts_with(')') {
+            (Token::Close, 1)
+        } else {
+            let length =
+                rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+            if length == 0 {
+                return None;
+            }
+            (Token::Name(&rest[..length]), length)
+        };
+        tokens.push(token);
+        rest = rest[length..].trim_start();
+    }
+    Some(tokens)
+}
+
+/// Whether an `!#if` condition, such as `env_chromium && !env_mobile`, holds
+/// for Domicile. `!` binds tightest, then `&&`, then `||`, with parentheses,
+/// as in uBlock Origin. A condition that can't be read is false.
+fn holds(condition: &str) -> bool {
+    let Some(tokens) = tokens_of(condition) else {
+        return false;
+    };
+    let mut at = 0;
+    match either(&tokens, &mut at) {
+        Some(value) if at == tokens.len() => value,
+        _ => false,
+    }
+}
+
+/// `a || b || ...` from `at`.
+fn either(tokens: &[Token], at: &mut usize) -> Option<bool> {
+    let mut value = both(tokens, at)?;
+    while tokens.get(*at) == Some(&Token::Or) {
+        *at += 1;
+        value = both(tokens, at)? || value;
+    }
+    Some(value)
+}
+
+/// `a && b && ...` from `at`.
+fn both(tokens: &[Token], at: &mut usize) -> Option<bool> {
+    let mut value = one(tokens, at)?;
+    while tokens.get(*at) == Some(&Token::And) {
+        *at += 1;
+        value = one(tokens, at)? && value;
+    }
+    Some(value)
+}
+
+/// A name, `!` one, or a parenthesized condition, from `at`.
+fn one(tokens: &[Token], at: &mut usize) -> Option<bool> {
+    let token = *tokens.get(*at)?;
+    *at += 1;
+    match token {
+        Token::Not => one(tokens, at).map(|value| !value),
+        Token::Open => {
+            let value = either(tokens, at)?;
+            if tokens.get(*at) != Some(&Token::Close) {
+                return None;
+            }
+            *at += 1;
+            Some(value)
+        }
+        Token::Name(name) => Some(PREPROCESSOR_NAMES.contains(&name)),
+        Token::And | Token::Or | Token::Close => None,
+    }
+}
+
+/// The path an `!#include` line names.
+fn include_of(line: &str) -> Option<&str> {
+    line.trim().strip_prefix("!#include ").map(str::trim).filter(|path| !path.is_empty())
+}
+
+fn list_includes(text: &str) -> Vec<String> {
+    holding_lines(text).into_iter().filter_map(include_of).map(str::to_owned).collect()
+}
+
+fn assembled_list(text: &str, paths: &Vec<String>, texts: &Vec<String>) -> String {
+    let mut assembled =
+        String::with_capacity(text.len() + texts.iter().map(String::len).sum::<usize>());
+    let mut push = |line: &str| {
+        assembled.push_str(line);
+        assembled.push('\n');
+    };
+    for line in holding_lines(text) {
+        let Some(path) = include_of(line) else {
+            push(line);
+            continue;
+        };
+        match paths.iter().position(|each| each == path) {
+            Some(index) => {
+                for included in holding_lines(&texts[index]) {
+                    if include_of(included).is_some() {
+                        push(&format!(
+                            "! {} (not followed: included by an included list)",
+                            included.trim()
+                        ));
+                    } else {
+                        push(included);
+                    }
+                }
+            }
+            None => push(&format!("! {} (not followed)", line.trim())),
+        }
+    }
+    assembled
 }
 
 impl FilterEngine {

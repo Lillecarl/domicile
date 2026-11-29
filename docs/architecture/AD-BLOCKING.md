@@ -108,6 +108,19 @@ is 4 days), or a day when it names none; a timer checks every hour. A path is re
 each change of the config. A list that can't be read, or isn't UTF-8, is
 left out, and an error names it.
 
+A list is read as uBlock Origin reads it:
+
+- **`!#if` branches** that don't hold are dropped. What holds is
+  `env_chromium`, `ext_ublock` and `cap_user_stylesheet`; every other name,
+  such as `env_mobile`, `ext_ubol` or `cap_html_filtering`, is false, with
+  `!`, `&&`, `||` and parentheses (`AdBlocker::Assembled`).
+- **`!#include`** lists, which uBlock Origin's `filters.txt` is mostly made
+  of, are fetched beside it, or read beside a path, and put in its place. Only
+  a path beside the list or below it is followed (`AdBlocker::IncludedFrom`),
+  and only one level. A fetched list is kept with what it includes, and only
+  once all of it is fetched; a kept copy from before includes were followed is
+  fetched again at start.
+
 Building is off the UI thread. The lists' rules, about 100,000, build in
 under 100 ms, and a check takes about 2 µs, so there is no cache of the built
 engine. Requests that start while a config's lists are first read and built

@@ -4,6 +4,7 @@
 #include "chrome/browser/domicile/domicile_ad_blocking.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -154,6 +155,27 @@ bool MatchesPin(const std::string& text,
 
 constexpr char kPinned[] = "#sha256=";
 
+// `text`, read from the path `list`, with the lists it includes read from
+// beside it. One that can't be is left out, and an error names it.
+std::string WithIncludesRead(const std::string& list, const std::string& text) {
+  std::map<std::string, std::string> included;
+  for (const std::string& path : AdBlocker::IncludesIn(text)) {
+    const std::optional<std::string> at = AdBlocker::IncludedFrom(list, path);
+    std::string read;
+    if (!at.has_value()) {
+      LOG(ERROR) << "domicile: block list " << list << " includes " << path
+                 << ", which is not beside it, so it is left out.";
+    } else if (!base::ReadFileToString(base::FilePath(*at), &read) ||
+               !base::IsStringUTF8(read)) {
+      LOG(ERROR) << "domicile: block list " << list << " includes " << *at
+                 << ", which cannot be read as UTF-8 text, so it is left out.";
+    } else {
+      included[path] = std::move(read);
+    }
+  }
+  return AdBlocker::Assembled(text, included);
+}
+
 }  // namespace
 
 AdBlocking::Read::Read() = default;
@@ -248,9 +270,22 @@ void AdBlocking::Configure(std::vector<std::string> lists,
                 read.kept.erase(list);
                 continue;
               }
-              if (std::optional<std::string> checked =
-                      Checked(list, std::move(text))) {
+              std::optional<std::string> checked =
+                  Checked(list, std::move(text));
+              if (!checked.has_value()) {
+                continue;
+              }
+              if (list == scriptlets) {
                 read.texts[list] = *std::move(checked);
+              } else if (!IsFetched(list)) {
+                read.texts[list] = WithIncludesRead(list, *checked);
+              } else {
+                // Kept assembled: an include still in it was kept before
+                // includes were followed, so it is fetched again now.
+                if (!AdBlocker::IncludesIn(*checked).empty()) {
+                  read.kept[list] = base::Time();
+                }
+                read.texts[list] = AdBlocker::Assembled(*checked, {});
               }
             }
             return read;
@@ -409,25 +444,26 @@ void AdBlocking::FetchStale() {
     }
     VLOG(1) << "domicile: ad blocking: fetching " << list;
     fetching_.insert(list);
-    auto request = std::make_unique<network::ResourceRequest>();
-    request->url = GURL(list);
-    request->credentials_mode = network::mojom::CredentialsMode::kOmit;
-    std::unique_ptr<network::SimpleURLLoader> loader =
-        network::SimpleURLLoader::Create(std::move(request),
-                                         kTrafficAnnotation);
-    loader->SetTimeoutDuration(kFetchTimeout);
-    loader->SetRetryOptions(
-        2, network::SimpleURLLoader::RETRY_ON_NETWORK_CHANGE |
-               network::SimpleURLLoader::RETRY_ON_5XX);
-    network::SimpleURLLoader* raw = loader.get();
-    raw->DownloadToString(
-        g_browser_process->system_network_context_manager()
-            ->GetSharedURLLoaderFactory()
-            .get(),
-        base::BindOnce(&AdBlocking::Fetched, weak_factory_.GetWeakPtr(), list,
-                       std::move(loader)),
-        kMaxListSize);
+    StartFetch(GURL(list), base::BindOnce(&AdBlocking::Fetched,
+                                          weak_factory_.GetWeakPtr(), list));
   }
+}
+
+void AdBlocking::StartFetch(const GURL& url, FetchDone done) {
+  auto request = std::make_unique<network::ResourceRequest>();
+  request->url = url;
+  request->credentials_mode = network::mojom::CredentialsMode::kOmit;
+  std::unique_ptr<network::SimpleURLLoader> loader =
+      network::SimpleURLLoader::Create(std::move(request), kTrafficAnnotation);
+  loader->SetTimeoutDuration(kFetchTimeout);
+  loader->SetRetryOptions(2, network::SimpleURLLoader::RETRY_ON_NETWORK_CHANGE |
+                                 network::SimpleURLLoader::RETRY_ON_5XX);
+  network::SimpleURLLoader* raw = loader.get();
+  raw->DownloadToString(g_browser_process->system_network_context_manager()
+                            ->GetSharedURLLoaderFactory()
+                            .get(),
+                        base::BindOnce(std::move(done), std::move(loader)),
+                        kMaxListSize);
 }
 
 void AdBlocking::Fetched(const std::string& list,
@@ -454,10 +490,81 @@ void AdBlocking::Fetched(const std::string& list,
   if (!text.has_value() || !Names(list)) {
     return;
   }
-  VLOG(1) << "domicile: ad blocking: fetched " << list << ", "
-          << text->size() << " bytes";
+  if (list == scriptlets_) {
+    Keep(list, *std::move(text));
+    return;
+  }
+  const std::vector<std::string> includes = AdBlocker::IncludesIn(*text);
+  if (includes.empty()) {
+    Keep(list, AdBlocker::Assembled(*text, {}));
+    return;
+  }
+  // Still being fetched: it is kept once its includes are in.
+  fetching_.insert(list);
+  Including& including = including_[list];
+  including = Including{.text = *std::move(text), .waiting = includes.size()};
+  for (const std::string& path : includes) {
+    const std::optional<std::string> at = AdBlocker::IncludedFrom(list, path);
+    if (!at.has_value()) {
+      LOG(ERROR) << "domicile: block list " << list << " includes " << path
+                 << ", which is not beside it, so it is left out.";
+      --including.waiting;
+      continue;
+    }
+    VLOG(1) << "domicile: ad blocking: fetching " << *at << ", which " << list
+            << " includes";
+    StartFetch(GURL(*at),
+               base::BindOnce(&AdBlocking::IncludeFetched,
+                              weak_factory_.GetWeakPtr(), list, path));
+  }
+  if (including.waiting == 0) {
+    Included(list);
+  }
+}
+
+void AdBlocking::IncludeFetched(
+    const std::string& list,
+    const std::string& path,
+    std::unique_ptr<network::SimpleURLLoader> loader,
+    std::optional<std::string> body) {
+  Including& including = including_.at(list);
+  if (!body.has_value() || body->empty() || !base::IsStringUTF8(*body)) {
+    LOG(WARNING) << "domicile: " << path << ", which block list " << list
+                 << " includes, could not be fetched as UTF-8 text ("
+                 << net::ErrorToShortString(loader->NetError()) << ")";
+    including.failed = true;
+  } else {
+    including.included[path] = *std::move(body);
+  }
+  if (--including.waiting == 0) {
+    Included(list);
+  }
+}
+
+void AdBlocking::Included(const std::string& list) {
+  auto found = including_.find(list);
+  Including including = std::move(found->second);
+  including_.erase(found);
+  fetching_.erase(list);
+  if (including.failed) {
+    // All or nothing: the kept copy, if any, stays in use.
+    LOG(WARNING) << "domicile: block list " << list
+                 << " is not updated, as a list it includes could not be "
+                    "fetched; trying again within "
+                 << kCheckEvery;
+    return;
+  }
+  if (!Names(list)) {
+    return;
+  }
+  Keep(list, AdBlocker::Assembled(including.text, including.included));
+}
+
+void AdBlocking::Keep(const std::string& list, std::string text) {
+  VLOG(1) << "domicile: ad blocking: fetched " << list << ", " << text.size()
+          << " bytes with what it includes";
   kept_[list] = base::Time::Now();
-  KeepFor(list, *text);
+  KeepFor(list, text);
   base::ThreadPool::PostTask(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
       base::BindOnce(
@@ -469,8 +576,8 @@ void AdBlocking::Fetched(const std::string& list,
                          << at << "; it is fetched again at the next start.";
             }
           },
-          kept_dir_, KeptAt(kept_dir_, list), *text));
-  texts_[list] = *std::move(text);
+          kept_dir_, KeptAt(kept_dir_, list), text));
+  texts_[list] = std::move(text);
   Rebuild();
 }
 

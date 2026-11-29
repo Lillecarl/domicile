@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -14,8 +15,10 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/files/file_path.h"
 #include "base/json/json_reader.h"
 #include "base/memory/ptr_util.h"
+#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/values.h"
 #include "components/domicile/ad_blocking/filter_engine.rs.h"
@@ -372,6 +375,54 @@ std::optional<base::TimeDelta> AdBlocker::ListExpiry(std::string_view text) {
     return std::nullopt;
   }
   return base::Hours(hours);
+}
+
+std::vector<std::string> AdBlocker::IncludesIn(std::string_view text) {
+  CHECK(base::IsStringUTF8(text));
+  std::vector<std::string> paths;
+  for (const rust::String& path : ad_blocking::list_includes(Str(text))) {
+    paths.push_back(std::string(path));
+  }
+  return paths;
+}
+
+std::optional<std::string> AdBlocker::IncludedFrom(std::string_view list,
+                                                   std::string_view path) {
+  if (path.empty() || path.front() == '/' ||
+      path.find_first_of(":\\?#") != std::string_view::npos) {
+    return std::nullopt;
+  }
+  for (std::string_view segment : base::SplitStringPiece(
+           path, "/", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL)) {
+    if (segment.empty() || segment == "." || segment == "..") {
+      return std::nullopt;
+    }
+  }
+  if (base::StartsWith(list, "https://")) {
+    const GURL at = GURL(list).Resolve(path);
+    if (!at.is_valid()) {
+      return std::nullopt;
+    }
+    return at.spec();
+  }
+  return base::FilePath(std::string(list))
+      .DirName()
+      .Append(std::string(path))
+      .value();
+}
+
+std::string AdBlocker::Assembled(
+    std::string_view text,
+    const std::map<std::string, std::string>& included) {
+  CHECK(base::IsStringUTF8(text));
+  rust::Vec<rust::String> paths;
+  rust::Vec<rust::String> texts;
+  for (const auto& [path, each] : included) {
+    CHECK(base::IsStringUTF8(each));
+    paths.push_back(rust::String(path));
+    texts.push_back(rust::String(each));
+  }
+  return std::string(ad_blocking::assembled_list(Str(text), paths, texts));
 }
 
 AdBlocker::Cosmetics AdBlocker::CosmeticsFor(const GURL& page,

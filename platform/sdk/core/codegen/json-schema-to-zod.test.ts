@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import type { JsonSchema } from "./json-schema";
+import type { JsonSchema, RootSchema } from "./json-schema";
 import { jsonSchemaToZod } from "./json-schema-to-zod";
 
 const HEADER = ["Generated."];
@@ -297,5 +297,44 @@ export const configSchema = z.strictObject({
 export const requestSchema = z.strictObject({`);
     expect(written).not.toContain("unusedSchema");
     expect(written).not.toContain("configSchema");
+  });
+
+  it("writes the lines asked for of a union, with what they use", () => {
+    const line = (type: string): JsonSchema => ({
+      properties: {
+        pick: { $ref: "#/$defs/Pick" },
+        type: { const: type, type: "string" },
+      },
+      required: ["type", "pick"],
+      type: "object",
+    });
+    const root: RootSchema = {
+      $defs: {
+        Message: { oneOf: [line("say_hi"), line("say_bye")] },
+        Pick: { enum: ["a", "b"], type: "string" },
+        Unused: { type: "boolean" },
+      },
+      title: "Config",
+      type: "object",
+    };
+    const written = jsonSchemaToZod(root, {
+      header: HEADER,
+      lines: { types: ["say_bye"], union: "Message" },
+    });
+    expect(written).toContain(`export const pickSchema = z.enum(["a", "b"]);
+
+export const sayByeLineSchema = z.strictObject({
+  pick: pickSchema,
+  type: z.literal("say_bye"),
+});`);
+    expect(written).not.toContain("say_hi");
+    expect(written).not.toContain("unusedSchema");
+    expect(written).not.toContain("configSchema");
+    expect(() =>
+      jsonSchemaToZod(root, {
+        header: HEADER,
+        lines: { types: ["say_what"], union: "Message" },
+      }),
+    ).toThrow("Message has no say_what line");
   });
 });

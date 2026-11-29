@@ -431,12 +431,37 @@ const OUTPUTS: readonly Output[] = [
     write: (root, header) =>
       jsonSchemaToZod(root, {
         header,
-        only: [
-          "BoundShortcut",
-          "Capturing",
-          "PortalRequest",
-          "PortalWallpaper",
-        ],
+        lines: { types: ["portal_requests"], union: "HostMessage" },
+        only: ["PortalRequest"],
+        reading: WIRE,
+      }),
+  },
+  {
+    about: [
+      "The compositor's answers to a system call, which `system-message.ts`",
+      "reads. Only these, as a page hears only them.",
+    ],
+    target: "platform/sdk/core/src/system-wire-schemas.ts",
+    write: (root, header) =>
+      jsonSchemaToZod(root, {
+        header,
+        lines: {
+          types: ["system_reply", "system_event", "system_end"],
+          union: "HostMessage",
+        },
+        reading: WIRE,
+      }),
+  },
+  {
+    about: [
+      "A `config_overrides` answer, which `config.ts` reads. Only it, so the",
+      "engine layer bundles no more of the wire than it reads.",
+    ],
+    target: "platform/sdk/core/src/desktop/config-wire-schemas.ts",
+    write: (root, header) =>
+      jsonSchemaToZod(root, {
+        header,
+        lines: { types: ["config_overrides"], union: "HostMessage" },
         reading: WIRE,
       }),
   },

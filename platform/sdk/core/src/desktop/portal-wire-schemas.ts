@@ -721,3 +721,27 @@ export const portalWallpaperSchema = z.object({
     .nullish()
     .transform((value) => value ?? undefined),
 });
+
+/**
+ * Every portal dialog not yet answered, oldest first.
+ *
+ * The compositor is the `xdg-desktop-portal` backend; see
+ * `docs/PORTALS.md`. Pushed as the full list on any change
+ * and on connect, so a reloaded page still sees a pending dialog. The
+ * shell answers with [`ChromeMessage::AnswerPortalRequest`].
+ *
+ * `capturing` lists the sessions that record the screen or control or
+ * capture input, so the shell can show each one and stop it with
+ * [`PortalAnswer::Stop`].
+ * `shortcuts` lists the chords applications hold through the
+ * GlobalShortcuts portal. The shell grabs each and sends
+ * [`PortalAnswer::Pressed`] under its id when it fires, and
+ * [`PortalAnswer::Released`] when it is let go.
+ */
+export const portalRequestsLineSchema = z.object({
+  capturing: z.array(capturingSchema).prefault([]),
+  items: z.array(portalRequestSchema),
+  shortcuts: z.array(boundShortcutSchema).optional(),
+  type: z.literal("portal_requests"),
+  wallpaper: portalWallpaperSchema.optional(),
+});

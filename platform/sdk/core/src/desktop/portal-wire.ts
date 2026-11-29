@@ -63,10 +63,9 @@ import type {
 } from "./portal-wire-schemas";
 import {
   agentReachSchema,
-  boundShortcutSchema,
   capturingSchema,
   portalRequestSchema,
-  portalWallpaperSchema,
+  portalRequestsLineSchema,
 } from "./portal-wire-schemas";
 import type {
   CastPick,
@@ -198,14 +197,14 @@ export const discardRecording = (host: PortalHost, id: number): void => {
 /** What a generated schema reads a line's part into. */
 type Wire<T extends z.ZodType> = z.infer<T>;
 
-/** A `portal_requests` push, as far as this file reads it. */
-const requestsSchema = z.object({
-  // Optional on the wire, so a line without it parses.
+/**
+ * A `portal_requests` push, as far as this file reads it: each request and
+ * capturing session is parsed on its own, so one of a kind this shell does
+ * not know is dropped rather than failing the push.
+ */
+const requestsSchema = portalRequestsLineSchema.extend({
   capturing: z.array(z.unknown()).default([]),
   items: z.array(z.unknown()),
-  shortcuts: z.array(boundShortcutSchema).optional(),
-  type: z.literal("portal_requests"),
-  wallpaper: portalWallpaperSchema.optional(),
 });
 
 /** Each `portal_requests` push, parsed. */

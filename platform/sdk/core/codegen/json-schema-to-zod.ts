@@ -29,6 +29,13 @@ export type Options = {
    * definition and the root: for a page that bundles only what it reads.
    */
   readonly only?: readonly string[] | undefined;
+  /**
+   * The lines of union `union` whose `type` is each of `types`, as
+   * `<type>LineSchema`, with what they use. Like `only`, in place of the root.
+   */
+  readonly lines?:
+    | { readonly union: string; readonly types: readonly string[] }
+    | undefined;
 };
 
 /** How a parse reads keys a schema does not name, and properties it leaves out. */
@@ -56,23 +63,57 @@ const CONFIG: Reading = {
 const UNSET_WHEN_NULL = ".nullish().transform((value) => value ?? undefined)";
 
 export const jsonSchemaToZod = (
-  { $defs, title, ...root }: RootSchema,
+  { $defs: defined, title, ...root }: RootSchema,
   options: Options,
 ): string => {
   const definition = definitionWriter(options.reading ?? CONFIG);
-  const used = usedBy($defs, options.only ?? []);
-  const wanted = (name: string) =>
-    options.only === undefined ? true : used.has(name);
+  const lines = linesOf(defined, options.lines);
+  const $defs = { ...defined, ...lines };
+  const only =
+    options.only === undefined && options.lines === undefined
+      ? undefined
+      : [...(options.only ?? []), ...Object.keys(lines)];
+  const used = usedBy($defs, only ?? []);
+  const wanted = (name: string) => (only === undefined ? true : used.has(name));
   const names = ordered($defs, wanted).filter(wanted);
   return [
     headerComment(options.header),
     'import { z } from "zod";',
     ...names.map((name) => definition(name, definitionOf($defs, name))),
-    ...(options.only === undefined ? [definition(title, root)] : []),
+    ...(only === undefined ? [definition(title, root)] : []),
   ]
     .join("\n\n")
     .concat("\n");
 };
+
+/** Each line `lines` asks for, as a definition named `<Type>Line`. */
+const linesOf = (
+  $defs: Readonly<Record<string, JsonSchema>>,
+  lines: Options["lines"],
+): Readonly<Record<string, JsonSchema>> => {
+  if (lines === undefined) {
+    return {};
+  }
+  const alternatives = definitionOf($defs, lines.union).oneOf ?? [];
+  return Object.fromEntries(
+    lines.types.map((type) => {
+      const line = alternatives.find(
+        (alternative) => alternative.properties?.type?.const === type,
+      );
+      if (line === undefined) {
+        throw new Error(`${lines.union} has no ${type} line`);
+      }
+      return [`${pascalOf(type)}Line`, line];
+    }),
+  );
+};
+
+/** `say_bye` as `SayBye`. */
+const pascalOf = (snake: string): string =>
+  snake
+    .split("_")
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join("");
 
 /** The definitions' names, each after the ones it refers to. */
 //

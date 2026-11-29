@@ -12,6 +12,10 @@
 import { z } from "zod";
 
 import type { DomicileHost } from "../domicile-host";
+import {
+  configOverridesLineSchema,
+  configOverrideSchema as configOverrideWireSchema,
+} from "./config-wire-schemas";
 
 /** One step down into the config: a key, or an index into a list. */
 export type ConfigKey = string | number;
@@ -21,8 +25,8 @@ export type ConfigPath = readonly ConfigKey[];
 
 const json = z.string().transform((text): unknown => JSON.parse(text));
 
-const configOverrideSchema = z.object({
-  path: z.array(z.union([z.string(), z.number()])),
+/** The wire's change, with its JSON texts read. */
+const configOverrideSchema = configOverrideWireSchema.extend({
   value: json,
   written: json,
 });
@@ -34,10 +38,8 @@ const configOverrideSchema = z.object({
  */
 export type ConfigOverride = z.output<typeof configOverrideSchema>;
 
-const answerSchema = z.object({
+const answerSchema = configOverridesLineSchema.extend({
   overrides: z.array(configOverrideSchema),
-  refused: z.string().optional(),
-  type: z.literal("config_overrides"),
 });
 
 export type ConfigNamespace = {

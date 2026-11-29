@@ -53,7 +53,9 @@
     "platform/core/engine/src/components/domicile/common/electron_lines.h",
     "platform/core/engine/src/components/domicile/common/electron_lines.cc",
     "platform/core/engine/src/components/domicile/common/electron_events.h",
-    "platform/core/engine/src/components/domicile/common/electron_events.cc"
+    "platform/core/engine/src/components/domicile/common/electron_events.cc",
+    "platform/sdk/core/src/system-wire-schemas.ts",
+    "platform/sdk/core/src/desktop/config-wire-schemas.ts"
   ],
   "minLines": 8,
   "minTokens": 70

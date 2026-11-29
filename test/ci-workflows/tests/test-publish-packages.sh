@@ -67,6 +67,13 @@ for name in sdk system-apps system-audio system-backlight system-battery sdk-com
   [ "$(jq -r .repository.url <<<"$manifest")" = "git+https://github.com/cprussin/domicile.git" ] &&
     ok "@domicile-desktop/$name names its repository, as provenance needs" ||
     fail "@domicile-desktop/$name names its repository, as provenance needs" "$(jq .repository <<<"$manifest")"
+  unpacked="$OUT/unpacked/domicile-desktop-$name-$version"
+  [ -s "$unpacked/README.md" ] &&
+    ok "@domicile-desktop/$name is unpacked with its README, which npm sends only from a directory" ||
+    fail "@domicile-desktop/$name is unpacked with its README, which npm sends only from a directory" "$(ls "$unpacked" 2>&1)"
+  [ "$(jq -r '.scripts.prepare // empty' "$unpacked/package.json" 2>/dev/null)" = "" ] &&
+    ok "@domicile-desktop/$name's unpacked copy has no prepare for npm to run" ||
+    fail "@domicile-desktop/$name's unpacked copy has no prepare for npm to run" "$(jq .scripts "$unpacked/package.json")"
 done
 
 manganese="$OUT/domicile-desktop-manganese-$version.tgz"

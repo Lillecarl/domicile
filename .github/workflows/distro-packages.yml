@@ -159,6 +159,8 @@ jobs:
     needs: installs
     if: inputs.publish
     runs-on: ubuntu-latest
+    # DOMICILE_BUILDS_TOKEN is only in `publish`, which only main may use.
+    environment: publish
     steps:
       - uses: actions/checkout@v7
         with:

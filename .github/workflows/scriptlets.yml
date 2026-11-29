@@ -33,17 +33,24 @@ permissions:
   contents: read
 
 jobs:
-  scriptlets:
+  check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      - name: Check
-        if: github.event_name == 'pull_request'
-        run: .github/scripts/scriptlet-resources.sh
-      - name: Publish
-        if: github.event_name != 'pull_request'
-        run: .github/scripts/scriptlet-resources.sh --publish
+      - run: .github/scripts/scriptlet-resources.sh
+
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # DOMICILE_BUILDS_TOKEN is only in `publish`, which only main may use.
+    environment: publish
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: .github/scripts/scriptlet-resources.sh --publish
         env:
           GH_TOKEN: ${{ secrets.DOMICILE_BUILDS_TOKEN }}

@@ -48,6 +48,10 @@ permissions:
 jobs:
   release:
     runs-on: [self-hosted, crux]
+    # DOMICILE_BUILDS_TOKEN and DOMICILE_WRITEBACK_TOKEN are only in
+    # `publish`, which only main may use. A run from an `engine-v*` tag gets
+    # them only if `publish` allows that tag.
+    environment: publish
     # The same limit as engine.yml. A cold official build is long.
     timeout-minutes: 1200
 

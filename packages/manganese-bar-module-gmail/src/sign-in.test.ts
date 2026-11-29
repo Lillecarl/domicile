@@ -10,7 +10,7 @@ import {
   heldStorage,
   json,
   TOKEN,
-} from "./held-google";
+} from "./held-google.fixture";
 import { signIn } from "./sign-in";
 import { storedToken } from "./stored-token";
 

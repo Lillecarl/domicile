@@ -167,6 +167,7 @@
     "domicile-recorder": "platform",
     "domicile-relay": "platform",
     "domicile-scene": "platform",
+    "domicile-test-architecture": "tool",
     "domicile-test-chrome": "tool",
     "domicile-test-client": "tool",
     "domicile-xdg": "platform"

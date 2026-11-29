@@ -10,7 +10,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { CROSSING, raised } from "./placement";
-import { recordedSettles } from "./recorded-settles";
+import { recordedSettles } from "./recorded-settles.fixture";
 import { SettleHandoffs } from "./SettleHandoffs";
 import { SlidingScreen } from "./sliding-screen";
 import { TitleBar } from "./TitleBar";

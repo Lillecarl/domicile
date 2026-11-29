@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { notification } from "./fixture";
+import { notification } from "./notification.fixture";
 import { toastTimeout } from "./toast-timeout";
 
 describe("toastTimeout", () => {

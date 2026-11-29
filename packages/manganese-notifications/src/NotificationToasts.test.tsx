@@ -6,8 +6,8 @@ import {
   SCREEN,
 } from "@domicile-desktop/manganese-window-management/screens/fixture";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { notification } from "./fixture";
 import { NotificationToasts } from "./NotificationToasts";
+import { notification } from "./notification.fixture";
 
 describe("NotificationToasts", () => {
   it("draws each notification it is handed as a card, and presses it", async () => {

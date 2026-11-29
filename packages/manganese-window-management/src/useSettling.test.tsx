@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { act, render, renderHook } from "@testing-library/react";
 import { useRef } from "react";
-import { recordedSettles } from "./recorded-settles";
+import { recordedSettles } from "./recorded-settles.fixture";
 import type { Rect } from "./rect";
 import { SettleHandoffs } from "./SettleHandoffs";
 import type { Offset, Point } from "./settle";

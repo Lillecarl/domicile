@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { css } from "../styled-system/css";
-import { recordedSettles } from "./recorded-settles";
+import { recordedSettles } from "./recorded-settles.fixture";
 import { SettleHandoffs } from "./SettleHandoffs";
 import { SlidingScreen } from "./sliding-screen";
 import { TabStrip } from "./TabStrip";

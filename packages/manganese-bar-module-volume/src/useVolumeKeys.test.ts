@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderHook } from "@testing-library/react";
 
-import { device, heldSound, laptop } from "./fixture";
+import { device, heldSound, laptop } from "./audio.fixture";
 import { useVolumeKeys } from "./useVolumeKeys";
 
 /** The keys on `audio`, with no bar showing the volume. */

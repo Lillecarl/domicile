@@ -10,7 +10,7 @@ import {
   BluetoothTile,
 } from "./BluetoothQuick";
 import { heldActions } from "./held-actions.fixture";
-import { heldBluetooth, heldHardware, reading } from "./held-bluetooth";
+import { heldBluetooth, heldHardware, reading } from "./held-bluetooth.fixture";
 
 describe(BluetoothGlyph, () => {
   it("shows nothing while no device is connected", () => {

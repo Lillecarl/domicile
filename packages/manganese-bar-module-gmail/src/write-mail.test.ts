@@ -10,7 +10,7 @@ import {
   heldStorage,
   json,
   TOKEN,
-} from "./held-google";
+} from "./held-google.fixture";
 import { storeToken } from "./stored-token";
 import { writeMail } from "./write-mail";
 

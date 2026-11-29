@@ -4,7 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { css } from "../styled-system/css";
-import { device, heldSound, laptop, stream } from "./fixture";
+import { device, heldSound, laptop, stream } from "./audio.fixture";
 import { Mixer } from "./Mixer";
 
 const mixer = (

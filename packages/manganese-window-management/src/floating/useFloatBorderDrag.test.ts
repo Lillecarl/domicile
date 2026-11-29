@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { act, fireEvent, renderHook } from "@testing-library/react";
 
-import { capturingElement } from "../captured-element";
+import { capturingElement } from "../captured-element.fixture";
 import { Direction } from "../direction";
 import type { Rect } from "../rect";
 import { LayoutNode } from "../tree/node";

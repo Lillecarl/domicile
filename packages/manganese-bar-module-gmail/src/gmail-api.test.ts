@@ -16,7 +16,7 @@ import {
   json,
   SEND_AS,
   UNREAD,
-} from "./held-google";
+} from "./held-google.fixture";
 
 describe("inboxCounts", () => {
   it("counts the inbox's conversations, with the access token", async () => {

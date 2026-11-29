@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 
-import { afterByHand } from "./after-by-hand";
+import { afterByHand } from "./after-by-hand.fixture";
 import { useSettled } from "./useSettled";
 
 describe("useSettled", () => {

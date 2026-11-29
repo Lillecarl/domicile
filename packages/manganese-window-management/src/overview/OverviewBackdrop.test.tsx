@@ -4,9 +4,9 @@ import { fireEvent, render } from "@testing-library/react";
 
 import { token } from "../../styled-system/tokens";
 import type { Rect } from "../rect";
-import { besideOf, overviewOf } from "./fixture";
 import { OverviewBackdrop } from "./OverviewBackdrop";
 import { cameraOf } from "./overview";
+import { besideOf, overviewOf } from "./overview.fixture";
 import { matrixOf, partway } from "./tiles";
 
 // Loads the real stylesheet so the camera's and cards' easing resolve.

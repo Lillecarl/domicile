@@ -1,0 +1,20 @@
+{
+  "packages": {
+    "@domicile-desktop/manganese-bar-module-network": "The bar item, the captive-portal sign-in and its hook are one feature: a network asking for sign-in shows in the bar.",
+    "@domicile-desktop/manganese-bar-module-sharing": "What the desk shares: the screen-cast item and the agents in control are both 'someone is seeing this desk'.",
+    "@domicile-desktop/manganese-browser": "The pieces a browser window is drawn from: its bars, menus, popups and views, each placed by the shell on its own.",
+    "@domicile-desktop/manganese-page-requests": "Each ask a page can make of the user, each placed by the shell on its own.",
+    "@domicile-desktop/manganese-window-management": "The windows and the icons their clients name are one window manager.",
+    "@domicile-desktop/react": "The SDK's React bindings, each a hook or provider a shell imports on its own."
+  },
+  "types": {
+    "domicile-compositor::ChromeHub": "Not split yet: the chromes it serves, and when the user last stirred (stirred_at, touched_at).",
+    "domicile-compositor::Frame": "Not split yet: the frame's buffer and fence, and where it was sampled (at_box, sampled).",
+    "domicile-compositor::Idle": "Not split yet: the idle timers and lock, and what holds the desk awake (held_by_applications, inhibitors).",
+    "domicile-compositor::Served": "Not split yet: input capture (capture, input) and the devices granted (devices, granted).",
+    "domicile-compositor::Shortcuts": "Not split yet: the bus connection, and the saved and held choices.",
+    "domicile-host::Host": "Not split yet: windows and the scene, and the desktop's look and displays (appearances, darkness, displays, monitors, theme, portal requests).",
+    "domicile-miracast::Talk": "Not split yet: the RTSP exchange (cseq, reader, unanswered_since), and the stream's state (playing, torn_down).",
+    "domicile-test-client::Client": "Not split yet: the test window, and the outputs it is on (entered, scales)."
+  }
+}

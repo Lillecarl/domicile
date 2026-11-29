@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 import { fireEvent } from "@testing-library/react";
 
-import { capturingElement } from "./captured-element";
+import { capturingElement } from "./captured-element.fixture";
 import { followPress } from "./follow-press";
 
 /** A press on a fresh element that captured the pointer, followed. */

@@ -7,7 +7,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { Battery } from "./Battery";
-import { heldBattery } from "./held-battery";
+import { heldBattery } from "./held-battery.fixture";
 
 /** A test-controlled check for a battery. */
 const heldHardware = () => {

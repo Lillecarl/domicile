@@ -10,8 +10,8 @@ import { Bus, SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { favicons } from "@domicile-desktop/system-apps/favicons";
 import { inboxAddress } from "./addresses";
 import type { Mail } from "./gmail-api";
-import { heldBus } from "./held-bus";
-import { EMAIL } from "./held-google";
+import { heldBus } from "./held-bus.fixture";
+import { EMAIL } from "./held-google.fixture";
 import { mailNotices } from "./mail-notices";
 
 const ACCOUNT = { email: EMAIL, nickname: "Work" };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { render, screen } from "@testing-library/react";
 
 import { BatteryStatus } from "./BatteryStatus";
-import { heldBattery } from "./held-battery";
+import { heldBattery } from "./held-battery.fixture";
 
 /** What the status says for `reading`. */
 const said = (

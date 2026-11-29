@@ -42,7 +42,8 @@
     "src/**",
     "styled-system/**",
     "!src/**/*.test.ts",
-    "!src/**/*.test.tsx"
+    "!src/**/*.test.tsx",
+    "!src/**/*.fixture.ts"
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-notifications",

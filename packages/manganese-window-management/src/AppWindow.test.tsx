@@ -11,7 +11,7 @@ import { css } from "../styled-system/css";
 import { token } from "../styled-system/tokens";
 import { AppWindow } from "./AppWindow";
 import { CROSSING } from "./placement";
-import { recordedSettles } from "./recorded-settles";
+import { recordedSettles } from "./recorded-settles.fixture";
 import { SlidingScreen } from "./sliding-screen";
 
 // Records `focusApp` calls. Pointer mapping is the engine's, checked by

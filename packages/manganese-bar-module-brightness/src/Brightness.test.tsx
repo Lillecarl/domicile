@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 
 import { css } from "../styled-system/css";
 import { Brightness } from "./Brightness";
-import { heldBacklight } from "./held-backlight";
+import { heldBacklight } from "./held-backlight.fixture";
 import { nightLight } from "./night-light";
 
 /** A night light that keeps its override in memory and tints nothing. */

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 
 import { gmailAppId, inboxAddress } from "./addresses";
-import { EMAIL } from "./held-google";
+import { EMAIL } from "./held-google.fixture";
 import type { MailBrowser } from "./open-mail";
 import { openMail } from "./open-mail";
 import { threadToken } from "./thread-token";

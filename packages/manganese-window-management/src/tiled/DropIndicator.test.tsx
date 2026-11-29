@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { render } from "@testing-library/react";
 
 import { Direction } from "../direction";
-import { recordedSettles } from "../recorded-settles";
+import { recordedSettles } from "../recorded-settles.fixture";
 import { SettleHandoffs } from "../SettleHandoffs";
 import { Aim } from "./aim";
 import { DropIndicator } from "./DropIndicator";

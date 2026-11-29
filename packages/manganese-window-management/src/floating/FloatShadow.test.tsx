@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { render } from "@testing-library/react";
-import { recordedSettles } from "../recorded-settles";
+import { recordedSettles } from "../recorded-settles.fixture";
 import { SlidingScreen } from "../sliding-screen";
 import { FloatShadow } from "./FloatShadow";
 

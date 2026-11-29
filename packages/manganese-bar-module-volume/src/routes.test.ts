@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { device, laptop } from "./fixture";
+import { device, laptop } from "./audio.fixture";
 import { routesOf } from "./routes";
 
 const summary = (routes: ReturnType<typeof routesOf>) =>

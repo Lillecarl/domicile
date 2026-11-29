@@ -846,6 +846,14 @@ name = "domicile-scene"
 version = "0.0.0"
 
 [[package]]
+name = "domicile-test-architecture"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "domicile-test-chrome"
 version = "0.0.0"
 dependencies = [

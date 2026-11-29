@@ -1,5 +1,5 @@
 {
-  "description": "Checks the repository's architecture: each package's layer, and what it may use.",
+  "description": "Checks the repository's architecture: each package's layer and what it may use, that something reaches each file, and that each package is one cluster.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
     "@domicile-desktop/check-runner": "workspace:*",

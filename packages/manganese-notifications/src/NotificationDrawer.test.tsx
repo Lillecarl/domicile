@@ -9,11 +9,10 @@ import { ChatCircleTextIcon } from "@phosphor-icons/react/dist/ssr/ChatCircleTex
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
-import { notification } from "./fixture";
 import { Inbox, InboxReading } from "./inbox";
 import type { DrawerInboxes } from "./NotificationDrawer";
 import { NotificationDrawer } from "./NotificationDrawer";
+import { notification } from "./notification.fixture";
 import { bellId } from "./notifications-context";
 import { PauseLength } from "./pause";
 

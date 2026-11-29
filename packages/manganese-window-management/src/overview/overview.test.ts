@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 
 import type { Rect } from "../rect";
 import { appWindowId } from "../window";
-import { SCREEN, STATE } from "./fixture";
 import { screenOverviewsOf, windowAt } from "./overview";
+import { SCREEN, STATE } from "./overview.fixture";
 
 describe("screenOverviewsOf", () => {
   it("tiles the workspaces the screen's bar lists", () => {

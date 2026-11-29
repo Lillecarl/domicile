@@ -6,9 +6,9 @@ import { useState } from "react";
 import { token } from "../../styled-system/tokens";
 import type { Rect } from "../rect";
 import { appWindowId } from "../window";
-import { besideOf, overviewOf } from "./fixture";
 import { OverviewPicker } from "./OverviewPicker";
 import type { ScreenOverview } from "./overview";
+import { besideOf, overviewOf } from "./overview.fixture";
 
 // Loads the real stylesheet so the rings' easing resolves.
 loadEmittedStylesheet(

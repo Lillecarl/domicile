@@ -3,7 +3,7 @@ import { Err, Ok } from "@cprussin/option-result";
 
 import { REDIRECT, SCOPES } from "./consent";
 import { exchangeCode, refreshAccess, TokenRefusal } from "./google-token";
-import { answering, CLIENT, json, TOKEN } from "./held-google";
+import { answering, CLIENT, json, TOKEN } from "./held-google.fixture";
 
 describe("exchangeCode", () => {
   it("posts the code for a refresh token", async () => {

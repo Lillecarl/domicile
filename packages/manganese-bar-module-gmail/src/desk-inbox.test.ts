@@ -4,7 +4,7 @@ import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { inboxAddress } from "./addresses";
 import { consentAddress } from "./consent";
 import { deskInbox } from "./desk-inbox";
-import { CLIENT, EMAIL } from "./held-google";
+import { CLIENT, EMAIL } from "./held-google.fixture";
 import { Inbox } from "./inbox";
 
 describe("deskInbox", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { SCREEN, STATE } from "./overview/fixture";
+import { SCREEN, STATE } from "./overview/overview.fixture";
 import { placementsOf, UNSEEN } from "./placement";
 import { unseenOf } from "./unseen";
 import { appWindowId } from "./window";

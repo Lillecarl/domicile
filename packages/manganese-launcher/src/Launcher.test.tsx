@@ -28,7 +28,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { After } from "./after";
-import { afterByHand } from "./after-by-hand";
+import { afterByHand } from "./after-by-hand.fixture";
 import type { AppGlance } from "./app-glance";
 import { GlanceTone } from "./app-glance";
 import type { Bookmark, DesktopEntry } from "./found-apps";

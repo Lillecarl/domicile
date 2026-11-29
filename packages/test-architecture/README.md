@@ -9,6 +9,9 @@ bun run turbo test:shell --filter=@domicile-desktop/test-architecture
 | Check | Fails on |
 |---|---|
 | `test-each-package-uses-only-what-its-layer-may.sh` | A package, Bun or Cargo, in no layer; one that uses a package its layer may not; a source file importing a workspace package its `package.json` does not list. |
+| `domicile-test-architecture`'s `cargo test` | A Rust struct whose fields fall into groups no method joins, unless `clusters.json` says why; a type `clusters.json` lists that is one group now. |
+| `test-each-package-is-one-cluster.sh` | A Bun package whose exports fall into groups that share no file, unless `clusters.json` says why; a package `clusters.json` lists that is one group now. |
+| `test-each-file-is-reached-and-only-shipped-ones-are-published.sh` | A Bun package's source file that nothing reaches; a published one that only its tests reach. |
 
 ## Layers
 
@@ -38,5 +41,44 @@ may use. A package may always use its own layer.
 
 A new package fails until `layers.json` lists it.
 
+## Reach
+
+Each source file of a Bun package must be reached from somewhere, or it is
+dead and goes.
+
+- What ships starts at the package's entry points: its manifest's `exports`,
+  `main` and `bin`, what a `vite.config` or `next.config` builds, Next's
+  routes, and what a shipped file other than a source names, such as a
+  `BUILD.gn`.
+- Tests, stories, fixtures, `tests/`, tools' configs and `package.json`'s
+  scripts reach the rest, and so does a file elsewhere in the repository
+  naming one by its path, such as a workflow or the flake.
+- A source file reaches what it imports and what it names in a string, such
+  as a child process it starts. A comment or a README naming it does not.
+- A published package (not `private`) may not pack a file only its tests
+  reach. Name it `*.fixture.ts` and leave it out of `files` with
+  `!src/**/*.fixture.ts`.
+
 - Its `test:shell` runs in `turbo test`, never cached: it reads every tracked
   file.
+
+## Clusters
+
+A package is one thing: each of its exports shares a file, directly or
+through others, with the rest. Exports that fall into groups sharing
+nothing are that many packages, and the check fails until the package is
+split or `clusters.json` says why it is one package anyway.
+
+- A file is shared when the files each export reaches, as in "Reach", have
+  it in common.
+- A leaf is no group: one export that is one file, reaching nothing else in
+  the package, such as a Panda preset.
+- A package `clusters.json` lists that is one group now fails, so the list
+  only shrinks.
+
+A Rust state type is one thing the same way: its fields are joined by the
+methods that touch them through `self`, and fields no method joins are
+separate subsystems that belong in types of their own. A field only its own
+accessors touch is a leaf, no group. `domicile-test-architecture`'s
+`cargo test` checks each workspace crate's structs against `clusters.json`'s
+`types`, named `<crate>::<Type>`.

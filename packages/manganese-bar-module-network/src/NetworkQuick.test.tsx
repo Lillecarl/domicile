@@ -10,7 +10,7 @@ import type { Wifi } from "@domicile-desktop/system-network/wifi";
 import { WifiBackend } from "@domicile-desktop/system-network/wifi";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { held } from "./held-watch";
+import { held } from "./held-watch.fixture";
 import { NetworkGlyph, NetworkTile } from "./NetworkQuick";
 
 const CABLE: NetworkInterface = {

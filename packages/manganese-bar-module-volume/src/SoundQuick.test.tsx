@@ -5,7 +5,7 @@ import { sharedWatch } from "@domicile-desktop/react/shared-watch";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { device, heldSound, laptop } from "./fixture";
+import { device, heldSound, laptop } from "./audio.fixture";
 import { SoundGlyph, SoundRow, useSoundGestures } from "./SoundQuick";
 
 /** A test-controlled check for a sound card. */

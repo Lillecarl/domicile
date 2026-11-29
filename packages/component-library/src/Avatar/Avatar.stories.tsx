@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Variants } from "../__test__/Variants";
 
 import { AVATAR_SIZES, Avatar as AvatarComponent } from "./Avatar";
-import { slowImageDecorator } from "./slowImageDecorator";
+import { slowImageDecorator } from "./slowImageDecorator.fixture";
 
 type AvatarCase = {
   label: string;

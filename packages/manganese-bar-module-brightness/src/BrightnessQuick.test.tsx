@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { BrightnessRow, NightLightTile } from "./BrightnessQuick";
-import { heldBacklight } from "./held-backlight";
+import { heldBacklight } from "./held-backlight.fixture";
 import { nightLight } from "./night-light";
 
 /** A night light that keeps its override in memory and tints nothing. */

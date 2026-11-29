@@ -7,7 +7,7 @@ import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
-import { device, heldSound, laptop } from "./fixture";
+import { device, heldSound, laptop } from "./audio.fixture";
 import { Volume } from "./Volume";
 
 /** A test-controlled check for a sound card. */

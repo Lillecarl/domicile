@@ -13,7 +13,7 @@ import {
   SEND_AS,
   TOKEN,
   UNREAD,
-} from "./held-google";
+} from "./held-google.fixture";
 import { Inbox } from "./inbox";
 import { inboxReader } from "./read-inbox";
 import { storedToken, storeToken } from "./stored-token";

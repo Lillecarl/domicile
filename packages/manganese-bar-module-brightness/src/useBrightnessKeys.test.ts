@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderHook } from "@testing-library/react";
 
-import { heldBacklight } from "./held-backlight";
+import { heldBacklight } from "./held-backlight.fixture";
 import { useBrightnessKeys } from "./useBrightnessKeys";
 
 /** The keys on a backlight at `level`, with no bar showing it. */

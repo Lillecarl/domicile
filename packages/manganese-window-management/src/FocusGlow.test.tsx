@@ -4,7 +4,7 @@ import { fireEvent, render } from "@testing-library/react";
 
 import { css } from "../styled-system/css";
 import { FocusGlow } from "./FocusGlow";
-import { recordedSettles } from "./recorded-settles";
+import { recordedSettles } from "./recorded-settles.fixture";
 import { SlidingScreen } from "./sliding-screen";
 
 // Loads the real stylesheet so motion and settling styles resolve.

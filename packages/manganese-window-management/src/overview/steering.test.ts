@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { Direction } from "../direction";
 import { WindowAction } from "../window-state";
-import { besideOf, overviewOf } from "./fixture";
+import { besideOf, overviewOf } from "./overview.fixture";
 import { steeredInOverview } from "./steering";
 
 // Workspaces 1 and 3 side by side, 3 shown.

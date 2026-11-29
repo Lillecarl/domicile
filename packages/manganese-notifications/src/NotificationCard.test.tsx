@@ -1,8 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { fireEvent, render, screen } from "@testing-library/react";
-
-import { notification } from "./fixture";
 import { NotificationCard } from "./NotificationCard";
+import { notification } from "./notification.fixture";
 
 const NOW = new Date(2026, 9, 1, 12, 0, 0).getTime();
 

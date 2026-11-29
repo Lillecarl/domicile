@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { arrivals } from "./arrivals";
-import { notification } from "./fixture";
+import { notification } from "./notification.fixture";
 
 describe("arrivals", () => {
   it("is nothing the first time the desk says, which is the history", () => {

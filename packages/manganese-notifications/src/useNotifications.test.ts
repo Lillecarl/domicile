@@ -4,7 +4,7 @@ import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { Notification } from "@domicile-desktop/sdk/notification";
 import { act, renderHook } from "@testing-library/react";
 
-import { notification } from "./fixture";
+import { notification } from "./notification.fixture";
 import { PauseLength } from "./pause";
 import { useNotifications } from "./useNotifications";
 

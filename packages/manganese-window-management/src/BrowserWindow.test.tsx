@@ -41,7 +41,7 @@ import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { BrowserWindow } from "./BrowserWindow";
 import { CROSSING } from "./placement";
-import { recordedSettles } from "./recorded-settles";
+import { recordedSettles } from "./recorded-settles.fixture";
 import { SlidingScreen } from "./sliding-screen";
 
 /** A desktop whose system calls these tests never answer. */

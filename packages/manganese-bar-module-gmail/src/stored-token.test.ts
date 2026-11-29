@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { None, Some } from "@cprussin/option-result";
 
-import { heldStorage } from "./held-google";
+import { heldStorage } from "./held-google.fixture";
 import { forgetToken, storedToken, storeToken } from "./stored-token";
 
 describe("storedToken", () => {

@@ -3,7 +3,7 @@ import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-st
 import { render } from "@testing-library/react";
 
 import { css } from "../styled-system/css";
-import { recordedSettles } from "./recorded-settles";
+import { recordedSettles } from "./recorded-settles.fixture";
 import { SelectionTint } from "./SelectionTint";
 import { SlidingScreen } from "./sliding-screen";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderHook } from "@testing-library/react";
 
-import { heldSound, laptop } from "./fixture";
+import { heldSound, laptop } from "./audio.fixture";
 import { useMeters } from "./useMeters";
 
 describe("useMeters", () => {

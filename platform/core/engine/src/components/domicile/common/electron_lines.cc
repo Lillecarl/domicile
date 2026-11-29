@@ -242,6 +242,19 @@ bool ReadFields(const base::DictValue& dict, RequestPageCallDebuggerAttach& out,
 bool ReadFields(const base::DictValue& dict, RequestPageCallDebuggerDetach& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestPageCallMethod& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestPageCall& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestListenInput& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestInputAnswer& out, Path& at);
+bool Named(std::string_view name, MouseButton& out);
+bool Read(const base::Value& value, MouseButton& out, Path& at);
+bool Named(std::string_view name, InputType& out);
+bool Read(const base::Value& value, InputType& out, Path& at);
+bool ReadFields(const base::DictValue& dict, SyntheticInput& out, Path& at);
+bool Read(const base::Value& value, SyntheticInput& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSendInputEvent& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetAudioMuted& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetIgnoreMenuShortcuts& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestEnablePreferredSizeMode& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetPageUserAgent& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -1678,6 +1691,151 @@ bool ReadFields(const base::DictValue& dict, RequestPageCall& out, Path& at) {
          ReadFields(dict, out.method, at);
 }
 
+bool ReadFields(const base::DictValue& dict, RequestListenInput& out, Path& at) {
+  return Required(dict, "events", out.events, at) &&
+         Required(dict, "keys", out.keys, at) &&
+         Required(dict, "mouse", out.mouse, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestInputAnswer& out, Path& at) {
+  return Required(dict, "ask", out.ask, at) &&
+         Required(dict, "prevent", out.prevent, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool Named(std::string_view name, MouseButton& out) {
+  if (name == "left") {
+    out = MouseButton::kLeft;
+    return true;
+  }
+  if (name == "middle") {
+    out = MouseButton::kMiddle;
+    return true;
+  }
+  if (name == "right") {
+    out = MouseButton::kRight;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, MouseButton& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no MouseButton"}));
+}
+
+bool Named(std::string_view name, InputType& out) {
+  if (name == "keyDown") {
+    out = InputType::kKeyDown;
+    return true;
+  }
+  if (name == "keyUp") {
+    out = InputType::kKeyUp;
+    return true;
+  }
+  if (name == "char") {
+    out = InputType::kChar;
+    return true;
+  }
+  if (name == "mouseDown") {
+    out = InputType::kMouseDown;
+    return true;
+  }
+  if (name == "mouseUp") {
+    out = InputType::kMouseUp;
+    return true;
+  }
+  if (name == "mouseMove") {
+    out = InputType::kMouseMove;
+    return true;
+  }
+  if (name == "mouseEnter") {
+    out = InputType::kMouseEnter;
+    return true;
+  }
+  if (name == "mouseLeave") {
+    out = InputType::kMouseLeave;
+    return true;
+  }
+  if (name == "contextMenu") {
+    out = InputType::kContextMenu;
+    return true;
+  }
+  if (name == "mouseWheel") {
+    out = InputType::kMouseWheel;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, InputType& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no InputType"}));
+}
+
+bool Read(const base::Value& value, SyntheticInput& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, SyntheticInput& out, Path& at) {
+  return Optional(dict, "button", out.button, at) &&
+         Optional(dict, "can_scroll", out.can_scroll, at) &&
+         Optional(dict, "click_count", out.click_count, at) &&
+         Optional(dict, "delta_x", out.delta_x, at) &&
+         Optional(dict, "delta_y", out.delta_y, at) &&
+         Optional(dict, "global_x", out.global_x, at) &&
+         Optional(dict, "global_y", out.global_y, at) &&
+         Optional(dict, "has_precise_scrolling_deltas", out.has_precise_scrolling_deltas, at) &&
+         Optional(dict, "key_code", out.key_code, at) &&
+         Optional(dict, "modifiers", out.modifiers, at) &&
+         Optional(dict, "movement_x", out.movement_x, at) &&
+         Optional(dict, "movement_y", out.movement_y, at) &&
+         Required(dict, "type", out.type, at) &&
+         Optional(dict, "wheel_ticks_x", out.wheel_ticks_x, at) &&
+         Optional(dict, "wheel_ticks_y", out.wheel_ticks_y, at) &&
+         Optional(dict, "x", out.x, at) &&
+         Optional(dict, "y", out.y, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSendInputEvent& out, Path& at) {
+  return Required(dict, "event", out.event, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetAudioMuted& out, Path& at) {
+  return Required(dict, "muted", out.muted, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetIgnoreMenuShortcuts& out, Path& at) {
+  return Required(dict, "ignore", out.ignore, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestEnablePreferredSizeMode& out, Path& at) {
+  return Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetPageUserAgent& out, Path& at) {
+  return Required(dict, "user_agent", out.user_agent, at) &&
+         Required(dict, "window", out.window, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -1826,6 +1984,27 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   }
   if (*tag == "page_call") {
     return ReadFields(dict, out.emplace<RequestPageCall>(), at);
+  }
+  if (*tag == "listen_input") {
+    return ReadFields(dict, out.emplace<RequestListenInput>(), at);
+  }
+  if (*tag == "input_answer") {
+    return ReadFields(dict, out.emplace<RequestInputAnswer>(), at);
+  }
+  if (*tag == "send_input_event") {
+    return ReadFields(dict, out.emplace<RequestSendInputEvent>(), at);
+  }
+  if (*tag == "set_audio_muted") {
+    return ReadFields(dict, out.emplace<RequestSetAudioMuted>(), at);
+  }
+  if (*tag == "set_ignore_menu_shortcuts") {
+    return ReadFields(dict, out.emplace<RequestSetIgnoreMenuShortcuts>(), at);
+  }
+  if (*tag == "enable_preferred_size_mode") {
+    return ReadFields(dict, out.emplace<RequestEnablePreferredSizeMode>(), at);
+  }
+  if (*tag == "set_page_user_agent") {
+    return ReadFields(dict, out.emplace<RequestSetPageUserAgent>(), at);
   }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
@@ -2055,6 +2234,44 @@ std::string_view NameOf(ImageAnimationPolicy value) {
   NOTREACHED();
 }
 
+std::string_view NameOf(MouseButton value) {
+  switch (value) {
+    case MouseButton::kLeft:
+      return "left";
+    case MouseButton::kMiddle:
+      return "middle";
+    case MouseButton::kRight:
+      return "right";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(InputType value) {
+  switch (value) {
+    case InputType::kKeyDown:
+      return "keyDown";
+    case InputType::kKeyUp:
+      return "keyUp";
+    case InputType::kChar:
+      return "char";
+    case InputType::kMouseDown:
+      return "mouseDown";
+    case InputType::kMouseUp:
+      return "mouseUp";
+    case InputType::kMouseMove:
+      return "mouseMove";
+    case InputType::kMouseEnter:
+      return "mouseEnter";
+    case InputType::kMouseLeave:
+      return "mouseLeave";
+    case InputType::kContextMenu:
+      return "contextMenu";
+    case InputType::kMouseWheel:
+      return "mouseWheel";
+  }
+  NOTREACHED();
+}
+
 bool ReadsRequest(std::string_view type) {
   return type == "hello" ||
          type == "open_window" ||
@@ -2103,7 +2320,14 @@ bool ReadsRequest(std::string_view type) {
          type == "download_answer" ||
          type == "download_control" ||
          type == "session_call" ||
-         type == "page_call";
+         type == "page_call" ||
+         type == "listen_input" ||
+         type == "input_answer" ||
+         type == "send_input_event" ||
+         type == "set_audio_muted" ||
+         type == "set_ignore_menu_shortcuts" ||
+         type == "enable_preferred_size_mode" ||
+         type == "set_page_user_agent";
 }
 
 }  // namespace domicile::electron_wire

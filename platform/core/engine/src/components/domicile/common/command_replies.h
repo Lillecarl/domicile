@@ -29,6 +29,8 @@ namespace domicile::command_wire {
 
 // The engine is serving the shell.
 struct ReplyLoaded {
+
+  friend bool operator==(const ReplyLoaded&, const ReplyLoaded&) = default;
 };
 
 // The engine passed the address to the shell, in this window: the one it
@@ -36,6 +38,8 @@ struct ReplyLoaded {
 // browser windows, and `run_app`, name none.
 struct ReplyOpened {
   std::optional<std::string> window;
+
+  friend bool operator==(const ReplyOpened&, const ReplyOpened&) = default;
 };
 
 // What a site with no setting of its own gets.
@@ -50,6 +54,9 @@ struct SiteSettingsDefaults {
   std::optional<Setting> midi;
   std::optional<Setting> notifications;
   std::optional<Setting> window_management;
+
+  friend bool operator==(const SiteSettingsDefaults&,
+                         const SiteSettingsDefaults&) = default;
 };
 
 // One permission one site has a stored setting for.
@@ -58,6 +65,9 @@ struct SitePermission {
   std::string origin;
   Permission permission;
   Setting setting;
+
+  friend bool operator==(const SitePermission&,
+                         const SitePermission&) = default;
 };
 
 // Every permission's default and every site's own setting.
@@ -65,10 +75,15 @@ struct SiteSettings {
   // What a site with no setting of its own gets.
   SiteSettingsDefaults defaults;
   std::vector<SitePermission> sites;
+
+  friend bool operator==(const SiteSettings&, const SiteSettings&) = default;
 };
 
 // Every permission's default and every site's own setting.
 struct ReplySitePermissions : SiteSettings {
+
+  friend bool operator==(const ReplySitePermissions&,
+                         const ReplySitePermissions&) = default;
 };
 
 // Each protection the site has on or off of its own.
@@ -76,6 +91,9 @@ struct SitePrivacyProtections {
   std::optional<bool> hide_cookie_banners;
   std::optional<bool> hide_device_details;
   std::optional<bool> remove_tracking_from_links;
+
+  friend bool operator==(const SitePrivacyProtections&,
+                         const SitePrivacyProtections&) = default;
 };
 
 // One site with ad blocking or protections of its own in one browser
@@ -90,30 +108,46 @@ struct SitePrivacy {
   // The site, such as `nytimes.com`: a page's registrable domain, or its
   // host when it has none.
   std::string site;
+
+  friend bool operator==(const SitePrivacy&, const SitePrivacy&) = default;
 };
 
 // Every browser profile's sites with their own ad blocking.
 struct ReplySitePrivacy {
   std::vector<SitePrivacy> sites;
+
+  friend bool operator==(const ReplySitePrivacy&,
+                         const ReplySitePrivacy&) = default;
 };
 
 // The engine stored a site's setting, a preferred media device, whether
 // an extension is enabled or an extension's settings.
 struct ReplySet {
+
+  friend bool operator==(const ReplySet&, const ReplySet&) = default;
 };
 
 // The engine loaded an unpacked extension, which has this id.
 struct ReplyLoadedUnpacked {
   std::string id;
+
+  friend bool operator==(const ReplyLoadedUnpacked&,
+                         const ReplyLoadedUnpacked&) = default;
 };
 
 // The engine uninstalled an extension.
 struct ReplyUninstalled {
+
+  friend bool operator==(const ReplyUninstalled&,
+                         const ReplyUninstalled&) = default;
 };
 
 // The ids of the extensions the desk's config installed.
 struct ReplyConfigExtensions {
   std::vector<std::string> ids;
+
+  friend bool operator==(const ReplyConfigExtensions&,
+                         const ReplyConfigExtensions&) = default;
 };
 
 // One camera or microphone.
@@ -122,6 +156,8 @@ struct MediaDevice {
   std::string id;
   // The name the system gives it.
   std::string name;
+
+  friend bool operator==(const MediaDevice&, const MediaDevice&) = default;
 };
 
 // Each kind's devices, most preferred first. A site that names no device gets
@@ -129,10 +165,15 @@ struct MediaDevice {
 struct MediaDevices {
   std::vector<MediaDevice> cameras;
   std::vector<MediaDevice> microphones;
+
+  friend bool operator==(const MediaDevices&, const MediaDevices&) = default;
 };
 
 // Each kind's media devices, most preferred first.
 struct ReplyMediaDevices : MediaDevices {
+
+  friend bool operator==(const ReplyMediaDevices&,
+                         const ReplyMediaDevices&) = default;
 };
 
 // One installed extension.
@@ -151,11 +192,17 @@ struct InstalledExtension {
   ExtensionSettings settings;
   // The manifest's version, such as `1.0`.
   std::string version;
+
+  friend bool operator==(const InstalledExtension&,
+                         const InstalledExtension&) = default;
 };
 
 // Every extension installed in the engine's profile.
 struct ReplyExtensions {
   std::vector<InstalledExtension> extensions;
+
+  friend bool operator==(const ReplyExtensions&,
+                         const ReplyExtensions&) = default;
 };
 
 // One extension's switch in a profile.
@@ -164,6 +211,9 @@ struct ProfileExtension {
   std::string id;
   // The config switches it, so the user cannot.
   bool locked = false;
+
+  friend bool operator==(const ProfileExtension&,
+                         const ProfileExtension&) = default;
 };
 
 // One browser profile.
@@ -175,6 +225,9 @@ struct ListedBrowserProfile {
   std::string id;
   std::string name;
   bool private_ = false;
+
+  friend bool operator==(const ListedBrowserProfile&,
+                         const ListedBrowserProfile&) = default;
 };
 
 // A site that opens in a profile other than the default.
@@ -184,6 +237,9 @@ struct ListedBrowserSite {
   bool pinned = false;
   std::string profile;
   std::string site;
+
+  friend bool operator==(const ListedBrowserSite&,
+                         const ListedBrowserSite&) = default;
 };
 
 // Every browser profile, and where each listed site opens.
@@ -192,11 +248,17 @@ struct BrowserProfileList {
   std::string default_profile;
   std::vector<ListedBrowserProfile> profiles;
   std::vector<ListedBrowserSite> sites;
+
+  friend bool operator==(const BrowserProfileList&,
+                         const BrowserProfileList&) = default;
 };
 
 // The desk's browser profiles and the sites that open outside the
 // default one.
 struct ReplyBrowserProfiles : BrowserProfileList {
+
+  friend bool operator==(const ReplyBrowserProfiles&,
+                         const ReplyBrowserProfiles&) = default;
 };
 
 // One page in the history.
@@ -206,24 +268,34 @@ struct HistoryItem {
   std::optional<std::string> favicon;
   std::string title;
   std::string url;
+
+  friend bool operator==(const HistoryItem&, const HistoryItem&) = default;
 };
 
 // The history rows a search found, newest first.
 struct ReplyHistory {
   std::vector<HistoryItem> items;
+
+  friend bool operator==(const ReplyHistory&, const ReplyHistory&) = default;
 };
 
 // When a page was visited, in milliseconds since the epoch.
 struct ReplyVisits {
   std::vector<double> times;
+
+  friend bool operator==(const ReplyVisits&, const ReplyVisits&) = default;
 };
 
 // The engine deleted the visits.
 struct ReplyDeleted {
+
+  friend bool operator==(const ReplyDeleted&, const ReplyDeleted&) = default;
 };
 
 // The engine cleared the browsing data or a host's site data.
 struct ReplyCleared {
+
+  friend bool operator==(const ReplyCleared&, const ReplyCleared&) = default;
 };
 
 // What one host stores: cookies, local storage, IndexedDB and the rest.
@@ -233,21 +305,30 @@ struct SiteData {
   double bytes = 0;
   uint32_t cookies = 0;
   std::string host;
+
+  friend bool operator==(const SiteData&, const SiteData&) = default;
 };
 
 // Every host that stores data.
 struct ReplySiteData {
   std::vector<SiteData> sites;
+
+  friend bool operator==(const ReplySiteData&, const ReplySiteData&) = default;
 };
 
 // Whether the touchpads rest while a keyboard types.
 struct ReplyDisableWhileTyping {
   bool enabled = false;
+
+  friend bool operator==(const ReplyDisableWhileTyping&,
+                         const ReplyDisableWhileTyping&) = default;
 };
 
 // A DevTools Protocol method's result.
 struct ReplyDevtools {
   base::Value result;
+
+  friend bool operator==(const ReplyDevtools&, const ReplyDevtools&) = default;
 };
 
 // A browser window as the user has it now, as `browser_windows` lists it.
@@ -260,16 +341,24 @@ struct BrowserWindowLayout {
   std::string id;
   // Its page's size in CSS pixels, absent while the shell doesn't draw it.
   std::optional<uint32_t> width;
+
+  friend bool operator==(const BrowserWindowLayout&,
+                         const BrowserWindowLayout&) = default;
 };
 
 // Every browser window as the user has it now, in open order.
 struct ReplyBrowserWindows {
   std::vector<BrowserWindowLayout> windows;
+
+  friend bool operator==(const ReplyBrowserWindows&,
+                         const ReplyBrowserWindows&) = default;
 };
 
 // The engine refused, with its reason.
 struct ReplyRefused {
   std::string why;
+
+  friend bool operator==(const ReplyRefused&, const ReplyRefused&) = default;
 };
 
 // Each line as its reader reads it, tag and all.

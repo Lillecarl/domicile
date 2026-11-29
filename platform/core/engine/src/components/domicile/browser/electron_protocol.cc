@@ -148,22 +148,6 @@ bool IsElectronPortName(std::string_view name) {
 
 namespace {
 
-// One of electron_page_reports.h's requests of a window's page.
-base::expected<ElectronRequest, ElectronRefusal> ParsePageRequest(
-    std::string_view type,
-    const base::DictValue& request) {
-  const base::expected<ElectronWindow, std::string> window = WindowIn(request);
-  if (!window.has_value()) {
-    return Refuse(window.error());
-  }
-  base::expected<ElectronPageAction, std::string> action =
-      ParseElectronPageAction(type, request);
-  if (!action.has_value()) {
-    return Refuse(std::move(action.error()), *window);
-  }
-  return ElectronPageRequest{.window = *window, .action = std::move(*action)};
-}
-
 // What a read line asks, or why it is no request: the checks the schema
 // can't say, and the engine's own types, one overload a line.
 using Read = base::expected<ElectronRequest, ElectronRefusal>;
@@ -980,6 +964,56 @@ Read Convert(electron_wire::RequestPageCall line) {
       .window = line.window, .call = line.call, .method = std::move(*method)};
 }
 
+Read Convert(electron_wire::RequestListenInput line) {
+  return ElectronPageRequest{
+      .window = line.window,
+      .action = ElectronListenInput{
+          .keys = line.keys, .mouse = line.mouse, .events = line.events}};
+}
+
+Read Convert(electron_wire::RequestInputAnswer line) {
+  if (line.ask < 1) {
+    return Refuse("\"ask\" must be a whole number from 1", line.window);
+  }
+  return ElectronPageRequest{
+      .window = line.window,
+      .action = ElectronInputAnswer{.ask = line.ask, .prevent = line.prevent}};
+}
+
+Read Convert(electron_wire::RequestSendInputEvent line) {
+  base::expected<ElectronSyntheticInput, std::string> event =
+      ElectronSyntheticInputOf(std::move(line.event));
+  if (!event.has_value()) {
+    return Refuse(std::move(event.error()), line.window);
+  }
+  return ElectronPageRequest{
+      .window = line.window,
+      .action = ElectronSendInputEvent{.event = std::move(*event)}};
+}
+
+Read Convert(electron_wire::RequestSetAudioMuted line) {
+  return ElectronPageRequest{
+      .window = line.window,
+      .action = ElectronSetAudioMuted{.muted = line.muted}};
+}
+
+Read Convert(electron_wire::RequestSetIgnoreMenuShortcuts line) {
+  return ElectronPageRequest{
+      .window = line.window,
+      .action = ElectronSetIgnoreMenuShortcuts{.ignore = line.ignore}};
+}
+
+Read Convert(electron_wire::RequestEnablePreferredSizeMode line) {
+  return ElectronPageRequest{.window = line.window,
+                             .action = ElectronEnablePreferredSizeMode{}};
+}
+
+Read Convert(electron_wire::RequestSetPageUserAgent line) {
+  return ElectronPageRequest{.window = line.window,
+                             .action = ElectronSetPageUserAgent{
+                                 .user_agent = std::move(line.user_agent)}};
+}
+
 Read Convert(electron_wire::RequestWebRequestAnswer line) {
   if (line.ask < 1) {
     return Refuse("\"ask\" must be a whole number from 1");
@@ -1073,8 +1107,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
       return Refuse(std::move(reply.error()));
     }
     return std::move(*reply);
-  } else if (IsElectronPageRequest(*type)) {
-    return ParsePageRequest(*type, *request);
   }
   return Refuse(base::StrCat({"no request is named ", *type}));
 }

@@ -12,8 +12,6 @@ import type {
   IncomingDownloadUpdate,
   IncomingWillDownload,
 } from "./electron/downloads";
-import type { PageEventRequest } from "./electron/page-events";
-import { pageEventSchemas } from "./electron/page-events";
 import type { IncomingPermissionRequest } from "./electron/permissions";
 import type { IncomingRequest } from "./electron/protocol";
 import type { RegisteredScheme } from "./electron/schemes";
@@ -75,7 +73,6 @@ export type { EditCommand };
 export type EngineRequest =
   | ElectronRequest
   | SessionCallMessage
-  | PageEventRequest
   | SignInMessage;
 
 const principal = z.object({
@@ -209,7 +206,6 @@ const engineEvent = z.discriminatedUnion("type", [
     type: z.literal("spellcheck_dictionary_initialized"),
   }),
   z.object({ type: z.literal("gpu_info_update") }),
-  ...pageEventSchemas,
   ...signInEvents,
 ]);
 

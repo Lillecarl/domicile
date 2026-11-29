@@ -10,6 +10,7 @@
 
 #include "base/values.h"
 #include "components/domicile/browser/electron_protocol.h"
+#include "components/domicile/common/electron_events.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace domicile {
@@ -35,14 +36,16 @@ ElectronRefusal RefusalOf(std::string_view line) {
 }
 
 TEST(ElectronPageReportsTest, AReportIsALineForItsWindow) {
-  EXPECT_EQ(ElectronPageReported(
-                3, ElectronConsoleMessage{.level = "warning",
-                                          .message = "careful",
-                                          .line = 7,
-                                          .source = "https://a.test/app.js"}),
-            "{\"level\":\"warning\",\"line\":7,\"message\":\"careful\","
-            "\"source\":\"https://a.test/app.js\",\"type\":\"console_message\","
-            "\"window\":3}\n");
+  EXPECT_EQ(
+      ElectronPageReported(
+          3,
+          ElectronConsoleMessage{.level = electron_wire::ConsoleLevel::kWarning,
+                                 .message = "careful",
+                                 .line = 7,
+                                 .source = "https://a.test/app.js"}),
+      "{\"level\":\"warning\",\"line\":7,\"message\":\"careful\","
+      "\"source\":\"https://a.test/app.js\",\"type\":\"console_message\","
+      "\"window\":3}\n");
 }
 
 TEST(ElectronPageReportsTest, ANoneThemeColorHasNoColor) {
@@ -67,11 +70,35 @@ TEST(ElectronPageReportsTest, ACustomCursorCarriesItsPicture) {
 }
 
 TEST(ElectronPageReportsTest, AHeldKeyNamesItsAsk) {
+  EXPECT_EQ(
+      ElectronPageReported(
+          1,
+          ElectronBeforeInput{
+              .ask = 4,
+              .input = {.code = "KeyA",
+                        .key = "a",
+                        .modifiers = {"shift"},
+                        .shift = true,
+                        .type = electron_wire::KeyInputType::kKeyUp}}),
+      "{\"ask\":4,\"input\":{\"alt\":false,\"code\":\"KeyA\","
+      "\"control\":false,\"is_auto_repeat\":false,\"is_composing\":false,"
+      "\"key\":\"a\",\"location\":0,\"meta\":false,\"modifiers\":[\"shift\"],"
+      "\"shift\":true,\"type\":\"keyUp\"},\"type\":\"before_input\","
+      "\"window\":1}\n");
+}
+
+TEST(ElectronPageReportsTest, AMouseEventSaysOnlyWhatItHas) {
   EXPECT_EQ(ElectronPageReported(
-                1, ElectronBeforeInput{
-                       .ask = 4, .input = base::DictValue().Set("key", "a")}),
-            "{\"ask\":4,\"input\":{\"key\":\"a\"},\"type\":\"before_input\","
-            "\"window\":1}\n");
+                1,
+                ElectronInputEvent{
+                    .event = {.button = electron_wire::MouseButton::kRight,
+                              .click_count = 2,
+                              .modifiers = {},
+                              .type = "mouseDown",
+                              .x = 10}}),
+            "{\"event\":{\"button\":\"right\",\"click_count\":2,"
+            "\"modifiers\":[],\"type\":\"mouseDown\",\"x\":10.0},"
+            "\"type\":\"input_event\",\"window\":1}\n");
 }
 
 TEST(ElectronPageReportsTest, ListenInputSaysWhichListenersTheAppHas) {
@@ -79,9 +106,9 @@ TEST(ElectronPageReportsTest, ListenInputSaysWhichListenersTheAppHas) {
                      R"("mouse":false,"events":true})"),
             ElectronPageAction(ElectronListenInput{
                 .keys = true, .mouse = false, .events = true}));
-  EXPECT_EQ(RefusalOf(R"({"type":"listen_input","window":1,"keys":true})"),
-            (ElectronRefusal{.why = "\"mouse\" must be true or false",
-                             .window = 1}));
+  EXPECT_EQ(
+      RefusalOf(R"({"type":"listen_input","window":1,"keys":true})"),
+      (ElectronRefusal{.why = "listen_input: has no `events`", .window = 1}));
 }
 
 TEST(ElectronPageReportsTest, AnInputAnswerNamesItsAsk) {
@@ -133,7 +160,7 @@ TEST(ElectronPageReportsTest, ASentEventIsOneOfElectronsKinds) {
   EXPECT_EQ(RefusalOf(R"({"type":"send_input_event","window":1,"event":{)"
                       R"("type":"mouseDown","x":"left"}})")
                 .why,
-            "an input event's \"x\" must be a number");
+            "send_input_event: `event.x` is not a number");
 }
 
 TEST(ElectronPageReportsTest, ThePagesSoundMenuAndSizeRequests) {
@@ -151,7 +178,7 @@ TEST(ElectronPageReportsTest, ThePagesSoundMenuAndSizeRequests) {
 
 TEST(ElectronPageReportsTest, APageRequestNamesItsWindow) {
   EXPECT_EQ(RefusalOf(R"({"type":"set_audio_muted","muted":true})"),
-            ElectronRefusal{.why = "\"window\" must be a whole number from 1"});
+            ElectronRefusal{.why = "set_audio_muted: has no `window`"});
 }
 
 TEST(ElectronPageReportsTest, OpenWindowTakesThePagesOwnUserAgent) {

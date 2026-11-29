@@ -9,214 +9,62 @@
 
 import type { EventEmitter } from "node:events";
 import { z } from "zod";
+import type { electronEventSchema } from "../engine-wire-schemas";
+import type { ElectronRequest, SyntheticInput } from "../engine-wire-types";
 import { nativeImage } from "./native-image";
 
-const modifiers = z.array(z.string());
-
-/** A mouse event as the engine says it, before-mouse-event's and input-event's. */
-const mouseFields = {
-  button: z.enum(["left", "middle", "right"]).optional(),
-  click_count: z.number(),
-  global_x: z.number(),
-  global_y: z.number(),
-  movement_x: z.number(),
-  movement_y: z.number(),
-  x: z.number(),
-  y: z.number(),
-};
-
-const inputEvent = z.object({
-  button: mouseFields.button,
-  click_count: z.number().optional(),
-  delta_x: z.number().optional(),
-  delta_y: z.number().optional(),
-  global_x: z.number().optional(),
-  global_y: z.number().optional(),
-  has_precise_scrolling_deltas: z.boolean().optional(),
-  key_code: z.string().optional(),
-  modifiers,
-  movement_x: z.number().optional(),
-  movement_y: z.number().optional(),
-  type: z.string(),
-  wheel_ticks_x: z.number().optional(),
-  wheel_ticks_y: z.number().optional(),
-  x: z.number().optional(),
-  y: z.number().optional(),
-});
-
-/** What the engine says of a page here, for engine.ts's events. */
-export const pageEventSchemas = [
-  z.object({
-    level: z.enum(["debug", "info", "warning", "error"]),
-    line: z.number(),
-    message: z.string(),
-    source: z.string(),
-    type: z.literal("console_message"),
-    window: z.number(),
-  }),
-  z.object({
-    message: z.string(),
-    name: z.string(),
-    stack: z.string(),
-    type: z.literal("preload_error"),
-    window: z.number(),
-  }),
-  z.object({
-    responsive: z.boolean(),
-    type: z.literal("responsive"),
-    window: z.number(),
-  }),
-  z.object({
-    fullscreen: z.boolean(),
-    type: z.literal("html_fullscreen"),
-    window: z.number(),
-  }),
-  z.object({
-    playing: z.boolean(),
-    type: z.literal("media_playing"),
-    window: z.number(),
-  }),
-  z.object({
-    audible: z.boolean(),
-    type: z.literal("audible"),
-    window: z.number(),
-  }),
-  z.object({
-    type: z.literal("favicons"),
-    urls: z.array(z.string()),
-    window: z.number(),
-  }),
-  z.object({
-    type: z.literal("target_url"),
-    url: z.string(),
-    window: z.number(),
-  }),
-  z.object({
-    type: z.literal("zoom_asked"),
-    window: z.number(),
-    zoom_in: z.boolean(),
-  }),
-  z.object({
-    color: z.string().optional(),
-    type: z.literal("theme_color"),
-    window: z.number(),
-  }),
-  z.object({
-    cursor: z.string(),
-    height: z.number().optional(),
-    hotspot_x: z.number().optional(),
-    hotspot_y: z.number().optional(),
-    image: z.string().optional(),
-    scale: z.number().optional(),
-    type: z.literal("cursor_changed"),
-    width: z.number().optional(),
-    window: z.number(),
-  }),
-  z.object({
-    height: z.number(),
-    type: z.literal("preferred_size"),
-    width: z.number(),
-    window: z.number(),
-  }),
-  z.object({
-    height: z.number(),
-    type: z.literal("content_bounds"),
-    width: z.number(),
-    window: z.number(),
-    x: z.number(),
-    y: z.number(),
-  }),
-  z.object({
-    ask: z.number(),
-    input: z.object({
-      alt: z.boolean(),
-      code: z.string(),
-      control: z.boolean(),
-      is_auto_repeat: z.boolean(),
-      is_composing: z.boolean(),
-      key: z.string(),
-      location: z.number(),
-      meta: z.boolean(),
-      modifiers,
-      shift: z.boolean(),
-      type: z.enum(["keyDown", "keyUp"]),
-    }),
-    type: z.literal("before_input"),
-    window: z.number(),
-  }),
-  z.object({
-    ask: z.number(),
-    mouse: z.object({ ...mouseFields, modifiers, type: z.string() }),
-    type: z.literal("before_mouse"),
-    window: z.number(),
-  }),
-  z.object({
-    event: inputEvent,
-    type: z.literal("input_event"),
-    window: z.number(),
-  }),
+/** The lines the engine says of a page here. */
+const PAGE_EVENTS = [
+  "console_message",
+  "preload_error",
+  "responsive",
+  "html_fullscreen",
+  "media_playing",
+  "audible",
+  "favicons",
+  "target_url",
+  "zoom_asked",
+  "theme_color",
+  "cursor_changed",
+  "preferred_size",
+  "content_bounds",
+  "before_input",
+  "before_mouse",
+  "input_event",
 ] as const;
 
 /** What the engine says of a page here. */
-export type PageEvent = z.infer<(typeof pageEventSchemas)[number]>;
+export type PageEvent = Extract<
+  z.infer<typeof electronEventSchema>,
+  { readonly type: (typeof PAGE_EVENTS)[number] }
+>;
 
-const PAGE_EVENTS: ReadonlySet<string> = new Set(
-  pageEventSchemas.map((schema) => schema.shape.type.value),
-);
+const PAGE_EVENT_TYPES: ReadonlySet<string> = new Set(PAGE_EVENTS);
 
 /** Whether `event` is one PageEvents takes. */
 export const isPageEvent = <Event extends { readonly type: string }>(
   event: Event,
-): event is Extract<Event, PageEvent> => PAGE_EVENTS.has(event.type);
-
-/** sendInputEvent's event, as the engine takes it; JSON leaves out what is undefined. */
-export type SyntheticInput = {
-  readonly type: string;
-  readonly modifiers?: readonly string[] | undefined;
-  readonly key_code?: string | undefined;
-  readonly x?: number | undefined;
-  readonly y?: number | undefined;
-  readonly global_x?: number | undefined;
-  readonly global_y?: number | undefined;
-  readonly movement_x?: number | undefined;
-  readonly movement_y?: number | undefined;
-  readonly button?: "left" | "middle" | "right" | undefined;
-  readonly click_count?: number | undefined;
-  readonly delta_x?: number | undefined;
-  readonly delta_y?: number | undefined;
-  readonly wheel_ticks_x?: number | undefined;
-  readonly wheel_ticks_y?: number | undefined;
-  readonly has_precise_scrolling_deltas?: boolean | undefined;
-  readonly can_scroll?: boolean | undefined;
-};
+): event is Extract<Event, PageEvent> => PAGE_EVENT_TYPES.has(event.type);
 
 /** What the app asks of its page here, which its window's number completes. */
 export type PageEventAction =
-  | {
-      /** Which of before-input-event, before-mouse-event and input-event it hears. */
-      readonly type: "listen_input";
-      readonly keys: boolean;
-      readonly mouse: boolean;
-      readonly events: boolean;
+  Extract<
+    ElectronRequest,
+    {
+      readonly type:
+        | "listen_input"
+        | "input_answer"
+        | "send_input_event"
+        | "set_audio_muted"
+        | "set_ignore_menu_shortcuts"
+        | "enable_preferred_size_mode"
+        | "set_page_user_agent";
     }
-  | {
-      /** A before-input-event's or before-mouse-event's listeners ran. */
-      readonly type: "input_answer";
-      readonly ask: number;
-      readonly prevent: boolean;
-    }
-  | { readonly type: "send_input_event"; readonly event: SyntheticInput }
-  | { readonly type: "set_audio_muted"; readonly muted: boolean }
-  | { readonly type: "set_ignore_menu_shortcuts"; readonly ignore: boolean }
-  | { readonly type: "enable_preferred_size_mode" }
-  | { readonly type: "set_page_user_agent"; readonly user_agent: string };
-
-/** A request of window `window`'s page here, for engine.ts's requests. */
-export type PageEventRequest = PageEventAction extends infer Action
-  ? Action extends unknown
-    ? Action & { readonly window: number }
-    : never
-  : never;
+  > extends infer Line
+    ? Line extends unknown
+      ? Omit<Line, "window">
+      : never
+    : never;
 
 /** console-message's numbers for the levels, Electron's deprecated argument. */
 const LEVELS = { debug: 0, error: 3, info: 1, warning: 2 } as const;
@@ -284,7 +132,9 @@ export const syntheticInput = (event: unknown): SyntheticInput => {
 };
 
 /** An input event the engine says, by Electron's names. */
-const electronInput = (event: z.infer<typeof inputEvent>) => ({
+const electronInput = (
+  event: Extract<PageEvent, { type: "input_event" }>["event"],
+) => ({
   button: event.button,
   clickCount: event.click_count,
   deltaX: event.delta_x,

@@ -19,6 +19,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
 #include "components/domicile/browser/electron_input.h"
+#include "components/domicile/common/electron_events.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_view_host.h"
@@ -39,16 +40,16 @@ struct Overloaded : Lambdas... {
 
 
 // console-message's level, by Electron's name.
-std::string LevelName(blink::mojom::ConsoleMessageLevel level) {
+electron_wire::ConsoleLevel LevelOf(blink::mojom::ConsoleMessageLevel level) {
   switch (level) {
     case blink::mojom::ConsoleMessageLevel::kVerbose:
-      return "debug";
+      return electron_wire::ConsoleLevel::kDebug;
     case blink::mojom::ConsoleMessageLevel::kInfo:
-      return "info";
+      return electron_wire::ConsoleLevel::kInfo;
     case blink::mojom::ConsoleMessageLevel::kWarning:
-      return "warning";
+      return electron_wire::ConsoleLevel::kWarning;
     case blink::mojom::ConsoleMessageLevel::kError:
-      return "error";
+      return electron_wire::ConsoleLevel::kError;
   }
   NOTREACHED();
 }
@@ -122,7 +123,7 @@ void ElectronPageEvents::OnDidAddMessageToConsole(
     int32_t line_no,
     const std::u16string& source_id,
     const std::optional<std::u16string>& untrusted_stack_trace) {
-  Report(ElectronConsoleMessage{.level = LevelName(log_level),
+  Report(ElectronConsoleMessage{.level = LevelOf(log_level),
                                 .message = base::UTF16ToUTF8(message),
                                 .line = line_no,
                                 .source = base::UTF16ToUTF8(source_id)});
@@ -204,7 +205,7 @@ void ElectronPageEvents::OnInputEvent(const content::RenderWidgetHost& host,
                                       const blink::WebInputEvent& event,
                                       InputEventSource source) {
   if (listen_events_) {
-    Report(ElectronInputEvent{.event = ElectronInputEventValue(event)});
+    Report(ElectronInputEvent{.event = ElectronInputEventOf(event)});
   }
 }
 
@@ -296,7 +297,7 @@ bool ElectronPageEvents::HoldsMouseEvent(const blink::WebMouseEvent& event) {
     held.ask = next_ask_++;
     questions_.push_back(Question{.ask = held.ask});
     Report(ElectronBeforeMouse{.ask = held.ask,
-                               .mouse = ElectronInputEventValue(event)});
+                               .mouse = ElectronInputEventOf(event)});
   }
   held_mice_.push_back(std::move(held));
   return true;

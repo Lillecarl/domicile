@@ -10,6 +10,9 @@ import { z } from "zod";
 /** The mouse's back or forward button, as Electron's app-command names it. */
 export const appCommandSchema = z.enum(["browser-backward", "browser-forward"]);
 
+/** console-message's level, by Electron's name. */
+export const consoleLevelSchema = z.enum(["debug", "info", "warning", "error"]);
+
 /** A download's DownloadItem state, by Electron's names. */
 export const downloadStateSchema = z.enum([
   "progressing",
@@ -95,6 +98,62 @@ export const webRequestEventSchema = z.enum([
   "completed",
   "error_occurred",
 ]);
+
+/** before-input-event's kinds of key event. */
+export const keyInputTypeSchema = z.enum(["keyDown", "keyUp"]);
+
+/** before-input-event's input: a key the page has not seen yet. */
+export const keyInputSchema = z.object({
+  alt: z.boolean(),
+  code: z.string(),
+  control: z.boolean(),
+  is_auto_repeat: z.boolean(),
+  is_composing: z.boolean(),
+  key: z.string(),
+  location: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  meta: z.boolean(),
+  modifiers: z.array(z.string()),
+  shift: z.boolean(),
+  type: keyInputTypeSchema,
+});
+
+/** A mouse button, by Electron's name. */
+export const mouseButtonSchema = z.enum(["left", "middle", "right"]);
+
+/** An input event the page gets, by Electron's names: a key's has key_code, a mouse event's its position, button and clicks, a wheel's also its deltas. */
+export const inputEventSchema = z.object({
+  button: mouseButtonSchema.optional(),
+  click_count: z
+    .number()
+    .int()
+    .min(-2_147_483_648)
+    .max(2_147_483_647)
+    .optional(),
+  delta_x: z.number().optional(),
+  delta_y: z.number().optional(),
+  global_x: z.number().optional(),
+  global_y: z.number().optional(),
+  has_precise_scrolling_deltas: z.boolean().optional(),
+  key_code: z.string().optional(),
+  modifiers: z.array(z.string()),
+  movement_x: z
+    .number()
+    .int()
+    .min(-2_147_483_648)
+    .max(2_147_483_647)
+    .optional(),
+  movement_y: z
+    .number()
+    .int()
+    .min(-2_147_483_648)
+    .max(2_147_483_647)
+    .optional(),
+  type: z.string(),
+  wheel_ticks_x: z.number().optional(),
+  wheel_ticks_y: z.number().optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+});
 
 /** A line the engine writes and electron-host reads. */
 export const electronEventSchema = z.union([
@@ -442,6 +501,113 @@ export const electronEventSchema = z.union([
   z.object({
     reason: z.string(),
     type: z.literal("debugger_detached"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    level: consoleLevelSchema,
+    line: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    message: z.string(),
+    source: z.string(),
+    type: z.literal("console_message"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    message: z.string(),
+    name: z.string(),
+    stack: z.string(),
+    type: z.literal("preload_error"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    responsive: z.boolean(),
+    type: z.literal("responsive"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    fullscreen: z.boolean(),
+    type: z.literal("html_fullscreen"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    playing: z.boolean(),
+    type: z.literal("media_playing"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    audible: z.boolean(),
+    type: z.literal("audible"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("favicons"),
+    urls: z.array(z.string()),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("target_url"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("zoom_asked"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    zoom_in: z.boolean(),
+  }),
+  z.object({
+    color: z.string().optional(),
+    type: z.literal("theme_color"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    cursor: z.string(),
+    height: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+    hotspot_x: z
+      .number()
+      .int()
+      .min(-2_147_483_648)
+      .max(2_147_483_647)
+      .optional(),
+    hotspot_y: z
+      .number()
+      .int()
+      .min(-2_147_483_648)
+      .max(2_147_483_647)
+      .optional(),
+    image: z.string().optional(),
+    scale: z.number().optional(),
+    type: z.literal("cursor_changed"),
+    width: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    height: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("preferred_size"),
+    width: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    height: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("content_bounds"),
+    width: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    x: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    y: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    input: keyInputSchema,
+    type: z.literal("before_input"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    mouse: inputEventSchema,
+    type: z.literal("before_mouse"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    event: inputEventSchema,
+    type: z.literal("input_event"),
     window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
   }),
 ]);

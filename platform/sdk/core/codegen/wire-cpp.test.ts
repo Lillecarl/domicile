@@ -283,14 +283,12 @@ describe("readerOfLines", () => {
 
   it("reads a union flattened into a line from the line's own keys", () => {
     const { header, source } = read(FLATTENED, ["call"]);
-    expect(header).toContain(
-      "struct TestLineCallGet {\n  std::string url;\n};",
-    );
+    expect(header).toContain("struct TestLineCallGet {\n  std::string url;\n");
     expect(header).toContain(
       "using TestLineCallMethod = std::variant<TestLineCallGet, TestLineCallFlush>;",
     );
     expect(header).toContain(
-      "  int32_t call = 0;\n  TestLineCallMethod method;\n};",
+      "  int32_t call = 0;\n  TestLineCallMethod method;\n",
     );
     expect(source).toContain(
       'Required(dict, "call", out.call, at) &&\n         ReadFields(dict, out.method, at)',
@@ -319,6 +317,12 @@ describe("readerOfLines", () => {
     };
     expect(() => read(untagged, ["call"])).toThrow(
       "TestLineCall's alternatives have no tag they all name",
+    );
+  });
+
+  it("compares each struct it declares by its members", () => {
+    expect(read(FLATTENED, ["call"]).header).toContain(
+      "  std::string url;\n\n  friend bool operator==(const TestLineCallGet&,\n                         const TestLineCallGet&) = default;\n};",
     );
   });
 

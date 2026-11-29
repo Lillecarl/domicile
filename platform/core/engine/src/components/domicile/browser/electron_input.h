@@ -8,8 +8,8 @@
 #include <variant>
 
 #include "base/time/time.h"
-#include "base/values.h"
 #include "components/domicile/browser/electron_page_reports.h"
+#include "components/domicile/common/electron_events.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
@@ -19,18 +19,20 @@
 namespace domicile {
 
 // A page's input events as an Electron app's webContents sees them, and the
-// events webContents.sendInputEvent makes. The keys are the wire's, as
-// electron_page_reports.h lists them.
+// events webContents.sendInputEvent makes, as electron-host's
+// wire/electron.schema.json says them.
 
 // before-input-event's `input` for `event`, a RawKeyDown ("keyDown") or a
 // KeyUp ("keyUp").
-base::DictValue ElectronKeyInput(const input::NativeWebKeyboardEvent& event);
+electron_wire::KeyInput ElectronKeyInput(
+    const input::NativeWebKeyboardEvent& event);
 
 // input-event's `event`: its type by Electron's name ("rawKeyDown",
 // "mouseMove", "gestureScrollBegin") and modifiers, with a key's "key_code"
 // and a mouse event's position, button and clicks. before-mouse-event's
 // `mouse` for a mouse event.
-base::DictValue ElectronInputEventValue(const blink::WebInputEvent& event);
+electron_wire::InputEvent ElectronInputEventOf(
+    const blink::WebInputEvent& event);
 
 // The event sendInputEvent makes of `input`, made at `now`. A key it cannot
 // name is VKEY_UNKNOWN, as Electron's.

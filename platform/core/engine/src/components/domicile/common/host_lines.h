@@ -36,6 +36,9 @@ namespace domicile::wire {
 // handshake so a reloaded page gets it again.
 struct HostLineKeymap {
   std::string keymap;
+
+  friend bool operator==(const HostLineKeymap&,
+                         const HostLineKeymap&) = default;
 };
 
 // [`SiteAccess`] other than a list of sites.
@@ -57,6 +60,9 @@ struct ExtensionSettings {
   std::optional<SiteAccess> site_access;
   // May use `chrome.userScripts`.
   std::optional<bool> user_scripts;
+
+  friend bool operator==(const ExtensionSettings&,
+                         const ExtensionSettings&) = default;
 };
 
 // The Chrome extensions to install into the browser windows' profile. See
@@ -73,6 +79,9 @@ struct HostLineExtensions {
   base::flat_map<std::string, ExtensionSettings> settings;
   std::vector<std::string> unpacked;
   std::vector<std::string> web_store;
+
+  friend bool operator==(const HostLineExtensions&,
+                         const HostLineExtensions&) = default;
 };
 
 // How a profile's pages block ads and trackers, in
@@ -100,6 +109,9 @@ struct BrowserProtections {
   bool hide_local_ip_address = false;
   // Takes the click ids out of links to other sites.
   bool remove_tracking_from_links = false;
+
+  friend bool operator==(const BrowserProtections&,
+                         const BrowserProtections&) = default;
 };
 
 // One browser profile, in [`HostMessage::BrowserProfiles`].
@@ -115,6 +127,9 @@ struct BrowserProfile {
   // Keeps nothing past its last page.
   bool private_ = false;
   BrowserProtections protections;
+
+  friend bool operator==(const BrowserProfile&,
+                         const BrowserProfile&) = default;
 };
 
 // The browser profiles and the profile each site opens in: the config's
@@ -144,6 +159,9 @@ struct HostLineBrowserProfiles {
   std::optional<std::string> scriptlet_resources;
   // Profile ids by site: a host, `*.host`, or a host and path.
   base::flat_map<std::string, std::string> sites;
+
+  friend bool operator==(const HostLineBrowserProfiles&,
+                         const HostLineBrowserProfiles&) = default;
 };
 
 // Host names of sites the browser draws dark while the theme is dark.
@@ -152,6 +170,9 @@ struct HostLineBrowserProfiles {
 // handshake and on reloads that change it.
 struct HostLineForceDark {
   std::vector<std::string> sites;
+
+  friend bool operator==(const HostLineForceDark&,
+                         const HostLineForceDark&) = default;
 };
 
 // The config's `spellcheck`: whether the browser checks spelling in
@@ -160,6 +181,9 @@ struct HostLineForceDark {
 struct HostLineSpellcheck {
   bool enabled = false;
   std::vector<std::string> languages;
+
+  friend bool operator==(const HostLineSpellcheck&,
+                         const HostLineSpellcheck&) = default;
 };
 
 // Whether the browser's keys go to the input method first
@@ -169,6 +193,9 @@ struct HostLineSpellcheck {
 // every change. See `docs/architecture/TEXT-INPUT.md`.
 struct HostLineInputMethod {
   bool composing = false;
+
+  friend bool operator==(const HostLineInputMethod&,
+                         const HostLineInputMethod&) = default;
 };
 
 // The pointer moved to `x`, `y` on the desk, in the shell page's CSS
@@ -177,45 +204,72 @@ struct HostLineInputMethod {
 struct AgentPageInputPointer {
   double x = 0;
   double y = 0;
+
+  friend bool operator==(const AgentPageInputPointer&,
+                         const AgentPageInputPointer&) = default;
 };
 
 // An evdev button code.
 struct AgentPageInputButton {
   uint32_t button = 0;
   bool pressed = false;
+
+  friend bool operator==(const AgentPageInputButton&,
+                         const AgentPageInputButton&) = default;
 };
 
 // Scrolled by `dx`, `dy` logical pixels, down and right positive.
 struct AgentPageInputScroll {
   double dx = 0;
   double dy = 0;
+
+  friend bool operator==(const AgentPageInputScroll&,
+                         const AgentPageInputScroll&) = default;
 };
 
 // An evdev key code, into the window the seat's keyboard is in.
 struct AgentPageInputKey {
   uint32_t keycode = 0;
   bool pressed = false;
+
+  friend bool operator==(const AgentPageInputKey&,
+                         const AgentPageInputKey&) = default;
 };
 
 // The seat's keyboard goes to browser window `window`.
 struct AgentPageInputFocus {
   std::string window;
+
+  friend bool operator==(const AgentPageInputFocus&,
+                         const AgentPageInputFocus&) = default;
 };
 
 // The seat's pointer left the browser's pages, for a native window.
 struct AgentPageInputLeave {
+
+  friend bool operator==(const AgentPageInputLeave&,
+                         const AgentPageInputLeave&) = default;
 };
 
 // The seat's keyboard left the browser's pages.
 struct AgentPageInputBlur {
+
+  friend bool operator==(const AgentPageInputBlur&,
+                         const AgentPageInputBlur&) = default;
 };
 
 // Every button and key the seat holds in the pages comes up.
 struct AgentPageInputLetGo {
+
+  friend bool operator==(const AgentPageInputLetGo&,
+                         const AgentPageInputLetGo&) = default;
 };
 
 // The seat is gone: it lets go, leaves and blurs.
 struct AgentPageInputGone {
+
+  friend bool operator==(const AgentPageInputGone&,
+                         const AgentPageInputGone&) = default;
 };
 
 // One event of an agent seat's input, in [`HostMessage::AgentInput`].
@@ -252,6 +306,9 @@ struct HostLineAgentInput {
   // `agent-<session>`, as in [`AgentSeat::id`].
   std::string seat;
   uint64_t serial = 0;
+
+  friend bool operator==(const HostLineAgentInput&,
+                         const HostLineAgentInput&) = default;
 };
 
 // Text being composed, in [`HostMessage::Composition`]: shown in place,
@@ -261,6 +318,8 @@ struct Preedit {
   int32_t cursor_begin = 0;
   int32_t cursor_end = 0;
   std::string text;
+
+  friend bool operator==(const Preedit&, const Preedit&) = default;
 };
 
 // What the input method did to the browser's focused field, applied
@@ -277,6 +336,9 @@ struct HostLineComposition {
   std::optional<std::array<uint32_t, 2>> delete_;
   std::optional<Preedit> preedit;
   uint64_t serial = 0;
+
+  friend bool operator==(const HostLineComposition&,
+                         const HostLineComposition&) = default;
 };
 
 // A key from [`ChromeMessage::KeyForInputMethod`] the input method passed
@@ -286,11 +348,17 @@ struct HostLineKeyPassed {
   uint32_t keycode = 0;
   bool pressed = false;
   uint64_t serial = 0;
+
+  friend bool operator==(const HostLineKeyPassed&,
+                         const HostLineKeyPassed&) = default;
 };
 
 // Response to `Hello`; declares the version the host agreed to speak.
 struct HostLineWelcome {
   uint32_t protocol_version = 0;
+
+  friend bool operator==(const HostLineWelcome&,
+                         const HostLineWelcome&) = default;
 };
 
 // A window's title, sent whenever it changes.
@@ -302,6 +370,9 @@ struct HostLineWelcome {
 struct HostLineAppTitled {
   std::string app_id;
   std::optional<std::string> title;
+
+  friend bool operator==(const HostLineAppTitled&,
+                         const HostLineAppTitled&) = default;
 };
 
 // A window's desktop id (`xdg_toplevel.set_app_id`), sent whenever it
@@ -313,6 +384,9 @@ struct HostLineAppTitled {
 struct HostLineAppDesktopId {
   std::string app_id;
   std::string desktop_id;
+
+  friend bool operator==(const HostLineAppDesktopId&,
+                         const HostLineAppDesktopId&) = default;
 };
 
 // Whether a window holds an active `zwp_keyboard_shortcuts_inhibitor_v1`.
@@ -324,6 +398,9 @@ struct HostLineAppDesktopId {
 struct HostLineAppInhibitsShortcuts {
   std::string app_id;
   bool inhibits = false;
+
+  friend bool operator==(const HostLineAppInhibitsShortcuts&,
+                         const HostLineAppInhibitsShortcuts&) = default;
 };
 
 // What a sandbox engine said about a client when it created its
@@ -335,6 +412,8 @@ struct Sandbox {
   std::optional<std::string> engine;
   // The engine's id for this instance of the application.
   std::optional<std::string> instance_id;
+
+  friend bool operator==(const Sandbox&, const Sandbox&) = default;
 };
 
 // The process on the far end of a client's connection.
@@ -352,6 +431,8 @@ struct Owner {
   // `wp_security_context_v1` listener; `None` for an unsandboxed client.
   std::optional<Sandbox> sandbox;
   uint32_t uid = 0;
+
+  friend bool operator==(const Owner&, const Owner&) = default;
 };
 
 // A Wayland toplevel drew its first frame; the chrome decides where to
@@ -386,6 +467,9 @@ struct HostLineAppAppeared {
   // capture tool such as `grim -T` takes to name it. Fixed for the
   // window's life.
   std::string toplevel_id;
+
+  friend bool operator==(const HostLineAppAppeared&,
+                         const HostLineAppAppeared&) = default;
 };
 
 // Each browser window's identifier on `ext-foreign-toplevel-list-v1`, by
@@ -396,6 +480,9 @@ struct HostLineAppAppeared {
 // wins.
 struct HostLineBrowserToplevelIds {
   base::flat_map<std::string, std::string> toplevel_ids;
+
+  friend bool operator==(const HostLineBrowserToplevelIds&,
+                         const HostLineBrowserToplevelIds&) = default;
 };
 
 // A window's minimum size in logical units (`xdg_toplevel.set_min_size`).
@@ -406,6 +493,9 @@ struct HostLineBrowserToplevelIds {
 struct HostLineAppMinSize {
   std::string app_id;
   std::array<double, 2> size = {};
+
+  friend bool operator==(const HostLineAppMinSize&,
+                         const HostLineAppMinSize&) = default;
 };
 
 // A window's maximum size (`xdg_toplevel.set_max_size`), read as
@@ -413,6 +503,9 @@ struct HostLineAppMinSize {
 struct HostLineAppMaxSize {
   std::string app_id;
   std::array<double, 2> size = {};
+
+  friend bool operator==(const HostLineAppMaxSize&,
+                         const HostLineAppMaxSize&) = default;
 };
 
 // A surface's synced frame: the page shows `app_id` at `frame` once its
@@ -420,6 +513,8 @@ struct HostLineAppMaxSize {
 struct AppFrame {
   std::string app_id;
   uint32_t frame = 0;
+
+  friend bool operator==(const AppFrame&, const AppFrame&) = default;
 };
 
 // A client opened or moved a popup, such as a menu, a tooltip, a
@@ -443,6 +538,9 @@ struct HostLinePopupPlaced {
   std::string parent;
   std::array<double, 2> position = {};
   std::array<double, 2> size = {};
+
+  friend bool operator==(const HostLinePopupPlaced&,
+                         const HostLinePopupPlaced&) = default;
 };
 
 // A client's content size changed, in logical units (CSS pixels, as
@@ -450,6 +548,9 @@ struct HostLinePopupPlaced {
 struct HostLineAppResized {
   std::string app_id;
   std::array<double, 2> size = {};
+
+  friend bool operator==(const HostLineAppResized&,
+                         const HostLineAppResized&) = default;
 };
 
 // The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or
@@ -461,6 +562,9 @@ struct HostLineAppResized {
 struct HostLineAppTransientFor {
   std::string app_id;
   std::optional<std::string> transient_for;
+
+  friend bool operator==(const HostLineAppTransientFor&,
+                         const HostLineAppTransientFor&) = default;
 };
 
 // The page anchor a window asked to be laid out at
@@ -474,6 +578,9 @@ struct HostLineAppTransientFor {
 struct HostLineAppAnchored {
   std::optional<std::string> anchor;
   std::string app_id;
+
+  friend bool operator==(const HostLineAppAnchored&,
+                         const HostLineAppAnchored&) = default;
 };
 
 // The launch a window answered: it activated with the token the
@@ -487,6 +594,9 @@ struct HostLineAppAnchored {
 struct HostLineAppLaunchedFrom {
   std::string app_id;
   std::string from;
+
+  friend bool operator==(const HostLineAppLaunchedFrom&,
+                         const HostLineAppLaunchedFrom&) = default;
 };
 
 // Whether a window wants attention, sent whenever that changes.
@@ -498,11 +608,17 @@ struct HostLineAppLaunchedFrom {
 struct HostLineAppUrgent {
   std::string app_id;
   bool urgent = false;
+
+  friend bool operator==(const HostLineAppUrgent&,
+                         const HostLineAppUrgent&) = default;
 };
 
 // A client went away; the chrome should unmount its `<app>` element.
 struct HostLineAppClosed {
   std::string app_id;
+
+  friend bool operator==(const HostLineAppClosed&,
+                         const HostLineAppClosed&) = default;
 };
 
 // A cursor a client can ask for, named as the CSS `cursor` keyword the chrome
@@ -555,6 +671,9 @@ struct AppCursorImage {
   std::string png;
   // Buffer pixels per logical pixel: the surface's buffer scale.
   int32_t scale = 0;
+
+  friend bool operator==(const AppCursorImage&,
+                         const AppCursorImage&) = default;
 };
 
 // The cursor a client asked for over its surface, for the chrome to apply
@@ -567,6 +686,9 @@ struct HostLineAppCursor {
   std::string app_id;
   CursorShape cursor;
   std::optional<AppCursorImage> image;
+
+  friend bool operator==(const HostLineAppCursor&,
+                         const HostLineAppCursor&) = default;
 };
 
 // What a client asked the pointer to do over its window.
@@ -581,6 +703,8 @@ struct SurfaceRect {
   int32_t width = 0;
   int32_t x = 0;
   int32_t y = 0;
+
+  friend bool operator==(const SurfaceRect&, const SurfaceRect&) = default;
 };
 
 // The window under the pointer asked to lock the pointer in place or
@@ -598,6 +722,9 @@ struct HostLineAppPointerConstraint {
   std::string app_id;
   std::optional<PointerConstraint> constraint;
   std::optional<std::vector<SurfaceRect>> region;
+
+  friend bool operator==(const HostLineAppPointerConstraint&,
+                         const HostLineAppPointerConstraint&) = default;
 };
 
 // A window or popup reached the screen: viz showed its first frame, or
@@ -607,6 +734,9 @@ struct HostLineAppPointerConstraint {
 // window shown again send nothing.
 struct HostLineAppPresented {
   std::string app_id;
+
+  friend bool operator==(const HostLineAppPresented&,
+                         const HostLineAppPresented&) = default;
 };
 
 // The compositor marked a window `suspended` (`xdg_toplevel`), or cleared
@@ -618,6 +748,9 @@ struct HostLineAppPresented {
 struct HostLineAppSuspended {
   std::string app_id;
   bool suspended = false;
+
+  friend bool operator==(const HostLineAppSuspended&,
+                         const HostLineAppSuspended&) = default;
 };
 
 // Which modifier keys are held, sent whenever that changes.
@@ -631,6 +764,9 @@ struct HostLineModifiers {
   bool ctrl = false;
   bool logo = false;
   bool shift = false;
+
+  friend bool operator==(const HostLineModifiers&,
+                         const HostLineModifiers&) = default;
 };
 
 // Whether a monitor scans out with a variable refresh rate (adaptive sync,
@@ -701,6 +837,8 @@ struct DisplayInfo {
   std::array<uint32_t, 2> size = {};
   // How the monitor is rotated.
   DisplayTransform transform = DisplayTransform::kNormal;
+
+  friend bool operator==(const DisplayInfo&, const DisplayInfo&) = default;
 };
 
 // The desktop's displays, as regions of the single chrome page.
@@ -712,6 +850,9 @@ struct DisplayInfo {
 // daemon.
 struct HostLineDisplays {
   std::vector<DisplayInfo> displays;
+
+  friend bool operator==(const HostLineDisplays&,
+                         const HostLineDisplays&) = default;
 };
 
 // The results of a [`ChromeMessage::SearchFiles`].
@@ -729,6 +870,9 @@ struct HostLineFoundFiles {
   bool indexing = false;
   uint32_t matched = 0;
   std::string query;
+
+  friend bool operator==(const HostLineFoundFiles&,
+                         const HostLineFoundFiles&) = default;
 };
 
 // Whether the desktop is drawn dark or light, in the config file and on the
@@ -749,6 +893,8 @@ enum class Theme {
 // system" value because Domicile is the system; see [`Theme`].
 struct HostLineTheme {
   Theme theme;
+
+  friend bool operator==(const HostLineTheme&, const HostLineTheme&) = default;
 };
 
 // The theme the windows now use.
@@ -761,6 +907,9 @@ struct HostLineTheme {
 // on connect.
 struct HostLineWindowsTheme {
   Theme theme;
+
+  friend bool operator==(const HostLineWindowsTheme&,
+                         const HostLineWindowsTheme&) = default;
 };
 
 // An XCursor theme at a size.
@@ -769,6 +918,8 @@ struct CursorTheme {
   std::string name;
   // In logical pixels.
   uint16_t size = 0;
+
+  friend bool operator==(const CursorTheme&, const CursorTheme&) = default;
 };
 
 // When the pointer is hidden. It shows again on the next pointer input.
@@ -777,6 +928,8 @@ struct CursorHiding {
   std::optional<uint32_t> after_ms;
   // Whether a typing key press hides it.
   bool when_typing = false;
+
+  friend bool operator==(const CursorHiding&, const CursorHiding&) = default;
 };
 
 // The config's `theme` keys besides `mode`, which the Settings portal also
@@ -792,12 +945,17 @@ struct Appearance {
   std::optional<CursorHiding> cursor_hiding;
   bool high_contrast = false;
   bool reduced_motion = false;
+
+  friend bool operator==(const Appearance&, const Appearance&) = default;
 };
 
 // The config's accent color, contrast and reduced motion, for the shell
 // to follow as the Settings portal's clients do, and its pointer theme,
 // for the browser process. Sent on connect and when a reload changes it.
 struct HostLineAppearance : Appearance {
+
+  friend bool operator==(const HostLineAppearance&,
+                         const HostLineAppearance&) = default;
 };
 
 // One clipboard history entry.
@@ -827,6 +985,9 @@ struct ClipboardEntry {
   // at most `domicile_host::thumbnail::LONGEST_SIDE` pixels a side.
   // Absent for text, and for an image the compositor could not read.
   std::optional<std::string> thumbnail;
+
+  friend bool operator==(const ClipboardEntry&,
+                         const ClipboardEntry&) = default;
 };
 
 // The clipboard history, newest first.
@@ -841,6 +1002,9 @@ struct ClipboardEntry {
 // only, so it starts empty.
 struct HostLineClipboard {
   std::vector<ClipboardEntry> entries;
+
+  friend bool operator==(const HostLineClipboard&,
+                         const HostLineClipboard&) = default;
 };
 
 // An agent seat, in [`HostMessage::Seats`].
@@ -861,6 +1025,8 @@ struct AgentSeat {
   // The windows the user took from this agent, which it can't drive
   // until [`ChromeMessage::GiveBack`].
   std::vector<std::string> taken;
+
+  friend bool operator==(const AgentSeat&, const AgentSeat&) = default;
 };
 
 // The agent seats on the desk, each driving its own pointer and
@@ -871,6 +1037,8 @@ struct AgentSeat {
 // focus, or a window is taken or given back; and on connect.
 struct HostLineSeats {
   std::vector<AgentSeat> seats;
+
+  friend bool operator==(const HostLineSeats&, const HostLineSeats&) = default;
 };
 
 // One system tray icon.
@@ -895,6 +1063,8 @@ struct TrayItem {
   // The icon's label: its tooltip title, else `Title`, else `Id`. Never
   // empty.
   std::string title;
+
+  friend bool operator==(const TrayItem&, const TrayItem&) = default;
 };
 
 // Every system tray icon, in registration order.
@@ -905,6 +1075,8 @@ struct TrayItem {
 // every tray does.
 struct HostLineTray {
   std::vector<TrayItem> items;
+
+  friend bool operator==(const HostLineTray&, const HostLineTray&) = default;
 };
 
 // One button of a [`Notification`].
@@ -913,6 +1085,9 @@ struct NotificationAction {
   std::string key;
   // What the button says.
   std::string label;
+
+  friend bool operator==(const NotificationAction&,
+                         const NotificationAction&) = default;
 };
 
 // A notification's `urgency` hint.
@@ -955,6 +1130,8 @@ struct Notification {
   // Absent when left to the server (the shell).
   std::optional<uint32_t> timeout_ms;
   Urgency urgency;
+
+  friend bool operator==(const Notification&, const Notification&) = default;
 };
 
 // Every notification not yet dismissed, oldest first.
@@ -965,6 +1142,9 @@ struct Notification {
 // connect. The shell works out which are new.
 struct HostLineNotifications {
   std::vector<Notification> items;
+
+  friend bool operator==(const HostLineNotifications&,
+                         const HostLineNotifications&) = default;
 };
 
 // Whether the desktop is idle.
@@ -981,6 +1161,8 @@ struct HostLineNotifications {
 // see [`HostMessage::Locked`].
 struct HostLineIdle {
   bool idle = false;
+
+  friend bool operator==(const HostLineIdle&, const HostLineIdle&) = default;
 };
 
 // Whether the desktop is locked.
@@ -992,6 +1174,9 @@ struct HostLineIdle {
 // for [`ChromeMessage::Unlock`]. Sent on each change and on connect.
 struct HostLineLocked {
   bool locked = false;
+
+  friend bool operator==(const HostLineLocked&,
+                         const HostLineLocked&) = default;
 };
 
 // Who holds the keyboard: an app, or the chrome (`None`).
@@ -1002,6 +1187,9 @@ struct HostLineLocked {
 struct HostLineFocusChanged {
   // `None` means the chrome holds the keyboard.
   std::optional<std::string> app_id;
+
+  friend bool operator==(const HostLineFocusChanged&,
+                         const HostLineFocusChanged&) = default;
 };
 
 // A client asked for keyboard focus; nothing has moved yet.
@@ -1012,6 +1200,9 @@ struct HostLineFocusChanged {
 // see `APP_FOCUS_REQUESTED_EVENT` in `@domicile-desktop/sdk`.
 struct HostLineFocusRequested {
   std::string app_id;
+
+  friend bool operator==(const HostLineFocusRequested&,
+                         const HostLineFocusRequested&) = default;
 };
 
 // Messages sent from the host to the chrome (in-page client).

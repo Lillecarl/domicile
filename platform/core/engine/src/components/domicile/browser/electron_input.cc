@@ -16,7 +16,8 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
-#include "base/values.h"
+#include "components/domicile/common/electron_events.h"
+#include "components/domicile/common/electron_lines.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
 #include "ui/events/keycodes/dom/dom_code.h"
@@ -214,11 +215,11 @@ int ModifiersOf(const std::vector<std::string>& names) {
   return modifiers;
 }
 
-base::ListValue ModifierList(int modifiers) {
-  base::ListValue list;
+std::vector<std::string> ModifierList(int modifiers) {
+  std::vector<std::string> list;
   for (const auto& [bit, name] : kModifierNames) {
     if ((modifiers & bit) != 0) {
-      list.Append(name);
+      list.emplace_back(name);
     }
   }
   return list;
@@ -243,30 +244,30 @@ blink::WebMouseEvent::Button ButtonNamed(std::string_view name) {
   }
 }
 
-std::optional<std::string_view> ButtonName(blink::WebMouseEvent::Button button) {
+std::optional<electron_wire::MouseButton> ButtonName(
+    blink::WebMouseEvent::Button button) {
   if (button == blink::WebMouseEvent::Button::kLeft) {
-    return "left";
+    return electron_wire::MouseButton::kLeft;
   } else if (button == blink::WebMouseEvent::Button::kMiddle) {
-    return "middle";
+    return electron_wire::MouseButton::kMiddle;
   } else if (button == blink::WebMouseEvent::Button::kRight) {
-    return "right";
+    return electron_wire::MouseButton::kRight;
   } else {
     // No button, or one Electron has no name for.
     return std::nullopt;
   }
 }
 
-void AddMouse(base::DictValue& value, const blink::WebMouseEvent& mouse) {
-  value.Set("x", mouse.PositionInWidget().x());
-  value.Set("y", mouse.PositionInWidget().y());
-  value.Set("global_x", mouse.PositionInScreen().x());
-  value.Set("global_y", mouse.PositionInScreen().y());
-  value.Set("movement_x", mouse.movement_x);
-  value.Set("movement_y", mouse.movement_y);
-  value.Set("click_count", mouse.click_count);
-  if (const std::optional<std::string_view> button = ButtonName(mouse.button)) {
-    value.Set("button", *button);
-  }
+void AddMouse(electron_wire::InputEvent& value,
+              const blink::WebMouseEvent& mouse) {
+  value.x = mouse.PositionInWidget().x();
+  value.y = mouse.PositionInWidget().y();
+  value.global_x = mouse.PositionInScreen().x();
+  value.global_y = mouse.PositionInScreen().y();
+  value.movement_x = mouse.movement_x;
+  value.movement_y = mouse.movement_y;
+  value.click_count = mouse.click_count;
+  value.button = ButtonName(mouse.button);
 }
 
 WebInputEvent::Type KeyType(std::string_view type) {
@@ -495,7 +496,8 @@ std::string_view CursorName(ui::mojom::CursorType type) {
 
 }  // namespace
 
-base::DictValue ElectronKeyInput(const input::NativeWebKeyboardEvent& event) {
+electron_wire::KeyInput ElectronKeyInput(
+    const input::NativeWebKeyboardEvent& event) {
   const int modifiers = event.GetModifiers();
   const bool down = event.GetType() == WebInputEvent::Type::kRawKeyDown;
   CHECK(down || event.GetType() == WebInputEvent::Type::kKeyUp);
@@ -503,40 +505,39 @@ base::DictValue ElectronKeyInput(const input::NativeWebKeyboardEvent& event) {
                        : (modifiers & WebInputEvent::kIsRight)  ? 2
                        : (modifiers & WebInputEvent::kIsKeyPad) ? 3
                                                                 : 0;
-  return base::DictValue()
-      .Set("type", down ? "keyDown" : "keyUp")
-      .Set("key",
-           ui::KeycodeConverter::DomKeyToKeyString(ui::DomKey(event.dom_key)))
-      .Set("code", ui::KeycodeConverter::DomCodeToCodeString(
-                       static_cast<ui::DomCode>(event.dom_code)))
-      .Set("is_auto_repeat", (modifiers & WebInputEvent::kIsAutoRepeat) != 0)
-      .Set("is_composing", (modifiers & WebInputEvent::kIsComposing) != 0)
-      .Set("shift", (modifiers & WebInputEvent::kShiftKey) != 0)
-      .Set("control", (modifiers & WebInputEvent::kControlKey) != 0)
-      .Set("alt", (modifiers & WebInputEvent::kAltKey) != 0)
-      .Set("meta", (modifiers & WebInputEvent::kMetaKey) != 0)
-      .Set("location", location)
-      .Set("modifiers", ModifierList(modifiers));
+  return electron_wire::KeyInput{
+      .alt = (modifiers & WebInputEvent::kAltKey) != 0,
+      .code = ui::KeycodeConverter::DomCodeToCodeString(
+          static_cast<ui::DomCode>(event.dom_code)),
+      .control = (modifiers & WebInputEvent::kControlKey) != 0,
+      .is_auto_repeat = (modifiers & WebInputEvent::kIsAutoRepeat) != 0,
+      .is_composing = (modifiers & WebInputEvent::kIsComposing) != 0,
+      .key = ui::KeycodeConverter::DomKeyToKeyString(ui::DomKey(event.dom_key)),
+      .location = location,
+      .meta = (modifiers & WebInputEvent::kMetaKey) != 0,
+      .modifiers = ModifierList(modifiers),
+      .shift = (modifiers & WebInputEvent::kShiftKey) != 0,
+      .type = down ? electron_wire::KeyInputType::kKeyDown
+                   : electron_wire::KeyInputType::kKeyUp};
 }
 
-base::DictValue ElectronInputEventValue(const WebInputEvent& event) {
-  base::DictValue value;
-  value.Set("type", TypeName(event.GetType()));
-  value.Set("modifiers", ModifierList(event.GetModifiers()));
+electron_wire::InputEvent ElectronInputEventOf(const WebInputEvent& event) {
+  electron_wire::InputEvent value{
+      .modifiers = ModifierList(event.GetModifiers()),
+      .type = TypeName(event.GetType())};
   if (WebInputEvent::IsKeyboardEventType(event.GetType())) {
     const auto& key = static_cast<const blink::WebKeyboardEvent&>(event);
-    value.Set("key_code", ui::KeycodeConverter::DomKeyToKeyString(
-                              ui::DomKey(key.dom_key)));
+    value.key_code =
+        ui::KeycodeConverter::DomKeyToKeyString(ui::DomKey(key.dom_key));
   } else if (event.GetType() == WebInputEvent::Type::kMouseWheel) {
     const auto& wheel = static_cast<const blink::WebMouseWheelEvent&>(event);
     AddMouse(value, wheel);
-    value.Set("delta_x", wheel.delta_x);
-    value.Set("delta_y", wheel.delta_y);
-    value.Set("wheel_ticks_x", wheel.wheel_ticks_x);
-    value.Set("wheel_ticks_y", wheel.wheel_ticks_y);
-    value.Set("has_precise_scrolling_deltas",
-              wheel.delta_units ==
-                  ui::ScrollGranularity::kScrollByPrecisePixel);
+    value.delta_x = wheel.delta_x;
+    value.delta_y = wheel.delta_y;
+    value.wheel_ticks_x = wheel.wheel_ticks_x;
+    value.wheel_ticks_y = wheel.wheel_ticks_y;
+    value.has_precise_scrolling_deltas =
+        wheel.delta_units == ui::ScrollGranularity::kScrollByPrecisePixel;
   } else if (WebInputEvent::IsMouseEventType(event.GetType())) {
     AddMouse(value, static_cast<const blink::WebMouseEvent&>(event));
   }

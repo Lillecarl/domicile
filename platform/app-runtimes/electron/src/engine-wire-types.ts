@@ -873,6 +873,59 @@ export type ElectronRequest =
       /** The window. */
       window: number;
       method: "debugger_detach";
+    }
+  | {
+      /** input-event. */
+      events: boolean;
+      /** before-input-event. */
+      keys: boolean;
+      /** before-mouse-event. */
+      mouse: boolean;
+      type: "listen_input";
+      /** The window. */
+      window: number;
+    }
+  | {
+      /** The before_input's or before_mouse's ask, from 1. */
+      ask: number;
+      /** Whether a listener prevented it. */
+      prevent: boolean;
+      type: "input_answer";
+      /** The window. */
+      window: number;
+    }
+  | {
+      /** The event. */
+      event: SyntheticInput;
+      type: "send_input_event";
+      /** The window. */
+      window: number;
+    }
+  | {
+      /** Whether muted. */
+      muted: boolean;
+      type: "set_audio_muted";
+      /** The window. */
+      window: number;
+    }
+  | {
+      /** Whether ignored. */
+      ignore: boolean;
+      type: "set_ignore_menu_shortcuts";
+      /** The window. */
+      window: number;
+    }
+  | {
+      type: "enable_preferred_size_mode";
+      /** The window. */
+      window: number;
+    }
+  | {
+      type: "set_page_user_agent";
+      /** The user agent; "" for its session's again. */
+      user_agent: string;
+      /** The window. */
+      window: number;
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */
@@ -902,6 +955,19 @@ export type HostResolverSource =
 
 /** setImageAnimationPolicy's policy. */
 export type ImageAnimationPolicy = "animate" | "animate_once" | "no_animation";
+
+/** webContents.sendInputEvent's kinds of event. */
+export type InputType =
+  | "keyDown"
+  | "keyUp"
+  | "char"
+  | "mouseDown"
+  | "mouseUp"
+  | "mouseMove"
+  | "mouseEnter"
+  | "mouseLeave"
+  | "contextMenu"
+  | "mouseWheel";
 
 /** One entry of a menu the shell draws, with only what it shows. */
 export type MenuEntry = {
@@ -934,6 +1000,9 @@ export type MenuItemType =
 
 /** The kind of box dialog.showMessageBox asks for, which picks its icon. */
 export type MessageBoxType = "none" | "info" | "error" | "question" | "warning";
+
+/** A mouse button, by Electron's name. */
+export type MouseButton = "left" | "middle" | "right";
 
 /** Node.js in a window's page, as Electron gives a window that isn't sandboxed: its preload loads through Node's require, in its own world, or in the page's without context isolation. */
 export type Node = {
@@ -970,6 +1039,44 @@ export type StopFindAction =
   | "clear_selection"
   | "keep_selection"
   | "activate_selection";
+
+/** webContents.sendInputEvent's event. What a kind of event does not have is left out. */
+export type SyntheticInput = {
+  /** A mouse event's button. Left out, a mouseDown's and mouseUp's is left, and the rest have none. */
+  button?: MouseButton | undefined;
+  /** Whether a mouseWheel may scroll. Left out, it may. */
+  can_scroll?: boolean | undefined;
+  /** A mouse event's clicks. Left out, 1. */
+  click_count?: number | undefined;
+  /** A mouseWheel's sideways scroll. */
+  delta_x?: number | undefined;
+  /** A mouseWheel's scroll. */
+  delta_y?: number | undefined;
+  /** Where on the screen. Left out, x. */
+  global_x?: number | undefined;
+  /** Where on the screen. Left out, y. */
+  global_y?: number | undefined;
+  /** Whether a mouseWheel's deltas are pixels. */
+  has_precise_scrolling_deltas?: boolean | undefined;
+  /** A key's, as an accelerator names it: "a", "Enter", "F5", "Space". A key needs it. */
+  key_code?: string | undefined;
+  /** shift, control, ctrl, alt, meta, command, cmd, iskeypad, isautorepeat, leftbuttondown, middlebuttondown, rightbuttondown, capslock, numlock, left or right, in any case. */
+  modifiers?: readonly string[] | undefined;
+  /** A mouse event's movement. */
+  movement_x?: number | undefined;
+  /** A mouse event's movement. */
+  movement_y?: number | undefined;
+  /** Its kind. */
+  type: InputType;
+  /** A mouseWheel's sideways notches. */
+  wheel_ticks_x?: number | undefined;
+  /** A mouseWheel's notches. */
+  wheel_ticks_y?: number | undefined;
+  /** Where in the page. */
+  x?: number | undefined;
+  /** Where in the page. */
+  y?: number | undefined;
+};
 
 /** Where a window holds one of its views, in CSS pixels from the top left of the window's page, as the app asked: the shell lays the view out there or elsewhere. */
 export type ViewPlacement = {

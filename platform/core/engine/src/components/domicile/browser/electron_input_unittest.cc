@@ -6,7 +6,7 @@
 #include <variant>
 
 #include "base/time/time.h"
-#include "base/values.h"
+#include "components/domicile/common/electron_events.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/skia/include/core/SkBitmap.h"
@@ -36,21 +36,15 @@ TEST(ElectronInputTest, AKeyIsBeforeInputEventsInput) {
   key.dom_key = ui::DomKey::FromCharacter('a');
   key.dom_code = static_cast<int>(ui::DomCode::US_A);
 
-  EXPECT_EQ(ElectronKeyInput(key),
-            base::DictValue()
-                .Set("type", "keyDown")
-                .Set("key", "a")
-                .Set("code", "KeyA")
-                .Set("is_auto_repeat", true)
-                .Set("is_composing", false)
-                .Set("shift", false)
-                .Set("control", true)
-                .Set("alt", false)
-                .Set("meta", false)
-                .Set("location", 0)
-                .Set("modifiers",
-                     base::ListValue().Append("control").Append(
-                         "isautorepeat")));
+  EXPECT_EQ(
+      ElectronKeyInput(key),
+      (electron_wire::KeyInput{.code = "KeyA",
+                               .control = true,
+                               .is_auto_repeat = true,
+                               .key = "a",
+                               .location = 0,
+                               .modifiers = {"control", "isautorepeat"},
+                               .type = electron_wire::KeyInputType::kKeyDown}));
 }
 
 TEST(ElectronInputTest, AMouseEventHasItsPlaceAndButton) {
@@ -59,26 +53,26 @@ TEST(ElectronInputTest, AMouseEventHasItsPlaceAndButton) {
                              blink::WebMouseEvent::Button::kRight, 2,
                              WebInputEvent::kShiftKey, base::TimeTicks());
 
-  EXPECT_EQ(ElectronInputEventValue(mouse),
-            base::DictValue()
-                .Set("type", "mouseDown")
-                .Set("modifiers", base::ListValue().Append("shift"))
-                .Set("x", 10.0)
-                .Set("y", 20.0)
-                .Set("global_x", 110.0)
-                .Set("global_y", 220.0)
-                .Set("movement_x", 0)
-                .Set("movement_y", 0)
-                .Set("click_count", 2)
-                .Set("button", "right"));
+  EXPECT_EQ(
+      ElectronInputEventOf(mouse),
+      (electron_wire::InputEvent{.button = electron_wire::MouseButton::kRight,
+                                 .click_count = 2,
+                                 .global_x = 110,
+                                 .global_y = 220,
+                                 .modifiers = {"shift"},
+                                 .movement_x = 0,
+                                 .movement_y = 0,
+                                 .type = "mouseDown",
+                                 .x = 10,
+                                 .y = 20}));
 }
 
 TEST(ElectronInputTest, AnInputEventIsNamedAsElectronNamesIt) {
-  EXPECT_EQ(*ElectronInputEventValue(
-                 blink::WebMouseEvent(WebInputEvent::Type::kMouseMove, 0,
-                                      base::TimeTicks()))
-                 .FindString("type"),
-            "mouseMove");
+  EXPECT_EQ(
+      ElectronInputEventOf(blink::WebMouseEvent(WebInputEvent::Type::kMouseMove,
+                                                0, base::TimeTicks()))
+          .type,
+      "mouseMove");
 }
 
 TEST(ElectronInputTest, ASentKeyDownIsARawKeyDownThatTypesNothing) {

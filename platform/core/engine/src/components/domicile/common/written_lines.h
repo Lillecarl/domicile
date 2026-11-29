@@ -34,6 +34,9 @@ namespace domicile::wire {
 struct ChromeLineHello {
   bool checked = false;
   uint32_t protocol_version = 0;
+
+  friend bool operator==(const ChromeLineHello&,
+                         const ChromeLineHello&) = default;
 };
 
 // First message from an app's connection, in place of `Hello`.
@@ -43,6 +46,9 @@ struct ChromeLineHello {
 // `docs/architecture/APP-MODULES.md`.
 struct ChromeLineAppHello {
   uint32_t protocol_version = 0;
+
+  friend bool operator==(const ChromeLineAppHello&,
+                         const ChromeLineAppHello&) = default;
 };
 
 // Spawn a client process (argv) for a keybinding, the launcher or
@@ -55,6 +61,9 @@ struct ChromeLineAppHello {
 struct ChromeLineSpawn {
   std::vector<std::string> command;
   std::optional<std::string> from;
+
+  friend bool operator==(const ChromeLineSpawn&,
+                         const ChromeLineSpawn&) = default;
 };
 
 // The pointer the engine draws, in [`ChromeMessage::DeskCursor`].
@@ -67,6 +76,8 @@ struct CursorImage {
   double scale = 0;
   // In pixels.
   std::array<uint32_t, 2> size = {};
+
+  friend bool operator==(const CursorImage&, const CursorImage&) = default;
 };
 
 // The pointer on screen, or `None` while it is hidden.
@@ -76,6 +87,9 @@ struct CursorImage {
 // compositor has no pointer image of its own.
 struct ChromeLineDeskCursor {
   std::optional<CursorImage> image;
+
+  friend bool operator==(const ChromeLineDeskCursor&,
+                         const ChromeLineDeskCursor&) = default;
 };
 
 // What an agent seat's input into the browser's pages reached, in
@@ -88,6 +102,9 @@ struct ChromeLineAgentInputReached {
   std::optional<std::string> refused;
   uint64_t serial = 0;
   std::optional<std::string> window;
+
+  friend bool operator==(const ChromeLineAgentInputReached&,
+                         const ChromeLineAgentInputReached&) = default;
 };
 
 // The user's own input reached browser window `window`, which agent
@@ -100,6 +117,9 @@ struct ChromeLinePersonInAgentsWindow {
   bool keyboard = false;
   std::string seat;
   std::string window;
+
+  friend bool operator==(const ChromeLinePersonInAgentsWindow&,
+                         const ChromeLinePersonInAgentsWindow&) = default;
 };
 
 // The text around a field's cursor, in [`TextField`].
@@ -107,6 +127,8 @@ struct Surrounding {
   uint32_t anchor = 0;
   uint32_t cursor = 0;
   std::string text;
+
+  friend bool operator==(const Surrounding&, const Surrounding&) = default;
 };
 
 // The browser's focused text field, in [`ChromeMessage::TextInput`].
@@ -121,6 +143,8 @@ struct TextField {
   // The text around the cursor, with the cursor and the selection's other
   // end as byte offsets into it.
   std::optional<Surrounding> surrounding;
+
+  friend bool operator==(const TextField&, const TextField&) = default;
 };
 
 // The browser's focused text field, as an editor for the desk's input
@@ -129,6 +153,9 @@ struct TextField {
 // page's. See `docs/architecture/TEXT-INPUT.md`.
 struct ChromeLineTextInput {
   TextField field;
+
+  friend bool operator==(const ChromeLineTextInput&,
+                         const ChromeLineTextInput&) = default;
 };
 
 // A key typed into a browser field while the input method composes
@@ -138,6 +165,9 @@ struct ChromeLineTextInput {
 struct ChromeLineKeyForInputMethod {
   uint32_t keycode = 0;
   bool pressed = false;
+
+  friend bool operator==(const ChromeLineKeyForInputMethod&,
+                         const ChromeLineKeyForInputMethod&) = default;
 };
 
 // Each line as its reader reads it, tag and all.

@@ -140,6 +140,26 @@ base::DictValue FieldsOf(const EventDownloadUpdated& value);
 base::DictValue FieldsOf(const EventPageResult& value);
 base::DictValue FieldsOf(const EventDevtoolsEvent& value);
 base::DictValue FieldsOf(const EventDebuggerDetached& value);
+base::DictValue FieldsOf(const EventConsoleMessage& value);
+base::DictValue FieldsOf(const EventPreloadError& value);
+base::DictValue FieldsOf(const EventResponsive& value);
+base::DictValue FieldsOf(const EventHtmlFullscreen& value);
+base::DictValue FieldsOf(const EventMediaPlaying& value);
+base::DictValue FieldsOf(const EventAudible& value);
+base::DictValue FieldsOf(const EventFavicons& value);
+base::DictValue FieldsOf(const EventTargetUrl& value);
+base::DictValue FieldsOf(const EventZoomAsked& value);
+base::DictValue FieldsOf(const EventThemeColor& value);
+base::DictValue FieldsOf(const EventCursorChanged& value);
+base::DictValue FieldsOf(const EventPreferredSize& value);
+base::DictValue FieldsOf(const EventContentBounds& value);
+base::DictValue FieldsOf(const KeyInput& value);
+base::Value ValueOf(const KeyInput& value);
+base::DictValue FieldsOf(const EventBeforeInput& value);
+base::DictValue FieldsOf(const InputEvent& value);
+base::Value ValueOf(const InputEvent& value);
+base::DictValue FieldsOf(const EventBeforeMouse& value);
+base::DictValue FieldsOf(const EventInputEvent& value);
 
 template <typename T>
 base::Value ValueOf(const std::optional<T>& value) {
@@ -741,6 +761,222 @@ base::DictValue FieldsOf(const EventDebuggerDetached& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const EventConsoleMessage& value) {
+  base::DictValue dict;
+  dict.Set("level", ValueOf(value.level));
+  dict.Set("line", ValueOf(value.line));
+  dict.Set("message", ValueOf(value.message));
+  dict.Set("source", ValueOf(value.source));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPreloadError& value) {
+  base::DictValue dict;
+  dict.Set("message", ValueOf(value.message));
+  dict.Set("name", ValueOf(value.name));
+  dict.Set("stack", ValueOf(value.stack));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventResponsive& value) {
+  base::DictValue dict;
+  dict.Set("responsive", ValueOf(value.responsive));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventHtmlFullscreen& value) {
+  base::DictValue dict;
+  dict.Set("fullscreen", ValueOf(value.fullscreen));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventMediaPlaying& value) {
+  base::DictValue dict;
+  dict.Set("playing", ValueOf(value.playing));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventAudible& value) {
+  base::DictValue dict;
+  dict.Set("audible", ValueOf(value.audible));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventFavicons& value) {
+  base::DictValue dict;
+  dict.Set("urls", ValueOf(value.urls));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventTargetUrl& value) {
+  base::DictValue dict;
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventZoomAsked& value) {
+  base::DictValue dict;
+  dict.Set("window", ValueOf(value.window));
+  dict.Set("zoom_in", ValueOf(value.zoom_in));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventThemeColor& value) {
+  base::DictValue dict;
+  if (value.color) {
+    dict.Set("color", ValueOf(*value.color));
+  }
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventCursorChanged& value) {
+  base::DictValue dict;
+  dict.Set("cursor", ValueOf(value.cursor));
+  if (value.height) {
+    dict.Set("height", ValueOf(*value.height));
+  }
+  if (value.hotspot_x) {
+    dict.Set("hotspot_x", ValueOf(*value.hotspot_x));
+  }
+  if (value.hotspot_y) {
+    dict.Set("hotspot_y", ValueOf(*value.hotspot_y));
+  }
+  if (value.image) {
+    dict.Set("image", ValueOf(*value.image));
+  }
+  if (value.scale) {
+    dict.Set("scale", ValueOf(*value.scale));
+  }
+  if (value.width) {
+    dict.Set("width", ValueOf(*value.width));
+  }
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPreferredSize& value) {
+  base::DictValue dict;
+  dict.Set("height", ValueOf(value.height));
+  dict.Set("width", ValueOf(value.width));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventContentBounds& value) {
+  base::DictValue dict;
+  dict.Set("height", ValueOf(value.height));
+  dict.Set("width", ValueOf(value.width));
+  dict.Set("window", ValueOf(value.window));
+  dict.Set("x", ValueOf(value.x));
+  dict.Set("y", ValueOf(value.y));
+  return dict;
+}
+
+base::DictValue FieldsOf(const KeyInput& value) {
+  base::DictValue dict;
+  dict.Set("alt", ValueOf(value.alt));
+  dict.Set("code", ValueOf(value.code));
+  dict.Set("control", ValueOf(value.control));
+  dict.Set("is_auto_repeat", ValueOf(value.is_auto_repeat));
+  dict.Set("is_composing", ValueOf(value.is_composing));
+  dict.Set("key", ValueOf(value.key));
+  dict.Set("location", ValueOf(value.location));
+  dict.Set("meta", ValueOf(value.meta));
+  dict.Set("modifiers", ValueOf(value.modifiers));
+  dict.Set("shift", ValueOf(value.shift));
+  dict.Set("type", ValueOf(value.type));
+  return dict;
+}
+
+base::Value ValueOf(const KeyInput& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventBeforeInput& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  dict.Set("input", ValueOf(value.input));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const InputEvent& value) {
+  base::DictValue dict;
+  if (value.button) {
+    dict.Set("button", ValueOf(*value.button));
+  }
+  if (value.click_count) {
+    dict.Set("click_count", ValueOf(*value.click_count));
+  }
+  if (value.delta_x) {
+    dict.Set("delta_x", ValueOf(*value.delta_x));
+  }
+  if (value.delta_y) {
+    dict.Set("delta_y", ValueOf(*value.delta_y));
+  }
+  if (value.global_x) {
+    dict.Set("global_x", ValueOf(*value.global_x));
+  }
+  if (value.global_y) {
+    dict.Set("global_y", ValueOf(*value.global_y));
+  }
+  if (value.has_precise_scrolling_deltas) {
+    dict.Set("has_precise_scrolling_deltas", ValueOf(*value.has_precise_scrolling_deltas));
+  }
+  if (value.key_code) {
+    dict.Set("key_code", ValueOf(*value.key_code));
+  }
+  dict.Set("modifiers", ValueOf(value.modifiers));
+  if (value.movement_x) {
+    dict.Set("movement_x", ValueOf(*value.movement_x));
+  }
+  if (value.movement_y) {
+    dict.Set("movement_y", ValueOf(*value.movement_y));
+  }
+  dict.Set("type", ValueOf(value.type));
+  if (value.wheel_ticks_x) {
+    dict.Set("wheel_ticks_x", ValueOf(*value.wheel_ticks_x));
+  }
+  if (value.wheel_ticks_y) {
+    dict.Set("wheel_ticks_y", ValueOf(*value.wheel_ticks_y));
+  }
+  if (value.x) {
+    dict.Set("x", ValueOf(*value.x));
+  }
+  if (value.y) {
+    dict.Set("y", ValueOf(*value.y));
+  }
+  return dict;
+}
+
+base::Value ValueOf(const InputEvent& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventBeforeMouse& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  dict.Set("mouse", ValueOf(value.mouse));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventInputEvent& value) {
+  base::DictValue dict;
+  dict.Set("event", ValueOf(value.event));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
 }  // namespace
 
 base::DictValue WriteLine(const EventReady& line) {
@@ -1001,6 +1237,102 @@ base::DictValue WriteLine(const EventDebuggerDetached& line) {
   return dict;
 }
 
+base::DictValue WriteLine(const EventConsoleMessage& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "console_message");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPreloadError& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "preload_error");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventResponsive& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "responsive");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventHtmlFullscreen& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "html_fullscreen");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventMediaPlaying& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "media_playing");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventAudible& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "audible");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventFavicons& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "favicons");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventTargetUrl& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "target_url");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventZoomAsked& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "zoom_asked");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventThemeColor& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "theme_color");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventCursorChanged& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "cursor_changed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPreferredSize& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "preferred_size");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventContentBounds& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "content_bounds");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventBeforeInput& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "before_input");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventBeforeMouse& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "before_mouse");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventInputEvent& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "input_event");
+  return dict;
+}
+
 std::string_view NameOf(MediaType value) {
   switch (value) {
     case MediaType::kNone:
@@ -1041,6 +1373,30 @@ std::string_view NameOf(DownloadState value) {
       return "canceled";
     case DownloadState::kInterrupted:
       return "interrupted";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(ConsoleLevel value) {
+  switch (value) {
+    case ConsoleLevel::kDebug:
+      return "debug";
+    case ConsoleLevel::kInfo:
+      return "info";
+    case ConsoleLevel::kWarning:
+      return "warning";
+    case ConsoleLevel::kError:
+      return "error";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(KeyInputType value) {
+  switch (value) {
+    case KeyInputType::kKeyDown:
+      return "keyDown";
+    case KeyInputType::kKeyUp:
+      return "keyUp";
   }
   NOTREACHED();
 }

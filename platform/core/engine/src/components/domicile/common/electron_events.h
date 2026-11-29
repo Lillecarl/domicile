@@ -30,6 +30,8 @@ struct Scheme {
   // protocol.registerSchemesAsPrivileged's privileges, by name.
   std::vector<std::string> privileges;
   std::string scheme;
+
+  friend bool operator==(const Scheme&, const Scheme&) = default;
 };
 
 // The engine's answer to hello.
@@ -40,17 +42,24 @@ struct EventReady {
   std::vector<Scheme> schemes;
   // The engine's own user agent, which Electron's is made from.
   std::string user_agent;
+
+  friend bool operator==(const EventReady&, const EventReady&) = default;
 };
 
 // A line the engine refused, or a hello.
 struct EventRefused {
   std::string why;
+
+  friend bool operator==(const EventRefused&, const EventRefused&) = default;
 };
 
 // An open_window, or an allowed window_open_answer, opened its window.
 struct EventWindowOpened {
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWindowOpened&,
+                         const EventWindowOpened&) = default;
 };
 
 // A request of the window's the engine refused.
@@ -58,6 +67,9 @@ struct EventWindowRefused {
   std::string why;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWindowRefused&,
+                         const EventWindowRefused&) = default;
 };
 
 // A page asked for a new window (window.open, a target="_blank" link, a middle
@@ -73,18 +85,27 @@ struct EventWindowOpen {
   std::string url;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWindowOpen&,
+                         const EventWindowOpen&) = default;
 };
 
 // The main frame's DOMContentLoaded: Electron's dom-ready.
 struct EventWindowDomReady {
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWindowDomReady&,
+                         const EventWindowDomReady&) = default;
 };
 
 // The page finished loading.
 struct EventWindowLoaded {
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWindowLoaded&,
+                         const EventWindowLoaded&) = default;
 };
 
 // The page's title changed.
@@ -92,12 +113,18 @@ struct EventTitleChanged {
   std::string title;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventTitleChanged&,
+                         const EventTitleChanged&) = default;
 };
 
 // The window closed.
 struct EventWindowClosed {
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWindowClosed&,
+                         const EventWindowClosed&) = default;
 };
 
 // The user asked to close the window: the app decides, as a BrowserWindow's
@@ -105,6 +132,9 @@ struct EventWindowClosed {
 struct EventCloseAsked {
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventCloseAsked&,
+                         const EventCloseAsked&) = default;
 };
 
 // What the page is now, each time any of it changes.
@@ -129,6 +159,9 @@ struct EventPageState {
   bool waiting = false;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventPageState&,
+                         const EventPageState&) = default;
 };
 
 // A find_in_page search's last answer, as Electron's found-in-page.
@@ -139,6 +172,9 @@ struct EventFoundInPage {
   Rect selection;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventFoundInPage&,
+                         const EventFoundInPage&) = default;
 };
 
 // What the page can do at a context menu's focus.
@@ -151,6 +187,8 @@ struct EditFlags {
   bool can_redo = false;
   bool can_select_all = false;
   bool can_undo = false;
+
+  friend bool operator==(const EditFlags&, const EditFlags&) = default;
 };
 
 // What a context menu's media is and can do.
@@ -168,6 +206,8 @@ struct MediaFlags {
   bool is_muted = false;
   bool is_paused = false;
   bool is_showing_picture_in_picture = false;
+
+  friend bool operator==(const MediaFlags&, const MediaFlags&) = default;
 };
 
 // What a context menu is over.
@@ -206,6 +246,9 @@ struct EventContextMenu {
   int32_t window = 0;
   int32_t x = 0;
   int32_t y = 0;
+
+  friend bool operator==(const EventContextMenu&,
+                         const EventContextMenu&) = default;
 };
 
 // The size the shell gives a page, a window's or a view's.
@@ -214,6 +257,8 @@ struct EventResized {
   int32_t width = 0;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventResized&, const EventResized&) = default;
 };
 
 // The user chose an entry of the window's menu bar.
@@ -222,6 +267,9 @@ struct EventMenuClicked {
   int32_t command = 0;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventMenuClicked&,
+                         const EventMenuClicked&) = default;
 };
 
 // The mouse's back or forward button, as Electron's app-command names it.
@@ -236,6 +284,9 @@ struct EventAppCommand {
   AppCommand command;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventAppCommand&,
+                         const EventAppCommand&) = default;
 };
 
 // What the shell made the window, each time that changes.
@@ -245,6 +296,9 @@ struct EventWindowState {
   bool minimized = false;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWindowState&,
+                         const EventWindowState&) = default;
 };
 
 // A popup menu closed.
@@ -254,6 +308,9 @@ struct EventPopupMenuClosed {
   int32_t popup = 0;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventPopupMenuClosed&,
+                         const EventPopupMenuClosed&) = default;
 };
 
 // The user answered a show_message_box.
@@ -264,12 +321,17 @@ struct EventMessageBoxAnswered {
   int32_t response = 0;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventMessageBoxAnswered&,
+                         const EventMessageBoxAnswered&) = default;
 };
 
 // A frame of a page, by Chromium's ids for it.
 struct Frame {
   int32_t process = 0;
   int32_t routing = 0;
+
+  friend bool operator==(const Frame&, const Frame&) = default;
 };
 
 // A navigation in a frame of the page: did-start-navigation.
@@ -283,6 +345,9 @@ struct EventNavigationStarted {
   std::string url;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventNavigationStarted&,
+                         const EventNavigationStarted&) = default;
 };
 
 // A server redirected one: did-redirect-navigation.
@@ -296,6 +361,9 @@ struct EventNavigationRedirected {
   std::string url;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventNavigationRedirected&,
+                         const EventNavigationRedirected&) = default;
 };
 
 // A document committed: did-navigate, did-frame-navigate or
@@ -312,6 +380,9 @@ struct EventNavigationCommitted {
   std::string url;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventNavigationCommitted&,
+                         const EventNavigationCommitted&) = default;
 };
 
 // The page navigates a frame itself (a link, a form, a script), or a server
@@ -331,6 +402,9 @@ struct EventWillNavigate {
   std::string url;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWillNavigate&,
+                         const EventWillNavigate&) = default;
 };
 
 // A frame failed to load: did-fail-load.
@@ -344,6 +418,9 @@ struct EventLoadFailed {
   std::string url;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventLoadFailed&,
+                         const EventLoadFailed&) = default;
 };
 
 // A frame other than the main frame finished loading.
@@ -351,6 +428,9 @@ struct EventFrameLoaded {
   Frame frame;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventFrameLoaded&,
+                         const EventFrameLoaded&) = default;
 };
 
 // A frame was created.
@@ -359,6 +439,9 @@ struct EventFrameCreated {
   bool main_frame = false;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventFrameCreated&,
+                         const EventFrameCreated&) = default;
 };
 
 // The page's beforeunload asked to stay: the app's will-prevent-unload decides,
@@ -368,12 +451,17 @@ struct EventWillPreventUnload {
   int32_t ask = 0;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventWillPreventUnload&,
+                         const EventWillPreventUnload&) = default;
 };
 
 // A new document replaced the page: its ports and listeners are gone.
 struct EventPageGone {
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventPageGone&, const EventPageGone&) = default;
 };
 
 // ipcRenderer.send in the page.
@@ -384,6 +472,9 @@ struct EventIpcMessage {
   std::string channel;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventIpcMessage&,
+                         const EventIpcMessage&) = default;
 };
 
 // ipcRenderer.invoke in the page, answered by ipc_reply.
@@ -396,6 +487,9 @@ struct EventIpcInvoke {
   int32_t invoke = 0;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventIpcInvoke&,
+                         const EventIpcInvoke&) = default;
 };
 
 // ipcRenderer.sendSync in the page, which waits for its ipc_reply.
@@ -408,6 +502,9 @@ struct EventIpcSendSync {
   int32_t invoke = 0;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventIpcSendSync&,
+                         const EventIpcSendSync&) = default;
 };
 
 // ipcRenderer.postMessage in the page: a message and the page's ends of ports.
@@ -419,6 +516,8 @@ struct EventIpcPost {
   std::vector<std::string> ports;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventIpcPost&, const EventIpcPost&) = default;
 };
 
 // Data the page posted on a port whose other end is the main process's.
@@ -429,6 +528,9 @@ struct EventPortMessage {
   std::string port;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventPortMessage&,
+                         const EventPortMessage&) = default;
 };
 
 // The page's end of a port closed.
@@ -438,6 +540,9 @@ struct EventPortClosed {
   std::string port;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventPortClosed&,
+                         const EventPortClosed&) = default;
 };
 
 // What an execute_javascript gave, or why it gave nothing.
@@ -449,6 +554,9 @@ struct EventJavascriptResult {
   std::optional<base::Value> result;
   // The window, numbered by the host from 1.
   int32_t window = 0;
+
+  friend bool operator==(const EventJavascriptResult&,
+                         const EventJavascriptResult&) = default;
 };
 
 // A page's request in a scheme its session handles, which the app answers with
@@ -466,6 +574,9 @@ struct EventProtocolRequest {
   std::string session;
   // Its URL.
   std::string url;
+
+  friend bool operator==(const EventProtocolRequest&,
+                         const EventProtocolRequest&) = default;
 };
 
 // A session.webRequest event of a page's request.
@@ -503,6 +614,9 @@ struct EventWebRequest {
   std::string url;
   // The window whose page asked, if a page did.
   std::optional<int32_t> window;
+
+  friend bool operator==(const EventWebRequest&,
+                         const EventWebRequest&) = default;
 };
 
 // A page's permission request, which waits for a permission_answer.
@@ -519,6 +633,9 @@ struct EventPermissionRequest {
   std::string session;
   // The window whose page asked, if a page did.
   std::optional<int32_t> window;
+
+  friend bool operator==(const EventPermissionRequest&,
+                         const EventPermissionRequest&) = default;
 };
 
 // A download a page started, as will-download's DownloadItem first reads it. It
@@ -552,6 +669,9 @@ struct EventWillDownload {
   std::vector<std::string> url_chain;
   // The window whose page started it, if a page did.
   std::optional<int32_t> window;
+
+  friend bool operator==(const EventWillDownload&,
+                         const EventWillDownload&) = default;
 };
 
 // A download's DownloadItem state, by Electron's names.
@@ -587,6 +707,9 @@ struct EventDownloadUpdated {
   DownloadState state;
   // Its size, or 0 when unknown.
   double total_bytes = 0;
+
+  friend bool operator==(const EventDownloadUpdated&,
+                         const EventDownloadUpdated&) = default;
 };
 
 // The answer to a page_call.
@@ -598,6 +721,9 @@ struct EventPageResult {
   std::optional<base::Value> result;
   // The window.
   int32_t window = 0;
+
+  friend bool operator==(const EventPageResult&,
+                         const EventPageResult&) = default;
 };
 
 // An event of one of the page's DevTools clients, which page calls drive.
@@ -613,6 +739,9 @@ struct EventDevtoolsEvent {
   std::optional<std::string> session_id;
   // The window.
   int32_t window = 0;
+
+  friend bool operator==(const EventDevtoolsEvent&,
+                         const EventDevtoolsEvent&) = default;
 };
 
 // webContents.debugger's client went, with its page or for `reason`.
@@ -621,12 +750,308 @@ struct EventDebuggerDetached {
   std::string reason;
   // The window.
   int32_t window = 0;
+
+  friend bool operator==(const EventDebuggerDetached&,
+                         const EventDebuggerDetached&) = default;
+};
+
+// console-message's level, by Electron's name.
+enum class ConsoleLevel {
+  kDebug,
+  kInfo,
+  kWarning,
+  kError,
+};
+
+// console-message.
+struct EventConsoleMessage {
+  // Its level.
+  ConsoleLevel level;
+  // Its line.
+  int32_t line = 0;
+  // The message.
+  std::string message;
+  // Its script's URL.
+  std::string source;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventConsoleMessage&,
+                         const EventConsoleMessage&) = default;
+};
+
+// preload-error: what the preload threw, or a SyntaxError for one that did not
+// compile.
+struct EventPreloadError {
+  // Its message.
+  std::string message;
+  // Its name.
+  std::string name;
+  // Its stack; "" for a thrown value with none.
+  std::string stack;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventPreloadError&,
+                         const EventPreloadError&) = default;
+};
+
+// unresponsive, and responsive once the page answers again.
+struct EventResponsive {
+  // Whether it answers.
+  bool responsive = false;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventResponsive&,
+                         const EventResponsive&) = default;
+};
+
+// enter- and leave-html-full-screen.
+struct EventHtmlFullscreen {
+  // Whether full screen.
+  bool fullscreen = false;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventHtmlFullscreen&,
+                         const EventHtmlFullscreen&) = default;
+};
+
+// media-started-playing, and media-paused.
+struct EventMediaPlaying {
+  // Whether playing.
+  bool playing = false;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventMediaPlaying&,
+                         const EventMediaPlaying&) = default;
+};
+
+// audio-state-changed.
+struct EventAudible {
+  // Whether audible.
+  bool audible = false;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventAudible&, const EventAudible&) = default;
+};
+
+// page-favicon-updated.
+struct EventFavicons {
+  // The icons' URLs.
+  std::vector<std::string> urls;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventFavicons&, const EventFavicons&) = default;
+};
+
+// update-target-url: the link under the pointer.
+struct EventTargetUrl {
+  // The link; "" for none.
+  std::string url;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventTargetUrl&,
+                         const EventTargetUrl&) = default;
+};
+
+// zoom-changed: Ctrl+wheel or a pinch the page left alone.
+struct EventZoomAsked {
+  // The window.
+  int32_t window = 0;
+  // Whether in.
+  bool zoom_in = false;
+
+  friend bool operator==(const EventZoomAsked&,
+                         const EventZoomAsked&) = default;
+};
+
+// did-change-theme-color.
+struct EventThemeColor {
+  // The color as "#RRGGBB". Left out for none.
+  std::optional<std::string> color;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventThemeColor&,
+                         const EventThemeColor&) = default;
+};
+
+// cursor-changed. A custom one also has its picture.
+struct EventCursorChanged {
+  // Its type, by Electron's name.
+  std::string cursor;
+  // A custom one's height.
+  std::optional<int32_t> height;
+  // A custom one's hotspot.
+  std::optional<int32_t> hotspot_x;
+  // A custom one's hotspot.
+  std::optional<int32_t> hotspot_y;
+  // A custom one's picture, a PNG data: URL.
+  std::optional<std::string> image;
+  // A custom one's scale.
+  std::optional<double> scale;
+  // A custom one's width.
+  std::optional<int32_t> width;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventCursorChanged&,
+                         const EventCursorChanged&) = default;
+};
+
+// preferred-size-changed, after enable_preferred_size_mode.
+struct EventPreferredSize {
+  // Its height.
+  int32_t height = 0;
+  // Its width.
+  int32_t width = 0;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventPreferredSize&,
+                         const EventPreferredSize&) = default;
+};
+
+// content-bounds-updated: the page called window.resizeTo, moveTo or the like.
+struct EventContentBounds {
+  // Its height.
+  int32_t height = 0;
+  // Its width.
+  int32_t width = 0;
+  // The window.
+  int32_t window = 0;
+  // Its left.
+  int32_t x = 0;
+  // Its top.
+  int32_t y = 0;
+
+  friend bool operator==(const EventContentBounds&,
+                         const EventContentBounds&) = default;
+};
+
+// before-input-event's kinds of key event.
+enum class KeyInputType {
+  kKeyDown,
+  kKeyUp,
+};
+
+// before-input-event's input: a key the page has not seen yet.
+struct KeyInput {
+  // Whether Alt is held.
+  bool alt = false;
+  // The physical key, as KeyboardEvent.code names it.
+  std::string code;
+  // Whether Control is held.
+  bool control = false;
+  // Whether the key repeats.
+  bool is_auto_repeat = false;
+  // Whether an input method is composing.
+  bool is_composing = false;
+  // The key, as KeyboardEvent.key names it.
+  std::string key;
+  // KeyboardEvent.location: 0 standard, 1 left, 2 right, 3 keypad.
+  int32_t location = 0;
+  // Whether Meta is held.
+  bool meta = false;
+  // Its modifiers, by Electron's names.
+  std::vector<std::string> modifiers;
+  // Whether Shift is held.
+  bool shift = false;
+  // Down or up.
+  KeyInputType type;
+
+  friend bool operator==(const KeyInput&, const KeyInput&) = default;
+};
+
+// before-input-event, while the app listens: the key waits for input_answer.
+struct EventBeforeInput {
+  // Its ask, from 1.
+  int32_t ask = 0;
+  // The key.
+  KeyInput input;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventBeforeInput&,
+                         const EventBeforeInput&) = default;
+};
+
+// An input event the page gets, by Electron's names: a key's has key_code, a
+// mouse event's its position, button and clicks, a wheel's also its deltas.
+struct InputEvent {
+  // A mouse event's button; left out for none, or one Electron has no name for.
+  std::optional<MouseButton> button;
+  // A mouse event's clicks.
+  std::optional<int32_t> click_count;
+  // A wheel's sideways scroll.
+  std::optional<double> delta_x;
+  // A wheel's scroll.
+  std::optional<double> delta_y;
+  // A mouse event's place on the screen.
+  std::optional<double> global_x;
+  // A mouse event's place on the screen.
+  std::optional<double> global_y;
+  // Whether a wheel's deltas are pixels.
+  std::optional<bool> has_precise_scrolling_deltas;
+  // A key's, as KeyboardEvent.key names it.
+  std::optional<std::string> key_code;
+  // Its modifiers, by Electron's names.
+  std::vector<std::string> modifiers;
+  // A mouse event's movement since the last.
+  std::optional<int32_t> movement_x;
+  // A mouse event's movement since the last.
+  std::optional<int32_t> movement_y;
+  // Its type by Electron's name: "rawKeyDown", "mouseMove",
+  // "gestureScrollBegin".
+  std::string type;
+  // A wheel's sideways notches.
+  std::optional<double> wheel_ticks_x;
+  // A wheel's notches.
+  std::optional<double> wheel_ticks_y;
+  // A mouse event's place in the page.
+  std::optional<double> x;
+  // A mouse event's place in the page.
+  std::optional<double> y;
+
+  friend bool operator==(const InputEvent&, const InputEvent&) = default;
+};
+
+// before-mouse-event, while the app listens: the event waits for input_answer.
+struct EventBeforeMouse {
+  // Its ask, from 1.
+  int32_t ask = 0;
+  // The mouse event.
+  InputEvent mouse;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventBeforeMouse&,
+                         const EventBeforeMouse&) = default;
+};
+
+// input-event, while the app listens: an input event that reached the page.
+struct EventInputEvent {
+  // The event.
+  InputEvent event;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const EventInputEvent&,
+                         const EventInputEvent&) = default;
 };
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(MediaType value);
 std::string_view NameOf(AppCommand value);
 std::string_view NameOf(DownloadState value);
+std::string_view NameOf(ConsoleLevel value);
+std::string_view NameOf(KeyInputType value);
 
 // Each line as its reader reads it, tag and all.
 base::DictValue WriteLine(const EventReady& line);
@@ -672,6 +1097,22 @@ base::DictValue WriteLine(const EventDownloadUpdated& line);
 base::DictValue WriteLine(const EventPageResult& line);
 base::DictValue WriteLine(const EventDevtoolsEvent& line);
 base::DictValue WriteLine(const EventDebuggerDetached& line);
+base::DictValue WriteLine(const EventConsoleMessage& line);
+base::DictValue WriteLine(const EventPreloadError& line);
+base::DictValue WriteLine(const EventResponsive& line);
+base::DictValue WriteLine(const EventHtmlFullscreen& line);
+base::DictValue WriteLine(const EventMediaPlaying& line);
+base::DictValue WriteLine(const EventAudible& line);
+base::DictValue WriteLine(const EventFavicons& line);
+base::DictValue WriteLine(const EventTargetUrl& line);
+base::DictValue WriteLine(const EventZoomAsked& line);
+base::DictValue WriteLine(const EventThemeColor& line);
+base::DictValue WriteLine(const EventCursorChanged& line);
+base::DictValue WriteLine(const EventPreferredSize& line);
+base::DictValue WriteLine(const EventContentBounds& line);
+base::DictValue WriteLine(const EventBeforeInput& line);
+base::DictValue WriteLine(const EventBeforeMouse& line);
+base::DictValue WriteLine(const EventInputEvent& line);
 
 }  // namespace domicile::electron_wire
 

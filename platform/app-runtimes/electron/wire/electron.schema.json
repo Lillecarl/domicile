@@ -5,6 +5,11 @@
       "enum": ["browser-backward", "browser-forward"],
       "type": "string"
     },
+    "ConsoleLevel": {
+      "description": "console-message's level, by Electron's name.",
+      "enum": ["debug", "info", "warning", "error"],
+      "type": "string"
+    },
     "CookieSameSite": {
       "description": "A cookie's SameSite, as Electron names it.",
       "enum": ["unspecified", "no_restriction", "lax", "strict"],
@@ -1572,6 +1577,410 @@
             }
           },
           "required": ["type", "window", "reason"],
+          "type": "object"
+        },
+        {
+          "description": "console-message.",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/ConsoleLevel",
+              "description": "Its level."
+            },
+            "line": {
+              "description": "Its line.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "message": {
+              "description": "The message.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Its script's URL.",
+              "type": "string"
+            },
+            "type": {
+              "const": "console_message",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "level", "message", "line", "source"],
+          "type": "object"
+        },
+        {
+          "description": "preload-error: what the preload threw, or a SyntaxError for one that did not compile.",
+          "properties": {
+            "message": {
+              "description": "Its message.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "stack": {
+              "description": "Its stack; \"\" for a thrown value with none.",
+              "type": "string"
+            },
+            "type": {
+              "const": "preload_error",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "name", "message", "stack"],
+          "type": "object"
+        },
+        {
+          "description": "unresponsive, and responsive once the page answers again.",
+          "properties": {
+            "responsive": {
+              "description": "Whether it answers.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "responsive",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "responsive"],
+          "type": "object"
+        },
+        {
+          "description": "enter- and leave-html-full-screen.",
+          "properties": {
+            "fullscreen": {
+              "description": "Whether full screen.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "html_fullscreen",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "fullscreen"],
+          "type": "object"
+        },
+        {
+          "description": "media-started-playing, and media-paused.",
+          "properties": {
+            "playing": {
+              "description": "Whether playing.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "media_playing",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "playing"],
+          "type": "object"
+        },
+        {
+          "description": "audio-state-changed.",
+          "properties": {
+            "audible": {
+              "description": "Whether audible.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "audible",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "audible"],
+          "type": "object"
+        },
+        {
+          "description": "page-favicon-updated.",
+          "properties": {
+            "type": {
+              "const": "favicons",
+              "type": "string"
+            },
+            "urls": {
+              "description": "The icons' URLs.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "urls"],
+          "type": "object"
+        },
+        {
+          "description": "update-target-url: the link under the pointer.",
+          "properties": {
+            "type": {
+              "const": "target_url",
+              "type": "string"
+            },
+            "url": {
+              "description": "The link; \"\" for none.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url"],
+          "type": "object"
+        },
+        {
+          "description": "zoom-changed: Ctrl+wheel or a pinch the page left alone.",
+          "properties": {
+            "type": {
+              "const": "zoom_asked",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "zoom_in": {
+              "description": "Whether in.",
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "window", "zoom_in"],
+          "type": "object"
+        },
+        {
+          "description": "did-change-theme-color.",
+          "properties": {
+            "color": {
+              "description": "The color as \"#RRGGBB\". Left out for none.",
+              "type": "string"
+            },
+            "type": {
+              "const": "theme_color",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "cursor-changed. A custom one also has its picture.",
+          "properties": {
+            "cursor": {
+              "description": "Its type, by Electron's name.",
+              "type": "string"
+            },
+            "height": {
+              "description": "A custom one's height.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "hotspot_x": {
+              "description": "A custom one's hotspot.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "hotspot_y": {
+              "description": "A custom one's hotspot.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "image": {
+              "description": "A custom one's picture, a PNG data: URL.",
+              "type": "string"
+            },
+            "scale": {
+              "description": "A custom one's scale.",
+              "type": "number"
+            },
+            "type": {
+              "const": "cursor_changed",
+              "type": "string"
+            },
+            "width": {
+              "description": "A custom one's width.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "cursor"],
+          "type": "object"
+        },
+        {
+          "description": "preferred-size-changed, after enable_preferred_size_mode.",
+          "properties": {
+            "height": {
+              "description": "Its height.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "preferred_size",
+              "type": "string"
+            },
+            "width": {
+              "description": "Its width.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "width", "height"],
+          "type": "object"
+        },
+        {
+          "description": "content-bounds-updated: the page called window.resizeTo, moveTo or the like.",
+          "properties": {
+            "height": {
+              "description": "Its height.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "content_bounds",
+              "type": "string"
+            },
+            "width": {
+              "description": "Its width.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "x": {
+              "description": "Its left.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "description": "Its top.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "x", "y", "width", "height"],
+          "type": "object"
+        },
+        {
+          "description": "before-input-event, while the app listens: the key waits for input_answer.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "input": {
+              "$ref": "#/$defs/KeyInput",
+              "description": "The key."
+            },
+            "type": {
+              "const": "before_input",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ask", "input"],
+          "type": "object"
+        },
+        {
+          "description": "before-mouse-event, while the app listens: the event waits for input_answer.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "mouse": {
+              "$ref": "#/$defs/InputEvent",
+              "description": "The mouse event."
+            },
+            "type": {
+              "const": "before_mouse",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ask", "mouse"],
+          "type": "object"
+        },
+        {
+          "description": "input-event, while the app listens: an input event that reached the page.",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/InputEvent",
+              "description": "The event."
+            },
+            "type": {
+              "const": "input_event",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "event"],
           "type": "object"
         }
       ]
@@ -3576,6 +3985,155 @@
           },
           "required": ["type", "window", "call"],
           "type": "object"
+        },
+        {
+          "description": "Which of before-input-event, before-mouse-event and input-event the page's webContents has listeners for.",
+          "properties": {
+            "events": {
+              "description": "input-event.",
+              "type": "boolean"
+            },
+            "keys": {
+              "description": "before-input-event.",
+              "type": "boolean"
+            },
+            "mouse": {
+              "description": "before-mouse-event.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "listen_input",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "keys", "mouse", "events"],
+          "type": "object"
+        },
+        {
+          "description": "A before_input's or before_mouse's listeners ran: whether one prevented the event. Answered in the order asked.",
+          "properties": {
+            "ask": {
+              "description": "The before_input's or before_mouse's ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "prevent": {
+              "description": "Whether a listener prevented it.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "input_answer",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ask", "prevent"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.sendInputEvent.",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/SyntheticInput",
+              "description": "The event."
+            },
+            "type": {
+              "const": "send_input_event",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "event"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setAudioMuted.",
+          "properties": {
+            "muted": {
+              "description": "Whether muted.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_audio_muted",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "muted"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setIgnoreMenuShortcuts: the shell hears none of the keys the page leaves, which run the menu bar's accelerators.",
+          "properties": {
+            "ignore": {
+              "description": "Whether ignored.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_ignore_menu_shortcuts",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ignore"],
+          "type": "object"
+        },
+        {
+          "description": "webPreferences.enablePreferredSizeMode: the page says preferred_size from now on.",
+          "properties": {
+            "type": {
+              "const": "enable_preferred_size_mode",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setUserAgent: the page's own, over its session's, from its next navigation on. open_window's user_agent sets it from the first.",
+          "properties": {
+            "type": {
+              "const": "set_page_user_agent",
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "The user agent; \"\" for its session's again.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "user_agent"],
+          "type": "object"
         }
       ]
     },
@@ -3639,6 +4197,171 @@
     "ImageAnimationPolicy": {
       "description": "setImageAnimationPolicy's policy.",
       "enum": ["animate", "animate_once", "no_animation"],
+      "type": "string"
+    },
+    "InputEvent": {
+      "description": "An input event the page gets, by Electron's names: a key's has key_code, a mouse event's its position, button and clicks, a wheel's also its deltas.",
+      "properties": {
+        "button": {
+          "$ref": "#/$defs/MouseButton",
+          "description": "A mouse event's button; left out for none, or one Electron has no name for."
+        },
+        "click_count": {
+          "description": "A mouse event's clicks.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "delta_x": {
+          "description": "A wheel's sideways scroll.",
+          "type": "number"
+        },
+        "delta_y": {
+          "description": "A wheel's scroll.",
+          "type": "number"
+        },
+        "global_x": {
+          "description": "A mouse event's place on the screen.",
+          "type": "number"
+        },
+        "global_y": {
+          "description": "A mouse event's place on the screen.",
+          "type": "number"
+        },
+        "has_precise_scrolling_deltas": {
+          "description": "Whether a wheel's deltas are pixels.",
+          "type": "boolean"
+        },
+        "key_code": {
+          "description": "A key's, as KeyboardEvent.key names it.",
+          "type": "string"
+        },
+        "modifiers": {
+          "description": "Its modifiers, by Electron's names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "movement_x": {
+          "description": "A mouse event's movement since the last.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "movement_y": {
+          "description": "A mouse event's movement since the last.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "type": {
+          "description": "Its type by Electron's name: \"rawKeyDown\", \"mouseMove\", \"gestureScrollBegin\".",
+          "type": "string"
+        },
+        "wheel_ticks_x": {
+          "description": "A wheel's sideways notches.",
+          "type": "number"
+        },
+        "wheel_ticks_y": {
+          "description": "A wheel's notches.",
+          "type": "number"
+        },
+        "x": {
+          "description": "A mouse event's place in the page.",
+          "type": "number"
+        },
+        "y": {
+          "description": "A mouse event's place in the page.",
+          "type": "number"
+        }
+      },
+      "required": ["type", "modifiers"],
+      "type": "object"
+    },
+    "InputType": {
+      "description": "webContents.sendInputEvent's kinds of event.",
+      "enum": [
+        "keyDown",
+        "keyUp",
+        "char",
+        "mouseDown",
+        "mouseUp",
+        "mouseMove",
+        "mouseEnter",
+        "mouseLeave",
+        "contextMenu",
+        "mouseWheel"
+      ],
+      "type": "string"
+    },
+    "KeyInput": {
+      "description": "before-input-event's input: a key the page has not seen yet.",
+      "properties": {
+        "alt": {
+          "description": "Whether Alt is held.",
+          "type": "boolean"
+        },
+        "code": {
+          "description": "The physical key, as KeyboardEvent.code names it.",
+          "type": "string"
+        },
+        "control": {
+          "description": "Whether Control is held.",
+          "type": "boolean"
+        },
+        "is_auto_repeat": {
+          "description": "Whether the key repeats.",
+          "type": "boolean"
+        },
+        "is_composing": {
+          "description": "Whether an input method is composing.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "The key, as KeyboardEvent.key names it.",
+          "type": "string"
+        },
+        "location": {
+          "description": "KeyboardEvent.location: 0 standard, 1 left, 2 right, 3 keypad.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "meta": {
+          "description": "Whether Meta is held.",
+          "type": "boolean"
+        },
+        "modifiers": {
+          "description": "Its modifiers, by Electron's names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "shift": {
+          "description": "Whether Shift is held.",
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/KeyInputType",
+          "description": "Down or up."
+        }
+      },
+      "required": [
+        "type",
+        "key",
+        "code",
+        "is_auto_repeat",
+        "is_composing",
+        "shift",
+        "control",
+        "alt",
+        "meta",
+        "location",
+        "modifiers"
+      ],
+      "type": "object"
+    },
+    "KeyInputType": {
+      "description": "before-input-event's kinds of key event.",
+      "enum": ["keyDown", "keyUp"],
       "type": "string"
     },
     "MediaFlags": {
@@ -3762,6 +4485,11 @@
       "enum": ["none", "info", "error", "question", "warning"],
       "type": "string"
     },
+    "MouseButton": {
+      "description": "A mouse button, by Electron's name.",
+      "enum": ["left", "middle", "right"],
+      "type": "string"
+    },
     "Node": {
       "description": "Node.js in a window's page, as Electron gives a window that isn't sandboxed: its preload loads through Node's require, in its own world, or in the page's without context isolation.",
       "properties": {
@@ -3849,6 +4577,85 @@
       "description": "What webContents.stopFindInPage does with the match it found.",
       "enum": ["clear_selection", "keep_selection", "activate_selection"],
       "type": "string"
+    },
+    "SyntheticInput": {
+      "description": "webContents.sendInputEvent's event. What a kind of event does not have is left out.",
+      "properties": {
+        "button": {
+          "$ref": "#/$defs/MouseButton",
+          "description": "A mouse event's button. Left out, a mouseDown's and mouseUp's is left, and the rest have none."
+        },
+        "can_scroll": {
+          "description": "Whether a mouseWheel may scroll. Left out, it may.",
+          "type": "boolean"
+        },
+        "click_count": {
+          "description": "A mouse event's clicks. Left out, 1.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "delta_x": {
+          "description": "A mouseWheel's sideways scroll.",
+          "type": "number"
+        },
+        "delta_y": {
+          "description": "A mouseWheel's scroll.",
+          "type": "number"
+        },
+        "global_x": {
+          "description": "Where on the screen. Left out, x.",
+          "type": "number"
+        },
+        "global_y": {
+          "description": "Where on the screen. Left out, y.",
+          "type": "number"
+        },
+        "has_precise_scrolling_deltas": {
+          "description": "Whether a mouseWheel's deltas are pixels.",
+          "type": "boolean"
+        },
+        "key_code": {
+          "description": "A key's, as an accelerator names it: \"a\", \"Enter\", \"F5\", \"Space\". A key needs it.",
+          "type": "string"
+        },
+        "modifiers": {
+          "description": "shift, control, ctrl, alt, meta, command, cmd, iskeypad, isautorepeat, leftbuttondown, middlebuttondown, rightbuttondown, capslock, numlock, left or right, in any case.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "movement_x": {
+          "description": "A mouse event's movement.",
+          "type": "number"
+        },
+        "movement_y": {
+          "description": "A mouse event's movement.",
+          "type": "number"
+        },
+        "type": {
+          "$ref": "#/$defs/InputType",
+          "description": "Its kind."
+        },
+        "wheel_ticks_x": {
+          "description": "A mouseWheel's sideways notches.",
+          "type": "number"
+        },
+        "wheel_ticks_y": {
+          "description": "A mouseWheel's notches.",
+          "type": "number"
+        },
+        "x": {
+          "description": "Where in the page.",
+          "type": "number"
+        },
+        "y": {
+          "description": "Where in the page.",
+          "type": "number"
+        }
+      },
+      "required": ["type"],
+      "type": "object"
     },
     "ViewPlacement": {
       "description": "Where a window holds one of its views, in CSS pixels from the top left of the window's page, as the app asked: the shell lays the view out there or elsewhere.",

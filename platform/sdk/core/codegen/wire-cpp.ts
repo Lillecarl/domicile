@@ -813,6 +813,14 @@ const variantOf = (alternatives: readonly string[]): string => {
     : `std::variant<\n${alternatives.map((alternative) => `    ${alternative}`).join(",\n")}>`;
 };
 
+/** A struct's `==`, member by member, on one line when it fits in 80. */
+const equalityOf = (name: string): string => {
+  const oneLine = `  friend bool operator==(const ${name}&, const ${name}&) = default;`;
+  return oneLine.length <= 80
+    ? oneLine
+    : `  friend bool operator==(const ${name}&,\n                         const ${name}&) = default;`;
+};
+
 const declarationOf = (declaration: Declaration): string => {
   const doc = commentOf(declaration.doc, "");
   switch (declaration.kind) {
@@ -828,7 +836,7 @@ const declarationOf = (declaration: Declaration): string => {
           return `${commentOf(field.doc, "  ")}  ${spelled(field.type)} ${field.member}${initializerOfField(field)};\n`;
         })
         .join("");
-      return `${doc}struct ${declaration.name}${base} {\n${fields}};`;
+      return `${doc}struct ${declaration.name}${base} {\n${fields}\n${equalityOf(declaration.name)}\n};`;
     }
     case "untagged":
       return `${doc}using ${declaration.name} = ${variantOf(declaration.alternatives.map((alternative) => spelled(alternative.type)))};`;

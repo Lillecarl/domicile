@@ -4,24 +4,27 @@ name: Docs media upload
 # media.domicile-desktop.com (.github/scripts/docs-media-upload.sh).
 #
 # - On a pull request, so its media is there before the site that names it
-#   deploys.
-# - On a push to main or stable, for media that reached them another way.
+#   deploys. As `pull_request_target`, so main's script uploads the pull
+#   request's media files as data; nothing from the pull request runs, and
+#   the R2 keys stay in the `publish` environment, which only main may use.
+# - On a push to main, for media that reached it another way. (Stable only
+#   ever moves to a main commit.)
 # - On dispatch, to fill a new bucket.
 #
 # Keys are content hashes, so an upload never touches what a deployed site
 # reads.
 on:
-  pull_request:
+  pull_request_target:
     paths:
       - docs/media/**
   push:
-    branches: [main, stable]
+    branches: [main]
     paths:
       - docs/media/**
   workflow_dispatch:
 
 concurrency:
-  group: docs-media-upload-${{ github.ref }}
+  group: docs-media-upload-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -32,10 +35,34 @@ jobs:
     runs-on: ubuntu-latest
     # A fork's pull request has no R2 credentials.
     if: >-
-      ${{ github.event_name != 'pull_request'
+      ${{ github.event_name != 'pull_request_target'
           || github.event.pull_request.head.repo.full_name == github.repository }}
+    environment: publish
     steps:
+      # Main's checkout for `pull_request_target`.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The pull request's docs/media as files, from its objects: nothing of
+      # it is checked out or run.
+      - name: The pull request's media
+        id: media
+        if: github.event_name == 'pull_request_target'
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch -q --no-tags --depth=1 origin "$HEAD"
+          # Plain files only: a symlink could point the upload at anything on
+          # this runner, /proc/self/environ among them.
+          if git ls-tree -r "$HEAD" docs/media | awk '$1 != "100644" && $1 != "100755"' | grep .; then
+            echo "::error::docs/media holds something other than plain files"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/media"
+          git archive "$HEAD" docs/media | tar -x -C "$RUNNER_TEMP/media"
+          echo "dir=$RUNNER_TEMP/media/docs/media" >>"$GITHUB_OUTPUT"
 
       - name: Upload
         env:
@@ -44,4 +71,5 @@ jobs:
           # Overrides; unset means the script's defaults.
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           DOCS_MEDIA_R2_BUCKET: ${{ vars.DOCS_MEDIA_R2_BUCKET }}
-        run: .github/scripts/docs-media-upload.sh
+          MEDIA: ${{ steps.media.outputs.dir }}
+        run: .github/scripts/docs-media-upload.sh ${MEDIA:+"$MEDIA"}

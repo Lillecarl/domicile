@@ -28,6 +28,8 @@ bun run turbo test --filter=@domicile-desktop/test-security
 | `hidden-text` | A bidi control or an invisible character. |
 | `lookalike-url` | A URL whose host holds a character outside ASCII. |
 | `link-or-submodule` | A symlink or a submodule. |
+| `engine-footprint` | An engine patch that edits a Chromium directory not in `engine-footprint.json`. |
+| `engine-network` | An engine patch that edits Chromium's network, sync, crash, metrics, update or sign-in code. |
 | `binary-file` | A binary file, other than an image, video or font. |
 | `unusual-name` | A file name with a control character in it. |
 | `dynamic-code` | An added `eval(` or `new Function(`. |

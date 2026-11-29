@@ -23,12 +23,15 @@ import { addedLines, binaryFiles } from "./added-lines";
 import { isApproved, signaturesIn } from "./approval";
 import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
+import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
 import { hiddenTextFindings } from "./hidden-text";
 import { sensitivePathFindings } from "./sensitive-paths";
 import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
 import { verdict } from "./verdict";
+
+const footprint = z.object({ directories: z.array(z.string()) });
 
 // `gh api --paginate --slurp repos/<repo>/issues/<n>/comments`: one array per page.
 const commentPages = z.array(z.array(z.object({ body: z.string() })));
@@ -83,6 +86,21 @@ const findings = [
       subject.head,
       files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
     ),
+  ),
+  ...engineFootprintFindings(
+    await changedContents(
+      base,
+      subject.head,
+      files.filter((file) => file.path.endsWith(".patch")),
+    ),
+    footprint.parse(
+      JSON.parse(
+        await readFile(
+          join(import.meta.dir, "..", "engine-footprint.json"),
+          "utf8",
+        ),
+      ),
+    ).directories,
   ),
 ];
 const comments = commentPages

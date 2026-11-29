@@ -76,6 +76,8 @@
         # hook exports `NIX_SSL_CERT_FILE` to fix that. Setting `SSL_CERT_FILE`
         # on the shell does not work: nix drops it.
         cacert
+        # gpg, which the security gate's tests sign and verify with.
+        gnupg
       ];
 
       # Native libraries the compositor needs: Smithay's Wayland stack, plus GL
@@ -875,7 +877,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-G0ulrCUOawVkAnvGTEhEGbnrcV3hIZyhQ08N9Ngwqjk=";
+        outputHash = "sha256-Fhweg3tBvp8DR7OaM5V2PJyq165rx+8tM6whug1iKpQ=";
       };
 
       # `distro/shell-workspace.sh` and the script it lists manifests with.
@@ -910,7 +912,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-RQtSYztNsyWTODFr5yoEYJr/b2TdvTPWKPwRNADfXkg=";
+        outputHash = "sha256-cdGR6QEqW6MVtarCmG65Wn6+YgTdWAQQJhckcU9+xYY=";
       };
 
 
@@ -3315,6 +3317,21 @@
             type = "app";
             program = pkgs.lib.getExe script;
             meta.description = "Build domicile-desktop.com from this commit and serve it on localhost";
+          };
+        # `nix run github:cprussin/domicile#approve -- <pull request>` signs a
+        # security gate approval of its head (test/security/README.md).
+        approve =
+          let
+            script = pkgs.writeShellApplication {
+              name = "approve";
+              runtimeInputs = [ pkgs.gh pkgs.gnupg pkgs.gnused ];
+              text = builtins.readFile ./test/security/scripts/approve.sh;
+            };
+          in
+          {
+            type = "app";
+            program = pkgs.lib.getExe script;
+            meta.description = "Sign a security gate approval of a pull request's head with your GPG key";
           };
         # No `engine` app: running it would only start bare Chromium. Use
         # `nix build .#engine`.

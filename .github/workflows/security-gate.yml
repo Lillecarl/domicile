@@ -1,0 +1,101 @@
+name: Security gate
+
+# Fails a pull request whose changes a person must approve, until that person
+# signs an approval of its head. See test/security/README.md.
+#
+# Safe to run on `pull_request_target`: GitHub runs this file and the checkout
+# from main, never the pull request's copy. The pull request is only read as
+# data (its diff and its comments); nothing from it is installed, built or run.
+# Never check out or run the pull request's head here.
+#
+# The status is posted by the `domicile-gate` GitHub App, and main's ruleset
+# requires `security-gate` from that app. Its key is in the `gate`
+# environment, which only main may use, so a pull request's own workflow
+# cannot post the status.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  # A signed approval arrives as a comment.
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: security-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  security-gate:
+    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    environment: gate
+    steps:
+      # main: the default for both events.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, so the pull request's merge base with main is there.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Read the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr.json
+          head="$(jq -r .head.sha pr.json)"
+          base_ref="$(jq -r .base.ref pr.json)"
+          # Objects only: nothing from the pull request is checked out.
+          git fetch -q --no-tags "https://github.com/$GITHUB_REPOSITORY" \
+            "+refs/pull/$PR/head:refs/gate/head" "+refs/heads/$base_ref:refs/gate/base"
+          [ "$(git rev-parse refs/gate/head)" = "$head" ] || {
+            echo "the pull request moved while it was read; its next run checks it" >&2
+            exit 1
+          }
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments" > comments.json
+          {
+            echo "number=$PR"
+            echo "head=$head"
+          } >> "$GITHUB_OUTPUT"
+      - name: Check
+        id: gate
+        env:
+          HEAD: ${{ steps.pr.outputs.head }}
+          PR: ${{ steps.pr.outputs.number }}
+          # Where to download the approvers' keys (test/security/approvers.txt).
+          # Every source that answers is used.
+          KEY: EEE7C55211F97C63F0180F00426ABF93ACE024D0
+        run: |
+          verdict="$(bun test/security/src/main.ts \
+            --repository "$GITHUB_REPOSITORY" --pull-request "$PR" \
+            --base refs/gate/base --head "$HEAD" \
+            --comments comments.json \
+            --keys-url https://connor.prussin.net/pubkey.asc \
+            --keys-url "https://keys.openpgp.org/vks/v1/by-fingerprint/$KEY" \
+            --keys-url "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$KEY" \
+            --keys-url "https://pgp.mit.edu/pks/lookup?op=get&options=mr&search=0x$KEY" \
+            --summary "$GITHUB_STEP_SUMMARY")"
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.GATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GATE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      - name: Post the status
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEAD: ${{ steps.pr.outputs.head }}
+          VERDICT: ${{ steps.gate.outputs.verdict }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" \
+            -f context=security-gate \
+            -f state="$(jq -r .state <<< "$VERDICT")" \
+            -f description="$(jq -r .description <<< "$VERDICT")" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          [ "$(jq -r .state <<< "$VERDICT")" = success ]

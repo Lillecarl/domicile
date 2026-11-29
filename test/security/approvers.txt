@@ -1,0 +1,3 @@
+# Primary key fingerprints whose subkeys may sign approvals. Their public keys are
+# downloaded on each run (security-gate.yml), so a new or extended subkey needs no change here.
+EEE7C55211F97C63F0180F00426ABF93ACE024D0

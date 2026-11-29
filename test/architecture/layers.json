@@ -136,6 +136,7 @@
     "@domicile-desktop/test-harness-popovers": "tool",
     "@domicile-desktop/test-harness-stories": "tool",
     "@domicile-desktop/test-runner": "tool",
+    "@domicile-desktop/test-security": "tool",
     "@domicile-desktop/test-spelling": "tool",
     "@domicile-desktop/test-support": "tool",
     "domicile": "distribution",

@@ -1827,6 +1827,19 @@
         "typescript": "catalog:",
       },
     },
+    "test/security": {
+      "name": "@domicile-desktop/test-security",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-runner": "workspace:*",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "test/spelling": {
       "name": "@domicile-desktop/test-spelling",
       "version": "0.0.1",
@@ -2210,6 +2223,8 @@
     "@domicile-desktop/test-harness-stories": ["@domicile-desktop/test-harness-stories@workspace:test/harnesses/stories"],
 
     "@domicile-desktop/test-runner": ["@domicile-desktop/test-runner@workspace:test/runner"],
+
+    "@domicile-desktop/test-security": ["@domicile-desktop/test-security@workspace:test/security"],
 
     "@domicile-desktop/test-spelling": ["@domicile-desktop/test-spelling@workspace:test/spelling"],
 

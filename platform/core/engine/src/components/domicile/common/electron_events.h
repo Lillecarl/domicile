@@ -451,6 +451,60 @@ struct EventJavascriptResult {
   int32_t window = 0;
 };
 
+// A page's request in a scheme its session handles, which the app answers with
+// protocol_response.
+struct EventProtocolRequest {
+  // Its body in base64, when it has one.
+  std::optional<std::string> body;
+  // Its headers, as [name, value] pairs in order.
+  std::vector<std::array<std::string, 2>> headers;
+  // Its method.
+  std::string method;
+  // Names the request in its answers, from 1.
+  int32_t request = 0;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+  // Its URL.
+  std::string url;
+};
+
+// A session.webRequest event of a page's request.
+struct EventWebRequest {
+  // Set when the request waits for a web_request_answer.
+  std::optional<int32_t> ask;
+  // onErrorOccurred's error, as Electron names it: net::ERR_ABORTED.
+  std::optional<std::string> error;
+  WebRequestEvent event;
+  // Whether the response came from the cache. Left out when not.
+  std::optional<bool> from_cache;
+  // The same for each of one request's events, redirects included.
+  int32_t id = 0;
+  // The server's address, when the engine knows it.
+  std::optional<std::string> ip;
+  // Its method.
+  std::string method;
+  // onBeforeRedirect's redirectURL.
+  std::optional<std::string> redirect_url;
+  // Its referrer, or empty.
+  std::string referrer;
+  // Its request headers, at the events that have them.
+  std::optional<std::vector<std::array<std::string, 2>>> request_headers;
+  // Electron's resourceType: mainFrame, subFrame, script, xhr...
+  std::string resource_type;
+  // Its response headers, at the events that have them.
+  std::optional<std::vector<std::array<std::string, 2>>> response_headers;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+  // Its response's status, at the events that have one.
+  std::optional<int32_t> status_code;
+  // Its response's status line, at the events that have one.
+  std::optional<std::string> status_line;
+  // Its URL.
+  std::string url;
+  // The window whose page asked, if a page did.
+  std::optional<int32_t> window;
+};
+
 // Each enum's value by its name on the wire.
 std::string_view NameOf(MediaType value);
 std::string_view NameOf(AppCommand value);
@@ -491,6 +545,8 @@ base::DictValue WriteLine(const EventIpcPost& line);
 base::DictValue WriteLine(const EventPortMessage& line);
 base::DictValue WriteLine(const EventPortClosed& line);
 base::DictValue WriteLine(const EventJavascriptResult& line);
+base::DictValue WriteLine(const EventProtocolRequest& line);
+base::DictValue WriteLine(const EventWebRequest& line);
 
 }  // namespace domicile::electron_wire
 

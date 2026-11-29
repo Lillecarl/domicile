@@ -521,6 +521,95 @@ struct RequestIpcReply {
   std::optional<base::Value> result;
 };
 
+// protocol.handle: the session's pages' requests for a scheme go to the app as
+// protocol_request.
+struct RequestHandleProtocol {
+  // The scheme, without its colon.
+  std::string scheme;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+};
+
+// protocol.unhandle: the session's requests for a scheme no longer go to the
+// app.
+struct RequestUnhandleProtocol {
+  // The scheme, without its colon.
+  std::string scheme;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+};
+
+// A protocol handler's answer: a response with one of body, file and stream, or
+// the error it threw.
+struct RequestProtocolResponse {
+  // The whole body, in base64.
+  std::optional<std::string> body;
+  // Why the handler failed, instead of a response.
+  std::optional<std::string> error;
+  // An absolute path whose file is the body.
+  std::optional<std::string> file;
+  // The response's headers, as [name, value] pairs in order.
+  std::optional<std::vector<std::array<std::string, 2>>> headers;
+  // The protocol_request it answers, from 1.
+  int32_t request = 0;
+  // The response's status, from 100 to 599.
+  std::optional<int32_t> status;
+  // The body comes in protocol_data lines, then protocol_end.
+  std::optional<bool> stream;
+};
+
+// A piece of a streamed response's body.
+struct RequestProtocolData {
+  // The piece, in base64.
+  std::string data;
+  // The protocol_request it answers, from 1.
+  int32_t request = 0;
+};
+
+// A streamed response's end: complete, or why it broke off.
+struct RequestProtocolEnd {
+  // Why it broke off. Left out when complete.
+  std::optional<std::string> error;
+  // The protocol_request it answers, from 1.
+  int32_t request = 0;
+};
+
+// A session.webRequest event, in the order a request meets them.
+enum class WebRequestEvent {
+  kBeforeRequest,
+  kBeforeSendHeaders,
+  kSendHeaders,
+  kHeadersReceived,
+  kResponseStarted,
+  kBeforeRedirect,
+  kCompleted,
+  kErrorOccurred,
+};
+
+// The webRequest events the session's listeners hear, replacing those it heard.
+struct RequestWebRequestListen {
+  // The events.
+  std::vector<WebRequestEvent> events;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+};
+
+// A listener's answer to a waiting web_request. Empty, it changes nothing.
+struct RequestWebRequestAnswer {
+  // The web_request's ask, from 1.
+  int32_t ask = 0;
+  // Cancel the request.
+  bool cancel = false;
+  // onBeforeRequest's redirectURL.
+  std::optional<std::string> redirect_url;
+  // onBeforeSendHeaders's requestHeaders: all of them, replacing the request's.
+  std::optional<std::vector<std::array<std::string, 2>>> request_headers;
+  // onHeadersReceived's responseHeaders, replacing the response's.
+  std::optional<std::vector<std::array<std::string, 2>>> response_headers;
+  // onHeadersReceived's statusLine, an HTTP status line.
+  std::optional<std::string> status_line;
+};
+
 // A line electron-host writes and the engine reads.
 // Which one its `type` names.
 using Request = std::variant<
@@ -558,7 +647,14 @@ using Request = std::variant<
     RequestPortPost,
     RequestPortClose,
     RequestExecuteJavascript,
-    RequestIpcReply>;
+    RequestIpcReply,
+    RequestHandleProtocol,
+    RequestUnhandleProtocol,
+    RequestProtocolResponse,
+    RequestProtocolData,
+    RequestProtocolEnd,
+    RequestWebRequestListen,
+    RequestWebRequestAnswer>;
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(WindowOpenAction value);
@@ -566,6 +662,7 @@ std::string_view NameOf(EditCommand value);
 std::string_view NameOf(StopFindAction value);
 std::string_view NameOf(MenuItemType value);
 std::string_view NameOf(MessageBoxType value);
+std::string_view NameOf(WebRequestEvent value);
 
 // `line` as the Request its `type` names, or where and why it is not
 // one. A `type` this engine does not read is an error too: ask

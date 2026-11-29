@@ -20,7 +20,7 @@ import type {
   IncomingPermissionRequest,
   PermissionMessage,
 } from "./electron/permissions";
-import type { IncomingRequest, ProtocolRequest } from "./electron/protocol";
+import type { IncomingRequest } from "./electron/protocol";
 import type { RegisteredScheme } from "./electron/schemes";
 import type { ServiceWorkerEvent } from "./electron/service-workers";
 import type {
@@ -33,10 +33,7 @@ import type {
   IncomingSignIn,
   SignInMessage,
 } from "./electron/sign-ins";
-import type {
-  IncomingWebRequest,
-  WebRequestMessage,
-} from "./electron/web-request";
+import type { IncomingWebRequest } from "./electron/web-request";
 import type { frameSchema } from "./engine-wire-schemas";
 import { electronEventSchema } from "./engine-wire-schemas";
 import type {
@@ -88,8 +85,6 @@ export type EngineRequest =
       readonly window: number;
       readonly call: number;
     } & PageMethod)
-  | ProtocolRequest
-  | WebRequestMessage
   | SessionCallMessage
   | PermissionMessage
   | DownloadMessage
@@ -217,44 +212,6 @@ const engineEvent = z.discriminatedUnion("type", [
     reason: z.string(),
     type: z.literal("debugger_detached"),
     window: z.number(),
-  }),
-  z.object({
-    body: z.string().optional(),
-    headers: z.array(z.tuple([z.string(), z.string()])),
-    method: z.string(),
-    request: z.number(),
-    session: z.string(),
-    type: z.literal("protocol_request"),
-    url: z.string(),
-  }),
-  z.object({
-    ask: z.number().optional(),
-    error: z.string().optional(),
-    event: z.enum([
-      "before_request",
-      "before_send_headers",
-      "send_headers",
-      "headers_received",
-      "response_started",
-      "before_redirect",
-      "completed",
-      "error_occurred",
-    ]),
-    from_cache: z.boolean().optional(),
-    id: z.number(),
-    ip: z.string().optional(),
-    method: z.string(),
-    redirect_url: z.string().optional(),
-    referrer: z.string(),
-    request_headers: z.array(z.tuple([z.string(), z.string()])).optional(),
-    resource_type: z.string(),
-    response_headers: z.array(z.tuple([z.string(), z.string()])).optional(),
-    session: z.string(),
-    status_code: z.number().optional(),
-    status_line: z.string().optional(),
-    type: z.literal("web_request"),
-    url: z.string(),
-    window: z.number().optional(),
   }),
   z.object({
     call: z.number(),

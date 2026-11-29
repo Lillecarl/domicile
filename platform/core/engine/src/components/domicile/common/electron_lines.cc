@@ -160,6 +160,15 @@ bool ReadFields(const base::DictValue& dict, RequestPortPost& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestPortClose& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestExecuteJavascript& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestIpcReply& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestHandleProtocol& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestUnhandleProtocol& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestProtocolResponse& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestProtocolData& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestProtocolEnd& out, Path& at);
+bool Named(std::string_view name, WebRequestEvent& out);
+bool Read(const base::Value& value, WebRequestEvent& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestWebRequestListen& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestWebRequestAnswer& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -825,6 +834,96 @@ bool ReadFields(const base::DictValue& dict, RequestIpcReply& out, Path& at) {
          Optional(dict, "result", out.result, at);
 }
 
+bool ReadFields(const base::DictValue& dict, RequestHandleProtocol& out, Path& at) {
+  return Required(dict, "scheme", out.scheme, at) &&
+         Required(dict, "session", out.session, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestUnhandleProtocol& out, Path& at) {
+  return Required(dict, "scheme", out.scheme, at) &&
+         Required(dict, "session", out.session, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestProtocolResponse& out, Path& at) {
+  return Optional(dict, "body", out.body, at) &&
+         Optional(dict, "error", out.error, at) &&
+         Optional(dict, "file", out.file, at) &&
+         Optional(dict, "headers", out.headers, at) &&
+         Required(dict, "request", out.request, at) &&
+         Optional(dict, "status", out.status, at) &&
+         Optional(dict, "stream", out.stream, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestProtocolData& out, Path& at) {
+  return Required(dict, "data", out.data, at) &&
+         Required(dict, "request", out.request, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestProtocolEnd& out, Path& at) {
+  return Optional(dict, "error", out.error, at) &&
+         Required(dict, "request", out.request, at);
+}
+
+bool Named(std::string_view name, WebRequestEvent& out) {
+  if (name == "before_request") {
+    out = WebRequestEvent::kBeforeRequest;
+    return true;
+  }
+  if (name == "before_send_headers") {
+    out = WebRequestEvent::kBeforeSendHeaders;
+    return true;
+  }
+  if (name == "send_headers") {
+    out = WebRequestEvent::kSendHeaders;
+    return true;
+  }
+  if (name == "headers_received") {
+    out = WebRequestEvent::kHeadersReceived;
+    return true;
+  }
+  if (name == "response_started") {
+    out = WebRequestEvent::kResponseStarted;
+    return true;
+  }
+  if (name == "before_redirect") {
+    out = WebRequestEvent::kBeforeRedirect;
+    return true;
+  }
+  if (name == "completed") {
+    out = WebRequestEvent::kCompleted;
+    return true;
+  }
+  if (name == "error_occurred") {
+    out = WebRequestEvent::kErrorOccurred;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, WebRequestEvent& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no WebRequestEvent"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestWebRequestListen& out, Path& at) {
+  return Required(dict, "events", out.events, at) &&
+         Required(dict, "session", out.session, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestWebRequestAnswer& out, Path& at) {
+  return Required(dict, "ask", out.ask, at) &&
+         Defaulted(dict, "cancel", out.cancel, at) &&
+         Optional(dict, "redirect_url", out.redirect_url, at) &&
+         Optional(dict, "request_headers", out.request_headers, at) &&
+         Optional(dict, "response_headers", out.response_headers, at) &&
+         Optional(dict, "status_line", out.status_line, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -935,6 +1034,27 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   if (*tag == "ipc_reply") {
     return ReadFields(dict, out.emplace<RequestIpcReply>(), at);
   }
+  if (*tag == "handle_protocol") {
+    return ReadFields(dict, out.emplace<RequestHandleProtocol>(), at);
+  }
+  if (*tag == "unhandle_protocol") {
+    return ReadFields(dict, out.emplace<RequestUnhandleProtocol>(), at);
+  }
+  if (*tag == "protocol_response") {
+    return ReadFields(dict, out.emplace<RequestProtocolResponse>(), at);
+  }
+  if (*tag == "protocol_data") {
+    return ReadFields(dict, out.emplace<RequestProtocolData>(), at);
+  }
+  if (*tag == "protocol_end") {
+    return ReadFields(dict, out.emplace<RequestProtocolEnd>(), at);
+  }
+  if (*tag == "web_request_listen") {
+    return ReadFields(dict, out.emplace<RequestWebRequestListen>(), at);
+  }
+  if (*tag == "web_request_answer") {
+    return ReadFields(dict, out.emplace<RequestWebRequestAnswer>(), at);
+  }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
 }
@@ -1031,6 +1151,28 @@ std::string_view NameOf(MessageBoxType value) {
   NOTREACHED();
 }
 
+std::string_view NameOf(WebRequestEvent value) {
+  switch (value) {
+    case WebRequestEvent::kBeforeRequest:
+      return "before_request";
+    case WebRequestEvent::kBeforeSendHeaders:
+      return "before_send_headers";
+    case WebRequestEvent::kSendHeaders:
+      return "send_headers";
+    case WebRequestEvent::kHeadersReceived:
+      return "headers_received";
+    case WebRequestEvent::kResponseStarted:
+      return "response_started";
+    case WebRequestEvent::kBeforeRedirect:
+      return "before_redirect";
+    case WebRequestEvent::kCompleted:
+      return "completed";
+    case WebRequestEvent::kErrorOccurred:
+      return "error_occurred";
+  }
+  NOTREACHED();
+}
+
 bool ReadsRequest(std::string_view type) {
   return type == "hello" ||
          type == "open_window" ||
@@ -1066,7 +1208,14 @@ bool ReadsRequest(std::string_view type) {
          type == "port_post" ||
          type == "port_close" ||
          type == "execute_javascript" ||
-         type == "ipc_reply";
+         type == "ipc_reply" ||
+         type == "handle_protocol" ||
+         type == "unhandle_protocol" ||
+         type == "protocol_response" ||
+         type == "protocol_data" ||
+         type == "protocol_end" ||
+         type == "web_request_listen" ||
+         type == "web_request_answer";
 }
 
 }  // namespace domicile::electron_wire

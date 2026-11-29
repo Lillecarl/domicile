@@ -76,6 +76,18 @@ export const frameSchema = z.object({
   routing: z.number().int().min(-2_147_483_648).max(2_147_483_647),
 });
 
+/** A session.webRequest event, in the order a request meets them. */
+export const webRequestEventSchema = z.enum([
+  "before_request",
+  "before_send_headers",
+  "send_headers",
+  "headers_received",
+  "response_started",
+  "before_redirect",
+  "completed",
+  "error_occurred",
+]);
+
 /** A line the engine writes and electron-host reads. */
 export const electronEventSchema = z.union([
   z.object({
@@ -328,5 +340,39 @@ export const electronEventSchema = z.union([
     result: z.unknown().optional(),
     type: z.literal("javascript_result"),
     window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    body: z.string().optional(),
+    headers: z.array(z.tuple([z.string(), z.string()])),
+    method: z.string(),
+    request: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    session: z.string(),
+    type: z.literal("protocol_request"),
+    url: z.string(),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+    error: z.string().optional(),
+    event: webRequestEventSchema,
+    from_cache: z.boolean().optional(),
+    id: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    ip: z.string().optional(),
+    method: z.string(),
+    redirect_url: z.string().optional(),
+    referrer: z.string(),
+    request_headers: z.array(z.tuple([z.string(), z.string()])).optional(),
+    resource_type: z.string(),
+    response_headers: z.array(z.tuple([z.string(), z.string()])).optional(),
+    session: z.string(),
+    status_code: z
+      .number()
+      .int()
+      .min(-2_147_483_648)
+      .max(2_147_483_647)
+      .optional(),
+    status_line: z.string().optional(),
+    type: z.literal("web_request"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
   }),
 ]);

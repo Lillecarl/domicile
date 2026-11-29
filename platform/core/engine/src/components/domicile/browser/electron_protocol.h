@@ -896,20 +896,9 @@ struct ElectronReply {
   base::expected<base::Value, std::string> answer;
 };
 
-// session.webRequest's events, in the order a request meets them.
-enum class ElectronWebRequestEvent {
-  kBeforeRequest,
-  kBeforeSendHeaders,
-  kSendHeaders,
-  kHeadersReceived,
-  kResponseStarted,
-  kBeforeRedirect,
-  kCompleted,
-  kErrorOccurred,
-};
-
-// `event`'s name on the wire: "before_request", "headers_received"...
-std::string_view ElectronWebRequestEventName(ElectronWebRequestEvent event);
+// session.webRequest's events, in the order a request meets them. Its names on
+// the wire are electron_wire::NameOf's.
+using ElectronWebRequestEvent = electron_wire::WebRequestEvent;
 
 // Whether a request waits for the app's answer to `event`: onBeforeRequest,
 // onBeforeSendHeaders and onHeadersReceived. The rest only tell the app.

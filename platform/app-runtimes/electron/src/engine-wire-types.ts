@@ -327,6 +327,73 @@ export type ElectronRequest =
       invoke: number;
       result?: unknown | undefined;
       type: "ipc_reply";
+    }
+  | {
+      /** The scheme, without its colon. */
+      scheme: string;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "handle_protocol";
+    }
+  | {
+      /** The scheme, without its colon. */
+      scheme: string;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "unhandle_protocol";
+    }
+  | {
+      /** The whole body, in base64. */
+      body?: string | undefined;
+      /** Why the handler failed, instead of a response. */
+      error?: string | undefined;
+      /** An absolute path whose file is the body. */
+      file?: string | undefined;
+      /** The response's headers, as [name, value] pairs in order. */
+      headers?: readonly (readonly [string, string])[] | undefined;
+      /** The protocol_request it answers, from 1. */
+      request: number;
+      /** The response's status, from 100 to 599. */
+      status?: number | undefined;
+      /** The body comes in protocol_data lines, then protocol_end. */
+      stream?: boolean | undefined;
+      type: "protocol_response";
+    }
+  | {
+      /** The piece, in base64. */
+      data: string;
+      /** The protocol_request it answers, from 1. */
+      request: number;
+      type: "protocol_data";
+    }
+  | {
+      /** Why it broke off. Left out when complete. */
+      error?: string | undefined;
+      /** The protocol_request it answers, from 1. */
+      request: number;
+      type: "protocol_end";
+    }
+  | {
+      /** The events. */
+      events: readonly WebRequestEvent[];
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "web_request_listen";
+    }
+  | {
+      /** The web_request's ask, from 1. */
+      ask: number;
+      /** Cancel the request. */
+      cancel?: boolean | undefined;
+      /** onBeforeRequest's redirectURL. */
+      redirect_url?: string | undefined;
+      /** onBeforeSendHeaders's requestHeaders: all of them, replacing the request's. */
+      request_headers?: readonly (readonly [string, string])[] | undefined;
+      /** onHeadersReceived's responseHeaders, replacing the response's. */
+      response_headers?: readonly (readonly [string, string])[] | undefined;
+      /** onHeadersReceived's statusLine, an HTTP status line. */
+      status_line?: string | undefined;
+      type: "web_request_answer";
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */
@@ -413,6 +480,17 @@ export type ViewPlacement = {
   x: number;
   y: number;
 };
+
+/** A session.webRequest event, in the order a request meets them. */
+export type WebRequestEvent =
+  | "before_request"
+  | "before_send_headers"
+  | "send_headers"
+  | "headers_received"
+  | "response_started"
+  | "before_redirect"
+  | "completed"
+  | "error_occurred";
 
 /** Whether the app's setWindowOpenHandler lets a page's new window open. */
 export type WindowOpenAction = "allow" | "deny";

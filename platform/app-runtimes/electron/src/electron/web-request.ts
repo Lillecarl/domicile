@@ -2,6 +2,10 @@
 // for its pages' requests, which the engine asks over the Electron socket.
 // See "Requests" in docs/architecture/ELECTRON-APPS.md.
 
+import type { z } from "zod";
+import type { electronEventSchema } from "../engine-wire-schemas";
+import type { ElectronRequest, WebRequestEvent } from "../engine-wire-types";
+
 /** The webRequest events, by their names on the wire. */
 const events = {
   before_redirect: "onBeforeRedirect",
@@ -12,48 +16,21 @@ const events = {
   headers_received: "onHeadersReceived",
   response_started: "onResponseStarted",
   send_headers: "onSendHeaders",
-} as const;
+} as const satisfies Record<WebRequestEvent, string>;
 
-type EventName = keyof typeof events;
+type EventName = WebRequestEvent;
 
 /** What the host tells the engine of a session's webRequest listeners. */
-export type WebRequestMessage =
-  | {
-      readonly type: "web_request_listen";
-      readonly session: string;
-      readonly events: EventName[];
-    }
-  | {
-      readonly type: "web_request_answer";
-      readonly ask: number;
-      readonly cancel?: boolean;
-      readonly redirect_url?: string;
-      readonly request_headers?: [string, string][];
-      readonly response_headers?: [string, string][];
-      readonly status_line?: string;
-    };
+export type WebRequestMessage = Extract<
+  ElectronRequest,
+  { readonly type: "web_request_listen" | "web_request_answer" }
+>;
 
 /** An event of a page's request, as the engine sends it. */
-export type IncomingWebRequest = {
-  readonly event: EventName;
-  /** Set when the request waits for the answer. */
-  readonly ask?: number | undefined;
-  readonly id: number;
-  readonly session: string;
-  readonly window?: number | undefined;
-  readonly url: string;
-  readonly method: string;
-  readonly resource_type: string;
-  readonly referrer: string;
-  readonly request_headers?: [string, string][] | undefined;
-  readonly response_headers?: [string, string][] | undefined;
-  readonly status_code?: number | undefined;
-  readonly status_line?: string | undefined;
-  readonly redirect_url?: string | undefined;
-  readonly error?: string | undefined;
-  readonly from_cache?: boolean | undefined;
-  readonly ip?: string | undefined;
-};
+export type IncomingWebRequest = Omit<
+  Extract<z.infer<typeof electronEventSchema>, { type: "web_request" }>,
+  "type"
+>;
 
 /** Electron's `WebRequestFilter`. */
 export type WebRequestFilter = {

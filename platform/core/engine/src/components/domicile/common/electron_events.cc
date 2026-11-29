@@ -126,6 +126,8 @@ base::DictValue FieldsOf(const EventIpcPost& value);
 base::DictValue FieldsOf(const EventPortMessage& value);
 base::DictValue FieldsOf(const EventPortClosed& value);
 base::DictValue FieldsOf(const EventJavascriptResult& value);
+base::DictValue FieldsOf(const EventProtocolRequest& value);
+base::DictValue FieldsOf(const EventWebRequest& value);
 
 template <typename T>
 base::Value ValueOf(const std::optional<T>& value) {
@@ -583,6 +585,61 @@ base::DictValue FieldsOf(const EventJavascriptResult& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const EventProtocolRequest& value) {
+  base::DictValue dict;
+  if (value.body) {
+    dict.Set("body", ValueOf(*value.body));
+  }
+  dict.Set("headers", ValueOf(value.headers));
+  dict.Set("method", ValueOf(value.method));
+  dict.Set("request", ValueOf(value.request));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("url", ValueOf(value.url));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWebRequest& value) {
+  base::DictValue dict;
+  if (value.ask) {
+    dict.Set("ask", ValueOf(*value.ask));
+  }
+  if (value.error) {
+    dict.Set("error", ValueOf(*value.error));
+  }
+  dict.Set("event", ValueOf(value.event));
+  if (value.from_cache) {
+    dict.Set("from_cache", ValueOf(*value.from_cache));
+  }
+  dict.Set("id", ValueOf(value.id));
+  if (value.ip) {
+    dict.Set("ip", ValueOf(*value.ip));
+  }
+  dict.Set("method", ValueOf(value.method));
+  if (value.redirect_url) {
+    dict.Set("redirect_url", ValueOf(*value.redirect_url));
+  }
+  dict.Set("referrer", ValueOf(value.referrer));
+  if (value.request_headers) {
+    dict.Set("request_headers", ValueOf(*value.request_headers));
+  }
+  dict.Set("resource_type", ValueOf(value.resource_type));
+  if (value.response_headers) {
+    dict.Set("response_headers", ValueOf(*value.response_headers));
+  }
+  dict.Set("session", ValueOf(value.session));
+  if (value.status_code) {
+    dict.Set("status_code", ValueOf(*value.status_code));
+  }
+  if (value.status_line) {
+    dict.Set("status_line", ValueOf(*value.status_line));
+  }
+  dict.Set("url", ValueOf(value.url));
+  if (value.window) {
+    dict.Set("window", ValueOf(*value.window));
+  }
+  return dict;
+}
+
 }  // namespace
 
 base::DictValue WriteLine(const EventReady& line) {
@@ -792,6 +849,18 @@ base::DictValue WriteLine(const EventPortClosed& line) {
 base::DictValue WriteLine(const EventJavascriptResult& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "javascript_result");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventProtocolRequest& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "protocol_request");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWebRequest& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "web_request");
   return dict;
 }
 

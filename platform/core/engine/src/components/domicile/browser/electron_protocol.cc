@@ -4,6 +4,7 @@
 #include "components/domicile/browser/electron_protocol.h"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <set>
 #include <string>
@@ -92,247 +93,6 @@ base::expected<std::string, std::string> SessionIn(
   }
 }
 
-base::expected<ElectronRequest, ElectronRefusal> ParseHandleProtocol(
-    const base::DictValue& request,
-    bool handle) {
-  base::expected<std::string, std::string> session =
-      SessionIn(request, /*optional=*/false);
-  const std::string* scheme = request.FindString("scheme");
-  if (!session.has_value()) {
-    return Refuse(std::move(session.error()));
-  } else if (scheme == nullptr) {
-    return Refuse("\"scheme\" must be a string");
-  } else if (!IsElectronHandleableScheme(*scheme)) {
-    return Refuse(base::StrCat({"an app cannot handle ", *scheme, ":"}));
-  }
-  return ElectronHandleProtocol{
-      .session = std::move(*session), .scheme = *scheme, .handle = handle};
-}
-
-base::expected<std::string, std::string> Base64In(
-    const base::DictValue& request,
-    std::string_view key) {
-  const std::string* text = request.FindString(key);
-  std::string bytes;
-  if (text == nullptr || !base::Base64Decode(*text, &bytes)) {
-    return base::unexpected(base::StrCat({"\"", key, "\" must be base64"}));
-  }
-  return base::ok(std::move(bytes));
-}
-
-base::expected<ElectronHeaders, std::string> HeadersIn(
-    const base::DictValue& response) {
-  const base::ListValue* list = response.FindList("headers");
-  if (list == nullptr) {
-    return base::unexpected("\"headers\" must be an array");
-  }
-  ElectronHeaders headers;
-  for (const base::Value& pair : *list) {
-    const base::ListValue* entry = pair.GetIfList();
-    if (entry == nullptr || entry->size() != 2 || !(*entry)[0].is_string() ||
-        !(*entry)[1].is_string()) {
-      return base::unexpected(
-          "each header must be a [name, value] pair of strings");
-    }
-    const std::string& name = (*entry)[0].GetString();
-    const std::string& value = (*entry)[1].GetString();
-    if (!net::HttpUtil::IsValidHeaderName(name)) {
-      return base::unexpected(
-          base::StrCat({"\"", name, "\" is not a header name"}));
-    } else if (!net::HttpUtil::IsValidHeaderValue(value)) {
-      return base::unexpected(base::StrCat(
-          {"header ", name, " has a value no response can carry"}));
-    }
-    headers.emplace_back(name, value);
-  }
-  return base::ok(std::move(headers));
-}
-
-base::expected<ElectronResponse, std::string> ResponseIn(
-    const base::DictValue& request) {
-  const std::optional<int> status = request.FindInt("status");
-  if (!status.has_value() || *status < 100 || *status > 599) {
-    return base::unexpected("\"status\" must be from 100 to 599");
-  }
-  base::expected<ElectronHeaders, std::string> headers = HeadersIn(request);
-  if (!headers.has_value()) {
-    return base::unexpected(std::move(headers.error()));
-  }
-  const int bodies = request.contains("body") + request.contains("file") +
-                     request.contains("stream");
-  if (bodies != 1) {
-    return base::unexpected(
-        "a response has one of \"body\", \"file\" and \"stream\"");
-  }
-  ElectronResponse response{.status = *status,
-                            .headers = std::move(*headers),
-                            .body = ElectronStreamedBody()};
-  if (request.contains("body")) {
-    base::expected<std::string, std::string> body = Base64In(request, "body");
-    if (!body.has_value()) {
-      return base::unexpected(std::move(body.error()));
-    }
-    response.body = std::move(*body);
-  } else if (request.contains("file")) {
-    const std::string* file = request.FindString("file");
-    if (file == nullptr || !base::FilePath(*file).IsAbsolute()) {
-      return base::unexpected("\"file\" must be an absolute path");
-    }
-    response.body = base::FilePath(*file);
-  } else if (request.FindBool("stream") != true) {
-    return base::unexpected("\"stream\" must be true");
-  }
-  return base::ok(std::move(response));
-}
-
-// The protocol request a line answers, or why it names none.
-base::expected<int, std::string> ProtocolRequestIn(
-    const base::DictValue& request) {
-  const std::optional<int> number = request.FindInt("request");
-  if (!number.has_value() || *number < 1) {
-    return base::unexpected("\"request\" must be a whole number from 1");
-  }
-  return base::ok(*number);
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseProtocolAnswer(
-    std::string_view type,
-    const base::DictValue& request) {
-  const base::expected<int, std::string> number = ProtocolRequestIn(request);
-  if (!number.has_value()) {
-    return Refuse(number.error());
-  } else if (type == "protocol_response") {
-    if (const base::Value* error = request.Find("error")) {
-      if (!error->is_string()) {
-        return RefuseRequest("\"error\" must be a string", *number);
-      }
-      return ElectronProtocolResponse{
-          .request = *number, .response = base::unexpected(error->GetString())};
-    }
-    base::expected<ElectronResponse, std::string> response =
-        ResponseIn(request);
-    if (!response.has_value()) {
-      return RefuseRequest(std::move(response.error()), *number);
-    }
-    return ElectronProtocolResponse{.request = *number,
-                                    .response = std::move(*response)};
-  } else if (type == "protocol_data") {
-    base::expected<std::string, std::string> data = Base64In(request, "data");
-    if (!data.has_value()) {
-      return RefuseRequest(std::move(data.error()), *number);
-    }
-    return ElectronProtocolData{.request = *number, .bytes = std::move(*data)};
-  } else {
-    CHECK_EQ(type, "protocol_end");
-    const base::Value* error = request.Find("error");
-    if (error != nullptr && !error->is_string()) {
-      return RefuseRequest("\"error\" must be a string", *number);
-    }
-    return ElectronProtocolEnd{
-        .request = *number,
-        .error = error ? std::optional(error->GetString()) : std::nullopt};
-  }
-}
-
-// Each webRequest event's name on the wire.
-constexpr std::pair<ElectronWebRequestEvent, std::string_view>
-    kWebRequestEvents[] = {
-        {ElectronWebRequestEvent::kBeforeRequest, "before_request"},
-        {ElectronWebRequestEvent::kBeforeSendHeaders, "before_send_headers"},
-        {ElectronWebRequestEvent::kSendHeaders, "send_headers"},
-        {ElectronWebRequestEvent::kHeadersReceived, "headers_received"},
-        {ElectronWebRequestEvent::kResponseStarted, "response_started"},
-        {ElectronWebRequestEvent::kBeforeRedirect, "before_redirect"},
-        {ElectronWebRequestEvent::kCompleted, "completed"},
-        {ElectronWebRequestEvent::kErrorOccurred, "error_occurred"},
-};
-
-base::expected<ElectronRequest, ElectronRefusal> ParseWebRequestListen(
-    const base::DictValue& request) {
-  base::expected<std::string, std::string> session =
-      SessionIn(request, /*optional=*/false);
-  if (!session.has_value()) {
-    return Refuse(std::move(session.error()));
-  }
-  const base::ListValue* names = request.FindList("events");
-  if (names == nullptr) {
-    return Refuse("\"events\" must name webRequest events");
-  }
-  std::set<ElectronWebRequestEvent> events;
-  for (const base::Value& name : *names) {
-    const auto* found =
-        name.is_string()
-            ? std::ranges::find(
-                  kWebRequestEvents, name.GetString(),
-                  &std::pair<ElectronWebRequestEvent, std::string_view>::second)
-            : std::end(kWebRequestEvents);
-    if (found == std::end(kWebRequestEvents)) {
-      return Refuse("\"events\" must name webRequest events");
-    }
-    events.insert(found->first);
-  }
-  return ElectronWebRequestListen{.session = std::move(*session),
-                                  .events = std::move(events)};
-}
-
-// The headers under `key`, when the line has them.
-base::expected<std::optional<ElectronHeaders>, std::string> OptionalHeadersIn(
-    const base::DictValue& request,
-    std::string_view key) {
-  if (!request.contains(key)) {
-    return std::nullopt;
-  } else if (!request.Find(key)->is_list()) {
-    return base::unexpected(base::StrCat({"\"", key, "\" must be an array"}));
-  }
-  base::DictValue only;
-  only.Set("headers", request.Find(key)->Clone());
-  base::expected<ElectronHeaders, std::string> headers = HeadersIn(only);
-  if (!headers.has_value()) {
-    return base::unexpected(std::move(headers.error()));
-  }
-  return std::optional(std::move(*headers));
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseWebRequestAnswer(
-    const base::DictValue& request) {
-  const std::optional<int> ask = request.FindInt("ask");
-  if (!ask.has_value() || *ask < 1) {
-    return Refuse("\"ask\" must be a whole number from 1");
-  }
-  ElectronWebRequestAnswer answer{.ask = *ask};
-  if (const base::Value* cancel = request.Find("cancel")) {
-    if (!cancel->is_bool()) {
-      return Refuse("\"cancel\" must be true or false");
-    }
-    answer.cancel = cancel->GetBool();
-  }
-  if (const base::Value* redirect = request.Find("redirect_url")) {
-    GURL url(redirect->is_string() ? redirect->GetString() : "");
-    if (!url.is_valid()) {
-      return Refuse("\"redirect_url\" must be a URL");
-    }
-    answer.redirect_url = std::move(url);
-  }
-  for (auto [key, field] :
-       {std::pair("request_headers", &answer.request_headers),
-        std::pair("response_headers", &answer.response_headers)}) {
-    base::expected<std::optional<ElectronHeaders>, std::string> headers =
-        OptionalHeadersIn(request, key);
-    if (!headers.has_value()) {
-      return Refuse(std::move(headers.error()));
-    }
-    *field = std::move(*headers);
-  }
-  if (const base::Value* line = request.Find("status_line")) {
-    if (!line->is_string() || !base::StartsWith(line->GetString(), "HTTP/") ||
-        !net::HttpUtil::IsValidHeaderValue(line->GetString())) {
-      return Refuse("\"status_line\" must be an HTTP status line");
-    }
-    answer.status_line = line->GetString();
-  }
-  return answer;
-}
-
 base::expected<ElectronRequest, ElectronRefusal> ParsePermissionHandler(
     const base::DictValue& request) {
   base::expected<std::string, std::string> session =
@@ -416,23 +176,33 @@ std::string_view DownloadStateName(ElectronDownloadState state) {
   NOTREACHED();
 }
 
-base::ListValue HeadersList(const ElectronHeaders& headers) {
-  base::ListValue list;
+// `headers` as the wire's [name, value] pairs.
+std::vector<std::array<std::string, 2>> PairsOf(
+    const ElectronHeaders& headers) {
+  std::vector<std::array<std::string, 2>> pairs;
+  pairs.reserve(headers.size());
   for (const auto& [name, value] : headers) {
-    base::ListValue pair;
-    pair.Append(name);
-    pair.Append(value);
-    list.Append(std::move(pair));
+    pairs.push_back({name, value});
   }
-  return list;
+  return pairs;
 }
 
-std::string Written(base::DictValue event) {
-  std::string line;
-  // Its values came from JSON, the page's or the app's, so it writes.
-  CHECK(base::JSONWriter::Write(event, &line));
-  line.push_back('\n');
-  return line;
+// The wire's [name, value] pairs as headers, or why one is no header.
+base::expected<ElectronHeaders, std::string> HeadersOf(
+    std::vector<std::array<std::string, 2>> pairs) {
+  ElectronHeaders headers;
+  headers.reserve(pairs.size());
+  for (auto& [name, value] : pairs) {
+    if (!net::HttpUtil::IsValidHeaderName(name)) {
+      return base::unexpected(
+          base::StrCat({"\"", name, "\" is not a header name"}));
+    } else if (!net::HttpUtil::IsValidHeaderValue(value)) {
+      return base::unexpected(base::StrCat(
+          {"header ", name, " has a value no response can carry"}));
+    }
+    headers.emplace_back(std::move(name), std::move(value));
+  }
+  return base::ok(std::move(headers));
 }
 
 constexpr std::string_view kElectronStorages[] = {
@@ -1255,6 +1025,146 @@ Read Convert(electron_wire::RequestDestroyWindow line) {
   return ElectronDestroyWindow{.window = line.window};
 }
 
+Read HandleProtocol(std::string session, std::string scheme, bool handle) {
+  if (!IsElectronHandleableScheme(scheme)) {
+    return Refuse(base::StrCat({"an app cannot handle ", scheme, ":"}));
+  }
+  return ElectronHandleProtocol{.session = std::move(session),
+                                .scheme = std::move(scheme),
+                                .handle = handle};
+}
+
+Read Convert(electron_wire::RequestHandleProtocol line) {
+  return HandleProtocol(std::move(line.session), std::move(line.scheme),
+                        /*handle=*/true);
+}
+
+Read Convert(electron_wire::RequestUnhandleProtocol line) {
+  return HandleProtocol(std::move(line.session), std::move(line.scheme),
+                        /*handle=*/false);
+}
+
+constexpr std::string_view kNotProtocolRequest =
+    "\"request\" must be a whole number from 1";
+
+// The bytes `text` holds in base64, or why it holds none.
+base::expected<std::string, std::string> Base64Of(std::string_view key,
+                                                  std::string_view text) {
+  std::string bytes;
+  if (!base::Base64Decode(text, &bytes)) {
+    return base::unexpected(base::StrCat({"\"", key, "\" must be base64"}));
+  }
+  return base::ok(std::move(bytes));
+}
+
+base::expected<ElectronResponse, std::string> ResponseOf(
+    electron_wire::RequestProtocolResponse line) {
+  if (!line.status.has_value() || *line.status < 100 || *line.status > 599) {
+    return base::unexpected("\"status\" must be from 100 to 599");
+  } else if (!line.headers.has_value()) {
+    return base::unexpected("\"headers\" must be an array");
+  }
+  ASSIGN_OR_RETURN(ElectronHeaders headers,
+                   HeadersOf(std::move(*line.headers)));
+  if (line.body.has_value() + line.file.has_value() + line.stream.has_value() !=
+      1) {
+    return base::unexpected(
+        "a response has one of \"body\", \"file\" and \"stream\"");
+  }
+  ElectronResponse response{.status = *line.status,
+                            .headers = std::move(headers),
+                            .body = ElectronStreamedBody()};
+  if (line.body.has_value()) {
+    ASSIGN_OR_RETURN(response.body, Base64Of("body", *line.body));
+  } else if (line.file.has_value()) {
+    if (!base::FilePath(*line.file).IsAbsolute()) {
+      return base::unexpected("\"file\" must be an absolute path");
+    }
+    response.body = base::FilePath(*line.file);
+  } else if (!*line.stream) {
+    return base::unexpected("\"stream\" must be true");
+  }
+  return base::ok(std::move(response));
+}
+
+Read Convert(electron_wire::RequestProtocolResponse line) {
+  const int request = line.request;
+  if (request < 1) {
+    return Refuse(std::string(kNotProtocolRequest));
+  } else if (line.error.has_value()) {
+    return ElectronProtocolResponse{
+        .request = request,
+        .response = base::unexpected(std::move(*line.error))};
+  }
+  base::expected<ElectronResponse, std::string> response =
+      ResponseOf(std::move(line));
+  if (!response.has_value()) {
+    return RefuseRequest(std::move(response.error()), request);
+  }
+  return ElectronProtocolResponse{.request = request,
+                                  .response = std::move(*response)};
+}
+
+Read Convert(electron_wire::RequestProtocolData line) {
+  if (line.request < 1) {
+    return Refuse(std::string(kNotProtocolRequest));
+  }
+  base::expected<std::string, std::string> data = Base64Of("data", line.data);
+  if (!data.has_value()) {
+    return RefuseRequest(std::move(data.error()), line.request);
+  }
+  return ElectronProtocolData{.request = line.request,
+                              .bytes = std::move(*data)};
+}
+
+Read Convert(electron_wire::RequestProtocolEnd line) {
+  if (line.request < 1) {
+    return Refuse(std::string(kNotProtocolRequest));
+  }
+  return ElectronProtocolEnd{.request = line.request,
+                             .error = std::move(line.error)};
+}
+
+Read Convert(electron_wire::RequestWebRequestListen line) {
+  return ElectronWebRequestListen{.session = std::move(line.session),
+                                  .events = std::set<ElectronWebRequestEvent>(
+                                      line.events.begin(), line.events.end())};
+}
+
+Read Convert(electron_wire::RequestWebRequestAnswer line) {
+  if (line.ask < 1) {
+    return Refuse("\"ask\" must be a whole number from 1");
+  }
+  ElectronWebRequestAnswer answer{.ask = line.ask, .cancel = line.cancel};
+  if (line.redirect_url.has_value()) {
+    GURL url(*line.redirect_url);
+    if (!url.is_valid()) {
+      return Refuse("\"redirect_url\" must be a URL");
+    }
+    answer.redirect_url = std::move(url);
+  }
+  for (auto [pairs, field] :
+       {std::pair(&line.request_headers, &answer.request_headers),
+        std::pair(&line.response_headers, &answer.response_headers)}) {
+    if (pairs->has_value()) {
+      base::expected<ElectronHeaders, std::string> headers =
+          HeadersOf(std::move(**pairs));
+      if (!headers.has_value()) {
+        return Refuse(std::move(headers.error()));
+      }
+      *field = std::move(*headers);
+    }
+  }
+  if (line.status_line.has_value()) {
+    if (!base::StartsWith(*line.status_line, "HTTP/") ||
+        !net::HttpUtil::IsValidHeaderValue(*line.status_line)) {
+      return Refuse("\"status_line\" must be an HTTP status line");
+    }
+    answer.status_line = std::move(*line.status_line);
+  }
+  return answer;
+}
+
 }  // namespace
 
 bool IsElectronEnginePage(const GURL& url) {
@@ -1285,19 +1195,18 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     base::expected<electron_wire::Request, std::string> read =
         electron_wire::ReadRequest(*request);
     if (!read.has_value()) {
-      return Refuse(base::StrCat({*type, ": ", read.error()}), window);
+      // A protocol answer that names its request fails that request.
+      const std::optional<int> answers = request->FindInt("request");
+      return base::unexpected(ElectronRefusal{
+          .why = base::StrCat({*type, ": ", read.error()}),
+          .window = window,
+          .request = answers.has_value() && *answers >= 1 &&
+                             base::StartsWith(*type, "protocol_")
+                         ? answers
+                         : std::nullopt});
     }
     return std::visit(
         [](auto& read_line) { return Convert(std::move(read_line)); }, *read);
-  } else if (*type == "handle_protocol" || *type == "unhandle_protocol") {
-    return ParseHandleProtocol(*request, *type == "handle_protocol");
-  } else if (*type == "protocol_response" || *type == "protocol_data" ||
-             *type == "protocol_end") {
-    return ParseProtocolAnswer(*type, *request);
-  } else if (*type == "web_request_listen") {
-    return ParseWebRequestListen(*request);
-  } else if (*type == "web_request_answer") {
-    return ParseWebRequestAnswer(*request);
   } else if (*type == "session_call") {
     return ParseSessionCall(*request);
   } else if (*type == "page_call") {
@@ -1323,14 +1232,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
   return Refuse(base::StrCat({"no request is named ", *type}));
 }
 
-std::string_view ElectronWebRequestEventName(ElectronWebRequestEvent event) {
-  const auto* found = std::ranges::find(
-      kWebRequestEvents, event,
-      &std::pair<ElectronWebRequestEvent, std::string_view>::first);
-  CHECK(found != std::end(kWebRequestEvents));
-  return found->second;
-}
-
 bool IsBlockingElectronWebRequestEvent(ElectronWebRequestEvent event) {
   return event == ElectronWebRequestEvent::kBeforeRequest ||
          event == ElectronWebRequestEvent::kBeforeSendHeaders ||
@@ -1342,47 +1243,32 @@ std::string ElectronWebRequest(ElectronWebRequestEvent event,
                                std::optional<ElectronWindow> window,
                                std::string_view session,
                                const ElectronWebRequestDetails& details) {
-  base::DictValue line;
-  line.Set("type", "web_request");
-  line.Set("event", ElectronWebRequestEventName(event));
-  if (ask.has_value()) {
-    line.Set("ask", *ask);
-  }
-  if (window.has_value()) {
-    line.Set("window", *window);
-  }
-  line.Set("session", session);
-  line.Set("id", details.id);
-  line.Set("url", details.url.spec());
-  line.Set("method", details.method);
-  line.Set("resource_type", details.resource_type);
-  line.Set("referrer", details.referrer);
-  if (details.request_headers.has_value()) {
-    line.Set("request_headers", HeadersList(*details.request_headers));
-  }
-  if (details.response_headers.has_value()) {
-    line.Set("response_headers", HeadersList(*details.response_headers));
-  }
-  if (details.status_code.has_value()) {
-    line.Set("status_code", *details.status_code);
-  }
-  if (details.status_line.has_value()) {
-    line.Set("status_line", *details.status_line);
-  }
-  if (details.redirect_url.has_value()) {
-    line.Set("redirect_url", details.redirect_url->spec());
-  }
-  if (details.error.has_value()) {
-    line.Set("error", *details.error);
-  }
-  if (details.from_cache) {
-    line.Set("from_cache", true);
-  }
-  if (details.ip.has_value()) {
-    line.Set("ip", *details.ip);
-  }
   // The loader made every string UTF-8.
-  return Line(std::move(line));
+  return LineOf(electron_wire::EventWebRequest{
+      .ask = ask,
+      .error = details.error,
+      .event = event,
+      .from_cache = details.from_cache ? std::optional(true) : std::nullopt,
+      .id = details.id,
+      .ip = details.ip,
+      .method = details.method,
+      .redirect_url = details.redirect_url.has_value()
+                          ? std::optional(details.redirect_url->spec())
+                          : std::nullopt,
+      .referrer = details.referrer,
+      .request_headers = details.request_headers.has_value()
+                             ? std::optional(PairsOf(*details.request_headers))
+                             : std::nullopt,
+      .resource_type = details.resource_type,
+      .response_headers =
+          details.response_headers.has_value()
+              ? std::optional(PairsOf(*details.response_headers))
+              : std::nullopt,
+      .session = std::string(session),
+      .status_code = details.status_code,
+      .status_line = details.status_line,
+      .url = details.url.spec(),
+      .window = window});
 }
 
 std::string ElectronWindowOpen(int ask,
@@ -1884,19 +1770,17 @@ std::string ElectronPageGone(ElectronWindow window) {
 std::string ElectronProtocolRequest(int request,
                                     std::string_view session,
                                     const ElectronFetch& fetch) {
-  base::DictValue event;
-  event.Set("type", "protocol_request");
-  event.Set("request", request);
-  event.Set("session", session);
-  event.Set("url", fetch.url.spec());
-  event.Set("method", fetch.method);
-  event.Set("headers", HeadersList(fetch.headers));
-  if (fetch.body.has_value()) {
-    event.Set("body", base::Base64Encode(*fetch.body));
-  }
-  // Strings throughout, so it writes; header bytes that are not UTF-8 were
-  // refused by the page's own fetch.
-  return Written(std::move(event));
+  // Strings throughout; header bytes that are not UTF-8 were refused by the
+  // page's own fetch.
+  return LineOf(electron_wire::EventProtocolRequest{
+      .body = fetch.body.has_value()
+                  ? std::optional(base::Base64Encode(*fetch.body))
+                  : std::nullopt,
+      .headers = PairsOf(fetch.headers),
+      .method = fetch.method,
+      .request = request,
+      .session = std::string(session),
+      .url = fetch.url.spec()});
 }
 
 }  // namespace domicile

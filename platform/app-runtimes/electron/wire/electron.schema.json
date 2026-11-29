@@ -1096,6 +1096,179 @@
           },
           "required": ["type", "window", "call"],
           "type": "object"
+        },
+        {
+          "description": "A page's request in a scheme its session handles, which the app answers with protocol_response.",
+          "properties": {
+            "body": {
+              "description": "Its body in base64, when it has one.",
+              "type": "string"
+            },
+            "headers": {
+              "description": "Its headers, as [name, value] pairs in order.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "method": {
+              "description": "Its method.",
+              "type": "string"
+            },
+            "request": {
+              "description": "Names the request in its answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "protocol_request",
+              "type": "string"
+            },
+            "url": {
+              "description": "Its URL.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request",
+            "session",
+            "url",
+            "method",
+            "headers"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A session.webRequest event of a page's request.",
+          "properties": {
+            "ask": {
+              "description": "Set when the request waits for a web_request_answer.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "onErrorOccurred's error, as Electron names it: net::ERR_ABORTED.",
+              "type": "string"
+            },
+            "event": {
+              "$ref": "#/$defs/WebRequestEvent"
+            },
+            "from_cache": {
+              "description": "Whether the response came from the cache. Left out when not.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "The same for each of one request's events, redirects included.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "ip": {
+              "description": "The server's address, when the engine knows it.",
+              "type": "string"
+            },
+            "method": {
+              "description": "Its method.",
+              "type": "string"
+            },
+            "redirect_url": {
+              "description": "onBeforeRedirect's redirectURL.",
+              "type": "string"
+            },
+            "referrer": {
+              "description": "Its referrer, or empty.",
+              "type": "string"
+            },
+            "request_headers": {
+              "description": "Its request headers, at the events that have them.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "resource_type": {
+              "description": "Electron's resourceType: mainFrame, subFrame, script, xhr...",
+              "type": "string"
+            },
+            "response_headers": {
+              "description": "Its response headers, at the events that have them.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "status_code": {
+              "description": "Its response's status, at the events that have one.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "status_line": {
+              "description": "Its response's status line, at the events that have one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "web_request",
+              "type": "string"
+            },
+            "url": {
+              "description": "Its URL.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked, if a page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "event",
+            "session",
+            "id",
+            "url",
+            "method",
+            "resource_type",
+            "referrer"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2028,6 +2201,223 @@
           },
           "required": ["type", "invoke"],
           "type": "object"
+        },
+        {
+          "description": "protocol.handle: the session's pages' requests for a scheme go to the app as protocol_request.",
+          "properties": {
+            "scheme": {
+              "description": "The scheme, without its colon.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "handle_protocol",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "scheme"],
+          "type": "object"
+        },
+        {
+          "description": "protocol.unhandle: the session's requests for a scheme no longer go to the app.",
+          "properties": {
+            "scheme": {
+              "description": "The scheme, without its colon.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "unhandle_protocol",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "scheme"],
+          "type": "object"
+        },
+        {
+          "description": "A protocol handler's answer: a response with one of body, file and stream, or the error it threw.",
+          "properties": {
+            "body": {
+              "description": "The whole body, in base64.",
+              "type": "string"
+            },
+            "error": {
+              "description": "Why the handler failed, instead of a response.",
+              "type": "string"
+            },
+            "file": {
+              "description": "An absolute path whose file is the body.",
+              "type": "string"
+            },
+            "headers": {
+              "description": "The response's headers, as [name, value] pairs in order.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "request": {
+              "description": "The protocol_request it answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "status": {
+              "description": "The response's status, from 100 to 599.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "stream": {
+              "description": "The body comes in protocol_data lines, then protocol_end.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "protocol_response",
+              "type": "string"
+            }
+          },
+          "required": ["type", "request"],
+          "type": "object"
+        },
+        {
+          "description": "A piece of a streamed response's body.",
+          "properties": {
+            "data": {
+              "description": "The piece, in base64.",
+              "type": "string"
+            },
+            "request": {
+              "description": "The protocol_request it answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "protocol_data",
+              "type": "string"
+            }
+          },
+          "required": ["type", "request", "data"],
+          "type": "object"
+        },
+        {
+          "description": "A streamed response's end: complete, or why it broke off.",
+          "properties": {
+            "error": {
+              "description": "Why it broke off. Left out when complete.",
+              "type": "string"
+            },
+            "request": {
+              "description": "The protocol_request it answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "protocol_end",
+              "type": "string"
+            }
+          },
+          "required": ["type", "request"],
+          "type": "object"
+        },
+        {
+          "description": "The webRequest events the session's listeners hear, replacing those it heard.",
+          "properties": {
+            "events": {
+              "description": "The events.",
+              "items": {
+                "$ref": "#/$defs/WebRequestEvent"
+              },
+              "type": "array"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "web_request_listen",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "events"],
+          "type": "object"
+        },
+        {
+          "description": "A listener's answer to a waiting web_request. Empty, it changes nothing.",
+          "properties": {
+            "ask": {
+              "description": "The web_request's ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "cancel": {
+              "default": false,
+              "description": "Cancel the request.",
+              "type": "boolean"
+            },
+            "redirect_url": {
+              "description": "onBeforeRequest's redirectURL.",
+              "type": "string"
+            },
+            "request_headers": {
+              "description": "onBeforeSendHeaders's requestHeaders: all of them, replacing the request's.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "response_headers": {
+              "description": "onHeadersReceived's responseHeaders, replacing the response's.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "status_line": {
+              "description": "onHeadersReceived's statusLine, an HTTP status line.",
+              "type": "string"
+            },
+            "type": {
+              "const": "web_request_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask"],
+          "type": "object"
         }
       ]
     },
@@ -2308,6 +2698,20 @@
       },
       "required": ["window", "x", "y", "width", "height"],
       "type": "object"
+    },
+    "WebRequestEvent": {
+      "description": "A session.webRequest event, in the order a request meets them.",
+      "enum": [
+        "before_request",
+        "before_send_headers",
+        "send_headers",
+        "headers_received",
+        "response_started",
+        "before_redirect",
+        "completed",
+        "error_occurred"
+      ],
+      "type": "string"
     },
     "WindowOpenAction": {
       "description": "Whether the app's setWindowOpenHandler lets a page's new window open.",

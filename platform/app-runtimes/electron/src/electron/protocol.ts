@@ -4,61 +4,28 @@
 
 import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { z } from "zod";
+import type { electronEventSchema } from "../engine-wire-schemas";
+import type { ElectronRequest } from "../engine-wire-types";
 
 /** What the host asks the engine about a session's protocols. */
-export type ProtocolRequest =
-  | {
-      readonly type: "handle_protocol" | "unhandle_protocol";
-      readonly session: string;
-      readonly scheme: string;
-    }
-  | {
-      readonly type: "protocol_response";
-      readonly request: number;
-      readonly status: number;
-      readonly headers: [string, string][];
-      readonly body: string;
-    }
-  | {
-      readonly type: "protocol_response";
-      readonly request: number;
-      readonly status: number;
-      readonly headers: [string, string][];
-      readonly file: string;
-    }
-  | {
-      readonly type: "protocol_response";
-      readonly request: number;
-      readonly status: number;
-      readonly headers: [string, string][];
-      readonly stream: true;
-    }
-  | {
-      readonly type: "protocol_response";
-      readonly request: number;
-      readonly error: string;
-    }
-  | {
-      readonly type: "protocol_data";
-      readonly request: number;
-      readonly data: string;
-    }
-  | {
-      readonly type: "protocol_end";
-      readonly request: number;
-      readonly error?: string;
-    };
+export type ProtocolRequest = Extract<
+  ElectronRequest,
+  {
+    readonly type:
+      | "handle_protocol"
+      | "unhandle_protocol"
+      | "protocol_response"
+      | "protocol_data"
+      | "protocol_end";
+  }
+>;
 
 /** A page's request in a scheme its session handles, as the engine sends it. */
-export type IncomingRequest = {
-  readonly request: number;
-  readonly session: string;
-  readonly url: string;
-  readonly method: string;
-  readonly headers: [string, string][];
-  /** Base64, when the request has a body. */
-  readonly body?: string | undefined;
-};
+export type IncomingRequest = Omit<
+  Extract<z.infer<typeof electronEventSchema>, { type: "protocol_request" }>,
+  "type"
+>;
 
 export type ProtocolHandler = (
   request: Request,

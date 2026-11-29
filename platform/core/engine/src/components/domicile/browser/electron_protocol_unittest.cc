@@ -159,7 +159,7 @@ TEST(ElectronProtocolTest, HandleProtocolNamesASessionAndAScheme) {
       WhyRefused(R"({"type":"handle_protocol","session":"","scheme":"data"})"),
       "an app cannot handle data:");
   EXPECT_EQ(WhyRefused(R"({"type":"handle_protocol","scheme":"app"})"),
-            "\"session\" must be a string");
+            "handle_protocol: has no `session`");
 }
 
 TEST(ElectronProtocolTest, AResponseIsABodyAFileOrAStream) {
@@ -231,6 +231,19 @@ TEST(ElectronProtocolTest, ABadResponseIsRefusedAsItsRequests) {
   EXPECT_EQ(
       refusal(R"({"type":"protocol_response","request":0})"),
       (ElectronRefusal{.why = "\"request\" must be a whole number from 1"}));
+  // A line the schema refuses still fails the request it names.
+  EXPECT_EQ(
+      refusal(R"({"type":"protocol_data","request":4})"),
+      (ElectronRefusal{.why = "protocol_data: has no `data`", .request = 4}));
+  EXPECT_EQ(
+      refusal(R"({"type":"protocol_response","request":4,"status":"ok"})"),
+      (ElectronRefusal{.why = "protocol_response: `status` is not a number",
+                       .request = 4}));
+  EXPECT_EQ(refusal(R"({"type":"protocol_end","request":4,"error":7})"),
+            (ElectronRefusal{.why = "protocol_end: `error` is not a string",
+                             .request = 4}));
+  EXPECT_EQ(refusal(R"({"type":"protocol_data","data":""})"),
+            (ElectronRefusal{.why = "protocol_data: has no `request`"}));
 }
 
 TEST(ElectronProtocolTest, AStreamedBodyComesInPiecesThenEnds) {
@@ -1262,11 +1275,13 @@ TEST(ElectronProtocolTest, WebRequestListenNamesTheSessionsEvents) {
                 .events = {ElectronWebRequestEvent::kBeforeRequest,
                            ElectronWebRequestEvent::kHeadersReceived,
                            ElectronWebRequestEvent::kCompleted}}));
-  EXPECT_EQ(WhyRefused(R"({"type":"web_request_listen","session":"",)"
-                       R"("events":["before_flying"]})"),
-            "\"events\" must name webRequest events");
+  EXPECT_EQ(
+      WhyRefused(R"({"type":"web_request_listen","session":"",)"
+                 R"("events":["before_flying"]})"),
+      "web_request_listen: `events[0]` is `before_flying`, which names no "
+      "WebRequestEvent");
   EXPECT_EQ(WhyRefused(R"({"type":"web_request_listen","session":""})"),
-            "\"events\" must name webRequest events");
+            "web_request_listen: has no `events`");
 }
 
 TEST(ElectronProtocolTest, AWebRequestAnswerSaysWhatToChange) {
@@ -1297,13 +1312,13 @@ TEST(ElectronProtocolTest, AnEmptyWebRequestAnswerChangesNothing) {
 
 TEST(ElectronProtocolTest, ABadWebRequestAnswerIsRefused) {
   EXPECT_EQ(WhyRefused(R"({"type":"web_request_answer"})"),
-            "\"ask\" must be a whole number from 1");
+            "web_request_answer: has no `ask`");
   EXPECT_EQ(WhyRefused(R"({"type":"web_request_answer","ask":1,)"
                        R"("redirect_url":"nowhere"})"),
             "\"redirect_url\" must be a URL");
   EXPECT_EQ(WhyRefused(R"({"type":"web_request_answer","ask":1,)"
                        R"("cancel":"yes"})"),
-            "\"cancel\" must be true or false");
+            "web_request_answer: `cancel` is not true or false");
   EXPECT_EQ(WhyRefused(R"({"type":"web_request_answer","ask":1,)"
                        R"("request_headers":[["a b","1"]]})"),
             "\"a b\" is not a header name");

@@ -1258,7 +1258,7 @@ void ElectronApp::Answer(ElectronWebRequestAnswer answer) {
     // The app's bug fails the request, rather than letting it through as if
     // the app had not asked for a change.
     send_.Run(ElectronRefused(
-        base::StrCat({"an answer to ", ElectronWebRequestEventName(ask.event),
+        base::StrCat({"an answer to ", electron_wire::NameOf(ask.event),
                       " cannot set ", stray})));
     std::move(ask.answered)
         .Run(ElectronWebRequestAnswer{.ask = answer.ask, .cancel = true});

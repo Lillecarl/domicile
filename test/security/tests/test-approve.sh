@@ -27,7 +27,7 @@ cat > "$WORK/bin/gh" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
   ("pr view") printf '{"headRefOid":"abc123","baseRefName":"main"}\n' ;;
-  ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n' ;;
+  ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n' ;;
   ("api --paginate") printf 'a.ts\n' ;;
   ("pr comment") shift 2; printf '%s\n' "\$@" > "$WORK/comment" ;;
   (*) echo "unexpected gh \$*" >&2; exit 1 ;;
@@ -44,6 +44,12 @@ expect "it pages the diff and links it on GitHub" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null \
     | grep -c -e '^the diff$' -e '^This diff on GitHub: https://github.com/cprussin/domicile/compare/main...abc123$' \
     | grep -qx 2 && echo yes || echo no)"
+
+shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
+expect "it colors added lines" "yes" \
+  "$(grep -q $'\e\\[32m+added' <<< "$shown" && echo yes || echo no)"
+expect "the diff's own escapes and carriage returns show as text" "yes" \
+  "$(grep -qF '+added ^[[8mhidden^M' <<< "$shown" && echo yes || echo no)"
 
 printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
 sed -n '/BEGIN PGP SIGNATURE/,/END PGP SIGNATURE/p' "$WORK/comment" > "$WORK/sig.asc"

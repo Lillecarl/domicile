@@ -28,7 +28,17 @@ echo "This diff on GitHub: https://github.com/$repo/compare/$base_ref...$head"
 echo "Files changed at $head:"
 gh api --paginate "$compare" --jq '.files[].filename' | sed 's/^/  /'
 echo "The gate's findings are in its check on that pull request."
-printf '%s\n' "$diff" | "${PAGER:-less}"
+# In color for less -R. Escape characters and carriage returns in the diff
+# itself show as ^[ and ^M first, so a pull request can't color, move or hide
+# its own lines.
+esc=$'\e'
+printf '%s\n' "$diff" \
+  | sed -e "s/$esc/^[/g" -e 's/\r/^M/g' \
+    -e "s/^\(diff --git \|index \|--- \|+++ \).*/${esc}[1m&${esc}[0m/" \
+    -e "s/^@@.*/${esc}[36m&${esc}[0m/" \
+    -e "s/^+.*/${esc}[32m&${esc}[0m/" \
+    -e "s/^-.*/${esc}[31m&${esc}[0m/" \
+  | LESS="-R ${LESS:-}" "${PAGER:-less}"
 read -r -p "Sign an approval of $head? [y/N] " answer
 [ "$answer" = y ] || {
   echo "not approved"

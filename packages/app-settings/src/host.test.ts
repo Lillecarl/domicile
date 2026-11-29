@@ -111,6 +111,7 @@ describe(spawnedHost, () => {
         {
           block_ads_and_trackers: "off",
           profile: "work",
+          protections: {},
           site: "nytimes.com",
         },
         {
@@ -121,8 +122,11 @@ describe(spawnedHost, () => {
         },
       ] as const;
       processes[0]?.answer({ id: 1, sites, type: "site_privacy" });
-      // An engine before protections names none: none of its own.
-      expect(await asked).toEqual([{ ...sites[0], protections: {} }, sites[1]]);
+      // A site with only protections of its own has no ad blocking.
+      expect(await asked).toEqual([
+        sites[0],
+        { ...sites[1], block_ads_and_trackers: undefined },
+      ]);
 
       const change = {
         block_ads_and_trackers: null,

@@ -90,7 +90,7 @@ export const hintOf = (site: SitePrivacy): string => {
     return "Protections off";
   }
   const changed: string[] = [];
-  if (site.block_ads_and_trackers !== null) {
+  if (site.block_ads_and_trackers !== undefined) {
     changed.push(
       `Ads and trackers: ${MODE_NAMES[site.block_ads_and_trackers]}`,
     );

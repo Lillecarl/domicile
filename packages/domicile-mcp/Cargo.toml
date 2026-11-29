@@ -23,6 +23,8 @@ libc.workspace = true
 rcgen = "0.14"
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The app host's schema names `WebStatus` and `SignedIn`.
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # `domicile screenshot` writes into a temporary directory.

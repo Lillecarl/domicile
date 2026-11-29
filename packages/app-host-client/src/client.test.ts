@@ -4,26 +4,16 @@ import { Err, Ok } from "@cprussin/option-result";
 import type { Processes } from "@domicile-desktop/sdk/desktop/processes";
 import type { Exit, SystemError } from "@domicile-desktop/sdk/system";
 import { Signal, SystemErrorKind } from "@domicile-desktop/sdk/system";
-import { z } from "zod";
-
+import type { AppEvent } from "./client";
 import { spawnedAppHost } from "./client";
 import { fakeDesktop, settled, started } from "./fake";
 
-const replies = z.discriminatedUnion("type", [
-  z.object({
-    id: z.number(),
-    times: z.array(z.number()),
-    type: z.literal("visits"),
-  }),
-  z.object({ id: z.number(), type: z.literal("opened") }),
-]);
-
-/** A client of `replies`, asking for visits. */
+/** A client asking for visits. */
 const visits = (
   processes: Pick<Processes, "spawn">,
-  onEvent?: (message: unknown) => void,
+  onEvent?: (event: AppEvent) => void,
 ) => {
-  const host = spawnedAppHost({ onEvent, processes, replies });
+  const host = spawnedAppHost({ onEvent, processes });
   return () =>
     host
       .ask({ type: "visits", url: "https://a.test/" }, "visits")
@@ -80,7 +70,6 @@ describe(spawnedAppHost, () => {
     spawnedAppHost({
       onEvent: (event) => events.push(event),
       processes: system,
-      replies,
     }).start();
     await settled();
     processes[0]?.answer({ type: "changed" });

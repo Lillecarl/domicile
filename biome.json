@@ -30,6 +30,7 @@
       "!packages/domicile-engine/src/components/domicile/renderer/procedural_filters/procedural_filters.js",
       "!packages/domicile-protocol/wire/protocol.schema.json",
       "!packages/domicile-launch/wire/command.schema.json",
+      "!packages/domicile-launch/wire/app-host.schema.json",
       "!**/*.tsbuildinfo"
     ]
   },

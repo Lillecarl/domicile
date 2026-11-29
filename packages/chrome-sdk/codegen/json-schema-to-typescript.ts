@@ -28,6 +28,11 @@ export type Options = {
    * `JSON.stringify` writes, which leaves such a property out.
    */
   readonly optionalMayBeUndefined?: boolean | undefined;
+  /**
+   * Every array is `readonly`: for a type of what the code writes, which
+   * may hand on an array it does not own.
+   */
+  readonly readonlyArrays?: boolean | undefined;
 };
 
 export const jsonSchemaToTypeScript = (
@@ -35,7 +40,10 @@ export const jsonSchemaToTypeScript = (
   options: Options,
 ): string => {
   const used = usedBy($defs, options.only ?? []);
-  const definition = definitionWriter(options.optionalMayBeUndefined ?? false);
+  const definition = definitionWriter(
+    options.optionalMayBeUndefined ?? false,
+    options.readonlyArrays ?? false,
+  );
   return [
     headerComment(options.header),
     ...(options.only === undefined ? [definition(title, root)] : []),
@@ -50,6 +58,7 @@ export const jsonSchemaToTypeScript = (
 /** Writes a definition's type; see [`Options`]. */
 const definitionWriter = (
   optionalMayBeUndefined: boolean,
+  readonlyArrays: boolean,
 ): ((name: string, schema: JsonSchema) => string) => {
   const definition = (name: string, schema: JsonSchema): string =>
     `${doc(schema, "")}export type ${name} = ${typeOf(schema, "")};`;
@@ -87,15 +96,17 @@ const definitionWriter = (
   };
 
   const arrayOf = (schema: JsonSchema, indent: string): string => {
+    const modifier = readonlyArrays ? "readonly " : "";
     if (schema.prefixItems !== undefined) {
-      return `[${schema.prefixItems.map((item) => typeOf(item, indent)).join(", ")}]`;
+      return `${modifier}[${schema.prefixItems.map((item) => typeOf(item, indent)).join(", ")}]`;
     } else if (schema.items === undefined) {
       throw new Error(`an array with no items in ${JSON.stringify(schema)}`);
     } else {
       const element = alternatives(schema.items, indent);
-      return element.length === 1
-        ? `${element.join("")}[]`
-        : `(${element.join(" | ")})[]`;
+      // A readonly element is bracketed, as `readonly` binds looser than `[]`.
+      return element.length === 1 && !element.join("").startsWith("readonly ")
+        ? `${modifier}${element.join("")}[]`
+        : `${modifier}(${element.join(" | ")})[]`;
     }
   };
 

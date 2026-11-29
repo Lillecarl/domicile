@@ -8,8 +8,7 @@
     "@domicile-desktop/sdk": "workspace:*",
     "@phosphor-icons/react": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:",
-    "zod": "catalog:"
+    "react-dom": "catalog:"
   },
   "description": "The History app: an app module that browses, searches and clears the browsing history.",
   "devDependencies": {

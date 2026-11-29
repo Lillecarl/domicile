@@ -1,8 +1,9 @@
 // A client of `domicile-app-host`, the process an app module spawns for what
 // its sandbox cannot reach. They speak framed JSON (`./frames`) on its stdin
-// and stdout. The protocol is `domicile_launch::app_host`'s: each request
-// carries an `id`, and the host answers it with a reply of the same `id`, or
-// `refused` with why. A message without an `id` is an event.
+// and stdout. The protocol is `domicile_launch::app_host`'s, whose schema the
+// messages here are generated from (`./wire-schemas`, `./wire-types`): each
+// request carries an `id`, and the host answers it with a reply of the same
+// `id`, or `refused` with why. A message without an `id` is an event.
 
 import type { Result } from "@cprussin/option-result";
 import type { Processes } from "@domicile-desktop/sdk/desktop/processes";
@@ -14,24 +15,34 @@ import type {
 import { z } from "zod";
 
 import { encodeFrame, frameDecoder } from "./frames";
+import { appEventSchema, appReplySchema } from "./wire-schemas";
+import type { AppRequest } from "./wire-types";
+
+export type { AppRequest } from "./wire-types";
 
 /** The command that starts the host. */
 export const HOST = ["domicile-app-host"];
 
-/** A reply the host gives to one request. */
-export type Reply = { id: number; type: string };
+/** A reply the host gives to one request, without its `id`. */
+export type AppReply = z.output<typeof appReplySchema>;
+
+/** A reply but `refused`, which `ask` rejects with. */
+export type Answer = Exclude<AppReply, { type: "refused" }>;
+
+/** A message the host sends unasked. */
+export type AppEvent = z.output<typeof appEventSchema>;
 
 /** The host, as an app asks it things. */
-export type AppHost<R extends Reply> = {
+export type AppHost = {
   /**
    * Sends `request` and resolves with its reply, which must be of the
    * `wanted` type. Rejects with the host's reason when it refuses, or with
    * why the host ended before it answered.
    */
-  ask: <Type extends R["type"]>(
-    request: { type: string } & Record<string, unknown>,
+  ask: <Type extends Answer["type"]>(
+    request: AppRequest,
     wanted: Type,
-  ) => Promise<Extract<R, { type: Type }>>;
+  ) => Promise<Extract<Answer, { type: Type }>>;
   /**
    * Starts the host if it is not running, so its events arrive before the
    * app asks anything. A failed start fails the requests made with it.
@@ -40,15 +51,13 @@ export type AppHost<R extends Reply> = {
 };
 
 /** What `spawnedAppHost` needs. */
-export type Options<R extends Reply> = {
+export type Options = {
   processes: Pick<Processes, "spawn">;
-  /** Every reply this app's requests can get, but `refused`. */
-  replies: z.ZodType<R>;
   /**
    * Hears each event: a message without an `id`. Without it an event is a
    * bad message.
    */
-  onEvent?: ((message: unknown) => void) | undefined;
+  onEvent?: ((event: AppEvent) => void) | undefined;
 };
 
 /**
@@ -56,12 +65,8 @@ export type Options<R extends Reply> = {
  * again after it ends. A message the app cannot read, or a reply to nothing it
  * asked, stops the host.
  */
-export const spawnedAppHost = <R extends Reply>({
-  onEvent,
-  processes,
-  replies,
-}: Options<R>): AppHost<R> => {
-  const pending = new Map<number, Pending<R>>();
+export const spawnedAppHost = ({ onEvent, processes }: Options): AppHost => {
+  const pending = new Map<number, Pending>();
   let running: Promise<Subprocess> | undefined;
   let lastId = 0;
 
@@ -78,21 +83,21 @@ export const spawnedAppHost = <R extends Reply>({
       if (onEvent === undefined) {
         throw new Error("The app host sent an event this app does not hear");
       } else {
-        onEvent(message);
+        onEvent(appEventSchema.parse(message));
       }
     } else {
-      const refusal = refusedSchema.safeParse(message);
-      if (refusal.success) {
-        settled(refusal.data.id).reject(new Error(refusal.data.why));
+      const { id } = idSchema.parse(message);
+      const reply = appReplySchema.parse(message);
+      if (reply.type === "refused") {
+        settled(id).reject(new Error(reply.why));
       } else {
-        const reply = replies.parse(message);
-        settled(reply.id).resolve(reply);
+        settled(id).resolve(reply);
       }
     }
   };
 
   /** Takes the request `id` answers off the waiting list. */
-  const settled = (id: number): Pending<R> => {
+  const settled = (id: number): Pending => {
     const waiting = pending.get(id);
     if (waiting === undefined) {
       throw new Error(`The app host answered ${String(id)}, never asked`);
@@ -127,7 +132,7 @@ export const spawnedAppHost = <R extends Reply>({
 
   return {
     ask: async (request, wanted) => {
-      const reply = await new Promise<R>((resolve, reject) => {
+      const reply = await new Promise<Answer>((resolve, reject) => {
         lastId += 1;
         const id = lastId;
         pending.set(id, { reject, resolve });
@@ -158,25 +163,22 @@ export const spawnedAppHost = <R extends Reply>({
 };
 
 /** A request waiting for its reply. */
-type Pending<R> = {
+type Pending = {
   reject: (error: Error) => void;
-  resolve: (reply: R) => void;
+  resolve: (reply: Answer) => void;
 };
 
-const refusedSchema = z.object({
-  id: z.number(),
-  type: z.literal("refused"),
-  why: z.string(),
-});
+/** The request a reply answers. */
+const idSchema = z.object({ id: z.number() });
 
 /** Whether `message` is an event: an object without an `id`. */
 const isEvent = (message: unknown): boolean =>
   typeof message === "object" && message !== null && !("id" in message);
 
-const isOfType = <R extends Reply, Type extends R["type"]>(
-  reply: R,
+const isOfType = <Type extends Answer["type"]>(
+  reply: Answer,
   type: Type,
-): reply is Extract<R, { type: Type }> => reply.type === type;
+): reply is Extract<Answer, { type: Type }> => reply.type === type;
 
 /**
  * Hands each message `process` writes to `received` until it ends, and

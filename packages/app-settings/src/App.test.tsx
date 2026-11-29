@@ -697,7 +697,7 @@ describe(App, () => {
             site: "news.example",
           },
           {
-            block_ads_and_trackers: null,
+            block_ads_and_trackers: undefined,
             profile: "personal",
             protections: {
               hide_device_details: false,
@@ -1469,8 +1469,13 @@ describe(App, () => {
           reach: {
             type: "windows",
             windows: [
-              { id: "n1", title: "Notes" },
-              { id: "w1", title: "Pull requests" },
+              { app: "notes", id: "n1", kind: "native", title: "Notes" },
+              {
+                app: undefined,
+                id: "w1",
+                kind: "browser",
+                title: "Pull requests",
+              },
             ],
           },
           session: 4,

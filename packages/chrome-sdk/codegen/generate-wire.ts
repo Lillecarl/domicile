@@ -60,6 +60,18 @@ const COMMAND: Source = {
 };
 
 /** A wire reads as a newer writer may have written: unknown keys dropped. */
+const APP_HOST: Source = {
+  generated: [
+    "Generated from `domicile-launch/wire/app-host.schema.json` by",
+    "`chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change",
+    "`packages/domicile-launch/src/app_host.rs`, write its schema afresh (see",
+    "`tests/app_host_schema.rs` there) and run `bun run generate` in",
+    "`packages/chrome-sdk`.",
+    "",
+  ],
+  schema: path.join(ROOT, "packages/domicile-launch/wire/app-host.schema.json"),
+};
+
 const WIRE = {
   unknownKeys: "ignore",
   unsetWithoutDefault: "optional",
@@ -262,6 +274,36 @@ type Output = {
 const OUTPUTS: readonly Output[] = [
   {
     about: [
+      "What `domicile-app-host` answers and tells an app, which the client",
+      "parses. A parse drops keys it does not know, so a newer host can add",
+      "fields.",
+    ],
+    from: APP_HOST,
+    target: "packages/app-host-client/src/wire-schemas.ts",
+    write: (root, header) =>
+      jsonSchemaToZod(root, {
+        header,
+        only: ["AppEvent", "AppReply"],
+        reading: WIRE,
+      }),
+  },
+  {
+    about: [
+      "What an app asks `domicile-app-host`, as the host reads it. Types only:",
+      "the host checks each request.",
+    ],
+    from: APP_HOST,
+    target: "packages/app-host-client/src/wire-types.ts",
+    write: (root, header) =>
+      jsonSchemaToTypeScript(root, {
+        header,
+        only: ["AppRequest"],
+        optionalMayBeUndefined: true,
+        readonlyArrays: true,
+      }),
+  },
+  {
+    about: [
       "The chrome socket's lines, both ways. A parse drops keys it does not know,",
       "so a newer compositor can add fields.",
     ],
@@ -428,7 +470,7 @@ const isTypeScript = (target: string): boolean => target.endsWith(".ts");
 
 const generate = (directory: string | undefined): void => {
   const roots = new Map(
-    [PROTOCOL, COMMAND].map((source) => [
+    [PROTOCOL, COMMAND, APP_HOST].map((source) => [
       source,
       parseRootSchema(JSON.parse(readFileSync(source.schema, "utf8"))),
     ]),

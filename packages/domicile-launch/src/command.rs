@@ -469,31 +469,12 @@ pub fn browser_windows_line() -> String {
 /// When a type is held both ways and its two schemas differ, which one
 /// definition cannot say.
 pub fn command_schema() -> schemars::Schema {
-    let mut writing = schemars::generate::SchemaSettings::draft2020_12()
-        .for_serialize()
-        .into_generator();
-    let command = writing.subschema_for::<Command>();
-    let mut reading = schemars::generate::SchemaSettings::draft2020_12()
-        .for_deserialize()
-        .into_generator();
-    let reply = reading.subschema_for::<Reply>();
-    let mut definitions = writing.take_definitions(true);
-    for (name, read) in reading.take_definitions(true) {
-        if let Some(written) = definitions.get(&name) {
-            assert!(
-                *written == read,
-                "{name} is written and read with different schemas"
-            );
-        }
-        definitions.insert(name, read);
-    }
-    schemars::json_schema!({
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "CommandLine",
-        "description": "A line on the engine's command socket: a request, or the engine's reply.",
-        "oneOf": [command, reply],
-        "$defs": definitions,
-    })
+    crate::wire_schema::both_ways(
+        "CommandLine",
+        "A line on the engine's command socket: a request, or the engine's reply.",
+        |writing| vec![writing.subschema_for::<Command>()],
+        |reading| vec![reading.subschema_for::<Reply>()],
+    )
 }
 
 /// Parses one reply line, without its trailing newline.

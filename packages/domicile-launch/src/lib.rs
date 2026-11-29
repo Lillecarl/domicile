@@ -117,3 +117,4 @@ pub mod uninstall_app;
 pub mod version;
 pub mod web_address;
 pub mod web_app;
+mod wire_schema;

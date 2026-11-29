@@ -427,7 +427,7 @@ fn secret() -> [u8; 32] {
 
 /// How the desk's relay address is doing, for Settings to show; see
 /// [`Reach::status`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct WebStatus {
     /// Where agents reach it, once the relay has said.
     pub address: Option<String>,

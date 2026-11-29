@@ -8,10 +8,12 @@
 # files), its reader of the compositor's lines (`host_lines.{h,cc}`) and its
 # writer of its own (`written_lines.{h,cc}`), and its side of the command
 # socket, from `domicile-launch`'s schema (`command_lines.{h,cc}`,
-# `command_replies.{h,cc}`).
+# `command_replies.{h,cc}`), and the app host's client's
+# `src/wire-schemas.ts` and `src/wire-types.ts`, from its schema.
 #
 # The schemas themselves are checked against the Rust types by
-# `domicile-protocol/tests/schema.rs` and `domicile-launch/tests/command_schema.rs`. A protocol change that is not
+# `domicile-protocol/tests/schema.rs` and `domicile-launch/tests/command_schema.rs` and
+# `domicile-launch/tests/app_host_schema.rs`. A protocol change that is not
 # regenerated leaves these reading lines the compositor no longer writes, or
 # the engine refusing a name the compositor sends. Fix
 # with `bun run generate` in `packages/chrome-sdk`.
@@ -24,6 +26,8 @@ CHECKED_IN=(
   "$ROOT/packages/chrome-sdk/src/desktop/portal-wire-types.ts"
   "$ROOT/packages/chrome-sdk/src/wire-enums.ts"
   "$ROOT/packages/chrome-sdk/src/shell-wire-enums.ts"
+  "$ROOT/packages/app-host-client/src/wire-schemas.ts"
+  "$ROOT/packages/app-host-client/src/wire-types.ts"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/wire_enums.h"
   "$ROOT/packages/domicile-engine/src/components/domicile/mojom/wire_enums.mojom"
   "$ROOT/packages/domicile-engine/src/components/domicile/common/host_lines.h"

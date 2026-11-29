@@ -141,7 +141,7 @@ struct InstalledExtension {
   bool enabled = false;
   // The file of its manifest icon closest to 128px, or none when its
   // manifest names no icon. `domicile-app-host` sends the Settings app the
-  // image itself.
+  // image itself, and none of the path.
   std::optional<std::string> icon_path;
   std::string id;
   std::string name;

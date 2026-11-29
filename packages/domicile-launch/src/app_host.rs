@@ -13,87 +13,10 @@
 //! searches, deletions and clearing browsing data. See `docs/SETTINGS.md` and
 //! `docs/HISTORY.md`.
 //!
-//! ```text
-//! {"id":1,"type":"read"}
-//!   {"id":1,"type":"files","config":{"path":…,"text":…,"writable":true},"evaluated":null,"shell":null,"options":"{…}"}   (options null if the shell declares none)
-//! {"id":2,"type":"write","file":"config","text":"{…}"}
-//!   {"id":2,"type":"written"}
-//! {"id":3,"type":"site_permissions"}
-//!   {"id":3,"type":"site_permissions","defaults":{…},"sites":[…]}
-//! {"id":4,"type":"set_site_permission","site":{…}}
-//!   {"id":4,"type":"stored"}
-//! {"id":4,"type":"site_privacy"}
-//!   {"id":4,"type":"site_privacy","sites":[{"profile":"work","site":"nytimes.com","block_ads_and_trackers":"off","protections":{"hide_device_details":false}}]}
-//! {"id":4,"type":"set_site_privacy","change":{"profile":"work","site":"nytimes.com","block_ads_and_trackers":null,"protections":{"hide_device_details":null}}}
-//!   {"id":4,"type":"stored"}
-//! {"id":5,"type":"load_unpacked","directory":"~/src/my-extension"}
-//!   {"id":5,"type":"loaded_unpacked","extension":"…"}
-//! {"id":6,"type":"uninstall_extension","extension":"…"}
-//!   {"id":6,"type":"uninstalled"}
-//! {"id":7,"type":"config_extensions"}
-//!   {"id":7,"type":"config_extensions","ids":["…"]}
-//! {"id":8,"type":"choose_folder"}
-//!   {"id":8,"type":"folder","path":"/home/me/src/my-extension"}   (null if canceled)
-//! {"id":8,"type":"media_devices"}
-//!   {"id":8,"type":"media_devices","cameras":[{"id":…,"name":…}],"microphones":[…]}
-//! {"id":9,"type":"set_media_device","kind":"camera","device":"…"}
-//!   {"id":9,"type":"stored"}
-//! {"id":10,"type":"extensions"}
-//!   {"id":10,"type":"extensions","extensions":[{"id":…,"name":…,"description":…,"version":…,"enabled":true,"options_url":…,"settings":{…},"icon":"data:image/png;base64,…"}]}   (options_url and icon null if none)
-//! {"id":11,"type":"set_extension_enabled","extension":"…","enabled":false}
-//! {"id":11,"type":"set_extension_enabled","extension":"…","enabled":false,"profile":"work"}
-//!   {"id":11,"type":"stored"}
-//! {"id":11,"type":"browser_profiles"}
-//!   {"id":11,"type":"browser_profiles","default_profile":"personal","default_private_profile":"private","profiles":[{"id":"work","name":"Work","color":"#d97706","private":false,"extensions":[{"id":…,"enabled":true,"locked":false}]}],"sites":[{"site":"github.com/acme","profile":"work","pinned":true}]}
-//! {"id":11,"type":"pin_browser_site","site":"github.com/acme","profile":"work"}
-//!   {"id":11,"type":"stored"}
-//! {"id":11,"type":"configure_extension","extension":"…","settings":{"private":true}}
-//!   {"id":11,"type":"stored"}
-//! {"id":12,"type":"open_url","url":"chrome-extension://…/options.html"}
-//!   {"id":12,"type":"opened"}
-//! {"id":13,"type":"history","text":"…","end_time":1700000000123.5,"max_results":100}
-//!   {"id":13,"type":"history","items":[{"url":…,"title":…,"favicon":"data:…"}]}   (favicon null if none)
-//! {"id":14,"type":"visits","url":"https://example.com/"}
-//!   {"id":14,"type":"visits","times":[1700000000123.5]}
-//! {"id":15,"type":"delete_history","visits":[1700000000123.5]}
-//!   {"id":15,"type":"deleted"}
-//! {"id":16,"type":"clear_browsing_data","since":0,"types":["cookies"],"origins":["https://example.com"]}
-//!   {"id":16,"type":"cleared"}   (no origins clears every origin)
-//! {"id":17,"type":"site_data"}
-//!   {"id":17,"type":"site_data","sites":[{"host":"mail.example","bytes":20480.0,"cookies":3}]}
-//! {"id":18,"type":"clear_site_data","host":"mail.example"}
-//!   {"id":18,"type":"cleared"}
-//! {"id":24,"type":"config_overrides"}
-//!   {"id":24,"type":"config_overrides","overrides":[{"path":["theme","mode"],"value":"\"light\"","written":"\"dark\""}]}
-//! {"id":24,"type":"set_config_override","path":["theme","mode"],"value":"\"light\""}
-//!   {"id":24,"type":"config_overrides","overrides":[…]}   (after it; refused if the config would be)
-//! {"id":24,"type":"reset_config_overrides","paths":[["theme"]]}
-//!   {"id":24,"type":"config_overrides","overrides":[…]}   (those at or under each path end)
-//! {"id":19,"type":"monitors"}
-//!   {"id":19,"type":"monitors","monitors":[{"names":["drm-1","DEL DELL U3219Q 2ZLS413",…],"hdr":"unsupported"}]}
-//! {"id":20,"type":"agents"}
-//!   {"id":20,"type":"agents","agents":{"connected":[{"session":4,"agent":"Claude Code","reach":{"type":"desk"}}],"remembered":[{"agent":"Codex","last_used_ms":…}]}}
-//! {"id":21,"type":"stop_agent","session":4}
-//!   {"id":21,"type":"done"}
-//! {"id":22,"type":"forget_agent","agent":"Codex"}
-//!   {"id":22,"type":"done"}
-//! {"id":23,"type":"web_agents"}
-//!   {"id":23,"type":"web_agents","status":{"address":"https://….mcp.domicile-desktop.com/mcp","ready":true,"problem":null},"signed_in":[{"client":"…","name":"claude.ai","last_used_ms":…}]}   (status null until `domicile mcp --relay` runs)
-//! {"id":24,"type":"sign_out_web_agent","client":"…"}
-//!   {"id":24,"type":"done"}
-//! {"id":25,"type":"detailed_logging"}
-//!   {"id":25,"type":"detailed_logging","on":false}
-//! {"id":26,"type":"set_detailed_logging","on":true}
-//!   {"id":26,"type":"detailed_logging","on":true}
-//! {"id":27,"type":"export_logs","redact":true}
-//!   {"id":27,"type":"exported_logs","path":"/home/me/Downloads/domicile-logs-2026-11-27-091203.txt","unhidden":null}
-//! {"id":28,"type":"open_downloads"}
-//!   {"id":28,"type":"opened"}
-//! any request
-//!   {"id":…,"type":"refused","why":"…"}
-//! pushed when a file changes on disk, or the desktop's temporary changes do
-//!   {"type":"changed"}
-//! ```
+//! Each request is an [`AppRequest`] beside an `id`, which its [`AppReply`]
+//! carries; an [`AppEvent`] comes unasked, with none. `wire/app-host.schema.json`
+//! is their schema, which the apps' client is generated from
+//! (`packages/app-host-client/src/wire-schemas.ts` and `wire-types.ts`).
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -101,18 +24,23 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use domicile_config::Config;
-use serde::Deserialize;
-use serde_json::{json, Value};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+use crate::browser_profiles::BrowserProfileList;
 use crate::config_path::is_module;
 use crate::control::{Request, Response, SettingsFiles};
 use crate::extensions::{ExtensionSettings, InstalledExtension};
-use crate::history::{BrowsingData, HistoryQuery};
-use crate::media_devices::MediaKind;
+use crate::history::{BrowsingData, HistoryItem, HistoryQuery};
+use crate::media_devices::{MediaDevices, MediaKind};
 use crate::shell_options::problems;
-use crate::site_permissions::SitePermission;
-use crate::site_privacy::SitePrivacyChange;
-use domicile_protocol::{ConfigKey, LogLevel, LogLevels};
+use crate::site_data::SiteData;
+use crate::site_permissions::{SitePermission, SiteSettings};
+use crate::site_privacy::{SitePrivacy, SitePrivacyChange};
+use domicile_mcp::web::WebStatus;
+use domicile_mcp::SignedIn;
+use domicile_protocol::{ConfigKey, ConfigOverride, KnownAgents, LogLevel, LogLevels, MonitorInfo};
 
 /// The largest message the host reads or writes. A page's file, or a page of
 /// history with its icons, is far smaller.
@@ -148,11 +76,10 @@ pub struct Host<'a> {
 
 /// The reply to a detailed-logging request: on while everything logs at
 /// debug or more.
-fn detailed(levels: &LogLevels) -> Value {
-    json!({
-        "type": "detailed_logging",
-        "on": levels.all.is_some_and(|level| level >= LogLevel::Debug),
-    })
+fn detailed(levels: &LogLevels) -> AppReply {
+    AppReply::DetailedLogging {
+        on: levels.all.is_some_and(|level| level >= LogLevel::Debug),
+    }
 }
 
 /// The Downloads folder: `XDG_DOWNLOAD_DIR`, else the one `user-dirs.dirs`
@@ -186,9 +113,15 @@ pub fn answer(message: &Value, host: &Host) -> Value {
     let replied = serde_json::from_value::<AppRequest>(message.clone())
         .map_err(|why| format!("{message} is not a request this host knows: {why}"))
         .and_then(|request| carry_out(request, host));
-    let mut reply = replied.unwrap_or_else(|why| json!({"type": "refused", "why": why}));
-    reply["id"] = id;
-    reply
+    let reply = replied.unwrap_or_else(|why| AppReply::Refused { why });
+    let mut message = serde_json::to_value(reply).expect("a reply is JSON");
+    message["id"] = id;
+    message
+}
+
+/// `event` as the message that tells the app.
+pub fn event_message(event: &AppEvent) -> Value {
+    serde_json::to_value(event).expect("an event is JSON")
 }
 
 /// Reads one framed message, or `None` once the app closes the input.
@@ -227,8 +160,9 @@ pub fn write_message(output: &mut impl Write, message: &Value) -> std::io::Resul
     output.flush()
 }
 
-/// A request from the app.
-#[derive(Deserialize)]
+/// A request from the app. Its `id`, which the reply carries, is the
+/// message's, beside it.
+#[derive(Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum AppRequest {
     Read,
@@ -324,33 +258,154 @@ enum AppRequest {
 }
 
 /// Which file a write replaces.
-#[derive(Deserialize, Clone, Copy)]
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 enum Target {
     Config,
     Shell,
 }
 
-fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
+/// The host's answer to one request, beside the request's `id`.
+#[derive(Serialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum AppReply {
+    /// The files Settings edits, each none where the desktop has none.
+    Files {
+        config: Option<HostFile>,
+        /// The JSON a module config evaluated to.
+        evaluated: Option<String>,
+        shell: Option<HostFile>,
+        /// The shell's declared options, or none if it declares none.
+        options: Option<String>,
+    },
+    Written,
+    SitePermissions(SiteSettings),
+    /// A site's setting, a preferred device, an extension's switch or
+    /// settings, or a pinned site is stored.
+    Stored,
+    SitePrivacy {
+        sites: Vec<SitePrivacy>,
+    },
+    // `extension`, since the message's own `id` is the request's.
+    LoadedUnpacked {
+        extension: String,
+    },
+    Uninstalled,
+    /// The folder the user chose, or none if they canceled.
+    Folder {
+        path: Option<PathBuf>,
+    },
+    ConfigExtensions {
+        ids: Vec<String>,
+    },
+    MediaDevices(MediaDevices),
+    Extensions {
+        extensions: Vec<ShownExtension>,
+    },
+    BrowserProfiles(BrowserProfileList),
+    Opened,
+    History {
+        items: Vec<HistoryItem>,
+    },
+    Visits {
+        times: Vec<f64>,
+    },
+    Deleted,
+    Cleared,
+    SiteData {
+        sites: Vec<SiteData>,
+    },
+    /// The desktop's temporary changes to the config, after the request.
+    ConfigOverrides {
+        overrides: Vec<ConfigOverride>,
+    },
+    Monitors {
+        monitors: Vec<MonitorInfo>,
+    },
+    Agents {
+        agents: KnownAgents,
+    },
+    Done,
+    WebAgents {
+        /// None until `domicile mcp --relay` runs.
+        status: Option<WebStatus>,
+        signed_in: Vec<SignedIn>,
+    },
+    /// Whether everything logs at debug or more.
+    DetailedLogging {
+        on: bool,
+    },
+    ExportedLogs {
+        path: PathBuf,
+        /// What could not be hidden, and why, if anything.
+        unhidden: Option<String>,
+    },
+    /// The host could not do the request, and why.
+    Refused {
+        why: String,
+    },
+}
+
+/// A message the host sends unasked, without an `id`.
+#[derive(Serialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AppEvent {
+    /// A settings file changed on disk, or the desktop's temporary changes
+    /// to the config did.
+    Changed,
+}
+
+/// A file Settings edits.
+#[derive(Serialize, JsonSchema)]
+struct HostFile {
+    path: PathBuf,
+    text: String,
+    /// Whether this user may write it.
+    writable: bool,
+}
+
+/// An installed extension with its icon, which a page's sandbox cannot read
+/// from its file.
+#[derive(Serialize, JsonSchema)]
+struct ShownExtension {
+    #[serde(flatten)]
+    extension: InstalledExtension,
+    /// The icon as a `data:` URL, or none when it has none this host reads.
+    icon: Option<String>,
+}
+
+/// The JSON Schema of the app host's messages: each [`AppRequest`] as this
+/// host reads it, and each [`AppReply`] and [`AppEvent`] as it writes them.
+/// `wire/app-host.schema.json` holds it, and the apps' side of the protocol
+/// is generated from that.
+pub fn app_host_schema() -> schemars::Schema {
+    crate::wire_schema::both_ways(
+        "AppHostMessage",
+        "A message between an app and `domicile-app-host`: a request, the host's reply to it, or an event.",
+        |writing| vec![writing.subschema_for::<AppReply>(), writing.subschema_for::<AppEvent>()],
+        |reading| vec![reading.subschema_for::<AppRequest>()],
+    )
+}
+
+fn carry_out(request: AppRequest, host: &Host) -> Result<AppReply, String> {
     match request {
         AppRequest::Read => {
             let files = settings_files(host)?;
-            Ok(json!({
-                "type": "files",
-                "config": file(files.config.as_deref(), host)?,
-                "evaluated": files
+            Ok(AppReply::Files {
+                config: file(files.config.as_deref(), host)?,
+                evaluated: files
                     .evaluated
                     .as_deref()
                     .map(|path| read(path, host))
                     .transpose()?,
-                "shell": file(files.shell.as_deref(), host)?,
-                "options": files
+                shell: file(files.shell.as_deref(), host)?,
+                options: files
                     .options
                     .as_deref()
                     .map(|path| read_if_there(path, host))
                     .transpose()?
                     .flatten(),
-            }))
+            })
         }
         AppRequest::Write { file, text } => {
             let files = settings_files(host)?;
@@ -362,8 +417,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
                 Target::Config => "this desktop runs without a config file".to_string(),
                 Target::Shell => "this desktop's shell is a package, not a file".to_string(),
             })?;
-            write(&path, file, &text, files.options.as_deref(), host)
-                .map(|()| json!({"type": "written"}))
+            write(&path, file, &text, files.options.as_deref(), host).map(|()| AppReply::Written)
         }
         AppRequest::ConfigOverrides => overrides(host, &Request::ConfigOverrides),
         AppRequest::SetConfigOverride { path, value } => {
@@ -373,77 +427,60 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
             overrides(host, &Request::ResetConfigOverrides { paths })
         }
         AppRequest::SitePermissions => match (host.ask)(&Request::SitePermissions)? {
-            Response::SitePermissions(settings) => Ok(json!({
-                "type": "site_permissions",
-                "defaults": settings.defaults,
-                "sites": settings.sites,
-            })),
+            Response::SitePermissions(settings) => Ok(AppReply::SitePermissions(settings)),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::SetSitePermission { site } => {
             match (host.ask)(&Request::SetSitePermission { site })? {
-                Response::Stored => Ok(json!({"type": "stored"})),
+                Response::Stored => Ok(AppReply::Stored),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::SitePrivacy => match (host.ask)(&Request::SitePrivacy)? {
-            Response::SitePrivacy { sites } => Ok(json!({
-                "type": "site_privacy",
-                "sites": sites,
-            })),
+            Response::SitePrivacy { sites } => Ok(AppReply::SitePrivacy { sites }),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::SetSitePrivacy { change } => {
             match (host.ask)(&Request::SetSitePrivacy { change })? {
-                Response::Stored => Ok(json!({"type": "stored"})),
+                Response::Stored => Ok(AppReply::Stored),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::LoadUnpacked { directory } => {
             let directory = absolute(&directory, host.home)?;
             match (host.ask)(&Request::LoadUnpacked { directory })? {
-                Response::LoadedUnpacked { id } => {
-                    Ok(json!({"type": "loaded_unpacked", "extension": id}))
-                }
+                Response::LoadedUnpacked { id } => Ok(AppReply::LoadedUnpacked { extension: id }),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::UninstallExtension { extension } => {
             match (host.ask)(&Request::UninstallExtension { id: extension })? {
-                Response::Uninstalled => Ok(json!({"type": "uninstalled"})),
+                Response::Uninstalled => Ok(AppReply::Uninstalled),
                 other => Err(refusal_or_surprise(other)),
             }
         }
-        AppRequest::ChooseFolder => {
-            (host.choose_folder)().map(|path| json!({"type": "folder", "path": path}))
-        }
+        AppRequest::ChooseFolder => (host.choose_folder)().map(|path| AppReply::Folder { path }),
         AppRequest::ConfigExtensions => match (host.ask)(&Request::ConfigExtensions)? {
-            Response::ConfigExtensions { ids } => {
-                Ok(json!({"type": "config_extensions", "ids": ids}))
-            }
+            Response::ConfigExtensions { ids } => Ok(AppReply::ConfigExtensions { ids }),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::MediaDevices => match (host.ask)(&Request::MediaDevices)? {
-            Response::MediaDevices(devices) => Ok(json!({
-                "type": "media_devices",
-                "cameras": devices.cameras,
-                "microphones": devices.microphones,
-            })),
+            Response::MediaDevices(devices) => Ok(AppReply::MediaDevices(devices)),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::SetMediaDevice { kind, device } => {
             match (host.ask)(&Request::SetMediaDevice { kind, id: device })? {
-                Response::Stored => Ok(json!({"type": "stored"})),
+                Response::Stored => Ok(AppReply::Stored),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::Extensions => match (host.ask)(&Request::Extensions)? {
             Response::Extensions { extensions } => {
-                let listed: Vec<Value> = extensions
+                let extensions = extensions
                     .into_iter()
                     .map(|extension| with_icon(extension, host))
                     .collect();
-                Ok(json!({"type": "extensions", "extensions": listed}))
+                Ok(AppReply::Extensions { extensions })
             }
             other => Err(refusal_or_surprise(other)),
         },
@@ -456,20 +493,16 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
             enabled,
             profile,
         })? {
-            Response::Stored => Ok(json!({"type": "stored"})),
+            Response::Stored => Ok(AppReply::Stored),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::BrowserProfiles => match (host.ask)(&Request::BrowserProfiles)? {
-            Response::BrowserProfiles(list) => {
-                let mut reply = serde_json::to_value(list).map_err(|why| why.to_string())?;
-                reply["type"] = json!("browser_profiles");
-                Ok(reply)
-            }
+            Response::BrowserProfiles(list) => Ok(AppReply::BrowserProfiles(list)),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::PinBrowserSite { site, profile } => {
             match (host.ask)(&Request::PinBrowserSite { site, profile })? {
-                Response::Stored => Ok(json!({"type": "stored"})),
+                Response::Stored => Ok(AppReply::Stored),
                 other => Err(refusal_or_surprise(other)),
             }
         }
@@ -480,7 +513,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
             id: extension,
             settings,
         })? {
-            Response::Stored => Ok(json!({"type": "stored"})),
+            Response::Stored => Ok(AppReply::Stored),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::OpenUrl { url } => {
@@ -489,63 +522,63 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
                 profile: None,
                 agent: None,
             })? {
-                Response::Opened => Ok(json!({"type": "opened"})),
+                Response::Opened => Ok(AppReply::Opened),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::History(query) => match (host.ask)(&Request::History(query))? {
-            Response::History { items } => Ok(json!({"type": "history", "items": items})),
+            Response::History { items } => Ok(AppReply::History { items }),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::Visits { url } => match (host.ask)(&Request::Visits { url })? {
-            Response::Visits { times } => Ok(json!({"type": "visits", "times": times})),
+            Response::Visits { times } => Ok(AppReply::Visits { times }),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::DeleteHistory { visits } => {
             match (host.ask)(&Request::DeleteHistory { visits })? {
-                Response::Deleted => Ok(json!({"type": "deleted"})),
+                Response::Deleted => Ok(AppReply::Deleted),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::ClearBrowsingData(data) => {
             match (host.ask)(&Request::ClearBrowsingData(data))? {
-                Response::Cleared => Ok(json!({"type": "cleared"})),
+                Response::Cleared => Ok(AppReply::Cleared),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::SiteData => match (host.ask)(&Request::SiteData)? {
-            Response::SiteData { sites } => Ok(json!({"type": "site_data", "sites": sites})),
+            Response::SiteData { sites } => Ok(AppReply::SiteData { sites }),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::ClearSiteData { host: site } => {
             match (host.ask)(&Request::ClearSiteData { host: site })? {
-                Response::Cleared => Ok(json!({"type": "cleared"})),
+                Response::Cleared => Ok(AppReply::Cleared),
                 other => Err(refusal_or_surprise(other)),
             }
         }
         AppRequest::Monitors => match (host.ask)(&Request::Monitors)? {
-            Response::Monitors { monitors } => {
-                Ok(json!({"type": "monitors", "monitors": monitors}))
-            }
+            Response::Monitors { monitors } => Ok(AppReply::Monitors { monitors }),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::Agents => match (host.ask)(&Request::Agents)? {
-            Response::Agents { agents } => Ok(json!({"type": "agents", "agents": agents})),
+            Response::Agents { agents } => Ok(AppReply::Agents { agents }),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::StopAgent { session } => match (host.ask)(&Request::StopAgent { session })? {
-            Response::Done => Ok(json!({"type": "done"})),
+            Response::Done => Ok(AppReply::Done),
             other => Err(refusal_or_surprise(other)),
         },
         AppRequest::ForgetAgent { agent } => match (host.ask)(&Request::ForgetAgent { agent })? {
-            Response::Done => Ok(json!({"type": "done"})),
+            Response::Done => Ok(AppReply::Done),
             other => Err(refusal_or_surprise(other)),
         },
-        AppRequest::WebAgents => Ok(json!({
-            "type": "web_agents",
-            "status": host.web_status.and_then(domicile_mcp::web::WebStatus::load),
-            "signed_in": host.signed_in.map(domicile_mcp::signed_in).unwrap_or_default(),
-        })),
+        AppRequest::WebAgents => Ok(AppReply::WebAgents {
+            status: host.web_status.and_then(domicile_mcp::web::WebStatus::load),
+            signed_in: host
+                .signed_in
+                .map(domicile_mcp::signed_in)
+                .unwrap_or_default(),
+        }),
         AppRequest::DetailedLogging => match (host.ask)(&Request::LogLevels)? {
             Response::LogLevels { levels } => Ok(detailed(&levels)),
             other => Err(refusal_or_surprise(other)),
@@ -571,11 +604,10 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
                 .map_err(|why| format!("cannot make {}: {why}", folder.display()))?;
             let file = folder.join(crate::log_export::file_name(crate::recent_log::now()));
             match (host.ask)(&Request::ExportLogs { file, redact })? {
-                Response::ExportedLogs { file, unhidden } => Ok(json!({
-                    "type": "exported_logs",
-                    "path": file,
-                    "unhidden": unhidden,
-                })),
+                Response::ExportedLogs { file, unhidden } => Ok(AppReply::ExportedLogs {
+                    path: file,
+                    unhidden,
+                }),
                 other => Err(refusal_or_surprise(other)),
             }
         }
@@ -584,7 +616,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
                 .downloads
                 .ok_or("HOME is not set, so there is no Downloads folder to open")?;
             (host.open)(folder)?;
-            Ok(json!({"type": "opened"}))
+            Ok(AppReply::Opened)
         }
         AppRequest::SignOutWebAgent { client } => {
             let path = host
@@ -592,7 +624,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
                 .ok_or("there is no state directory to sign agents out of")?;
             domicile_mcp::sign_out(path, &client)
                 .map_err(|why| format!("could not sign {client} out: {why}"))?;
-            Ok(json!({"type": "done"}))
+            Ok(AppReply::Done)
         }
         AppRequest::RetryWebAgents => {
             let path = host
@@ -600,7 +632,7 @@ fn carry_out(request: AppRequest, host: &Host) -> Result<Value, String> {
                 .ok_or("XDG_RUNTIME_DIR is not set, so there is no desk to ask")?;
             domicile_mcp::web::retry_now(path)
                 .map_err(|why| format!("could not ask the desk to try again: {why}"))?;
-            Ok(json!({"type": "done"}))
+            Ok(AppReply::Done)
         }
     }
 }
@@ -623,11 +655,9 @@ fn absolute(directory: &Path, home: Option<&Path>) -> Result<PathBuf, String> {
 }
 
 /// The temporary changes to the config after `request`.
-fn overrides(host: &Host, request: &Request) -> Result<Value, String> {
+fn overrides(host: &Host, request: &Request) -> Result<AppReply, String> {
     match (host.ask)(request)? {
-        Response::ConfigOverrides { overrides } => {
-            Ok(json!({"type": "config_overrides", "overrides": overrides}))
-        }
+        Response::ConfigOverrides { overrides } => Ok(AppReply::ConfigOverrides { overrides }),
         other => Err(refusal_or_surprise(other)),
     }
 }
@@ -642,32 +672,26 @@ fn settings_files(host: &Host) -> Result<SettingsFiles, String> {
 }
 
 /// A file's path, text and whether it can be written, or null for none.
-fn file(path: Option<&Path>, host: &Host) -> Result<Value, String> {
+fn file(path: Option<&Path>, host: &Host) -> Result<Option<HostFile>, String> {
     path.map(|path| {
-        Ok(json!({
-            "path": path,
-            "text": read(path, host)?,
-            "writable": (host.writable)(path),
-        }))
+        Ok(HostFile {
+            path: path.to_path_buf(),
+            text: read(path, host)?,
+            writable: (host.writable)(path),
+        })
     })
     .transpose()
-    .map(|found| found.unwrap_or(Value::Null))
 }
 
 /// `extension` as the Settings app takes it: its icon as a `data:` URL in
 /// place of the icon's path, since the app cannot read files. Null when it has
 /// no icon, or the icon cannot be read, so the app draws its own placeholder.
-fn with_icon(extension: InstalledExtension, host: &Host) -> Value {
+fn with_icon(mut extension: InstalledExtension, host: &Host) -> ShownExtension {
     let icon = extension
         .icon_path
-        .as_deref()
-        .and_then(|path| icon_data_url(Path::new(path), host));
-    let mut value = json!(extension);
-    if let Some(entry) = value.as_object_mut() {
-        entry.remove("icon_path");
-        entry.insert("icon".to_string(), icon.map_or(Value::Null, Value::String));
-    }
-    value
+        .take()
+        .and_then(|path| icon_data_url(Path::new(&path), host));
+    ShownExtension { extension, icon }
 }
 
 /// The image at `path` as a `data:` URL, or `None` for a file that cannot be

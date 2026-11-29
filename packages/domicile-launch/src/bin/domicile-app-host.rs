@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use domicile_launch::app_host::{answer, read_message, watched, write_message, Host};
+use domicile_launch::app_host::{
+    answer, event_message, read_message, watched, write_message, AppEvent, Host,
+};
 use domicile_launch::control::{Request, Response};
 use domicile_launch::control_socket::{advertised, ask, listen, PATIENCE, VARIABLE};
 use domicile_launch::folder_chooser::choose_folder;
@@ -25,7 +27,6 @@ use domicile_launch::history::CLEAR_WITHIN;
 use domicile_launch::notification::session_bus;
 use domicile_protocol::WatchTopic;
 use notify::Watcher as _;
-use serde_json::json;
 
 fn main() -> ExitCode {
     match run() {
@@ -138,7 +139,7 @@ fn watching(
         };
         let changed = event.kind.is_create() || event.kind.is_modify() || event.kind.is_remove();
         if changed && event.paths.iter().any(|path| edited.contains(path)) {
-            if let Err(why) = say(&output, &json!({"type": "changed"})) {
+            if let Err(why) = say(&output, &event_message(&AppEvent::Changed)) {
                 eprintln!("domicile-app-host: {why}");
             }
         }
@@ -168,7 +169,7 @@ fn following_the_changes(socket: PathBuf, output: Arc<Mutex<std::io::Stdout>>) {
             |response| match response {
                 Response::Heard { .. } => {
                     if !std::mem::take(&mut first) {
-                        if let Err(why) = say(&output, &json!({"type": "changed"})) {
+                        if let Err(why) = say(&output, &event_message(&AppEvent::Changed)) {
                             eprintln!("domicile-app-host: {why}");
                         }
                     }

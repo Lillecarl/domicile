@@ -186,5 +186,30 @@ export type Size = number;
         ),
       ).toContain("  when?: number | undefined;");
     });
+
+    it("makes every array readonly, so a caller may pass its own", () => {
+      const written = jsonSchemaToTypeScript(
+        {
+          $defs: {
+            Answer: {
+              properties: {
+                lists: {
+                  items: { items: { type: "string" }, type: "array" },
+                  type: "array",
+                },
+                words: { items: { type: "string" }, type: "array" },
+              },
+              required: ["words"],
+              type: "object",
+            },
+          },
+          title: "Config",
+          type: "object",
+        },
+        { header: HEADER, only: ["Answer"], readonlyArrays: true },
+      );
+      expect(written).toContain("  words: readonly string[];");
+      expect(written).toContain("  lists?: readonly (readonly string[])[];");
+    });
   });
 });

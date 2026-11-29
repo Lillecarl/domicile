@@ -3,9 +3,17 @@
 // extensions it loads, configures and uninstalls, and its cameras and microphones. Every reply is
 // parsed. The protocol is `domicile_launch::app_host`'s.
 
+import type { AppReply } from "@domicile-desktop/app-host-client";
 import { spawnedAppHost } from "@domicile-desktop/app-host-client";
+import type {
+  MediaKind,
+  Permission,
+  Setting,
+  SitePermission,
+  SitePrivacyChange,
+  Target,
+} from "@domicile-desktop/app-host-client/wire-types";
 import type { Processes } from "@domicile-desktop/sdk/desktop/processes";
-import { z } from "zod";
 
 import type { ConfigPath } from "./config-document";
 
@@ -16,6 +24,9 @@ export type ExportedLogs = {
   /** What could not be hidden, and why, if anything. */
   unhidden: string | undefined;
 };
+
+/** A reply of type `Type`. */
+type Reply<Type extends AppReply["type"]> = Extract<AppReply, { type: Type }>;
 
 export const PERMISSIONS = [
   "camera",
@@ -28,59 +39,37 @@ export const PERMISSIONS = [
   "local-fonts",
   "idle-detection",
   "automatic-downloads",
-] as const;
+] as const satisfies readonly Permission[];
 
-/** A permission a site can be granted. */
-export type Permission = (typeof PERMISSIONS)[number];
+export type { Permission, SitePermission, SitePrivacyChange, Target };
 
-export const SETTINGS = ["ask", "allow", "block"] as const;
+export const SETTINGS = [
+  "ask",
+  "allow",
+  "block",
+] as const satisfies readonly Setting[];
 
-/** What a site gets when it asks. */
-export type Setting = (typeof SETTINGS)[number];
-
-const fileSchema = z.object({
-  path: z.string(),
-  text: z.string(),
-  writable: z.boolean(),
-});
+export type { Setting };
 
 /** A file the app edits. */
-export type HostFile = z.infer<typeof fileSchema>;
-
-const configOverrideSchema = z.object({
-  path: z.array(z.union([z.string(), z.number()])),
-  value: z.string().transform((text): unknown => JSON.parse(text)),
-  written: z.string().transform((text): unknown => JSON.parse(text)),
-});
+export type HostFile = NonNullable<Reply<"files">["config"]>;
 
 /**
  * A temporary change to the config: `value` in place of what the config has
  * at `path`, `written`, until the desktop stops. `null` is the setting's
  * default, or where the config has nothing.
  */
-export type ConfigOverride = z.output<typeof configOverrideSchema>;
-
-/** Which file a write replaces. */
-export type Target = "config" | "shell";
-
-const sitePermissionSchema = z.object({
-  origin: z.string(),
-  permission: z.enum(PERMISSIONS),
-  setting: z.enum(SETTINGS),
-});
-
-/** One site's setting for one permission. */
-export type SitePermission = z.infer<typeof sitePermissionSchema>;
-
-const siteSettingsSchema = z.object({
-  defaults: z.record(z.enum(PERMISSIONS), z.enum(SETTINGS)),
-  sites: z.array(sitePermissionSchema),
-});
+export type ConfigOverride = {
+  path: (string | number)[];
+  value: unknown;
+  written: unknown;
+};
 
 /** Every permission's default and every site's own setting. */
-export type SiteSettings = z.infer<typeof siteSettingsSchema>;
-
-const AD_BLOCKING_MODES = ["standard", "strict", "off"] as const;
+export type SiteSettings = {
+  defaults: Record<Permission, Setting>;
+  sites: SitePermission[];
+};
 
 /**
  * The protections a site turns on or off of its own, beside its ad blocking,
@@ -90,160 +79,59 @@ export const SITE_PROTECTIONS = [
   "hide_device_details",
   "remove_tracking_from_links",
   "hide_cookie_banners",
-] as const;
+] as const satisfies readonly (keyof SitePrivacy["protections"])[];
 
 /** One of {@link SITE_PROTECTIONS}. */
 export type SiteProtection = (typeof SITE_PROTECTIONS)[number];
 
-const sitePrivacySchema = z.object({
-  block_ads_and_trackers: z.enum(AD_BLOCKING_MODES).nullable(),
-  profile: z.string(),
-  protections: z
-    .partialRecord(z.enum(SITE_PROTECTIONS), z.boolean())
-    .prefault({}),
-  site: z.string(),
-});
-
 /**
  * A site with its own ad blocking or protections in a browser profile, as the
- * shield in a browser window keeps them: `block_ads_and_trackers` is `null`
- * for a site with only protections of its own. See
+ * shield in a browser window keeps them: `block_ads_and_trackers` is
+ * `undefined` for a site with only protections of its own. See
  * `docs/architecture/AD-BLOCKING.md`.
  */
-export type SitePrivacy = z.infer<typeof sitePrivacySchema>;
-
-/**
- * A change to one site. What it leaves out stays as it is; `null` goes back
- * to the profile's.
- */
-export type SitePrivacyChange = {
-  block_ads_and_trackers?: SitePrivacy["block_ads_and_trackers"];
-  profile: string;
-  protections?: Partial<Record<SiteProtection, boolean | null>>;
-  site: string;
-};
-
-const siteDataSchema = z.object({
-  bytes: z.number(),
-  cookies: z.number(),
-  host: z.string(),
-});
+export type SitePrivacy = Reply<"site_privacy">["sites"][number];
 
 /** What one host stores: its cookies, and its bytes on disk of every kind. */
-export type SiteData = z.infer<typeof siteDataSchema>;
-
-const agentReachSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("desk") }),
-  z.object({
-    type: z.literal("windows"),
-    windows: z.array(z.object({ id: z.string(), title: z.string() })),
-  }),
-]);
+export type SiteData = Reply<"site_data">["sites"][number];
 
 /** What an agent reaches: the whole desk, or these windows. */
-export type AgentReach = z.infer<typeof agentReachSchema>;
-
-const knownAgentsSchema = z
-  .object({
-    connected: z.array(
-      z.object({
-        agent: z.string(),
-        reach: agentReachSchema,
-        session: z.number(),
-      }),
-    ),
-    remembered: z.array(
-      z.object({ agent: z.string(), last_used_ms: z.number() }),
-    ),
-  })
-  .transform(({ connected, remembered }) => ({
-    connected,
-    remembered: remembered.map(({ agent, last_used_ms }) => ({
-      agent,
-      lastUsedMs: last_used_ms,
-    })),
-  }));
+export type AgentReach =
+  Reply<"agents">["agents"]["connected"][number]["reach"];
 
 /**
  * The agents in now, each by its session, and those let reach the whole
  * desk without asking, most recently used first.
  */
-export type KnownAgents = z.output<typeof knownAgentsSchema>;
-
-const webAgentsSchema = z
-  .object({
-    signed_in: z.array(
-      z.object({
-        client: z.string(),
-        last_used_ms: z.number(),
-        name: z.string(),
-      }),
-    ),
-    status: z
-      .object({
-        address: z.string().nullable(),
-        problem: z.string().nullable(),
-        ready: z.boolean(),
-      })
-      .nullable(),
-  })
-  .transform(({ signed_in, status }) => ({
-    signedIn: signed_in.map(({ client, last_used_ms, name }) => ({
-      client,
-      lastUsedMs: last_used_ms,
-      name,
-    })),
-    status:
-      status === null
-        ? undefined
-        : {
-            address: status.address ?? undefined,
-            problem: status.problem ?? undefined,
-            ready: status.ready,
-          },
-  }));
+export type KnownAgents = {
+  connected: Reply<"agents">["agents"]["connected"];
+  remembered: { agent: string; lastUsedMs: number }[];
+};
 
 /**
  * Agents on the web: how the desk's relay address is doing, `undefined`
  * until `domicile mcp --relay` first runs, and the agents signed in, most
  * recently used first.
  */
-export type WebAgents = z.output<typeof webAgentsSchema>;
-
-const mediaDeviceSchema = z.object({ id: z.string(), name: z.string() });
+export type WebAgents = {
+  signedIn: { client: string; lastUsedMs: number; name: string }[];
+  status: Reply<"web_agents">["status"];
+};
 
 /** A camera or microphone. */
-export type MediaDevice = z.infer<typeof mediaDeviceSchema>;
-
-const mediaDevicesSchema = z.object({
-  cameras: z.array(mediaDeviceSchema),
-  microphones: z.array(mediaDeviceSchema),
-});
+export type MediaDevice = Reply<"media_devices">["cameras"][number];
 
 /**
  * Each kind's devices, most preferred first. A site that names no device gets
  * the first.
  */
-export type MediaDevices = z.infer<typeof mediaDevicesSchema>;
-
-const monitorSchema = z.object({
-  hdr: z.enum(["unsupported", "off", "on"]),
-  names: z.array(z.string()),
-});
+export type MediaDevices = Omit<Reply<"media_devices">, "type">;
 
 /**
  * A lit monitor: every name a profile's `display` can match it by, and whether
  * it is in HDR. `unsupported` when its panel or connector can't show HDR.
  */
-export type Monitor = z.infer<typeof monitorSchema>;
-
-const extensionSettingsSchema = z.object({
-  file_access: z.boolean().optional(),
-  site_access: z
-    .union([z.enum(["on_click", "all_sites"]), z.array(z.string())])
-    .optional(),
-  user_scripts: z.boolean().optional(),
-});
+export type Monitor = Reply<"monitors">["monitors"][number];
 
 /**
  * An extension's chrome://extensions settings, spelled as the config's
@@ -251,63 +139,37 @@ const extensionSettingsSchema = z.object({
  * scripts, and which sites it runs on. A listed extension
  * has each it can use; a change names only those that change.
  */
-export type ExtensionSettings = z.infer<typeof extensionSettingsSchema>;
-
-const extensionSchema = z
-  .object({
-    description: z.string(),
-    enabled: z.boolean(),
-    icon: z.string().nullish(),
-    id: z.string(),
-    name: z.string(),
-    options_url: z.string().nullish(),
-    settings: extensionSettingsSchema,
-    version: z.string(),
-  })
-  .transform(({ icon, options_url, ...extension }) => ({
-    ...extension,
-    icon: icon ?? undefined,
-    optionsUrl: options_url ?? undefined,
-  }));
+export type ExtensionSettings = Partial<
+  Reply<"extensions">["extensions"][number]["settings"]
+>;
 
 /** An extension in the browser windows' profile. */
-export type InstalledExtension = z.output<typeof extensionSchema>;
-
-const profileExtensionSchema = z.object({
-  enabled: z.boolean(),
-  id: z.string(),
-  locked: z.boolean(),
-});
+export type InstalledExtension = {
+  description: string;
+  enabled: boolean;
+  icon: string | undefined;
+  id: string;
+  name: string;
+  optionsUrl: string | undefined;
+  settings: ExtensionSettings;
+  version: string;
+};
 
 /**
  * One extension's switch in a browser profile. `locked` when the config
  * switches it, so only the config changes it.
  */
-export type ProfileExtension = z.infer<typeof profileExtensionSchema>;
-
-const browserProfileSchema = z.object({
-  color: z.string(),
-  extensions: z.array(profileExtensionSchema),
-  id: z.string(),
-  name: z.string(),
-  private: z.boolean(),
-});
+export type ProfileExtension = BrowserProfile["extensions"][number];
 
 /** A browser profile, as the desktop runs it. */
-export type BrowserProfile = z.infer<typeof browserProfileSchema>;
-
-const browserSiteSchema = z.object({
-  pinned: z.boolean(),
-  profile: z.string(),
-  site: z.string(),
-});
+export type BrowserProfile = Reply<"browser_profiles">["profiles"][number];
 
 /**
  * A site that opens in a profile other than the default. `pinned` when the
  * user chose it, from a browser window or Settings; otherwise the config
  * lists it.
  */
-export type BrowserSite = z.infer<typeof browserSiteSchema>;
+export type BrowserSite = Reply<"browser_profiles">["sites"][number];
 
 /** Every browser profile, and where each listed site opens. */
 export type BrowserProfiles = {
@@ -319,21 +181,14 @@ export type BrowserProfiles = {
   sites: BrowserSite[];
 };
 
-/** Which list a device is in. */
-export type MediaKind = "camera" | "microphone";
+export type { MediaKind };
 
 /**
  * The files the desktop runs: its config (none when it runs the defaults),
  * the JSON a module config evaluated to, the shell's source (none for a
  * package) and the options it declares (none when it declares none).
  */
-export type SettingsFiles = {
-  config: HostFile | undefined;
-  evaluated: string | undefined;
-  /** The shell's `options.json`, as text. */
-  options: string | undefined;
-  shell: HostFile | undefined;
-};
+export type SettingsFiles = Omit<Reply<"files">, "type">;
 
 /** What the app asks of the desktop. */
 export type SettingsHost = {
@@ -446,20 +301,24 @@ export const spawnedHost = (
 ): SettingsHost => {
   const changes = new Set<() => void>();
   const { ask, start } = spawnedAppHost({
-    onEvent: (message) => {
-      eventSchema.parse(message);
+    onEvent: () => {
       for (const listener of changes) {
         listener();
       }
     },
     processes,
-    replies: replySchema,
   });
 
   return {
     agents: async () => {
-      const reply = await ask({ type: "agents" }, "agents");
-      return reply.agents;
+      const { agents } = await ask({ type: "agents" }, "agents");
+      return {
+        connected: agents.connected,
+        remembered: agents.remembered.map(({ agent, last_used_ms }) => ({
+          agent,
+          lastUsedMs: last_used_ms,
+        })),
+      };
     },
     browserProfiles: async () => {
       const reply = await ask({ type: "browser_profiles" }, "browser_profiles");
@@ -472,7 +331,7 @@ export const spawnedHost = (
     },
     chooseFolder: async () => {
       const reply = await ask({ type: "choose_folder" }, "folder");
-      return reply.path ?? undefined;
+      return reply.path;
     },
     clearSiteData: async (host) => {
       await ask({ host, type: "clear_site_data" }, "cleared");
@@ -485,7 +344,7 @@ export const spawnedHost = (
       return reply.ids;
     },
     configOverrides: async () =>
-      (await ask({ type: "config_overrides" }, "config_overrides")).overrides,
+      overridesOf(await ask({ type: "config_overrides" }, "config_overrides")),
     configureExtension: async (extension, settings) => {
       await ask(
         {
@@ -502,11 +361,31 @@ export const spawnedHost = (
     },
     exportLogs: async (redact) => {
       const reply = await ask({ redact, type: "export_logs" }, "exported_logs");
-      return { path: reply.path, unhidden: reply.unhidden ?? undefined };
+      return { path: reply.path, unhidden: reply.unhidden };
     },
     extensions: async () => {
       const reply = await ask({ type: "extensions" }, "extensions");
-      return reply.extensions;
+      return reply.extensions.map(
+        ({
+          description,
+          enabled,
+          icon,
+          id,
+          name,
+          options_url,
+          settings,
+          version,
+        }) => ({
+          description,
+          enabled,
+          icon,
+          id,
+          name,
+          optionsUrl: options_url,
+          settings,
+          version,
+        }),
+      );
     },
     forgetAgent: async (agent) => {
       await ask({ agent, type: "forget_agent" }, "done");
@@ -543,22 +422,24 @@ export const spawnedHost = (
       await ask({ profile, site, type: "pin_browser_site" }, "stored");
     },
     read: async () => {
-      const reply = await ask({ type: "read" }, "files");
-      return {
-        config: reply.config ?? undefined,
-        evaluated: reply.evaluated ?? undefined,
-        options: reply.options ?? undefined,
-        shell: reply.shell ?? undefined,
-      };
+      const { config, evaluated, options, shell } = await ask(
+        { type: "read" },
+        "files",
+      );
+      return { config, evaluated, options, shell };
     },
     resetConfigOverrides: async (paths) =>
-      (await ask({ paths, type: "reset_config_overrides" }, "config_overrides"))
-        .overrides,
+      overridesOf(
+        await ask(
+          { paths, type: "reset_config_overrides" },
+          "config_overrides",
+        ),
+      ),
     retryWebAgents: async () => {
       await ask({ type: "retry_web_agents" }, "done");
     },
     setConfigOverride: async (path, value) =>
-      (
+      overridesOf(
         await ask(
           {
             path,
@@ -566,8 +447,8 @@ export const spawnedHost = (
             value: JSON.stringify(value ?? null),
           },
           "config_overrides",
-        )
-      ).overrides,
+        ),
+      ),
     setDetailedLogging: async (on) => {
       const reply = await ask(
         { on, type: "set_detailed_logging" },
@@ -604,7 +485,7 @@ export const spawnedHost = (
     },
     sitePermissions: async () => {
       const reply = await ask({ type: "site_permissions" }, "site_permissions");
-      return { defaults: reply.defaults, sites: reply.sites };
+      return { defaults: everyDefault(reply.defaults), sites: reply.sites };
     },
     sitePrivacy: async () => {
       const reply = await ask({ type: "site_privacy" }, "site_privacy");
@@ -617,8 +498,18 @@ export const spawnedHost = (
       await ask({ extension, type: "uninstall_extension" }, "uninstalled");
     },
     webAgents: async () => {
-      const reply = await ask({ type: "web_agents" }, "web_agents");
-      return reply.webAgents;
+      const { signed_in, status } = await ask(
+        { type: "web_agents" },
+        "web_agents",
+      );
+      return {
+        signedIn: signed_in.map(({ client, last_used_ms, name }) => ({
+          client,
+          lastUsedMs: last_used_ms,
+          name,
+        })),
+        status,
+      };
     },
     write: async (file, text) => {
       await ask({ file, text, type: "write" }, "written");
@@ -626,106 +517,28 @@ export const spawnedHost = (
   };
 };
 
-const replySchema = z.discriminatedUnion("type", [
-  z.object({
-    config: fileSchema.nullable(),
-    evaluated: z.string().nullable(),
-    id: z.number(),
-    options: z.string().nullable(),
-    shell: fileSchema.nullable(),
-    type: z.literal("files"),
-  }),
-  z.object({ id: z.number(), type: z.literal("written") }),
-  siteSettingsSchema.extend({
-    id: z.number(),
-    type: z.literal("site_permissions"),
-  }),
-  z.object({
-    id: z.number(),
-    sites: z.array(sitePrivacySchema),
-    type: z.literal("site_privacy"),
-  }),
-  z.object({ id: z.number(), type: z.literal("stored") }),
-  z.object({
-    extension: z.string(),
-    id: z.number(),
-    type: z.literal("loaded_unpacked"),
-  }),
-  z.object({ id: z.number(), type: z.literal("uninstalled") }),
-  z.object({
-    id: z.number(),
-    path: z.string().nullable(),
-    type: z.literal("folder"),
-  }),
-  z.object({
-    id: z.number(),
-    ids: z.array(z.string()),
-    type: z.literal("config_extensions"),
-  }),
-  mediaDevicesSchema.extend({
-    id: z.number(),
-    type: z.literal("media_devices"),
-  }),
-  z.object({
-    id: z.number(),
-    monitors: z.array(monitorSchema),
-    type: z.literal("monitors"),
-  }),
-  z.object({
-    id: z.number(),
-    overrides: z.array(configOverrideSchema),
-    type: z.literal("config_overrides"),
-  }),
-  z.object({
-    extensions: z.array(extensionSchema),
-    id: z.number(),
-    type: z.literal("extensions"),
-  }),
-  z.object({ id: z.number(), type: z.literal("opened") }),
-  z.object({
-    default_private_profile: z.string(),
-    default_profile: z.string(),
-    id: z.number(),
-    profiles: z.array(browserProfileSchema),
-    sites: z.array(browserSiteSchema),
-    type: z.literal("browser_profiles"),
-  }),
-  z.object({
-    id: z.number(),
-    sites: z.array(siteDataSchema),
-    type: z.literal("site_data"),
-  }),
-  z.object({ id: z.number(), type: z.literal("cleared") }),
-  z.object({
-    agents: knownAgentsSchema,
-    id: z.number(),
-    type: z.literal("agents"),
-  }),
-  z
-    .object({
-      id: z.number(),
-      signed_in: z.unknown(),
-      status: z.unknown(),
-      type: z.literal("web_agents"),
-    })
-    .transform(({ id, signed_in, status, type }) => ({
-      id,
-      type,
-      webAgents: webAgentsSchema.parse({ signed_in, status }),
-    })),
-  z.object({ id: z.number(), type: z.literal("done") }),
-  z.object({
-    id: z.number(),
-    on: z.boolean(),
-    type: z.literal("detailed_logging"),
-  }),
-  z.object({
-    id: z.number(),
-    path: z.string(),
-    type: z.literal("exported_logs"),
-    unhidden: z.string().nullable(),
-  }),
-]);
+/** The overrides in `reply`, each value read from its JSON. */
+const overridesOf = (reply: Reply<"config_overrides">): ConfigOverride[] =>
+  reply.overrides.map(({ path, value, written }) => ({
+    path,
+    value: JSON.parse(value),
+    written: JSON.parse(written),
+  }));
 
-/** The one event the host sends: a file changed on disk. */
-const eventSchema = z.object({ type: z.literal("changed") });
+/**
+ * `defaults` with every permission's. The engine sends each, so one missing
+ * is its bug, and fails here rather than showing a setting it did not send.
+ */
+const everyDefault = (
+  defaults: Reply<"site_permissions">["defaults"],
+): Record<Permission, Setting> =>
+  Object.fromEntries(
+    PERMISSIONS.map((permission) => {
+      const setting = defaults[permission];
+      if (setting === undefined) {
+        throw new Error(`the desktop sent no default for ${permission}`);
+      } else {
+        return [permission, setting];
+      }
+    }),
+  ) as Record<Permission, Setting>;

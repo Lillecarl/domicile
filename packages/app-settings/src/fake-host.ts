@@ -278,15 +278,15 @@ export const fakeHost = (state: FakeHostState) => {
       const changed: SitePrivacy = {
         block_ads_and_trackers:
           change.block_ads_and_trackers === undefined
-            ? (kept?.block_ads_and_trackers ?? null)
-            : change.block_ads_and_trackers,
+            ? kept?.block_ads_and_trackers
+            : (change.block_ads_and_trackers ?? undefined),
         profile: change.profile,
         protections,
         site: change.site,
       };
       // As the engine: a site with nothing of its own isn't kept.
       state.sitePrivacy =
-        changed.block_ads_and_trackers === null &&
+        changed.block_ads_and_trackers === undefined &&
         Object.keys(protections).length === 0
           ? others
           : [...others, changed];

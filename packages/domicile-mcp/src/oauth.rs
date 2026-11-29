@@ -123,7 +123,7 @@ struct Access {
 }
 
 /// A client signed in to the desk: one holding a refresh token.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct SignedIn {
     pub client: String,
     /// What it calls itself.

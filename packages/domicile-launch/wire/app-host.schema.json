@@ -1,0 +1,1997 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AppHostMessage",
+  "description": "A message between an app and `domicile-app-host`: a request, the host's reply to it, or an event.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/AppReply"
+    },
+    {
+      "$ref": "#/$defs/AppEvent"
+    },
+    {
+      "$ref": "#/$defs/AppRequest"
+    }
+  ],
+  "$defs": {
+    "AdBlocking": {
+      "description": "How a profile's pages block ads and trackers. See\n[`Protections::block_ads_and_trackers`].",
+      "oneOf": [
+        {
+          "description": "Blocks what the lists name from other sites, and lets a site's own\nads through unless a rule is `$important`, as Brave's Standard does.",
+          "type": "string",
+          "const": "standard"
+        },
+        {
+          "description": "Blocks a site's own ads too. Some pages may break.",
+          "type": "string",
+          "const": "strict"
+        },
+        {
+          "description": "Blocks nothing.",
+          "type": "string",
+          "const": "off"
+        }
+      ]
+    },
+    "AgentReach": {
+      "description": "What an agent may reach.",
+      "oneOf": [
+        {
+          "description": "Every window, the pointer and the keyboard.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "desk"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "These windows alone, through their accessibility trees and their own\nscreenshots. Never the pointer or the keyboard.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "windows"
+            },
+            "windows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AgentWindow"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "windows"
+          ]
+        }
+      ]
+    },
+    "AgentWindow": {
+      "description": "A window an agent may be let reach.",
+      "type": "object",
+      "properties": {
+        "app": {
+          "description": "A native window's desktop entry id, or a browser window's app id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Its `list-windows` id: its `ext-foreign-toplevel-list-v1` identifier.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WindowKind"
+        },
+        "title": {
+          "description": "Empty when it has none.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title"
+      ]
+    },
+    "AppEvent": {
+      "description": "A message the host sends unasked, without an `id`.",
+      "oneOf": [
+        {
+          "description": "A settings file changed on disk, or the desktop's temporary changes\nto the config did.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "changed"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "AppReply": {
+      "description": "The host's answer to one request, beside the request's `id`.",
+      "oneOf": [
+        {
+          "description": "The files Settings edits, each none where the desktop has none.",
+          "type": "object",
+          "properties": {
+            "config": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HostFile"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "evaluated": {
+              "description": "The JSON a module config evaluated to.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "options": {
+              "description": "The shell's declared options, or none if it declares none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shell": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HostFile"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "files"
+            }
+          },
+          "required": [
+            "type",
+            "config",
+            "evaluated",
+            "shell",
+            "options"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "written"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "site_permissions"
+            }
+          },
+          "$ref": "#/$defs/SiteSettings",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A site's setting, a preferred device, an extension's switch or\nsettings, or a pinned site is stored.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "stored"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sites": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SitePrivacy"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "site_privacy"
+            }
+          },
+          "required": [
+            "type",
+            "sites"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "extension": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "loaded_unpacked"
+            }
+          },
+          "required": [
+            "type",
+            "extension"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "uninstalled"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The folder the user chose, or none if they canceled.",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "folder"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "config_extensions"
+            }
+          },
+          "required": [
+            "type",
+            "ids"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "media_devices"
+            }
+          },
+          "$ref": "#/$defs/MediaDevices",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "extensions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ShownExtension"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "extensions"
+            }
+          },
+          "required": [
+            "type",
+            "extensions"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "browser_profiles"
+            }
+          },
+          "$ref": "#/$defs/BrowserProfileList",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "opened"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/HistoryItem"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "history"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "times": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "visits"
+            }
+          },
+          "required": [
+            "type",
+            "times"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "deleted"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cleared"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sites": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SiteData"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "site_data"
+            }
+          },
+          "required": [
+            "type",
+            "sites"
+          ]
+        },
+        {
+          "description": "The desktop's temporary changes to the config, after the request.",
+          "type": "object",
+          "properties": {
+            "overrides": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ConfigOverride"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "config_overrides"
+            }
+          },
+          "required": [
+            "type",
+            "overrides"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "monitors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MonitorInfo"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "monitors"
+            }
+          },
+          "required": [
+            "type",
+            "monitors"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "agents": {
+              "$ref": "#/$defs/KnownAgents"
+            },
+            "type": {
+              "type": "string",
+              "const": "agents"
+            }
+          },
+          "required": [
+            "type",
+            "agents"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "done"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "signed_in": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SignedIn"
+              }
+            },
+            "status": {
+              "description": "None until `domicile mcp --relay` runs.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WebStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "web_agents"
+            }
+          },
+          "required": [
+            "type",
+            "status",
+            "signed_in"
+          ]
+        },
+        {
+          "description": "Whether everything logs at debug or more.",
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "detailed_logging"
+            }
+          },
+          "required": [
+            "type",
+            "on"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "exported_logs"
+            },
+            "unhidden": {
+              "description": "What could not be hidden, and why, if anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "unhidden"
+          ]
+        },
+        {
+          "description": "The host could not do the request, and why.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "refused"
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "why"
+          ]
+        }
+      ]
+    },
+    "AppRequest": {
+      "description": "A request from the app. Its `id`, which the reply carries, is the\nmessage's, beside it.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/Target"
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "write"
+            }
+          },
+          "required": [
+            "type",
+            "file",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "site_permissions"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "site": {
+              "$ref": "#/$defs/SitePermission"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_site_permission"
+            }
+          },
+          "required": [
+            "type",
+            "site"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "site_privacy"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "change": {
+              "$ref": "#/$defs/SitePrivacyChange"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_site_privacy"
+            }
+          },
+          "required": [
+            "type",
+            "change"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "config_overrides"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ConfigKey"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "set_config_override"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ConfigKey"
+                }
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "reset_config_overrides"
+            }
+          },
+          "required": [
+            "type",
+            "paths"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "load_unpacked"
+            }
+          },
+          "required": [
+            "type",
+            "directory"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "extension": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "uninstall_extension"
+            }
+          },
+          "required": [
+            "type",
+            "extension"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "config_extensions"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "choose_folder"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "media_devices"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "device": {
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/$defs/MediaKind"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_media_device"
+            }
+          },
+          "required": [
+            "type",
+            "kind",
+            "device"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "extensions"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "extension": {
+              "type": "string"
+            },
+            "profile": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "type": {
+              "type": "string",
+              "const": "set_extension_enabled"
+            }
+          },
+          "required": [
+            "type",
+            "extension",
+            "enabled"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "browser_profiles"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "profile": {
+              "type": "string"
+            },
+            "site": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "pin_browser_site"
+            }
+          },
+          "required": [
+            "type",
+            "site",
+            "profile"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "extension": {
+              "type": "string"
+            },
+            "settings": {
+              "$ref": "#/$defs/ExtensionSettings"
+            },
+            "type": {
+              "type": "string",
+              "const": "configure_extension"
+            }
+          },
+          "required": [
+            "type",
+            "extension",
+            "settings"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "open_url"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "url"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "history"
+            }
+          },
+          "$ref": "#/$defs/HistoryQuery",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "visits"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "url"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "delete_history"
+            },
+            "visits": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "visits"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "clear_browsing_data"
+            }
+          },
+          "$ref": "#/$defs/BrowsingData",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "site_data"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "clear_site_data"
+            }
+          },
+          "required": [
+            "type",
+            "host"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "monitors"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "agents"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "session": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "stop_agent"
+            }
+          },
+          "required": [
+            "type",
+            "session"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "forget_agent"
+            }
+          },
+          "required": [
+            "type",
+            "agent"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "web_agents"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "detailed_logging"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "set_detailed_logging"
+            }
+          },
+          "required": [
+            "type",
+            "on"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "redact": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "export_logs"
+            }
+          },
+          "required": [
+            "type",
+            "redact"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "open_downloads"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "client": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "sign_out_web_agent"
+            }
+          },
+          "required": [
+            "type",
+            "client"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "retry_web_agents"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "BrowserProfileList": {
+      "description": "Every browser profile, and where each listed site opens.",
+      "type": "object",
+      "properties": {
+        "default_private_profile": {
+          "type": "string"
+        },
+        "default_profile": {
+          "type": "string"
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ListedBrowserProfile"
+          }
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ListedBrowserSite"
+          }
+        }
+      },
+      "required": [
+        "default_profile",
+        "default_private_profile",
+        "profiles",
+        "sites"
+      ]
+    },
+    "BrowsingData": {
+      "description": "Which browsing data to clear.",
+      "type": "object",
+      "properties": {
+        "origins": {
+          "description": "The origins to clear, or none for every origin.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "since": {
+          "description": "The earliest time to clear from.",
+          "type": "number",
+          "format": "double"
+        },
+        "types": {
+          "description": "The kinds of data, such as `cookies`, which the engine checks.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "since",
+        "types"
+      ]
+    },
+    "ConfigKey": {
+      "description": "One step from the top of the config down to a value: a key, or an index\ninto a list.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "ConfigOverride": {
+      "description": "A temporary change to the config: `value`, JSON text, in place of what the\nconfig file has at `path`, which is `written` (`null` where it has\nnothing). See [`ChromeMessage::SetConfigOverride`].",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigKey"
+          }
+        },
+        "value": {
+          "type": "string"
+        },
+        "written": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "value",
+        "written"
+      ]
+    },
+    "ConnectedAgent": {
+      "description": "An agent let in now.",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "reach": {
+          "$ref": "#/$defs/AgentReach"
+        },
+        "session": {
+          "description": "Its [`CapturingKind::Agent`] session's id, which\n[`SystemRequest::StopAgent`] takes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "session",
+        "agent",
+        "reach"
+      ]
+    },
+    "DisplayHdr": {
+      "description": "Whether a monitor is driven in HDR10: BT.2020 primaries with the PQ\ntransfer function. See `docs/COLOR.md`.",
+      "oneOf": [
+        {
+          "description": "Its EDID takes no PQ, its connector cannot scan out in 10 bits, or the\ndesktop runs in a window.",
+          "type": "string",
+          "const": "unsupported"
+        },
+        {
+          "description": "It can, and is not: its profile does not ask for it.",
+          "type": "string",
+          "const": "off"
+        },
+        {
+          "description": "It is.",
+          "type": "string",
+          "const": "on"
+        }
+      ]
+    },
+    "ExtensionSettings": {
+      "description": "One extension's chrome://extensions settings, in\n[`HostMessage::Extensions`]. Each is left as the user set it when absent.",
+      "type": "object",
+      "properties": {
+        "file_access": {
+          "description": "Runs on `file://` pages.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "site_access": {
+          "description": "Which sites it runs on.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SiteAccess"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "user_scripts": {
+          "description": "May use `chrome.userScripts`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "HistoryItem": {
+      "description": "One page in the history.",
+      "type": "object",
+      "properties": {
+        "favicon": {
+          "description": "The page's favicon as a `data:` URL, or none when the engine has none.\nAn app page cannot load `chrome://favicon2`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "title",
+        "favicon"
+      ]
+    },
+    "HistoryQuery": {
+      "description": "A history search: rows whose URL or title has `text`, last visited before\n`end_time`, newest first.",
+      "type": "object",
+      "properties": {
+        "end_time": {
+          "type": "number",
+          "format": "double"
+        },
+        "max_results": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "end_time",
+        "max_results"
+      ]
+    },
+    "HostFile": {
+      "description": "A file Settings edits.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "writable": {
+          "description": "Whether this user may write it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "text",
+        "writable"
+      ]
+    },
+    "KnownAgents": {
+      "description": "The agents the desk knows: those let in now, and those let in for good.",
+      "type": "object",
+      "properties": {
+        "connected": {
+          "description": "Let in now, oldest first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConnectedAgent"
+          }
+        },
+        "remembered": {
+          "description": "Let in without asking, by name, most recently used first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RememberedAgent"
+          }
+        }
+      },
+      "required": [
+        "connected",
+        "remembered"
+      ]
+    },
+    "ListedBrowserProfile": {
+      "description": "One browser profile.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "extensions": {
+          "description": "Every extension in the profile, switched on or off. Empty while the\nprofile loads.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProfileExtension"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "private": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "color",
+        "private",
+        "extensions"
+      ]
+    },
+    "ListedBrowserSite": {
+      "description": "A site that opens in a profile other than the default.",
+      "type": "object",
+      "properties": {
+        "pinned": {
+          "description": "The user pinned it, from a browser window or Settings; otherwise the\nconfig lists it, and only the config changes it.",
+          "type": "boolean"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "site": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "site",
+        "profile",
+        "pinned"
+      ]
+    },
+    "MediaDevice": {
+      "description": "One camera or microphone.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The engine's id for the device, such as `/dev/video2`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name the system gives it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "MediaDevices": {
+      "description": "Each kind's devices, most preferred first. A site that names no device gets\nthe first.",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MediaDevice"
+          }
+        },
+        "microphones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MediaDevice"
+          }
+        }
+      },
+      "required": [
+        "cameras",
+        "microphones"
+      ]
+    },
+    "MediaKind": {
+      "description": "Which list a device is in.",
+      "type": "string",
+      "enum": [
+        "camera",
+        "microphone"
+      ]
+    },
+    "MonitorInfo": {
+      "description": "A lit monitor as a display profile names it. See\n[`HostMessage::Monitors`].",
+      "type": "object",
+      "properties": {
+        "hdr": {
+          "description": "Whether it is driven in HDR10.",
+          "$ref": "#/$defs/DisplayHdr"
+        },
+        "names": {
+          "description": "Every name a profile's `display` matches it by: its output name first,\nthen its connector, and its EDID name with the maker as a three-letter\ncode and spelled out.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "names",
+        "hdr"
+      ]
+    },
+    "Permission": {
+      "description": "A permission a site can be granted.",
+      "type": "string",
+      "enum": [
+        "camera",
+        "microphone",
+        "location",
+        "notifications",
+        "clipboard",
+        "midi",
+        "window-management",
+        "local-fonts",
+        "idle-detection",
+        "automatic-downloads"
+      ]
+    },
+    "ProfileExtension": {
+      "description": "One extension's switch in a profile.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "locked": {
+          "description": "The config switches it, so the user cannot.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "enabled",
+        "locked"
+      ]
+    },
+    "RememberedAgent": {
+      "description": "An agent the user let reach the whole desk without asking again, until\n[`SystemRequest::ForgetAgent`].",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "last_used_ms": {
+          "description": "When it was last let in, in milliseconds since the Unix epoch.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "agent",
+        "last_used_ms"
+      ]
+    },
+    "Setting": {
+      "description": "What a site gets when it asks. Setting a permission's default removes the\nsite's own setting.",
+      "type": "string",
+      "enum": [
+        "ask",
+        "allow",
+        "block"
+      ]
+    },
+    "ShownExtension": {
+      "description": "An installed extension with its icon, which a page's sandbox cannot read\nfrom its file.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "icon": {
+          "description": "The icon as a `data:` URL, or none when it has none this host reads.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon_path": {
+          "description": "The file of its manifest icon closest to 128px, or none when its\nmanifest names no icon. `domicile-app-host` sends the Settings app the\nimage itself, and none of the path.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "options_url": {
+          "description": "The extension's options page, or none when it has no options page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "settings": {
+          "description": "Its settings, each one it can use.",
+          "$ref": "#/$defs/ExtensionSettings"
+        },
+        "version": {
+          "description": "The manifest's version, such as `1.0`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "version",
+        "enabled",
+        "options_url",
+        "settings",
+        "icon"
+      ]
+    },
+    "SignedIn": {
+      "description": "A client signed in to the desk: one holding a refresh token.",
+      "type": "object",
+      "properties": {
+        "client": {
+          "type": "string"
+        },
+        "last_used_ms": {
+          "description": "When it last got tokens.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "description": "What it calls itself.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client",
+        "name",
+        "last_used_ms"
+      ]
+    },
+    "SiteAccess": {
+      "description": "Which sites an extension runs on: a mode, or only the hosts listed (each\nalso as `*.host` for its subdomains).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SiteAccessMode"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "SiteAccessMode": {
+      "description": "[`SiteAccess`] other than a list of sites.",
+      "oneOf": [
+        {
+          "description": "Only where its action was clicked.",
+          "type": "string",
+          "const": "on_click"
+        },
+        {
+          "description": "Everywhere it asks to.",
+          "type": "string",
+          "const": "all_sites"
+        }
+      ]
+    },
+    "SiteData": {
+      "description": "What one host stores: cookies, local storage, IndexedDB and the rest.",
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "description": "On disk, summed over every kind. A float, as the engine writes it, since\nit can pass what a JSON integer holds there.",
+          "type": "number",
+          "format": "double"
+        },
+        "cookies": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "host": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "bytes",
+        "cookies"
+      ]
+    },
+    "SitePermission": {
+      "description": "One permission one site has a stored setting for.",
+      "type": "object",
+      "properties": {
+        "origin": {
+          "description": "The site's origin, such as `https://meet.example`.",
+          "type": "string"
+        },
+        "permission": {
+          "$ref": "#/$defs/Permission"
+        },
+        "setting": {
+          "$ref": "#/$defs/Setting"
+        }
+      },
+      "required": [
+        "origin",
+        "permission",
+        "setting"
+      ]
+    },
+    "SitePrivacy": {
+      "description": "One site with ad blocking or protections of its own in one browser\nprofile.",
+      "type": "object",
+      "properties": {
+        "block_ads_and_trackers": {
+          "description": "`None` for a site with only protections of its own.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdBlocking"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profile": {
+          "description": "The browser profile's id.",
+          "type": "string"
+        },
+        "protections": {
+          "description": "Each protection the site has on or off of its own.",
+          "type": "object",
+          "properties": {
+            "hide_cookie_banners": {
+              "type": "boolean"
+            },
+            "hide_device_details": {
+              "type": "boolean"
+            },
+            "remove_tracking_from_links": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        },
+        "site": {
+          "description": "The site, such as `nytimes.com`: a page's registrable domain, or its\nhost when it has none.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "site",
+        "block_ads_and_trackers",
+        "protections"
+      ]
+    },
+    "SitePrivacyChange": {
+      "description": "A change to one site in one browser profile. Whatever it leaves out is\nleft as it is; a `None` value goes back to the profile's.",
+      "type": "object",
+      "properties": {
+        "block_ads_and_trackers": {
+          "description": "Unset leaves the site's ad blocking; `Some(None)` goes back to the\nprofile's.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdBlocking"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profile": {
+          "type": "string"
+        },
+        "protections": {
+          "type": "object",
+          "properties": {
+            "hide_cookie_banners": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "hide_device_details": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "remove_tracking_from_links": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "site": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "site"
+      ]
+    },
+    "SiteSettings": {
+      "description": "Every permission's default and every site's own setting.",
+      "type": "object",
+      "properties": {
+        "defaults": {
+          "description": "What a site with no setting of its own gets.",
+          "type": "object",
+          "properties": {
+            "automatic-downloads": {
+              "$ref": "#/$defs/Setting"
+            },
+            "camera": {
+              "$ref": "#/$defs/Setting"
+            },
+            "clipboard": {
+              "$ref": "#/$defs/Setting"
+            },
+            "idle-detection": {
+              "$ref": "#/$defs/Setting"
+            },
+            "local-fonts": {
+              "$ref": "#/$defs/Setting"
+            },
+            "location": {
+              "$ref": "#/$defs/Setting"
+            },
+            "microphone": {
+              "$ref": "#/$defs/Setting"
+            },
+            "midi": {
+              "$ref": "#/$defs/Setting"
+            },
+            "notifications": {
+              "$ref": "#/$defs/Setting"
+            },
+            "window-management": {
+              "$ref": "#/$defs/Setting"
+            }
+          },
+          "additionalProperties": false
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SitePermission"
+          }
+        }
+      },
+      "required": [
+        "defaults",
+        "sites"
+      ]
+    },
+    "Target": {
+      "description": "Which file a write replaces.",
+      "type": "string",
+      "enum": [
+        "config",
+        "shell"
+      ]
+    },
+    "WebStatus": {
+      "description": "How the desk's relay address is doing, for Settings to show; see\n[`Reach::status`].",
+      "type": "object",
+      "properties": {
+        "address": {
+          "description": "Where agents reach it, once the relay has said.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "problem": {
+          "description": "What keeps agents from reaching it, if anything.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ready": {
+          "description": "Whether it has a certificate, so agents can connect.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "address",
+        "ready",
+        "problem"
+      ]
+    },
+    "WindowKind": {
+      "description": "Who draws a window.",
+      "oneOf": [
+        {
+          "description": "A Wayland client.",
+          "type": "string",
+          "const": "native"
+        },
+        {
+          "description": "The engine: a browser or app window.",
+          "type": "string",
+          "const": "browser"
+        }
+      ]
+    }
+  }
+}

@@ -912,12 +912,11 @@
           "type": "boolean"
         },
         "icon_path": {
-          "description": "The file of its manifest icon closest to 128px, or none when its\nmanifest names no icon. `domicile-app-host` sends the Settings app the\nimage itself.",
+          "description": "The file of its manifest icon closest to 128px, or none when its\nmanifest names no icon. `domicile-app-host` sends the Settings app the\nimage itself, and none of the path.",
           "type": [
             "string",
             "null"
-          ],
-          "default": null
+          ]
         },
         "id": {
           "type": "string"

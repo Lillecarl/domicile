@@ -27,7 +27,7 @@ pub struct InstalledExtension {
     pub settings: ExtensionSettings,
     /// The file of its manifest icon closest to 128px, or none when its
     /// manifest names no icon. `domicile-app-host` sends the Settings app the
-    /// image itself.
-    #[serde(default)]
+    /// image itself, and none of the path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
 }

@@ -16,7 +16,9 @@
   "exports": {
     ".": "./src/client.ts",
     "./fake": "./src/fake.ts",
-    "./frames": "./src/frames.ts"
+    "./frames": "./src/frames.ts",
+    "./wire-schemas": "./src/wire-schemas.ts",
+    "./wire-types": "./src/wire-types.ts"
   },
   "license": "MIT",
   "name": "@domicile-desktop/app-host-client",

@@ -12,6 +12,7 @@
 
 #include "base/files/file_path.h"
 #include "components/domicile/mojom/web_view_guest.mojom-forward.h"
+#include "components/domicile/mojom/web_view_names.mojom-forward.h"
 #include "ui/shell_dialogs/select_file_dialog.h"
 
 namespace domicile {

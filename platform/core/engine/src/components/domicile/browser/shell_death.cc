@@ -11,6 +11,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "components/domicile/browser/render_process.h"
 #include "components/domicile/common/domicile_scheme.h"
+#include "components/domicile/common/web_view_names.h"
 #include "url/gurl.h"
 
 namespace domicile {
@@ -24,7 +25,7 @@ std::string ShellDeathMessage(const GURL& page,
                               int exit_code) {
   return base::StrCat(
       {"domicile: the Domicile shell's renderer died (",
-       RenderProcessName(RenderProcessOf(status)), ", exit code ",
+       WebViewRenderProcessName(RenderProcessOf(status)), ", exit code ",
        base::NumberToString(exit_code), ") at ", page.spec(),
        ". This is a bug in Domicile; please report it with this log at "
        "https://github.com/cprussin/domicile/issues."});

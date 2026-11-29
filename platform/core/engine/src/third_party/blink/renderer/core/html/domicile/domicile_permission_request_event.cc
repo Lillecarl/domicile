@@ -5,6 +5,7 @@
 
 #include <utility>
 
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/renderer/core/event_interface_names.h"
 #include "third_party/blink/renderer/core/html/domicile/html_web_view_element.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
@@ -16,62 +17,18 @@ namespace {
 using domicile::mojom::blink::WebViewPermission;
 using domicile::mojom::blink::WebViewPermissionAnswer;
 
-constexpr char kCamera[] = "camera";
-constexpr char kMicrophone[] = "microphone";
-constexpr char kLocation[] = "location";
-constexpr char kNotifications[] = "notifications";
-constexpr char kClipboard[] = "clipboard";
-constexpr char kMidi[] = "midi";
-constexpr char kWindowManagement[] = "window-management";
-constexpr char kLocalFonts[] = "local-fonts";
-constexpr char kIdleDetection[] = "idle-detection";
-constexpr char kAutomaticDownloads[] = "automatic-downloads";
-
 }  // namespace
 
 // static
-// No default case, so a new mojom permission fails the build.
 String DomicilePermissionRequestEvent::PermissionName(
     WebViewPermission permission) {
-  switch (permission) {
-    case WebViewPermission::kCamera:
-      return kCamera;
-    case WebViewPermission::kMicrophone:
-      return kMicrophone;
-    case WebViewPermission::kLocation:
-      return kLocation;
-    case WebViewPermission::kNotifications:
-      return kNotifications;
-    case WebViewPermission::kClipboard:
-      return kClipboard;
-    case WebViewPermission::kMidi:
-      return kMidi;
-    case WebViewPermission::kWindowManagement:
-      return kWindowManagement;
-    case WebViewPermission::kLocalFonts:
-      return kLocalFonts;
-    case WebViewPermission::kIdleDetection:
-      return kIdleDetection;
-    case WebViewPermission::kAutomaticDownloads:
-      return kAutomaticDownloads;
-  }
+  return domicile::WebViewPermissionName(permission);
 }
 
 // static
 std::optional<WebViewPermission>
 DomicilePermissionRequestEvent::PermissionNamed(const String& name) {
-  for (const WebViewPermission permission :
-       {WebViewPermission::kCamera, WebViewPermission::kMicrophone,
-        WebViewPermission::kLocation, WebViewPermission::kNotifications,
-        WebViewPermission::kClipboard, WebViewPermission::kMidi,
-        WebViewPermission::kWindowManagement, WebViewPermission::kLocalFonts,
-        WebViewPermission::kIdleDetection,
-        WebViewPermission::kAutomaticDownloads}) {
-    if (name == PermissionName(permission)) {
-      return permission;
-    }
-  }
-  return std::nullopt;
+  return domicile::WebViewPermissionNamed<WebViewPermission>(name.Utf8());
 }
 
 // Bubbles like the element's other events. Cancelable because

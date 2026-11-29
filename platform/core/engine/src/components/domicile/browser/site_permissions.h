@@ -11,6 +11,7 @@
 #include "components/content_settings/core/common/content_settings.h"
 #include "components/content_settings/core/common/content_settings_types.h"
 #include "components/domicile/mojom/web_view_guest.mojom-shared.h"
+#include "components/domicile/mojom/web_view_names.mojom-shared.h"
 #include "components/permissions/request_type.h"
 #include "third_party/blink/public/mojom/mediastream/media_stream.mojom-shared.h"
 #include "url/gurl.h"

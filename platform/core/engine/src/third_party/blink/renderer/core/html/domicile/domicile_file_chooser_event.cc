@@ -6,6 +6,7 @@
 #include <optional>
 #include <utility>
 
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/renderer/core/event_interface_names.h"
 #include "third_party/blink/renderer/core/html/domicile/html_web_view_element.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
@@ -15,10 +16,6 @@ namespace blink {
 namespace {
 
 // Must match the modes in platform/sdk/core/src/webview-element.ts.
-constexpr char kOpen[] = "open";
-constexpr char kOpenMultiple[] = "open-multiple";
-constexpr char kOpenFolder[] = "open-folder";
-constexpr char kSave[] = "save";
 
 // The browser kills the renderer for a path containing `..` (see ResolvedPath
 // in components/domicile/browser/file_choice.h). Checking here first turns that
@@ -53,18 +50,8 @@ DomicileFileChooserEvent::DomicileFileChooserEvent(
 
 DomicileFileChooserEvent::~DomicileFileChooserEvent() = default;
 
-// No default case, so a new mojom mode fails the build.
 String DomicileFileChooserEvent::mode() const {
-  switch (mode_) {
-    case domicile::mojom::blink::WebViewFileChooserMode::kOpen:
-      return kOpen;
-    case domicile::mojom::blink::WebViewFileChooserMode::kOpenMultiple:
-      return kOpenMultiple;
-    case domicile::mojom::blink::WebViewFileChooserMode::kOpenFolder:
-      return kOpenFolder;
-    case domicile::mojom::blink::WebViewFileChooserMode::kSave:
-      return kSave;
-  }
+  return domicile::WebViewFileChooserModeName(mode_);
 }
 
 void DomicileFileChooserEvent::choose(const Vector<String>& paths,

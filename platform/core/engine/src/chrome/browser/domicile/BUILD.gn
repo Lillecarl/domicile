@@ -288,6 +288,8 @@ source_set("domicile") {
     "//components/sessions:session_id",
     # File dialogs, answered by the shell.
     "//components/domicile:file_choice",
+    # The file chooser's mode by its name, for agents.
+    "//components/domicile:web_view_names",
     # The shell's own page's file dialogs, asked of the desktop's portal.
     "//components/domicile:portal_file_chooser",
     "//ui/shell_dialogs",

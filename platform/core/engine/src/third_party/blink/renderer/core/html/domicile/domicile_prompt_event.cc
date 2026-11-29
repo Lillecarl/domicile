@@ -5,8 +5,7 @@
 
 #include <utility>
 
-#include "base/notreached.h"
-
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/renderer/core/event_interface_names.h"
 #include "third_party/blink/renderer/core/html/domicile/html_web_view_element.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
@@ -19,39 +18,6 @@ namespace {
 constexpr char kAnswered[] =
     "This request has already been answered or withdrawn.";
 
-using Kind = domicile::mojom::blink::WebViewPromptKind;
-
-// The kinds' names in `kind`. See domicile_prompt_event.idl.
-String NameOf(Kind kind) {
-  switch (kind) {
-    case Kind::kFileView:
-      return "file-view";
-    case Kind::kFileEdit:
-      return "file-edit";
-    case Kind::kFileRestricted:
-      return "file-restricted";
-    case Kind::kFileDangerous:
-      return "file-dangerous";
-    case Kind::kClientCertificate:
-      return "client-certificate";
-    case Kind::kBluetoothPin:
-      return "bluetooth-pin";
-    case Kind::kBluetoothConfirm:
-      return "bluetooth-confirm";
-    case Kind::kExtensionPermissions:
-      return "extension-permissions";
-    case Kind::kExtensionInstall:
-      return "extension-install";
-    case Kind::kExtensionReEnable:
-      return "extension-re-enable";
-    case Kind::kResendForm:
-      return "resend-form";
-    case Kind::kUnresponsive:
-      return "unresponsive";
-  }
-  NOTREACHED();
-}
-
 }  // namespace
 
 // Bubbles like the element's other events. Cancelable because
@@ -62,7 +28,7 @@ DomicilePromptEvent::DomicilePromptEvent(
     Answer answer,
     HTMLWebViewElement& owner)
     : Event(type, Bubbles::kYes, Cancelable::kYes),
-      kind_(NameOf(prompt.kind)),
+      kind_(domicile::WebViewPromptKindName(prompt.kind)),
       origin_(prompt.origin.IsValid()
                   ? SecurityOrigin::Create(prompt.origin)->ToString()
                   : g_empty_string),

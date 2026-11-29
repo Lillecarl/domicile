@@ -5,7 +5,7 @@
 
 #include <utility>
 
-#include "base/notreached.h"
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/renderer/core/event_interface_names.h"
 #include "third_party/blink/renderer/core/html/domicile/html_web_view_element.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
@@ -17,29 +17,6 @@ namespace {
 constexpr char kAnswered[] =
     "This picker has already been answered or withdrawn.";
 
-using Kind = domicile::mojom::blink::WebViewPickerKind;
-
-// The kinds' names in `kind`. See domicile_picker_event.idl.
-String NameOf(Kind kind) {
-  switch (kind) {
-    case Kind::kColor:
-      return "color";
-    case Kind::kDate:
-      return "date";
-    case Kind::kTime:
-      return "time";
-    case Kind::kDateTimeLocal:
-      return "datetime-local";
-    case Kind::kMonth:
-      return "month";
-    case Kind::kWeek:
-      return "week";
-    case Kind::kList:
-      return "list";
-  }
-  NOTREACHED();
-}
-
 }  // namespace
 
 // Bubbles like the element's other events. Cancelable because
@@ -50,7 +27,7 @@ DomicilePickerEvent::DomicilePickerEvent(
     Answer answer,
     HTMLWebViewElement& owner)
     : Event(type, Bubbles::kYes, Cancelable::kYes),
-      kind_(NameOf(picker.kind)),
+      kind_(domicile::WebViewPickerKindName(picker.kind)),
       value_(picker.value),
       min_(picker.min),
       max_(picker.max),

@@ -60,6 +60,8 @@ SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPTS/lib-profile.sh"
 # shellcheck source=platform/core/engine/scripts/lib-broker.sh
 . "$SCRIPTS/lib-broker.sh"
+# shellcheck source=platform/core/engine/scripts/lib-seat-keyboard.sh
+. "$SCRIPTS/lib-seat-keyboard.sh"
 
 CHROMIUM="${1:-}"
 if [ -z "$CHROMIUM" ]; then
@@ -273,9 +275,10 @@ elif ! "${WTYPE[@]}" -k Shift_L -s 1 >"$KEYBOARD_LOG" 2>&1; then
 else
   env "$(compositor_env)" \
     "${WTYPE[@]}" -k Shift_L -s "$KEYBOARD_LIVES_FOR_MS" >>"$KEYBOARD_LOG" 2>&1 &
-  sleep 1
-  KEYBOARD_UP=1
-  echo "a virtual keyboard is on the host's seat"
+  if wait_for_seat_keyboard 120; then
+    KEYBOARD_UP=1
+    echo "a virtual keyboard is on the host's seat"
+  fi
 fi
 
 # 2. The host observer: a binding whose command writes a line. `echo` is a

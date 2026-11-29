@@ -6,6 +6,7 @@
 #include <optional>
 #include <utility>
 
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/renderer/core/event_interface_names.h"
 #include "third_party/blink/renderer/core/html/domicile/html_web_view_element.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
@@ -16,46 +17,6 @@ namespace {
 
 using domicile::mojom::blink::WebViewContextMenuAction;
 using domicile::mojom::blink::WebViewMediaType;
-
-// The actions `run()` takes. platform/sdk/core/src/webview-element.ts lists
-// the same names.
-std::optional<WebViewContextMenuAction> ActionNamed(const String& name) {
-  if (name == "undo") {
-    return WebViewContextMenuAction::kUndo;
-  } else if (name == "redo") {
-    return WebViewContextMenuAction::kRedo;
-  } else if (name == "cut") {
-    return WebViewContextMenuAction::kCut;
-  } else if (name == "copy") {
-    return WebViewContextMenuAction::kCopy;
-  } else if (name == "paste") {
-    return WebViewContextMenuAction::kPaste;
-  } else if (name == "paste-and-match-style") {
-    return WebViewContextMenuAction::kPasteAndMatchStyle;
-  } else if (name == "delete") {
-    return WebViewContextMenuAction::kDelete;
-  } else if (name == "select-all") {
-    return WebViewContextMenuAction::kSelectAll;
-  } else if (name == "copy-link-address") {
-    return WebViewContextMenuAction::kCopyLinkAddress;
-  } else if (name == "save-link-as") {
-    return WebViewContextMenuAction::kSaveLinkAs;
-  } else if (name == "copy-image") {
-    return WebViewContextMenuAction::kCopyImage;
-  } else if (name == "copy-media-address") {
-    return WebViewContextMenuAction::kCopyMediaAddress;
-  } else if (name == "save-media-as") {
-    return WebViewContextMenuAction::kSaveMediaAs;
-  } else if (name == "picture-in-picture") {
-    return WebViewContextMenuAction::kPictureInPicture;
-  } else if (name == "inspect") {
-    return WebViewContextMenuAction::kInspect;
-  } else if (name == "add-to-dictionary") {
-    return WebViewContextMenuAction::kAddToDictionary;
-  } else {
-    return std::nullopt;
-  }
-}
 
 }  // namespace
 
@@ -79,29 +40,15 @@ String DomicileContextMenuEvent::srcUrl() const {
   return menu_->src_url.IsEmpty() ? String("") : menu_->src_url.GetString();
 }
 
-// No default arm, so a type added to the mojom fails the build.
 String DomicileContextMenuEvent::mediaType() const {
-  switch (menu_->media_type) {
-    case WebViewMediaType::kNone:
-      return "none";
-    case WebViewMediaType::kImage:
-      return "image";
-    case WebViewMediaType::kVideo:
-      return "video";
-    case WebViewMediaType::kAudio:
-      return "audio";
-    case WebViewMediaType::kCanvas:
-      return "canvas";
-    case WebViewMediaType::kFile:
-      return "file";
-    case WebViewMediaType::kPlugin:
-      return "plugin";
-  }
+  return domicile::WebViewMediaTypeName(menu_->media_type);
 }
 
 void DomicileContextMenuEvent::run(const String& action,
                                    ExceptionState& exception_state) {
-  const std::optional<WebViewContextMenuAction> named = ActionNamed(action);
+  const std::optional<WebViewContextMenuAction> named =
+      domicile::WebViewContextMenuActionNamed<WebViewContextMenuAction>(
+          action.Utf8());
   if (!named.has_value()) {
     exception_state.ThrowTypeError("That is not a context menu action.");
     return;

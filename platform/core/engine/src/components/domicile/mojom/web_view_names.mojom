@@ -1,0 +1,360 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+//
+// Generated from the lists in `platform/sdk/core/src/webview-element.ts` by
+// `platform/sdk/core/codegen/generate-webview-names.ts`. Do not edit: change
+// the SDK's list and run `bun run generate` in `platform/sdk/core`.
+//
+// The `<webview>` element's closed sets of names as they cross from the
+// browser to the element. Numbered by position, in the SDK's order.
+
+module domicile.mojom;
+
+// The guest's security level from security_state::GetSecurityLevel, as Chrome's
+// omnibox lock uses.
+//
+// A separate enum so a new Chromium level fails to compile in the mapping
+// switch in web_view_guest.cc.
+//
+// The names, in order: `WEBVIEW_SECURITY_LEVELS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewSecurity {
+  // No claim either way: about:blank, a file, an error page, or a non-network
+  // scheme.
+  kNeutral,
+  // HTTPS with a valid certificate and nothing on the page that weakens it.
+  kSecure,
+  // The browser would show a "Not secure" warning: plain HTTP, or an HTTPS page
+  // it considers insecure.
+  kWarning,
+  // A serious problem: a certificate that failed to validate, active mixed
+  // content, an HTTPS connection that failed.
+  kDangerous,
+};
+
+// Whether the guest's page has a renderer, and if not, why it went away. Named
+// after Electron's `render-process-gone` reasons.
+//
+// A separate enum from base::TerminationStatus so a new Chromium status fails
+// to compile in RenderProcessOf (components/domicile/browser/render_process.h).
+//
+// The names, in order: `WEBVIEW_RENDER_PROCESS_GONE_REASONS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewRenderProcess {
+  kRunning,
+  // It exited with status 0.
+  kCleanExit,
+  // It exited with a nonzero status.
+  kAbnormalExit,
+  // A signal such as SIGKILL or SIGTERM ended it.
+  kKilled,
+  // A signal such as SIGSEGV or SIGABRT ended it.
+  kCrashed,
+  // It ran out of memory.
+  kOom,
+  // It never started.
+  kLaunchFailed,
+  // The browser ended it to free memory.
+  kMemoryEviction,
+};
+
+// Why the page in a <webview> failed to load. The engine draws no error or
+// warning page for it: the page is left blank and the shell draws one.
+//
+// The names, in order: `WEBVIEW_PAGE_FAILURES` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewPageFailureKind {
+  // The page could not be reached: no network, no such host, refused, timed
+  // out, or blocked. `error` says which.
+  kNetwork,
+  // The server answered `http_status` with nothing to show.
+  kHttp,
+  // The site's certificate is not trusted, as Chrome's "Your connection is not
+  // private" page says.
+  kCertificate,
+  // Chrome warned before loading it: Safe Browsing, a lookalike address, or a
+  // site with no secure connection under HTTPS-First.
+  kWarning,
+};
+
+// What a page in a <webview> needs picked.
+//
+// Blink's five modes reduced to four: folder upload and folder open look the
+// same to the user.
+//
+// The names, in order: `WEBVIEW_FILE_CHOOSER_MODES` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewFileChooserMode {
+  // One existing file.
+  kOpen,
+  // One or more existing files.
+  kOpenMultiple,
+  // One existing directory.
+  kOpenFolder,
+  // One path to write, which need not exist.
+  kSave,
+};
+
+// What a shell's context menu can ask the browser to do.
+//
+// The names, in order: `WEBVIEW_CONTEXT_MENU_ACTIONS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewContextMenuAction {
+  // Blink's edit commands, on the focused frame.
+  kUndo,
+  kRedo,
+  kCut,
+  kCopy,
+  kPaste,
+  kPasteAndMatchStyle,
+  kDelete,
+  kSelectAll,
+  // Copy the link's address, or save the link. A save asks the shell where.
+  kCopyLinkAddress,
+  kSaveLinkAs,
+  // Copy the image's pixels.
+  kCopyImage,
+  // Copy the image, video or audio address, or save the file.
+  kCopyMediaAddress,
+  kSaveMediaAs,
+  // Put the video into picture-in-picture, or take it out when it is in.
+  kPictureInPicture,
+  // Open DevTools on the element under the click. See WebViewGuest.Inspect.
+  kInspect,
+  // Add the misspelled word to the profile's own dictionary, so it is no longer
+  // underlined anywhere.
+  kAddToDictionary,
+};
+
+// The kind of element under a context menu's click.
+//
+// The names, in order: `WEBVIEW_MEDIA_TYPES` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewMediaType {
+  kNone,
+  kImage,
+  kVideo,
+  kAudio,
+  kCanvas,
+  kFile,
+  kPlugin,
+};
+
+// How a page's requests are checked for ads and trackers. See
+// docs/architecture/AD-BLOCKING.md.
+//
+// The names, in order: `WEBVIEW_AD_BLOCKING_MODES` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewAdBlocking {
+  // Other sites' ads and trackers.
+  kStandard,
+  // The site's own too.
+  kStrict,
+  kOff,
+};
+
+// Where a page's ad blocking comes from.
+//
+// The names, in order: `WEBVIEW_AD_BLOCKING_SET_FOR` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewAdBlockingSetFor {
+  // Its profile's, from the config.
+  kProfile,
+  // Its site's, kept in the profile (SetAdBlockingForSite).
+  kSite,
+  // Its window's, until the window closes (SetAdBlockingForWindow).
+  kWindow,
+};
+
+// The protections a shield turns on and off one by one, beside ad blocking.
+// domicile::PageProtection's.
+//
+// The names, in order: `WEBVIEW_PRIVACY_PROTECTIONS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewProtection {
+  kHideDeviceDetails,
+  kRemoveTrackingFromLinks,
+  kHideCookieBanners,
+};
+
+// A permission a site asks for, and the shell shows in its site permissions.
+//
+// Chrome's permission types reduced to the ones a shell offers. A request for
+// any other type is ignored, as before the shell could answer: the page sees no
+// grant and nothing is stored.
+//
+// The names, in order: `WEBVIEW_PERMISSIONS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewPermission {
+  // getUserMedia's video.
+  kCamera,
+  // getUserMedia's audio.
+  kMicrophone,
+  // The Geolocation API.
+  kLocation,
+  kNotifications,
+  // Reading the clipboard.
+  kClipboard,
+  // Web MIDI with system exclusive messages.
+  kMidi,
+  // The Window Management API: the screens' details, and placing windows on
+  // them.
+  kWindowManagement,
+  // The Local Font Access API: `queryLocalFonts()`.
+  kLocalFonts,
+  // The Idle Detection API.
+  kIdleDetection,
+  // Downloading several files without a click for each.
+  kAutomaticDownloads,
+};
+
+// What a PromptRequested asks. Each is a question Chrome would ask with a
+// dialog of its own, drawn on the shell's window. See
+// //chrome/browser/domicile/domicile_prompts.h.
+//
+// The names, in order: `WEBVIEW_PROMPT_KINDS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewPromptKind {
+  // Let the site view the file or folder named `subject`; `details` holds its
+  // full path. Accept allows.
+  kFileView,
+  // Let the site edit (save changes to) the file or folder named `subject`;
+  // `details` holds its full path. Accept allows.
+  kFileEdit,
+  // The site picked a folder that holds system files, which it may not open.
+  // Accept picks another; dismiss gives up.
+  kFileRestricted,
+  // The site would save the file named `subject`, which Safe Browsing calls
+  // dangerous; `details` holds its full path. Accept saves anyway; dismiss does
+  // not.
+  kFileDangerous,
+  // The site asks for a certificate to sign in with. `details` are the
+  // certificates, each "name\nissuer"; `choice` is the one picked. Dismiss
+  // continues without one.
+  kClientCertificate,
+  // The Bluetooth device `subject` needs a PIN to pair; `text` is it.
+  kBluetoothPin,
+  // Pair with the Bluetooth device `subject`. `pin`, when not empty, must match
+  // the one the device shows.
+  kBluetoothConfirm,
+  // The extension `subject` asks for more permissions, listed in `details`.
+  kExtensionPermissions,
+  // Add the extension `subject`, with the permissions in `details`.
+  kExtensionInstall,
+  // Turn the extension `subject` back on, with the permissions in `details`.
+  kExtensionReEnable,
+  // Reloading would send the page's form again. Accept resends; dismiss keeps
+  // the page as it is.
+  kResendForm,
+  // The page stopped responding. Accept ends it (the page then shows as
+  // crashed); dismiss waits for it. Withdrawn when it responds again.
+  kUnresponsive,
+};
+
+// What a page's form control asks the shell to pick. The engine draws no picker
+// of its own for these: the shell does.
+//
+// The names, in order: `WEBVIEW_PICKER_KINDS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewPickerKind {
+  // `<input type="color">`. The value is "#rrggbb".
+  kColor,
+  // `<input type="date">`, "time", "datetime-local", "month" and "week". The
+  // value is the input's, in its HTML format: "2026-11-06", "13:45",
+  // "2026-11-06T13:45", "2026-11" and "2026-W45".
+  kDate,
+  kTime,
+  kDatetimeLocal,
+  kMonth,
+  kWeek,
+  // A text input's `<datalist>`. The value is the typed text; the answer is one
+  // of `options`' values.
+  kList,
+};
+
+// What an IdentityRequested shows: a step of a site's "Sign in with" (FedCM)
+// request. Chrome draws each as a dialog of its own; the engine draws none. See
+// //components/domicile/browser/identity_dialog.h.
+//
+// The names, in order: `WEBVIEW_IDENTITY_STEPS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewIdentityStep {
+  // Waiting for the providers' accounts after the page's sign-in button.
+  // kDismiss cancels.
+  kLoading,
+  // The accounts to pick from. kChoose with an index into `accounts` signs in
+  // with it. kSignInToProvider with an index into `providers` opens that
+  // provider's sign-in page, for a provider the user is signed out of or for
+  // another account. kDismiss cancels.
+  kAccounts,
+  // The user is signed out of `providers[0]`. kSignInToProvider (index 0) opens
+  // its sign-in page. kDismiss cancels.
+  kSignedOut,
+  // Signing in with `accounts[0]`. Nothing to answer: withdrawn or replaced
+  // when it ends.
+  kVerifying,
+  // The provider refused the sign-in. kMoreDetails opens its page about the
+  // error, when there is one. kDismiss closes it.
+  kError,
+};
+
+// What the site says signing in is for, which the title words. FedCM's
+// `context`.
+//
+// The names, in order: `WEBVIEW_IDENTITY_PURPOSES` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewIdentityPurpose {
+  kSignIn,
+  kSignUp,
+  kUse,
+  kContinue,
+};
+
+// What signing up with an account shares with the site.
+//
+// The names, in order: `WEBVIEW_IDENTITY_FIELDS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewIdentityField {
+  kName,
+  kEmail,
+  kUsername,
+  kPhoneNumber,
+  kPicture,
+};
+
+// The kind of dialog a page in a <webview> opened with `alert()`, `confirm()`
+// or `prompt()`, or with a `beforeunload` handler that asks to stay.
+//
+// The names, in order: `WEBVIEW_DIALOG_TYPES` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewDialogType {
+  // A message with one button. The answer is ignored.
+  kAlert,
+  // A message with OK and Cancel.
+  kConfirm,
+  // A message, a text field and OK and Cancel.
+  kPrompt,
+  // Whether to leave the page, which is closing, navigating or reloading. There
+  // is no message. OK leaves; Cancel stays.
+  kBeforeunload,
+};
+
+// A site's stored choice for a permission.
+//
+// The names, in order: `WEBVIEW_PERMISSION_SETTINGS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewPermissionSetting {
+  // The site must ask; the shell is asked.
+  kAsk,
+  kAllow,
+  kBlock,
+};
+
+// Which list a media device is in.
+//
+// The names, in order: `WEBVIEW_MEDIA_DEVICE_KINDS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewMediaDeviceKind {
+  kCamera,
+  kMicrophone,
+};

@@ -4,7 +4,8 @@
 #include "components/domicile/browser/render_process.h"
 
 #include "base/process/kill.h"
-#include "components/domicile/mojom/web_view_guest.mojom.h"
+#include "components/domicile/common/web_view_names.h"
+#include "components/domicile/mojom/web_view_names.mojom.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace domicile {
@@ -37,9 +38,10 @@ TEST(RenderProcessTest, AProcessStillRunningIsRunning) {
 
 TEST(RenderProcessTest, ARunningProcessHasNoName) {
   // `renderProcessGone` is empty while the page has a renderer.
-  EXPECT_EQ(RenderProcessName(WebViewRenderProcess::kRunning), "");
-  EXPECT_EQ(RenderProcessName(WebViewRenderProcess::kCrashed), "crashed");
-  EXPECT_EQ(RenderProcessName(WebViewRenderProcess::kOom), "oom");
+  EXPECT_STREQ(WebViewRenderProcessName(WebViewRenderProcess::kRunning), "");
+  EXPECT_STREQ(WebViewRenderProcessName(WebViewRenderProcess::kCrashed),
+               "crashed");
+  EXPECT_STREQ(WebViewRenderProcessName(WebViewRenderProcess::kOom), "oom");
 }
 
 }  // namespace

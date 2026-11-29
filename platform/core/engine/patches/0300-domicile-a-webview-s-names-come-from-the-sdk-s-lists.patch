@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 29 Nov 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a webview's names come from the SDK's lists
+
+<webview> and its events name each mojom enumerator as the SDK's lists
+in platform/sdk/core/src/webview-element.ts do, through the codecs in
+components/domicile/common/web_view_names.h, which the SDK's
+codegen/generate-webview-names.ts writes. Blink's core links that
+header-only target.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ third_party/blink/renderer/core/BUILD.gn | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
+index 33401c9d63b78..79d1d22315e69 100644
+--- a/third_party/blink/renderer/core/BUILD.gn
++++ b/third_party/blink/renderer/core/BUILD.gn
+@@ -421,6 +421,11 @@ component("core") {
+     # reads of it. See frame/domicile_device_details.h.
+     "//components/domicile:device_details",
+ 
++    # Domicile's engine fork: the names <webview> and its events hand a shell,
++    # generated from the SDK's lists. See
++    # components/domicile/common/web_view_names.h.
++    "//components/domicile:web_view_names",
++
+     "//components/paint_preview/common",
+     "//components/performance_manager/public/mojom:mojom_blink",
+     "//components/shared_highlighting/core/common",

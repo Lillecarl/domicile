@@ -260,6 +260,18 @@ source_set("wire_enums") {
   sources = [ "common/wire_enums.h" ]
 }
 
+# The codecs between the `<webview>` element's mojom enums and the names a
+# shell reads and passes, generated from the SDK's lists in
+# `src/webview-element.ts` by its `codegen/generate-webview-names.ts`
+# alongside `mojom/web_view_names.mojom`. Wanted by the browser and by Blink's
+# element alike. Header only, and templated over the enum so the same codec
+# serves each enum and its `-blink` variant without this depending on either.
+source_set("web_view_names") {
+  sources = [ "common/web_view_names.h" ]
+
+  public_deps = [ "//base" ]
+}
+
 # The compositor's lines :control_channel reads, as structs, and their reader,
 # generated from `domicile_protocol`'s JSON Schema by the SDK's
 # `codegen/generate-wire.ts`. //base only, so its tests need no browser.
@@ -451,6 +463,7 @@ source_set("shell_death") {
   deps = [
     ":common",
     ":render_process",
+    ":web_view_names",
   ]
 }
 
@@ -2139,6 +2152,7 @@ source_set("unit_tests") {
     ":theme",
     ":unfocused_web_views",
     ":warp_landing",
+    ":web_view_names",
     ":web_view_partition",
     ":web_view_url",
     ":will_navigate",

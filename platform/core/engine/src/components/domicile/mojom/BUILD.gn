@@ -26,6 +26,7 @@ mojom("mojom") {
     "shader_effects.mojom",
     "shell_fetch.mojom",
     "web_view_guest.mojom",
+    "web_view_names.mojom",
     "wire_enums.mojom",
   ]
 

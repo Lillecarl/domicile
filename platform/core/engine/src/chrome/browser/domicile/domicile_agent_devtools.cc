@@ -30,6 +30,7 @@
 #include "chrome/browser/domicile/domicile_browser_windows.h"
 #include "components/domicile/browser/file_choice.h"
 #include "components/domicile/browser/web_view_guest.h"
+#include "components/domicile/common/web_view_names.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/devtools_agent_host.h"
@@ -169,21 +170,6 @@ class OneMethod : public content::DevToolsAgentHostClient {
   base::OneShotTimer timeout_;
 };
 
-// The file chooser mode as agents and shells name it: the
-// `domicile-file-chooser` event's `mode`.
-std::string_view ModeName(mojom::WebViewFileChooserMode mode) {
-  switch (mode) {
-    case mojom::WebViewFileChooserMode::kOpen:
-      return "open";
-    case mojom::WebViewFileChooserMode::kOpenMultiple:
-      return "open-multiple";
-    case mojom::WebViewFileChooserMode::kOpenFolder:
-      return "open-folder";
-    case mojom::WebViewFileChooserMode::kSave:
-      return "save";
-  }
-}
-
 // Whether `method` with `params` presses or keys in a page, which gives it
 // user activation: what lets a page open a file chooser.
 bool PressesOrKeys(const std::string& method, const base::DictValue& params) {
@@ -210,7 +196,7 @@ base::DictValue FileChooserOf(const WebViewGuest& guest) {
     accept.Append(extension);
   }
   base::DictValue chooser;
-  chooser.Set("mode", ModeName(request->mode));
+  chooser.Set("mode", WebViewFileChooserModeName(request->mode));
   chooser.Set("accept", std::move(accept));
   chooser.Set("suggestedName", request->suggested_name);
   chooser.Set("folder", request->folder);

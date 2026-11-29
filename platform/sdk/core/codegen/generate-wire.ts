@@ -15,6 +15,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { formatted } from "./biome";
+import { generateWebViewNames } from "./generate-webview-names";
 import type { RootSchema } from "./json-schema";
 import { parseRootSchema } from "./json-schema";
 import { jsonSchemaToTypeScript } from "./json-schema-to-typescript";
@@ -606,3 +607,5 @@ const generate = (directory: string | undefined): void => {
 };
 
 generate(process.argv[2]);
+// The `<webview>` element's names, from the SDK's lists rather than a schema.
+generateWebViewNames(process.argv[2]);

@@ -1065,7 +1065,7 @@ class WebViewGuest : public mojom::WebViewGuest,
                            DialogClosedCallback callback,
                            bool* did_suppress_message) override;
   // Sends a `beforeunload` that asks to stay to the element as a
-  // DialogRequested of type kBeforeUnload; accepting leaves. One at a time
+  // DialogRequested of type kBeforeunload; accepting leaves. One at a time
   // with the others: one asked while a dialog is open leaves, as content does
   // with no dialog manager.
   void RunBeforeUnloadDialog(content::WebContents* web_contents,

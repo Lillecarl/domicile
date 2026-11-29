@@ -3,11 +3,9 @@
 
 #include "components/domicile/browser/render_process.h"
 
-#include <string_view>
-
 #include "base/notreached.h"
 #include "base/process/kill.h"
-#include "components/domicile/mojom/web_view_guest.mojom-shared.h"
+#include "components/domicile/mojom/web_view_names.mojom-shared.h"
 
 namespace domicile {
 
@@ -33,31 +31,6 @@ mojom::WebViewRenderProcess RenderProcessOf(base::TerminationStatus status) {
       return mojom::WebViewRenderProcess::kMemoryEviction;
     case base::TERMINATION_STATUS_MAX_ENUM:
       NOTREACHED();
-  }
-  NOTREACHED();
-}
-
-// The names must match the element's RenderProcessName and the SDK's
-// WEBVIEW_RENDER_PROCESS_GONE_REASONS, in order.
-// scripts/test-render-process-reasons-agree.sh checks this.
-std::string_view RenderProcessName(mojom::WebViewRenderProcess state) {
-  switch (state) {
-    case mojom::WebViewRenderProcess::kRunning:
-      return "";
-    case mojom::WebViewRenderProcess::kCleanExit:
-      return "clean-exit";
-    case mojom::WebViewRenderProcess::kAbnormalExit:
-      return "abnormal-exit";
-    case mojom::WebViewRenderProcess::kKilled:
-      return "killed";
-    case mojom::WebViewRenderProcess::kCrashed:
-      return "crashed";
-    case mojom::WebViewRenderProcess::kOom:
-      return "oom";
-    case mojom::WebViewRenderProcess::kLaunchFailed:
-      return "launch-failed";
-    case mojom::WebViewRenderProcess::kMemoryEviction:
-      return "memory-eviction";
   }
   NOTREACHED();
 }

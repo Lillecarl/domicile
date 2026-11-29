@@ -12,7 +12,10 @@
 # `src/wire-schemas.ts` and `src/wire-types.ts`, from its schema, and both
 # sides of the Electron socket from electron-host's schema: its
 # `src/engine-wire-schemas.ts` and `src/engine-wire-types.ts`, and the
-# engine's `electron_lines.{h,cc}` and `electron_events.{h,cc}`.
+# engine's `electron_lines.{h,cc}` and `electron_events.{h,cc}`. And, from
+# the SDK's own lists in `src/webview-element.ts` rather than a schema, the
+# engine's copies of the `<webview>` element's names, `web_view_names.mojom`
+# and `web_view_names.h`.
 #
 # The schemas themselves are checked against the Rust types by
 # `domicile-protocol/tests/schema.rs` and `domicile-launch/tests/command_schema.rs` and
@@ -35,6 +38,8 @@ CHECKED_IN=(
   "$ROOT/platform/app-runtimes/electron/src/engine-wire-types.ts"
   "$ROOT/platform/core/engine/src/components/domicile/common/wire_enums.h"
   "$ROOT/platform/core/engine/src/components/domicile/mojom/wire_enums.mojom"
+  "$ROOT/platform/core/engine/src/components/domicile/mojom/web_view_names.mojom"
+  "$ROOT/platform/core/engine/src/components/domicile/common/web_view_names.h"
   "$ROOT/platform/core/engine/src/components/domicile/common/host_lines.h"
   "$ROOT/platform/core/engine/src/components/domicile/common/host_lines.cc"
   "$ROOT/platform/core/engine/src/components/domicile/common/written_lines.h"

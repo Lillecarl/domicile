@@ -5,8 +5,7 @@
 
 #include <utility>
 
-#include "base/notreached.h"
-
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/renderer/core/event_interface_names.h"
 #include "third_party/blink/renderer/core/html/domicile/html_web_view_element.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
@@ -33,19 +32,8 @@ DomicileDialogEvent::DomicileDialogEvent(
 
 DomicileDialogEvent::~DomicileDialogEvent() = default;
 
-// Must match WEBVIEW_DIALOG_TYPES in platform/sdk/core/src/webview-element.ts.
 String DomicileDialogEvent::dialogType() const {
-  switch (dialog_type_) {
-    case domicile::mojom::blink::WebViewDialogType::kAlert:
-      return "alert";
-    case domicile::mojom::blink::WebViewDialogType::kConfirm:
-      return "confirm";
-    case domicile::mojom::blink::WebViewDialogType::kPrompt:
-      return "prompt";
-    case domicile::mojom::blink::WebViewDialogType::kBeforeUnload:
-      return "beforeunload";
-  }
-  NOTREACHED();
+  return domicile::WebViewDialogTypeName(dialog_type_);
 }
 
 void DomicileDialogEvent::accept(const String& value,
@@ -79,7 +67,7 @@ void DomicileDialogEvent::DismissIfUnanswered() {
 void DomicileDialogEvent::AnswerUnclaimed() {
   if (answer_) {
     Run(dialog_type_ ==
-            domicile::mojom::blink::WebViewDialogType::kBeforeUnload,
+            domicile::mojom::blink::WebViewDialogType::kBeforeunload,
         g_empty_string);
   }
 }

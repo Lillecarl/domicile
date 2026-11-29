@@ -208,7 +208,7 @@ DomicileDateTimeChooser::DomicileDateTimeChooser(
       kind_ = Kind::kTime;
       break;
     case InputType::Type::kDateTimeLocal:
-      kind_ = Kind::kDateTimeLocal;
+      kind_ = Kind::kDatetimeLocal;
       break;
     case InputType::Type::kMonth:
       kind_ = Kind::kMonth;

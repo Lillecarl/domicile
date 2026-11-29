@@ -23,6 +23,7 @@
 #include "components/domicile/browser/site_privacy.h"
 #include "components/domicile/mojom/browser_windows.mojom-shared.h"
 #include "components/domicile/mojom/web_view_guest.mojom-shared.h"
+#include "components/domicile/mojom/web_view_names.mojom-shared.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 

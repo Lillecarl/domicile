@@ -95,6 +95,9 @@ CHROME
     # Cleanup must remove it. The request guard installs none.
     BOUND=1 CHORD=Mod4+stand-in
     SWAYMSG=(sh -c 'echo "$*" >>"$SWAYMSG_SAID"' swaymsg)
+    # A seat that has the keyboard, as `wayland-info` names it once the
+    # wrapper's wtype is on it, so the guard waits no longer than that.
+    WAYLAND_INFO=(printf '\tcapabilities: keyboard\n')
     eval "$KEYBOARD" >/dev/null
     eval "$ENGINE" >/dev/null
     eval "$ENGINE_PID_LINE"

@@ -5,7 +5,7 @@
 
 #include <utility>
 
-#include "base/notreached.h"
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_domicile_identity_account.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_domicile_identity_provider.h"
 #include "third_party/blink/renderer/core/event_interface_names.h"
@@ -20,7 +20,6 @@ namespace {
 
 using Action = domicile::mojom::blink::WebViewIdentityAction;
 using Field = domicile::mojom::blink::WebViewIdentityField;
-using Purpose = domicile::mojom::blink::WebViewIdentityPurpose;
 using Step = domicile::mojom::blink::WebViewIdentityStep;
 
 constexpr char kAnswered[] =
@@ -29,24 +28,6 @@ constexpr char kAnswered[] =
 // A URL as the shell reads it: "" for none.
 String TextOf(const KURL& url) {
   return url.IsValid() ? url.GetString() : g_empty_string;
-}
-
-// The fields' names in an account's `shared`. See
-// domicile_identity_account.idl.
-String NameOf(Field field) {
-  switch (field) {
-    case Field::kName:
-      return "name";
-    case Field::kEmail:
-      return "email";
-    case Field::kUsername:
-      return "username";
-    case Field::kPhoneNumber:
-      return "phone-number";
-    case Field::kPicture:
-      return "picture";
-  }
-  NOTREACHED();
 }
 
 }  // namespace
@@ -65,35 +46,12 @@ DomicileIdentityEvent::DomicileIdentityEvent(
 
 DomicileIdentityEvent::~DomicileIdentityEvent() = default;
 
-// The steps' names in `step`. See domicile_identity_event.idl.
 String DomicileIdentityEvent::step() const {
-  switch (request_->step) {
-    case Step::kLoading:
-      return "loading";
-    case Step::kAccounts:
-      return "accounts";
-    case Step::kSignedOut:
-      return "signed-out";
-    case Step::kVerifying:
-      return "verifying";
-    case Step::kError:
-      return "error";
-  }
-  NOTREACHED();
+  return domicile::WebViewIdentityStepName(request_->step);
 }
 
 String DomicileIdentityEvent::purpose() const {
-  switch (request_->purpose) {
-    case Purpose::kSignIn:
-      return "sign-in";
-    case Purpose::kSignUp:
-      return "sign-up";
-    case Purpose::kUse:
-      return "use";
-    case Purpose::kContinue:
-      return "continue";
-  }
-  NOTREACHED();
+  return domicile::WebViewIdentityPurposeName(request_->purpose);
 }
 
 HeapVector<Member<DomicileIdentityProvider>> DomicileIdentityEvent::providers()
@@ -124,7 +82,7 @@ HeapVector<Member<DomicileIdentityAccount>> DomicileIdentityEvent::accounts()
     account->setReturning(offered->returning);
     Vector<String> shared;
     for (const Field field : offered->shared) {
-      shared.push_back(NameOf(field));
+      shared.push_back(domicile::WebViewIdentityFieldName(field));
     }
     account->setShared(std::move(shared));
     accounts.push_back(account);

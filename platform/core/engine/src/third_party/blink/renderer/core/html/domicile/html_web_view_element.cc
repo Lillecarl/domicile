@@ -11,6 +11,7 @@
 #include "base/functional/callback.h"
 #include "base/logging.h"
 #include "base/task/single_thread_task_runner.h"
+#include "components/domicile/common/web_view_names.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
 #include "third_party/blink/public/platform/task_type.h"
@@ -159,11 +160,6 @@ constexpr char kPromptWithdrawnEvent[] = "domicile-prompt-withdrawn";
 constexpr char kIdentityEvent[] = "domicile-identity";
 constexpr char kIdentityWithdrawnEvent[] = "domicile-identity-withdrawn";
 
-// The values of a site permission's setting. Strings, as for `security`.
-constexpr char kSettingAsk[] = "ask";
-constexpr char kSettingAllow[] = "allow";
-constexpr char kSettingBlock[] = "block";
-
 // The page is about to navigate. See domicile_will_navigate_event.h.
 constexpr char kWillNavigateEvent[] = "domicile-will-navigate";
 
@@ -195,40 +191,6 @@ constexpr char kPartitionAttr[] = "partition";
 // browser_windows.mojom.
 constexpr char kWindowAttr[] = "window";
 
-// The values of `security`, matching the omnibox's four levels. Strings, not
-// an IDL enum; see the .idl.
-constexpr char kSecurityNeutral[] = "neutral";
-constexpr char kSecureSecurity[] = "secure";
-constexpr char kSecurityWarning[] = "warning";
-constexpr char kSecurityDangerous[] = "dangerous";
-
-// Maps a site permission's setting to its string. No default, so a new mojom
-// value breaks the build.
-const char* SettingName(domicile::mojom::blink::WebViewPermissionSetting s) {
-  switch (s) {
-    case domicile::mojom::blink::WebViewPermissionSetting::kAsk:
-      return kSettingAsk;
-    case domicile::mojom::blink::WebViewPermissionSetting::kAllow:
-      return kSettingAllow;
-    case domicile::mojom::blink::WebViewPermissionSetting::kBlock:
-      return kSettingBlock;
-  }
-}
-
-// The setting named `name`, or nothing for an unknown name.
-std::optional<domicile::mojom::blink::WebViewPermissionSetting> SettingNamed(
-    const String& name) {
-  for (const domicile::mojom::blink::WebViewPermissionSetting setting :
-       {domicile::mojom::blink::WebViewPermissionSetting::kAsk,
-        domicile::mojom::blink::WebViewPermissionSetting::kAllow,
-        domicile::mojom::blink::WebViewPermissionSetting::kBlock}) {
-    if (name == SettingName(setting)) {
-      return setting;
-    }
-  }
-  return std::nullopt;
-}
-
 // Whether `action` is an edit command, which acts on the focused frame. No
 // default arm, so a new action fails the build.
 bool IsEdit(domicile::mojom::blink::WebViewContextMenuAction action) {
@@ -251,62 +213,6 @@ bool IsEdit(domicile::mojom::blink::WebViewContextMenuAction action) {
     case domicile::mojom::blink::WebViewContextMenuAction::kInspect:
     case domicile::mojom::blink::WebViewContextMenuAction::kAddToDictionary:
       return false;
-  }
-}
-
-// Maps the security level to its string. No default, so a new mojom value
-// breaks the build.
-const char* SecurityName(domicile::mojom::blink::WebViewSecurity security) {
-  switch (security) {
-    case domicile::mojom::blink::WebViewSecurity::kNeutral:
-      return kSecurityNeutral;
-    case domicile::mojom::blink::WebViewSecurity::kSecure:
-      return kSecureSecurity;
-    case domicile::mojom::blink::WebViewSecurity::kWarning:
-      return kSecurityWarning;
-    case domicile::mojom::blink::WebViewSecurity::kDangerous:
-      return kSecurityDangerous;
-  }
-}
-
-// Maps why the page's renderer went away to `renderProcessGone`. No default,
-// so a new mojom value breaks the build. The names must match the browser's
-// and the SDK's; scripts/test-render-process-reasons-agree.sh checks this.
-const char* RenderProcessName(
-    domicile::mojom::blink::WebViewRenderProcess state) {
-  switch (state) {
-    case domicile::mojom::blink::WebViewRenderProcess::kRunning:
-      return "";
-    case domicile::mojom::blink::WebViewRenderProcess::kCleanExit:
-      return "clean-exit";
-    case domicile::mojom::blink::WebViewRenderProcess::kAbnormalExit:
-      return "abnormal-exit";
-    case domicile::mojom::blink::WebViewRenderProcess::kKilled:
-      return "killed";
-    case domicile::mojom::blink::WebViewRenderProcess::kCrashed:
-      return "crashed";
-    case domicile::mojom::blink::WebViewRenderProcess::kOom:
-      return "oom";
-    case domicile::mojom::blink::WebViewRenderProcess::kLaunchFailed:
-      return "launch-failed";
-    case domicile::mojom::blink::WebViewRenderProcess::kMemoryEviction:
-      return "memory-eviction";
-  }
-}
-
-// Maps why the page failed to `pageFailure`. No default, so a new mojom value
-// breaks the build. The names must match the SDK's.
-const char* PageFailureName(
-    domicile::mojom::blink::WebViewPageFailureKind kind) {
-  switch (kind) {
-    case domicile::mojom::blink::WebViewPageFailureKind::kNetwork:
-      return "network";
-    case domicile::mojom::blink::WebViewPageFailureKind::kHttp:
-      return "http";
-    case domicile::mojom::blink::WebViewPageFailureKind::kCertificate:
-      return "certificate";
-    case domicile::mojom::blink::WebViewPageFailureKind::kWarning:
-      return "warning";
   }
 }
 
@@ -768,7 +674,8 @@ void HTMLWebViewElement::setSitePermission(const String& permission,
     return;
   }
   const std::optional<domicile::mojom::blink::WebViewPermissionSetting>
-      stored = SettingNamed(setting);
+      stored = domicile::WebViewPermissionSettingNamed<
+          domicile::mojom::blink::WebViewPermissionSetting>(setting.Utf8());
   if (!stored.has_value()) {
     exception_state.ThrowTypeError(
         "A setting must be \"ask\", \"allow\" or \"block\".");
@@ -839,17 +746,6 @@ void SettleClick(ScriptPromiseResolver<IDLBoolean>* resolver,
   }
 }
 
-std::optional<domicile::mojom::blink::WebViewMediaDeviceKind>
-MediaDeviceKindNamed(const String& kind) {
-  if (kind == "camera") {
-    return domicile::mojom::blink::WebViewMediaDeviceKind::kCamera;
-  }
-  if (kind == "microphone") {
-    return domicile::mojom::blink::WebViewMediaDeviceKind::kMicrophone;
-  }
-  return std::nullopt;
-}
-
 }  // namespace
 
 // The preference is the profile's, so the browser answers the same for every
@@ -877,7 +773,8 @@ ScriptPromise<IDLUndefined> HTMLWebViewElement::setMediaDevice(
     const String& id,
     ExceptionState& exception_state) {
   const std::optional<domicile::mojom::blink::WebViewMediaDeviceKind> named =
-      MediaDeviceKindNamed(kind);
+      domicile::WebViewMediaDeviceKindNamed<
+          domicile::mojom::blink::WebViewMediaDeviceKind>(kind.Utf8());
   if (!named.has_value()) {
     exception_state.ThrowTypeError(
         "A kind must be \"camera\" or \"microphone\".");
@@ -968,7 +865,7 @@ void HTMLWebViewElement::PageChanged(
   // Set both before dispatching, so a handler never sees a new URL with the
   // old security level.
   url_ = url.GetString();
-  security_ = String(SecurityName(security));
+  security_ = String(domicile::WebViewSecurityName(security));
 
   DispatchEvent(*Event::CreateBubble(AtomicString(kPageChangeEvent)));
 }
@@ -1138,7 +1035,7 @@ void HTMLWebViewElement::RenderProcessChanged(
     domicile::mojom::blink::WebViewRenderProcess state,
     int32_t exit_code) {
   // Set both before dispatching, so a handler reads a matching pair.
-  render_process_gone_ = String(RenderProcessName(state));
+  render_process_gone_ = String(domicile::WebViewRenderProcessName(state));
   render_process_exit_code_ = exit_code;
 
   DispatchEvent(*Event::CreateBubble(AtomicString(kRenderProcessChangeEvent)));
@@ -1148,7 +1045,7 @@ void HTMLWebViewElement::PageFailureChanged(
     domicile::mojom::blink::WebViewPageFailurePtr failure) {
   // Set all before dispatching, so a handler reads a matching set.
   if (failure) {
-    page_failure_ = String(PageFailureName(failure->kind));
+    page_failure_ = String(domicile::WebViewPageFailureKindName(failure->kind));
     page_failure_url_ = failure->url.GetString();
     page_failure_error_ = failure->error;
     page_failure_http_status_ = failure->http_status;
@@ -1489,91 +1386,28 @@ void HTMLWebViewElement::SitePermissionsChanged(
   for (const auto& permission : permissions) {
     site_permissions_.push_back(std::make_pair(
         DomicilePermissionRequestEvent::PermissionName(permission->permission),
-        String(SettingName(permission->setting))));
+        String(domicile::WebViewPermissionSettingName(permission->setting))));
   }
 
   DispatchEvent(
       *Event::CreateBubble(AtomicString(kSitePermissionsChangeEvent)));
 }
 
-namespace {
-
-String AdBlockingName(domicile::mojom::blink::WebViewAdBlocking mode) {
-  switch (mode) {
-    case domicile::mojom::blink::WebViewAdBlocking::kStandard:
-      return "standard";
-    case domicile::mojom::blink::WebViewAdBlocking::kStrict:
-      return "strict";
-    case domicile::mojom::blink::WebViewAdBlocking::kOff:
-      return "off";
-  }
-}
-
-String SetForName(domicile::mojom::blink::WebViewAdBlockingSetFor set_for) {
-  switch (set_for) {
-    case domicile::mojom::blink::WebViewAdBlockingSetFor::kProfile:
-      return "profile";
-    case domicile::mojom::blink::WebViewAdBlockingSetFor::kSite:
-      return "site";
-    case domicile::mojom::blink::WebViewAdBlockingSetFor::kWindow:
-      return "window";
-  }
-}
-
-std::optional<domicile::mojom::blink::WebViewAdBlocking> AdBlockingNamed(
-    const String& name) {
-  for (const auto mode :
-       {domicile::mojom::blink::WebViewAdBlocking::kStandard,
-        domicile::mojom::blink::WebViewAdBlocking::kStrict,
-        domicile::mojom::blink::WebViewAdBlocking::kOff}) {
-    if (AdBlockingName(mode) == name) {
-      return mode;
-    }
-  }
-  return std::nullopt;
-}
-
-// What a shell calls each protection.
-String ProtectionName(domicile::mojom::blink::WebViewProtection protection) {
-  switch (protection) {
-    case domicile::mojom::blink::WebViewProtection::kHideDeviceDetails:
-      return "hideDeviceDetails";
-    case domicile::mojom::blink::WebViewProtection::kRemoveTrackingFromLinks:
-      return "removeTrackingFromLinks";
-    case domicile::mojom::blink::WebViewProtection::kHideCookieBanners:
-      return "hideCookieBanners";
-  }
-}
-
-std::optional<domicile::mojom::blink::WebViewProtection> ProtectionNamed(
-    const String& name) {
-  for (const auto protection :
-       {domicile::mojom::blink::WebViewProtection::kHideDeviceDetails,
-        domicile::mojom::blink::WebViewProtection::kRemoveTrackingFromLinks,
-        domicile::mojom::blink::WebViewProtection::kHideCookieBanners}) {
-    if (ProtectionName(protection) == name) {
-      return protection;
-    }
-  }
-  return std::nullopt;
-}
-
-}  // namespace
-
 void HTMLWebViewElement::SitePrivacyChanged(
     domicile::mojom::blink::WebViewSitePrivacyPtr privacy) {
   if (privacy) {
     privacy_site_ = privacy->site;
-    block_ads_and_trackers_ = AdBlockingName(privacy->block_ads_and_trackers);
-    block_ads_and_trackers_set_for_ = SetForName(privacy->set_for);
+    block_ads_and_trackers_ = domicile::WebViewAdBlockingName(
+        privacy->block_ads_and_trackers);
+    block_ads_and_trackers_set_for_ = domicile::WebViewAdBlockingSetForName(privacy->set_for);
     blocked_count_ = privacy->blocked;
     privacy_protections_.clear();
     privacy_protections_set_for_.clear();
     for (const auto& protection : privacy->protections) {
-      const String name = ProtectionName(protection->protection);
+      const String name = domicile::WebViewProtectionName(protection->protection);
       privacy_protections_.emplace_back(name, protection->on ? "on" : "off");
       privacy_protections_set_for_.emplace_back(
-          name, SetForName(protection->set_for));
+          name, domicile::WebViewAdBlockingSetForName(protection->set_for));
     }
   } else {
     privacy_site_ = g_empty_string;
@@ -1595,7 +1429,8 @@ void HTMLWebViewElement::setBlockAdsAndTrackers(
     ExceptionState& exception_state) {
   std::optional<domicile::mojom::blink::WebViewAdBlocking> named;
   if (!mode.IsNull()) {
-    named = AdBlockingNamed(mode);
+    named = domicile::WebViewAdBlockingNamed<domicile::mojom::blink::WebViewAdBlocking>(
+        mode.Utf8());
     if (!named.has_value()) {
       exception_state.ThrowTypeError(
           "A mode must be \"standard\", \"strict\", \"off\" or null.");
@@ -1627,7 +1462,8 @@ void HTMLWebViewElement::setPrivacyProtection(const String& protection,
                                               const String& scope,
                                               ExceptionState& exception_state) {
   const std::optional<domicile::mojom::blink::WebViewProtection> named =
-      ProtectionNamed(protection);
+      domicile::WebViewProtectionNamed<domicile::mojom::blink::WebViewProtection>(
+          protection.Utf8());
   if (!named.has_value()) {
     exception_state.ThrowTypeError(
         "A protection must be \"hideDeviceDetails\", "

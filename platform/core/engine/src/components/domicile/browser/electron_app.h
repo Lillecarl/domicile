@@ -23,6 +23,7 @@
 #include "components/domicile/browser/electron_sign_ins.h"
 #include "components/domicile/browser/web_view_partition.h"
 #include "components/domicile/mojom/web_view_guest.mojom-shared.h"
+#include "components/domicile/mojom/web_view_names.mojom-shared.h"
 #include "url/gurl.h"
 
 namespace domicile {

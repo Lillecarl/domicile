@@ -3440,7 +3440,7 @@ void WebViewGuest::RunBeforeUnloadDialog(
             // Chrome shows no text from the page. A pipe closing unanswered
             // leaves, as an unclaimed event does.
             client->DialogRequested(
-                origin, mojom::WebViewDialogType::kBeforeUnload,
+                origin, mojom::WebViewDialogType::kBeforeunload,
                 std::string(), std::string(),
                 mojo::WrapCallbackWithDefaultInvokeIfNotRun(
                     base::BindOnce(&DialogAnswered, std::move(answer)), true,

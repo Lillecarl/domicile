@@ -37,6 +37,7 @@
     "platform/sdk/core/src/wire-enums.ts",
     "platform/sdk/core/src/shell-wire-enums.ts",
     "platform/core/engine/src/components/domicile/common/wire_enums.h",
+    "platform/core/engine/src/components/domicile/common/web_view_names.h",
     "platform/core/engine/src/components/domicile/common/host_lines.h",
     "platform/core/engine/src/components/domicile/common/host_lines.cc",
     "platform/core/engine/src/components/domicile/common/written_lines.h",

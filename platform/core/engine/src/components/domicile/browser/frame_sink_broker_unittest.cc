@@ -195,6 +195,16 @@ gfx::GpuFenceHandle AFence() {
   return fence;
 }
 
+// The sync token viz returns a buffer with once its read on GPU stream
+// `stream` lands, verified as viz's are.
+gpu::SyncToken AGpuRead(uint64_t stream, uint64_t release_count) {
+  gpu::SyncToken read(gpu::CommandBufferNamespace::GPU_IO,
+                      gpu::CommandBufferId::FromUnsafeValue(stream),
+                      release_count);
+  read.SetVerifyFlush();
+  return read;
+}
+
 // Fake producer observer, told which surface the embedder chose.
 class FakeSurfaceObserver : public mojom::SurfaceObserver {
  public:
@@ -2097,10 +2107,7 @@ TEST_F(FrameSinkBrokerTest, ADestroyedBufferGoesAfterVizsLastReadOfIt) {
   const std::unique_ptr<Producer> producer = ConnectAProducer();
   auto& [remote, sink_client, sink, frame_sink_id] = *producer;
   const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
-  gpu::SyncToken read_done(gpu::CommandBufferNamespace::GPU_IO,
-                           gpu::CommandBufferId::FromUnsafeValue(7),
-                           /*release_count=*/42);
-  read_done.SetVerifyFlush();
+  const gpu::SyncToken read_done = AGpuRead(7, 42);
 
   remote->DestroyBuffer(frame_sink_id, buffer_id, {read_done});
   remote.FlushForTesting();
@@ -2117,16 +2124,8 @@ TEST_F(FrameSinkBrokerTest, ABufferReadOnSeveralStreamsGoesAfterEveryRead) {
   const std::unique_ptr<Producer> producer = ConnectAProducer();
   auto& [remote, sink_client, sink, frame_sink_id] = *producer;
   const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
-  std::vector<gpu::SyncToken> read_done = {
-      gpu::SyncToken(gpu::CommandBufferNamespace::GPU_IO,
-                     gpu::CommandBufferId::FromUnsafeValue(7),
-                     /*release_count=*/42),
-      gpu::SyncToken(gpu::CommandBufferNamespace::GPU_IO,
-                     gpu::CommandBufferId::FromUnsafeValue(8),
-                     /*release_count=*/3)};
-  for (gpu::SyncToken& token : read_done) {
-    token.SetVerifyFlush();
-  }
+  const std::vector<gpu::SyncToken> read_done = {AGpuRead(7, 42),
+                                                 AGpuRead(8, 3)};
 
   remote->DestroyBuffer(frame_sink_id, buffer_id, read_done);
   remote.FlushForTesting();
@@ -2135,6 +2134,60 @@ TEST_F(FrameSinkBrokerTest, ABufferReadOnSeveralStreamsGoesAfterEveryRead) {
   EXPECT_EQ(sii_->waited(), read_done);
   EXPECT_EQ(sii_->MostRecentDestroyTokens(),
             std::vector<gpu::SyncToken>{sii_->MostRecentGeneratedToken()});
+}
+
+// Viz returns a buffer while a draw it already issued may still read it. The
+// producer hears the buffer is free only once every read lands, or its next
+// copy into it tears the frame that draw shows.
+TEST_F(FrameSinkBrokerTest, AReturnedBufferIsFreeOnlyAfterEveryReadOfIt) {
+  HoldSignals();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const std::vector<gpu::SyncToken> read_done = {AGpuRead(7, 42),
+                                                 AGpuRead(8, 3)};
+  base::test::TestFuture<void> free;
+
+  remote->WaitForReads(read_done, free.GetCallback());
+  remote.FlushForTesting();
+
+  ASSERT_EQ(held_signals_.size(), 2u);
+  EXPECT_EQ(held_signals_[0].first, read_done[0]);
+  EXPECT_EQ(held_signals_[1].first, read_done[1]);
+  std::move(held_signals_[0].second).Run();
+  remote.FlushForTesting();
+  EXPECT_FALSE(free.IsReady());
+  std::move(held_signals_[1].second).Run();
+  EXPECT_TRUE(free.Wait());
+}
+
+// A buffer viz returned with no GPU read to wait for, as in software, is free
+// at once.
+TEST_F(FrameSinkBrokerTest, AReturnedBufferWithNoGpuReadIsFreeAtOnce) {
+  HoldSignals();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  base::test::TestFuture<void> free;
+
+  remote->WaitForReads({gpu::SyncToken()}, free.GetCallback());
+
+  EXPECT_TRUE(free.Wait());
+  EXPECT_TRUE(held_signals_.empty());
+}
+
+// A GPU channel lost before a read lands drops the wait. The reads went with
+// it, so the buffer is free.
+TEST_F(FrameSinkBrokerTest, AReturnedBufferIsFreeWhenTheGpuChannelGoes) {
+  HoldSignals();
+  const std::unique_ptr<Producer> producer = ConnectAProducer();
+  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
+  const gpu::SyncToken read_done = AGpuRead(7, 42);
+  base::test::TestFuture<void> free;
+
+  remote->WaitForReads({read_done}, free.GetCallback());
+  remote.FlushForTesting();
+  held_signals_.clear();
+
+  EXPECT_TRUE(free.Wait());
 }
 
 TEST_F(FrameSinkBrokerTest, FencingABufferNeverImportedIsRefused) {

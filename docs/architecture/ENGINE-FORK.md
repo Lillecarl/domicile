@@ -336,8 +336,11 @@ The browser imports each dmabuf. The producer submits its own frames.
    window blank until it was replaced.
 4. The producer calls `gpu::ClientSharedImage::ImportUnowned`, builds its own
    `viz::TransferableResource` and submits its own `CompositorFrame`.
-5. Viz returns the resource through the producer's own sink, which fires
-   `released`.
+5. Viz returns the resource through the producer's own sink. A draw viz
+   already issued may still read it, so the engine asks the browser to answer
+   once viz's GPU passes the sync tokens it came back with (`WaitForReads`),
+   then fires `released`. Released sooner, the compositor's next copy into it
+   tears the frame that draw shows.
 
 Decisions:
 

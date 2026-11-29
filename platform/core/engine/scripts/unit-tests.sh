@@ -56,6 +56,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # LinkTracking 4, DeviceDetails 4, AdBlockerScriptlets 3, AdBlockerDecide 7,
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5.
 #
+# 1204, and it was 1201 — a returned buffer freed only after viz's GPU reads
+# of it is three FrameSinkBroker cases. Before that
 # 1201, and it was 1196 — following a list's `!#include` and `!#if` is five
 # AdBlockerIncludes cases. Before that
 # 1196, and it was 1195 — the page asking where the pointer is, is one
@@ -420,7 +422,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1201
+FLOOR=1204
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

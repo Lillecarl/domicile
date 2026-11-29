@@ -634,9 +634,7 @@ class Surface : public mojom::SurfaceObserver,
               std::move(resource.shared_image_export_result));
       switch (holds_.Returned(buffer, resource.count, read_done)) {
         case SurfaceHolds::Return::kRelease:
-          queue_->Push({.type = EngineEvent::Type::kReleased,
-                        .surface = id_,
-                        .buffer = buffer});
+          ReleaseOnceRead(buffer, std::move(read_done));
           break;
         case SurfaceHolds::Return::kDestroy:
           resource_to_buffer_.erase(iter);
@@ -647,6 +645,25 @@ class Surface : public mojom::SurfaceObserver,
           break;
       }
     }
+  }
+
+  // Gives `buffer` back to the compositor once viz's GPU is done reading it:
+  // once every one of `read_done` passes. Viz returns a buffer while a draw it
+  // already issued may still read it, and a copy into it sooner tears the
+  // frame that draw shows.
+  //
+  // Unretained: the queue outlives the broker, whose reset drops the reply.
+  void ReleaseOnceRead(uint64_t buffer, std::vector<gpu::SyncToken> read_done) {
+    broker_->WaitForReads(
+        std::move(read_done),
+        base::BindOnce(
+            [](EngineEventQueue* queue, DomicileSurfaceId surface,
+               uint64_t buffer) {
+              queue->Push({.type = EngineEvent::Type::kReleased,
+                           .surface = surface,
+                           .buffer = buffer});
+            },
+            base::Unretained(queue_.get()), id_, buffer));
   }
 
   struct Adopted {

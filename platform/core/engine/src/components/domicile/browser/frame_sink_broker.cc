@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <utility>
 #include <vector>
 
+#include "base/barrier_closure.h"
 #include "base/containers/flat_map.h"
 #include "base/containers/flat_set.h"
 #include "base/functional/bind.h"
@@ -400,6 +402,28 @@ void FrameSinkBroker::DestroyBuffer(
     VLOG(3) << "domicile: app " << frame_sink->app_id() << " destroys buffer "
             << buffer_id << " after " << read_done.size() << " reads";
     frame_sink->DestroyBuffer(buffer_id, read_done);
+  }
+}
+
+void FrameSinkBroker::WaitForReads(const std::vector<gpu::SyncToken>& read_done,
+                                   WaitForReadsCallback callback) {
+  std::vector<gpu::SyncToken> reads;
+  std::ranges::copy_if(read_done, std::back_inserter(reads),
+                       &gpu::SyncToken::HasData);
+  if (reads.empty()) {
+    std::move(callback).Run();
+    return;
+  }
+  CHECK(signal_sync_token_)
+      << "domicile: viz read a buffer on the GPU, and the embedder gave the "
+         "broker no way to wait for it";
+  // A GPU channel lost first drops its closures, which answers: the reads
+  // went with it.
+  const base::RepeatingClosure each_read = base::BarrierClosure(
+      reads.size(),
+      mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(callback)));
+  for (const gpu::SyncToken& read : reads) {
+    signal_sync_token_.Run(read, each_read);
   }
 }
 

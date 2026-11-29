@@ -529,6 +529,13 @@ interface FrameSinkBroker {
                 uint64 buffer_id,
                 array<gpu.mojom.SyncToken> read_done);
 
+  // Answers once every one of `read_done` passes: the sync tokens viz returned
+  // a buffer with, one per GPU stream that read it. Viz returns a buffer while
+  // a draw it already issued may still read it, so the producer writes into a
+  // returned buffer only after this answers. Answers at once for tokens with
+  // no data, and when the GPU channel goes first, since its reads went too.
+  WaitForReads(array<gpu.mojom.SyncToken> read_done) => ();
+
   // Destroys the sink and invalidates `frame_sink_id`. All sinks are also
   // destroyed when the connection drops.
   DestroyFrameSink(viz.mojom.FrameSinkId frame_sink_id);

@@ -272,6 +272,8 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   void DestroyBuffer(const viz::FrameSinkId& frame_sink_id,
                      uint64_t buffer_id,
                      const std::vector<gpu::SyncToken>& read_done) override;
+  void WaitForReads(const std::vector<gpu::SyncToken>& read_done,
+                    WaitForReadsCallback callback) override;
   void ConfigureDisplays(
       std::vector<mojom::DisplayLayoutPtr> layout) override;
   void ConfigurePointers(

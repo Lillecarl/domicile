@@ -1,5 +1,6 @@
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
+import { GENERATED } from "./unreadable-code";
 
 const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
   [
@@ -11,6 +12,10 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
       glob: new Bun.Glob("test/security/**"),
       why: "It is the security gate.",
     },
+    ...GENERATED.map(({ check }) => ({
+      glob: new Bun.Glob(check),
+      why: "It proves a generated file, which the gate does not read, is what its source generates.",
+    })),
   ];
 
 /** Flags every changed file, at its old or new path, that CI or the gate is built from. */

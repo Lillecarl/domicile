@@ -21,7 +21,16 @@ bun run turbo test --filter=@domicile-desktop/test-security
 
 | Rule | Flags |
 |---|---|
-| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users) or to `test/security/` (the gate). |
+| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), or to the check that proves a generated file. |
+| `binary-file` | A binary file, other than an image, video or font. |
+| `unusual-name` | A file name with a control character in it. |
+| `dynamic-code` | An added `eval(` or `new Function(`. |
+| `encoded-text` | In JS or TS: `String.fromCharCode`, `atob(` or a `\x` escape. |
+| `encoded-blob` | A base64 run of 200 characters or a hex run of 128. |
+| `minified` | In JS or TS: an added line over 1000 characters. |
+
+Generated files (`GENERATED` in `src/unreadable-code.ts`) and docs (`*.md`)
+are not read for the line rules.
 
 ## Approving
 

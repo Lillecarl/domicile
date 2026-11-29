@@ -19,10 +19,11 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { z } from "zod";
-
+import { addedLines, binaryFiles } from "./added-lines";
 import { isApproved, signaturesIn } from "./approval";
 import { changedFiles } from "./changed-files";
 import { sensitivePathFindings } from "./sensitive-paths";
+import { unreadableCodeFindings } from "./unreadable-code";
 import { verdict } from "./verdict";
 
 // `gh api --paginate --slurp repos/<repo>/issues/<n>/comments`: one array per page.
@@ -62,9 +63,14 @@ const subject = {
   pullRequest: Number.parseInt(required("pull-request"), 10),
   repository: required("repository"),
 };
-const findings = sensitivePathFindings(
-  await changedFiles(required("base"), subject.head),
-);
+const base = required("base");
+const findings = [
+  ...sensitivePathFindings(await changedFiles(base, subject.head)),
+  ...unreadableCodeFindings({
+    added: await addedLines(base, subject.head),
+    binaries: await binaryFiles(base, subject.head),
+  }),
+];
 const comments = commentPages
   .parse(JSON.parse(await readFile(required("comments"), "utf8")))
   .flat()

@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/component-library": patch
+"@domicile-desktop/sdk-component-library": patch
 "@domicile-desktop/manganese-bar-module-battery": patch
 "@domicile-desktop/manganese-bar-module-bluetooth": patch
 "@domicile-desktop/manganese-bar-module-brightness": patch

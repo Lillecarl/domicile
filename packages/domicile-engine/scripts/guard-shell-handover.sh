@@ -12,7 +12,7 @@
 # it was called with the body, the desktop it was handed is the layer's (its
 # `windows` namespace answers, and it is not the bare host), and neither
 # `navigator.domicile` nor `window.domicile` exists. See
-# packages/chrome-sdk/README.md.
+# packages/sdk/README.md.
 #
 # It also checks that the page draws no frame while its module loads, and
 # draws once `Shell` returns. A frame drawn sooner is an empty white page,

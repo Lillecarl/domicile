@@ -47,7 +47,7 @@ Detail: [ARCHITECTURE.md](/docs/architecture/ARCHITECTURE.md).
 
 Detail: [WINDOW-COMPOSITING.md](/docs/architecture/WINDOW-COMPOSITING.md),
 [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md),
-[`<app>` and `<webview>`](/packages/chrome-sdk/docs/ELEMENTS.md).
+[`<app>` and `<webview>`](/packages/sdk/docs/ELEMENTS.md).
 
 ## Websites are `<webview>` elements
 
@@ -80,7 +80,7 @@ Detail: [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md),
 
 - **Plain JavaScript:** a `shell.js` that exports `Shell`, with no build step.
   See the JavaScript tab of the [quickstart](SHELL-QUICKSTART.md).
-- **React:** [`@domicile-desktop/react`](/packages/react/README.md) gives
+- **React:** [`@domicile-desktop/sdk-react`](/packages/sdk-react/README.md) gives
   hooks for windows, focus and the rest. Any other framework that renders to
   the DOM works too: the shell is a web page.
 - **Rust, or anything that compiles to WebAssembly:** a 3-line `shell.js`

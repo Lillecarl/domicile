@@ -1,9 +1,9 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Card } from "@domicile-desktop/component-library/Card";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { Select } from "@domicile-desktop/component-library/Select";
-import { Switch } from "@domicile-desktop/component-library/Switch";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { FolderOpenIcon } from "@phosphor-icons/react/dist/ssr/FolderOpen";
 import { GearIcon } from "@phosphor-icons/react/dist/ssr/Gear";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";

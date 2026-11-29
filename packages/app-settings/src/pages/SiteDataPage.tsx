@@ -1,8 +1,8 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Card } from "@domicile-desktop/component-library/Card";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { DatabaseIcon } from "@phosphor-icons/react/dist/ssr/Database";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";

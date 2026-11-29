@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",
     "zod": "catalog:"

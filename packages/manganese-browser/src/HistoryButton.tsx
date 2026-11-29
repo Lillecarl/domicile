@@ -1,7 +1,7 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import type { Point } from "@domicile-desktop/component-library/ContextMenu";
-import { ContextMenu } from "@domicile-desktop/component-library/ContextMenu";
-import { newTabClick } from "@domicile-desktop/component-library/new-tab-click";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import type { Point } from "@domicile-desktop/sdk-component-library/ContextMenu";
+import { ContextMenu } from "@domicile-desktop/sdk-component-library/ContextMenu";
+import { newTabClick } from "@domicile-desktop/sdk-component-library/new-tab-click";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ClockCounterClockwise";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/ssr/GlobeSimple";
 import type { MouseEvent, ReactElement } from "react";

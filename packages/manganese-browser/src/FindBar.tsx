@@ -1,7 +1,7 @@
-import { AnimatedCaretIcon } from "@domicile-desktop/component-library/AnimatedCaretIcon";
-import { AnimatedCloseIcon } from "@domicile-desktop/component-library/AnimatedCloseIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Input } from "@domicile-desktop/component-library/Input";
+import { AnimatedCaretIcon } from "@domicile-desktop/sdk-component-library/AnimatedCaretIcon";
+import { AnimatedCloseIcon } from "@domicile-desktop/sdk-component-library/AnimatedCloseIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import type { KeyboardEvent, Ref } from "react";
 import { useState } from "react";
 

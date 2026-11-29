@@ -36,8 +36,8 @@ and the desktop, as it calls a shell's `Shell`. With React, `mount` is a
 
 ```tsx
 // src/main.tsx: a note, kept in ~/notes.txt.
-import { useAppDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
+import { useAppDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
 import { useEffect, useState } from "react";
 
 const PATH = "notes.txt";
@@ -118,7 +118,7 @@ export default defineConfig({
 ```
 
 ```sh
-bun add @domicile-desktop/react@next @domicile-desktop/sdk@next react react-dom
+bun add @domicile-desktop/sdk-react@next @domicile-desktop/sdk@next react react-dom
 bun add -d vite
 bunx --bun vite build
 domicile open --app ./dist/notes.js

@@ -1,12 +1,12 @@
 import type { Option, Result } from "@cprussin/option-result";
-import { Drilldown } from "@domicile-desktop/component-library/Drilldown";
-import { Panel } from "@domicile-desktop/component-library/Panel";
-import { Popover } from "@domicile-desktop/component-library/Popover";
 import { useKeepsKeyboard } from "@domicile-desktop/manganese-bar/panel-keyboard";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
+import { Panel } from "@domicile-desktop/sdk-component-library/Panel";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import type {
   Addressing,
   NetworkInterface,

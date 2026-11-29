@@ -1,4 +1,4 @@
-import { Kbd } from "@domicile-desktop/component-library/Kbd";
+import { Kbd } from "@domicile-desktop/sdk-component-library/Kbd";
 
 import { css } from "../../styled-system/css";
 import { flex, grid } from "../../styled-system/patterns";

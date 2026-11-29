@@ -12,7 +12,7 @@
 # null until it has said anything, so a shell reads and then listens. The
 # notifications and extensions attributes are the same code -- the last
 # event's payload -- and are left to the shells that read them.
-# See packages/chrome-sdk/README.md.
+# See packages/sdk/README.md.
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"

@@ -1,11 +1,11 @@
-import { Button } from "@domicile-desktop/component-library/Button";
+import { UnlockRefusal } from "@domicile-desktop/sdk/system";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import {
   useDisplays,
   useScreenRegion,
-} from "@domicile-desktop/component-library/DisplayProvider";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { PopoverContainer } from "@domicile-desktop/component-library/Popover";
-import { UnlockRefusal } from "@domicile-desktop/sdk/system";
+} from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { PopoverContainer } from "@domicile-desktop/sdk-component-library/Popover";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr/ArrowRight";
 import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";
 import type { ReactNode, RefObject } from "react";

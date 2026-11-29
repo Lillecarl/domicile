@@ -9,16 +9,16 @@ describe("importedPackages", () => {
         "a.ts",
         `
         import { a } from "@domicile-desktop/sdk/system";
-        import type { B } from "@domicile-desktop/react";
-        export { c } from "@domicile-desktop/component-library";
+        import type { B } from "@domicile-desktop/sdk-react";
+        export { c } from "@domicile-desktop/sdk-component-library";
         const d = await import("@domicile-desktop/system-apps");
         import "@domicile-desktop/sdk";
       `,
       ),
     ).toEqual([
       "@domicile-desktop/sdk",
-      "@domicile-desktop/react",
-      "@domicile-desktop/component-library",
+      "@domicile-desktop/sdk-react",
+      "@domicile-desktop/sdk-component-library",
       "@domicile-desktop/system-apps",
     ]);
   });

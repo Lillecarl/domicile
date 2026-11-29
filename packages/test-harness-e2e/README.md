@@ -8,7 +8,7 @@ scripts report failures.
 |---|---|
 | `src/mock-chrome.ts` | Connects to the chrome socket, handshakes, and prints every message the host sends. |
 | `src/chrome-socket.ts` | Shared socket client: newline-delimited JSON framing (`src/newline-frames.ts`), the handshake, and decoding with `src/protocol.ts`. |
-| `src/wire.ts` | The compositor's JSON wire as Zod schemas, generated from `packages/domicile-protocol`'s JSON Schema by `bun run generate` in `packages/chrome-sdk`. Do not edit. |
+| `src/wire.ts` | The compositor's JSON wire as Zod schemas, generated from `packages/domicile-protocol`'s JSON Schema by `bun run generate` in `packages/sdk`. Do not edit. |
 | `src/protocol.ts`, `src/chrome-message.ts`, `src/newline-frames.ts`, `src/host-stream.ts` | Parsing host lines over `src/wire.ts`, and writing the chrome's. |
 | `tests/*.sh` | The end-to-end checks, run by `test:e2e`. |
 | `lib/harness.sh`, `lib/test-client.sh` | Sourced by the checks: the compositor-liveness bail and the Wayland test client build. |

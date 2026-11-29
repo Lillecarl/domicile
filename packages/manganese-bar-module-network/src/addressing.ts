@@ -1,9 +1,9 @@
 import type { Result } from "@cprussin/option-result";
+import type { SystemError } from "@domicile-desktop/sdk/system";
 import type {
   Detail,
   DetailOptions,
-} from "@domicile-desktop/component-library/DetailList";
-import type { SystemError } from "@domicile-desktop/sdk/system";
+} from "@domicile-desktop/sdk-component-library/DetailList";
 import type { Addressing } from "@domicile-desktop/system-network/interfaces";
 
 /** An address or a name, which people paste elsewhere. */

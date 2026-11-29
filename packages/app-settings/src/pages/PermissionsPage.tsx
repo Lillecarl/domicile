@@ -1,9 +1,9 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Card } from "@domicile-desktop/component-library/Card";
-import { Drilldown } from "@domicile-desktop/component-library/Drilldown";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { Select } from "@domicile-desktop/component-library/Select";
-import { Tabs } from "@domicile-desktop/component-library/Tabs";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
+import { Tabs } from "@domicile-desktop/sdk-component-library/Tabs";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
 import { PlusIcon } from "@phosphor-icons/react/dist/ssr/Plus";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";

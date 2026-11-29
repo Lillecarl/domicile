@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   SPRINGS,
   turnedBack,
-} from "@domicile-desktop/component-library/springs";
+} from "@domicile-desktop/sdk-component-library/springs";
 import { act, renderHook } from "@testing-library/react";
 
 import { token } from "../styled-system/tokens";

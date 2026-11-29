@@ -1,6 +1,6 @@
-import { PopupBoundary } from "@domicile-desktop/component-library/PopupBoundary";
 import { APP_KEY_DELIVERED_EVENT } from "@domicile-desktop/sdk/app-element";
 import { WEBVIEW_KEY_DELIVERED_EVENT } from "@domicile-desktop/sdk/webview-element";
+import { PopupBoundary } from "@domicile-desktop/sdk-component-library/PopupBoundary";
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 

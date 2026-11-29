@@ -41,10 +41,10 @@ contains() {
   esac
 }
 
-SURFACE=packages/electron-host/src/electron/surface.ts
-COVERAGE=packages/electron-host/src/__integration__/coverage.json
-PRELOAD_COVERAGE=packages/electron-host/src/__integration__/preload-coverage.json
-EVENTS=packages/electron-host/src/__integration__/events.json
+SURFACE=packages/app-host-electron/src/electron/surface.ts
+COVERAGE=packages/app-host-electron/src/__integration__/coverage.json
+PRELOAD_COVERAGE=packages/app-host-electron/src/__integration__/preload-coverage.json
+EVENTS=packages/app-host-electron/src/__integration__/events.json
 OLD_EVENTS='{
   "gaps": {
     "App.old": "not fired yet"
@@ -62,8 +62,8 @@ setup() {
   git -C "$WORK/repo" config user.name "domicile CI"
   git -C "$WORK/repo" config push.negotiate false
   mkdir -p "$WORK/repo/.github/scripts" "$WORK/repo/.changeset" \
-    "$WORK/repo/packages/electron-host/src/electron" \
-    "$WORK/repo/packages/electron-host/src/__integration__"
+    "$WORK/repo/packages/app-host-electron/src/electron" \
+    "$WORK/repo/packages/app-host-electron/src/__integration__"
   cp "$REFRESH" "$WORK/repo/.github/scripts/"
   printf '// GENERATED\n// 45.2.1.\n' >"$WORK/repo/$SURFACE"
   printf '[\n  "app.old missing"\n]\n' >"$WORK/repo/$COVERAGE"
@@ -154,7 +154,7 @@ message="$(git -C "$WORK/remote" log -1 --format=%B "$tip")"
 contains "named for the newest Electron" "Cover Electron 46.0.0" "$message"
 expect "with the trailer release-notes-required.sh reads" none \
   "$(git -C "$WORK/remote" log -1 --format='%(trailers:key=Release-notes,valueonly)' "$tip" | head -1)"
-contains "the changeset names electron-host" '"@domicile-desktop/electron-host": patch' \
+contains "the changeset names electron-host" '"@domicile-desktop/app-host-electron": patch' \
   "$(git -C "$WORK/remote" show "$tip:.changeset/electron-surface-refresh.md")"
 calls="$(cat "$WORK/calls")"
 contains "a pull request is opened into main" '"base":"main"' "$calls"

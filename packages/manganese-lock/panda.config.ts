@@ -1,4 +1,4 @@
-import { domicilePreset } from "@domicile-desktop/component-library/pandacss-preset";
+import { domicilePreset } from "@domicile-desktop/sdk-component-library/pandacss-preset";
 import { defineConfig } from "@pandacss/dev";
 
 import { lockPreset } from "./src/panda-preset";
@@ -10,7 +10,7 @@ export default defineConfig({
   hash: true,
   include: [
     "./src/**/*.{ts,tsx}",
-    "../../packages/component-library/src/**/*.{ts,tsx}",
+    "../../packages/sdk-component-library/src/**/*.{ts,tsx}",
   ],
   jsxFramework: "react",
   // Component props such as content are data; styles use Panda functions.

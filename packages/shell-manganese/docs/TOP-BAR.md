@@ -35,7 +35,7 @@ package's default export path:
 Every item, yours included, eases its width and fades as it shows, hides or
 changes size, so its neighbors slide aside. An item hides by rendering
 nothing. The bar wraps each item in a `FluidItem`
-(`@domicile-desktop/component-library/FluidItem`) to do this. An item is
+(`@domicile-desktop/sdk-component-library/FluidItem`) to do this. An item is
 clipped to its width while it eases, except the last on the left and the first
 on the right, which can spill into the bar's empty middle.
 
@@ -68,7 +68,7 @@ Each item reads what it shows from context:
   `screen`, whether the desktop is `locked`, and whether an item may open its
   panel by itself there (`popsUp`: the screen with the keyboard, never the
   lock screen).
-- `useDomicile()` (`@domicile-desktop/react/domicile-provider`): the
+- `useDomicile()` (`@domicile-desktop/sdk-react/domicile-provider`): the
   desktop. Readouts are watched once per desktop
   ([Host readouts](HOST-READOUTS.md#one-watch-per-desk)).
 - The launcher, notification drawer, tray and workspaces each have a context
@@ -153,7 +153,7 @@ export const Shell = runManganese({
 
 - An item for hardware hides only when the machine has none. Each looks in
   `/sys` every 10 seconds (`watchPresence`,
-  `@domicile-desktop/react/watch-presence`), which works while
+  `@domicile-desktop/sdk-react/watch-presence`), which works while
   locked.
 - The theme selector, idle inhibitor, quick settings and notification bell
   always show.

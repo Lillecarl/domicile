@@ -1,6 +1,6 @@
 "use client";
 
-import { Tabs } from "@domicile-desktop/component-library/Tabs";
+import { Tabs } from "@domicile-desktop/sdk-component-library/Tabs";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";

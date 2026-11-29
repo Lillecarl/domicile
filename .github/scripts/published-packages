@@ -1,14 +1,14 @@
 # The `packages/` directories published to npm, one per line, dependencies
 # first, so a package is never on npm before what it needs. Read by
 # publish-packages.sh.
-chrome-sdk
+sdk
 sdk-vite
-react
+sdk-react
 system-apps
 system-audio
 system-backlight
 system-battery
-component-library
+sdk-component-library
 manganese-portal-dialog
 manganese-portal-dialog-access
 manganese-portal-dialog-account

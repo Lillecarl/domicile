@@ -1,4 +1,4 @@
-import type { Point } from "@domicile-desktop/component-library/ContextMenu";
+import type { Point } from "@domicile-desktop/sdk-component-library/ContextMenu";
 import type { KeyboardEvent } from "react";
 import { useId } from "react";
 

@@ -78,7 +78,7 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
 
 ### The main process: `electron-host`
 
-A bun workspace package, `packages/electron-host`, run by Bun.
+A bun workspace package, `packages/app-host-electron`, run by Bun.
 
 - Mirrors the install's `resources/` into
   `$XDG_CACHE_HOME/domicile/electron/<key>/`: every `*.asar` extracted to a
@@ -92,7 +92,7 @@ A bun workspace package, `packages/electron-host`, run by Bun.
   import it (found once per mirror), in the main and in utility processes. Resolve hooks run for `require`; the
   app's imports resolve as Bun resolves them, which is logged. Load hooks
   throw. VS Code registers one at start
-  ([`module-hooks.ts`](../../packages/electron-host/src/module-hooks.ts)).
+  ([`module-hooks.ts`](../../packages/app-host-electron/src/module-hooks.ts)).
 - Sets `process.type`, `process.versions.electron`, `process.resourcesPath`
   and `app.getPath()` as Electron does. `userData` is the app's existing
   directory (`~/.config/Claude`), so logins and settings carry over.
@@ -109,7 +109,7 @@ A bun workspace package, `packages/electron-host`, run by Bun.
   host. Its `require("electron")` is not answered yet.
 - **Quirks table:** per-app overrides inside the package, keyed by the
   app's `package.json` name
-  ([`quirks.ts`](../../packages/electron-host/src/quirks.ts)). Today it names
+  ([`quirks.ts`](../../packages/app-host-electron/src/quirks.ts)). Today it names
   the apps that need their own Electron: the phase-2 apps inspected (below),
   and ChatGPT, which refuses to start on anything but OpenAI's Electron fork,
   Owl. Node instead of Bun and an updater to skip go there when an app needs
@@ -246,7 +246,7 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     `did-navigate`, `did-frame-navigate`, `did-navigate-in-page`,
     `did-fail-provisional-load`, `did-fail-load`, `did-frame-finish-load`
     and `frame-created`, with Electron's details and older arguments
-    ([`navigation.ts`](../../packages/electron-host/src/electron/navigation.ts)).
+    ([`navigation.ts`](../../packages/app-host-electron/src/electron/navigation.ts)).
     A main-frame `did-fail-load` rejects the `loadURL` under way with
     Electron's error. `mainFrame` takes the engine's ids; another frame is a
     `SubFrame` that names itself and its address and throws on scripts and
@@ -371,7 +371,7 @@ The host carries out the webContents members that act on the page with
 `page_call {window, call, method, ...}`, numbered by the app and answered
 `page_result {window, call, result | error}`
 ([`electron_page_call.h`](../../packages/domicile-engine/src/components/domicile/browser/electron_page_call.h),
-[`page-control.ts`](../../packages/electron-host/src/electron/page-control.ts)).
+[`page-control.ts`](../../packages/app-host-electron/src/electron/page-control.ts)).
 
 | Electron | `method` |
 |---|---|
@@ -386,8 +386,8 @@ The host carries out the webContents members that act on the page with
 | `forcefullyCrashRenderer`, `getPrintersAsync` | `crash_renderer`, `printers` (CUPS) |
 | `capturePage`, `printToPDF`, `enableDeviceEmulation`, `beginFrameSubscription`, the session's `enableNetworkEmulation` | `devtools`: `Page.captureScreenshot` (with `Page.getLayoutMetrics` for a rect), `Page.printToPDF`, `Emulation.setDeviceMetricsOverride`, `Page.startScreencast`, `Network.emulateNetworkConditions` |
 | `stop`, `insertText`, `scrollToTop`, `scrollToBottom` | `devtools`: `Page.stopLoading`, `Input.insertText`, `Runtime.evaluate` in an isolated world of the host's |
-| `takeHeapSnapshot`, `savePage` as MHTML, `webFrameMain.collectJavaScriptCallStack` | `devtools`: `HeapProfiler.takeHeapSnapshot`, `Page.captureSnapshot`, `Debugger.pause` ([`page-saves.ts`](../../packages/electron-host/src/electron/page-saves.ts)) |
-| `webContents.debugger` | `debugger_attach`, `debugger_detach`, and `devtools` with `debugger` ([`debugger.ts`](../../packages/electron-host/src/electron/debugger.ts)) |
+| `takeHeapSnapshot`, `savePage` as MHTML, `webFrameMain.collectJavaScriptCallStack` | `devtools`: `HeapProfiler.takeHeapSnapshot`, `Page.captureSnapshot`, `Debugger.pause` ([`page-saves.ts`](../../packages/app-host-electron/src/electron/page-saves.ts)) |
+| `webContents.debugger` | `debugger_attach`, `debugger_detach`, and `devtools` with `debugger` ([`debugger.ts`](../../packages/app-host-electron/src/electron/debugger.ts)) |
 
 - **DevTools:** each page has two DevTools clients. The host members' is
   attached at its first `devtools` call and kept while the page lives, as an
@@ -481,7 +481,7 @@ The host carries out the webContents members that act on the page with
   `$domicileBytes`, holding them in base64, and arrives as a `Buffer` in
   the app and a `Uint8Array` in the page, as Electron gives them. VS Code's
   IPC is nothing but bytes
-  ([`wire-values.ts`](../../packages/electron-host/src/electron/wire-values.ts)).
+  ([`wire-values.ts`](../../packages/app-host-electron/src/electron/wire-values.ts)).
 - **Message ports:** each port the main process holds an end of is a relay.
   The preload's world keeps the page-side end of a pipe and forwards what
   arrives on it over the socket as `port_message`; the host's `port_post`
@@ -525,7 +525,7 @@ The host carries out the webContents members that act on the page with
   it to `$XDG_STATE_HOME/domicile/electron-schemes.json` (each app's package
   name, then its schemes and privileges) and exits 3, so the app runs on its
   own Electron this time
-  ([`schemes.ts`](../../packages/electron-host/src/electron/schemes.ts)).
+  ([`schemes.ts`](../../packages/app-host-electron/src/electron/schemes.ts)).
   At each engine start the supervisor passes every kept scheme as
   `--domicile-electron-schemes=app:standard,secure;…`, with Electron's names
   for the privileges, two apps' copies of a scheme getting what either asked

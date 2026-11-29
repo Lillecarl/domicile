@@ -1,5 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
 import type {
@@ -11,6 +9,8 @@ import {
   PortalAnswer as Answer,
   SHELL_APP_ID,
 } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { css } from "../styled-system/css";
 
 /** {@link AccessDialog}, drawn for a {@link PortalKind.Access} request. */

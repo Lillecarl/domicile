@@ -77,8 +77,8 @@ else
 fi
 
 echo "== a release that bumps one package =="
-jq '.version = "1.0.1"' "$REPO/packages/chrome-sdk/package.json" >"$WORK/sdk.json"
-mv "$WORK/sdk.json" "$REPO/packages/chrome-sdk/package.json"
+jq '.version = "1.0.1"' "$REPO/packages/sdk/package.json" >"$WORK/sdk.json"
+mv "$WORK/sdk.json" "$REPO/packages/sdk/package.json"
 git -C "$REPO" commit -qam "sdk 1.0.1"
 before="$(remote_tags)"
 sleep 1

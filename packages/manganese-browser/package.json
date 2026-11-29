@@ -1,10 +1,10 @@
 {
   "dependencies": {
-    "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/manganese-address": "workspace:*",
     "@domicile-desktop/manganese-page-requests": "workspace:*",
-    "@domicile-desktop/react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@phosphor-icons/react": "catalog:",
     "react": "catalog:",

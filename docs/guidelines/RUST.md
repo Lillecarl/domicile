@@ -11,7 +11,7 @@ language-agnostic and govern Rust changes too.
 ## Workspace layout
 
 Crates are members of the workspace declared in the root `Cargo.toml`, which
-is what makes `packages/domicile-config` a crate and `packages/chrome-sdk` a
+is what makes `packages/domicile-config` a crate and `packages/sdk` a
 bun workspace despite sitting side by side. Shared
 metadata (`version`, `edition`, `license`, `rust-version`) lives in
 `[workspace.package]` and each crate inherits it with `field.workspace = true`;
@@ -91,7 +91,7 @@ for either.
 `packages/domicile-protocol` describes the wire format, and the other sides are
 generated from it: its types derive `schemars::JsonSchema`, the schema is
 checked in as `wire/protocol.schema.json` (`tests/schema.rs` fails when it is
-stale), and `bun run generate` in `packages/chrome-sdk` writes the e2e
+stale), and `bun run generate` in `packages/sdk` writes the e2e
 harness's `src/wire.ts` from it. A Rust change regenerates both in the same PR.
 Do **not** bump `PROTOCOL_VERSION` for it: the constant is pinned at 1 while
 nothing ships the two halves apart, and its own docs say what would change

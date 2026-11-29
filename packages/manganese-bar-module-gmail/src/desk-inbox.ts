@@ -1,7 +1,7 @@
-import { perDesktop } from "@domicile-desktop/react/per-desktop";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { curlFetch } from "@domicile-desktop/system-apps/curl";
 import { favicon } from "@domicile-desktop/system-apps/favicon";
 import { favicons } from "@domicile-desktop/system-apps/favicons";

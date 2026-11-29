@@ -1,4 +1,3 @@
-import type { Display } from "@domicile-desktop/component-library/display-source";
 import { typedAddress } from "@domicile-desktop/manganese-address/typed-address";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { ClientWindow } from "@domicile-desktop/sdk/desktop/windows";
@@ -6,6 +5,7 @@ import { logger } from "@domicile-desktop/sdk/logger";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import type { WindowRequest } from "@domicile-desktop/sdk/window-state";
 import { WindowRequestKind } from "@domicile-desktop/sdk/window-state";
+import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 import { deskTerminal } from "@domicile-desktop/system-apps/terminal";
 import {
   useCallback,

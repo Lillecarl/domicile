@@ -1,5 +1,5 @@
-import { ContextMenu } from "@domicile-desktop/component-library/ContextMenu";
 import type { AppMenuEntry } from "@domicile-desktop/sdk/app-menu";
+import { ContextMenu } from "@domicile-desktop/sdk-component-library/ContextMenu";
 import { Fragment } from "react";
 import { css } from "../styled-system/css";
 import { AppMenuEntries } from "./AppMenuBar";

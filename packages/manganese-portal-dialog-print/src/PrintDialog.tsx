@@ -1,10 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Field } from "@domicile-desktop/component-library/Field";
-import { ChooserMode } from "@domicile-desktop/component-library/file-request";
-import type { Folders } from "@domicile-desktop/component-library/folders";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { Select } from "@domicile-desktop/component-library/Select";
 import { ModalFilePicker } from "@domicile-desktop/manganese-portal-dialog/ModalFilePicker";
 import { usePicking } from "@domicile-desktop/manganese-portal-dialog/picking";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
@@ -24,6 +17,13 @@ import {
   PrintQuality,
   Sides,
 } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Field } from "@domicile-desktop/sdk-component-library/Field";
+import { ChooserMode } from "@domicile-desktop/sdk-component-library/file-request";
+import type { Folders } from "@domicile-desktop/sdk-component-library/folders";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { FilePdfIcon } from "@phosphor-icons/react/dist/ssr/FilePdf";
 import { PrinterIcon } from "@phosphor-icons/react/dist/ssr/Printer";
 import { useState } from "react";

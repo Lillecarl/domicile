@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
 import type { Keymaps } from "@domicile-desktop/sdk/keymap-choice";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 

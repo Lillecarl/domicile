@@ -8,7 +8,7 @@
 # `domicile-launch/wire/command.schema.json` for the command socket), and a
 # second reading of it drifts from the first.
 #
-# Add a line to the outputs in `packages/chrome-sdk/codegen/generate-wire.ts`
+# Add a line to the outputs in `packages/sdk/codegen/generate-wire.ts`
 # and run `bun run generate` there, rather than spell it out here.
 set -u
 

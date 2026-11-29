@@ -1,4 +1,4 @@
-import { ChoiceToast } from "@domicile-desktop/component-library/LevelToast";
+import { ChoiceToast } from "@domicile-desktop/sdk-component-library/LevelToast";
 import { KeyboardIcon } from "@phosphor-icons/react/dist/ssr/Keyboard";
 import { ScreenNotice } from "./ScreenNotice";
 

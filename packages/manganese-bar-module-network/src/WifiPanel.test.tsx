@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { Option, Result } from "@cprussin/option-result";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
-import { Drilldown } from "@domicile-desktop/component-library/Drilldown";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
 import type { Addressing } from "@domicile-desktop/system-network/interfaces";
 import type {
   Wifi,

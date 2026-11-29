@@ -40,7 +40,7 @@ export const DOCS: readonly LinkColumn[] = [
   },
   {
     links: [
-      { href: "/docs/reference/react", label: "@domicile-desktop/react" },
+      { href: "/docs/reference/react", label: "@domicile-desktop/sdk-react" },
       { href: "/docs/reference/sdk", label: "@domicile-desktop/sdk" },
       { href: "/docs/reference/elements", label: "Elements: <app>, <webview>" },
       { href: "/docs/reference/config", label: "The config file" },

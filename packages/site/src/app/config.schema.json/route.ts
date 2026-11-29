@@ -9,7 +9,7 @@ import { REPO_ROOT } from "../../docs/pages";
 export const dynamic = "force-static";
 
 const SCHEMA = readFileSync(
-  join(REPO_ROOT, "packages/chrome-sdk/config.schema.json"),
+  join(REPO_ROOT, "packages/sdk/config.schema.json"),
   "utf8",
 );
 

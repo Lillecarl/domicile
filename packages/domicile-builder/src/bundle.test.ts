@@ -143,8 +143,8 @@ describe("bundle", () => {
     writeFileSync(
       entry,
       `import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
-         import { mount } from "@domicile-desktop/react/mount";
-         import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+         import { mount } from "@domicile-desktop/sdk-react/mount";
+         import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
          const Desktop = () => <PortalDialogs domicile={useDomicile()} />;
          export const Shell = mount(Desktop);`,
     );

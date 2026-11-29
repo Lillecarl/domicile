@@ -1,10 +1,10 @@
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import { Switch } from "@domicile-desktop/component-library/Switch";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
 import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr/ArrowSquareOut";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr/Check";

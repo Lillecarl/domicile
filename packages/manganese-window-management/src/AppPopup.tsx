@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
 import type { WindowPopup } from "./popup";
 

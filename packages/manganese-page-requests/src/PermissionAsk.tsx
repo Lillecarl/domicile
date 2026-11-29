@@ -1,4 +1,4 @@
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 
 import { css } from "../styled-system/css";
 import { hstack, vstack } from "../styled-system/patterns";

@@ -1,7 +1,7 @@
-import { Screen } from "@domicile-desktop/component-library/Screen";
 import { BarContext } from "@domicile-desktop/manganese-bar/bar-context";
 import type { BarLayout } from "@domicile-desktop/manganese-bar/bar-layout";
 import { TopBar } from "@domicile-desktop/manganese-bar/TopBar";
+import { Screen } from "@domicile-desktop/sdk-component-library/Screen";
 import { memo, useMemo } from "react";
 
 type Props = {

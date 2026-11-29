@@ -1,10 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { Panel } from "@domicile-desktop/component-library/Panel";
-import { PanelNote } from "@domicile-desktop/component-library/PanelNote";
-import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
 import type {
   CastBackend,
   Casting,
@@ -12,6 +5,13 @@ import type {
   Cast as Running,
 } from "@domicile-desktop/sdk/cast";
 import { CastMode } from "@domicile-desktop/sdk/cast";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { Panel } from "@domicile-desktop/sdk-component-library/Panel";
+import { PanelNote } from "@domicile-desktop/sdk-component-library/PanelNote";
+import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
 import { TelevisionSimpleIcon } from "@phosphor-icons/react/dist/ssr/TelevisionSimple";
 import { useEffect, useState } from "react";
 import { barButton } from "../styled-system/patterns";

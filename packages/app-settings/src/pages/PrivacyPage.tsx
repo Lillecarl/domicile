@@ -1,5 +1,5 @@
-import { Card } from "@domicile-desktop/component-library/Card";
-import { Select } from "@domicile-desktop/component-library/Select";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { useState } from "react";
 
 import type { AdBlocking } from "../browser-profiles";

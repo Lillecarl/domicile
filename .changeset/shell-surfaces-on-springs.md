@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/component-library": minor
+"@domicile-desktop/sdk-component-library": minor
 "@domicile-desktop/manganese-launcher": minor
 "@domicile-desktop/manganese-bar-module-launcher-button": patch
 "@domicile-desktop/manganese-bar-module-workspace-switcher": patch

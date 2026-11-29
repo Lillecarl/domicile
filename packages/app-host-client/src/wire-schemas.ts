@@ -2,7 +2,7 @@
 // `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
 // `packages/domicile-app-host/src/lib.rs`, write its schema afresh (see
 // `tests/app_host_schema.rs` there) and run `bun run generate` in
-// `packages/chrome-sdk`.
+// `packages/sdk`.
 //
 // What `domicile-app-host` answers and tells an app, which the client
 // parses. A parse drops keys it does not know, so a newer host can add

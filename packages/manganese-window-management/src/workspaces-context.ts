@@ -1,7 +1,7 @@
 // The workspaces, for the bar's switcher, its overview button and the binding
 // mode.
 
-import { useProvided } from "@domicile-desktop/react/use-provided";
+import { useProvided } from "@domicile-desktop/sdk-react/use-provided";
 import { createContext } from "react";
 import type { WindowState } from "./window-state";
 

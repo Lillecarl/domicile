@@ -2,12 +2,12 @@
 // splash can draw itself once per display. Manganese adapts them the same way
 // in its own `screens/host-displays.ts`.
 
+import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import type { Display as DomicileDisplay } from "@domicile-desktop/sdk/desktop/displays";
 import type {
   Display,
   DisplaySource,
-} from "@domicile-desktop/component-library/display-source";
-import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
-import type { Display as DomicileDisplay } from "@domicile-desktop/sdk/desktop/displays";
+} from "@domicile-desktop/sdk-component-library/display-source";
 
 /** Build once per host: `DisplayProvider` re-registers on a new source. */
 export const hostDisplays = ({

@@ -1,5 +1,5 @@
-import { Slider } from "@domicile-desktop/component-library/Slider";
-import { SliderRow } from "@domicile-desktop/component-library/SliderRow";
+import { Slider } from "@domicile-desktop/sdk-component-library/Slider";
+import { SliderRow } from "@domicile-desktop/sdk-component-library/SliderRow";
 import { LightbulbFilamentIcon } from "@phosphor-icons/react/dist/ssr/LightbulbFilament";
 
 import type { BrightnessControl } from "./useBrightness";

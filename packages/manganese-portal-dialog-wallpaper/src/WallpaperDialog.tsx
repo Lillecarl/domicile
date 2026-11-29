@@ -1,6 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { usePictureUrl } from "@domicile-desktop/component-library/usePictureUrl";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
 import type { Files } from "@domicile-desktop/sdk/desktop/files";
@@ -13,6 +10,9 @@ import {
   PortalAnswer as Answer,
   WallpaperTarget,
 } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { usePictureUrl } from "@domicile-desktop/sdk-component-library/usePictureUrl";
 import { css } from "../styled-system/css";
 
 /** {@link WallpaperDialog}, drawn for a {@link PortalKind.Wallpaper} request. */

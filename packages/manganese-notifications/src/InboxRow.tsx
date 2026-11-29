@@ -1,6 +1,6 @@
-import { CountBadge } from "@domicile-desktop/component-library/CountBadge";
-import { ListRow } from "@domicile-desktop/component-library/ListRow";
-import { Loading } from "@domicile-desktop/component-library/Loading";
+import { CountBadge } from "@domicile-desktop/sdk-component-library/CountBadge";
+import { ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { Loading } from "@domicile-desktop/sdk-component-library/Loading";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/ssr/WarningCircle";
 import type { ReactNode } from "react";
 import { css } from "../styled-system/css";

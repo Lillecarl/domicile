@@ -1,5 +1,5 @@
-import { QuickToggle } from "@domicile-desktop/component-library/QuickToggle";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
+import { QuickToggle } from "@domicile-desktop/sdk-component-library/QuickToggle";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import type { SharedBacklight } from "@domicile-desktop/system-backlight/shared-backlight";
 import { SunHorizonIcon } from "@phosphor-icons/react/dist/ssr/SunHorizon";
 

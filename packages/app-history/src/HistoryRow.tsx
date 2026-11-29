@@ -1,5 +1,5 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import type { Point } from "@domicile-desktop/component-library/ContextMenu";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import type { Point } from "@domicile-desktop/sdk-component-library/ContextMenu";
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr/Check";
 import { DotsThreeVerticalIcon } from "@phosphor-icons/react/dist/ssr/DotsThreeVertical";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/ssr/GlobeSimple";

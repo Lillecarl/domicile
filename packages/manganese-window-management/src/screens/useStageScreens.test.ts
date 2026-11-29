@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Display } from "@domicile-desktop/component-library/display-source";
+import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 import { renderHook } from "@testing-library/react";
 
 import { Layout } from "../tree/node";

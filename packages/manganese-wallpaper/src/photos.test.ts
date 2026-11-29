@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { THEMES } from "@domicile-desktop/component-library/theme-core";
+import { THEMES } from "@domicile-desktop/sdk-component-library/theme-core";
 
 import {
   commonsPhoto,

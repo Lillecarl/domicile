@@ -1,10 +1,10 @@
+import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import type { Display as DomicileDisplay } from "@domicile-desktop/sdk/desktop/displays";
 import type {
   Display,
   DisplaySource,
-} from "@domicile-desktop/component-library/display-source";
-import { watchHost } from "@domicile-desktop/react/watch-host";
-import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
-import type { Display as DomicileDisplay } from "@domicile-desktop/sdk/desktop/displays";
+} from "@domicile-desktop/sdk-component-library/display-source";
+import { watchHost } from "@domicile-desktop/sdk-react/watch-host";
 
 /**
  * Adapts the host's desktop description to the component library's

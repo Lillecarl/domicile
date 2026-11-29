@@ -1,14 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { Menu } from "@domicile-desktop/component-library/Menu";
-import { Panel } from "@domicile-desktop/component-library/Panel";
-import { PanelFooter } from "@domicile-desktop/component-library/PanelFooter";
-import { PanelNote } from "@domicile-desktop/component-library/PanelNote";
-import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import { Switch } from "@domicile-desktop/component-library/Switch";
 import type { watchMenu } from "@domicile-desktop/sdk/dbusmenu";
 import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
@@ -19,6 +8,17 @@ import type {
   InstalledExtension,
 } from "@domicile-desktop/sdk/extension";
 import type { TrayItem } from "@domicile-desktop/sdk/tray";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { Menu } from "@domicile-desktop/sdk-component-library/Menu";
+import { Panel } from "@domicile-desktop/sdk-component-library/Panel";
+import { PanelFooter } from "@domicile-desktop/sdk-component-library/PanelFooter";
+import { PanelNote } from "@domicile-desktop/sdk-component-library/PanelNote";
+import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
 import { DotsThreeIcon } from "@phosphor-icons/react/dist/ssr/DotsThree";
 import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";

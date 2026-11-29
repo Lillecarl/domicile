@@ -1,10 +1,10 @@
 import type { Option, Result } from "@cprussin/option-result";
-import { AnimatedLightningIcon } from "@domicile-desktop/component-library/AnimatedLightningIcon";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
-import { isAbsent } from "@domicile-desktop/react/watch-presence";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { AnimatedLightningIcon } from "@domicile-desktop/sdk-component-library/AnimatedLightningIcon";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
+import { isAbsent } from "@domicile-desktop/sdk-react/watch-presence";
 import type { Battery as BatteryReading } from "@domicile-desktop/system-battery/battery";
 import { LightningIcon } from "@phosphor-icons/react/dist/ssr/Lightning";
 import { useId } from "react";

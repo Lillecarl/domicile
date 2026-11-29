@@ -28,7 +28,7 @@ BRANCH="$1"
 
 bun install --lockfile-only
 bun install --frozen-lockfile
-(cd packages/chrome-sdk && bun run generate)
+(cd packages/sdk && bun run generate)
 
 # Swaps each stale hash nix reports for the one it got. Any other nix failure
 # fails the job.

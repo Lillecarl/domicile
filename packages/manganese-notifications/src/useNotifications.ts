@@ -1,7 +1,7 @@
-import type { ToastManager } from "@domicile-desktop/component-library/Toaster";
-import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { Notification } from "@domicile-desktop/sdk/notification";
+import type { ToastManager } from "@domicile-desktop/sdk-component-library/Toaster";
+import { watchHost } from "@domicile-desktop/sdk-react/watch-host";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { arrivals } from "./arrivals";
 import type { PauseLength } from "./pause";

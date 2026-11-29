@@ -5,7 +5,7 @@
 // borders or soft photos, and no near duplicates or frames from one series. See
 // `docs/WALLPAPER.md`. Shuffled, so neighbors differ.
 
-import type { Theme } from "@domicile-desktop/component-library/theme-core";
+import type { Theme } from "@domicile-desktop/sdk-component-library/theme-core";
 
 /** Each theme's Commons file titles, in rotation order. */
 export const COMMONS_TITLES: Readonly<Record<Theme, readonly string[]>> = {

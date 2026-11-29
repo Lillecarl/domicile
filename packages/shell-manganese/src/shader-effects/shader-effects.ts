@@ -1,9 +1,9 @@
 // Every shader effect manganese draws with, by the name its CSS gives
 // `domicile-shader()`. `useShaderEffects` registers them as the shell starts.
 
-import { FROST } from "@domicile-desktop/component-library/ModalDialog/frost";
 import { WINDOW_EFFECTS } from "@domicile-desktop/manganese-window-management/window-effects";
 import type { ShaderEffect } from "@domicile-desktop/sdk/desktop/effects";
+import { FROST } from "@domicile-desktop/sdk-component-library/ModalDialog/frost";
 
 /**
  * Brings the new theme in behind a soft edge as the theme wipe plays (see

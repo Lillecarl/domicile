@@ -1,6 +1,3 @@
-import { ChooserMode } from "@domicile-desktop/component-library/file-request";
-import type { Folders } from "@domicile-desktop/component-library/folders";
-import { Select } from "@domicile-desktop/component-library/Select";
 import { ModalFilePicker } from "@domicile-desktop/manganese-portal-dialog/ModalFilePicker";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
@@ -14,6 +11,9 @@ import {
   PortalAnswer as Answer,
   FileChooserMode,
 } from "@domicile-desktop/sdk/portal";
+import { ChooserMode } from "@domicile-desktop/sdk-component-library/file-request";
+import type { Folders } from "@domicile-desktop/sdk-component-library/folders";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 

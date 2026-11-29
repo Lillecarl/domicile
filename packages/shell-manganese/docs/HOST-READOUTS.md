@@ -7,14 +7,14 @@ The page reads both itself through libraries, as it does the battery; see
 ## One watch per desk
 
 - The battery, backlight, sound, network and Bluetooth watches are made once
-  per desktop (`perDesktop`, `@domicile-desktop/react/per-desktop`):
+  per desktop (`perDesktop`, `@domicile-desktop/sdk-react/per-desktop`):
   `deskBattery`, `deskSound`, `deskNetwork` and `deskBluetooth` in their
   `system-*` package's `/react`, `deskBacklight` among them.
   Every bar and the lock screen read the same ones.
-- Each is a `sharedWatch` (`@domicile-desktop/react/shared-watch`): the first
+- Each is a `sharedWatch` (`@domicile-desktop/sdk-react/shared-watch`): the first
   reader starts the library's watch, the last one stops it, and a late reader
   gets the current value. Components read it with `useSharedWatch`
-  (`@domicile-desktop/react/use-shared-watch`).
+  (`@domicile-desktop/sdk-react/use-shared-watch`).
 - The desktop also holds the sound and backlight watches for the volume and
   brightness keys (`useVolumeKeys`, `useBrightnessKeys`), so those two run
   whether or not a bar shows them.

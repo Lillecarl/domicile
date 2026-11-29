@@ -1,6 +1,6 @@
-import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { TrayItem } from "@domicile-desktop/sdk/tray";
+import { watchHost } from "@domicile-desktop/sdk-react/watch-host";
 import { useEffect, useState } from "react";
 
 /**

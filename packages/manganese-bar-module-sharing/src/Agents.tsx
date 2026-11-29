@@ -1,11 +1,11 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Popover } from "@domicile-desktop/component-library/Popover";
 import type { Browser } from "@domicile-desktop/sdk/desktop/browser";
 import type { Portals } from "@domicile-desktop/sdk/desktop/portals";
 import type { Seat, Seats } from "@domicile-desktop/sdk/desktop/seats";
 import type { Windows } from "@domicile-desktop/sdk/desktop/windows";
 import type { Capturing } from "@domicile-desktop/sdk/portal";
 import { CapturingKind } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { RobotIcon } from "@phosphor-icons/react/dist/ssr/Robot";
 import { SlidersHorizontalIcon } from "@phosphor-icons/react/dist/ssr/SlidersHorizontal";

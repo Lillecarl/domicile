@@ -1,7 +1,5 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Popover } from "@domicile-desktop/component-library/Popover";
 import { DeviceAsk } from "@domicile-desktop/manganese-page-requests/DeviceAsk";
 import { PageDialog } from "@domicile-desktop/manganese-page-requests/PageDialog";
 import { PermissionAsk } from "@domicile-desktop/manganese-page-requests/PermissionAsk";
@@ -14,6 +12,8 @@ import type {
   ExtensionPopup,
 } from "@domicile-desktop/sdk/extension";
 import { WEBVIEW_CLOSE_EVENT } from "@domicile-desktop/sdk/webview-element";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import { useEffect, useState } from "react";
 import { css } from "../../styled-system/css";
 import { useActionMenu } from "./useActionMenu";

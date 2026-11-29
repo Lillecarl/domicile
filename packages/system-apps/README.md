@@ -2,7 +2,7 @@
 
 Installed applications and bookmarks for a shell's launcher, read through the
 `files`, `processes` and `dbus` namespaces of
-the [`Domicile`](../chrome-sdk/README.md) a shell is handed. Manganese's launcher
+the [`Domicile`](../sdk/README.md) a shell is handed. Manganese's launcher
 uses it (`src/launcher/app-search.ts`), and the component library's
 `AppChooser` and manganese's portal dialogs name applications with it.
 

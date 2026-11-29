@@ -1,5 +1,5 @@
-import type { Theme } from "@domicile-desktop/component-library/theme-core";
 import { themeSchema } from "@domicile-desktop/sdk/theme";
+import type { Theme } from "@domicile-desktop/sdk-component-library/theme-core";
 
 // The last theme the desktop was seen in, stored locally as a guess for the
 // first paint.

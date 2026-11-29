@@ -1,16 +1,16 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import {
-  ChoiceList,
-  RadioRow,
-} from "@domicile-desktop/component-library/ChoiceRow";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import type { SelectOption } from "@domicile-desktop/component-library/Select";
-import { Select } from "@domicile-desktop/component-library/Select";
-import { Switch } from "@domicile-desktop/component-library/Switch";
 import type {
   WebViewAdBlocking,
   WebViewPrivacyProtection,
 } from "@domicile-desktop/sdk/webview-element";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import {
+  ChoiceList,
+  RadioRow,
+} from "@domicile-desktop/sdk-component-library/ChoiceRow";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import type { SelectOption } from "@domicile-desktop/sdk-component-library/Select";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import { ShieldIcon } from "@phosphor-icons/react/dist/ssr/Shield";

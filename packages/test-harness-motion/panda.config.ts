@@ -1,5 +1,5 @@
-import { domicilePreset } from "@domicile-desktop/component-library/pandacss-preset";
 import { windowManagementPreset } from "@domicile-desktop/manganese-window-management/panda-preset";
+import { domicilePreset } from "@domicile-desktop/sdk-component-library/pandacss-preset";
 import { defineConfig } from "@pandacss/dev";
 
 // The stories render manganese's own parts, so this scans their source to emit
@@ -12,7 +12,7 @@ export default defineConfig({
   hash: true,
   include: [
     "./src/**/*.{ts,tsx}",
-    "../../packages/component-library/src/**/*.{ts,tsx}",
+    "../../packages/sdk-component-library/src/**/*.{ts,tsx}",
     "../../packages/manganese-window-management/src/**/*.{ts,tsx}",
   ],
   jsxFramework: "react",

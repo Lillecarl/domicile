@@ -1,11 +1,11 @@
-import { useScreenRegion } from "@domicile-desktop/component-library/DisplayProvider";
-import type { ToastManager } from "@domicile-desktop/component-library/Toaster";
+import { TOP_BAR } from "@domicile-desktop/manganese-bar/TopBar";
+import type { Notification } from "@domicile-desktop/sdk/notification";
+import { useScreenRegion } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import type { ToastManager } from "@domicile-desktop/sdk-component-library/Toaster";
 import {
   Toaster,
   useToastManager,
-} from "@domicile-desktop/component-library/Toaster";
-import { TOP_BAR } from "@domicile-desktop/manganese-bar/TopBar";
-import type { Notification } from "@domicile-desktop/sdk/notification";
+} from "@domicile-desktop/sdk-component-library/Toaster";
 import { memo } from "react";
 import { css } from "../styled-system/css";
 import { NotificationCard } from "./NotificationCard";

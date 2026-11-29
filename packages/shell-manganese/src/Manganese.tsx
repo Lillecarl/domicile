@@ -1,15 +1,15 @@
 // Manganese's chrome on the desktop from `useDomicile`, with the desktop's
 // theme and look. `runManganese` mounts it.
 
-import { applyAppearance } from "@domicile-desktop/component-library/appearance";
 import type { BarLayout } from "@domicile-desktop/manganese-bar/bar-layout";
 import type { ApplicationsConfig } from "@domicile-desktop/manganese-launcher/applications-config";
 import type { Inbox } from "@domicile-desktop/manganese-notifications/inbox";
 import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpapers";
 import type { FloatingRules } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
-import { useAppearance } from "@domicile-desktop/react/appearance";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
+import { applyAppearance } from "@domicile-desktop/sdk-component-library/appearance";
+import { useAppearance } from "@domicile-desktop/sdk-react/appearance";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { useLayoutEffect, useMemo } from "react";
 
 import { Shell } from "./Shell";

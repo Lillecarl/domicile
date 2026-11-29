@@ -2,12 +2,12 @@
 // window whose title is too long for its row.
 
 import { Agents } from "@domicile-desktop/manganese-bar-module-sharing/agents";
-import { DomicileProvider } from "@domicile-desktop/react/domicile-provider";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { desktop } from "@domicile-desktop/sdk/desktop/desktop";
 import type { PortalsHost } from "@domicile-desktop/sdk/desktop/portals";
 import { portals } from "@domicile-desktop/sdk/desktop/portals";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { DomicileProvider } from "@domicile-desktop/sdk-react/domicile-provider";
 
 import { Bar } from "../Bar";
 

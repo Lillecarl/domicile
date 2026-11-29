@@ -161,7 +161,7 @@ every TS file you write or modify.
 | [/docs/guidelines/LOGGING.md](/docs/guidelines/LOGGING.md) | You add, change or remove a log line, or write to stderr or the console. Quiet by default, a level and subsystem on every line, which logger each part uses, and what may print bare. |
 | [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `packages/domicile-*` packages, `packages/test-chrome` and `packages/test-client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
 | [/docs/guidelines/REACT.md](/docs/guidelines/REACT.md) | You author or modify a component, hook, or JSX. No `className`/`style` prop, Phosphor icon imports, wrapping `@base-ui/react`, the error-boundary contract, and never suppress `useExhaustiveDependencies`. |
-| [/docs/guidelines/STYLING.md](/docs/guidelines/STYLING.md) | Any UI styling work. **Mandatory for any UI package.** Panda CSS is the only styling system; all packages extend the `@domicile-desktop/component-library` preset and use its components where possible. |
+| [/docs/guidelines/STYLING.md](/docs/guidelines/STYLING.md) | Any UI styling work. **Mandatory for any UI package.** Panda CSS is the only styling system; all packages extend the `@domicile-desktop/sdk-component-library` preset and use its components where possible. |
 | [/docs/guidelines/APP_NAMES.md](/docs/guidelines/APP_NAMES.md) | You show a person an application (a window, a portal request, a notification, a holder). Name it from its desktop entry through `domicile_host::app_names` or `useApps`, never by its id. |
 | [/docs/guidelines/ICONS.md](/docs/guidelines/ICONS.md) | You import a Phosphor icon. SSR path, `*Icon`-suffixed name, no barrel. |
 | [/docs/guidelines/DATA.md](/docs/guidelines/DATA.md) | You read external data — host protocol frames, `JSON.parse`, `localStorage`, URL params, env vars. Never `as`-cast; parse with Zod. Versioning rules for contracts that cross deploy units, including the host↔chrome protocol. |
@@ -251,7 +251,7 @@ How to use, configure and debug Domicile. No authority level.
 
 | Doc | Covers |
 |---|---|
-| [/packages/chrome-sdk/docs/ELEMENTS.md](/packages/chrome-sdk/docs/ELEMENTS.md) | `<app>` and `<webview>` for shells: sizing, the engine's pointer and keyboard forwarding, focus, context menu, popups, held modifiers. |
+| [/packages/sdk/docs/ELEMENTS.md](/packages/sdk/docs/ELEMENTS.md) | `<app>` and `<webview>` for shells: sizing, the engine's pointer and keyboard forwarding, focus, context menu, popups, held modifiers. |
 | [/packages/domicile-engine/docs/BUILDING-CHROMIUM.md](/packages/domicile-engine/docs/BUILDING-CHROMIUM.md) | A Chromium checkout from scratch, the gn args, pitfalls, and rolling the pin. |
 | [/packages/domicile-engine/docs/BUILD-MACHINE.md](/packages/domicile-engine/docs/BUILD-MACHINE.md) | `crux`: the shared checkout and tree lock, the toolchain shell, moving the pin, the tree pool, build cost. |
 | [/packages/domicile-engine/docs/RELEASES.md](/packages/domicile-engine/docs/RELEASES.md) | The pinned engines, release names, the write-back flow, `DOMICILE_WRITEBACK_TOKEN`. |

@@ -1,7 +1,7 @@
 ---
 "@domicile-desktop/sdk": patch
-"@domicile-desktop/component-library": patch
-"@domicile-desktop/electron-host": patch
+"@domicile-desktop/sdk-component-library": patch
+"@domicile-desktop/app-host-electron": patch
 "@domicile-desktop/manganese-bar-module-network": patch
 "@domicile-desktop/test-harness-popovers": patch
 "domicile": patch

@@ -1,11 +1,11 @@
+import type { Files } from "@domicile-desktop/sdk/desktop/files";
 import {
   useDisplays,
   useScreenRegion,
-} from "@domicile-desktop/component-library/DisplayProvider";
-import type { Theme } from "@domicile-desktop/component-library/theme-core";
-import { THEMES } from "@domicile-desktop/component-library/theme-core";
-import { usePictureUrl } from "@domicile-desktop/component-library/usePictureUrl";
-import type { Files } from "@domicile-desktop/sdk/desktop/files";
+} from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import type { Theme } from "@domicile-desktop/sdk-component-library/theme-core";
+import { THEMES } from "@domicile-desktop/sdk-component-library/theme-core";
+import { usePictureUrl } from "@domicile-desktop/sdk-component-library/usePictureUrl";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { css } from "../styled-system/css";

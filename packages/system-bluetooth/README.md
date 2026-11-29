@@ -2,7 +2,7 @@
 
 BlueZ for a Domicile shell: each adapter and whether it is powered or
 scanning, the devices it knows, and the requests that change them. Built on
-the desktop's `dbus` namespace ([`@domicile-desktop/sdk`](../chrome-sdk/README.md)).
+the desktop's `dbus` namespace ([`@domicile-desktop/sdk`](../sdk/README.md)).
 
 ## Usage
 
@@ -39,7 +39,7 @@ See [SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md).
 ## React
 
 `@domicile-desktop/system-bluetooth/react`, for a shell on
-[`@domicile-desktop/react`](../react/README.md):
+[`@domicile-desktop/sdk-react`](../sdk-react/README.md):
 
 - `useBluetooth()`: BlueZ's state, `undefined` until it answers.
 - `useHasBluetooth()`: whether `/sys` lists Bluetooth hardware, looked at

@@ -1,6 +1,6 @@
-import { MenuBar } from "@domicile-desktop/component-library/MenuBar";
 import type { AppMenuEntry, AppMenuItem } from "@domicile-desktop/sdk/app-menu";
 import { MenuEntryKind, ToggleKind } from "@domicile-desktop/sdk/app-menu";
+import { MenuBar } from "@domicile-desktop/sdk-component-library/MenuBar";
 
 type Props = {
   entries: readonly AppMenuEntry[];

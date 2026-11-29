@@ -1,5 +1,5 @@
-import type { FileRequest } from "@domicile-desktop/component-library/file-request";
 import { WEBVIEW_FILE_CHOOSER_EVENT } from "@domicile-desktop/sdk/webview-element";
+import type { FileRequest } from "@domicile-desktop/sdk-component-library/file-request";
 import { useEffect, useRef, useState } from "react";
 import { fileRequestOf } from "./file-request";
 

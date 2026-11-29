@@ -59,7 +59,7 @@ fn the_fixture_covers_every_host_message() {
     assert!(
         missing.is_empty(),
         "no line in {FIXTURE} for: {missing:?} — add one, and a case for it in \
-         chrome-sdk's wire-fixture test"
+         sdk's wire-fixture test"
     );
 }
 

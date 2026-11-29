@@ -1,4 +1,4 @@
-import { AnimatedSpeakerIcon } from "@domicile-desktop/component-library/AnimatedSpeakerIcon";
+import { AnimatedSpeakerIcon } from "@domicile-desktop/sdk-component-library/AnimatedSpeakerIcon";
 import type { AudioDevice } from "@domicile-desktop/system-audio/audio";
 
 /**

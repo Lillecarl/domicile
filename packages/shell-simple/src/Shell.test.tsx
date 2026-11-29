@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { FakeDomicile } from "@domicile-desktop/react/fake-domicile";
 import { APP_TAG_NAME } from "@domicile-desktop/sdk/app-element";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { KeyAction } from "@domicile-desktop/sdk/key-action";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import {
   act,
   cleanup,

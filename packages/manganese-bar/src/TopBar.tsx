@@ -1,8 +1,8 @@
 import type {
   Anchor,
   Gap,
-} from "@domicile-desktop/component-library/FluidItem";
-import { FluidItem } from "@domicile-desktop/component-library/FluidItem";
+} from "@domicile-desktop/sdk-component-library/FluidItem";
+import { FluidItem } from "@domicile-desktop/sdk-component-library/FluidItem";
 import type { ReactNode } from "react";
 import { Children, memo } from "react";
 

@@ -25,7 +25,7 @@ const sourcesOf = (name: string): { path: string; source: string }[] => {
 const drawers = readdirSync(PACKAGES)
   .flatMap(sourcesOf)
   .filter(({ source }) =>
-    source.includes('"@domicile-desktop/component-library/Popover"'),
+    source.includes('"@domicile-desktop/sdk-component-library/Popover"'),
   );
 
 describe("every popover's content", () => {

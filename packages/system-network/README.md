@@ -5,7 +5,7 @@ connectivity and the primary connection, with the Wi-Fi network's name and
 signal. The Wi-Fi device, from NetworkManager or iwd: its networks and
 connection, and the requests that change them. Built on
 the `dbus`, `files` and `processes` namespaces of
-the [`Domicile`](../chrome-sdk/README.md) a shell is handed.
+the [`Domicile`](../sdk/README.md) a shell is handed.
 
 ## Usage
 
@@ -119,7 +119,7 @@ See [SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md).
 ## React
 
 `@domicile-desktop/system-network/react`, for a shell on
-[`@domicile-desktop/react`](../react/README.md):
+[`@domicile-desktop/sdk-react`](../sdk-react/README.md):
 
 - `useNetwork()`, `useNetworkInterfaces()`, `useAddresses()`, `useWifi()`:
   each `undefined` until first read.

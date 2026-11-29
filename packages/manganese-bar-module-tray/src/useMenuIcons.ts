@@ -1,9 +1,9 @@
 import type { Result } from "@cprussin/option-result";
-import { useNamedIcons } from "@domicile-desktop/react/use-named-icons";
 import type { MenuEntry } from "@domicile-desktop/sdk/dbusmenu";
 import { MenuEntryKind } from "@domicile-desktop/sdk/dbusmenu";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { useNamedIcons } from "@domicile-desktop/sdk-react/use-named-icons";
 import type { ThemedIcon } from "@domicile-desktop/system-apps/app-icons";
 
 import type { MenuIcons } from "./menu-icons";

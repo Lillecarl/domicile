@@ -345,7 +345,7 @@
         # only as a blank screen.
         #
         # A shell is a module and Domicile writes the document.
-        # `@domicile-desktop/component-library/vite-shell` fixes the entry name
+        # `@domicile-desktop/sdk-vite` fixes the entry name
         # as `shell.js`. `domicile` accepts any module name, so this check and
         # `desktop` below are the only places that rely on it.
         doInstallCheck = true;
@@ -441,12 +441,12 @@
       # `electron-host` is TypeScript run by bun.
       #
       # `PATH`, after the user's own: `wl-copy` and `wl-paste`, which the
-      # app's `clipboard` runs (`packages/electron-host/src/electron/clipboard.ts`),
+      # app's `clipboard` runs (`packages/app-host-electron/src/electron/clipboard.ts`),
       # and `xdg-mime` and `xdg-settings`, which its `app` asks for link
-      # handlers (`packages/electron-host/src/electron/app.ts`).
+      # handlers (`packages/app-host-electron/src/electron/app.ts`).
       domicileElectronHost = pkgs.writeShellScript "electron-host" ''
         export PATH="''${PATH:+$PATH:}${pkgs.lib.makeBinPath [ pkgs.wl-clipboard pkgs.xdg-utils ]}"
-        exec ${pkgs.bun}/bin/bun ${shellWorkspace}/packages/electron-host/src/main.ts "$@"
+        exec ${pkgs.bun}/bin/bun ${shellWorkspace}/packages/app-host-electron/src/main.ts "$@"
       '';
 
       # Loads graphics libraries as the compositor and the engine do, with
@@ -851,7 +851,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-A7YHIVZw9Sx+o/nvjhTpyY+CP8enHs7aNpo+ajeT+Xs=";
+        outputHash = "sha256-INck5iwkbS3iKjwYsCZYfiiInRBhGcHEBFyg92Uo6VY=";
       };
 
       # The production modules `shellWorkspace` ships, from
@@ -877,7 +877,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-0X/L/3F43qQvOTXOVpD3AqyZv1pWrthw1Wmia9pLocg=";
+        outputHash = "sha256-o+Txl57sBo3GOT7r7w5SV0qY6zboOtK6wMAwLcLw+v0=";
       };
 
 
@@ -2904,7 +2904,7 @@
                       kind = typed.group(1) if typed else "main"
                       if exe.startswith(ENGINE):
                           name = f"engine {kind}"
-                      elif "electron-host/src/main.ts" in args:
+                      elif "app-host-electron/src/main.ts" in args:
                           name = "electron-host"
                       else:
                           name = os.path.basename(exe) + ("" if kind == "main" else f" {kind}")
@@ -2991,7 +2991,7 @@
                   before = processes()
                   machine.succeed(in_the_desk("domicile open fixture://hello") + " >/tmp/open.log 2>&1 &")
                   retry(lambda _: blue_share("on-the-engine") > 0.1, timeout=WAIT)
-                  machine.succeed("pgrep -u alice -f 'electron-host/src/main.ts'")
+                  machine.succeed("pgrep -u alice -f 'app-host-electron/src/main.ts'")
                   machine.fail("pgrep -u alice -f '${pkgs.electron}'")
                   # The app's clipboard works with no `wl-clipboard` installed.
                   machine.fail("command -v wl-copy")
@@ -3014,7 +3014,7 @@
 
 
               def the_same_app_on_its_own_electron(host):
-                  machine.succeed("pkill -u alice -f 'electron-host/src/main.ts'")
+                  machine.succeed("pkill -u alice -f 'app-host-electron/src/main.ts'")
                   retry(lambda _: blue_share("closed") < 0.01, timeout=WAIT)
                   # The host is gone, so it is not left to count here. The
                   # engine's processes don't count on this side, so what the
@@ -3156,7 +3156,7 @@
 
               WAIT = dt.timedelta(seconds=300)
               APPS = json.loads(${pkgs.lib.escapeShellArg (builtins.toJSON (builtins.mapAttrs (_: app: { inherit (app) open onTheEngine; }) apps))})
-              HOST = "electron-host/src/main.ts"
+              HOST = "app-host-electron/src/main.ts"
 
 
               def engine():

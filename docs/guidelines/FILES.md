@@ -47,7 +47,7 @@ declarations (stylesheet recipes, schema definitions, fixtures), slot
 them into the order where they make sense — typically alongside helpers,
 since they're in service of the entry point. Package-specific docs may
 pin a precise position; see
-`packages/component-library/docs/STRUCTURE.md` for the canonical
+`packages/sdk-component-library/docs/STRUCTURE.md` for the canonical
 component ordering.
 
 ## Import from defining modules

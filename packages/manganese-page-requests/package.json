@@ -1,8 +1,8 @@
 {
   "dependencies": {
     "@cprussin/option-result": "catalog:",
-    "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
     "@domicile-desktop/system-apps": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@phosphor-icons/react": "catalog:",

@@ -1,6 +1,6 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { Loading } from "@domicile-desktop/component-library/Loading";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { Loading } from "@domicile-desktop/sdk-component-library/Loading";
 import { DevicesIcon } from "@phosphor-icons/react/dist/ssr/Devices";
 import { useId, useState } from "react";
 

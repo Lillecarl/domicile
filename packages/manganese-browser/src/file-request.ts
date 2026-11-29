@@ -5,9 +5,9 @@
 // `WEBVIEW_FILE_CHOOSER_MODES`). It is parsed only here, and unknown modes
 // throw rather than show the wrong picker.
 
-import type { FileRequest } from "@domicile-desktop/component-library/file-request";
-import { ChooserMode } from "@domicile-desktop/component-library/file-request";
 import { WEBVIEW_FILE_CHOOSER_MODES } from "@domicile-desktop/sdk/webview-element";
+import type { FileRequest } from "@domicile-desktop/sdk-component-library/file-request";
+import { ChooserMode } from "@domicile-desktop/sdk-component-library/file-request";
 import { z } from "zod";
 
 /**

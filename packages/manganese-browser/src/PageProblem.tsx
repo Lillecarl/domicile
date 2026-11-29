@@ -1,4 +1,4 @@
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import type { Icon } from "@phosphor-icons/react";
 import { ShieldWarningIcon } from "@phosphor-icons/react/dist/ssr/ShieldWarning";
 import { SmileyXEyesIcon } from "@phosphor-icons/react/dist/ssr/SmileyXEyes";

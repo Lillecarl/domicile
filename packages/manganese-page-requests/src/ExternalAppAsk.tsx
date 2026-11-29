@@ -1,6 +1,6 @@
 import type { Option } from "@cprussin/option-result";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Switch } from "@domicile-desktop/component-library/Switch";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import type { DescribedApp } from "@domicile-desktop/system-apps/describe-apps";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import type { RefCallback } from "react";

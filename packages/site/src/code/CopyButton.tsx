@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { useEffect, useState } from "react";
 
 const LABELS = { copied: "Copied", failed: "Copy failed", idle: "Copy" };

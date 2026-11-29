@@ -46,11 +46,11 @@ desktop ([SHELL-CONFIG.md](SHELL-CONFIG.md#a-config-module)).
 ## Add a bar item
 
 A bar item is a React component. It reads the desktop with
-`@domicile-desktop/react`'s hooks and styles itself with a plain CSS import:
+`@domicile-desktop/sdk-react`'s hooks and styles itself with a plain CSS import:
 
 ```tsx
 import { DEFAULT_BAR, runManganese } from "@domicile-desktop/manganese";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 import "./window-count.css";
 
 const WindowCount = () => (

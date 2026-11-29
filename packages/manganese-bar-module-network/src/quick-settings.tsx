@@ -1,5 +1,5 @@
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import { InterfaceKind } from "@domicile-desktop/system-network/interfaces";
 import { deskNetwork } from "@domicile-desktop/system-network/react";
 

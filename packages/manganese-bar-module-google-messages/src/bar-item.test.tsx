@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { BarContext } from "@domicile-desktop/manganese-bar/bar-context";
 import { PanelKeyboardContext } from "@domicile-desktop/manganese-bar/panel-keyboard";
-import { DomicileProvider } from "@domicile-desktop/react/domicile-provider";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import {
   WEBVIEW_FOCUS_REQUEST_EVENT,
   WEBVIEW_LOADING_CHANGE_EVENT,
   WEBVIEW_PERMISSION_REQUEST_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
+import { DomicileProvider } from "@domicile-desktop/sdk-react/domicile-provider";
 import {
   act,
   fireEvent,

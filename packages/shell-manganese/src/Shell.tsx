@@ -1,6 +1,3 @@
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
-import { Provider } from "@domicile-desktop/component-library/Provider";
-import type { ThemeSource } from "@domicile-desktop/component-library/theme-source";
 import type { BarLayout } from "@domicile-desktop/manganese-bar/bar-layout";
 import type { ApplicationsConfig } from "@domicile-desktop/manganese-launcher/applications-config";
 import type { Inbox } from "@domicile-desktop/manganese-notifications/inbox";
@@ -9,8 +6,11 @@ import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpaper
 import type { FloatingRules } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
 import { DEFAULT_KEYBINDINGS } from "@domicile-desktop/manganese-window-management/keyboard/commands";
 import { hostDisplays } from "@domicile-desktop/manganese-window-management/screens/host-displays";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import { Provider } from "@domicile-desktop/sdk-component-library/Provider";
+import type { ThemeSource } from "@domicile-desktop/sdk-component-library/theme-source";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { useMemo } from "react";
 import { Desktop } from "./Desktop";
 import { DEFAULT_BAR } from "./default-bars";

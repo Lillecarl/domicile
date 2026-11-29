@@ -1,9 +1,9 @@
 import type { Result } from "@cprussin/option-result";
-import type { Point } from "@domicile-desktop/component-library/ContextMenu";
-import { ContextMenu } from "@domicile-desktop/component-library/ContextMenu";
 import type { MenuEntry, MenuItem } from "@domicile-desktop/sdk/dbusmenu";
 import { MenuEntryKind, ToggleKind } from "@domicile-desktop/sdk/dbusmenu";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import type { Point } from "@domicile-desktop/sdk-component-library/ContextMenu";
+import { ContextMenu } from "@domicile-desktop/sdk-component-library/ContextMenu";
 import type { ThemedIcon } from "@domicile-desktop/system-apps/app-icons";
 import type { ReactNode } from "react";
 

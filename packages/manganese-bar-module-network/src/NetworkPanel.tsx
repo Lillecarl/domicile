@@ -1,9 +1,9 @@
 import type { Option, Result } from "@cprussin/option-result";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import type {
   Addressing,
   NetworkInterface,

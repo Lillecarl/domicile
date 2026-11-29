@@ -1,10 +1,10 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { PanelFooter } from "@domicile-desktop/component-library/PanelFooter";
-import { Switch } from "@domicile-desktop/component-library/Switch";
-import { useRequests } from "@domicile-desktop/react/use-requests";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { PanelFooter } from "@domicile-desktop/sdk-component-library/PanelFooter";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
+import { useRequests } from "@domicile-desktop/sdk-react/use-requests";
 import type {
   SavedWifi,
   Wifi,

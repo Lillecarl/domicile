@@ -1,5 +1,5 @@
-import { AnimatedEyeIcon } from "@domicile-desktop/component-library/AnimatedEyeIcon";
-import { QuickToggle } from "@domicile-desktop/component-library/QuickToggle";
+import { AnimatedEyeIcon } from "@domicile-desktop/sdk-component-library/AnimatedEyeIcon";
+import { QuickToggle } from "@domicile-desktop/sdk-component-library/QuickToggle";
 import { useSyncExternalStore } from "react";
 
 import type { IdleInhibitor } from "./idle-inhibitor";

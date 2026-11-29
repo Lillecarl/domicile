@@ -1,4 +1,4 @@
-import { perDesktop } from "@domicile-desktop/react/per-desktop";
+import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
 
 import { idleInhibitor } from "./idle-inhibitor";
 import { inhibitIdle } from "./portal-inhibit";

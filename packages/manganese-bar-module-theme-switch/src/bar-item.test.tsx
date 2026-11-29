@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { standaloneThemeSource } from "@domicile-desktop/component-library/standalone-theme-source";
-import { ThemeProvider } from "@domicile-desktop/component-library/ThemeProvider";
+import { standaloneThemeSource } from "@domicile-desktop/sdk-component-library/standalone-theme-source";
+import { ThemeProvider } from "@domicile-desktop/sdk-component-library/ThemeProvider";
 import { render, screen } from "@testing-library/react";
 
 import { ThemeSwitch } from "./bar-item";

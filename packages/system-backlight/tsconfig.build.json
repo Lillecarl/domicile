@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "declaration": true,
-    // Off for the reason in `packages/chrome-sdk/tsconfig.build.json`.
+    // Off for the reason in `packages/sdk/tsconfig.build.json`.
     "incremental": false,
     "noEmit": false,
     "outDir": "dist",

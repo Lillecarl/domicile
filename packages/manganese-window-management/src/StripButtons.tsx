@@ -1,6 +1,6 @@
-import { AnimatedFloatIcon } from "@domicile-desktop/component-library/AnimatedFloatIcon";
-import { AnimatedMaximizeIcon } from "@domicile-desktop/component-library/AnimatedMaximizeIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
+import { AnimatedFloatIcon } from "@domicile-desktop/sdk-component-library/AnimatedFloatIcon";
+import { AnimatedMaximizeIcon } from "@domicile-desktop/sdk-component-library/AnimatedMaximizeIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";

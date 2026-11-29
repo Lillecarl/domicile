@@ -1,7 +1,7 @@
 import {
   SPRINGS,
   turnedBack,
-} from "@domicile-desktop/component-library/springs";
+} from "@domicile-desktop/sdk-component-library/springs";
 import { useCallback, useState } from "react";
 
 import type { Closing, Leaving } from "./closing";

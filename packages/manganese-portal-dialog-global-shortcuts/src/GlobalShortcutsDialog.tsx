@@ -1,8 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Field } from "@domicile-desktop/component-library/Field";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import type { App } from "@domicile-desktop/component-library/useApps";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
 import type {
@@ -13,6 +8,11 @@ import type {
   ShortcutsBody,
 } from "@domicile-desktop/sdk/portal";
 import { PortalAnswer as Answer } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Field } from "@domicile-desktop/sdk-component-library/Field";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import type { ChordCheck } from "./chord-check";

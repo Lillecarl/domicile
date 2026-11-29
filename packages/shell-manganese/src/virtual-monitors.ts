@@ -4,9 +4,9 @@
 
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
-import { perDesktop } from "@domicile-desktop/react/per-desktop";
 import type { Displays } from "@domicile-desktop/sdk/desktop/displays";
 import type { SystemError, VirtualMonitor } from "@domicile-desktop/sdk/system";
+import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
 
 /** A virtual monitor's size, in pixels. */
 export type MonitorSize = { readonly width: number; readonly height: number };

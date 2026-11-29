@@ -1,10 +1,10 @@
 import { describe, expect, it, jest } from "bun:test";
 import { Ok } from "@cprussin/option-result";
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
-import type { Theme } from "@domicile-desktop/component-library/theme-core";
-import { THEMES } from "@domicile-desktop/component-library/theme-core";
 import { OnOneScreen } from "@domicile-desktop/manganese-window-management/screens/fixture";
 import type { Files } from "@domicile-desktop/sdk/desktop/files";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import type { Theme } from "@domicile-desktop/sdk-component-library/theme-core";
+import { THEMES } from "@domicile-desktop/sdk-component-library/theme-core";
 import { act, fireEvent, render } from "@testing-library/react";
 import { css } from "../styled-system/css";
 import { token } from "../styled-system/tokens";

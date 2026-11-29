@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import type { Theme } from "@domicile-desktop/component-library/theme-core";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import type { Theme } from "@domicile-desktop/sdk-component-library/theme-core";
 
 import { hostTheme } from "./host-theme";
 import { rememberedTheme } from "./remembered-theme";

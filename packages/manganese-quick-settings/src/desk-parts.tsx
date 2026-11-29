@@ -25,7 +25,7 @@ import {
   SoundMixer,
   useDeskSoundGestures,
 } from "@domicile-desktop/manganese-bar-module-volume/quick-settings";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 
 import type { QuickSettingsParts } from "./QuickSettings";
 

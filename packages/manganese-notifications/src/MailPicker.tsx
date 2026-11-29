@@ -1,9 +1,9 @@
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import {
   ChoiceList,
   RadioRow,
-} from "@domicile-desktop/component-library/ChoiceRow";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
+} from "@domicile-desktop/sdk-component-library/ChoiceRow";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import type { Icon } from "@phosphor-icons/react";
 import { useState } from "react";
 

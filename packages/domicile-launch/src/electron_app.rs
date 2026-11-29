@@ -25,7 +25,7 @@ const SCRIPT_MAX: u64 = 4 << 20;
 
 /// The status `electron-host` exits with when the app needs what the engine
 /// doesn't do yet, such as Node in a page. The app then runs on its own
-/// Electron. Matches `UNSUPPORTED_EXIT` in `packages/electron-host`.
+/// Electron. Matches `UNSUPPORTED_EXIT` in `packages/app-host-electron`.
 pub const UNSUPPORTED_EXIT: i32 = 3;
 
 /// An installed Electron app, ready for `electron-host`.

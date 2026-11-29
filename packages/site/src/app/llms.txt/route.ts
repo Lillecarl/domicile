@@ -14,10 +14,10 @@ const SUMMARY = `# Domicile
 A shell in React and Tailwind, \`shell.tsx\`:
 
 \`\`\`tsx
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 import "@tailwindcss/browser";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
 
 const Desktop = () => {
   const focused = useFocusedWindow();
@@ -44,7 +44,7 @@ export const Shell = mount(Desktop);
 - Nothing needs a build step: \`import "@tailwindcss/browser";\` is Tailwind compiled in the page, as a plain npm package. For a desktop you keep, bundle it yourself (your own Vite, Tailwind config and plugins) and run \`domicile ./dist/shell.js\`.
 - React ignores \`on…\` props on \`<app>\`. Put handlers on an element around it, such as a title bar.
 - \`useDomicile()\` is the desktop: \`windows.focus(appId)\`, \`windows.close(appId)\` and the rest of the typed API.
-- \`<NestedShell shell={Shell} />\` (\`@domicile-desktop/react/nested-shell\`) runs another shell, such as \`runManganese()\` from \`@domicile-desktop/manganese\`, inside this one. Draw windows and bind keys in only one of them.
+- \`<NestedShell shell={Shell} />\` (\`@domicile-desktop/sdk-react/nested-shell\`) runs another shell, such as \`runManganese()\` from \`@domicile-desktop/manganese\`, inside this one. Draw windows and bind keys in only one of them.
 - A shell's page has \`Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'\`: no \`eval\`, \`new Function\` or inline scripts. WebAssembly compiles, so a shell can be Rust (see examples/dioxus-shell).
 `;
 

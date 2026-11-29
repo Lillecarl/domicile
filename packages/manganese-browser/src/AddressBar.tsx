@@ -1,10 +1,3 @@
-import { AnimatedCaretIcon } from "@domicile-desktop/component-library/AnimatedCaretIcon";
-import { AnimatedMinusIcon } from "@domicile-desktop/component-library/AnimatedMinusIcon";
-import { AnimatedPlusIcon } from "@domicile-desktop/component-library/AnimatedPlusIcon";
-import { AnimatedReloadIcon } from "@domicile-desktop/component-library/AnimatedReloadIcon";
-import type { Suggestion } from "@domicile-desktop/component-library/Autocomplete";
-import { Autocomplete } from "@domicile-desktop/component-library/Autocomplete";
-import { Button } from "@domicile-desktop/component-library/Button";
 import type { AddressSuggestion } from "@domicile-desktop/manganese-address/address-suggestions";
 import {
   AddressSuggestionKind,
@@ -20,6 +13,13 @@ import type {
   WebViewPermissionSetting,
   WebViewPrivacyProtection,
 } from "@domicile-desktop/sdk/webview-element";
+import { AnimatedCaretIcon } from "@domicile-desktop/sdk-component-library/AnimatedCaretIcon";
+import { AnimatedMinusIcon } from "@domicile-desktop/sdk-component-library/AnimatedMinusIcon";
+import { AnimatedPlusIcon } from "@domicile-desktop/sdk-component-library/AnimatedPlusIcon";
+import { AnimatedReloadIcon } from "@domicile-desktop/sdk-component-library/AnimatedReloadIcon";
+import type { Suggestion } from "@domicile-desktop/sdk-component-library/Autocomplete";
+import { Autocomplete } from "@domicile-desktop/sdk-component-library/Autocomplete";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ClockCounterClockwise";
 import { DetectiveIcon } from "@phosphor-icons/react/dist/ssr/Detective";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/ssr/GlobeSimple";

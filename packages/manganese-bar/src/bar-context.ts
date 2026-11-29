@@ -1,6 +1,6 @@
 // What a bar tells the items in it.
 
-import { useProvided } from "@domicile-desktop/react/use-provided";
+import { useProvided } from "@domicile-desktop/sdk-react/use-provided";
 import { createContext } from "react";
 
 /** One bar: the desktop's on a screen, or the lock screen's. */

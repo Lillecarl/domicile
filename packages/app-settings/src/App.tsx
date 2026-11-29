@@ -2,7 +2,7 @@ import {
   createToastManager,
   TextToaster,
   Toaster,
-} from "@domicile-desktop/component-library/Toaster";
+} from "@domicile-desktop/sdk-component-library/Toaster";
 import type { ComponentType, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

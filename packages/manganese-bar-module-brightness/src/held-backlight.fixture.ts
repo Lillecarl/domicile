@@ -1,4 +1,4 @@
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import type { SharedBacklight } from "@domicile-desktop/system-backlight/shared-backlight";
 import { act } from "@testing-library/react";
 

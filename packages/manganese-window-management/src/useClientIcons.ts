@@ -1,5 +1,5 @@
-import { useNamedIcons } from "@domicile-desktop/react/use-named-icons";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import { useNamedIcons } from "@domicile-desktop/sdk-react/use-named-icons";
 
 import type { ClientIcons } from "./client-icons";
 

@@ -1,7 +1,7 @@
-import type { App } from "@domicile-desktop/component-library/useApps";
-import { useApps } from "@domicile-desktop/component-library/useApps";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 
 import { deskIdleHolds } from "./desk-idle-holds";
 import { BROWSER } from "./wake-locked-pages";

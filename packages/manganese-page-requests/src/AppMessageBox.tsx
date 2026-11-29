@@ -1,6 +1,6 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Switch } from "@domicile-desktop/component-library/Switch";
 import type { MessageBox } from "@domicile-desktop/sdk/message-box";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import type { RefCallback } from "react";
 import { useState } from "react";
 

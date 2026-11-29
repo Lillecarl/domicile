@@ -1,11 +1,11 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import type { App } from "@domicile-desktop/component-library/useApps";
-import { useApps } from "@domicile-desktop/component-library/useApps";
 import { sourceName } from "@domicile-desktop/manganese-portal-dialog/source-name";
 import type { Portals } from "@domicile-desktop/sdk/desktop/portals";
 import type { Captured, Capturing } from "@domicile-desktop/sdk/portal";
 import { CapturedKind, CapturingKind } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
+import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";

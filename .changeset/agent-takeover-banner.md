@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/component-library": minor
+"@domicile-desktop/sdk-component-library": minor
 "@domicile-desktop/manganese-bar-module-sharing": minor
 "@domicile-desktop/manganese-window-management": minor
 ---

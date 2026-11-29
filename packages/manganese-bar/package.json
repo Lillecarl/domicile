@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "@domicile-desktop/component-library": "workspace:*",
-    "@domicile-desktop/react": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
     "@pandacss/dev": "catalog:",
     "react": "catalog:"
   },

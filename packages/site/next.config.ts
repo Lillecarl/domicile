@@ -6,7 +6,7 @@ const config: NextConfig = {
   // Old docs routes go to where their pages moved.
   redirects: async () => movedRedirects(),
   // The component library ships TypeScript source, not a build.
-  transpilePackages: ["@domicile-desktop/component-library"],
+  transpilePackages: ["@domicile-desktop/sdk-component-library"],
 };
 
 export default config;

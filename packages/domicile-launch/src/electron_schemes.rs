@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 /// The record's file name in Domicile's state directory. Matches
-/// `recordPath` in `packages/electron-host/src/main.ts`.
+/// `recordPath` in `packages/app-host-electron/src/main.ts`.
 pub const RECORD: &str = "electron-schemes.json";
 
 /// The engine switch the schemes go in.

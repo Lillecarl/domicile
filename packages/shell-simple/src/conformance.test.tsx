@@ -5,13 +5,13 @@
 // classification is checked against the shell below.
 
 import { describe, expect, it } from "bun:test";
-import { FakeDomicile } from "@domicile-desktop/react/fake-domicile";
 import type { DomicileHostEventMap } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { PointerConstraint } from "@domicile-desktop/sdk/pointer-constraint";
 import { PortalKind } from "@domicile-desktop/sdk/portal";
 import type {} from "@domicile-desktop/sdk/webview-element";
 import { WindowRequestKind } from "@domicile-desktop/sdk/window-state";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import { act, render } from "@testing-library/react";
 
 import { Shell } from "./Shell";

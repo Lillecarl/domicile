@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { Drilldown } from "@domicile-desktop/component-library/Drilldown";
+import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 

@@ -23,7 +23,7 @@ BUN="$2"
 WORKSPACE="$3"
 OUT="$4"
 
-ROOTS=(domicile-builder shell-manganese electron-host)
+ROOTS=(domicile-builder shell-manganese app-host-electron)
 
 # Every manifest is copied because the frozen install checks the lockfile
 # against all of them. Each workspace package's version is set to 0.0.0, in its

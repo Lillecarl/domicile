@@ -1,5 +1,5 @@
-import { AnimatedSquaresIcon } from "@domicile-desktop/component-library/AnimatedSquaresIcon";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
+import { AnimatedSquaresIcon } from "@domicile-desktop/sdk-component-library/AnimatedSquaresIcon";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
 
 import { barButton } from "../styled-system/patterns";
 

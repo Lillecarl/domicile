@@ -1,10 +1,10 @@
-import type { Point } from "@domicile-desktop/component-library/ContextMenu";
-import { ContextMenu } from "@domicile-desktop/component-library/ContextMenu";
 import { AppMenuEntries } from "@domicile-desktop/manganese-browser/AppMenuBar";
 import type { AppMenuEntry } from "@domicile-desktop/sdk/app-menu";
 import { MenuEntryKind } from "@domicile-desktop/sdk/dbusmenu";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { Extension } from "@domicile-desktop/sdk/extension";
+import type { Point } from "@domicile-desktop/sdk-component-library/ContextMenu";
+import { ContextMenu } from "@domicile-desktop/sdk-component-library/ContextMenu";
 import type { ReactNode } from "react";
 import { useState } from "react";
 

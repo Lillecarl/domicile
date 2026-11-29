@@ -2,10 +2,10 @@
 // drawer, over 40 Wi-Fi networks, or over two, which fit. Bluetooth's details
 // are a few devices, which fit.
 
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { QuickTile } from "@domicile-desktop/component-library/QuickTile";
 import type { QuickSettingsParts } from "@domicile-desktop/manganese-quick-settings";
 import { QuickSettings } from "@domicile-desktop/manganese-quick-settings";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { QuickTile } from "@domicile-desktop/sdk-component-library/QuickTile";
 import { BluetoothIcon } from "@phosphor-icons/react/dist/ssr/Bluetooth";
 import { WifiHighIcon } from "@phosphor-icons/react/dist/ssr/WifiHigh";
 

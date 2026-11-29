@@ -1,7 +1,7 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Card } from "@domicile-desktop/component-library/Card";
-import { Select } from "@domicile-desktop/component-library/Select";
-import { Switch } from "@domicile-desktop/component-library/Switch";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import type { ReactNode } from "react";

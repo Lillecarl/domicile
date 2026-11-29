@@ -1,8 +1,8 @@
-import { AnimatedEyeIcon } from "@domicile-desktop/component-library/AnimatedEyeIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { Panel } from "@domicile-desktop/component-library/Panel";
-import { Popover } from "@domicile-desktop/component-library/Popover";
+import { AnimatedEyeIcon } from "@domicile-desktop/sdk-component-library/AnimatedEyeIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { Panel } from "@domicile-desktop/sdk-component-library/Panel";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import type { ReactNode } from "react";

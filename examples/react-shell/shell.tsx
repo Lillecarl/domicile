@@ -1,8 +1,11 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import {
+  useFocusedWindow,
+  useWindows,
+} from "@domicile-desktop/sdk-react/windows";
 import { useEffect } from "react";
 
 /** Every window side by side, the focused one outlined. */

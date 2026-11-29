@@ -1,6 +1,6 @@
-import { AnimatedMinusIcon } from "@domicile-desktop/component-library/AnimatedMinusIcon";
-import { AnimatedPlusIcon } from "@domicile-desktop/component-library/AnimatedPlusIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
+import { AnimatedMinusIcon } from "@domicile-desktop/sdk-component-library/AnimatedMinusIcon";
+import { AnimatedPlusIcon } from "@domicile-desktop/sdk-component-library/AnimatedPlusIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";

@@ -1,5 +1,5 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Input } from "@domicile-desktop/component-library/Input";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { PlusIcon } from "@phosphor-icons/react/dist/ssr/Plus";
 import { useState } from "react";
 

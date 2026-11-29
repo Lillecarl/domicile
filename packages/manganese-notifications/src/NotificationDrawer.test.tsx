@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
   createHandle,
   Popover,
-} from "@domicile-desktop/component-library/Popover";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
+} from "@domicile-desktop/sdk-component-library/Popover";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { ChatCircleTextIcon } from "@phosphor-icons/react/dist/ssr/ChatCircleText";
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";

@@ -2,7 +2,7 @@
 // compositor until the desktop restarts or the config changes that setting.
 // See docs/SETTINGS.md#temporary-changes.
 
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import type { ReactNode } from "react";
 import {
   createContext,

@@ -1,7 +1,7 @@
 import type { Result } from "@cprussin/option-result";
 import { Ok } from "@cprussin/option-result";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import type { Bluetooth as Reading } from "@domicile-desktop/system-bluetooth/bluetooth";
 import { act } from "@testing-library/react";
 

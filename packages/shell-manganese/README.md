@@ -4,7 +4,7 @@ Domicile's reference shell: a tiling desktop with [sway](https://swaywm.org)'s
 layout and keys, under a transparent top bar.
 
 - The chrome is a React app built from
-  [`@domicile-desktop/component-library`](../component-library/README.md) and
+  [`@domicile-desktop/sdk-component-library`](../sdk-component-library/README.md) and
   styled with Panda CSS from the library's preset.
 - Each Wayland client is an `<app>` element. Each browser window is a
   `<webview>` under an address bar. Both tile, float and close with the same

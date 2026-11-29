@@ -1,5 +1,5 @@
 import { useBar } from "@domicile-desktop/manganese-bar/bar-context";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import {
   deskSound,
   deskSoundHardware,

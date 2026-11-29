@@ -147,17 +147,13 @@ const AUTHOR_SECTIONS: readonly DocSection[] = [
     pages: [
       doc(
         "reference/react",
-        "packages/react/README.md",
-        "@domicile-desktop/react",
+        "packages/sdk-react/README.md",
+        "@domicile-desktop/sdk-react",
       ),
-      doc(
-        "reference/sdk",
-        "packages/chrome-sdk/README.md",
-        "@domicile-desktop/sdk",
-      ),
+      doc("reference/sdk", "packages/sdk/README.md", "@domicile-desktop/sdk"),
       doc(
         "reference/elements",
-        "packages/chrome-sdk/docs/ELEMENTS.md",
+        "packages/sdk/docs/ELEMENTS.md",
         "<app> and <webview>",
       ),
       doc("reference/config", "docs/SHELL-CONFIG.md", "The config file"),

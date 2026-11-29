@@ -1,6 +1,6 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Card } from "@domicile-desktop/component-library/Card";
-import { Input } from "@domicile-desktop/component-library/Input";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { PlusIcon } from "@phosphor-icons/react/dist/ssr/Plus";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import { useState } from "react";

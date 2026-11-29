@@ -1,7 +1,7 @@
-import type { Point } from "@domicile-desktop/component-library/ContextMenu";
 import { watchMenu } from "@domicile-desktop/sdk/dbusmenu";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { TrayItem } from "@domicile-desktop/sdk/tray";
+import type { Point } from "@domicile-desktop/sdk-component-library/ContextMenu";
 import type { ReactNode } from "react";
 import { useState } from "react";
 

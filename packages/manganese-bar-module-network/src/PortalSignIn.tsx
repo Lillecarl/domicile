@@ -1,6 +1,6 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { css } from "../styled-system/css";
 
 type Props = {

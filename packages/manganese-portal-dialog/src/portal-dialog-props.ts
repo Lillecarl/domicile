@@ -1,8 +1,6 @@
 // The props every portal dialog takes, one shape per kind, so a shell can draw
 // some kinds itself and leave the rest to manganese. See docs/PORTALS.md.
 
-import type { Folders } from "@domicile-desktop/component-library/folders";
-import type { App } from "@domicile-desktop/component-library/useApps";
 import type { CastClaim } from "@domicile-desktop/sdk/cast";
 import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type { Capture } from "@domicile-desktop/sdk/desktop/capture";
@@ -14,6 +12,8 @@ import type {
   PortalKind,
   PortalRequest,
 } from "@domicile-desktop/sdk/portal";
+import type { Folders } from "@domicile-desktop/sdk-component-library/folders";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
 import type { ComponentType } from "react";
 import type { Presence } from "./presence";
 import type { ShownWindow } from "./shown-windows";

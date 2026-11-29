@@ -49,7 +49,7 @@ MANGANESE=(
 for module in battery bluetooth brightness clock launcher-button mode network notifications sharing theme-switch tray volume workspace-switcher; do
   MANGANESE+=("manganese-bar-module-$module")
 done
-for name in sdk system-apps system-audio system-backlight system-battery component-library system-network system-bluetooth "${MANGANESE[@]}"; do
+for name in sdk system-apps system-audio system-backlight system-battery sdk-component-library system-network system-bluetooth "${MANGANESE[@]}"; do
   tarball="$OUT/domicile-desktop-$name-$version.tgz"
   if [ ! -f "$tarball" ]; then
     fail "@domicile-desktop/$name is packed" "no tarball in $OUT"
@@ -112,7 +112,7 @@ grep -q "under the latest dist-tag" "$OUT/release.log" &&
 committed() { # package directory
   jq -r .version "$ROOT/packages/$1/package.json"
 }
-for package in sdk:chrome-sdk manganese:shell-manganese; do
+for package in sdk:sdk manganese:shell-manganese; do
   tarball="$RELEASE/domicile-desktop-${package%%:*}-$(committed "${package#*:}").tgz"
   [ -f "$tarball" ] &&
     ok "@domicile-desktop/${package%%:*} is packed at its committed version" ||
@@ -120,7 +120,7 @@ for package in sdk:chrome-sdk manganese:shell-manganese; do
 done
 manganese="$RELEASE/domicile-desktop-manganese-$(committed shell-manganese).tgz"
 if [ -f "$manganese" ]; then
-  [ "$(tar -xzOf "$manganese" package/package.json | jq -r '.dependencies["@domicile-desktop/sdk"]')" = "$(committed chrome-sdk)" ] &&
+  [ "$(tar -xzOf "$manganese" package/package.json | jq -r '.dependencies["@domicile-desktop/sdk"]')" = "$(committed sdk)" ] &&
     ok "manganese depends on the sdk's committed version" ||
     fail "manganese depends on the sdk's committed version" "$(tar -xzOf "$manganese" package/package.json | jq .dependencies)"
 fi

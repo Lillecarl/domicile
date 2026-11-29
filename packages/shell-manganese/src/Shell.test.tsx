@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { standaloneThemeSource } from "@domicile-desktop/component-library/standalone-theme-source";
 import { useBar } from "@domicile-desktop/manganese-bar/bar-context";
 import type { BarLayout } from "@domicile-desktop/manganese-bar/bar-layout";
 import { useKeepsKeyboard } from "@domicile-desktop/manganese-bar/panel-keyboard";
@@ -21,8 +20,6 @@ import {
 } from "@domicile-desktop/manganese-window-management/rect";
 import { GrabCursor } from "@domicile-desktop/manganese-window-management/useGrabCursor";
 import { movingStyles } from "@domicile-desktop/manganese-window-management/window-styles";
-import { DomicileProvider } from "@domicile-desktop/react/domicile-provider";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
 import { APP_TAG_NAME } from "@domicile-desktop/sdk/app-element";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { FileSearch } from "@domicile-desktop/sdk/desktop/files";
@@ -42,6 +39,9 @@ import {
   WEBVIEW_GUEST_FOCUS_EVENT,
   WEBVIEW_PAGE_FULLSCREEN_CHANGE_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
+import { standaloneThemeSource } from "@domicile-desktop/sdk-component-library/standalone-theme-source";
+import { DomicileProvider } from "@domicile-desktop/sdk-react/domicile-provider";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import {
   answerSystemCalls,
   THINKPAD_BACKLIGHT,

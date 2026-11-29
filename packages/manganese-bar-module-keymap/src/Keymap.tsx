@@ -1,12 +1,12 @@
-import { AnimatedKeyboardIcon } from "@domicile-desktop/component-library/AnimatedKeyboardIcon";
+import type { Keymaps } from "@domicile-desktop/sdk/keymap-choice";
+import { AnimatedKeyboardIcon } from "@domicile-desktop/sdk-component-library/AnimatedKeyboardIcon";
 import {
   ChoiceList,
   RadioRow,
-} from "@domicile-desktop/component-library/ChoiceRow";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
-import type { Keymaps } from "@domicile-desktop/sdk/keymap-choice";
+} from "@domicile-desktop/sdk-component-library/ChoiceRow";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import { KeyboardIcon } from "@phosphor-icons/react/dist/ssr/Keyboard";
 import { useState } from "react";
 

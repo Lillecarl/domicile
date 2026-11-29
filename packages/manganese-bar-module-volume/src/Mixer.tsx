@@ -1,9 +1,9 @@
-import { DrilldownPage } from "@domicile-desktop/component-library/Drilldown";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
-import type { SelectOption } from "@domicile-desktop/component-library/Select";
-import { Select } from "@domicile-desktop/component-library/Select";
+import { DrilldownPage } from "@domicile-desktop/sdk-component-library/Drilldown";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
+import type { SelectOption } from "@domicile-desktop/sdk-component-library/Select";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import type {
   Audio,
   AudioCard,

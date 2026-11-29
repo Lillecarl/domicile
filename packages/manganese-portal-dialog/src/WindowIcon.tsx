@@ -1,4 +1,4 @@
-import type { App } from "@domicile-desktop/component-library/useApps";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 
 /** A window's application icon, or a window outline without one. */

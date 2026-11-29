@@ -1,9 +1,9 @@
 // The splash: an aurora over a dot grid, the house mark drawing itself, the
 // wordmark, and the build's progress, once per display.
 
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
-import { Screen } from "@domicile-desktop/component-library/Screen";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import { Screen } from "@domicile-desktop/sdk-component-library/Screen";
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

@@ -1,5 +1,5 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Input } from "@domicile-desktop/component-library/Input";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import type { RefCallback } from "react";
 import { useId, useState } from "react";
 

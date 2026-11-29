@@ -8,12 +8,12 @@ through `xdg-desktop-portal`. The shell draws them.
 Mount `PortalDialogs` once, anywhere in a React shell:
 
 ```tsx
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
 import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 
 const Desktop = () => (
   <>
@@ -91,10 +91,10 @@ const Dialogs = () => (
   and draws the capturing indicator and recording toolbar.
 
 To draw every dialog yourself, use `usePortalRequests(domicile)` from
-`@domicile-desktop/react/portals`. It has no UI and no component library:
+`@domicile-desktop/sdk-react/portals`. It has no UI and no component library:
 
 ```tsx
-import { usePortalRequests } from "@domicile-desktop/react/portals";
+import { usePortalRequests } from "@domicile-desktop/sdk-react/portals";
 import { PortalAnswer, PortalKind } from "@domicile-desktop/sdk/portal";
 
 const Dialogs = () =>
@@ -544,7 +544,7 @@ now. See [AGENTS.md](AGENTS.md).
 | Interface | Compositor | Shell UI |
 |---|---|---|
 | Settings | `org.freedesktop.appearance` `color-scheme`, `accent-color`, `contrast`, `reduced-motion` from shell config; `org.gnome.desktop.interface` `color-scheme` (`prefer-dark`/`prefer-light`), `enable-animations` (the inverse of `reduced_motion`), and `icon-theme`, `cursor-theme`, `cursor-size`, `font-name`, `monospace-font-name` when the matching `theme` key is set; a per-mode `cursor-theme` follows the color scheme | — |
-| FileChooser | `OpenFile`, `SaveFile`, `SaveFiles`; filters, `current_folder`, `choices` | picker (component-library's `FilePicker`) |
+| FileChooser | `OpenFile`, `SaveFile`, `SaveFiles`; filters, `current_folder`, `choices` | picker (sdk-component-library's `FilePicker`) |
 | AppChooser | candidates from desktop entries and `mimeapps.list`; `UpdateChoices` | app list |
 | OpenURI | (frontend) | via AppChooser |
 | Access | `grant_label`, `deny_label`; Domicile's own `destructive` makes the yes a danger button | yes/no prompt with the app's name; none for Domicile's own questions |

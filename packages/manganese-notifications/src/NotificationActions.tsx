@@ -1,7 +1,7 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { Input } from "@domicile-desktop/component-library/Input";
 import type { NotificationAction } from "@domicile-desktop/sdk/notification";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { PaperPlaneRightIcon } from "@phosphor-icons/react/dist/ssr/PaperPlaneRight";
 import type { RefObject } from "react";
 import { Fragment, useId, useRef, useState } from "react";

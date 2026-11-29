@@ -1,5 +1,5 @@
-import { AnimatedSparkleIcon } from "@domicile-desktop/component-library/AnimatedSparkleIcon";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
+import { AnimatedSparkleIcon } from "@domicile-desktop/sdk-component-library/AnimatedSparkleIcon";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
 
 import { barButton } from "../styled-system/patterns";
 

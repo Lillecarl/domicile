@@ -1,9 +1,9 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { useScreenRegion } from "@domicile-desktop/component-library/DisplayProvider";
-import { FilePicker } from "@domicile-desktop/component-library/FilePicker";
-import type { FileRequest } from "@domicile-desktop/component-library/file-request";
-import { DialogOrigin } from "@domicile-desktop/component-library/ModalDialog";
-import { useSpringFrom } from "@domicile-desktop/component-library/useSpringFrom";
+import { useScreenRegion } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import { FilePicker } from "@domicile-desktop/sdk-component-library/FilePicker";
+import type { FileRequest } from "@domicile-desktop/sdk-component-library/file-request";
+import { DialogOrigin } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { useSpringFrom } from "@domicile-desktop/sdk-component-library/useSpringFrom";
 import { useContext, useRef } from "react";
 import { css } from "../styled-system/css";
 import type { Presence } from "./presence";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { DomicileProvider } from "@domicile-desktop/react/domicile-provider";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { DomicileProvider } from "@domicile-desktop/sdk-react/domicile-provider";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 

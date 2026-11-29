@@ -1,10 +1,10 @@
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import {
   ChoiceList,
   RadioRow,
-} from "@domicile-desktop/component-library/ChoiceRow";
-import { Field } from "@domicile-desktop/component-library/Field";
-import { Input } from "@domicile-desktop/component-library/Input";
+} from "@domicile-desktop/sdk-component-library/ChoiceRow";
+import { Field } from "@domicile-desktop/sdk-component-library/Field";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { CertificateIcon } from "@phosphor-icons/react/dist/ssr/Certificate";
 import type { ReactNode, RefCallback } from "react";
 import { useState } from "react";

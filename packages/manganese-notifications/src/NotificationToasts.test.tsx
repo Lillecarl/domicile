@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
-import { createToastManager } from "@domicile-desktop/component-library/Toaster";
 import {
   OnOneScreen,
   SCREEN,
 } from "@domicile-desktop/manganese-window-management/screens/fixture";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import { createToastManager } from "@domicile-desktop/sdk-component-library/Toaster";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NotificationToasts } from "./NotificationToasts";
 import { notification } from "./notification.fixture";

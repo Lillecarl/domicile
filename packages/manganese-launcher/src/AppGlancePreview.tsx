@@ -1,4 +1,4 @@
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
 import { ChecksIcon } from "@phosphor-icons/react/dist/ssr/Checks";
 import type { ReactNode } from "react";
 

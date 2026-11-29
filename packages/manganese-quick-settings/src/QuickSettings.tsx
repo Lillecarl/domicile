@@ -1,12 +1,12 @@
-import { AnimatedGearIcon } from "@domicile-desktop/component-library/AnimatedGearIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
-import type { DrilldownDetail } from "@domicile-desktop/component-library/Drilldown";
-import { Drilldown } from "@domicile-desktop/component-library/Drilldown";
-import { FluidItem } from "@domicile-desktop/component-library/FluidItem";
-import { PanelFooter } from "@domicile-desktop/component-library/PanelFooter";
-import { Popover } from "@domicile-desktop/component-library/Popover";
 import { useBar } from "@domicile-desktop/manganese-bar/bar-context";
 import { useKeepsKeyboard } from "@domicile-desktop/manganese-bar/panel-keyboard";
+import { AnimatedGearIcon } from "@domicile-desktop/sdk-component-library/AnimatedGearIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import type { DrilldownDetail } from "@domicile-desktop/sdk-component-library/Drilldown";
+import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
+import { FluidItem } from "@domicile-desktop/sdk-component-library/FluidItem";
+import { PanelFooter } from "@domicile-desktop/sdk-component-library/PanelFooter";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import type { ComponentType, MouseEvent, WheelEvent } from "react";
 import { useState } from "react";
 

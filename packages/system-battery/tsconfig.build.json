@@ -2,7 +2,7 @@
   "compilerOptions": {
     "declaration": true,
     // Off: turbo caches `dist`, and a `.tsbuildinfo` that outlives a removed
-    // `dist` makes tsc skip emitting. See packages/chrome-sdk.
+    // `dist` makes tsc skip emitting. See packages/sdk.
     "incremental": false,
     "noEmit": false,
     "outDir": "dist",

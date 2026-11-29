@@ -1,6 +1,6 @@
-import { AnimatedThemeIcon } from "@domicile-desktop/component-library/AnimatedThemeIcon";
-import { QuickToggle } from "@domicile-desktop/component-library/QuickToggle";
-import { useTheme } from "@domicile-desktop/component-library/ThemeProvider";
+import { AnimatedThemeIcon } from "@domicile-desktop/sdk-component-library/AnimatedThemeIcon";
+import { QuickToggle } from "@domicile-desktop/sdk-component-library/QuickToggle";
+import { useTheme } from "@domicile-desktop/sdk-component-library/ThemeProvider";
 
 /**
  * The quick settings switch for the dark theme. Pressing it asks for the other

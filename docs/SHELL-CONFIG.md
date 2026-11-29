@@ -70,7 +70,7 @@ export const Shell = runManganese();
   is built from the commit these docs are, so it matches them. The SDK's copy
   matches the SDK version you installed.
 - Both are generated from `domicile-config`'s Rust types; see the SDK's
-  [Generated types](/packages/chrome-sdk/README.md#generated-types).
+  [Generated types](/packages/sdk/README.md#generated-types).
 
 ## Home-manager
 

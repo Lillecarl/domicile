@@ -6,7 +6,7 @@ Every dialog applications ask for through xdg-desktop-portal, in one React compo
 
 ```tsx
 import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 
 const Dialogs = () => <PortalDialogs domicile={useDomicile()} />;
 ```

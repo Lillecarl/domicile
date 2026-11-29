@@ -1,11 +1,11 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import type { Point } from "@domicile-desktop/component-library/ContextMenu";
-import { ContextMenu } from "@domicile-desktop/component-library/ContextMenu";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import type { Point } from "@domicile-desktop/sdk-component-library/ContextMenu";
+import { ContextMenu } from "@domicile-desktop/sdk-component-library/ContextMenu";
 import {
   createToastManager,
   TextToaster,
   Toaster,
-} from "@domicile-desktop/component-library/Toaster";
+} from "@domicile-desktop/sdk-component-library/Toaster";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr/ArrowSquareOut";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ClockCounterClockwise";
 import { CookieIcon } from "@phosphor-icons/react/dist/ssr/Cookie";

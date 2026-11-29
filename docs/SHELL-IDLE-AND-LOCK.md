@@ -14,7 +14,7 @@ After `idle.blank_after_seconds` without input, the screens turn off and
 <!-- tab: React -->
 
 ```tsx
-import { useIdle } from "@domicile-desktop/react/session";
+import { useIdle } from "@domicile-desktop/sdk-react/session";
 
 const Desktop = () => {
   // true: the screens are off. false: input turned them back on.
@@ -151,7 +151,7 @@ the PAM service `lock.pam_service`, or `domicile` when that is unset
 <!-- tab: React -->
 
 ```tsx
-import { useLocked } from "@domicile-desktop/react/session";
+import { useLocked } from "@domicile-desktop/sdk-react/session";
 
 const Desktop = () => {
   const { session } = useDomicile();

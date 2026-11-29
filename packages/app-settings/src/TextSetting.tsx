@@ -1,4 +1,4 @@
-import { Input } from "@domicile-desktop/component-library/Input";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { useState } from "react";
 
 type Props = {

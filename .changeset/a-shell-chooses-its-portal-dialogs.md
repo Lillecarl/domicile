@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/react": major
+"@domicile-desktop/sdk-react": major
 "@domicile-desktop/manganese-portal-dialog": minor
 "@domicile-desktop/manganese-portal-dialog-access": minor
 "@domicile-desktop/manganese-portal-dialog-account": minor
@@ -23,7 +23,7 @@ component per `PortalKind` typed by `PortalDialogProps<K>` from
 `@domicile-desktop/manganese-portal-dialog/portal-dialog-props`, and draws
 manganese's for the kinds left out. Each dialog package exports its dialog in
 that shape (`AccessPortalDialog`, `ScreenCastPortalDialog`, …).
-`usePortalRequests(domicile)` in `@domicile-desktop/react/portals` takes the
+`usePortalRequests(domicile)` in `@domicile-desktop/sdk-react/portals` takes the
 desktop and lists the open requests, each with its own `answer`; it is empty
 before the first push. `DialogDesktop` moved from
 `@domicile-desktop/manganese-portal-dialogs` to `portal-dialog-props`.

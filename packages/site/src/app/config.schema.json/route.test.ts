@@ -10,10 +10,7 @@ test("serves the config schema of the Domicile the site documents", async () => 
 
   expect(response.headers.get("content-type")).toBe("application/schema+json");
   expect(await response.text()).toBe(
-    readFileSync(
-      join(REPO_ROOT, "packages/chrome-sdk/config.schema.json"),
-      "utf8",
-    ),
+    readFileSync(join(REPO_ROOT, "packages/sdk/config.schema.json"), "utf8"),
   );
 });
 

@@ -1,5 +1,5 @@
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import type { Icon } from "@phosphor-icons/react";
 
 export enum InboxReadingKind {

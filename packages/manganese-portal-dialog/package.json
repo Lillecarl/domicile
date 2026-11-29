@@ -2,8 +2,8 @@
   "dependencies": {
     "@base-ui/react": "catalog:",
     "@cprussin/option-result": "catalog:",
-    "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@phosphor-icons/react": "catalog:",
     "react": "catalog:",

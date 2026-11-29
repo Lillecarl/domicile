@@ -1,4 +1,4 @@
-import { Switch } from "@domicile-desktop/component-library/Switch";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 
 import { css } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";

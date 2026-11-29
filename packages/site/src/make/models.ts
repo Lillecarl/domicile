@@ -64,9 +64,9 @@ import { useEffect } from "react";
 // Tailwind, compiled in the page: a plain npm package, no build step. To
 // keep this desktop, bundle it with your own Tailwind setup instead.
 import "@tailwindcss/browser";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
 
 ${LAUNCHER}
 const Desktop = () => {
@@ -117,9 +117,9 @@ import { useEffect, useRef, useState } from "react";
 // Tailwind, compiled in the page: a plain npm package, no build step. To
 // keep this desktop, bundle it with your own Tailwind setup instead.
 import "@tailwindcss/browser";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
 
 let top = 1;
 
@@ -187,9 +187,9 @@ import { useEffect, useRef, useState } from "react";
 // Tailwind, compiled in the page: a plain npm package, no build step. To
 // keep this desktop, bundle it with your own Tailwind setup instead.
 import "@tailwindcss/browser";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
 
 ${LAUNCHER}
 const Desktop = () => {
@@ -280,9 +280,9 @@ import { useEffect } from "react";
 // Tailwind, compiled in the page: a plain npm package, no build step. To
 // keep this desktop, bundle it with your own Tailwind setup instead.
 import "@tailwindcss/browser";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
 
 ${LAUNCHER}
 const Desktop = () => {
@@ -334,9 +334,9 @@ import { useEffect } from "react";
 // Tailwind, compiled in the page: a plain npm package, no build step. To
 // keep this desktop, bundle it with your own Tailwind setup instead.
 import "@tailwindcss/browser";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
 
 ${LAUNCHER}
 const Desktop = () => {
@@ -393,10 +393,10 @@ import { useEffect, useState } from "react";
 // Tailwind, compiled in the page: a plain npm package, no build step. To
 // keep this desktop, bundle it with your own Tailwind setup instead.
 import "@tailwindcss/browser";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
-import { NestedShell } from "@domicile-desktop/react/nested-shell";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
+import { NestedShell } from "@domicile-desktop/sdk-react/nested-shell";
 
 ${LAUNCHER}
 const Desktop = () => {

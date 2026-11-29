@@ -1,4 +1,4 @@
-import { useScreenRegion } from "@domicile-desktop/component-library/DisplayProvider";
+import { useScreenRegion } from "@domicile-desktop/sdk-component-library/DisplayProvider";
 import type { ReactNode } from "react";
 import { css } from "../styled-system/css";
 

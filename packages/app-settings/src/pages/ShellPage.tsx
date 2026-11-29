@@ -1,13 +1,13 @@
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
-import { Card } from "@domicile-desktop/component-library/Card";
-import { Select } from "@domicile-desktop/component-library/Select";
 import type { Option, Options } from "@domicile-desktop/sdk/options";
 import {
   optionProblem,
   optionsSchema,
   readOption,
 } from "@domicile-desktop/sdk/options";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { z } from "zod";
 
 import { css } from "../../styled-system/css";

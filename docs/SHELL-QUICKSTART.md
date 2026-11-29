@@ -16,11 +16,11 @@ Install it from your distribution's packages or Nix:
 `shell.tsx`, anywhere:
 
 ```tsx
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useFocusedWindow, useWindows } from "@domicile-desktop/react/windows";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useFocusedWindow, useWindows } from "@domicile-desktop/sdk-react/windows";
 import { useEffect } from "react";
 
 /** Every window side by side, the focused one outlined. */
@@ -222,7 +222,7 @@ For your editor's types, install the packages beside it:
 <!-- tab: React -->
 
 ```sh
-bun add -d @domicile-desktop/react@next @domicile-desktop/sdk@next @types/react
+bun add -d @domicile-desktop/sdk-react@next @domicile-desktop/sdk@next @types/react
 ```
 
 <!-- tab: JavaScript -->
@@ -241,7 +241,7 @@ Then put `// @ts-check` at the top of `shell.js` and
 - [Start from manganese](SHELL-FROM-MANGANESE.md) instead of from nothing.
 - [How a shell works](WRITING-A-SHELL.md): windows, popups, focus, keys,
   options.
-- [Hooks](/packages/react/README.md): displays, theme, idle, lock, portals.
+- [Hooks](/packages/sdk-react/README.md): displays, theme, idle, lock, portals.
 - [Browser windows](SHELL-BROWSER-WINDOWS.md) are `<webview>`s.
 - [Dialogs](SHELL-DESKTOP-EVENTS.md#application-dialogs): this shell draws
   none, so an app that asks for a file picker or a screen share waits. Mount

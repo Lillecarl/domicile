@@ -1,6 +1,5 @@
 // The tray's state, held once for every bar's tray.
 
-import { useProvided } from "@domicile-desktop/react/use-provided";
 import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import type {
   Extension,
@@ -8,6 +7,7 @@ import type {
   InstalledExtension,
 } from "@domicile-desktop/sdk/extension";
 import type { TrayItem } from "@domicile-desktop/sdk/tray";
+import { useProvided } from "@domicile-desktop/sdk-react/use-provided";
 import { createContext } from "react";
 import type { OpenedPopup } from "./extensions/useOpenedPopup";
 import type { TrayOrder } from "./useTrayOrder";

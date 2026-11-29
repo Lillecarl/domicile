@@ -2,12 +2,12 @@
 // read it.
 
 import type { Option, Result } from "@cprussin/option-result";
-import { perDesktop } from "@domicile-desktop/react/per-desktop";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useDeskWatch } from "@domicile-desktop/react/use-shared-watch";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { perDesktop } from "@domicile-desktop/sdk-react/per-desktop";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useDeskWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 
 import { watchAcrossLocks } from "./across-locks";
 import type { Addressing, NetworkInterface } from "./interfaces";

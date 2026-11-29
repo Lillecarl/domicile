@@ -1,5 +1,5 @@
-import { AnimatedPlusIcon } from "@domicile-desktop/component-library/AnimatedPlusIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
+import { AnimatedPlusIcon } from "@domicile-desktop/sdk-component-library/AnimatedPlusIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { useContext, useRef } from "react";
 
 import { cva, cx } from "../styled-system/css";

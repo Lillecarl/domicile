@@ -1,17 +1,17 @@
 import { Result } from "@cprussin/option-result";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { Loading } from "@domicile-desktop/component-library/Loading";
-import { PanelAction } from "@domicile-desktop/component-library/Panel";
-import { PanelNote } from "@domicile-desktop/component-library/PanelNote";
-import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
-import { Switch } from "@domicile-desktop/component-library/Switch";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
-import { useRequests } from "@domicile-desktop/react/use-requests";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { Loading } from "@domicile-desktop/sdk-component-library/Loading";
+import { PanelAction } from "@domicile-desktop/sdk-component-library/Panel";
+import { PanelNote } from "@domicile-desktop/sdk-component-library/PanelNote";
+import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
+import { useRequests } from "@domicile-desktop/sdk-react/use-requests";
 import type {
   Bluetooth,
   Device,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { domicilePreset } from "@domicile-desktop/component-library/pandacss-preset";
+import { domicilePreset } from "@domicile-desktop/sdk-component-library/pandacss-preset";
 
 import config from "../panda.config";
 import { SHADER_EFFECTS } from "./shader-effects/shader-effects";

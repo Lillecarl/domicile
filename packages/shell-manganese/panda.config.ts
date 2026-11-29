@@ -1,9 +1,9 @@
-import { domicilePreset } from "@domicile-desktop/component-library/pandacss-preset";
 import { barPreset } from "@domicile-desktop/manganese-bar/panda-preset";
 import { batteryPreset } from "@domicile-desktop/manganese-bar-module-battery/panda-preset";
 import { launcherPreset } from "@domicile-desktop/manganese-launcher/panda-preset";
 import { lockPreset } from "@domicile-desktop/manganese-lock/panda-preset";
 import { windowManagementPreset } from "@domicile-desktop/manganese-window-management/panda-preset";
+import { domicilePreset } from "@domicile-desktop/sdk-component-library/pandacss-preset";
 import { defineConfig } from "@pandacss/dev";
 
 export default defineConfig({
@@ -43,13 +43,13 @@ export default defineConfig({
     },
   },
   hash: true,
-  // The shell renders component-library controls and manganese's packages,
+  // The shell renders sdk-component-library controls and manganese's packages,
   // portal dialogs included, so it must scan their source to emit their CSS
   // rules. Hashing is deterministic per preset, so their runtime class names
   // match the rules generated here.
   include: [
     "./src/**/*.{ts,tsx}",
-    "../../packages/component-library/src/**/*.{ts,tsx}",
+    "../../packages/sdk-component-library/src/**/*.{ts,tsx}",
     "../../packages/manganese-*/src/**/*.{ts,tsx}",
   ],
   jsxFramework: "react",

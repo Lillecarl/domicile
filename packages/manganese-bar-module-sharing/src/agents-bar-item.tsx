@@ -1,4 +1,4 @@
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { Agents as Pills } from "./Agents";
 
 /**

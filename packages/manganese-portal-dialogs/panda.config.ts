@@ -1,4 +1,4 @@
-import { domicilePreset } from "@domicile-desktop/component-library/pandacss-preset";
+import { domicilePreset } from "@domicile-desktop/sdk-component-library/pandacss-preset";
 import { defineConfig } from "@pandacss/dev";
 
 // Scans every portal dialog package, so the prebuilt `styled-system/styles.css`

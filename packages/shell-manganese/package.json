@@ -1,7 +1,7 @@
 {
   "dependencies": {
     "@cprussin/option-result": "catalog:",
-    "@domicile-desktop/component-library": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
     "@domicile-desktop/manganese-bar": "workspace:*",
     "@domicile-desktop/manganese-bar-module-battery": "workspace:*",
     "@domicile-desktop/manganese-bar-module-bluetooth": "workspace:*",
@@ -33,7 +33,7 @@
     "@domicile-desktop/manganese-wallpaper": "workspace:*",
     "@domicile-desktop/manganese-window-management": "workspace:*",
     "@domicile-desktop/manganese-portal-dialogs": "workspace:*",
-    "@domicile-desktop/react": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
     "@domicile-desktop/system-apps": "workspace:*",
     "@domicile-desktop/system-audio": "workspace:*",

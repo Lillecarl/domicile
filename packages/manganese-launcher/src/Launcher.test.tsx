@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
 import {
   OnOneScreen,
   SCREEN,
@@ -9,6 +8,7 @@ import {
   WEBVIEW_FAVICON_CHANGE_EVENT,
   WEBVIEW_GUEST_FOCUS_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { BookmarkSimpleIcon } from "@phosphor-icons/react/dist/ssr/BookmarkSimple";

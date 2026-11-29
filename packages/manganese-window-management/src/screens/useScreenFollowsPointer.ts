@@ -1,4 +1,4 @@
-import type { Display } from "@domicile-desktop/component-library/display-source";
+import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 import { useEffect } from "react";
 import { GRABBING_SHEET } from "../GrabbingSheet";
 import { WINDOW_FRAME } from "../WindowFrame";

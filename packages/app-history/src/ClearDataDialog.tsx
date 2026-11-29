@@ -1,9 +1,9 @@
-import { Accordion } from "@domicile-desktop/component-library/Accordion";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Field } from "@domicile-desktop/component-library/Field";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { Select } from "@domicile-desktop/component-library/Select";
-import { Switch } from "@domicile-desktop/component-library/Switch";
+import { Accordion } from "@domicile-desktop/sdk-component-library/Accordion";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Field } from "@domicile-desktop/sdk-component-library/Field";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ClockCounterClockwise";
 import { CookieIcon } from "@phosphor-icons/react/dist/ssr/Cookie";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/dist/ssr/DownloadSimple";

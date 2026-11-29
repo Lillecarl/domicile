@@ -1,7 +1,7 @@
-import { Button } from "@domicile-desktop/component-library/Button";
 import type { watchMenu } from "@domicile-desktop/sdk/dbusmenu";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { TrayItem } from "@domicile-desktop/sdk/tray";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 
 import { css } from "../styled-system/css";
 import { center } from "../styled-system/patterns";

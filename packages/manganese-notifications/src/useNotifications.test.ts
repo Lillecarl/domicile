@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "bun:test";
-import type { ToastManager } from "@domicile-desktop/component-library/Toaster";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { Notification } from "@domicile-desktop/sdk/notification";
+import type { ToastManager } from "@domicile-desktop/sdk-component-library/Toaster";
 import { act, renderHook } from "@testing-library/react";
 
 import { notification } from "./notification.fixture";

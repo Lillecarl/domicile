@@ -17,7 +17,7 @@ SRC="$ROOT/packages/domicile-engine/src"
 MOJOM="$SRC/components/domicile/mojom/web_view_guest.mojom"
 BROWSER="$SRC/components/domicile/browser/render_process.cc"
 ELEMENT="$SRC/third_party/blink/renderer/core/html/domicile/html_web_view_element.cc"
-TS="$ROOT/packages/chrome-sdk/src/webview-element.ts"
+TS="$ROOT/packages/sdk/src/webview-element.ts"
 
 for f in "$MOJOM" "$BROWSER" "$ELEMENT" "$TS"; do
   [ -f "$f" ] || { echo "no $f" >&2; exit 1; }

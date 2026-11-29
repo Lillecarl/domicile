@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { QuickTile } from "@domicile-desktop/component-library/QuickTile";
-import { QuickToggle } from "@domicile-desktop/component-library/QuickToggle";
 import { BarContext } from "@domicile-desktop/manganese-bar/bar-context";
 import { PanelKeyboardContext } from "@domicile-desktop/manganese-bar/panel-keyboard";
+import { QuickTile } from "@domicile-desktop/sdk-component-library/QuickTile";
+import { QuickToggle } from "@domicile-desktop/sdk-component-library/QuickToggle";
 import {
   act,
   fireEvent,

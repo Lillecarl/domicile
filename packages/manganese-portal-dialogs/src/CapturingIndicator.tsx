@@ -1,10 +1,10 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { useScreenRegion } from "@domicile-desktop/component-library/DisplayProvider";
-import type { App } from "@domicile-desktop/component-library/useApps";
 import { deviceNames } from "@domicile-desktop/manganese-portal-dialog/device-names";
 import { sourceName } from "@domicile-desktop/manganese-portal-dialog/source-name";
 import type { Capturing } from "@domicile-desktop/sdk/portal";
 import { CapturingKind } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { useScreenRegion } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
 import { css } from "../styled-system/css";
 import { flex, hstack } from "../styled-system/patterns";
 

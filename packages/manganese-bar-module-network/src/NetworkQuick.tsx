@@ -1,9 +1,9 @@
 import type { Option, Result } from "@cprussin/option-result";
-import { AnimatedWifiIcon } from "@domicile-desktop/component-library/AnimatedWifiIcon";
-import { QuickTile } from "@domicile-desktop/component-library/QuickTile";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { AnimatedWifiIcon } from "@domicile-desktop/sdk-component-library/AnimatedWifiIcon";
+import { QuickTile } from "@domicile-desktop/sdk-component-library/QuickTile";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import type { NetworkInterface } from "@domicile-desktop/system-network/interfaces";
 import { InterfaceKind } from "@domicile-desktop/system-network/interfaces";
 import type { Network as Reading } from "@domicile-desktop/system-network/network";

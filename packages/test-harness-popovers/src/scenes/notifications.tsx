@@ -1,11 +1,11 @@
 // The notification drawer holding 40 notifications. Another arrives on the
 // window's `crowd:arrive` event.
 
-import { createHandle } from "@domicile-desktop/component-library/Popover";
 import { Notifications } from "@domicile-desktop/manganese-bar-module-notifications";
 import { NotificationDrawer } from "@domicile-desktop/manganese-notifications/NotificationDrawer";
 import { NotificationsContext } from "@domicile-desktop/manganese-notifications/notifications-context";
 import type { Notification } from "@domicile-desktop/sdk/notification";
+import { createHandle } from "@domicile-desktop/sdk-component-library/Popover";
 import type { ComponentProps } from "react";
 import { useEffect, useState } from "react";
 

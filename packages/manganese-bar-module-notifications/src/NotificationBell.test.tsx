@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { screenOfBell } from "@domicile-desktop/manganese-notifications/notifications-context";
 import {
   createHandle,
   Popover,
-} from "@domicile-desktop/component-library/Popover";
-import { screenOfBell } from "@domicile-desktop/manganese-notifications/notifications-context";
+} from "@domicile-desktop/sdk-component-library/Popover";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 

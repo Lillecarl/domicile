@@ -2,8 +2,8 @@
   "dependencies": {
     "@domicile-desktop/manganese-bar-module-gmail": "workspace:*",
     "@domicile-desktop/manganese-notifications": "workspace:*",
-    "@domicile-desktop/react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
     "@phosphor-icons/react": "catalog:"
   },
   "description": "Manganese's Gmail inbox: one account's conversation count in the notification drawer, read with the Gmail API.",

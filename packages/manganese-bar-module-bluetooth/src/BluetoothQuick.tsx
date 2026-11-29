@@ -1,13 +1,13 @@
 import type { Result } from "@cprussin/option-result";
-import { AnimatedBluetoothIcon } from "@domicile-desktop/component-library/AnimatedBluetoothIcon";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { Loading } from "@domicile-desktop/component-library/Loading";
-import { QuickTile } from "@domicile-desktop/component-library/QuickTile";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
-import { isAbsent } from "@domicile-desktop/react/watch-presence";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { AnimatedBluetoothIcon } from "@domicile-desktop/sdk-component-library/AnimatedBluetoothIcon";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { Loading } from "@domicile-desktop/sdk-component-library/Loading";
+import { QuickTile } from "@domicile-desktop/sdk-component-library/QuickTile";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
+import { isAbsent } from "@domicile-desktop/sdk-react/watch-presence";
 import type { Bluetooth as Reading } from "@domicile-desktop/system-bluetooth/bluetooth";
 
 import { cva } from "../styled-system/css";

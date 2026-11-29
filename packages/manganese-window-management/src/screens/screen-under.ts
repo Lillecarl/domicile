@@ -1,4 +1,4 @@
-import type { Display } from "@domicile-desktop/component-library/display-source";
+import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 
 import type { Spot } from "../pointer-warp";
 

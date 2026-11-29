@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/component-library": major
+"@domicile-desktop/sdk-component-library": major
 "@domicile-desktop/manganese-notifications": patch
 "@domicile-desktop/manganese-bar-module-downloads": patch
 ---

@@ -1,7 +1,5 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { FilePicker } from "@domicile-desktop/component-library/FilePicker";
-import { desktopFolders } from "@domicile-desktop/component-library/folders";
 import { AddressBar } from "@domicile-desktop/manganese-browser/AddressBar";
 import { AppAddress } from "@domicile-desktop/manganese-browser/AppAddress";
 import { AppMenuBar } from "@domicile-desktop/manganese-browser/AppMenuBar";
@@ -84,6 +82,8 @@ import {
   WEBVIEW_ZOOM_IN_REQUEST_EVENT,
   WEBVIEW_ZOOM_OUT_REQUEST_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
+import { FilePicker } from "@domicile-desktop/sdk-component-library/FilePicker";
+import { desktopFolders } from "@domicile-desktop/sdk-component-library/folders";
 import type { FocusEvent } from "react";
 import {
   useCallback,

@@ -1,6 +1,6 @@
 // Lets a bar item's panel keep the keyboard, as the desktop's own panels do.
 
-import { useProvided } from "@domicile-desktop/react/use-provided";
+import { useProvided } from "@domicile-desktop/sdk-react/use-provided";
 import { createContext, useEffect } from "react";
 
 /**

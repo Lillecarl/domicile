@@ -1,6 +1,5 @@
 {
   "dependencies": {
-    "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/manganese-bar": "workspace:*",
     "@domicile-desktop/manganese-bar-module-battery": "workspace:*",
     "@domicile-desktop/manganese-bar-module-downloads": "workspace:*",
@@ -10,8 +9,9 @@
     "@domicile-desktop/manganese-notifications": "workspace:*",
     "@domicile-desktop/manganese-quick-settings": "workspace:*",
     "@domicile-desktop/manganese-window-management": "workspace:*",
-    "@domicile-desktop/react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
     "@phosphor-icons/react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

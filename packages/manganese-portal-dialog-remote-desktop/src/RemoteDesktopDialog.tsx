@@ -1,6 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { Switch } from "@domicile-desktop/component-library/Switch";
 import { deviceNames } from "@domicile-desktop/manganese-portal-dialog/device-names";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
@@ -11,6 +8,9 @@ import type {
   RemoteDesktopBody,
 } from "@domicile-desktop/sdk/portal";
 import { PortalAnswer as Answer } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { flex } from "../styled-system/patterns";

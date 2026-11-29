@@ -5,11 +5,11 @@ import { Tray } from "@domicile-desktop/manganese-bar-module-tray";
 import type { TrayState } from "@domicile-desktop/manganese-bar-module-tray/tray-context";
 import { TrayContext } from "@domicile-desktop/manganese-bar-module-tray/tray-context";
 import { statusNotifierKey } from "@domicile-desktop/manganese-bar-module-tray/tray-entry";
-import { DomicileProvider } from "@domicile-desktop/react/domicile-provider";
 import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import { desktop } from "@domicile-desktop/sdk/desktop/desktop";
 import type { InstalledExtension } from "@domicile-desktop/sdk/extension";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { DomicileProvider } from "@domicile-desktop/sdk-react/domicile-provider";
 
 import { Bar } from "../Bar";
 

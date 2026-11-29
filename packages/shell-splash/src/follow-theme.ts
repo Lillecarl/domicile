@@ -1,11 +1,11 @@
 // Keeps the page in the desktop's theme, so the splash matches the shell that
 // replaces it.
 
+import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import {
   applyTheme,
   DEFAULT_THEME,
-} from "@domicile-desktop/component-library/theme-core";
-import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+} from "@domicile-desktop/sdk-component-library/theme-core";
 
 /**
  * Applies the desktop's theme now and on each change. Returns a function that

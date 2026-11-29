@@ -1,11 +1,5 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { ListFilter } from "@domicile-desktop/component-library/ListFilter";
-import { highlightIn } from "@domicile-desktop/component-library/list-walk";
-import { Marked } from "@domicile-desktop/component-library/Marked";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { ResultList } from "@domicile-desktop/component-library/ResultList";
-import { LogoTile, RowTile } from "@domicile-desktop/component-library/RowTile";
 import { Engine } from "@domicile-desktop/manganese-address/search";
 import type { FilePreview } from "@domicile-desktop/sdk/file-preview";
 import { FilePreviewKind } from "@domicile-desktop/sdk/file-preview";
@@ -13,6 +7,15 @@ import {
   WEBVIEW_FAVICON_CHANGE_EVENT,
   WEBVIEW_GUEST_FOCUS_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
+import { ListFilter } from "@domicile-desktop/sdk-component-library/ListFilter";
+import { highlightIn } from "@domicile-desktop/sdk-component-library/list-walk";
+import { Marked } from "@domicile-desktop/sdk-component-library/Marked";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { ResultList } from "@domicile-desktop/sdk-component-library/ResultList";
+import {
+  LogoTile,
+  RowTile,
+} from "@domicile-desktop/sdk-component-library/RowTile";
 import { nothingOpens } from "@domicile-desktop/system-apps/opens";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { BinaryIcon } from "@phosphor-icons/react/dist/ssr/Binary";

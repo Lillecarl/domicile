@@ -1,7 +1,7 @@
-import { AnimatedLockIcon } from "@domicile-desktop/component-library/AnimatedLockIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Popover } from "@domicile-desktop/component-library/Popover";
 import { ConnectionSafety } from "@domicile-desktop/manganese-address/connection-safety";
+import { AnimatedLockIcon } from "@domicile-desktop/sdk-component-library/AnimatedLockIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import { InfoIcon } from "@phosphor-icons/react/dist/ssr/Info";
 import { QuestionIcon } from "@phosphor-icons/react/dist/ssr/Question";
 import { WarningIcon } from "@phosphor-icons/react/dist/ssr/Warning";

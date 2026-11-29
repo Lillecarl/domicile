@@ -1,4 +1,3 @@
-import type { App } from "@domicile-desktop/component-library/useApps";
 import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type {
   FrozenDesk,
@@ -6,6 +5,7 @@ import type {
   ShotRect,
 } from "@domicile-desktop/sdk/portal";
 import { PreviewedWindow } from "@domicile-desktop/sdk/previewed-window";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
 import { MonitorIcon } from "@phosphor-icons/react/dist/ssr/Monitor";
 import { PageIcon } from "./PageIcon";
 import type { Presence } from "./presence";

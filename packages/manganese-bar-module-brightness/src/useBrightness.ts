@@ -1,4 +1,4 @@
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import type { SharedBacklight } from "@domicile-desktop/system-backlight/shared-backlight";
 import { useEffect, useRef, useState } from "react";
 

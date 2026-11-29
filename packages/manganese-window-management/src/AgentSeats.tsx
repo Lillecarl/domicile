@@ -1,5 +1,5 @@
-import { Button } from "@domicile-desktop/component-library/Button";
 import type { Seat } from "@domicile-desktop/sdk/desktop/seats";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { RobotIcon } from "@phosphor-icons/react/dist/ssr/Robot";
 import { useEffect, useRef, useState } from "react";

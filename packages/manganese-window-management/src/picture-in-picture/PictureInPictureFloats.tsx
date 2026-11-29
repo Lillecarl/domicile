@@ -1,12 +1,13 @@
-/// <reference types="@domicile-desktop/react/elements" />
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { Slider } from "@domicile-desktop/component-library/Slider";
+/// <reference types="@domicile-desktop/sdk-react/elements" />
+
 import type { PictureInPicture } from "@domicile-desktop/sdk/desktop/picture-in-picture";
 import { PICTURE_IN_PICTURE_SHOWN_EVENT } from "@domicile-desktop/sdk/desktop/picture-in-picture";
 import type {
   DomicilePictureInPictureAction,
   DomicilePictureInPictureVideo,
 } from "@domicile-desktop/sdk/domicile-host";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { Slider } from "@domicile-desktop/sdk-component-library/Slider";
 import { ArrowSquareInIcon } from "@phosphor-icons/react/dist/ssr/ArrowSquareIn";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { PlayIcon } from "@phosphor-icons/react/dist/ssr/Play";

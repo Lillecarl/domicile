@@ -53,7 +53,7 @@ meters.meter(new Map([[id, audio.meters.get(id)]]));
 ## React
 
 `@domicile-desktop/system-audio/react`, for a shell on
-[`@domicile-desktop/react`](../react/README.md):
+[`@domicile-desktop/sdk-react`](../sdk-react/README.md):
 
 - `useAudio()`: the devices and streams, `undefined` until `pactl` answers.
 - `useHasSoundCard()`: whether `/sys` lists a sound card, looked at every

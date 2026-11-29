@@ -1,13 +1,13 @@
-import { Avatar } from "@domicile-desktop/component-library/Avatar";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { Loading } from "@domicile-desktop/component-library/Loading";
 import type {
   WebViewIdentityAccount,
   WebViewIdentityField,
   WebViewIdentityProvider,
   WebViewIdentityPurpose,
 } from "@domicile-desktop/sdk/webview-element";
+import { Avatar } from "@domicile-desktop/sdk-component-library/Avatar";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { Loading } from "@domicile-desktop/sdk-component-library/Loading";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import type { ReactNode, RefCallback } from "react";
 import { useId } from "react";

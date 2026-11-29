@@ -1,10 +1,10 @@
 //! Prints the config's JSON Schema.
 //!
-//! `packages/chrome-sdk/config.schema.json` is this output, and the SDK's
+//! `packages/sdk/config.schema.json` is this output, and the SDK's
 //! config types are generated from it:
 //!
 //! ```sh
-//! cargo run -q -p domicile-config --example schema > packages/chrome-sdk/config.schema.json
+//! cargo run -q -p domicile-config --example schema > packages/sdk/config.schema.json
 //! ```
 
 fn main() {

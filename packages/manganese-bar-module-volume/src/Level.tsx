@@ -1,8 +1,8 @@
-import { AnimatedMicrophoneIcon } from "@domicile-desktop/component-library/AnimatedMicrophoneIcon";
-import { AnimatedSpeakerIcon } from "@domicile-desktop/component-library/AnimatedSpeakerIcon";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { Slider } from "@domicile-desktop/component-library/Slider";
-import { SliderRow } from "@domicile-desktop/component-library/SliderRow";
+import { AnimatedMicrophoneIcon } from "@domicile-desktop/sdk-component-library/AnimatedMicrophoneIcon";
+import { AnimatedSpeakerIcon } from "@domicile-desktop/sdk-component-library/AnimatedSpeakerIcon";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { Slider } from "@domicile-desktop/sdk-component-library/Slider";
+import { SliderRow } from "@domicile-desktop/sdk-component-library/SliderRow";
 import type { ReactNode } from "react";
 import { useState } from "react";
 

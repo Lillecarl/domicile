@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/component-library": minor
+"@domicile-desktop/sdk-component-library": minor
 "@domicile-desktop/manganese-bar": minor
 "@domicile-desktop/manganese-bar-module-bluetooth": patch
 "@domicile-desktop/manganese-bar-module-brightness": patch
@@ -16,4 +16,4 @@
 "@domicile-desktop/manganese-quick-settings": patch
 ---
 
-The bar's buttons share one `barButton` Panda pattern, from `@domicile-desktop/manganese-bar/panda-preset`. A package whose CSS a shell emits can take its Panda config from `packagePandaConfig` in `@domicile-desktop/component-library/panda-package-config`.
+The bar's buttons share one `barButton` Panda pattern, from `@domicile-desktop/manganese-bar/panda-preset`. A package whose CSS a shell emits can take its Panda config from `packagePandaConfig` in `@domicile-desktop/sdk-component-library/panda-package-config`.

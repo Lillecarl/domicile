@@ -275,7 +275,7 @@ Starts after the next release.
 
 Tooling:
 
-- [ ] `springs.*` easing tokens in `component-library`'s preset, generated from
+- [ ] `springs.*` easing tokens in `sdk-component-library`'s preset, generated from
       spring parameters, with a unit test of the sampled curve
 - [x] a motion harness: manganese in Playwright, records frames of one motion,
       fails if any animation of it runs on the main thread

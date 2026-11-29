@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Popover } from "@domicile-desktop/component-library/Popover";
 import { APP_KEY_DELIVERED_EVENT } from "@domicile-desktop/sdk/app-element";
 import { WEBVIEW_KEY_DELIVERED_EVENT } from "@domicile-desktop/sdk/webview-element";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import {
   drawAt,
   drawPopups,

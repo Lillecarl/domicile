@@ -15,7 +15,7 @@ The simplest usable React shell for Domicile, modeled on
 - A locked desktop asks for the passphrase over every window.
 - An empty desktop shows these keys on its background.
 - No title bars, panels, window list, close button or `<webview>`.
-- One plain CSS file. Portal dialogs come from `component-library`'s `<PortalDialogs>`.
+- One plain CSS file. Portal dialogs come from `sdk-component-library`'s `<PortalDialogs>`.
 
 For a smaller shell built against the published SDK, see
 [`examples/minimal-shell`](/examples/minimal-shell). For the full reference

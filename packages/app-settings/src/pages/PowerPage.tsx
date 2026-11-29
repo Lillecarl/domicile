@@ -1,4 +1,4 @@
-import { Card } from "@domicile-desktop/component-library/Card";
+import { Card } from "@domicile-desktop/sdk-component-library/Card";
 
 import type { ConfigEditor, ConfigPageProps } from "../config-editor";
 import { Page } from "../Page";

@@ -1,4 +1,4 @@
-import { Tabs } from "@domicile-desktop/component-library/Tabs";
+import { Tabs } from "@domicile-desktop/sdk-component-library/Tabs";
 import { useState } from "react";
 
 import { css } from "../../styled-system/css";

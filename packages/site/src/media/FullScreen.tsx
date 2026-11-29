@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { ArrowsOutIcon } from "@phosphor-icons/react/dist/ssr/ArrowsOut";
 import type { ReactElement } from "react";
 import { useRef } from "react";

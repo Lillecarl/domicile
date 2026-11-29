@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
 import { render, screen } from "@testing-library/react";
 
 import { LevelNotice } from "./LevelNotice";

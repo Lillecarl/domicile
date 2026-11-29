@@ -2,10 +2,10 @@ import { describe, expect, it } from "bun:test";
 import type { Option, Result } from "@cprussin/option-result";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
 import { PanelKeyboardContext } from "@domicile-desktop/manganese-bar/panel-keyboard";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import type {
   Addressing,
   NetworkInterface,

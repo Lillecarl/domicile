@@ -21,8 +21,8 @@ form input, history and playing media intact.
 <!-- tab: React -->
 
 ```tsx
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { useWatch } from "@domicile-desktop/react/use-watch";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { useWatch } from "@domicile-desktop/sdk-react/use-watch";
 
 const BrowserWindows = () => {
   const { browser } = useDomicile();
@@ -561,7 +561,7 @@ and a letter open.
 <!-- tab: React -->
 
 ```tsx
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { acceleratedBy, appMenu } from "@domicile-desktop/sdk/app-menu";
 import { type RefObject, useEffect, useMemo } from "react";
 
@@ -912,7 +912,7 @@ frame.addEventListener(WEBVIEW_FILE_CHOOSER_EVENT, (event) => {
 - **Downloads:** every download asks, in `save` mode. Canceling saves
   nothing. The download is then listed in `domicile.downloads`; see
   [Downloads](#downloads).
-- **A ready-made picker:** `@domicile-desktop/component-library/FilePicker`
+- **A ready-made picker:** `@domicile-desktop/sdk-component-library/FilePicker`
   takes a `FileRequest`. Manganese builds one from the event in
   `manganese-browser/file-request.ts`. It asks before a save
   replaces a file.

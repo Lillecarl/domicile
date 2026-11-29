@@ -1,8 +1,3 @@
-import { AnimatedSlidersIcon } from "@domicile-desktop/component-library/AnimatedSlidersIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import type { SelectOption } from "@domicile-desktop/component-library/Select";
-import { Select } from "@domicile-desktop/component-library/Select";
 import { PermissionAsk } from "@domicile-desktop/manganese-page-requests/PermissionAsk";
 import {
   PERMISSION_ICONS,
@@ -15,6 +10,11 @@ import type {
   WebViewPermission,
   WebViewPermissionSetting,
 } from "@domicile-desktop/sdk/webview-element";
+import { AnimatedSlidersIcon } from "@domicile-desktop/sdk-component-library/AnimatedSlidersIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import type { SelectOption } from "@domicile-desktop/sdk-component-library/Select";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
 import { useCallback, useEffect, useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack, vstack } from "../styled-system/patterns";

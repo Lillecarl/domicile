@@ -1,6 +1,6 @@
 // The `wallpapers` option: each theme's photographs, by web address or path.
 
-import type { Theme } from "@domicile-desktop/component-library/theme-core";
+import type { Theme } from "@domicile-desktop/sdk-component-library/theme-core";
 import { z } from "zod";
 
 import { DEFAULT_WALLPAPERS } from "./photos";

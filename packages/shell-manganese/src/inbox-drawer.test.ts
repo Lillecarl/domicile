@@ -4,8 +4,8 @@ import {
   Inbox,
   InboxReading,
 } from "@domicile-desktop/manganese-notifications/inbox";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 import { act, renderHook } from "@testing-library/react";
 

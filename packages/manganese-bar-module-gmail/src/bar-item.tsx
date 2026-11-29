@@ -1,5 +1,5 @@
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 import { AppReuse } from "@domicile-desktop/sdk/desktop/browser";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { gmailAppId } from "./addresses";
 import type { GoogleClient } from "./consent";
 import { deskInbox } from "./desk-inbox";

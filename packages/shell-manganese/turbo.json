@@ -6,7 +6,7 @@
         "panda.config.ts",
         "src/**/*.{ts,tsx}",
         "package.json",
-        "$TURBO_ROOT$/packages/component-library/src/**/*.{ts,tsx}",
+        "$TURBO_ROOT$/packages/sdk-component-library/src/**/*.{ts,tsx}",
         "$TURBO_ROOT$/packages/manganese-*/src/**/*.{ts,tsx}"
       ]
     }

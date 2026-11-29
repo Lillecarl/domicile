@@ -1,4 +1,4 @@
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
 import type { PropsWithChildren } from "react";
 
 /** The single screen in {@link OnOneScreen}. */

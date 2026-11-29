@@ -1,6 +1,6 @@
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 import { casting, engineCast } from "@domicile-desktop/sdk/cast";
 import { miracastCast } from "@domicile-desktop/sdk/miracast";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { useMemo } from "react";
 import { Cast as Item } from "./Cast";
 

@@ -1,10 +1,10 @@
 import type { Result } from "@cprussin/option-result";
-import { AnimatedSpeakerIcon } from "@domicile-desktop/component-library/AnimatedSpeakerIcon";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
-import { isAbsent } from "@domicile-desktop/react/watch-presence";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { AnimatedSpeakerIcon } from "@domicile-desktop/sdk-component-library/AnimatedSpeakerIcon";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
+import { isAbsent } from "@domicile-desktop/sdk-react/watch-presence";
 import type { Audio } from "@domicile-desktop/system-audio/audio";
 import type { SoundControls } from "@domicile-desktop/system-audio/react";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";

@@ -29,7 +29,7 @@ export const main: AppMain = async (root, domicile) => {
 };
 ```
 
-With React, `mount(App)` from `@domicile-desktop/react/mount` is a `main`;
+With React, `mount(App)` from `@domicile-desktop/sdk-react/mount` is a `main`;
 `useAppDomicile()` is the desktop below it
 ([With React](/docs/WRITING-A-SHELL.md#with-react)).
 

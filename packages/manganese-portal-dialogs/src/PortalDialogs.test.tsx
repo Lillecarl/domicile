@@ -1,14 +1,6 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
-import type { DisplaySource } from "@domicile-desktop/component-library/display-source";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import {
-  SPRINGS,
-  springEasing,
-} from "@domicile-desktop/component-library/springs";
 import type {
   DialogDesktop,
   PortalDialogProps,
@@ -30,6 +22,14 @@ import type {
   Watch,
 } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import type { DisplaySource } from "@domicile-desktop/sdk-component-library/display-source";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import {
+  SPRINGS,
+  springEasing,
+} from "@domicile-desktop/sdk-component-library/springs";
 import type {
   FakeDesktop,
   Node,
@@ -59,7 +59,7 @@ const loadStylesheets = () => {
   loadEmittedStylesheet(
     document,
     new URL(
-      "../../component-library/styled-system/styles.css",
+      "../../sdk-component-library/styled-system/styles.css",
       import.meta.url,
     ),
   );

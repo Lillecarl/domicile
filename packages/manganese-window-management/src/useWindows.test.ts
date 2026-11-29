@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import type { Display } from "@domicile-desktop/component-library/display-source";
 import type { DomicileBrowserWindow } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 import { act, fireEvent, renderHook } from "@testing-library/react";
 
 import type { FloatingOptions } from "./floating/floating-rules";

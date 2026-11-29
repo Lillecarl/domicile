@@ -1,4 +1,4 @@
-import type { Display } from "@domicile-desktop/component-library/display-source";
+import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 import { useMemo, useState } from "react";
 
 import type { WindowState } from "../window-state";

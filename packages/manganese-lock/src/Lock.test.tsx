@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { DisplayProvider } from "@domicile-desktop/component-library/DisplayProvider";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import { Slider } from "@domicile-desktop/component-library/Slider";
 import {
   OnOneScreen,
   SCREEN,
 } from "@domicile-desktop/manganese-window-management/screens/fixture";
 import { UnlockRefusal } from "@domicile-desktop/sdk/system";
+import { DisplayProvider } from "@domicile-desktop/sdk-component-library/DisplayProvider";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import { Slider } from "@domicile-desktop/sdk-component-library/Slider";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PropsWithChildren } from "react";

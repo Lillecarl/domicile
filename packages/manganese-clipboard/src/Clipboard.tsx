@@ -1,11 +1,11 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { ListFilter } from "@domicile-desktop/component-library/ListFilter";
-import { Marked } from "@domicile-desktop/component-library/Marked";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { ResultList } from "@domicile-desktop/component-library/ResultList";
-import { RowTile } from "@domicile-desktop/component-library/RowTile";
 import type { ClipboardEntry } from "@domicile-desktop/sdk/desktop/clipboard";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { ListFilter } from "@domicile-desktop/sdk-component-library/ListFilter";
+import { Marked } from "@domicile-desktop/sdk-component-library/Marked";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { ResultList } from "@domicile-desktop/sdk-component-library/ResultList";
+import { RowTile } from "@domicile-desktop/sdk-component-library/RowTile";
 import { ClipboardTextIcon } from "@phosphor-icons/react/dist/ssr/ClipboardText";
 import { ImageIcon } from "@phosphor-icons/react/dist/ssr/Image";
 import { LinkSimpleIcon } from "@phosphor-icons/react/dist/ssr/LinkSimple";

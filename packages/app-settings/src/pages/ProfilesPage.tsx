@@ -1,9 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { Select } from "@domicile-desktop/component-library/Select";
-import { Switch } from "@domicile-desktop/component-library/Switch";
 import {
   changedExtensions,
   idsOf,
@@ -11,6 +5,12 @@ import {
   profileExtensionsPath,
   switchedExtensions,
 } from "@domicile-desktop/sdk/desktop/config";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/ssr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/ssr/ArrowUp";
 import { PlusIcon } from "@phosphor-icons/react/dist/ssr/Plus";

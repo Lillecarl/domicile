@@ -17,7 +17,7 @@ TypeScript side; the Rust side is in
 ## Layout
 
 Every bun workspace in this repo lives in `/packages`, whether it is a library
-(`chrome-sdk`, `system-battery`, `component-library`, the `manganese-*`
+(`sdk`, `system-battery`, `sdk-component-library`, the `manganese-*`
 packages manganese composes, `test-support`, `test-harness-e2e`) or a shell —
 a chrome package, named `shell-*` (`shell-manganese`, `shell-simple`). A shell
 is not a program: it is a built web page, and Domicile is what runs it.
@@ -54,7 +54,7 @@ tarball somewhere outside the repo — the only check that can catch an
 survived into a published manifest.
 
 Every package that is not `private` (`@domicile-desktop/sdk`,
-`component-library`, `manganese` and the `system-*` libraries) is published to
+`sdk-component-library`, `manganese` and the `system-*` libraries) is published to
 npm. Each merge to main publishes `0.0.0-alpha-<sha>` under the `next`
 dist-tag (`publish-packages.yml`) with npm trusted publishing, so there is no
 token and each version has provenance. A release, `publish-packages.yml`

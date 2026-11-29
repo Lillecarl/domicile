@@ -7,7 +7,7 @@ The engine serves this page over `domicile://` and hands `Shell` the desktop.
 
 | Path | Contents |
 |---|---|
-| `index.tsx` | `runManganese(options)`, which mounts `Manganese` with `@domicile-desktop/react`'s `mount`; the default `Shell` and `DEFAULT_BAR`. |
+| `index.tsx` | `runManganese(options)`, which mounts `Manganese` with `@domicile-desktop/sdk-react`'s `mount`; the default `Shell` and `DEFAULT_BAR`. |
 | `Manganese.tsx` | `Shell` with the desktop's theme and appearance. |
 | `Shell.tsx` | Providers and the `DisplayProvider` for every screen. |
 | `Desktop.tsx` | Window state, keys, desktop-wide panels, the contexts bar items read, and one `Monitor` per screen. |
@@ -28,4 +28,4 @@ install, so an item it does not depend on cannot be imported.
 elements and binds no `on…` props for their events. `AppWindow` and
 `BrowserWindow` in `@domicile-desktop/manganese-window-management` add
 listeners on a ref. Their JSX types are
-`@domicile-desktop/react/elements`.
+`@domicile-desktop/sdk-react/elements`.

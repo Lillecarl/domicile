@@ -1,13 +1,13 @@
 import { CheckboxGroup } from "@base-ui/react/checkbox-group";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import type { Result } from "@cprussin/option-result";
-import {
-  CheckboxRow,
-  RadioRow,
-} from "@domicile-desktop/component-library/ChoiceRow";
 import type { FrozenDesk, ShotRect } from "@domicile-desktop/sdk/portal";
 import type { PreviewedWindow } from "@domicile-desktop/sdk/previewed-window";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import {
+  CheckboxRow,
+  RadioRow,
+} from "@domicile-desktop/sdk-component-library/ChoiceRow";
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { useState } from "react";
 import { css } from "../styled-system/css";

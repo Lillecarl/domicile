@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { ChooserMode } from "@domicile-desktop/component-library/file-request";
-import type { Folders } from "@domicile-desktop/component-library/folders";
 import { WEBVIEW_FILE_CHOOSER_EVENT } from "@domicile-desktop/sdk/webview-element";
+import { ChooserMode } from "@domicile-desktop/sdk-component-library/file-request";
+import type { Folders } from "@domicile-desktop/sdk-component-library/folders";
 import { fileRequestOf } from "./file-request";
 
 /**

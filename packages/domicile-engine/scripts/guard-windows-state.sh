@@ -14,7 +14,7 @@
 # focused, one closed, a popup placed with its synced frames, a browser window
 # given its toplevel id -- and the attributes
 # must hold all of it.
-# See packages/chrome-sdk/README.md.
+# See packages/sdk/README.md.
 #
 # AND TWO THINGS NO OTHER GUARD READS IN A REAL ENGINE:
 #

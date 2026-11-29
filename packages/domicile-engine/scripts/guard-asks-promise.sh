@@ -9,7 +9,7 @@
 # else. The page asks for
 # `old` and then `new` files, so `old` must reject with an AbortError; the
 # stand-in answers `old` first anyway, which must not settle `new`. See
-# packages/chrome-sdk/README.md.
+# packages/sdk/README.md.
 set -u
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"

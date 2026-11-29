@@ -1,10 +1,10 @@
 "use client";
 
 import type { Result } from "@cprussin/option-result";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { Tabs } from "@domicile-desktop/component-library/Tabs";
 import type { Shell } from "@domicile-desktop/sdk/shell";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { Tabs } from "@domicile-desktop/sdk-component-library/Tabs";
 import { useEffect, useState } from "react";
 
 import { css } from "../../styled-system/css";

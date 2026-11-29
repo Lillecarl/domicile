@@ -1,4 +1,4 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
 // A minimal shell: one `<app>` per client the host announces, moved and resized
 // with Alt, and a terminal on Alt+Enter.
@@ -6,10 +6,6 @@
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { usePointerConfinement } from "@domicile-desktop/react/pointer-confinement";
-import { usePointerLock } from "@domicile-desktop/react/pointer-lock";
-import { useLocked } from "@domicile-desktop/react/session";
 import { APP_TAG_NAME } from "@domicile-desktop/sdk/app-element";
 import { bindKeys } from "@domicile-desktop/sdk/bind-keys";
 import type { ClientWindow } from "@domicile-desktop/sdk/desktop/windows";
@@ -17,6 +13,10 @@ import { KeyAction } from "@domicile-desktop/sdk/key-action";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import { ownedChords } from "@domicile-desktop/sdk/own-keybindings";
 import type { ShellCommandHelp } from "@domicile-desktop/sdk/shell-command";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { usePointerConfinement } from "@domicile-desktop/sdk-react/pointer-confinement";
+import { usePointerLock } from "@domicile-desktop/sdk-react/pointer-lock";
+import { useLocked } from "@domicile-desktop/sdk-react/session";
 import type { CSSProperties, PointerEvent } from "react";
 import {
   Fragment,

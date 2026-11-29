@@ -1,8 +1,8 @@
 {
   "dependencies": {
-    "@domicile-desktop/component-library": "workspace:*",
     "@domicile-desktop/manganese-portal-dialog": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
     "@domicile-desktop/system-apps": "workspace:*",
     "@pandacss/dev": "catalog:",
     "react": "catalog:"

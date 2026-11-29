@@ -1,11 +1,7 @@
 // Manganese's entry point. `runManganese` builds a `Shell` that mounts the
-// React chrome with `@domicile-desktop/react`; `Shell` is the default build. Bar items, commands and the rest live in the `manganese-*` packages.
+// React chrome with `@domicile-desktop/sdk-react`; `Shell` is the default build. Bar items, commands and the rest live in the `manganese-*` packages.
 // Importing this module only installs its stylesheet.
 
-import {
-  applyTheme,
-  DEFAULT_THEME,
-} from "@domicile-desktop/component-library/theme-core";
 import type { BarLayout } from "@domicile-desktop/manganese-bar/bar-layout";
 import type { ApplicationsOptions } from "@domicile-desktop/manganese-launcher/applications-config";
 import { applicationsConfigSchema } from "@domicile-desktop/manganese-launcher/applications-config";
@@ -14,14 +10,18 @@ import type { WallpapersOptions } from "@domicile-desktop/manganese-wallpaper/wa
 import { wallpapersSchema } from "@domicile-desktop/manganese-wallpaper/wallpapers";
 import type { FloatingOptions } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
 import { floatingRulesSchema } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
-import { mount } from "@domicile-desktop/react/mount";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import type { Shell as ShellModule } from "@domicile-desktop/sdk/shell";
+import {
+  applyTheme,
+  DEFAULT_THEME,
+} from "@domicile-desktop/sdk-component-library/theme-core";
+import { mount } from "@domicile-desktop/sdk-react/mount";
 import { Manganese } from "./Manganese";
 import { rememberedTheme } from "./theme/remembered-theme";
 
 // The desktop's default face, which the `font` option can replace.
-import "@domicile-desktop/component-library/fonts/inter.css";
+import "@domicile-desktop/sdk-component-library/fonts/inter.css";
 // Prebuilt by `panda cssgen` (`prepare`), with the rules for every manganese
 // package, so a shell that imports manganese needs no Panda step. After
 // `./Manganese`, so it comes after the component library's own sheet, whose

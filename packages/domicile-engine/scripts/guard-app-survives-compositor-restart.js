@@ -14,7 +14,7 @@
 //
 // Raw calls rather than the SDK's `system`, which this page cannot import:
 // the guard checks what the engine does, and the SDK's own part is unit
-// tested in chrome-sdk's system.test.ts.
+// tested in sdk's system.test.ts.
 
 // Must match WATCHED in the guard.
 const WATCHED = "/tmp/domicile-app-survives-compositor-restart-watched";

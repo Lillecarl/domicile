@@ -7,7 +7,7 @@ repository.
 
 - New here? Start with [SHELL-QUICKSTART.md](SHELL-QUICKSTART.md): a React
   shell in one file. Most shells use
-  [`@domicile-desktop/react`](#with-react). This guide's examples use the
+  [`@domicile-desktop/sdk-react`](#with-react). This guide's examples use the
   `domicile` object `Shell` is handed; in React, `useDomicile()` returns it.
 - [`examples/minimal-shell`](/examples/minimal-shell) is the worked example.
   It pins the SDK published from a `stable` commit and runs on that commit,
@@ -130,8 +130,8 @@ above it.
 <!-- tab: React -->
 
 ```tsx
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
 
 const Desktop = () => {
   const domicile = useDomicile(); // the desktop
@@ -204,12 +204,12 @@ throw, because they are bugs in the page.
 
 ## With React
 
-`@domicile-desktop/react`, on npm, mounts a React shell and follows the
+`@domicile-desktop/sdk-react`, on npm, mounts a React shell and follows the
 desktop with hooks:
 
 ```tsx
-import { mount } from "@domicile-desktop/react/mount";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 import type { Shell as ShellModule } from "@domicile-desktop/sdk/shell";
 
 const Taskbar = () => (
@@ -229,7 +229,7 @@ export const Shell: ShellModule = mount(Taskbar);
 - `<DomicileProvider domicile>` is what `mount` renders. Use it to mount
   yourself.
 - `useDomicile()` is the desktop. `useAppDomicile()` is an app's.
-- `/// <reference types="@domicile-desktop/react/elements" />` types `<app>`
+- `/// <reference types="@domicile-desktop/sdk-react/elements" />` types `<app>`
   and `<webview>` in JSX.
 - Hooks follow the desktop's state: `useWindows`, `useFocusedWindow`,
   `useDisplays`, `useAppearance`, `useIdle`, `useLocked`, and the portal
@@ -245,10 +245,10 @@ export const Shell: ShellModule = mount(Taskbar);
   `watchHost` follows an attribute outside React, and `useProvided` reads a
   context that must be set.
 - **Tests:** render under `<FakeDomicile fake={fake}>`
-  (`@domicile-desktop/react/fake-domicile`) and drive `fake`, a
+  (`@domicile-desktop/sdk-react/fake-domicile`) and drive `fake`, a
   `FakeDomicileHost`.
 
-See [the package's README](/packages/react/README.md).
+See [the package's README](/packages/sdk-react/README.md).
 
 ## In Rust
 
@@ -312,7 +312,7 @@ attributes and says they changed, `appear`, `change` and `close` edit the
 windows, `dispatch` fires a moment, and `calls` records every call the shell
 made of the host underneath.
 
-`@domicile-desktop/component-library` is the React and Panda CSS design
+`@domicile-desktop/sdk-component-library` is the React and Panda CSS design
 system this repo's shells use. Shells do not need it.
 
 ## The smallest shell
@@ -320,10 +320,10 @@ system this repo's shells use. Shells do not need it.
 <!-- tab: React -->
 
 ```tsx
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { mount } from "@domicile-desktop/react/mount";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 
 const Desktop = () =>
   useWindows().map(({ appId }) => <app app-id={appId} key={appId} />);
@@ -468,7 +468,7 @@ Each entry in `domicile.windows.list` describes one client window.
   user a way out, such as a chord that moves the keyboard, is the shell's job.
   `followPointerLock(windows, document)` in `@domicile-desktop/sdk/pointer-lock`
   does all of this for the window with the keyboard; in React,
-  `usePointerLock(domicile.windows)` from `@domicile-desktop/react/pointer-lock`.
+  `usePointerLock(domicile.windows)` from `@domicile-desktop/sdk-react/pointer-lock`.
 - **Pointer confinement:** for `"confine"`, call
   `pointer.confine(boxes)` with the boxes in the page that hold the pointer:
   the window's `<app>` box, or its `pointerRegion` (boxes in the window's own
@@ -478,14 +478,14 @@ Each entry in `domicile.windows.list` describes one client window.
   it loses the keyboard or the ask goes away. A box may reach onto another
   monitor. Nested or headless, `confine` resolves `false` and the pointer is
   not held. `usePointerConfinement(domicile, appId, box, granted)` from
-  `@domicile-desktop/react/pointer-confinement` does all of this for a window
+  `@domicile-desktop/sdk-react/pointer-confinement` does all of this for a window
   drawn at `box` while it has the keyboard; pass `granted` false while the
   shell covers it. Without React, `confinementAsk` and `confinementBoxes` in
   `@domicile-desktop/sdk/pointer-confinement` decide when and where.
 - **Size:** the `<app>` element's layout box is the window size. The engine
   sends it to the client. Resize a window by styling its element. Set
   `resizing` on the element while the user drags an edge; see
-  [ELEMENTS.md](/packages/chrome-sdk/docs/ELEMENTS.md).
+  [ELEMENTS.md](/packages/sdk/docs/ELEMENTS.md).
 - **Zoom:** set CSS `zoom` on a window's `<app>` to draw its content larger or
   smaller without touching its monitor's scale, as scroll's per-window scale
   does. It stays sharp: the client draws at the zoomed density. Give the
@@ -496,7 +496,7 @@ Each entry in `domicile.windows.list` describes one client window.
   `domicile-presented` on the `<app>` before revealing a window, for example
   to start an open animation. `domicile-suspended` and `domicile-resumed` say
   when its client stops and starts drawing. See
-  [ELEMENTS.md](/packages/chrome-sdk/docs/ELEMENTS.md).
+  [ELEMENTS.md](/packages/sdk/docs/ELEMENTS.md).
 - **Listed when drawn:** a window joins `windows.list` with its first frame, so
   its title, `desktopId`, limits and hints are already set.
 - **Drawn size:** `width` and `height` are the size the client drew at. The
@@ -781,7 +781,7 @@ with a pointer and keyboard of its own, and never moves the user's
 ([AGENT-SEATS.md](architecture/AGENT-SEATS.md)). `domicile.seats.list` lists
 the agent seats, `undefined` until the compositor says, and
 `seats.on("change")` reports each change. In React, `useSeats()` from
-`@domicile-desktop/react/seats` does both. Each seat has:
+`@domicile-desktop/sdk-react/seats` does both. Each seat has:
 
 - `id` (`agent-<session>`) and `name`, the agent's name as it asked to be let
   in.
@@ -1071,7 +1071,7 @@ watchShellOptions(domicile, options, (values) => {
 - `watchShellOptions(domicile, options, listener)` calls `listener` with the
   values now and on every change. A change needs no rebuild or reload.
   With React, `useShellOptions(domicile, options)`
-  (`@domicile-desktop/react/use-shell-options`) is the values, rerendering on
+  (`@domicile-desktop/sdk-react/use-shell-options`) is the values, rerendering on
   each change.
 - An option the config leaves out takes its default. An unknown key or a bad
   value is dropped and logged, so the shell starts whatever the file says.

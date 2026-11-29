@@ -5,7 +5,7 @@
     "@domicile-desktop/manganese-browser": "The pieces a browser window is drawn from: its bars, menus, popups and views, each placed by the shell on its own.",
     "@domicile-desktop/manganese-page-requests": "Each ask a page can make of the user, each placed by the shell on its own.",
     "@domicile-desktop/manganese-window-management": "The windows and the icons their clients name are one window manager.",
-    "@domicile-desktop/react": "The SDK's React bindings, each a hook or provider a shell imports on its own."
+    "@domicile-desktop/sdk-react": "The SDK's React bindings, each a hook or provider a shell imports on its own."
   },
   "types": {}
 }

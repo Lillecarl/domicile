@@ -11,7 +11,7 @@
 //
 // See `packages/manganese-wallpaper/docs/WALLPAPER.md`.
 
-import type { Theme } from "@domicile-desktop/component-library/theme-core";
+import type { Theme } from "@domicile-desktop/sdk-component-library/theme-core";
 
 import { COMMONS_TITLES } from "./commons-titles";
 import fallbackDark from "./fallback-dark.jpg";

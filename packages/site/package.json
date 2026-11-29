@@ -1,9 +1,9 @@
 {
   "dependencies": {
     "@cprussin/option-result": "catalog:",
-    "@domicile-desktop/component-library": "workspace:*",
-    "@domicile-desktop/react": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
     "@phosphor-icons/react": "catalog:",
     "@tailwindcss/browser": "catalog:",
     "@vercel/analytics": "catalog:",

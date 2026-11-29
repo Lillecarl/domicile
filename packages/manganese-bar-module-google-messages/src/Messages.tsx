@@ -1,13 +1,14 @@
-import { AnimatedChatIcon } from "@domicile-desktop/component-library/AnimatedChatIcon";
-/// <reference types="@domicile-desktop/react/elements" />
+import { AnimatedChatIcon } from "@domicile-desktop/sdk-component-library/AnimatedChatIcon";
 
-import { CountBadge } from "@domicile-desktop/component-library/CountBadge";
-import type { createHandle } from "@domicile-desktop/component-library/Popover";
-import { Popover } from "@domicile-desktop/component-library/Popover";
+/// <reference types="@domicile-desktop/sdk-react/elements" />
+
 import { useKeepsKeyboard } from "@domicile-desktop/manganese-bar/panel-keyboard";
 import { PermissionAsk } from "@domicile-desktop/manganese-page-requests/PermissionAsk";
 import { usePermissionRequest } from "@domicile-desktop/manganese-page-requests/usePermissionRequest";
 import { WEBVIEW_FOCUS_REQUEST_EVENT } from "@domicile-desktop/sdk/webview-element";
+import { CountBadge } from "@domicile-desktop/sdk-component-library/CountBadge";
+import type { createHandle } from "@domicile-desktop/sdk-component-library/Popover";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
 import { useEffect, useState } from "react";
 import { css } from "../styled-system/css";
 import { barButton } from "../styled-system/patterns";

@@ -1,9 +1,9 @@
-import { AnimatedBellIcon } from "@domicile-desktop/component-library/AnimatedBellIcon";
-import { CountBadge } from "@domicile-desktop/component-library/CountBadge";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
 import type { NotificationsHandle } from "@domicile-desktop/manganese-notifications/notifications-context";
 import { bellId } from "@domicile-desktop/manganese-notifications/notifications-context";
+import { AnimatedBellIcon } from "@domicile-desktop/sdk-component-library/AnimatedBellIcon";
+import { CountBadge } from "@domicile-desktop/sdk-component-library/CountBadge";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
 
 import { barButton } from "../styled-system/patterns";
 

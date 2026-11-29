@@ -1,4 +1,3 @@
-import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { eachOf } from "@domicile-desktop/sdk/streams";
 import type {
@@ -6,6 +5,7 @@ import type {
   UnlockRefusal,
   UnlockRefused,
 } from "@domicile-desktop/sdk/system";
+import { watchHost } from "@domicile-desktop/sdk-react/watch-host";
 import { useCallback, useEffect, useState } from "react";
 import { uptime } from "./uptime";
 

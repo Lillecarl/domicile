@@ -1,5 +1,5 @@
-import { Button } from "@domicile-desktop/component-library/Button";
 import type { FrozenDesk } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import type { PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

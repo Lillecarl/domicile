@@ -39,7 +39,7 @@ workspace, the SDK resolves to TypeScript source and `catalog:` /
 `workspace:*` work, so a broken package would still build there. This
 directory depends on the SDK by version, like a shell in another repo.
 
-[`/packages/chrome-sdk/tests/test-out-of-tree-shell.sh`](/packages/chrome-sdk/tests/test-out-of-tree-shell.sh)
+[`/packages/sdk/tests/test-out-of-tree-shell.sh`](/packages/sdk/tests/test-out-of-tree-shell.sh)
 packs the SDK, copies this directory out of the repo, installs the tarball and
 builds. It runs in `turbo test`. It catches:
 

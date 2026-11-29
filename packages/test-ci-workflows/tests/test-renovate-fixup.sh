@@ -45,7 +45,7 @@ setup() {
   git -C "$WORK/repo" config user.email renovate@example.invalid
   git -C "$WORK/repo" config user.name renovate
   mkdir -p "$WORK/repo/.github/scripts" "$WORK/repo/.changeset" \
-    "$WORK/repo/packages/chrome-sdk"
+    "$WORK/repo/packages/sdk"
   echo layer-4.5.4 >"$WORK/repo/layer.js"
   cp "$FIXUP" "$WORK/repo/.github/scripts/"
   echo '{"catalog":{"zod":"^4.5.4"}}' >"$WORK/repo/package.json"
@@ -71,7 +71,7 @@ case "$*" in
   "install --lockfile-only")
     sed -n 's/.*"zod":"^\([0-9.]*\)".*/lock-\1/p' package.json >bun.lock ;;
   "install --frozen-lockfile") ;;
-  # Run in packages/chrome-sdk; the layer bundles the locked zod.
+  # Run in packages/sdk; the layer bundles the locked zod.
   "run generate") sed 's/lock/layer/' ../../bun.lock >../../layer.js ;;
   *) echo "bun called with: $*" >&2; exit 1 ;;
 esac

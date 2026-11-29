@@ -1,7 +1,7 @@
 # @domicile-desktop/system-backlight
 
 Screen brightness for a Domicile shell, on the `files`, `processes` and `dbus`
-namespaces of the [`Domicile`](/packages/chrome-sdk/src/desktop/desktop.ts) a
+namespaces of the [`Domicile`](/packages/sdk/src/desktop/desktop.ts) a
 shell is handed. See
 [SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md).
 
@@ -46,7 +46,7 @@ await set(0.5);
 
 ## React
 
-`./react`, for a shell on [`@domicile-desktop/react`](../react/README.md):
+`./react`, for a shell on [`@domicile-desktop/sdk-react`](../sdk-react/README.md):
 
 - `useBacklightLevel()`, `useHasBacklight()`: `undefined` until read.
 - `useAutoBrightness(domicile, enabled)`: runs automatic brightness while

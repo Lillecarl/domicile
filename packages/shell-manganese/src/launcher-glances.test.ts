@@ -4,7 +4,7 @@ import {
   Inbox,
   InboxReading,
 } from "@domicile-desktop/manganese-notifications/inbox";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 
 import { launcherGlancesOf } from "./launcher-glances";

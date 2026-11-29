@@ -4,8 +4,8 @@ import { applicationsConfigSchema } from "@domicile-desktop/manganese-launcher/a
 import { floatingRulesSchema } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
 
 import { exec } from "@domicile-desktop/manganese-window-management/keyboard/commands";
-import { FakeDomicile } from "@domicile-desktop/react/fake-domicile";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { FakeDomicile } from "@domicile-desktop/sdk-react/fake-domicile";
 import { act, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 

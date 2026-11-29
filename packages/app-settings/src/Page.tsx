@@ -1,4 +1,4 @@
-import { Button } from "@domicile-desktop/component-library/Button";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import type { ReactNode } from "react";
 
 import { css } from "../styled-system/css";

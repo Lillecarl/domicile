@@ -1,6 +1,6 @@
 "use client";
 
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/ssr/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
 import type { ReactNode } from "react";

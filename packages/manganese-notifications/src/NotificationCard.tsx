@@ -1,4 +1,3 @@
-import { Avatar } from "@domicile-desktop/component-library/Avatar";
 import type {
   Notification,
   NotificationAction,
@@ -7,6 +6,7 @@ import {
   DEFAULT_NOTIFICATION_ACTION,
   INLINE_REPLY_NOTIFICATION_ACTION,
 } from "@domicile-desktop/sdk/notification";
+import { Avatar } from "@domicile-desktop/sdk-component-library/Avatar";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/ssr/WarningCircle";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import type { ReactNode } from "react";

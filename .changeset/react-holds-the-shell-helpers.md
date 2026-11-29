@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/react": minor
+"@domicile-desktop/sdk-react": minor
 "@domicile-desktop/manganese": patch
 "@domicile-desktop/manganese-bar": patch
 "@domicile-desktop/manganese-browser": patch
@@ -23,4 +23,4 @@
 "@domicile-desktop/test-ci-workflows": patch
 ---
 
-`@domicile-desktop/react` has the helpers that were in `@domicile-desktop/manganese-host`, which is gone: `use-shell-options`, `use-requests`, `use-named-icons`, `followed-icon-theme`, `watch-host`, `use-provided` and `superseded`. JSX types for `<app>` and `<webview>` are `@domicile-desktop/react/elements`. `useProvided` throws `<what> was not provided`, and `useDomicile` and `useAppDomicile` use it.
+`@domicile-desktop/sdk-react` has the helpers that were in `@domicile-desktop/manganese-host`, which is gone: `use-shell-options`, `use-requests`, `use-named-icons`, `followed-icon-theme`, `watch-host`, `use-provided` and `superseded`. JSX types for `<app>` and `<webview>` are `@domicile-desktop/sdk-react/elements`. `useProvided` throws `<what> was not provided`, and `useDomicile` and `useAppDomicile` use it.

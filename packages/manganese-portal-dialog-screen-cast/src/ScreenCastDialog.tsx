@@ -1,5 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
 import { onDesk } from "@domicile-desktop/manganese-portal-dialog/on-frame";
 import { usePicking } from "@domicile-desktop/manganese-portal-dialog/picking";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
@@ -30,6 +28,8 @@ import {
   SHELL_APP_ID,
   CastSource as Source,
 } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 

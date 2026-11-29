@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

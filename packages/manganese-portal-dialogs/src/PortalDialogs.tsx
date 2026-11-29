@@ -1,7 +1,3 @@
-import { desktopFolders } from "@domicile-desktop/component-library/folders";
-import { DialogOrigin } from "@domicile-desktop/component-library/ModalDialog";
-import { useApps } from "@domicile-desktop/component-library/useApps";
-import { useLeavingRows } from "@domicile-desktop/component-library/useLeavingRows";
 import type {
   AskedKind,
   AskedRequest,
@@ -28,7 +24,6 @@ import { ScreenshotPortalDialog } from "@domicile-desktop/manganese-portal-dialo
 import { PickColorPortalDialog } from "@domicile-desktop/manganese-portal-dialog-screenshot/PickColorDialog";
 import { UsbPortalDialog } from "@domicile-desktop/manganese-portal-dialog-usb";
 import { WallpaperPortalDialog } from "@domicile-desktop/manganese-portal-dialog-wallpaper";
-import { usePortalRequests } from "@domicile-desktop/react/portals";
 import { CastClaimKind } from "@domicile-desktop/sdk/cast";
 import type { Browser } from "@domicile-desktop/sdk/desktop/browser";
 import type { Portals } from "@domicile-desktop/sdk/desktop/portals";
@@ -41,6 +36,11 @@ import {
   PortalAnswer,
   PortalKind,
 } from "@domicile-desktop/sdk/portal";
+import { desktopFolders } from "@domicile-desktop/sdk-component-library/folders";
+import { DialogOrigin } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { useApps } from "@domicile-desktop/sdk-component-library/useApps";
+import { useLeavingRows } from "@domicile-desktop/sdk-component-library/useLeavingRows";
+import { usePortalRequests } from "@domicile-desktop/sdk-react/portals";
 import type { ComponentType } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { askingWindow } from "./asking-window";

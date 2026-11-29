@@ -1,6 +1,6 @@
 import type { Option } from "@cprussin/option-result";
-import type { SharedWatch } from "@domicile-desktop/react/shared-watch";
-import { useSharedWatch } from "@domicile-desktop/react/use-shared-watch";
+import type { SharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import type { Battery as BatteryReading } from "@domicile-desktop/system-battery/battery";
 
 import { cva } from "../styled-system/css";

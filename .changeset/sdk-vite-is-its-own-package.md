@@ -2,7 +2,7 @@
 "@domicile-desktop/app-history": patch
 "@domicile-desktop/app-settings": patch
 "@domicile-desktop/builder": patch
-"@domicile-desktop/component-library": major
+"@domicile-desktop/sdk-component-library": major
 "@domicile-desktop/dev-shell": patch
 "@domicile-desktop/manganese": patch
 "@domicile-desktop/shell-simple": patch

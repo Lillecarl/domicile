@@ -1,6 +1,5 @@
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { usePointerConfinement } from "@domicile-desktop/react/pointer-confinement";
 import type { AppFocusReleaseRequest } from "@domicile-desktop/sdk/app-element";
 import {
   APP_FOCUS_RELEASE_REQUESTED_EVENT,
@@ -9,6 +8,7 @@ import {
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { WindowState } from "@domicile-desktop/sdk/window-state";
+import { usePointerConfinement } from "@domicile-desktop/sdk-react/pointer-confinement";
 import { useContext, useEffect, useRef, useState } from "react";
 import { css, cx } from "../styled-system/css";
 import { AppPopup } from "./AppPopup";

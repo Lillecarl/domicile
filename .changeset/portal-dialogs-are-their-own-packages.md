@@ -1,6 +1,6 @@
 ---
 "@domicile-desktop/builder": patch
-"@domicile-desktop/component-library": major
+"@domicile-desktop/sdk-component-library": major
 "@domicile-desktop/manganese": patch
 "@domicile-desktop/manganese-bar-module-sharing": patch
 "@domicile-desktop/manganese-window-management": patch

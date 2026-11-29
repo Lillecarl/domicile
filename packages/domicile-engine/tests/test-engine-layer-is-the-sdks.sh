@@ -5,11 +5,11 @@
 # The engine evaluates the file to build the `Domicile` it hands a shell and
 # the `AppDomicile` it hands an app, so an SDK change that is not regenerated
 # hands every module an object that no longer matches its types. Fix with
-# `bun run generate` in `packages/chrome-sdk`, which is an engine change.
+# `bun run generate` in `packages/sdk`, which is an engine change.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-SDK="$ROOT/packages/chrome-sdk"
+SDK="$ROOT/packages/sdk"
 CHECKED_IN="$ROOT/packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_layer.js"
 [ -f "$CHECKED_IN" ] || { echo "no $CHECKED_IN" >&2; exit 1; }
 command -v bun >/dev/null 2>&1 || {
@@ -29,6 +29,6 @@ if cmp -s "$CHECKED_IN" "$WORK/domicile_layer.js"; then
   echo "all ok"
 else
   echo "  FAIL  domicile_layer.js is what the SDK bundles"
-  echo "    run \`bun run generate\` in packages/chrome-sdk"
+  echo "    run \`bun run generate\` in packages/sdk"
   exit 1
 fi

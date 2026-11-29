@@ -1,16 +1,19 @@
-import { AnimatedCheckIcon } from "@domicile-desktop/component-library/AnimatedCheckIcon";
-import { AnimatedCloseIcon } from "@domicile-desktop/component-library/AnimatedCloseIcon";
-import { AnimatedDownloadIcon } from "@domicile-desktop/component-library/AnimatedDownloadIcon";
-import { Button } from "@domicile-desktop/component-library/Button";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { Panel, PanelAction } from "@domicile-desktop/component-library/Panel";
-import { PanelNote } from "@domicile-desktop/component-library/PanelNote";
-import { Popover } from "@domicile-desktop/component-library/Popover";
-import type { MovingRow } from "@domicile-desktop/component-library/useLeavingRows";
-import { useLeavingRows } from "@domicile-desktop/component-library/useLeavingRows";
 import type { Download } from "@domicile-desktop/sdk/desktop/downloads";
 import { DownloadState } from "@domicile-desktop/sdk/desktop/downloads";
+import { AnimatedCheckIcon } from "@domicile-desktop/sdk-component-library/AnimatedCheckIcon";
+import { AnimatedCloseIcon } from "@domicile-desktop/sdk-component-library/AnimatedCloseIcon";
+import { AnimatedDownloadIcon } from "@domicile-desktop/sdk-component-library/AnimatedDownloadIcon";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import {
+  Panel,
+  PanelAction,
+} from "@domicile-desktop/sdk-component-library/Panel";
+import { PanelNote } from "@domicile-desktop/sdk-component-library/PanelNote";
+import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
+import type { MovingRow } from "@domicile-desktop/sdk-component-library/useLeavingRows";
+import { useLeavingRows } from "@domicile-desktop/sdk-component-library/useLeavingRows";
 import { nothingOpens } from "@domicile-desktop/system-apps/opens";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr/ArrowSquareOut";
 import { BroomIcon } from "@phosphor-icons/react/dist/ssr/Broom";

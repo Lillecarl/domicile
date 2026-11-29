@@ -1,6 +1,6 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { Kbd } from "@domicile-desktop/component-library/Kbd";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { Kbd } from "@domicile-desktop/sdk-component-library/Kbd";
 import { BroomIcon } from "@phosphor-icons/react/dist/ssr/Broom";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
 import { useEffect, useRef } from "react";

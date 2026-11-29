@@ -1,7 +1,7 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Field } from "@domicile-desktop/component-library/Field";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { Input } from "@domicile-desktop/component-library/Input";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Field } from "@domicile-desktop/sdk-component-library/Field";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/ssr/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
 import type {

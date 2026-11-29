@@ -1,6 +1,3 @@
-import { Button } from "@domicile-desktop/component-library/Button";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
 import type {
@@ -9,6 +6,9 @@ import type {
   PortalKind,
 } from "@domicile-desktop/sdk/portal";
 import { PortalAnswer as Answer } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";

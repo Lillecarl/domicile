@@ -95,7 +95,7 @@ The Settings app removes extensions by editing these lists. It has no
 switch for an extension as a whole: its Profiles page and the tray's menu
 switch it in one profile, through `set_extension_enabled` with a `profile`, or
 through a change of that profile's `extensions` list when the list switches it
-(`switchInConfig` in `chrome-sdk`'s `desktop/config.ts`). A folder loaded from
+(`switchInConfig` in `sdk`'s `desktop/config.ts`). A folder loaded from
 the Extensions page asks which profiles to turn it on in, and Cancel
 uninstalls it ([SETTINGS.md](/docs/SETTINGS.md)).
 
@@ -368,7 +368,7 @@ interface DomicileExtension {
   - Manganese draws it as the tray's menu: see
     [TOP-BAR.md](/packages/shell-manganese/docs/TOP-BAR.md#tray).
 
-SDK side: the `DomicileHost` types in `packages/chrome-sdk`, and the tray,
+SDK side: the `DomicileHost` types in `packages/sdk`, and the tray,
 its menu and popup panel in `packages/manganese-bar-module-tray/src/`.
 
 ### Tabs

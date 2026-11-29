@@ -1,6 +1,6 @@
-import { watchHost } from "@domicile-desktop/react/watch-host";
 import type { ClipboardEntry } from "@domicile-desktop/sdk/desktop/clipboard";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
+import { watchHost } from "@domicile-desktop/sdk-react/watch-host";
 import { useEffect, useState } from "react";
 
 /**

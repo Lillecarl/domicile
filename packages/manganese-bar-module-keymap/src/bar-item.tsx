@@ -1,5 +1,5 @@
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
 import { KeymapChoice } from "@domicile-desktop/sdk/keymap-choice";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { use, useCallback } from "react";
 
 import { deskKeymaps } from "./desk-keymaps";

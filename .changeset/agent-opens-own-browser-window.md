@@ -3,7 +3,7 @@
 "@domicile-desktop/engine": minor
 "@domicile-desktop/sdk": minor
 "@domicile-desktop/manganese-window-management": minor
-"@domicile-desktop/component-library": patch
+"@domicile-desktop/sdk-component-library": patch
 "@domicile-desktop/manganese-bar-module-gmail": patch
 ---
 

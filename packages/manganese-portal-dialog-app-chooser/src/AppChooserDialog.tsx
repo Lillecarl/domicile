@@ -1,4 +1,3 @@
-import { AppChooser } from "@domicile-desktop/component-library/AppChooser";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
 import type {
@@ -7,6 +6,7 @@ import type {
   PortalKind,
 } from "@domicile-desktop/sdk/portal";
 import { PortalAnswer as Answer } from "@domicile-desktop/sdk/portal";
+import { AppChooser } from "@domicile-desktop/sdk-component-library/AppChooser";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 
 /** {@link AppChooserDialog}, drawn for a {@link PortalKind.AppChooser} request. */

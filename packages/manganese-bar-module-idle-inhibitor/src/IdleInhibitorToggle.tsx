@@ -1,5 +1,5 @@
-import { AnimatedEyeIcon } from "@domicile-desktop/component-library/AnimatedEyeIcon";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
+import { AnimatedEyeIcon } from "@domicile-desktop/sdk-component-library/AnimatedEyeIcon";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
 import { useSyncExternalStore } from "react";
 
 import { cva } from "../styled-system/css";

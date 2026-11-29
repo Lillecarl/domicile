@@ -1,8 +1,8 @@
-import type { Detail } from "@domicile-desktop/component-library/DetailList";
-import { DetailList } from "@domicile-desktop/component-library/DetailList";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { PanelNote } from "@domicile-desktop/component-library/PanelNote";
-import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
+import type { Detail } from "@domicile-desktop/sdk-component-library/DetailList";
+import { DetailList } from "@domicile-desktop/sdk-component-library/DetailList";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { PanelNote } from "@domicile-desktop/sdk-component-library/PanelNote";
+import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
 import type { NetworkInterface } from "@domicile-desktop/system-network/interfaces";
 import { NetworkIcon } from "@phosphor-icons/react/dist/ssr/Network";
 import type { Addresses } from "./addressing";

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { Option, Result } from "@cprussin/option-result";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
-import { sharedWatch } from "@domicile-desktop/react/shared-watch";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
 import type { Network } from "@domicile-desktop/system-network/network";
 import { Connectivity, Link } from "@domicile-desktop/system-network/network";
 

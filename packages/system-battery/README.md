@@ -5,7 +5,7 @@ The battery for a Domicile shell, from UPower over the system bus.
 - Reads UPower's DisplayDevice: the combined charge of every battery and
   whether a charger is connected.
 - Built on the desktop's `dbus` namespace
-  ([`@domicile-desktop/sdk`](../chrome-sdk/README.md)). See
+  ([`@domicile-desktop/sdk`](../sdk/README.md)). See
   [SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md).
 - Needs `upower` running. Without it, calls fail with a `Dbus` error.
 
@@ -42,7 +42,7 @@ watched.match({
 ## React
 
 `@domicile-desktop/system-battery/react`, for a shell on
-[`@domicile-desktop/react`](../react/README.md):
+[`@domicile-desktop/sdk-react`](../sdk-react/README.md):
 
 - `useBattery()`: the reading, `undefined` until UPower answers.
 - `useHasBattery()`: whether `/sys` lists a battery, looked at every 10s.

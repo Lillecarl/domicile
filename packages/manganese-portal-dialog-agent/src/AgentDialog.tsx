@@ -1,14 +1,4 @@
 import { CheckboxGroup } from "@base-ui/react/checkbox-group";
-import { Button } from "@domicile-desktop/component-library/Button";
-import {
-  CheckboxRow,
-  ChoiceList,
-  RadioRow,
-} from "@domicile-desktop/component-library/ChoiceRow";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { ModalDialog } from "@domicile-desktop/component-library/ModalDialog";
-import { Switch } from "@domicile-desktop/component-library/Switch";
-import type { App } from "@domicile-desktop/component-library/useApps";
 import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import type { Presence } from "@domicile-desktop/manganese-portal-dialog/presence";
 import { WindowIcon } from "@domicile-desktop/manganese-portal-dialog/WindowIcon";
@@ -19,6 +9,16 @@ import type {
   PortalKind,
 } from "@domicile-desktop/sdk/portal";
 import { PortalAnswer as Answer } from "@domicile-desktop/sdk/portal";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import {
+  CheckboxRow,
+  ChoiceList,
+  RadioRow,
+} from "@domicile-desktop/sdk-component-library/ChoiceRow";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
+import type { App } from "@domicile-desktop/sdk-component-library/useApps";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import { SquaresFourIcon } from "@phosphor-icons/react/dist/ssr/SquaresFour";

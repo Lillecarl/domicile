@@ -2,9 +2,9 @@
 // clearing leaves.
 
 import { Downloads } from "@domicile-desktop/manganese-bar-module-downloads";
-import { DomicileProvider } from "@domicile-desktop/react/domicile-provider";
 import { desktop } from "@domicile-desktop/sdk/desktop/desktop";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { DomicileProvider } from "@domicile-desktop/sdk-react/domicile-provider";
 
 import { Bar } from "../Bar";
 

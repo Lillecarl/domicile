@@ -80,7 +80,7 @@ See [ONE-PAGE-FOR-THE-DESK.md](ONE-PAGE-FOR-THE-DESK.md).
 - **Control:** the page calls the compositor through the `domicile` handed to
   its `Shell`. The engine makes it when it runs the shell on the shell's
   origin, and forwards calls to the compositor's control socket. See
-  [the SDK's README](/packages/chrome-sdk/README.md#design).
+  [the SDK's README](/packages/sdk/README.md#design).
 - **Serving:** the engine serves the shell over `domicile://`, so no port is
   bound. See [DOMICILE-SCHEME.md](DOMICILE-SCHEME.md).
 
@@ -180,13 +180,13 @@ Outside the default members (needs Smithay and native Wayland; build in
 
 Web side:
 
-- `packages/chrome-sdk`: the shell API (elements, the types of the desktop a
+- `packages/sdk`: the shell API (elements, the types of the desktop a
   shell is handed, measurement, input).
-- `packages/react`: React for a shell or app: mounting, the desktop as
+- `packages/sdk-react`: React for a shell or app: mounting, the desktop as
   context, hooks over its state, shared watches.
 - `packages/system-battery`: the battery from UPower, on the SDK's system
   calls.
-- `packages/component-library`: shared components and the Panda preset.
+- `packages/sdk-component-library`: shared components and the Panda preset.
 - `packages/manganese-portal-dialogs`: `PortalDialogs`, which draws each portal request
   with its dialog from a `packages/manganese-portal-dialog-<interface>` package, one per
   portal, on the shared pieces in `packages/manganese-portal-dialog`.

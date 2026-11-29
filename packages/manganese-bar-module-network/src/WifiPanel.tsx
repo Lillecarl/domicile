@@ -1,21 +1,21 @@
 import type { Option, Result } from "@cprussin/option-result";
-import { Button } from "@domicile-desktop/component-library/Button";
-import type { Detail } from "@domicile-desktop/component-library/DetailList";
-import { DetailList } from "@domicile-desktop/component-library/DetailList";
-import { DrilldownPage } from "@domicile-desktop/component-library/Drilldown";
-import { EmptyState } from "@domicile-desktop/component-library/EmptyState";
-import { IconButton } from "@domicile-desktop/component-library/IconButton";
-import { Input } from "@domicile-desktop/component-library/Input";
-import { List, ListRow } from "@domicile-desktop/component-library/ListRow";
-import { Loading } from "@domicile-desktop/component-library/Loading";
-import { PanelFooter } from "@domicile-desktop/component-library/PanelFooter";
-import { PanelSection } from "@domicile-desktop/component-library/PanelSection";
-import { Switch } from "@domicile-desktop/component-library/Switch";
-import { Tooltip } from "@domicile-desktop/component-library/Tooltip";
-import { useRequests } from "@domicile-desktop/react/use-requests";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { logger } from "@domicile-desktop/sdk/logger";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import type { Detail } from "@domicile-desktop/sdk-component-library/DetailList";
+import { DetailList } from "@domicile-desktop/sdk-component-library/DetailList";
+import { DrilldownPage } from "@domicile-desktop/sdk-component-library/Drilldown";
+import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
+import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
+import { Input } from "@domicile-desktop/sdk-component-library/Input";
+import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
+import { Loading } from "@domicile-desktop/sdk-component-library/Loading";
+import { PanelFooter } from "@domicile-desktop/sdk-component-library/PanelFooter";
+import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
+import { Tooltip } from "@domicile-desktop/sdk-component-library/Tooltip";
+import { useRequests } from "@domicile-desktop/sdk-react/use-requests";
 import type {
   Wifi,
   WifiConnection,

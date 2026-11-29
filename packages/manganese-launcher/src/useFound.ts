@@ -1,5 +1,5 @@
-import { superseded } from "@domicile-desktop/react/superseded";
 import type { DomicileFileSearch } from "@domicile-desktop/sdk/domicile-host";
+import { superseded } from "@domicile-desktop/sdk-react/superseded";
 import { useEffect, useState } from "react";
 
 import type { After } from "./after";

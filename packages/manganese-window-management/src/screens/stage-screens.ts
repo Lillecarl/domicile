@@ -1,9 +1,8 @@
 // The per-screen data the stage draws: the screen's rectangles, its workspace
 // and where that workspace's windows go.
 
-import type { Display } from "@domicile-desktop/component-library/display-source";
-
 import { TOP_BAR } from "@domicile-desktop/manganese-bar/TopBar";
+import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
 import type { Float } from "../floating/float";
 import { onScreen } from "../floating/float";
 import type { Geometry, Screenful } from "../placement";

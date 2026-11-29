@@ -1,4 +1,4 @@
-import { AppChooser } from "@domicile-desktop/component-library/AppChooser";
+import { AppChooser } from "@domicile-desktop/sdk-component-library/AppChooser";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import type { Openers } from "@domicile-desktop/system-apps/openers";
 import { openers } from "@domicile-desktop/system-apps/openers";

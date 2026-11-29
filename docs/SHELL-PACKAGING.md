@@ -27,7 +27,7 @@ my-desktop/
   "type": "module",
   "scripts": { "build": "vite build" },
   "dependencies": {
-    "@domicile-desktop/react": "next",
+    "@domicile-desktop/sdk-react": "next",
     "react": "^19",
     "react-dom": "^19"
   },
@@ -40,12 +40,12 @@ my-desktop/
 
 ```tsx
 // src/index.tsx
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 /// <reference types="vite/client" />
 import "./style.css";
 
-import { mount } from "@domicile-desktop/react/mount";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 
 /** Every window side by side. */
 const Desktop = () => (

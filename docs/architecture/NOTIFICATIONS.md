@@ -29,7 +29,7 @@ shell ─ dismissNotifications(ids) / invokeNotificationAction(id, key)
 | A page's notification names its browser window (`x-domicile-browser-window`) | patch 0172, `components/domicile/browser/notification_window.{h,cc}`, `guard-notification-window.sh` |
 | A site's notification carries the site's favicon as its application icon | patch 0239, `guard-notification-site-icon.sh` |
 | SDK: `DomicileNotification`, `notifications`, `dismissNotifications`, `invokeNotificationAction`, `replyToNotification`; `Notification` | `@domicile-desktop/sdk/domicile-host`, `@domicile-desktop/sdk/notification` |
-| `Toaster` component | `@domicile-desktop/component-library/Toaster` |
+| `Toaster` component | `@domicile-desktop/sdk-component-library/Toaster` |
 | Manganese toasts, bell and drawer | `packages/manganese-notifications/src/` |
 
 ## Key decisions

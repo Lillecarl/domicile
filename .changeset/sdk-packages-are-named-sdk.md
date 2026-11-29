@@ -1,0 +1,82 @@
+---
+"@domicile-desktop/app-history": patch
+"@domicile-desktop/app-host-client": patch
+"@domicile-desktop/app-host-electron": major
+"@domicile-desktop/app-settings": patch
+"@domicile-desktop/builder": patch
+"@domicile-desktop/distro": patch
+"@domicile-desktop/engine": patch
+"@domicile-desktop/manganese": patch
+"@domicile-desktop/manganese-address": patch
+"@domicile-desktop/manganese-bar": patch
+"@domicile-desktop/manganese-bar-module-battery": patch
+"@domicile-desktop/manganese-bar-module-bluetooth": patch
+"@domicile-desktop/manganese-bar-module-brightness": patch
+"@domicile-desktop/manganese-bar-module-cast": patch
+"@domicile-desktop/manganese-bar-module-clock": patch
+"@domicile-desktop/manganese-bar-module-downloads": patch
+"@domicile-desktop/manganese-bar-module-gmail": patch
+"@domicile-desktop/manganese-bar-module-google-messages": patch
+"@domicile-desktop/manganese-bar-module-idle-inhibitor": patch
+"@domicile-desktop/manganese-bar-module-keymap": patch
+"@domicile-desktop/manganese-bar-module-launcher-button": patch
+"@domicile-desktop/manganese-bar-module-mode": patch
+"@domicile-desktop/manganese-bar-module-network": patch
+"@domicile-desktop/manganese-bar-module-notifications": patch
+"@domicile-desktop/manganese-bar-module-sharing": patch
+"@domicile-desktop/manganese-bar-module-theme-switch": patch
+"@domicile-desktop/manganese-bar-module-tray": patch
+"@domicile-desktop/manganese-bar-module-volume": patch
+"@domicile-desktop/manganese-bar-module-workspace-switcher": patch
+"@domicile-desktop/manganese-browser": patch
+"@domicile-desktop/manganese-clipboard": patch
+"@domicile-desktop/manganese-inbox-gmail": patch
+"@domicile-desktop/manganese-launcher": patch
+"@domicile-desktop/manganese-lock": patch
+"@domicile-desktop/manganese-notifications": patch
+"@domicile-desktop/manganese-page-requests": patch
+"@domicile-desktop/manganese-portal-dialog": patch
+"@domicile-desktop/manganese-portal-dialog-access": patch
+"@domicile-desktop/manganese-portal-dialog-account": patch
+"@domicile-desktop/manganese-portal-dialog-agent": patch
+"@domicile-desktop/manganese-portal-dialog-app-chooser": patch
+"@domicile-desktop/manganese-portal-dialog-dynamic-launcher": patch
+"@domicile-desktop/manganese-portal-dialog-file-chooser": patch
+"@domicile-desktop/manganese-portal-dialog-global-shortcuts": patch
+"@domicile-desktop/manganese-portal-dialog-input-capture": patch
+"@domicile-desktop/manganese-portal-dialog-print": patch
+"@domicile-desktop/manganese-portal-dialog-remote-desktop": patch
+"@domicile-desktop/manganese-portal-dialog-screen-cast": patch
+"@domicile-desktop/manganese-portal-dialog-screenshot": patch
+"@domicile-desktop/manganese-portal-dialog-usb": patch
+"@domicile-desktop/manganese-portal-dialog-wallpaper": patch
+"@domicile-desktop/manganese-portal-dialogs": patch
+"@domicile-desktop/manganese-quick-settings": patch
+"@domicile-desktop/manganese-wallpaper": patch
+"@domicile-desktop/manganese-window-management": patch
+"@domicile-desktop/sdk": patch
+"@domicile-desktop/sdk-component-library": major
+"@domicile-desktop/sdk-react": major
+"@domicile-desktop/shell-simple": patch
+"@domicile-desktop/shell-splash": patch
+"@domicile-desktop/site": patch
+"@domicile-desktop/system-apps": patch
+"@domicile-desktop/system-audio": patch
+"@domicile-desktop/system-backlight": patch
+"@domicile-desktop/system-battery": patch
+"@domicile-desktop/system-bluetooth": patch
+"@domicile-desktop/system-network": patch
+"@domicile-desktop/test-architecture": patch
+"@domicile-desktop/test-ci-workflows": patch
+"@domicile-desktop/test-duplication": patch
+"@domicile-desktop/test-harness-e2e": patch
+"@domicile-desktop/test-harness-motion": patch
+"@domicile-desktop/test-harness-popovers": patch
+"@domicile-desktop/test-harness-stories": patch
+---
+
+`@domicile-desktop/react` is `@domicile-desktop/sdk-react` and
+`@domicile-desktop/component-library` is
+`@domicile-desktop/sdk-component-library`: import and depend on them by those
+names. The SDK's directory is `packages/sdk`, and `electron-host`'s package is
+`@domicile-desktop/app-host-electron`.

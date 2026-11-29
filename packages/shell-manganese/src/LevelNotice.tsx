@@ -1,6 +1,6 @@
-import { AnimatedMicrophoneIcon } from "@domicile-desktop/component-library/AnimatedMicrophoneIcon";
-import { AnimatedSpeakerIcon } from "@domicile-desktop/component-library/AnimatedSpeakerIcon";
-import { LevelToast } from "@domicile-desktop/component-library/LevelToast";
+import { AnimatedMicrophoneIcon } from "@domicile-desktop/sdk-component-library/AnimatedMicrophoneIcon";
+import { AnimatedSpeakerIcon } from "@domicile-desktop/sdk-component-library/AnimatedSpeakerIcon";
+import { LevelToast } from "@domicile-desktop/sdk-component-library/LevelToast";
 import { SunIcon } from "@phosphor-icons/react/dist/ssr/Sun";
 import type { KeyLevel } from "./media-keys";
 import { LevelKind } from "./media-keys";

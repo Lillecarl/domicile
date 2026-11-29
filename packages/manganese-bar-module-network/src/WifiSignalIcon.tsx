@@ -1,4 +1,4 @@
-import { AnimatedWifiIcon } from "@domicile-desktop/component-library/AnimatedWifiIcon";
+import { AnimatedWifiIcon } from "@domicile-desktop/sdk-component-library/AnimatedWifiIcon";
 
 import type { Signal } from "./signal";
 import { signalOf } from "./signal";

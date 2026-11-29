@@ -17,7 +17,7 @@ What `domicile_protocol::wire_schema()` derives, a line either way.
 - **`packages/domicile-protocol/tests/schema.rs`**: fails when it is stale.
   Write it afresh with `cargo run -q -p domicile-protocol --example schema >
   packages/domicile-protocol/wire/protocol.schema.json`.
-- **`packages/chrome-sdk/tests/test-wire-schemas-match-the-protocol.sh`**:
+- **`packages/sdk/tests/test-wire-schemas-match-the-protocol.sh`**:
   fails when a file generated from it is stale: the e2e harness's
   `src/wire.ts`, the SDK's `src/desktop/portal-wire-schemas.ts` and
   `portal-wire-types.ts`, which its portal functions read requests and write
@@ -25,7 +25,7 @@ What `domicile_protocol::wire_schema()` derives, a line either way.
   sets of names (cursor shapes, display rotations, themes): `src/wire-enums.ts`,
   `components/domicile/common/wire_enums.h`, `mojom/wire_enums.mojom`,
   `domicile_cursor_shape.idl` and `domicile_theme.idl`. Fix with `bun run
-  generate` in `packages/chrome-sdk`.
+  generate` in `packages/sdk`.
 - **Order**: the mojom numbers those sets by position, so the generator keeps
   the Rust enum's order. schemars lists a set's undocumented variants first,
   so document every variant of one or none; the generator refuses a mix.

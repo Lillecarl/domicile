@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use smithay::utils::SERIAL_COUNTER;
 use tracing::warn;
 
+use crate::frame_publishing::Published;
 use crate::latency;
 use crate::latency::{Latency, Step as LatencyStep};
 use crate::spike_probes::parse_point;
@@ -45,6 +46,8 @@ pub struct LatencyRun {
     reported: bool,
     /// The display frame viz last reported, for a run that starts after it.
     frame: Option<Duration>,
+    /// When the measured app committed the frame waiting to go up, if one is.
+    waiting: Option<Instant>,
 }
 
 impl LatencyRun {
@@ -54,26 +57,51 @@ impl LatencyRun {
     /// answering commit, which only arrives here. See `latency.rs` for the
     /// measurements. Off unless `DOMICILE_SPIKE_LATENCY` is set.
     ///
-    /// `published` is how the engine took the frame, for the round's timeline.
-    pub fn drive(&mut self, app_id: &str, committed: Instant, held: bool, published: &str) {
+    /// `published` is how the engine took the frame. A frame that waits (for
+    /// its buffer's import, say) counts once it goes up; see
+    /// [`LatencyRun::waited_frame_taken`].
+    pub fn drive(&mut self, app_id: &str, committed: Instant, published: Published) {
         let (Some(_), Some(budget)) = (spike_latency_point(), spike_latency_budget()) else {
             return;
+        };
+        self.commit(budget, app_id, committed, published);
+    }
+
+    /// [`LatencyRun::drive`] with the run's `budget`, so a test needs no
+    /// environment.
+    fn commit(
+        &mut self,
+        budget: latency::Budget,
+        app_id: &str,
+        committed: Instant,
+        published: Published,
+    ) {
+        let label = match published {
+            Published::Held => "held",
+            Published::Copied { .. } => "copied",
+            Published::Waiting { .. } => "waiting",
+            Published::NotShown => "not shown",
         };
         // Start only once the engine has taken a frame. Before that the probe
         // refuses instantly, and the floor would spend its budget in one
         // callback and end as `ProbeWentDark`.
-        if !held {
-            // A frame the engine has not taken yet does not answer a key, but
-            // the round shows it, since its import can hold the answer back.
+        if !matches!(published, Published::Held | Published::Copied { .. }) {
+            // A frame the engine has not taken yet answers a key only once it
+            // goes up. The round shows it, since its import holds the answer
+            // back.
             if let Some(run) = self.run.as_mut() {
                 if takes_part(self.app.as_deref(), app_id) {
                     run.noted(
                         Instant::now(),
                         format!(
-                            "a commit {published} by the engine after {:.2}",
+                            "a commit {label} by the engine after {:.2}",
                             committed.elapsed().as_secs_f64() * 1000.0
                         ),
                     );
+                    // The newest waiting frame is the one that goes up.
+                    if matches!(published, Published::Waiting { .. }) {
+                        self.waiting = Some(committed);
+                    }
                 }
             }
             return;
@@ -84,6 +112,8 @@ impl LatencyRun {
             return;
         }
         self.app = Some(app_id.to_string());
+        // This commit's frame replaced any that waited.
+        self.waiting = None;
         // Taken out and put back; a dropped run restarts from an empty floor.
         let mut run = self.run.take().unwrap_or_else(|| self.new_run(budget));
         // Use the caller's timestamp from before `publish_frame`, so the import
@@ -92,12 +122,35 @@ impl LatencyRun {
         run.noted(
             Instant::now(),
             format!(
-                "{published} by the engine after {:.2}",
+                "{label} by the engine after {:.2}",
                 committed.elapsed().as_secs_f64() * 1000.0
             ),
         );
         self.run = Some(run);
         // Sampling happens in `step_the_latency`, not here.
+    }
+
+    /// Count a frame of `app_id` that waited and has now gone up as committed
+    /// when its client committed it, so its import counts as ours.
+    ///
+    /// Without this, a key answered by a buffer the engine had not imported
+    /// yet changes the probe point with no commit in the round, and the round
+    /// is dropped as moved before the answer.
+    pub fn waited_frame_taken(&mut self, app_id: &str) {
+        if !takes_part(self.app.as_deref(), app_id) {
+            return;
+        }
+        let (Some(run), Some(committed)) = (self.run.as_mut(), self.waiting.take()) else {
+            return;
+        };
+        run.committed(committed);
+        run.noted(
+            Instant::now(),
+            format!(
+                "the waiting commit went up after {:.2}",
+                committed.elapsed().as_secs_f64() * 1000.0
+            ),
+        );
     }
 
     /// Start the keystroke-to-pixel run when the engine takes a frame of
@@ -111,6 +164,11 @@ impl LatencyRun {
         let (Some(_), Some(budget)) = (spike_latency_point(), spike_latency_budget()) else {
             return;
         };
+        self.start(budget, app_id);
+    }
+
+    /// [`LatencyRun::frame_taken`] with the run's `budget`.
+    fn start(&mut self, budget: latency::Budget, app_id: &str) {
         if !takes_part(self.app.as_deref(), app_id) || self.run.is_some() {
             return;
         }
@@ -444,7 +502,46 @@ fn spike_latency_budget() -> Option<latency::Budget> {
 
 #[cfg(test)]
 mod tests {
-    use super::takes_part;
+    use std::time::{Duration, Instant};
+
+    use super::{takes_part, LatencyRun};
+    use crate::frame_publishing::Published;
+    use crate::latency::{Budget, Step};
+
+    #[test]
+    fn a_commit_that_waited_for_its_import_answers_the_key() {
+        let frame = Duration::from_micros(16_667);
+        let mut run = LatencyRun::default();
+        run.presented("app-1", Some(frame), None, None, None);
+        run.start(Budget::parse("1,2,40").unwrap(), "app-1");
+        let latency = run.run.as_mut().unwrap();
+        let mut now = Instant::now();
+        // The floor, at one color, until the round's key.
+        loop {
+            match latency.next(now) {
+                Step::Sample => latency.sampled(now + frame, 1),
+                Step::Wait => {}
+                Step::Press => break,
+            }
+            now += Duration::from_millis(1);
+        }
+        let committed = now + Duration::from_millis(1);
+        run.commit(
+            Budget::parse("1,2,40").unwrap(),
+            "app-1",
+            committed,
+            Published::Waiting { held: true },
+        );
+        // The import finishes and the frame goes up; then the probe sees it.
+        run.waited_frame_taken("app-1");
+        let latency = run.run.as_mut().unwrap();
+        now += Duration::from_millis(30);
+        assert_eq!(latency.next(now), Step::Sample);
+        latency.sampled(now + frame, 2);
+        let report = latency.report().unwrap();
+        assert_eq!(report.moved_before_commit, 0);
+        assert!(report.commit_to_pixel.is_some());
+    }
 
     #[test]
     fn a_frame_the_engine_takes_starts_the_run_without_a_commit() {

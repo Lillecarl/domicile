@@ -108,6 +108,7 @@ impl DomicileCompositor {
         for (app_id, frame) in shown {
             tracing::trace!(%app_id, frame, "the engine took a frame");
             self.frame_shown(&app_id);
+            self.latency_run.waited_frame_taken(&app_id);
             self.frame_pacing.callbacks.submitted(&app_id, frame);
         }
 
@@ -156,6 +157,7 @@ impl DomicileCompositor {
                     match waited {
                         Some(Ok(Some(frame))) => {
                             self.frame_shown(&app_id);
+                            self.latency_run.waited_frame_taken(&app_id);
                             self.frame_pacing.callbacks.submitted(&app_id, frame);
                         }
                         Some(Err(refused)) => {

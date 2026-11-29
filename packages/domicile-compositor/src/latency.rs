@@ -23,7 +23,9 @@
 //!   with no commit since the key came from an earlier frame, so the round is
 //!   dropped ([`Report::moved_before_commit`]). A change after a commit that
 //!   was skipped as too soon came from that commit, which is then the answer
-//!   ([`Report::answered_soon`]).
+//!   ([`Report::answered_soon`]). A commit whose frame waits (for its
+//!   buffer's import, say) is given to [`Latency::committed`] when the frame
+//!   goes up, with the commit's own time.
 //! - A key is pressed only once every frame the client committed has had
 //!   [`MAX_WAIT_FRAMES`] frames to reach the screen, and the probe point has
 //!   been read since ([`Report::waited_for_a_frame`]). Otherwise a second

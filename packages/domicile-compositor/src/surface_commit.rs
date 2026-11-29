@@ -486,17 +486,7 @@ impl DomicileCompositor {
                     // After the submit, so there is something to sample, but
                     // timed from `started` so the import and submit count as
                     // ours.
-                    self.latency_run.drive(
-                        app_id,
-                        started,
-                        matches!(published, Published::Held | Published::Copied { .. }),
-                        match published {
-                            Published::Held => "held",
-                            Published::Copied { .. } => "copied",
-                            Published::Waiting { .. } => "waiting",
-                            Published::NotShown => "not shown",
-                        },
-                    );
+                    self.latency_run.drive(app_id, started, published);
                     // The frame the engine will report, if it reached viz or
                     // goes up later.
                     let shown = match published {

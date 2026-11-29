@@ -212,7 +212,9 @@ client that ignores keys) found both:
   answered`. A commit sooner than an eighth of a frame after the key is passed
   over, but if the pixel then changes with no commit since, that commit drew it
   and is the answer: kitty 0.51 answers an Enter in about 2 ms. Counted as
-  `round(s) answered by a commit that came sooner than expected`.
+  `round(s) answered by a commit that came sooner than expected`. A commit
+  whose buffer the engine has not imported yet counts once its frame goes up,
+  timed from the commit, so the import counts as ours.
 - **A commit more than eight display frames after the key is discarded.** The
   worst real `key to commit` over 60 rounds was 44.11 ms (2.6 frames), so the
   cutoff leaves three times that. Counted as `round(s) whose commit came too

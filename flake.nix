@@ -1782,6 +1782,10 @@
                     "grep -E ' (WARN|ERROR) ' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
                     "grep -E 'toplevel created|brokered a frame sink|first frame' /tmp/domicile.log "
                     "| tail -5 | cut -c1-200 || true",
+                    # Whether the page embedded the window and viz could read
+                    # its frame.
+                    "grep -E 'embedding \"app|shown by no element|shown again|ProduceMemory|mailbox|"
+                    "software image|Switching to software|restart GPU' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
                     "tail -3 /tmp/foot.log | cut -c1-160",
                     # A crashing engine process: which one, and its crashing thread.
                     "coredumpctl list --no-pager --no-legend 2>/dev/null | tail -2 | cut -c1-150 || true",
@@ -1891,6 +1895,8 @@
                     "grep -E ' (WARN|ERROR) ' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
                     "grep -E 'toplevel created|toplevel drew|kept frame|window is blank|will be blank|"
                     "Switching to software|ProduceMemory' /tmp/domicile.log | tail -8 | cut -c1-200 || true",
+                    "grep -E 'embedding \"app|shown by no element|shown again|mailbox|software image|restart GPU' "
+                    "/tmp/domicile.log | tail -6 | cut -c1-200 || true",
                     "tail -3 /tmp/foot.log | cut -c1-160",
                 ]:
                     print(f"$ {command}")

@@ -1,0 +1,1798 @@
+{
+  "$defs": {
+    "AppCommand": {
+      "description": "The mouse's back or forward button, as Electron's app-command names it.",
+      "enum": ["browser-backward", "browser-forward"],
+      "type": "string"
+    },
+    "EditCommand": {
+      "description": "What webContents.undo and the rest of the Edit menu do at the page's focus.",
+      "enum": [
+        "undo",
+        "redo",
+        "cut",
+        "copy",
+        "paste",
+        "paste_and_match_style",
+        "delete",
+        "select_all",
+        "unselect",
+        "center_selection"
+      ],
+      "type": "string"
+    },
+    "EditFlags": {
+      "description": "What the page can do at a context menu's focus.",
+      "properties": {
+        "can_copy": {
+          "type": "boolean"
+        },
+        "can_cut": {
+          "type": "boolean"
+        },
+        "can_delete": {
+          "type": "boolean"
+        },
+        "can_edit_richly": {
+          "type": "boolean"
+        },
+        "can_paste": {
+          "type": "boolean"
+        },
+        "can_redo": {
+          "type": "boolean"
+        },
+        "can_select_all": {
+          "type": "boolean"
+        },
+        "can_undo": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "can_undo",
+        "can_redo",
+        "can_cut",
+        "can_copy",
+        "can_paste",
+        "can_delete",
+        "can_select_all",
+        "can_edit_richly"
+      ],
+      "type": "object"
+    },
+    "ElectronEvent": {
+      "description": "A line the engine writes and electron-host reads.",
+      "oneOf": [
+        {
+          "description": "The engine's answer to hello.",
+          "properties": {
+            "chrome_version": {
+              "description": "Chrome's full version.",
+              "type": "string"
+            },
+            "schemes": {
+              "description": "The apps' own schemes the engine registered as it started.",
+              "items": {
+                "$ref": "#/$defs/Scheme"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ready",
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "The engine's own user agent, which Electron's is made from.",
+              "type": "string"
+            }
+          },
+          "required": ["type", "schemes", "user_agent", "chrome_version"],
+          "type": "object"
+        },
+        {
+          "description": "A line the engine refused, or a hello.",
+          "properties": {
+            "type": {
+              "const": "refused",
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "why"],
+          "type": "object"
+        },
+        {
+          "description": "An open_window, or an allowed window_open_answer, opened its window.",
+          "properties": {
+            "type": {
+              "const": "window_opened",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "A request of the window's the engine refused.",
+          "properties": {
+            "type": {
+              "const": "window_refused",
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "why"],
+          "type": "object"
+        },
+        {
+          "description": "A page asked for a new window (window.open, a target=\"_blank\" link, a middle click): the app's setWindowOpenHandler decides, answered with window_open_answer.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "disposition": {
+              "type": "string"
+            },
+            "features": {
+              "type": "string"
+            },
+            "frame_name": {
+              "type": "string"
+            },
+            "referrer": {
+              "type": "string"
+            },
+            "type": {
+              "const": "window_open",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "ask",
+            "window",
+            "url",
+            "frame_name",
+            "features",
+            "disposition",
+            "referrer"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The main frame's DOMContentLoaded: Electron's dom-ready.",
+          "properties": {
+            "type": {
+              "const": "window_dom_ready",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "The page finished loading.",
+          "properties": {
+            "type": {
+              "const": "window_loaded",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "The page's title changed.",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "type": {
+              "const": "title_changed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "title"],
+          "type": "object"
+        },
+        {
+          "description": "The window closed.",
+          "properties": {
+            "type": {
+              "const": "window_closed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "The user asked to close the window: the app decides, as a BrowserWindow's `close` event.",
+          "properties": {
+            "type": {
+              "const": "close_asked",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "What the page is now, each time any of it changes.",
+          "properties": {
+            "crashed": {
+              "description": "Whether its renderer is gone.",
+              "type": "boolean"
+            },
+            "entries": {
+              "items": {
+                "$ref": "#/$defs/HistoryEntry"
+              },
+              "type": "array"
+            },
+            "focused": {
+              "description": "Whether it has the keyboard focus.",
+              "type": "boolean"
+            },
+            "frame_token": {
+              "description": "The main frame's token, as webFrameMain.fromFrameToken takes it.",
+              "type": "string"
+            },
+            "index": {
+              "description": "The entry shown.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "loading": {
+              "type": "boolean"
+            },
+            "pid": {
+              "description": "Its renderer's pid.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "process_id": {
+              "description": "Chromium's number for the renderer, as getProcessId gives it.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "routing_id": {
+              "description": "The main frame's number in its renderer.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "page_state",
+              "type": "string"
+            },
+            "waiting": {
+              "description": "Whether the page waits for its main resource's response.",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "entries",
+            "index",
+            "loading",
+            "focused",
+            "pid",
+            "crashed",
+            "process_id",
+            "routing_id",
+            "frame_token",
+            "waiting"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A find_in_page search's last answer, as Electron's found-in-page.",
+          "properties": {
+            "active_match_ordinal": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "matches": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "request": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "selection": {
+              "$ref": "#/$defs/Rect"
+            },
+            "type": {
+              "const": "found_in_page",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "request",
+            "matches",
+            "active_match_ordinal",
+            "selection"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The user asked for a context menu over the page, at x, y in its CSS pixels: Electron's context-menu. The engine draws none, as Electron draws none.",
+          "properties": {
+            "alt_text": {
+              "type": "string"
+            },
+            "dictionary_suggestions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "edit_flags": {
+              "$ref": "#/$defs/EditFlags"
+            },
+            "frame_charset": {
+              "type": "string"
+            },
+            "frame_url": {
+              "type": "string"
+            },
+            "has_image_contents": {
+              "type": "boolean"
+            },
+            "is_editable": {
+              "type": "boolean"
+            },
+            "link_text": {
+              "type": "string"
+            },
+            "link_url": {
+              "type": "string"
+            },
+            "media_flags": {
+              "$ref": "#/$defs/MediaFlags"
+            },
+            "media_type": {
+              "$ref": "#/$defs/MediaType"
+            },
+            "misspelled_word": {
+              "type": "string"
+            },
+            "page_url": {
+              "type": "string"
+            },
+            "selection_text": {
+              "type": "string"
+            },
+            "spellcheck_enabled": {
+              "type": "boolean"
+            },
+            "src_url": {
+              "type": "string"
+            },
+            "suggested_filename": {
+              "type": "string"
+            },
+            "title_text": {
+              "type": "string"
+            },
+            "type": {
+              "const": "context_menu",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "x": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "x",
+            "y",
+            "link_url",
+            "link_text",
+            "page_url",
+            "frame_url",
+            "src_url",
+            "media_type",
+            "has_image_contents",
+            "is_editable",
+            "selection_text",
+            "title_text",
+            "alt_text",
+            "suggested_filename",
+            "misspelled_word",
+            "dictionary_suggestions",
+            "spellcheck_enabled",
+            "frame_charset",
+            "edit_flags",
+            "media_flags"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The size the shell gives a page, a window's or a view's.",
+          "properties": {
+            "height": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "resized",
+              "type": "string"
+            },
+            "width": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "width", "height"],
+          "type": "object"
+        },
+        {
+          "description": "The user chose an entry of the window's menu bar.",
+          "properties": {
+            "command": {
+              "description": "The menu entry's command.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "menu_clicked",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "command"],
+          "type": "object"
+        },
+        {
+          "description": "The user pressed the mouse's back or forward button in the page: Electron's app-command on Linux.",
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/AppCommand"
+            },
+            "type": {
+              "const": "app_command",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "command"],
+          "type": "object"
+        },
+        {
+          "description": "What the shell made the window, each time that changes.",
+          "properties": {
+            "fullscreen": {
+              "type": "boolean"
+            },
+            "maximized": {
+              "type": "boolean"
+            },
+            "minimized": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "window_state",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "maximized",
+            "minimized",
+            "fullscreen"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A popup menu closed.",
+          "properties": {
+            "command": {
+              "description": "The entry chosen, or 0 for none.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "popup": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "popup_menu_closed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "popup", "command"],
+          "type": "object"
+        },
+        {
+          "description": "The user answered a show_message_box.",
+          "properties": {
+            "box": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "checkbox_checked": {
+              "type": "boolean"
+            },
+            "response": {
+              "description": "The button chosen.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "message_box_answered",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "box", "response", "checkbox_checked"],
+          "type": "object"
+        },
+        {
+          "description": "A navigation in a frame of the page: did-start-navigation.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_started",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url", "same_document", "main_frame"],
+          "type": "object"
+        },
+        {
+          "description": "A server redirected one: did-redirect-navigation.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_redirected",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url", "same_document", "main_frame"],
+          "type": "object"
+        },
+        {
+          "description": "A document committed: did-navigate, did-frame-navigate or did-navigate-in-page.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "http_response_code": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "http_status_text": {
+              "type": "string"
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_committed",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "url",
+            "same_document",
+            "main_frame",
+            "http_response_code",
+            "http_status_text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The page navigates a frame itself (a link, a form, a script), or a server redirects: the app's will-navigate, will-frame-navigate and will-redirect decide, answered with navigation_answer.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "redirect": {
+              "description": "A server redirect rather than the page navigating.",
+              "type": "boolean"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "will_navigate",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "url",
+            "same_document",
+            "main_frame",
+            "ask",
+            "redirect"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A frame failed to load: did-fail-load.",
+          "properties": {
+            "error_code": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "error_description": {
+              "type": "string"
+            },
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "provisional": {
+              "description": "An error page committed, rather than a committed document failing.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "load_failed",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "url",
+            "main_frame",
+            "error_code",
+            "error_description",
+            "provisional"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A frame other than the main frame finished loading.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "type": {
+              "const": "frame_loaded",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "frame"],
+          "type": "object"
+        },
+        {
+          "description": "A frame was created.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "frame_created",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "frame", "main_frame"],
+          "type": "object"
+        },
+        {
+          "description": "The page's beforeunload asked to stay: the app's will-prevent-unload decides, answered with unload_answer.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "will_prevent_unload",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "window"],
+          "type": "object"
+        },
+        {
+          "description": "A new document replaced the page: its ports and listeners are gone.",
+          "properties": {
+            "type": {
+              "const": "page_gone",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        }
+      ]
+    },
+    "ElectronRequest": {
+      "description": "A line electron-host writes and the engine reads.",
+      "oneOf": [
+        {
+          "description": "The app's first line: what it is, which its pages are told.",
+          "properties": {
+            "app_id": {
+              "description": "The app's desktop id, never empty.",
+              "type": "string"
+            },
+            "electron_version": {
+              "description": "process.versions.electron in its pages. Never empty.",
+              "type": "string"
+            },
+            "partition": {
+              "description": "Where the app's pages keep their data. Never the profile's own.",
+              "type": "string"
+            },
+            "resources_path": {
+              "description": "process.resourcesPath in its pages, absolute.",
+              "type": "string"
+            },
+            "type": {
+              "const": "hello",
+              "type": "string"
+            },
+            "version": {
+              "description": "The protocol's version, 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "version",
+            "app_id",
+            "partition",
+            "electron_version",
+            "resources_path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Opens window `window` at `url`; then `window_opened` or `window_refused`.",
+          "properties": {
+            "arguments": {
+              "description": "webPreferences.additionalArguments, in the page's process.argv. Left out for none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "hidden": {
+              "default": false,
+              "description": "Whether the window opens hidden, as `show: false`. Never a view.",
+              "type": "boolean"
+            },
+            "history": {
+              "$ref": "#/$defs/History",
+              "description": "navigationHistory.restore: the page opens with this history at entry `index`, whose address `url` is, instead of loading `url`."
+            },
+            "node": {
+              "$ref": "#/$defs/Node",
+              "description": "Node.js in the page of a window that isn't sandboxed; left out when it is. Its preload is a file Node loads, so the top-level `preload` is left out."
+            },
+            "preload": {
+              "description": "The preload's source, run before each page's own scripts, for a sandboxed page. Left out for none, and for a page with `node`.",
+              "type": "string"
+            },
+            "session": {
+              "description": "Its session's Electron partition. Left out or empty for the app's own session.",
+              "type": "string"
+            },
+            "title": {
+              "description": "A window's own title, which the desktop shows over its page's. Left out for none; never a view's.",
+              "type": "string"
+            },
+            "type": {
+              "const": "open_window",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "webContents.setUserAgent's, over its session's, from its first load. Left out for its session's.",
+              "type": "string"
+            },
+            "view": {
+              "default": false,
+              "description": "A WebContentsView's page rather than a BrowserWindow's: listed to the shell only while a window holds it (`set_views`).",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a page's `window_open`. An allowed window opens where the page asked, with open_window's other keys, and is window `window`.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/WindowOpenAction"
+            },
+            "arguments": {
+              "description": "webPreferences.additionalArguments, in the page's process.argv. Left out for none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "hidden": {
+              "default": false,
+              "description": "Whether the window opens hidden, as `show: false`. Never a view.",
+              "type": "boolean"
+            },
+            "node": {
+              "$ref": "#/$defs/Node",
+              "description": "Node.js in the page of a window that isn't sandboxed; left out when it is. Its preload is a file Node loads, so the top-level `preload` is left out."
+            },
+            "preload": {
+              "description": "The preload's source, run before each page's own scripts, for a sandboxed page. Left out for none, and for a page with `node`.",
+              "type": "string"
+            },
+            "session": {
+              "description": "Its session's Electron partition. Left out or empty for the app's own session.",
+              "type": "string"
+            },
+            "title": {
+              "description": "A window's own title, which the desktop shows over its page's. Left out for none; never a view's.",
+              "type": "string"
+            },
+            "type": {
+              "const": "window_open_answer",
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "webContents.setUserAgent's, over its session's, from its first load. Left out for its session's.",
+              "type": "string"
+            },
+            "view": {
+              "default": false,
+              "description": "A WebContentsView's page rather than a BrowserWindow's: listed to the shell only while a window holds it (`set_views`).",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "action"],
+          "type": "object"
+        },
+        {
+          "description": "contentView.addChildView and friends: the views a window holds.",
+          "properties": {
+            "type": {
+              "const": "set_views",
+              "type": "string"
+            },
+            "views": {
+              "description": "Bottom first, replacing those it held.",
+              "items": {
+                "$ref": "#/$defs/ViewPlacement"
+              },
+              "type": "array"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "views"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.loadURL.",
+          "properties": {
+            "type": {
+              "const": "load_url",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url"],
+          "type": "object"
+        },
+        {
+          "description": "win.focus.",
+          "properties": {
+            "type": {
+              "const": "focus_window",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "navigationHistory.goToIndex, and goBack and goForward.",
+          "properties": {
+            "index": {
+              "description": "An index the last page_state listed.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "go_to_index",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "index"],
+          "type": "object"
+        },
+        {
+          "description": "navigationHistory.clear: every entry but the one shown.",
+          "properties": {
+            "type": {
+              "const": "clear_history",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "navigationHistory.removeEntryAtIndex.",
+          "properties": {
+            "index": {
+              "description": "An index the last page_state listed, not the one shown.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "remove_history_entry",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "index"],
+          "type": "object"
+        },
+        {
+          "description": "Whether the window's webContents has a will-navigate, will-frame-navigate or will-redirect listener: only then do its navigations wait on a navigation_answer.",
+          "properties": {
+            "listening": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_listen",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "listening"],
+          "type": "object"
+        },
+        {
+          "description": "Whether a navigation `will_navigate` asked about goes on.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "proceed": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "proceed"],
+          "type": "object"
+        },
+        {
+          "description": "Whether a page whose `beforeunload` asked to stay leaves anyway.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "unload_answer",
+              "type": "string"
+            },
+            "unload": {
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "ask", "unload"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.undo and the rest of the Edit menu, at the page's focus.",
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/EditCommand"
+            },
+            "type": {
+              "const": "edit",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "command"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.replace, or replaceMisspelling.",
+          "properties": {
+            "misspelling": {
+              "description": "replaceMisspelling rather than replace.",
+              "type": "boolean"
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "const": "replace",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "text", "misspelling"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.findInPage; answered by found_in_page.",
+          "properties": {
+            "find_next": {
+              "type": "boolean"
+            },
+            "forward": {
+              "type": "boolean"
+            },
+            "match_case": {
+              "type": "boolean"
+            },
+            "request": {
+              "description": "The app's number for the search, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "text": {
+              "description": "Never empty.",
+              "type": "string"
+            },
+            "type": {
+              "const": "find_in_page",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "request",
+            "text",
+            "forward",
+            "find_next",
+            "match_case"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "webContents.stopFindInPage.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/StopFindAction"
+            },
+            "type": {
+              "const": "stop_find_in_page",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "action"],
+          "type": "object"
+        },
+        {
+          "description": "win.setTitle, and a page title the app let through.",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "type": {
+              "const": "set_title",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "title"],
+          "type": "object"
+        },
+        {
+          "description": "win.hide, and win.show with false.",
+          "properties": {
+            "hidden": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_hidden",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "hidden"],
+          "type": "object"
+        },
+        {
+          "description": "app.userAgentFallback: the user agent of each session without its own.",
+          "properties": {
+            "type": {
+              "const": "set_user_agent_fallback",
+              "type": "string"
+            },
+            "user_agent": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "user_agent"],
+          "type": "object"
+        },
+        {
+          "description": "win.maximize, minimize, setFullScreen and their undoing: what the app asks the shell to make the window. The shell decides, and says what it did with window_state.",
+          "properties": {
+            "fullscreen": {
+              "type": "boolean"
+            },
+            "maximized": {
+              "type": "boolean"
+            },
+            "minimized": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_window_state",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "maximized",
+            "minimized",
+            "fullscreen"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "win.flashFrame: whether the window asks for the user's attention.",
+          "properties": {
+            "flash": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "flash_frame",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "flash"],
+          "type": "object"
+        },
+        {
+          "description": "win.setIgnoreMouseEvents: the pointer goes through the window.",
+          "properties": {
+            "ignore": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_ignore_mouse_events",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ignore"],
+          "type": "object"
+        },
+        {
+          "description": "win.setShape: the window draws and takes input only within `rects`.",
+          "properties": {
+            "rects": {
+              "items": {
+                "$ref": "#/$defs/Rect"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "set_shape",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "rects"],
+          "type": "object"
+        },
+        {
+          "description": "Menu.closePopup: puts the popup away, if it still shows.",
+          "properties": {
+            "popup": {
+              "description": "The popup_menu's number, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "close_popup_menu",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "popup"],
+          "type": "object"
+        },
+        {
+          "description": "win.close: the page may refuse.",
+          "properties": {
+            "type": {
+              "const": "close_window",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "win.destroy: closes without asking.",
+          "properties": {
+            "type": {
+              "const": "destroy_window",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        }
+      ]
+    },
+    "Frame": {
+      "description": "A frame of a page, by Chromium's ids for it.",
+      "properties": {
+        "process": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "routing": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["process", "routing"],
+      "type": "object"
+    },
+    "History": {
+      "description": "navigationHistory.restore: the history a page opens with and the entry it shows.",
+      "properties": {
+        "entries": {
+          "description": "Oldest first; never empty.",
+          "items": {
+            "$ref": "#/$defs/HistoryEntry"
+          },
+          "type": "array"
+        },
+        "index": {
+          "description": "The entry the page shows.",
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["entries", "index"],
+      "type": "object"
+    },
+    "HistoryEntry": {
+      "description": "One entry of a page's history: an address and its title.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": ["url", "title"],
+      "type": "object"
+    },
+    "MediaFlags": {
+      "description": "What a context menu's media is and can do.",
+      "properties": {
+        "can_loop": {
+          "type": "boolean"
+        },
+        "can_print": {
+          "type": "boolean"
+        },
+        "can_rotate": {
+          "type": "boolean"
+        },
+        "can_save": {
+          "type": "boolean"
+        },
+        "can_show_picture_in_picture": {
+          "type": "boolean"
+        },
+        "can_toggle_controls": {
+          "type": "boolean"
+        },
+        "has_audio": {
+          "type": "boolean"
+        },
+        "in_error": {
+          "type": "boolean"
+        },
+        "is_controls_visible": {
+          "type": "boolean"
+        },
+        "is_looping": {
+          "type": "boolean"
+        },
+        "is_muted": {
+          "type": "boolean"
+        },
+        "is_paused": {
+          "type": "boolean"
+        },
+        "is_showing_picture_in_picture": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "in_error",
+        "is_paused",
+        "is_muted",
+        "has_audio",
+        "is_looping",
+        "is_controls_visible",
+        "can_toggle_controls",
+        "can_print",
+        "can_save",
+        "can_show_picture_in_picture",
+        "is_showing_picture_in_picture",
+        "can_rotate",
+        "can_loop"
+      ],
+      "type": "object"
+    },
+    "MediaType": {
+      "description": "What a context menu is over.",
+      "enum": ["none", "image", "audio", "video", "canvas", "file", "plugin"],
+      "type": "string"
+    },
+    "Node": {
+      "description": "Node.js in a window's page, as Electron gives a window that isn't sandboxed: its preload loads through Node's require, in its own world, or in the page's without context isolation.",
+      "properties": {
+        "app_path": {
+          "default": "",
+          "description": "The app's directory, which a page that isn't a file searches for modules from.",
+          "type": "string"
+        },
+        "context_isolation": {
+          "default": true,
+          "description": "contextIsolation: the preload runs in a world of its own, not the page's.",
+          "type": "boolean"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The main process's environment, which the page's process.env is. Left out for none.",
+          "type": "object"
+        },
+        "integration": {
+          "default": false,
+          "description": "nodeIntegration: Node's require and globals in the page's own world too. Electron gives them only without context isolation.",
+          "type": "boolean"
+        },
+        "preload": {
+          "description": "The preload's file, absolute, for Node's require. Left out for none.",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "Rect": {
+      "description": "A rectangle of a window's page, in its CSS pixels from its top left.",
+      "properties": {
+        "height": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "width": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["x", "y", "width", "height"],
+      "type": "object"
+    },
+    "Scheme": {
+      "description": "One of the app's own schemes the engine registered as it started.",
+      "properties": {
+        "privileges": {
+          "description": "protocol.registerSchemesAsPrivileged's privileges, by name.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scheme": {
+          "type": "string"
+        }
+      },
+      "required": ["scheme", "privileges"],
+      "type": "object"
+    },
+    "StopFindAction": {
+      "description": "What webContents.stopFindInPage does with the match it found.",
+      "enum": ["clear_selection", "keep_selection", "activate_selection"],
+      "type": "string"
+    },
+    "ViewPlacement": {
+      "description": "Where a window holds one of its views, in CSS pixels from the top left of the window's page, as the app asked: the shell lays the view out there or elsewhere.",
+      "properties": {
+        "height": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "type": "boolean"
+        },
+        "width": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "window": {
+          "description": "The view's number.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["window", "x", "y", "width", "height"],
+      "type": "object"
+    },
+    "WindowOpenAction": {
+      "description": "Whether the app's setWindowOpenHandler lets a page's new window open.",
+      "enum": ["allow", "deny"],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A line on the Electron socket, one JSON object each way: electron-host runs an Electron app's main process and asks the engine for its windows. A connection is one app. See docs/architecture/ELECTRON-APPS.md.\n\nThe wire is written here, and the engine's reader and writer and electron-host's types and parsers are generated from it.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ElectronRequest"
+    },
+    {
+      "$ref": "#/$defs/ElectronEvent"
+    }
+  ],
+  "title": "ElectronLine"
+}

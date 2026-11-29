@@ -1,5 +1,7 @@
 // The engine's end of the Electron socket: one connection for this app, JSON
-// lines both ways. See electron_protocol.h in the engine.
+// lines both ways. wire/electron.schema.json is the one source of the lines it
+// names (engine-wire-types.ts and engine-wire-schemas.ts are generated from
+// it); electron_protocol.h in the engine shows the conversation.
 
 import { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
@@ -38,228 +40,51 @@ import type {
   IncomingWebRequest,
   WebRequestMessage,
 } from "./electron/web-request";
+import type { frameSchema } from "./engine-wire-schemas";
+import { electronEventSchema } from "./engine-wire-schemas";
+import type {
+  EditCommand,
+  ElectronRequest,
+  History,
+  Node,
+  Rect,
+  ViewPlacement,
+} from "./engine-wire-types";
 
 export const PROTOCOL_VERSION = 1;
 
 /** What a page with Node.js needs: Electron's renderer's own settings. */
-export type PageNode = {
-  /** The preload's file, for Node's require; left out for none. */
-  readonly preload?: string;
-  /** `nodeIntegration`: Node in the page's own world too, without isolation. */
-  readonly integration: boolean;
-  readonly context_isolation: boolean;
-  readonly app_path: string;
-  /** The app's environment, which the page's `process.env` has. */
-  readonly env: Readonly<Record<string, string>>;
-};
+export type PageNode = Node;
 
 /** Where the app asks for one of a window's views, in its page's CSS pixels. */
-export type ViewPlacement = {
-  readonly window: number;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  readonly hidden?: true;
-};
+export type { ViewPlacement };
 
 /** A rectangle of a window's page, in its CSS pixels from its top left. */
-export type WindowRect = {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-};
+export type WindowRect = Rect;
 
 /** What `open_window` and an allowing `window_open_answer` say of a page. */
-export type OpenKeys = {
-  readonly window: number;
-  /** The preload's source, run before each page's own scripts. */
-  readonly preload?: string;
-  /** webPreferences.additionalArguments, in the page's process.argv. */
-  readonly arguments?: readonly string[];
-  /** Its session's Electron partition; the app's own when left out. */
-  readonly session?: string;
-  /** A view (`WebContentsView`), shown only as part of a window. */
-  readonly view?: true;
-  /** A window's own title, which the desktop shows over its page's. */
-  readonly title?: string;
-  /** A window that opens hidden, as `show: false`. */
-  readonly hidden?: true;
-  /** webContents.setUserAgent's, over its session's, from its first load. */
-  readonly user_agent?: string;
-  /**
-   * Node.js in the page of a window that isn't sandboxed. Its preload is
-   * a file Node loads, so `preload` is left out.
-   */
-  readonly node?: PageNode;
-};
+export type OpenKeys = Omit<
+  Extract<ElectronRequest, { type: "open_window" }>,
+  "type" | "url" | "history"
+>;
 
 /** A history a page opens with, oldest first, and the entry it shows. */
-export type RestoredHistory = {
-  readonly entries: readonly { readonly url: string; readonly title: string }[];
-  readonly index: number;
-};
+export type RestoredHistory = History;
 
 /** What an app says of itself as it connects, which its pages are told. */
-export type EngineHello = {
-  readonly app_id: string;
-  readonly partition: string;
-  /** `process.versions.electron` in its pages. */
-  readonly electron_version: string;
-  /** `process.resourcesPath` in its pages. */
-  readonly resources_path: string;
-};
+export type EngineHello = Omit<
+  Extract<ElectronRequest, { type: "hello" }>,
+  "type" | "version"
+>;
 
-/** What the engine's `edit` does, by its names on the wire. */
-export type EditCommand =
-  | "undo"
-  | "redo"
-  | "cut"
-  | "copy"
-  | "paste"
-  | "paste_and_match_style"
-  | "delete"
-  | "select_all"
-  | "unselect"
-  | "center_selection";
+export type { EditCommand };
 
+/**
+ * What this host asks of the engine: the lines `wire/electron.schema.json`
+ * names, and those it does not name yet.
+ */
 export type EngineRequest =
-  | ({ readonly type: "hello"; readonly version: number } & EngineHello)
-  | ({
-      readonly type: "open_window";
-      readonly url: string;
-      /**
-       * navigationHistory.restore: the page opens with this history at
-       * entry `index`, whose address `url` is, instead of loading `url`.
-       */
-      readonly history?: RestoredHistory;
-    } & OpenKeys)
-  /** The app's answer to a page's `window_open`: its handler denied it. */
-  | {
-      readonly type: "window_open_answer";
-      readonly ask: number;
-      readonly action: "deny";
-    }
-  /** Or allowed it: the window opens where the page asked. */
-  | ({
-      readonly type: "window_open_answer";
-      readonly ask: number;
-      readonly action: "allow";
-    } & OpenKeys)
-  | {
-      readonly type: "set_views";
-      readonly window: number;
-      /** The window's views, bottom first, replacing those it held. */
-      readonly views: readonly ViewPlacement[];
-    }
-  | { readonly type: "load_url"; readonly window: number; readonly url: string }
-  | { readonly type: "focus_window"; readonly window: number }
-  | {
-      readonly type: "go_to_index";
-      readonly window: number;
-      readonly index: number;
-    }
-  | { readonly type: "clear_history"; readonly window: number }
-  /** navigationHistory.removeEntryAtIndex: an entry the page doesn't show. */
-  | {
-      readonly type: "remove_history_entry";
-      readonly window: number;
-      readonly index: number;
-    }
-  /**
-   * Whether the page's webContents has a will-navigate, will-frame-navigate
-   * or will-redirect listener: without one, no navigation waits for the app.
-   */
-  | {
-      readonly type: "navigation_listen";
-      readonly window: number;
-      readonly listening: boolean;
-    }
-  /** Whether a navigation `will_navigate` asked about goes on. */
-  | {
-      readonly type: "navigation_answer";
-      readonly ask: number;
-      readonly proceed: boolean;
-    }
-  /** Whether a page whose `beforeunload` asked to stay leaves anyway. */
-  | {
-      readonly type: "unload_answer";
-      readonly ask: number;
-      readonly unload: boolean;
-    }
-  /** webContents.undo and the rest of the Edit menu, at the page's focus. */
-  | {
-      readonly type: "edit";
-      readonly window: number;
-      readonly command: EditCommand;
-    }
-  /** webContents.replace, or replaceMisspelling. */
-  | {
-      readonly type: "replace";
-      readonly window: number;
-      readonly text: string;
-      readonly misspelling: boolean;
-    }
-  /** webContents.findInPage, which the app numbers from 1. */
-  | {
-      readonly type: "find_in_page";
-      readonly window: number;
-      readonly request: number;
-      readonly text: string;
-      readonly forward: boolean;
-      readonly find_next: boolean;
-      readonly match_case: boolean;
-    }
-  | {
-      readonly type: "stop_find_in_page";
-      readonly window: number;
-      readonly action:
-        | "clear_selection"
-        | "keep_selection"
-        | "activate_selection";
-    }
-  | {
-      readonly type: "set_title";
-      readonly window: number;
-      readonly title: string;
-    }
-  | {
-      readonly type: "set_hidden";
-      readonly window: number;
-      readonly hidden: boolean;
-    }
-  | {
-      /** app.userAgentFallback: each session's pages' unless it has its own. */
-      readonly type: "set_user_agent_fallback";
-      readonly user_agent: string;
-    }
-  /**
-   * `flashFrame`: whether window `window` asks for the user's attention,
-   * which the desktop shows until it has the keyboard.
-   */
-  | {
-      readonly type: "flash_frame";
-      readonly window: number;
-      readonly flash: boolean;
-    }
-  /** `setIgnoreMouseEvents`: the pointer goes through to what is under it. */
-  | {
-      readonly type: "set_ignore_mouse_events";
-      readonly window: number;
-      readonly ignore: boolean;
-    }
-  /**
-   * `setShape`: the window draws and takes input only within `rects`, in
-   * CSS pixels from its page's top left.
-   */
-  | {
-      readonly type: "set_shape";
-      readonly window: number;
-      readonly rects: readonly WindowRect[];
-    }
-  | { readonly type: "close_window"; readonly window: number }
-  | { readonly type: "destroy_window"; readonly window: number }
+  | ElectronRequest
   | {
       readonly type: "set_menu_bar";
       readonly window: number;
@@ -344,19 +169,6 @@ export type EngineRequest =
   | DownloadMessage
   | PageEventRequest
   | SignInMessage;
-
-/** A frame of a page, by the engine's ids for it. */
-const wireFrame = z.object({ process: z.number(), routing: z.number() });
-
-/** What each of the engine's navigation events says of its navigation. */
-const navigationKeys = {
-  frame: wireFrame.optional(),
-  initiator: wireFrame.optional(),
-  main_frame: z.boolean(),
-  same_document: z.boolean(),
-  url: z.string(),
-  window: z.number(),
-};
 
 const principal = z.object({
   commonName: z.string(),
@@ -452,133 +264,8 @@ const serviceWorkerEvent = z.discriminatedUnion("event", [
   }),
 ]);
 
+/** What the engine says that `wire/electron.schema.json` does not name yet. */
 const engineEvent = z.discriminatedUnion("type", [
-  z.object({
-    chrome_version: z.string(),
-    schemes: z.array(
-      z.object({ privileges: z.array(z.string()), scheme: z.string() }),
-    ),
-    type: z.literal("ready"),
-    user_agent: z.string(),
-  }),
-  z.object({ type: z.literal("refused"), why: z.string() }),
-  z.object({ type: z.literal("window_opened"), window: z.number() }),
-  /** The page asked for a window: setWindowOpenHandler decides. */
-  z.object({
-    ask: z.number(),
-    disposition: z.string(),
-    features: z.string(),
-    frame_name: z.string(),
-    referrer: z.string(),
-    type: z.literal("window_open"),
-    url: z.string(),
-    window: z.number(),
-  }),
-  z.object({
-    type: z.literal("window_refused"),
-    why: z.string(),
-    window: z.number(),
-  }),
-  // The page's DOM is ready: Electron's dom-ready.
-  z.object({ type: z.literal("window_dom_ready"), window: z.number() }),
-  z.object({ type: z.literal("window_loaded"), window: z.number() }),
-  z.object({
-    title: z.string(),
-    type: z.literal("title_changed"),
-    window: z.number(),
-  }),
-  z.object({ type: z.literal("window_closed"), window: z.number() }),
-  // The user asked to close the window: the app's `close` listeners decide.
-  z.object({ type: z.literal("close_asked"), window: z.number() }),
-  // What the page is now, each time any of it changes.
-  z.object({
-    crashed: z.boolean(),
-    entries: z.array(z.object({ title: z.string(), url: z.string() })),
-    focused: z.boolean(),
-    /** The main frame's token, as webFrameMain.fromFrameToken takes it. */
-    frame_token: z.string(),
-    index: z.number(),
-    loading: z.boolean(),
-    pid: z.number(),
-    /** Chromium's number for the renderer, as getProcessId gives it. */
-    process_id: z.number(),
-    /** The main frame's number in its renderer. */
-    routing_id: z.number(),
-    type: z.literal("page_state"),
-    /** Whether the page waits for its main resource's response. */
-    waiting: z.boolean(),
-    window: z.number(),
-  }),
-  // A find_in_page search's last answer.
-  z.object({
-    active_match_ordinal: z.number(),
-    matches: z.number(),
-    request: z.number(),
-    selection: z.object({
-      height: z.number(),
-      width: z.number(),
-      x: z.number(),
-      y: z.number(),
-    }),
-    type: z.literal("found_in_page"),
-    window: z.number(),
-  }),
-  // A context menu the user asked for over a page: Electron's context-menu.
-  z.object({
-    alt_text: z.string(),
-    dictionary_suggestions: z.array(z.string()),
-    edit_flags: z.object({
-      can_copy: z.boolean(),
-      can_cut: z.boolean(),
-      can_delete: z.boolean(),
-      can_edit_richly: z.boolean(),
-      can_paste: z.boolean(),
-      can_redo: z.boolean(),
-      can_select_all: z.boolean(),
-      can_undo: z.boolean(),
-    }),
-    frame_charset: z.string(),
-    frame_url: z.string(),
-    has_image_contents: z.boolean(),
-    is_editable: z.boolean(),
-    link_text: z.string(),
-    link_url: z.string(),
-    media_flags: z.object({
-      can_loop: z.boolean(),
-      can_print: z.boolean(),
-      can_rotate: z.boolean(),
-      can_save: z.boolean(),
-      can_show_picture_in_picture: z.boolean(),
-      can_toggle_controls: z.boolean(),
-      has_audio: z.boolean(),
-      in_error: z.boolean(),
-      is_controls_visible: z.boolean(),
-      is_looping: z.boolean(),
-      is_muted: z.boolean(),
-      is_paused: z.boolean(),
-      is_showing_picture_in_picture: z.boolean(),
-    }),
-    media_type: z.enum([
-      "none",
-      "image",
-      "audio",
-      "video",
-      "canvas",
-      "file",
-      "plugin",
-    ]),
-    misspelled_word: z.string(),
-    page_url: z.string(),
-    selection_text: z.string(),
-    spellcheck_enabled: z.boolean(),
-    src_url: z.string(),
-    suggested_filename: z.string(),
-    title_text: z.string(),
-    type: z.literal("context_menu"),
-    window: z.number(),
-    x: z.number(),
-    y: z.number(),
-  }),
   z.object({
     args: z.array(z.unknown()),
     channel: z.string(),
@@ -617,57 +304,6 @@ const engineEvent = z.discriminatedUnion("type", [
     type: z.literal("port_closed"),
     window: z.number(),
   }),
-  z.object({ type: z.literal("page_gone"), window: z.number() }),
-  // A navigation in a frame of the page: did-start-navigation.
-  z.object({ type: z.literal("navigation_started"), ...navigationKeys }),
-  // A server redirected one: did-redirect-navigation.
-  z.object({ type: z.literal("navigation_redirected"), ...navigationKeys }),
-  // One committed a document: did-navigate and kin.
-  z.object({
-    http_response_code: z.number(),
-    http_status_text: z.string(),
-    type: z.literal("navigation_committed"),
-    ...navigationKeys,
-  }),
-  // The page navigates a frame itself, or a server redirects: the app's
-  // will-navigate and kin decide, answered with navigation_answer.
-  z.object({
-    ask: z.number(),
-    redirect: z.boolean(),
-    type: z.literal("will_navigate"),
-    ...navigationKeys,
-  }),
-  // A frame failed to load: an error page committed (provisional), or a
-  // document failed after it committed.
-  z.object({
-    error_code: z.number(),
-    error_description: z.string(),
-    frame: wireFrame.optional(),
-    main_frame: z.boolean(),
-    provisional: z.boolean(),
-    type: z.literal("load_failed"),
-    url: z.string(),
-    window: z.number(),
-  }),
-  // A frame but the main frame finished loading.
-  z.object({
-    frame: wireFrame,
-    type: z.literal("frame_loaded"),
-    window: z.number(),
-  }),
-  z.object({
-    frame: wireFrame,
-    main_frame: z.boolean(),
-    type: z.literal("frame_created"),
-    window: z.number(),
-  }),
-  // The page's beforeunload asked to stay: will-prevent-unload decides,
-  // answered with unload_answer.
-  z.object({
-    ask: z.number(),
-    type: z.literal("will_prevent_unload"),
-    window: z.number(),
-  }),
   /** What the app's executeJavaScript `call` gave, or why it gave nothing. */
   z.object({
     call: z.number(),
@@ -700,47 +336,6 @@ const engineEvent = z.discriminatedUnion("type", [
   z.object({
     reason: z.string(),
     type: z.literal("debugger_detached"),
-    window: z.number(),
-  }),
-  /** The size the shell gives a page, a window's or a view's. */
-  z.object({
-    height: z.number(),
-    type: z.literal("resized"),
-    width: z.number(),
-    window: z.number(),
-  }),
-  z.object({
-    command: z.number(),
-    type: z.literal("menu_clicked"),
-    window: z.number(),
-  }),
-  // The user pressed the mouse's back or forward button in the page:
-  // Electron's app-command on Linux.
-  z.object({
-    command: z.enum(["browser-backward", "browser-forward"]),
-    type: z.literal("app_command"),
-    window: z.number(),
-  }),
-  // What the shell made the window, each time that changes.
-  z.object({
-    fullscreen: z.boolean(),
-    maximized: z.boolean(),
-    minimized: z.boolean(),
-    type: z.literal("window_state"),
-    window: z.number(),
-  }),
-  // A popup menu closed: `command` is the entry chosen, or 0 for none.
-  z.object({
-    command: z.number(),
-    popup: z.number(),
-    type: z.literal("popup_menu_closed"),
-    window: z.number(),
-  }),
-  z.object({
-    box: z.number(),
-    checkbox_checked: z.boolean(),
-    response: z.number(),
-    type: z.literal("message_box_answered"),
     window: z.number(),
   }),
   z.object({
@@ -862,9 +457,15 @@ const engineEvent = z.discriminatedUnion("type", [
 ]);
 
 /** What the engine says, a service worker report included. */
-const engineLine = z.union([engineEvent, serviceWorkerEvent]);
+const engineLine = z.union([
+  electronEventSchema,
+  engineEvent,
+  serviceWorkerEvent,
+]);
 
-export type EngineEvent = z.infer<typeof engineEvent>;
+export type EngineEvent =
+  | z.infer<typeof electronEventSchema>
+  | z.infer<typeof engineEvent>;
 
 /** A page's preconnect, as the engine reports it. */
 export type IncomingPreconnect = Extract<EngineEvent, { type: "preconnect" }>;
@@ -873,7 +474,7 @@ export type IncomingPreconnect = Extract<EngineEvent, { type: "preconnect" }>;
 export type WindowEvent = Extract<EngineEvent, { window: number }>;
 
 /** A frame of a page, by the engine's ids for it. */
-export type WireFrame = z.infer<typeof wireFrame>;
+export type WireFrame = z.infer<typeof frameSchema>;
 
 /** What the engine says of a page's navigations, frames and loads. */
 export type NavigationEvent = Extract<

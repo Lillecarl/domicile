@@ -412,7 +412,7 @@
   // The desk's state, as attributes. Each is what the compositor last said,
   // null until it has said anything, and a bare `<name>changed` event says it
   // moved: a shell reads, then listens, and one that listens late misses
-  // nothing. See packages/chrome-sdk/README.md.
+  // nothing. See platform/sdk/core/README.md.
   readonly attribute FrozenArray<DomicileClipboardEntry>? clipboard;
   attribute EventHandler onclipboardchanged;
   // The agent seats, each with a pointer and keyboard of its own. The user's
@@ -460,7 +460,7 @@
   attribute EventHandler onwindowsthemechanged;
   // The compositor seat's modifiers, which count only keys forwarded to a
   // client. Read a page's own key events instead; see "Reading held
-  // modifiers" in packages/chrome-sdk/docs/ELEMENTS.md.
+  // modifiers" in platform/sdk/core/docs/ELEMENTS.md.
   readonly attribute boolean? altKey;
   readonly attribute boolean? ctrlKey;
   readonly attribute boolean? shiftKey;

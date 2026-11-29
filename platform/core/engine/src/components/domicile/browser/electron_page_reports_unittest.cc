@@ -164,7 +164,7 @@ TEST(ElectronPageReportsTest, OpenWindowTakesThePagesOwnUserAgent) {
   EXPECT_EQ(RefusalOf(R"({"type":"open_window","window":1,)"
                       R"("url":"https://a.test/","user_agent":1})")
                 .why,
-            "\"user_agent\" must be a string");
+            "open_window: `user_agent` is not a string");
 }
 
 }  // namespace

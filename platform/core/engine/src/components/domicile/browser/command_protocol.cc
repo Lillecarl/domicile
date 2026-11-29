@@ -1140,7 +1140,7 @@ void AnswerCommand(std::string_view line,
          version ? base::NumberToString(*version) : std::string("nothing"),
          ". The supervisor and the engine are published separately, so this "
          "is two different releases talking rather than a typo: "
-         "packages/domicile-engine/engine-release.nix is which engine this "
+         "platform/core/engine/engine-release.nix is which engine this "
          "desktop is running."})));
     return;
   }

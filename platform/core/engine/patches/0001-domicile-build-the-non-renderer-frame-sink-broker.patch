@@ -8,7 +8,7 @@ their targets, and registers components/domicile:unit_tests with
 components_unittests.
 
 The sources themselves are new files carried in
-packages/domicile-engine/src/; this is the whole of what the series has to
+platform/core/engine/src/; this is the whole of what the series has to
 edit in files Chromium already owns.
 ---
  components/BUILD.gn      | 1 +

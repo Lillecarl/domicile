@@ -27,7 +27,7 @@ namespace domicile {
 // Each request is one HTTP/1.0 exchange on a connection of its own, so a
 // body runs until the server closes it. Vite's updates come that way: the
 // page cannot open a WebSocket to its own origin, so the builder streams them
-// as the body of one long request (packages/domicile-builder/src/serve.ts).
+// as the body of one long request (tools/builder/src/serve.ts).
 
 // What the engine writes to the dev server for `request`, whose body is
 // `body`: the method, path and query, the headers Vite reads, and the body.

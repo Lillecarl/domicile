@@ -7,7 +7,7 @@
 #
 # Each line: name, version, directory, sha256 of the .crate file (crates.io's
 # checksum). To move one: change its line, run
-#   python3 packages/domicile-engine/crates/generate-build-files.py
+#   python3 platform/core/engine/crates/generate-build-files.py
 # and commit what it writes.
 adblock 0.13.6 adblock-v0_13 7d0e54f8c5fda98d15b910f3d787a6290cbdf5448b6318ce4fcaa39ff8ce2b0c
 arrayvec 0.7.8 arrayvec-v0_7 d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56

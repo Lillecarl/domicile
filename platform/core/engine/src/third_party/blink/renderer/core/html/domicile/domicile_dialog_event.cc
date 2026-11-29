@@ -33,7 +33,7 @@ DomicileDialogEvent::DomicileDialogEvent(
 
 DomicileDialogEvent::~DomicileDialogEvent() = default;
 
-// Must match WEBVIEW_DIALOG_TYPES in packages/chrome-sdk/src/webview-element.ts.
+// Must match WEBVIEW_DIALOG_TYPES in platform/sdk/core/src/webview-element.ts.
 String DomicileDialogEvent::dialogType() const {
   switch (dialog_type_) {
     case domicile::mojom::blink::WebViewDialogType::kAlert:

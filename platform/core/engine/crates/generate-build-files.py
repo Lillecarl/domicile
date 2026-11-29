@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Writes the BUILD.gn and README.chromium of each crate CRATES names.
 
-    python3 packages/domicile-engine/crates/generate-build-files.py [--crates DIR]
+    python3 platform/core/engine/crates/generate-build-files.py [--crates DIR]
 
 Chromium builds a crate from `third_party/rust/<crate>/<epoch>/BUILD.gn`,
 which its own gnrt writes from Cargo's metadata. gnrt needs a whole Chromium
@@ -122,8 +122,8 @@ HEADER = """\
 # Copyright 2026 Connor Prussin
 # SPDX-License-Identifier: MIT
 
-# @generated from packages/domicile-engine/crates/CRATES by
-# packages/domicile-engine/crates/generate-build-files.py, as Chromium's gnrt
+# @generated from platform/core/engine/crates/CRATES by
+# platform/core/engine/crates/generate-build-files.py, as Chromium's gnrt
 # would write it. Do not edit.
 
 import("//build/rust/cargo_crate.gni")
@@ -336,7 +336,7 @@ def readme(crate, source):
         "URL: https://crates.io/crates/%s" % crate["name"],
         "Version: %s" % crate["version"],
         "Revision: %s" % revision,
-        "Update Mechanism: Manual (packages/domicile-engine/crates/CRATES)",
+        "Update Mechanism: Manual (platform/core/engine/crates/CRATES)",
         "License: %s" % package.get("license", ""),
         "License File: %s" % licensed,
         "Shipped: yes",

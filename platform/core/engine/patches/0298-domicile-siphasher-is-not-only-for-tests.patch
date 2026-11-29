@@ -6,7 +6,7 @@ Subject: [PATCH] domicile: siphasher is not only for tests
 adblock-rust parses procedural filters with selectors and cssparser,
 whose phf tables hash with siphasher, so the crate is no longer
 test-only, as patch 0287 has it for regex. The crates that need it come
-from packages/domicile-engine/crates/CRATES.
+from platform/core/engine/crates/CRATES.
 
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`. Guarded by guard-ad-blocking.
@@ -26,7 +26,7 @@ index e1c69dcd1f..652ea2aa92 100644
 +
 +  # Domicile's engine fork: phf_shared, which adblock-rust's CSS parsing
 +  # (selectors, cssparser) builds on, hashes with it, so it is not only for
-+  # tests. See packages/domicile-engine/crates/CRATES.
++  # tests. See platform/core/engine/crates/CRATES.
  
    #####################################################################
    # Tweaking which GN `config`s apply to this target.

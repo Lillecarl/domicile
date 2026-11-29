@@ -46,7 +46,13 @@
     "platform/core/engine/src/components/domicile/common/command_replies.h",
     "platform/core/engine/src/components/domicile/common/command_replies.cc",
     "platform/app-runtimes/client/src/wire-schemas.ts",
-    "platform/app-runtimes/client/src/wire-types.ts"
+    "platform/app-runtimes/client/src/wire-types.ts",
+    "platform/app-runtimes/electron/src/engine-wire-schemas.ts",
+    "platform/app-runtimes/electron/src/engine-wire-types.ts",
+    "platform/core/engine/src/components/domicile/common/electron_lines.h",
+    "platform/core/engine/src/components/domicile/common/electron_lines.cc",
+    "platform/core/engine/src/components/domicile/common/electron_events.h",
+    "platform/core/engine/src/components/domicile/common/electron_events.cc"
   ],
   "minLines": 8,
   "minTokens": 70

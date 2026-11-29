@@ -1,0 +1,285 @@
+// Generated from `platform/app-runtimes/electron/wire/electron.schema.json`
+// by `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change the
+// schema and run `bun run generate` in `platform/sdk/core`.
+//
+// The lines electron-host writes on the Electron socket. Types only: the
+// engine checks each line.
+
+/** What webContents.undo and the rest of the Edit menu do at the page's focus. */
+export type EditCommand =
+  | "undo"
+  | "redo"
+  | "cut"
+  | "copy"
+  | "paste"
+  | "paste_and_match_style"
+  | "delete"
+  | "select_all"
+  | "unselect"
+  | "center_selection";
+
+/** A line electron-host writes and the engine reads. */
+export type ElectronRequest =
+  | {
+      /** The app's desktop id, never empty. */
+      app_id: string;
+      /** process.versions.electron in its pages. Never empty. */
+      electron_version: string;
+      /** Where the app's pages keep their data. Never the profile's own. */
+      partition: string;
+      /** process.resourcesPath in its pages, absolute. */
+      resources_path: string;
+      type: "hello";
+      /** The protocol's version, 1. */
+      version: number;
+    }
+  | {
+      /** webPreferences.additionalArguments, in the page's process.argv. Left out for none. */
+      arguments?: readonly string[] | undefined;
+      /** Whether the window opens hidden, as `show: false`. Never a view. */
+      hidden?: boolean | undefined;
+      /** navigationHistory.restore: the page opens with this history at entry `index`, whose address `url` is, instead of loading `url`. */
+      history?: History | undefined;
+      /** Node.js in the page of a window that isn't sandboxed; left out when it is. Its preload is a file Node loads, so the top-level `preload` is left out. */
+      node?: Node | undefined;
+      /** The preload's source, run before each page's own scripts, for a sandboxed page. Left out for none, and for a page with `node`. */
+      preload?: string | undefined;
+      /** Its session's Electron partition. Left out or empty for the app's own session. */
+      session?: string | undefined;
+      /** A window's own title, which the desktop shows over its page's. Left out for none; never a view's. */
+      title?: string | undefined;
+      type: "open_window";
+      url: string;
+      /** webContents.setUserAgent's, over its session's, from its first load. Left out for its session's. */
+      user_agent?: string | undefined;
+      /** A WebContentsView's page rather than a BrowserWindow's: listed to the shell only while a window holds it (`set_views`). */
+      view?: boolean | undefined;
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      action: WindowOpenAction;
+      /** webPreferences.additionalArguments, in the page's process.argv. Left out for none. */
+      arguments?: readonly string[] | undefined;
+      /** The engine's number for the question, which the answer names. */
+      ask: number;
+      /** Whether the window opens hidden, as `show: false`. Never a view. */
+      hidden?: boolean | undefined;
+      /** Node.js in the page of a window that isn't sandboxed; left out when it is. Its preload is a file Node loads, so the top-level `preload` is left out. */
+      node?: Node | undefined;
+      /** The preload's source, run before each page's own scripts, for a sandboxed page. Left out for none, and for a page with `node`. */
+      preload?: string | undefined;
+      /** Its session's Electron partition. Left out or empty for the app's own session. */
+      session?: string | undefined;
+      /** A window's own title, which the desktop shows over its page's. Left out for none; never a view's. */
+      title?: string | undefined;
+      type: "window_open_answer";
+      /** webContents.setUserAgent's, over its session's, from its first load. Left out for its session's. */
+      user_agent?: string | undefined;
+      /** A WebContentsView's page rather than a BrowserWindow's: listed to the shell only while a window holds it (`set_views`). */
+      view?: boolean | undefined;
+      /** The window, numbered by the host from 1. */
+      window?: number | undefined;
+    }
+  | {
+      type: "set_views";
+      /** Bottom first, replacing those it held. */
+      views: readonly ViewPlacement[];
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      type: "load_url";
+      url: string;
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      type: "focus_window";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** An index the last page_state listed. */
+      index: number;
+      type: "go_to_index";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      type: "clear_history";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** An index the last page_state listed, not the one shown. */
+      index: number;
+      type: "remove_history_entry";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      listening: boolean;
+      type: "navigation_listen";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** The engine's number for the question, which the answer names. */
+      ask: number;
+      proceed: boolean;
+      type: "navigation_answer";
+    }
+  | {
+      /** The engine's number for the question, which the answer names. */
+      ask: number;
+      type: "unload_answer";
+      unload: boolean;
+    }
+  | {
+      command: EditCommand;
+      type: "edit";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** replaceMisspelling rather than replace. */
+      misspelling: boolean;
+      text: string;
+      type: "replace";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      find_next: boolean;
+      forward: boolean;
+      match_case: boolean;
+      /** The app's number for the search, from 1. */
+      request: number;
+      /** Never empty. */
+      text: string;
+      type: "find_in_page";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      action: StopFindAction;
+      type: "stop_find_in_page";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      title: string;
+      type: "set_title";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      hidden: boolean;
+      type: "set_hidden";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      type: "set_user_agent_fallback";
+      user_agent: string;
+    }
+  | {
+      fullscreen: boolean;
+      maximized: boolean;
+      minimized: boolean;
+      type: "set_window_state";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      flash: boolean;
+      type: "flash_frame";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      ignore: boolean;
+      type: "set_ignore_mouse_events";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      rects: readonly Rect[];
+      type: "set_shape";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      /** The popup_menu's number, from 1. */
+      popup: number;
+      type: "close_popup_menu";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      type: "close_window";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    }
+  | {
+      type: "destroy_window";
+      /** The window, numbered by the host from 1. */
+      window: number;
+    };
+
+/** navigationHistory.restore: the history a page opens with and the entry it shows. */
+export type History = {
+  /** Oldest first; never empty. */
+  entries: readonly HistoryEntry[];
+  /** The entry the page shows. */
+  index: number;
+};
+
+/** One entry of a page's history: an address and its title. */
+export type HistoryEntry = {
+  title: string;
+  url: string;
+};
+
+/** Node.js in a window's page, as Electron gives a window that isn't sandboxed: its preload loads through Node's require, in its own world, or in the page's without context isolation. */
+export type Node = {
+  /** The app's directory, which a page that isn't a file searches for modules from. */
+  app_path?: string | undefined;
+  /** contextIsolation: the preload runs in a world of its own, not the page's. */
+  context_isolation?: boolean | undefined;
+  /** The main process's environment, which the page's process.env is. Left out for none. */
+  env?: Record<string, string> | undefined;
+  /** nodeIntegration: Node's require and globals in the page's own world too. Electron gives them only without context isolation. */
+  integration?: boolean | undefined;
+  /** The preload's file, absolute, for Node's require. Left out for none. */
+  preload?: string | undefined;
+};
+
+/** A rectangle of a window's page, in its CSS pixels from its top left. */
+export type Rect = {
+  height: number;
+  width: number;
+  x: number;
+  y: number;
+};
+
+/** What webContents.stopFindInPage does with the match it found. */
+export type StopFindAction =
+  | "clear_selection"
+  | "keep_selection"
+  | "activate_selection";
+
+/** Where a window holds one of its views, in CSS pixels from the top left of the window's page, as the app asked: the shell lays the view out there or elsewhere. */
+export type ViewPlacement = {
+  height: number;
+  hidden?: boolean | undefined;
+  width: number;
+  /** The view's number. */
+  window: number;
+  x: number;
+  y: number;
+};
+
+/** Whether the app's setWindowOpenHandler lets a page's new window open. */
+export type WindowOpenAction = "allow" | "deny";

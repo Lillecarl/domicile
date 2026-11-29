@@ -1,0 +1,716 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+//
+// Generated from `platform/app-runtimes/electron/wire/electron.schema.json`
+// by `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change the
+// schema and run `bun run generate` in `platform/sdk/core`.
+//
+// The engine's lines on the Electron socket, as structs, and their writer.
+// A type electron-host's lines hold too is `electron_lines.h`'s.
+
+#include "components/domicile/common/electron_events.h"
+
+#include <cmath>
+#include <type_traits>
+#include <utility>
+
+#include "base/check_op.h"
+#include "base/notreached.h"
+#include "base/numerics/safe_conversions.h"
+
+namespace domicile::electron_wire {
+
+namespace {
+
+template <typename T>
+  requires std::is_same_v<T, std::string>
+base::Value ValueOf(const T& value) {
+  return base::Value(value);
+}
+
+template <typename T>
+  requires std::is_same_v<T, bool>
+base::Value ValueOf(T value) {
+  return base::Value(value);
+}
+
+// base::Value holds a whole number that fits an int as one. A 64-bit one past
+// that goes as a double, exact to 2^53, which the compositor reads with
+// `whole_number`. A 32-bit one past it cannot go at all: serde refuses a
+// double for a `u32`.
+template <typename T>
+  requires(std::is_integral_v<T> && !std::is_same_v<T, bool>)
+base::Value ValueOf(T value) {
+  if (base::IsValueInRangeForNumericType<int>(value)) {
+    return base::Value(static_cast<int>(value));
+  }
+  CHECK_EQ(sizeof(T), 8u) << "domicile: " << value
+                          << " is past what base::Value holds as a whole "
+                             "number, and the compositor reads no double here";
+  CHECK_LE(std::fabs(static_cast<double>(value)), std::ldexp(1.0, 53))
+      << "domicile: " << value << " is past what a double holds exactly";
+  return base::Value(static_cast<double>(value));
+}
+
+template <typename T>
+  requires std::is_floating_point_v<T>
+base::Value ValueOf(T value) {
+  return base::Value(static_cast<double>(value));
+}
+
+template <typename T>
+  requires std::is_enum_v<T>
+base::Value ValueOf(T value) {
+  return base::Value(NameOf(value));
+}
+
+template <typename T>
+  requires std::is_same_v<T, base::Value>
+base::Value ValueOf(const T& value) {
+  return value.Clone();
+}
+
+template <typename T>
+base::Value ValueOf(const std::optional<T>& value);
+template <typename T>
+base::Value ValueOf(const std::vector<T>& value);
+template <typename T, size_t N>
+base::Value ValueOf(const std::array<T, N>& value);
+template <typename T>
+base::Value ValueOf(const base::flat_map<std::string, T>& value);
+
+base::DictValue FieldsOf(const Scheme& value);
+base::Value ValueOf(const Scheme& value);
+base::DictValue FieldsOf(const EventReady& value);
+base::DictValue FieldsOf(const EventRefused& value);
+base::DictValue FieldsOf(const EventWindowOpened& value);
+base::DictValue FieldsOf(const EventWindowRefused& value);
+base::DictValue FieldsOf(const EventWindowOpen& value);
+base::DictValue FieldsOf(const EventWindowDomReady& value);
+base::DictValue FieldsOf(const EventWindowLoaded& value);
+base::DictValue FieldsOf(const EventTitleChanged& value);
+base::DictValue FieldsOf(const EventWindowClosed& value);
+base::DictValue FieldsOf(const EventCloseAsked& value);
+base::DictValue FieldsOf(const HistoryEntry& value);
+base::Value ValueOf(const HistoryEntry& value);
+base::DictValue FieldsOf(const EventPageState& value);
+base::DictValue FieldsOf(const Rect& value);
+base::Value ValueOf(const Rect& value);
+base::DictValue FieldsOf(const EventFoundInPage& value);
+base::DictValue FieldsOf(const EditFlags& value);
+base::Value ValueOf(const EditFlags& value);
+base::DictValue FieldsOf(const MediaFlags& value);
+base::Value ValueOf(const MediaFlags& value);
+base::DictValue FieldsOf(const EventContextMenu& value);
+base::DictValue FieldsOf(const EventResized& value);
+base::DictValue FieldsOf(const EventMenuClicked& value);
+base::DictValue FieldsOf(const EventAppCommand& value);
+base::DictValue FieldsOf(const EventWindowState& value);
+base::DictValue FieldsOf(const EventPopupMenuClosed& value);
+base::DictValue FieldsOf(const EventMessageBoxAnswered& value);
+base::DictValue FieldsOf(const Frame& value);
+base::Value ValueOf(const Frame& value);
+base::DictValue FieldsOf(const EventNavigationStarted& value);
+base::DictValue FieldsOf(const EventNavigationRedirected& value);
+base::DictValue FieldsOf(const EventNavigationCommitted& value);
+base::DictValue FieldsOf(const EventWillNavigate& value);
+base::DictValue FieldsOf(const EventLoadFailed& value);
+base::DictValue FieldsOf(const EventFrameLoaded& value);
+base::DictValue FieldsOf(const EventFrameCreated& value);
+base::DictValue FieldsOf(const EventWillPreventUnload& value);
+base::DictValue FieldsOf(const EventPageGone& value);
+
+template <typename T>
+base::Value ValueOf(const std::optional<T>& value) {
+  return value ? ValueOf(*value) : base::Value();
+}
+
+template <typename T>
+base::Value ValueOf(const std::vector<T>& value) {
+  base::ListValue list;
+  for (const T& item : value) {
+    list.Append(ValueOf(item));
+  }
+  return base::Value(std::move(list));
+}
+
+template <typename T, size_t N>
+base::Value ValueOf(const std::array<T, N>& value) {
+  base::ListValue list;
+  for (const T& item : value) {
+    list.Append(ValueOf(item));
+  }
+  return base::Value(std::move(list));
+}
+
+template <typename T>
+base::Value ValueOf(const base::flat_map<std::string, T>& value) {
+  base::DictValue dict;
+  for (const auto& [key, entry] : value) {
+    dict.Set(key, ValueOf(entry));
+  }
+  return base::Value(std::move(dict));
+}
+
+base::DictValue FieldsOf(const Scheme& value) {
+  base::DictValue dict;
+  dict.Set("privileges", ValueOf(value.privileges));
+  dict.Set("scheme", ValueOf(value.scheme));
+  return dict;
+}
+
+base::Value ValueOf(const Scheme& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventReady& value) {
+  base::DictValue dict;
+  dict.Set("chrome_version", ValueOf(value.chrome_version));
+  dict.Set("schemes", ValueOf(value.schemes));
+  dict.Set("user_agent", ValueOf(value.user_agent));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventRefused& value) {
+  base::DictValue dict;
+  dict.Set("why", ValueOf(value.why));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWindowOpened& value) {
+  base::DictValue dict;
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWindowRefused& value) {
+  base::DictValue dict;
+  dict.Set("why", ValueOf(value.why));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWindowOpen& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  dict.Set("disposition", ValueOf(value.disposition));
+  dict.Set("features", ValueOf(value.features));
+  dict.Set("frame_name", ValueOf(value.frame_name));
+  dict.Set("referrer", ValueOf(value.referrer));
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWindowDomReady& value) {
+  base::DictValue dict;
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWindowLoaded& value) {
+  base::DictValue dict;
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventTitleChanged& value) {
+  base::DictValue dict;
+  dict.Set("title", ValueOf(value.title));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWindowClosed& value) {
+  base::DictValue dict;
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventCloseAsked& value) {
+  base::DictValue dict;
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const HistoryEntry& value) {
+  base::DictValue dict;
+  dict.Set("title", ValueOf(value.title));
+  dict.Set("url", ValueOf(value.url));
+  return dict;
+}
+
+base::Value ValueOf(const HistoryEntry& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventPageState& value) {
+  base::DictValue dict;
+  dict.Set("crashed", ValueOf(value.crashed));
+  dict.Set("entries", ValueOf(value.entries));
+  dict.Set("focused", ValueOf(value.focused));
+  dict.Set("frame_token", ValueOf(value.frame_token));
+  dict.Set("index", ValueOf(value.index));
+  dict.Set("loading", ValueOf(value.loading));
+  dict.Set("pid", ValueOf(value.pid));
+  dict.Set("process_id", ValueOf(value.process_id));
+  dict.Set("routing_id", ValueOf(value.routing_id));
+  dict.Set("waiting", ValueOf(value.waiting));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const Rect& value) {
+  base::DictValue dict;
+  dict.Set("height", ValueOf(value.height));
+  dict.Set("width", ValueOf(value.width));
+  dict.Set("x", ValueOf(value.x));
+  dict.Set("y", ValueOf(value.y));
+  return dict;
+}
+
+base::Value ValueOf(const Rect& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventFoundInPage& value) {
+  base::DictValue dict;
+  dict.Set("active_match_ordinal", ValueOf(value.active_match_ordinal));
+  dict.Set("matches", ValueOf(value.matches));
+  dict.Set("request", ValueOf(value.request));
+  dict.Set("selection", ValueOf(value.selection));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EditFlags& value) {
+  base::DictValue dict;
+  dict.Set("can_copy", ValueOf(value.can_copy));
+  dict.Set("can_cut", ValueOf(value.can_cut));
+  dict.Set("can_delete", ValueOf(value.can_delete));
+  dict.Set("can_edit_richly", ValueOf(value.can_edit_richly));
+  dict.Set("can_paste", ValueOf(value.can_paste));
+  dict.Set("can_redo", ValueOf(value.can_redo));
+  dict.Set("can_select_all", ValueOf(value.can_select_all));
+  dict.Set("can_undo", ValueOf(value.can_undo));
+  return dict;
+}
+
+base::Value ValueOf(const EditFlags& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const MediaFlags& value) {
+  base::DictValue dict;
+  dict.Set("can_loop", ValueOf(value.can_loop));
+  dict.Set("can_print", ValueOf(value.can_print));
+  dict.Set("can_rotate", ValueOf(value.can_rotate));
+  dict.Set("can_save", ValueOf(value.can_save));
+  dict.Set("can_show_picture_in_picture", ValueOf(value.can_show_picture_in_picture));
+  dict.Set("can_toggle_controls", ValueOf(value.can_toggle_controls));
+  dict.Set("has_audio", ValueOf(value.has_audio));
+  dict.Set("in_error", ValueOf(value.in_error));
+  dict.Set("is_controls_visible", ValueOf(value.is_controls_visible));
+  dict.Set("is_looping", ValueOf(value.is_looping));
+  dict.Set("is_muted", ValueOf(value.is_muted));
+  dict.Set("is_paused", ValueOf(value.is_paused));
+  dict.Set("is_showing_picture_in_picture", ValueOf(value.is_showing_picture_in_picture));
+  return dict;
+}
+
+base::Value ValueOf(const MediaFlags& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventContextMenu& value) {
+  base::DictValue dict;
+  dict.Set("alt_text", ValueOf(value.alt_text));
+  dict.Set("dictionary_suggestions", ValueOf(value.dictionary_suggestions));
+  dict.Set("edit_flags", ValueOf(value.edit_flags));
+  dict.Set("frame_charset", ValueOf(value.frame_charset));
+  dict.Set("frame_url", ValueOf(value.frame_url));
+  dict.Set("has_image_contents", ValueOf(value.has_image_contents));
+  dict.Set("is_editable", ValueOf(value.is_editable));
+  dict.Set("link_text", ValueOf(value.link_text));
+  dict.Set("link_url", ValueOf(value.link_url));
+  dict.Set("media_flags", ValueOf(value.media_flags));
+  dict.Set("media_type", ValueOf(value.media_type));
+  dict.Set("misspelled_word", ValueOf(value.misspelled_word));
+  dict.Set("page_url", ValueOf(value.page_url));
+  dict.Set("selection_text", ValueOf(value.selection_text));
+  dict.Set("spellcheck_enabled", ValueOf(value.spellcheck_enabled));
+  dict.Set("src_url", ValueOf(value.src_url));
+  dict.Set("suggested_filename", ValueOf(value.suggested_filename));
+  dict.Set("title_text", ValueOf(value.title_text));
+  dict.Set("window", ValueOf(value.window));
+  dict.Set("x", ValueOf(value.x));
+  dict.Set("y", ValueOf(value.y));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventResized& value) {
+  base::DictValue dict;
+  dict.Set("height", ValueOf(value.height));
+  dict.Set("width", ValueOf(value.width));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventMenuClicked& value) {
+  base::DictValue dict;
+  dict.Set("command", ValueOf(value.command));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventAppCommand& value) {
+  base::DictValue dict;
+  dict.Set("command", ValueOf(value.command));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWindowState& value) {
+  base::DictValue dict;
+  dict.Set("fullscreen", ValueOf(value.fullscreen));
+  dict.Set("maximized", ValueOf(value.maximized));
+  dict.Set("minimized", ValueOf(value.minimized));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPopupMenuClosed& value) {
+  base::DictValue dict;
+  dict.Set("command", ValueOf(value.command));
+  dict.Set("popup", ValueOf(value.popup));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventMessageBoxAnswered& value) {
+  base::DictValue dict;
+  dict.Set("box", ValueOf(value.box));
+  dict.Set("checkbox_checked", ValueOf(value.checkbox_checked));
+  dict.Set("response", ValueOf(value.response));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const Frame& value) {
+  base::DictValue dict;
+  dict.Set("process", ValueOf(value.process));
+  dict.Set("routing", ValueOf(value.routing));
+  return dict;
+}
+
+base::Value ValueOf(const Frame& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventNavigationStarted& value) {
+  base::DictValue dict;
+  if (value.frame) {
+    dict.Set("frame", ValueOf(*value.frame));
+  }
+  if (value.initiator) {
+    dict.Set("initiator", ValueOf(*value.initiator));
+  }
+  dict.Set("main_frame", ValueOf(value.main_frame));
+  dict.Set("same_document", ValueOf(value.same_document));
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventNavigationRedirected& value) {
+  base::DictValue dict;
+  if (value.frame) {
+    dict.Set("frame", ValueOf(*value.frame));
+  }
+  if (value.initiator) {
+    dict.Set("initiator", ValueOf(*value.initiator));
+  }
+  dict.Set("main_frame", ValueOf(value.main_frame));
+  dict.Set("same_document", ValueOf(value.same_document));
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventNavigationCommitted& value) {
+  base::DictValue dict;
+  if (value.frame) {
+    dict.Set("frame", ValueOf(*value.frame));
+  }
+  dict.Set("http_response_code", ValueOf(value.http_response_code));
+  dict.Set("http_status_text", ValueOf(value.http_status_text));
+  if (value.initiator) {
+    dict.Set("initiator", ValueOf(*value.initiator));
+  }
+  dict.Set("main_frame", ValueOf(value.main_frame));
+  dict.Set("same_document", ValueOf(value.same_document));
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWillNavigate& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  if (value.frame) {
+    dict.Set("frame", ValueOf(*value.frame));
+  }
+  if (value.initiator) {
+    dict.Set("initiator", ValueOf(*value.initiator));
+  }
+  dict.Set("main_frame", ValueOf(value.main_frame));
+  dict.Set("redirect", ValueOf(value.redirect));
+  dict.Set("same_document", ValueOf(value.same_document));
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventLoadFailed& value) {
+  base::DictValue dict;
+  dict.Set("error_code", ValueOf(value.error_code));
+  dict.Set("error_description", ValueOf(value.error_description));
+  if (value.frame) {
+    dict.Set("frame", ValueOf(*value.frame));
+  }
+  dict.Set("main_frame", ValueOf(value.main_frame));
+  dict.Set("provisional", ValueOf(value.provisional));
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventFrameLoaded& value) {
+  base::DictValue dict;
+  dict.Set("frame", ValueOf(value.frame));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventFrameCreated& value) {
+  base::DictValue dict;
+  dict.Set("frame", ValueOf(value.frame));
+  dict.Set("main_frame", ValueOf(value.main_frame));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWillPreventUnload& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPageGone& value) {
+  base::DictValue dict;
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
+}  // namespace
+
+base::DictValue WriteLine(const EventReady& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "ready");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventRefused& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "refused");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWindowOpened& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "window_opened");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWindowRefused& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "window_refused");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWindowOpen& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "window_open");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWindowDomReady& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "window_dom_ready");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWindowLoaded& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "window_loaded");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventTitleChanged& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "title_changed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWindowClosed& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "window_closed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventCloseAsked& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "close_asked");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPageState& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "page_state");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventFoundInPage& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "found_in_page");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventContextMenu& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "context_menu");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventResized& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "resized");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventMenuClicked& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "menu_clicked");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventAppCommand& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "app_command");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWindowState& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "window_state");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPopupMenuClosed& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "popup_menu_closed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventMessageBoxAnswered& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "message_box_answered");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventNavigationStarted& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "navigation_started");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventNavigationRedirected& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "navigation_redirected");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventNavigationCommitted& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "navigation_committed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWillNavigate& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "will_navigate");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventLoadFailed& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "load_failed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventFrameLoaded& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "frame_loaded");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventFrameCreated& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "frame_created");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWillPreventUnload& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "will_prevent_unload");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPageGone& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "page_gone");
+  return dict;
+}
+
+std::string_view NameOf(MediaType value) {
+  switch (value) {
+    case MediaType::kNone:
+      return "none";
+    case MediaType::kImage:
+      return "image";
+    case MediaType::kAudio:
+      return "audio";
+    case MediaType::kVideo:
+      return "video";
+    case MediaType::kCanvas:
+      return "canvas";
+    case MediaType::kFile:
+      return "file";
+    case MediaType::kPlugin:
+      return "plugin";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(AppCommand value) {
+  switch (value) {
+    case AppCommand::kBrowserBackward:
+      return "browser-backward";
+    case AppCommand::kBrowserForward:
+      return "browser-forward";
+  }
+  NOTREACHED();
+}
+
+}  // namespace domicile::electron_wire

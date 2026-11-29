@@ -1,4 +1,4 @@
-# From Electron (MIT): see packages/domicile-engine/node/LICENSE.electron.
+# From Electron (MIT): see platform/core/engine/node/LICENSE.electron.
 import sys
 import os
 import subprocess

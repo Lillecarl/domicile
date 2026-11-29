@@ -3,7 +3,7 @@
 The Node.js that Electron embeds, which the engine builds as Electron does:
 against the engine's own V8 and BoringSSL. Electron apps that put Node in
 their pages need it. See "Phase 2" in
-[`docs/architecture/ELECTRON-APPS.md`](../../../docs/architecture/ELECTRON-APPS.md).
+[`docs/architecture/ELECTRON-APPS.md`](../../../../docs/architecture/ELECTRON-APPS.md).
 
 - `NODE_PIN`: the Node commit Electron's DEPS names.
 - `patches/node`: Electron's patches to Node, including the GN build files.

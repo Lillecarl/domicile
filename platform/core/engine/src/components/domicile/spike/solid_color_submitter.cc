@@ -10,7 +10,7 @@
 // submitted. The embedder is either a ui::LayerSurface in the browser window
 // or a <canvas> in a web page.
 //
-// packages/domicile-engine/scripts/spike.sh runs it with the engine flags it
+// platform/core/engine/scripts/spike.sh runs it with the engine flags it
 // needs.
 
 #include <cinttypes>

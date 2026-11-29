@@ -5,7 +5,7 @@ Subject: [PATCH] domicile: a nested desktop takes the host's shortcuts
 
 A desktop running as a window inside an existing Wayland session had no
 Meta key. Every binding the shell claims is a Meta chord --
-`packages/shell-manganese/src/keyboard/bindings.ts` is all of them -- and
+`docs/architecture/KEYBINDINGS.md` lists them -- and
 a host compositor matches its own bindings BEFORE it sends a key to the
 focused client, so under sway Mod4+Return opened sway's terminal and this
 engine was never told a key had been pressed at all. `grabShortcut` goes
@@ -36,12 +36,12 @@ seam for this and is not one: at this pin it is declared in
 
 A SWITCH RATHER THAN THE PLATFORM NAME. Every nested run of this engine
 reaches this code and most of them are not desktops: each
-`packages/domicile-engine/scripts/guard-*.sh` that runs under
+`platform/core/engine/scripts/guard-*.sh` that runs under
 `under-wayland.sh` starts `chrome --ozone-platform=wayland` by hand, and
 a guard that silently swallows the keymap of the session it is running in
 is one nobody can debug next to. Taking a person's shortcuts away is a
 decision about the run rather than a property of the platform, so
-`domicile-launch` makes it: `packages/domicile-launch/src/spawn.rs`
+`domicile-launch` makes it: `platform/core/launch/src/spawn.rs`
 passes `--domicile-inhibit-host-shortcuts` on the wayland platform and
 nowhere else, beside `--start-fullscreen` and for the same reason.
 
@@ -107,7 +107,7 @@ index 8c6f2f6..dfdab5f 100644
  
 +// Domicile: the launcher passes this when, and only when, this engine is a
 +// window inside somebody else's Wayland session; see
-+// packages/domicile-launch/src/spawn.rs for why the decision is made out there
++// platform/core/launch/src/spawn.rs for why the decision is made out there
 +// rather than inferred from the ozone platform in here.
 +//
 +// Spelled again rather than shared with the fork's other switches in
@@ -141,7 +141,7 @@ index 8c6f2f6..dfdab5f 100644
 +// key, and nothing anywhere says so.
 +//
 +// Every binding the shell claims is a Meta chord -- see
-+// packages/shell-manganese/src/keyboard/bindings.ts -- and it claims them
++// docs/architecture/KEYBINDINGS.md -- and it claims them
 +// through the fork's own shortcut registry, which reaches no further than this
 +// browser process. A host compositor matches its bindings BEFORE it sends a key
 +// to the focused client, and does not forward what it took, so under sway

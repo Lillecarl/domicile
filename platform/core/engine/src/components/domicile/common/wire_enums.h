@@ -1,10 +1,10 @@
 // Copyright 2026 Connor Prussin
 // SPDX-License-Identifier: MIT
 //
-// Generated from `domicile-protocol/wire/protocol.schema.json` by
-// `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
-// `packages/domicile-protocol`, write its schema afresh (see
-// `tests/schema.rs` there) and run `bun run generate` in `packages/chrome-sdk`.
+// Generated from `platform/core/protocol/wire/protocol.schema.json` by
+// `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change
+// `platform/core/protocol`, write its schema afresh (see `tests/schema.rs`
+// there) and run `bun run generate` in `platform/sdk/core`.
 //
 // The lists the engine's codecs from a wire name to a `mojom` enum and back
 // expand: `cursor_shape.h`, `display_transform.h` and `theme.h`.

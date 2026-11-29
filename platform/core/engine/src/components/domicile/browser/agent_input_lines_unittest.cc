@@ -37,7 +37,7 @@ std::optional<AgentPageInput> AgentLineRead(const std::string& line) {
   return AgentInputOf(std::get<wire::HostLineAgentInput>(*read));
 }
 
-// The lines are packages/domicile-protocol/wire/host-messages.jsonl's.
+// The lines are platform/core/protocol/wire/host-messages.jsonl's.
 TEST(AgentInputLinesTest, APointerIsReadAtItsDeskPoint) {
   const std::optional<AgentPageInput> read = AgentLineRead(
       R"({"type":"agent_input","serial":1764040000000001,"seat":"agent-3",)"

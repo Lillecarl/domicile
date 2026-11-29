@@ -14,7 +14,7 @@ namespace blink {
 
 namespace {
 
-// Must match the modes in packages/chrome-sdk/src/webview-element.ts.
+// Must match the modes in platform/sdk/core/src/webview-element.ts.
 constexpr char kOpen[] = "open";
 constexpr char kOpenMultiple[] = "open-multiple";
 constexpr char kOpenFolder[] = "open-folder";

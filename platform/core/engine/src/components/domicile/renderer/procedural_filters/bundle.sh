@@ -3,7 +3,7 @@
 # content_cosmetic.ts and procedural_filters.ts.
 #
 #   nix develop .#full --command \
-#     ./packages/domicile-engine/src/components/domicile/renderer/procedural_filters/bundle.sh
+#     ./platform/core/engine/src/components/domicile/renderer/procedural_filters/bundle.sh
 #
 # The engine's build has no bun, so the bundle is checked in and its sources
 # are not: both are brave-core's components/cosmetic_filters/resources/data,

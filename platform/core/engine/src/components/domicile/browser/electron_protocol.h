@@ -21,6 +21,8 @@
 #include "components/domicile/browser/electron_page_reports.h"
 #include "components/domicile/browser/electron_sign_ins.h"
 #include "components/domicile/browser/web_view_partition.h"
+#include "components/domicile/common/electron_events.h"
+#include "components/domicile/common/electron_lines.h"
 #include "components/domicile/common/electron_schemes.h"
 #include "url/gurl.h"
 
@@ -29,6 +31,13 @@ namespace domicile {
 // The Electron socket's protocol: `electron-host` runs an Electron app's main
 // process and asks the engine for its windows. A connection is one app. Each
 // line is one JSON object, in both directions.
+//
+// platform/app-runtimes/electron/wire/electron.schema.json is the one source of the
+// lines it names: electron-host's types and the engine's reader
+// (common/electron_lines.h) and writer (common/electron_events.h) are
+// generated from it, and its descriptions say what each field means. The
+// examples below show the conversation; where they and the schema differ, the
+// schema is right. The lines it does not name yet are read by hand below.
 //
 //   {"type":"hello","version":1,"app_id":"com.anthropic.Claude",
 //    "partition":"persist:electron-claude",
@@ -560,18 +569,7 @@ struct ElectronNavigationListen {
 };
 
 // What webContents.undo and the rest of the Edit menu do at the page's focus.
-enum class ElectronEditCommand {
-  kUndo,
-  kRedo,
-  kCut,
-  kCopy,
-  kPaste,
-  kPasteAndMatchStyle,
-  kDelete,
-  kSelectAll,
-  kUnselect,
-  kCenterSelection,
-};
+using ElectronEditCommand = electron_wire::EditCommand;
 
 struct ElectronEdit {
   ElectronWindow window;
@@ -599,11 +597,7 @@ struct ElectronFindInPage {
 };
 
 // What webContents.stopFindInPage does with the match it leaves.
-enum class ElectronStopFindAction {
-  kClearSelection,
-  kKeepSelection,
-  kActivateSelection,
-};
+using ElectronStopFindAction = electron_wire::StopFindAction;
 
 struct ElectronStopFindInPage {
   ElectronWindow window;
@@ -637,7 +631,7 @@ struct ElectronContextMenu {
   std::string frame_url;
   std::string src_url;
   // none, image, audio, video, canvas, file or plugin.
-  std::string media_type = "none";
+  electron_wire::MediaType media_type = electron_wire::MediaType::kNone;
   bool has_image_contents = false;
   bool is_editable = false;
   std::string selection_text;
@@ -779,7 +773,7 @@ struct ElectronSetShape {
 
 // What the mouse's back and forward buttons in a page are to its app:
 // Electron's app-command on Linux.
-enum class ElectronAppCommand { kBrowserBackward, kBrowserForward };
+using ElectronAppCommand = electron_wire::AppCommand;
 
 // win.maximize, unmaximize, minimize, restore and setFullScreen: the state
 // the app asks the shell to give `window`. The shell decides, and says what

@@ -38,6 +38,12 @@ std::string Line(base::DictValue event) {
   return line;
 }
 
+// `event`'s line, as its generated writer writes it.
+template <typename Wire>
+std::string LineOf(const Wire& event) {
+  return Line(electron_wire::WriteLine(event));
+}
+
 base::DictValue Event(std::string_view type, ElectronWindow window) {
   base::DictValue event;
   event.Set("type", type);
@@ -55,25 +61,6 @@ base::expected<ElectronWindow, std::string> WindowIn(
   }
 }
 
-base::expected<GURL, std::string> UrlIn(const base::DictValue& request) {
-  const std::string* text = request.FindString("url");
-  if (text == nullptr) {
-    return base::unexpected("\"url\" must be a string");
-  }
-  GURL url(*text);
-  if (!url.is_valid()) {
-    return base::unexpected(base::StrCat({*text, " is not a URL"}));
-  } else if (!IsElectronHandleableScheme(url.scheme()) &&
-             !IsElectronEnginePage(url)) {
-    // Whether the app's session serves the scheme is the app's to say; a
-    // scheme no app may handle never opens.
-    return base::unexpected(
-        base::StrCat({url.scheme(), ": URLs do not open in an app window"}));
-  } else {
-    return url;
-  }
-}
-
 base::expected<ElectronRequest, ElectronRefusal> Refuse(
     std::string why,
     std::optional<ElectronWindow> window = std::nullopt) {
@@ -85,61 +72,6 @@ base::expected<ElectronRequest, ElectronRefusal> RefuseRequest(std::string why,
                                                                int request) {
   return base::unexpected(
       ElectronRefusal{.why = std::move(why), .request = request});
-}
-
-// An open_window's "node", which `request` has.
-base::expected<ElectronNode, std::string> NodeIn(const base::Value& node) {
-  if (!node.is_dict()) {
-    return base::unexpected(
-        "\"node\" must be an object: what the page's Node.js needs");
-  }
-  const base::DictValue& dict = node.GetDict();
-  ElectronNode made;
-  for (auto [key, out] :
-       {std::pair<const char*, std::string*>{"preload", &made.preload},
-        {"app_path", &made.app_path}}) {
-    const base::Value* value = dict.Find(key);
-    if (value == nullptr) {
-      continue;
-    }
-    if (!value->is_string()) {
-      return base::unexpected(
-          base::StrCat({"\"node\"'s \"", key, "\" must be a string"}));
-    }
-    *out = value->GetString();
-  }
-  for (auto [key, out] :
-       {std::pair<const char*, bool*>{"integration", &made.integration},
-        {"context_isolation", &made.context_isolation}}) {
-    const base::Value* value = dict.Find(key);
-    if (value == nullptr) {
-      continue;
-    }
-    if (!value->is_bool()) {
-      return base::unexpected(base::StrCat(
-          {"\"node\"'s \"", key, "\" must be true or false"}));
-    }
-    *out = value->GetBool();
-  }
-  if (!made.preload.empty() &&
-      !base::FilePath(made.preload).IsAbsolute()) {
-    return base::unexpected(
-        "\"node\"'s \"preload\" must be an absolute path");
-  }
-  if (const base::Value* env = dict.Find("env")) {
-    if (!env->is_dict()) {
-      return base::unexpected(
-          "\"node\"'s \"env\" must be an object of strings");
-    }
-    for (const auto [name, value] : env->GetDict()) {
-      if (!value.is_string()) {
-        return base::unexpected(
-            "\"node\"'s \"env\" must be an object of strings");
-      }
-      made.env.emplace_back(name, value.GetString());
-    }
-  }
-  return made;
 }
 
 // The "session" a request names: "" when it names none and may leave it out.
@@ -491,58 +423,11 @@ base::ListValue HeadersList(const ElectronHeaders& headers) {
   return list;
 }
 
-base::expected<ElectronRequest, std::string> ParseHello(
-    const base::DictValue& request) {
-  const std::optional<int> version = request.FindInt("version");
-  const std::string* app_id = request.FindString("app_id");
-  const std::string* partition = request.FindString("partition");
-  const std::string* electron_version = request.FindString("electron_version");
-  const std::string* resources_path = request.FindString("resources_path");
-  if (version != kElectronProtocolVersion) {
-    return base::unexpected(
-        base::StrCat({"this engine speaks version ",
-                      base::NumberToString(kElectronProtocolVersion)}));
-  } else if (app_id == nullptr || app_id->empty()) {
-    return base::unexpected("\"app_id\" must be a string that is not empty");
-  } else if (partition == nullptr) {
-    return base::unexpected("\"partition\" must be a string");
-  }
-  base::expected<std::optional<WebViewPartition>, std::string> parsed =
-      ParseWebViewPartition(*partition);
-  if (!parsed.has_value()) {
-    return base::unexpected(parsed.error());
-  } else if (!parsed->has_value()) {
-    return base::unexpected("an app cannot use the profile's own partition");
-  } else if (electron_version == nullptr || electron_version->empty()) {
-    return base::unexpected(
-        "\"electron_version\" must be a string that is not empty: the "
-        "Electron the app's pages are told they run on");
-  } else if (resources_path == nullptr ||
-             !base::FilePath(*resources_path).IsAbsolute()) {
-    return base::unexpected("\"resources_path\" must be an absolute path");
-  } else {
-    return ElectronHello{.app_id = *app_id,
-                         .partition = std::move(**parsed),
-                         .electron_version = *electron_version,
-                         .resources_path = *resources_path};
-  }
-}
-
 bool IsWindowRequest(std::string_view type) {
-  return type == "open_window" || type == "load_url" ||
-         type == "focus_window" || type == "go_to_index" ||
-         type == "clear_history" || type == "edit" || type == "replace" ||
-         type == "find_in_page" || type == "stop_find_in_page" ||
-         type == "close_window" || type == "destroy_window" ||
-         type == "ipc_send" || type == "ipc_post" || type == "port_post" ||
-         type == "port_close" || type == "set_views" ||
-         type == "set_menu_bar" || type == "show_message_box" ||
-         type == "popup_menu" || type == "close_popup_menu" ||
-         type == "execute_javascript" || type == "set_title" ||
-         type == "set_hidden" || type == "set_window_state" ||
-         type == "remove_history_entry" || type == "navigation_listen" ||
-         type == "flash_frame" || type == "set_ignore_mouse_events" ||
-         type == "set_shape";
+  return type == "ipc_send" || type == "ipc_post" || type == "port_post" ||
+         type == "port_close" || type == "set_menu_bar" ||
+         type == "show_message_box" || type == "popup_menu" ||
+         type == "execute_javascript";
 }
 
 // Entry `entry` of a menu, with only the keys the shell reads, or why it is
@@ -566,10 +451,11 @@ base::expected<base::DictValue, std::string> MenuEntry(const base::Value& entry,
   const base::Value* icon = dict->Find("icon");
   const base::Value* submenu = dict->Find("submenu");
   if (!id.has_value() || *id < 1) {
-    return base::unexpected("a menu entry's \"id\" must be a whole number from 1");
+    return base::unexpected(
+        "a menu entry's \"id\" must be a whole number from 1");
   } else if (type == nullptr ||
-             (*type != "normal" && *type != "separator" &&
-              *type != "submenu" && *type != "checkbox" && *type != "radio")) {
+             (*type != "normal" && *type != "separator" && *type != "submenu" &&
+              *type != "checkbox" && *type != "radio")) {
     return base::unexpected(
         "a menu entry's \"type\" must be normal, separator, submenu, "
         "checkbox or radio");
@@ -643,87 +529,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseSetMenuBar(
 }
 
 // The Edit menu's commands, by their names on the wire.
-constexpr std::pair<std::string_view, ElectronEditCommand> kEditCommands[] = {
-    {"undo", ElectronEditCommand::kUndo},
-    {"redo", ElectronEditCommand::kRedo},
-    {"cut", ElectronEditCommand::kCut},
-    {"copy", ElectronEditCommand::kCopy},
-    {"paste", ElectronEditCommand::kPaste},
-    {"paste_and_match_style", ElectronEditCommand::kPasteAndMatchStyle},
-    {"delete", ElectronEditCommand::kDelete},
-    {"select_all", ElectronEditCommand::kSelectAll},
-    {"unselect", ElectronEditCommand::kUnselect},
-    {"center_selection", ElectronEditCommand::kCenterSelection},
-};
-
-// An edit request, or why it is not one.
-base::expected<ElectronRequest, ElectronRefusal> ParseEdit(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const std::string* command = request.FindString("command");
-  if (command != nullptr) {
-    for (const auto& [name, value] : kEditCommands) {
-      if (*command == name) {
-        return ElectronEdit{.window = window, .command = value};
-      }
-    }
-  }
-  return Refuse(
-      "\"command\" must be undo, redo, cut, copy, paste, "
-      "paste_and_match_style, delete, select_all, unselect or "
-      "center_selection",
-      window);
-}
-
-// A find_in_page request, or why it is not one.
-base::expected<ElectronRequest, ElectronRefusal> ParseFindInPage(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const std::optional<int> number = request.FindInt("request");
-  const std::string* text = request.FindString("text");
-  const std::optional<bool> forward = request.FindBool("forward");
-  const std::optional<bool> find_next = request.FindBool("find_next");
-  const std::optional<bool> match_case = request.FindBool("match_case");
-  if (!number.has_value() || *number < 1) {
-    return Refuse("\"request\" must be a whole number from 1", window);
-  } else if (text == nullptr || text->empty()) {
-    return Refuse("\"text\" must be a string that is not empty", window);
-  } else if (!forward.has_value() || !find_next.has_value() ||
-             !match_case.has_value()) {
-    return Refuse(
-        "\"forward\", \"find_next\" and \"match_case\" must each be true "
-        "or false",
-        window);
-  }
-  return ElectronFindInPage{.window = window,
-                            .request = *number,
-                            .text = *text,
-                            .forward = *forward,
-                            .find_next = *find_next,
-                            .match_case = *match_case};
-}
-
-// A stop_find_in_page request, or why it is not one.
-base::expected<ElectronRequest, ElectronRefusal> ParseStopFindInPage(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const std::string* action = request.FindString("action");
-  if (action != nullptr && *action == "clear_selection") {
-    return ElectronStopFindInPage{
-        .window = window, .action = ElectronStopFindAction::kClearSelection};
-  } else if (action != nullptr && *action == "keep_selection") {
-    return ElectronStopFindInPage{
-        .window = window, .action = ElectronStopFindAction::kKeepSelection};
-  } else if (action != nullptr && *action == "activate_selection") {
-    return ElectronStopFindInPage{
-        .window = window, .action = ElectronStopFindAction::kActivateSelection};
-  }
-  return Refuse(
-      "\"action\" must be clear_selection, keep_selection or "
-      "activate_selection",
-      window);
-}
-
 // A popup_menu request, or why it is not one.
 base::expected<ElectronRequest, ElectronRefusal> ParsePopupMenu(
     const base::DictValue& request,
@@ -816,82 +621,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseShowMessageBox(
                                 .message_box = std::move(json),
                                 .buttons = count,
                                 .cancel_id = *cancel_id};
-}
-
-// The "views" of a set_views request, or why they are not views.
-base::expected<ElectronRequest, ElectronRefusal> ParseSetViews(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const base::ListValue* views = request.FindList("views");
-  if (views == nullptr) {
-    return Refuse("\"views\" must be a list", window);
-  }
-  ElectronSetViews set{.window = window};
-  for (const base::Value& entry : *views) {
-    const base::DictValue* view = entry.GetIfDict();
-    if (view == nullptr) {
-      return Refuse("each of \"views\" must be an object", window);
-    }
-    const base::expected<ElectronWindow, std::string> number = WindowIn(*view);
-    const std::optional<int> x = view->FindInt("x");
-    const std::optional<int> y = view->FindInt("y");
-    const std::optional<int> width = view->FindInt("width");
-    const std::optional<int> height = view->FindInt("height");
-    const base::Value* hidden = view->Find("hidden");
-    if (!number.has_value()) {
-      return Refuse(base::StrCat({"a view's ", number.error()}), window);
-    } else if (!x.has_value() || !y.has_value()) {
-      return Refuse("a view's \"x\" and \"y\" must be whole numbers", window);
-    } else if (!width.has_value() || *width < 0 || !height.has_value() ||
-               *height < 0) {
-      return Refuse(
-          "a view's \"width\" and \"height\" must be whole numbers from 0",
-          window);
-    } else if (hidden != nullptr && !hidden->is_bool()) {
-      return Refuse("a view's \"hidden\" must be true or false", window);
-    }
-    set.views.push_back(ElectronViewPlacement{
-        .view = *number,
-        .x = *x,
-        .y = *y,
-        .width = *width,
-        .height = *height,
-        .hidden = hidden != nullptr && hidden->GetBool()});
-  }
-  return set;
-}
-
-// The "rects" of a set_shape request, or why they are not a shape.
-base::expected<ElectronRequest, ElectronRefusal> ParseSetShape(
-    const base::DictValue& request,
-    ElectronWindow window) {
-  const base::ListValue* rects = request.FindList("rects");
-  if (rects == nullptr) {
-    return Refuse("\"rects\" must be a list", window);
-  }
-  ElectronSetShape shape{.window = window};
-  for (const base::Value& entry : *rects) {
-    const base::DictValue* rect = entry.GetIfDict();
-    if (rect == nullptr) {
-      return Refuse("each of \"rects\" must be an object", window);
-    }
-    const std::optional<int> x = rect->FindInt("x");
-    const std::optional<int> y = rect->FindInt("y");
-    const std::optional<int> width = rect->FindInt("width");
-    const std::optional<int> height = rect->FindInt("height");
-    if (!x.has_value() || !y.has_value()) {
-      return Refuse("a rect's \"x\" and \"y\" must be whole numbers",
-                    window);
-    } else if (!width.has_value() || *width < 0 || !height.has_value() ||
-               *height < 0) {
-      return Refuse(
-          "a rect's \"width\" and \"height\" must be whole numbers from 0",
-          window);
-    }
-    shape.rects.push_back(ElectronShapeRect{
-        .x = *x, .y = *y, .width = *width, .height = *height});
-  }
-  return shape;
 }
 
 // The "port" a port request names, or why it names none.
@@ -1239,9 +968,7 @@ base::expected<ElectronSessionMethod, std::string> SessionMethodIn(
   } else if (std::optional<base::expected<ElectronNetworkCall, std::string>>
                  network = ParseElectronNetworkCall(method, request)) {
     return std::move(*network).transform(
-        [](ElectronNetworkCall call) -> ElectronSessionMethod {
-          return call;
-        });
+        [](ElectronNetworkCall call) -> ElectronSessionMethod { return call; });
   }
   return base::unexpected(base::StrCat({"no session call is named ", method}));
 }
@@ -1300,76 +1027,6 @@ bool IsElectronPortName(std::string_view name) {
 
 namespace {
 
-// The keys of `open_window`, for window `window` at `url`, in `request`: an
-// open_window's own, or a window_open_answer that allows the window.
-base::expected<ElectronRequest, ElectronRefusal> ParseOpenWindow(
-    const base::DictValue& request,
-    ElectronWindow window,
-    GURL url) {
-  const base::Value* preload = request.Find("preload");
-  const base::Value* view = request.Find("view");
-  const base::Value* title = request.Find("title");
-  const base::Value* hidden = request.Find("hidden");
-  const base::Value* node = request.Find("node");
-  const base::Value* arguments = request.Find("arguments");
-  const base::Value* user_agent = request.Find("user_agent");
-  base::expected<std::string, std::string> session =
-      SessionIn(request, /*optional=*/true);
-  std::optional<base::expected<ElectronNode, std::string>> node_in;
-  if (node != nullptr) {
-    node_in = NodeIn(*node);
-  }
-  std::vector<std::string> arguments_in;
-  if (arguments != nullptr && arguments->is_list()) {
-    for (const base::Value& argument : arguments->GetList()) {
-      if (!argument.is_string()) {
-        return Refuse("\"arguments\" must be a list of strings", window);
-      }
-      arguments_in.push_back(argument.GetString());
-    }
-  }
-  if (preload != nullptr && !preload->is_string()) {
-    return Refuse("\"preload\" must be a string", window);
-  } else if (arguments != nullptr && !arguments->is_list()) {
-    return Refuse("\"arguments\" must be a list of strings", window);
-  } else if (node_in.has_value() && !node_in->has_value()) {
-    return Refuse(std::move(node_in->error()), window);
-  } else if (node != nullptr && preload != nullptr) {
-    return Refuse(
-        "a page with Node.js loads its preload from a file, "
-        "\"node\"'s \"preload\", not from \"preload\"",
-        window);
-  } else if (view != nullptr && !view->is_bool()) {
-    return Refuse("\"view\" must be true or false", window);
-  } else if (title != nullptr && !title->is_string()) {
-    return Refuse("\"title\" must be a string", window);
-  } else if (hidden != nullptr && !hidden->is_bool()) {
-    return Refuse("\"hidden\" must be true or false", window);
-  } else if (view != nullptr && view->GetBool() &&
-             (title != nullptr || hidden != nullptr)) {
-    return Refuse(
-        "a view has no title or hidden of its own: its window has them",
-        window);
-  } else if (user_agent != nullptr && !user_agent->is_string()) {
-    return Refuse("\"user_agent\" must be a string", window);
-  } else if (!session.has_value()) {
-    return Refuse(std::move(session.error()), window);
-  }
-  return ElectronOpenWindow{
-      .window = window,
-      .url = std::move(url),
-      .preload = preload ? preload->GetString() : std::string(),
-      .node = node_in.has_value()
-                  ? std::optional<ElectronNode>(std::move(**node_in))
-                  : std::nullopt,
-      .arguments = std::move(arguments_in),
-      .session = std::move(*session),
-      .view = view != nullptr && view->GetBool(),
-      .title = title ? title->GetString() : std::string(),
-      .hidden = hidden != nullptr && hidden->GetBool(),
-      .user_agent = user_agent ? user_agent->GetString() : std::string()};
-}
-
 // One of electron_page_reports.h's requests of a window's page.
 base::expected<ElectronRequest, ElectronRefusal> ParsePageRequest(
     std::string_view type,
@@ -1386,29 +1043,81 @@ base::expected<ElectronRequest, ElectronRefusal> ParsePageRequest(
   return ElectronPageRequest{.window = *window, .action = std::move(*action)};
 }
 
-// An open_window's "history", in which the page shows `url`.
-base::expected<ElectronHistory, std::string> HistoryIn(
-    const base::Value& history,
-    const GURL& url) {
-  constexpr char kShape[] =
-      "\"history\" must be an object with \"entries\", a list of "
-      "{\"url\", \"title\"}, and \"index\", the entry shown";
-  if (!history.is_dict()) {
-    return base::unexpected(std::string(kShape));
+// What a read line asks, or why it is no request: the checks the schema
+// can't say, and the engine's own types, one overload a line.
+using Read = base::expected<ElectronRequest, ElectronRefusal>;
+
+// `text` as the address of a page an app window may open.
+base::expected<GURL, std::string> UrlFrom(const std::string& text) {
+  GURL url(text);
+  if (!url.is_valid()) {
+    return base::unexpected(base::StrCat({text, " is not a URL"}));
+  } else if (!IsElectronHandleableScheme(url.scheme()) &&
+             !IsElectronEnginePage(url)) {
+    // Whether the app's session serves the scheme is the app's to say; a
+    // scheme no app may handle never opens.
+    return base::unexpected(
+        base::StrCat({url.scheme(), ": URLs do not open in an app window"}));
+  } else {
+    return url;
   }
-  const base::ListValue* entries = history.GetDict().FindList("entries");
-  const std::optional<int> index = history.GetDict().FindInt("index");
-  if (entries == nullptr || entries->empty() || !index.has_value()) {
-    return base::unexpected(std::string(kShape));
+}
+
+Read Convert(electron_wire::RequestHello hello) {
+  if (hello.version != kElectronProtocolVersion) {
+    return Refuse(
+        base::StrCat({"this engine speaks version ",
+                      base::NumberToString(kElectronProtocolVersion)}));
+  } else if (hello.app_id.empty()) {
+    return Refuse("\"app_id\" must be a string that is not empty");
   }
-  ElectronHistory made{.index = *index};
-  for (const base::Value& entry : *entries) {
-    if (!entry.is_dict() || entry.GetDict().FindString("title") == nullptr) {
-      return base::unexpected(std::string(kShape));
+  base::expected<std::optional<WebViewPartition>, std::string> partition =
+      ParseWebViewPartition(hello.partition);
+  if (!partition.has_value()) {
+    return Refuse(std::move(partition.error()));
+  } else if (!partition->has_value()) {
+    return Refuse("an app cannot use the profile's own partition");
+  } else if (hello.electron_version.empty()) {
+    return Refuse(
+        "\"electron_version\" must be a string that is not empty: the "
+        "Electron the app's pages are told they run on");
+  } else if (!base::FilePath(hello.resources_path).IsAbsolute()) {
+    return Refuse("\"resources_path\" must be an absolute path");
+  }
+  return ElectronHello{.app_id = std::move(hello.app_id),
+                       .partition = std::move(**partition),
+                       .electron_version = std::move(hello.electron_version),
+                       .resources_path = std::move(hello.resources_path)};
+}
+
+base::expected<ElectronNode, std::string> NodeOf(electron_wire::Node node) {
+  if (node.preload.has_value() && !base::FilePath(*node.preload).IsAbsolute()) {
+    return base::unexpected("\"node\"'s \"preload\" must be an absolute path");
+  }
+  ElectronNode made{.preload = std::move(node.preload).value_or(""),
+                    .integration = node.integration,
+                    .context_isolation = node.context_isolation,
+                    .app_path = std::move(node.app_path)};
+  if (node.env.has_value()) {
+    for (auto& [name, value] : *node.env) {
+      made.env.emplace_back(name, std::move(value));
     }
-    ASSIGN_OR_RETURN(GURL entry_url, UrlIn(entry.GetDict()));
-    made.entries.push_back({.url = std::move(entry_url),
-                            .title = *entry.GetDict().FindString("title")});
+  }
+  return made;
+}
+
+// The history an open_window's page opens with, in which it shows `url`.
+base::expected<ElectronHistory, std::string> HistoryOf(
+    electron_wire::History history,
+    const GURL& url) {
+  if (history.entries.empty()) {
+    return base::unexpected("\"history\" must have an entry");
+  }
+  ElectronHistory made{.index = history.index};
+  for (electron_wire::HistoryEntry& entry : history.entries) {
+    ASSIGN_OR_RETURN(GURL entry_url, UrlFrom(entry.url));
+    made.entries.push_back(
+        {.url = std::move(entry_url), .title = std::move(entry.title)});
   }
   if (made.index < 0 || made.index >= static_cast<int>(made.entries.size())) {
     return base::unexpected(
@@ -1420,66 +1129,245 @@ base::expected<ElectronHistory, std::string> HistoryIn(
   return made;
 }
 
-// The app's answer to will_navigate `ask`.
-base::expected<ElectronRequest, ElectronRefusal> ParseNavigationAnswer(
-    const base::DictValue& request) {
-  const std::optional<int> ask = request.FindInt("ask");
-  const std::optional<bool> proceed = request.FindBool("proceed");
-  if (!ask.has_value() || *ask < 1) {
-    return Refuse("\"ask\" must be a whole number from 1");
-  } else if (!proceed.has_value()) {
-    return Refuse("\"proceed\" must be true or false");
+// The page `line` opens, for window `window` at `url`: an open_window's, or a
+// window_open_answer's that allows the window.
+template <typename Line>
+Read OpenWindowOf(Line& line, ElectronWindow window, GURL url) {
+  std::optional<ElectronNode> node;
+  if (line.node.has_value()) {
+    base::expected<ElectronNode, std::string> made =
+        NodeOf(std::move(*line.node));
+    if (!made.has_value()) {
+      return Refuse(std::move(made.error()), window);
+    }
+    node = std::move(*made);
   }
-  return ElectronNavigationAnswer{.ask = *ask, .proceed = *proceed};
-}
-
-// The app's answer to will_prevent_unload `ask`.
-base::expected<ElectronRequest, ElectronRefusal> ParseUnloadAnswer(
-    const base::DictValue& request) {
-  const std::optional<int> ask = request.FindInt("ask");
-  const std::optional<bool> unload = request.FindBool("unload");
-  if (!ask.has_value() || *ask < 1) {
-    return Refuse("\"ask\" must be a whole number from 1");
-  } else if (!unload.has_value()) {
-    return Refuse("\"unload\" must be true or false");
-  }
-  return ElectronUnloadAnswer{.ask = *ask, .unload = *unload};
-}
-
-// The app's answer to window_open `ask`: "deny", or "allow" with the window's
-// number and open_window's other keys. The window opens at the address the
-// page asked for, so the answer names none.
-base::expected<ElectronRequest, ElectronRefusal> ParseWindowOpenAnswer(
-    const base::DictValue& request) {
-  const std::optional<int> ask = request.FindInt("ask");
-  const std::string* action = request.FindString("action");
-  if (!ask.has_value() || *ask < 1) {
-    return Refuse("\"ask\" must be a whole number from 1");
-  } else if (action == nullptr || (*action != "allow" && *action != "deny")) {
-    return Refuse("\"action\" must be \"allow\" or \"deny\"");
-  } else if (*action == "deny") {
-    return ElectronWindowOpenAnswer{.ask = *ask};
-  } else if (request.Find("url") != nullptr ||
-             request.Find("history") != nullptr) {
+  if (node.has_value() && line.preload.has_value()) {
     return Refuse(
-        "a window_open_answer names no \"url\" or \"history\": the window "
-        "opens where its page asked");
+        "a page with Node.js loads its preload from a file, "
+        "\"node\"'s \"preload\", not from \"preload\"",
+        window);
+  } else if (line.view && (line.title.has_value() || line.hidden)) {
+    return Refuse(
+        "a view has no title or hidden of its own: its window has them",
+        window);
   }
-  const base::expected<ElectronWindow, std::string> window = WindowIn(request);
-  if (!window.has_value()) {
-    return Refuse(window.error());
+  return ElectronOpenWindow{
+      .window = window,
+      .url = std::move(url),
+      .preload = std::move(line.preload).value_or(""),
+      .node = std::move(node),
+      .arguments =
+          std::move(line.arguments).value_or(std::vector<std::string>()),
+      .session = std::move(line.session).value_or(""),
+      .view = line.view,
+      .title = std::move(line.title).value_or(""),
+      .hidden = line.hidden,
+      .user_agent = std::move(line.user_agent).value_or("")};
+}
+
+Read Convert(electron_wire::RequestOpenWindow line) {
+  base::expected<GURL, std::string> url = UrlFrom(line.url);
+  if (!url.has_value()) {
+    return Refuse(std::move(url.error()), line.window);
   }
-  const base::Value* view = request.Find("view");
-  if (view != nullptr && view->is_bool() && view->GetBool()) {
-    return Refuse("a page's new window is a window, not a view", *window);
+  std::optional<ElectronHistory> history;
+  if (line.history.has_value()) {
+    base::expected<ElectronHistory, std::string> made =
+        HistoryOf(std::move(*line.history), *url);
+    if (!made.has_value()) {
+      return Refuse(std::move(made.error()), line.window);
+    }
+    history = std::move(*made);
   }
-  base::expected<ElectronRequest, ElectronRefusal> open =
-      ParseOpenWindow(request, *window, GURL());
+  Read open = OpenWindowOf(line, line.window, std::move(*url));
+  if (open.has_value()) {
+    std::get<ElectronOpenWindow>(*open).history = std::move(history);
+  }
+  return open;
+}
+
+// An `ask` the engine numbered, from 1.
+bool IsAsk(int ask) {
+  return ask >= 1;
+}
+
+constexpr char kNotAsk[] = "\"ask\" must be a whole number from 1";
+
+// The app's answer to window_open `ask`. An allowed window opens at the
+// address the page asked for, so the answer names none.
+Read Convert(electron_wire::RequestWindowOpenAnswer line) {
+  if (!IsAsk(line.ask)) {
+    return Refuse(kNotAsk);
+  } else if (line.action == electron_wire::WindowOpenAction::kDeny) {
+    return ElectronWindowOpenAnswer{.ask = line.ask};
+  } else if (!line.window.has_value() || *line.window < 1) {
+    return Refuse("\"window\" must be a whole number from 1");
+  } else if (line.view) {
+    return Refuse("a page's new window is a window, not a view", *line.window);
+  }
+  Read open = OpenWindowOf(line, *line.window, GURL());
   if (!open.has_value()) {
     return open;
   }
   return ElectronWindowOpenAnswer{
-      .ask = *ask, .open = std::get<ElectronOpenWindow>(std::move(*open))};
+      .ask = line.ask, .open = std::get<ElectronOpenWindow>(std::move(*open))};
+}
+
+Read Convert(electron_wire::RequestSetViews line) {
+  ElectronSetViews set{.window = line.window};
+  for (const electron_wire::ViewPlacement& view : line.views) {
+    if (view.window < 1) {
+      return Refuse("a view's \"window\" must be a whole number from 1",
+                    line.window);
+    } else if (view.width < 0 || view.height < 0) {
+      return Refuse(
+          "a view's \"width\" and \"height\" must be whole numbers from 0",
+          line.window);
+    }
+    set.views.push_back(ElectronViewPlacement{.view = view.window,
+                                              .x = view.x,
+                                              .y = view.y,
+                                              .width = view.width,
+                                              .height = view.height,
+                                              .hidden = view.hidden});
+  }
+  return set;
+}
+
+Read Convert(electron_wire::RequestLoadUrl line) {
+  base::expected<GURL, std::string> url = UrlFrom(line.url);
+  if (!url.has_value()) {
+    return Refuse(std::move(url.error()), line.window);
+  }
+  return ElectronLoadUrl{.window = line.window, .url = std::move(*url)};
+}
+
+Read Convert(electron_wire::RequestFocusWindow line) {
+  return ElectronFocusWindow{.window = line.window};
+}
+
+Read Convert(electron_wire::RequestGoToIndex line) {
+  if (line.index < 0) {
+    return Refuse("\"index\" must be a whole number from 0", line.window);
+  }
+  return ElectronGoToIndex{.window = line.window, .index = line.index};
+}
+
+Read Convert(electron_wire::RequestClearHistory line) {
+  return ElectronClearHistory{.window = line.window};
+}
+
+Read Convert(electron_wire::RequestRemoveHistoryEntry line) {
+  if (line.index < 0) {
+    return Refuse("\"index\" must be a whole number from 0", line.window);
+  }
+  return ElectronRemoveHistoryEntry{.window = line.window, .index = line.index};
+}
+
+Read Convert(electron_wire::RequestNavigationListen line) {
+  return ElectronNavigationListen{.window = line.window,
+                                  .listening = line.listening};
+}
+
+Read Convert(electron_wire::RequestNavigationAnswer line) {
+  if (!IsAsk(line.ask)) {
+    return Refuse(kNotAsk);
+  }
+  return ElectronNavigationAnswer{.ask = line.ask, .proceed = line.proceed};
+}
+
+Read Convert(electron_wire::RequestUnloadAnswer line) {
+  if (!IsAsk(line.ask)) {
+    return Refuse(kNotAsk);
+  }
+  return ElectronUnloadAnswer{.ask = line.ask, .unload = line.unload};
+}
+
+Read Convert(electron_wire::RequestEdit line) {
+  return ElectronEdit{.window = line.window, .command = line.command};
+}
+
+Read Convert(electron_wire::RequestReplace line) {
+  return ElectronReplace{.window = line.window,
+                         .text = std::move(line.text),
+                         .misspelling = line.misspelling};
+}
+
+Read Convert(electron_wire::RequestFindInPage line) {
+  if (line.request < 1) {
+    return Refuse("\"request\" must be a whole number from 1", line.window);
+  } else if (line.text.empty()) {
+    return Refuse("\"text\" must be a string that is not empty", line.window);
+  }
+  return ElectronFindInPage{.window = line.window,
+                            .request = line.request,
+                            .text = std::move(line.text),
+                            .forward = line.forward,
+                            .find_next = line.find_next,
+                            .match_case = line.match_case};
+}
+
+Read Convert(electron_wire::RequestStopFindInPage line) {
+  return ElectronStopFindInPage{.window = line.window, .action = line.action};
+}
+
+Read Convert(electron_wire::RequestSetTitle line) {
+  return ElectronSetTitle{.window = line.window,
+                          .title = std::move(line.title)};
+}
+
+Read Convert(electron_wire::RequestSetHidden line) {
+  return ElectronSetHidden{.window = line.window, .hidden = line.hidden};
+}
+
+Read Convert(electron_wire::RequestSetUserAgentFallback line) {
+  return ElectronSetUserAgentFallback{.user_agent = std::move(line.user_agent)};
+}
+
+Read Convert(electron_wire::RequestSetWindowState line) {
+  return ElectronSetWindowState{.window = line.window,
+                                .state = {.maximized = line.maximized,
+                                          .minimized = line.minimized,
+                                          .fullscreen = line.fullscreen}};
+}
+
+Read Convert(electron_wire::RequestFlashFrame line) {
+  return ElectronFlashFrame{.window = line.window, .flash = line.flash};
+}
+
+Read Convert(electron_wire::RequestSetIgnoreMouseEvents line) {
+  return ElectronSetIgnoreMouseEvents{.window = line.window,
+                                      .ignore = line.ignore};
+}
+
+Read Convert(electron_wire::RequestSetShape line) {
+  ElectronSetShape shape{.window = line.window};
+  for (const electron_wire::Rect& rect : line.rects) {
+    if (rect.width < 0 || rect.height < 0) {
+      return Refuse(
+          "a rect's \"width\" and \"height\" must be whole numbers from 0",
+          line.window);
+    }
+    shape.rects.push_back(ElectronShapeRect{
+        .x = rect.x, .y = rect.y, .width = rect.width, .height = rect.height});
+  }
+  return shape;
+}
+
+Read Convert(electron_wire::RequestClosePopupMenu line) {
+  if (line.popup < 1) {
+    return Refuse("\"popup\" must be a whole number from 1", line.window);
+  }
+  return ElectronClosePopupMenu{.window = line.window, .popup = line.popup};
+}
+
+Read Convert(electron_wire::RequestCloseWindow line) {
+  return ElectronCloseWindow{.window = line.window};
+}
+
+Read Convert(electron_wire::RequestDestroyWindow line) {
+  return ElectronDestroyWindow{.window = line.window};
 }
 
 }  // namespace
@@ -1498,9 +1386,24 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
   const std::string* type = request->FindString("type");
   if (type == nullptr) {
     return Refuse("a request must have a \"type\"");
-  } else if (*type == "hello") {
-    return ParseHello(*request).transform_error(
-        [](std::string why) { return ElectronRefusal{.why = std::move(why)}; });
+  } else if (electron_wire::ReadsRequest(*type)) {
+    // A line that names a window is refused as that window's.
+    std::optional<ElectronWindow> window;
+    if (request->contains("window")) {
+      const base::expected<ElectronWindow, std::string> named =
+          WindowIn(*request);
+      if (!named.has_value()) {
+        return Refuse(named.error());
+      }
+      window = *named;
+    }
+    base::expected<electron_wire::Request, std::string> read =
+        electron_wire::ReadRequest(*request);
+    if (!read.has_value()) {
+      return Refuse(base::StrCat({*type, ": ", read.error()}), window);
+    }
+    return std::visit(
+        [](auto& read_line) { return Convert(std::move(read_line)); }, *read);
   } else if (*type == "ipc_reply") {
     return ParseReply(*request);
   } else if (*type == "handle_protocol" || *type == "unhandle_protocol") {
@@ -1524,12 +1427,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     return ParseDownloadAnswer(*request);
   } else if (*type == "download_control") {
     return ParseDownloadControl(*request);
-  } else if (*type == "window_open_answer") {
-    return ParseWindowOpenAnswer(*request);
-  } else if (*type == "navigation_answer") {
-    return ParseNavigationAnswer(*request);
-  } else if (*type == "unload_answer") {
-    return ParseUnloadAnswer(*request);
   } else if (IsElectronSignInReply(*type)) {
     base::expected<ElectronSignInReply, std::string> reply =
         ParseElectronSignInReply(*type, *request);
@@ -1537,12 +1434,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
       return Refuse(std::move(reply.error()));
     }
     return std::move(*reply);
-  } else if (*type == "set_user_agent_fallback") {
-    const std::string* user_agent = request->FindString("user_agent");
-    if (user_agent == nullptr) {
-      return Refuse("\"user_agent\" must be a string");
-    }
-    return ElectronSetUserAgentFallback{.user_agent = *user_agent};
   } else if (IsElectronPageRequest(*type)) {
     return ParsePageRequest(*type, *request);
   } else if (!IsWindowRequest(*type)) {
@@ -1551,124 +1442,12 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
   const base::expected<ElectronWindow, std::string> window = WindowIn(*request);
   if (!window.has_value()) {
     return Refuse(window.error());
-  } else if (*type == "open_window" || *type == "load_url") {
-    base::expected<GURL, std::string> url = UrlIn(*request);
-    if (!url.has_value()) {
-      return Refuse(std::move(url.error()), *window);
-    } else if (*type == "open_window") {
-      const base::Value* history = request->Find("history");
-      if (history == nullptr) {
-        return ParseOpenWindow(*request, *window, std::move(*url));
-      }
-      base::expected<ElectronHistory, std::string> history_in =
-          HistoryIn(*history, *url);
-      if (!history_in.has_value()) {
-        return Refuse(std::move(history_in.error()), *window);
-      }
-      base::expected<ElectronRequest, ElectronRefusal> open =
-          ParseOpenWindow(*request, *window, std::move(*url));
-      if (open.has_value()) {
-        std::get<ElectronOpenWindow>(*open).history = std::move(*history_in);
-      }
-      return open;
-    } else {
-      return ElectronLoadUrl{.window = *window, .url = std::move(*url)};
-    }
-  } else if (*type == "set_views") {
-    return ParseSetViews(*request, *window);
   } else if (*type == "set_menu_bar") {
     return ParseSetMenuBar(*request, *window);
   } else if (*type == "show_message_box") {
     return ParseShowMessageBox(*request, *window);
   } else if (*type == "popup_menu") {
     return ParsePopupMenu(*request, *window);
-  } else if (*type == "close_popup_menu") {
-    const std::optional<int> popup = request->FindInt("popup");
-    if (!popup.has_value() || *popup < 1) {
-      return Refuse("\"popup\" must be a whole number from 1", *window);
-    }
-    return ElectronClosePopupMenu{.window = *window, .popup = *popup};
-  } else if (*type == "focus_window") {
-    return ElectronFocusWindow{.window = *window};
-  } else if (*type == "go_to_index") {
-    const std::optional<int> index = request->FindInt("index");
-    if (!index.has_value() || *index < 0) {
-      return Refuse("\"index\" must be a whole number from 0", *window);
-    }
-    return ElectronGoToIndex{.window = *window, .index = *index};
-  } else if (*type == "clear_history") {
-    return ElectronClearHistory{.window = *window};
-  } else if (*type == "remove_history_entry") {
-    const std::optional<int> index = request->FindInt("index");
-    if (!index.has_value() || *index < 0) {
-      return Refuse("\"index\" must be a whole number from 0", *window);
-    }
-    return ElectronRemoveHistoryEntry{.window = *window, .index = *index};
-  } else if (*type == "navigation_listen") {
-    const std::optional<bool> listening = request->FindBool("listening");
-    if (!listening.has_value()) {
-      return Refuse("\"listening\" must be true or false", *window);
-    }
-    return ElectronNavigationListen{.window = *window, .listening = *listening};
-  } else if (*type == "edit") {
-    return ParseEdit(*request, *window);
-  } else if (*type == "replace") {
-    const std::string* text = request->FindString("text");
-    const std::optional<bool> misspelling = request->FindBool("misspelling");
-    if (text == nullptr) {
-      return Refuse("\"text\" must be a string", *window);
-    } else if (!misspelling.has_value()) {
-      return Refuse("\"misspelling\" must be true or false", *window);
-    }
-    return ElectronReplace{
-        .window = *window, .text = *text, .misspelling = *misspelling};
-  } else if (*type == "find_in_page") {
-    return ParseFindInPage(*request, *window);
-  } else if (*type == "stop_find_in_page") {
-    return ParseStopFindInPage(*request, *window);
-  } else if (*type == "close_window") {
-    return ElectronCloseWindow{.window = *window};
-  } else if (*type == "set_title") {
-    const std::string* title = request->FindString("title");
-    if (title == nullptr) {
-      return Refuse("\"title\" must be a string", *window);
-    }
-    return ElectronSetTitle{.window = *window, .title = *title};
-  } else if (*type == "set_hidden") {
-    const std::optional<bool> hidden = request->FindBool("hidden");
-    if (!hidden.has_value()) {
-      return Refuse("\"hidden\" must be true or false", *window);
-    }
-    return ElectronSetHidden{.window = *window, .hidden = *hidden};
-  } else if (*type == "set_window_state") {
-    const std::optional<bool> maximized = request->FindBool("maximized");
-    const std::optional<bool> minimized = request->FindBool("minimized");
-    const std::optional<bool> fullscreen = request->FindBool("fullscreen");
-    if (!maximized.has_value() || !minimized.has_value() ||
-        !fullscreen.has_value()) {
-      return Refuse(
-          "\"maximized\", \"minimized\" and \"fullscreen\" must each be "
-          "true or false",
-          *window);
-    }
-    return ElectronSetWindowState{.window = *window,
-                                  .state = {.maximized = *maximized,
-                                            .minimized = *minimized,
-                                            .fullscreen = *fullscreen}};
-  } else if (*type == "flash_frame") {
-    const std::optional<bool> flash = request->FindBool("flash");
-    if (!flash.has_value()) {
-      return Refuse("\"flash\" must be true or false", *window);
-    }
-    return ElectronFlashFrame{.window = *window, .flash = *flash};
-  } else if (*type == "set_ignore_mouse_events") {
-    const std::optional<bool> ignore = request->FindBool("ignore");
-    if (!ignore.has_value()) {
-      return Refuse("\"ignore\" must be true or false", *window);
-    }
-    return ElectronSetIgnoreMouseEvents{.window = *window, .ignore = *ignore};
-  } else if (*type == "set_shape") {
-    return ParseSetShape(*request, *window);
   } else if (*type == "ipc_send") {
     return ParseSendToPage(*request, *window);
   } else if (*type == "execute_javascript") {
@@ -1677,15 +1456,13 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     return ParsePostToPage(*request, *window);
   } else if (*type == "port_post") {
     return ParsePortPost(*request, *window);
-  } else if (*type == "port_close") {
+  } else {
+    CHECK_EQ(*type, "port_close");
     base::expected<std::string, std::string> port = PortIn(*request);
     if (!port.has_value()) {
       return Refuse(std::move(port.error()), *window);
     }
     return ElectronPortClose{.window = *window, .port = std::move(*port)};
-  } else {
-    CHECK_EQ(*type, "destroy_window");
-    return ElectronDestroyWindow{.window = *window};
   }
 }
 
@@ -1754,38 +1531,38 @@ std::string ElectronWebRequest(ElectronWebRequestEvent event,
 std::string ElectronWindowOpen(int ask,
                                ElectronWindow window,
                                const ElectronWindowOpenDetails& details) {
-  base::DictValue line;
-  line.Set("type", "window_open");
-  line.Set("ask", ask);
-  line.Set("window", window);
-  line.Set("url", details.url.possibly_invalid_spec());
-  line.Set("frame_name", details.frame_name);
-  line.Set("features", details.features);
-  line.Set("disposition", details.disposition);
-  line.Set("referrer", details.referrer.possibly_invalid_spec());
-  return Line(std::move(line));
+  return LineOf(electron_wire::EventWindowOpen{
+      .ask = ask,
+      .disposition = details.disposition,
+      .features = details.features,
+      .frame_name = details.frame_name,
+      .referrer = details.referrer.possibly_invalid_spec(),
+      .url = details.url.possibly_invalid_spec(),
+      .window = window});
 }
 
 namespace {
 
-base::DictValue FrameValue(const ElectronFrame& frame) {
-  return base::DictValue()
-      .Set("process", frame.process)
-      .Set("routing", frame.routing);
+std::optional<electron_wire::Frame> WireFrame(
+    const std::optional<ElectronFrame>& frame) {
+  if (!frame.has_value()) {
+    return std::nullopt;
+  }
+  return electron_wire::Frame{.process = frame->process,
+                              .routing = frame->routing};
 }
 
-// `navigation`'s keys, on `event`.
-base::DictValue WithNavigation(base::DictValue event,
-                               const ElectronNavigation& navigation) {
-  event.Set("url", navigation.url.possibly_invalid_spec());
-  event.Set("same_document", navigation.same_document);
-  event.Set("main_frame", navigation.main_frame);
-  if (navigation.frame.has_value()) {
-    event.Set("frame", FrameValue(*navigation.frame));
-  }
-  if (navigation.initiator.has_value()) {
-    event.Set("initiator", FrameValue(*navigation.initiator));
-  }
+// An event of `navigation` of `window`'s page, with its own keys to set.
+template <typename Wire>
+Wire NavigationEvent(ElectronWindow window,
+                     const ElectronNavigation& navigation) {
+  Wire event;
+  event.frame = WireFrame(navigation.frame);
+  event.initiator = WireFrame(navigation.initiator);
+  event.main_frame = navigation.main_frame;
+  event.same_document = navigation.same_document;
+  event.url = navigation.url.possibly_invalid_spec();
+  event.window = window;
   return event;
 }
 
@@ -1793,70 +1570,68 @@ base::DictValue WithNavigation(base::DictValue event,
 
 std::string ElectronNavigationStarted(ElectronWindow window,
                                       const ElectronNavigation& navigation) {
-  return Line(WithNavigation(Event("navigation_started", window), navigation));
+  return LineOf(NavigationEvent<electron_wire::EventNavigationStarted>(
+      window, navigation));
 }
 
 std::string ElectronNavigationRedirected(ElectronWindow window,
                                          const ElectronNavigation& navigation) {
-  return Line(
-      WithNavigation(Event("navigation_redirected", window), navigation));
+  return LineOf(NavigationEvent<electron_wire::EventNavigationRedirected>(
+      window, navigation));
 }
 
 std::string ElectronNavigationCommitted(
     ElectronWindow window,
     const ElectronNavigationCommit& commit) {
-  base::DictValue event =
-      WithNavigation(Event("navigation_committed", window), commit.navigation);
-  event.Set("http_response_code", commit.http_response_code);
-  event.Set("http_status_text", commit.http_status_text);
-  return Line(std::move(event));
+  auto event = NavigationEvent<electron_wire::EventNavigationCommitted>(
+      window, commit.navigation);
+  event.http_response_code = commit.http_response_code;
+  event.http_status_text = commit.http_status_text;
+  return LineOf(event);
 }
 
 std::string ElectronLoadFailed(ElectronWindow window,
                                const ElectronLoadFailure& failure) {
-  base::DictValue event = Event("load_failed", window);
-  event.Set("url", failure.url.possibly_invalid_spec());
-  event.Set("main_frame", failure.main_frame);
-  if (failure.frame.has_value()) {
-    event.Set("frame", FrameValue(*failure.frame));
-  }
-  event.Set("error_code", failure.error_code);
-  event.Set("error_description", failure.error_description);
-  event.Set("provisional", failure.provisional);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventLoadFailed{
+      .error_code = failure.error_code,
+      .error_description = failure.error_description,
+      .frame = WireFrame(failure.frame),
+      .main_frame = failure.main_frame,
+      .provisional = failure.provisional,
+      .url = failure.url.possibly_invalid_spec(),
+      .window = window});
 }
 
 std::string ElectronFrameLoaded(ElectronWindow window,
                                 const ElectronFrame& frame) {
-  base::DictValue event = Event("frame_loaded", window);
-  event.Set("frame", FrameValue(frame));
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventFrameLoaded{
+      .frame = {.process = frame.process, .routing = frame.routing},
+      .window = window});
 }
 
 std::string ElectronFrameCreated(ElectronWindow window,
                                  const ElectronFrame& frame,
                                  bool main_frame) {
-  base::DictValue event = Event("frame_created", window);
-  event.Set("frame", FrameValue(frame));
-  event.Set("main_frame", main_frame);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventFrameCreated{
+      .frame = {.process = frame.process, .routing = frame.routing},
+      .main_frame = main_frame,
+      .window = window});
 }
 
 std::string ElectronWillNavigate(int ask,
                                  ElectronWindow window,
                                  const ElectronNavigation& navigation,
                                  bool redirect) {
-  base::DictValue event =
-      WithNavigation(Event("will_navigate", window), navigation);
-  event.Set("ask", ask);
-  event.Set("redirect", redirect);
-  return Line(std::move(event));
+  auto event =
+      NavigationEvent<electron_wire::EventWillNavigate>(window, navigation);
+  event.ask = ask;
+  event.redirect = redirect;
+  return LineOf(event);
 }
 
 std::string ElectronWillPreventUnload(int ask, ElectronWindow window) {
-  base::DictValue event = Event("will_prevent_unload", window);
-  event.Set("ask", ask);
-  return Line(std::move(event));
+  return LineOf(
+      electron_wire::EventWillPreventUnload{.ask = ask, .window = window});
 }
 
 std::string ElectronPermissionRequest(
@@ -1924,8 +1699,7 @@ std::string ElectronDownloadUpdated(int download,
   line.Set("can_resume", progress.can_resume);
   line.Set("received_bytes", static_cast<double>(progress.received_bytes));
   line.Set("total_bytes", static_cast<double>(progress.total_bytes));
-  line.Set("bytes_per_second",
-           static_cast<double>(progress.bytes_per_second));
+  line.Set("bytes_per_second", static_cast<double>(progress.bytes_per_second));
   line.Set("save_path", progress.save_path.AsUTF8Unsafe());
   line.Set("filename", progress.filename);
   line.Set("mime_type", progress.mime_type);
@@ -2028,212 +1802,172 @@ std::string ElectronCookieChanged(std::string_view session,
 
 std::string ElectronReady(const std::vector<ElectronScheme>& schemes,
                           const ElectronEngineInfo& engine) {
-  base::ListValue registered;
+  electron_wire::EventReady ready{.chrome_version = engine.chrome_version,
+                                  .user_agent = engine.user_agent};
   for (const ElectronScheme& scheme : schemes) {
-    base::ListValue privileges;
-    for (std::string& privilege : ElectronSchemePrivileges(scheme)) {
-      privileges.Append(std::move(privilege));
-    }
-    registered.Append(base::DictValue()
-                          .Set("scheme", scheme.scheme)
-                          .Set("privileges", std::move(privileges)));
+    ready.schemes.push_back({.privileges = ElectronSchemePrivileges(scheme),
+                             .scheme = scheme.scheme});
   }
-  base::DictValue event;
-  event.Set("type", "ready");
-  event.Set("schemes", std::move(registered));
-  event.Set("user_agent", engine.user_agent);
-  event.Set("chrome_version", engine.chrome_version);
-  return Line(std::move(event));
+  return LineOf(ready);
 }
 
 std::string ElectronRefused(std::string_view why) {
-  base::DictValue event;
-  event.Set("type", "refused");
-  event.Set("why", why);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventRefused{.why = std::string(why)});
 }
 
 std::string ElectronWindowOpened(ElectronWindow window) {
-  return Line(Event("window_opened", window));
+  return LineOf(electron_wire::EventWindowOpened{.window = window});
 }
 
 std::string ElectronWindowRefused(ElectronWindow window, std::string_view why) {
-  base::DictValue event = Event("window_refused", window);
-  event.Set("why", why);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventWindowRefused{.why = std::string(why),
+                                                  .window = window});
 }
 
 std::string ElectronWindowLoaded(ElectronWindow window) {
-  return Line(Event("window_loaded", window));
+  return LineOf(electron_wire::EventWindowLoaded{.window = window});
 }
 
 std::string ElectronWindowDomReady(ElectronWindow window) {
-  return Line(Event("window_dom_ready", window));
+  return LineOf(electron_wire::EventWindowDomReady{.window = window});
 }
 
 std::string ElectronTitleChanged(ElectronWindow window,
                                  std::string_view title) {
-  base::DictValue event = Event("title_changed", window);
-  event.Set("title", title);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventTitleChanged{.title = std::string(title),
+                                                 .window = window});
 }
 
 std::string ElectronWindowClosed(ElectronWindow window) {
-  return Line(Event("window_closed", window));
+  return LineOf(electron_wire::EventWindowClosed{.window = window});
 }
 
 std::string ElectronCloseAsked(ElectronWindow window) {
-  return Line(Event("close_asked", window));
+  return LineOf(electron_wire::EventCloseAsked{.window = window});
 }
 
 std::string ElectronPageStateChanged(ElectronWindow window,
                                      const ElectronPageState& state) {
-  base::DictValue event = Event("page_state", window);
-  base::ListValue entries;
+  electron_wire::EventPageState event{.crashed = state.crashed,
+                                      .focused = state.focused,
+                                      .frame_token = state.frame_token,
+                                      .index = state.index,
+                                      .loading = state.loading,
+                                      .pid = state.pid,
+                                      .process_id = state.process_id,
+                                      .routing_id = state.routing_id,
+                                      .waiting = state.waiting,
+                                      .window = window};
   for (const ElectronPageState::Entry& entry : state.entries) {
-    entries.Append(
-        base::DictValue().Set("url", entry.url).Set("title", entry.title));
+    event.entries.push_back({.title = entry.title, .url = entry.url});
   }
-  event.Set("entries", std::move(entries));
-  event.Set("index", state.index);
-  event.Set("loading", state.loading);
-  event.Set("focused", state.focused);
-  event.Set("pid", state.pid);
-  event.Set("crashed", state.crashed);
-  event.Set("process_id", state.process_id);
-  event.Set("routing_id", state.routing_id);
-  event.Set("frame_token", state.frame_token);
-  event.Set("waiting", state.waiting);
-  return Line(std::move(event));
+  return LineOf(event);
 }
 
 std::string ElectronFoundInPage(ElectronWindow window,
                                 const ElectronFindResult& result) {
-  base::DictValue event = Event("found_in_page", window);
-  event.Set("request", result.request);
-  event.Set("matches", result.matches);
-  event.Set("active_match_ordinal", result.active_match_ordinal);
-  event.Set("selection", base::DictValue()
-                             .Set("x", result.x)
-                             .Set("y", result.y)
-                             .Set("width", result.width)
-                             .Set("height", result.height));
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventFoundInPage{
+      .active_match_ordinal = result.active_match_ordinal,
+      .matches = result.matches,
+      .request = result.request,
+      .selection = {.height = result.height,
+                    .width = result.width,
+                    .x = result.x,
+                    .y = result.y},
+      .window = window});
 }
 
 std::string ElectronContextMenuAsked(ElectronWindow window,
                                      const ElectronContextMenu& menu) {
-  base::DictValue event = Event("context_menu", window);
-  event.Set("x", menu.x);
-  event.Set("y", menu.y);
-  event.Set("link_url", menu.link_url);
-  event.Set("link_text", menu.link_text);
-  event.Set("page_url", menu.page_url);
-  event.Set("frame_url", menu.frame_url);
-  event.Set("src_url", menu.src_url);
-  event.Set("media_type", menu.media_type);
-  event.Set("has_image_contents", menu.has_image_contents);
-  event.Set("is_editable", menu.is_editable);
-  event.Set("selection_text", menu.selection_text);
-  event.Set("title_text", menu.title_text);
-  event.Set("alt_text", menu.alt_text);
-  event.Set("suggested_filename", menu.suggested_filename);
-  event.Set("misspelled_word", menu.misspelled_word);
-  base::ListValue suggestions;
-  for (const std::string& suggestion : menu.dictionary_suggestions) {
-    suggestions.Append(suggestion);
-  }
-  event.Set("dictionary_suggestions", std::move(suggestions));
-  event.Set("spellcheck_enabled", menu.spellcheck_enabled);
-  event.Set("frame_charset", menu.frame_charset);
   const ElectronContextMenu::EditFlags& edit = menu.edit_flags;
-  event.Set("edit_flags", base::DictValue()
-                              .Set("can_undo", edit.can_undo)
-                              .Set("can_redo", edit.can_redo)
-                              .Set("can_cut", edit.can_cut)
-                              .Set("can_copy", edit.can_copy)
-                              .Set("can_paste", edit.can_paste)
-                              .Set("can_delete", edit.can_delete)
-                              .Set("can_select_all", edit.can_select_all)
-                              .Set("can_edit_richly", edit.can_edit_richly));
   const ElectronContextMenu::MediaFlags& media = menu.media_flags;
-  event.Set(
-      "media_flags",
-      base::DictValue()
-          .Set("in_error", media.in_error)
-          .Set("is_paused", media.is_paused)
-          .Set("is_muted", media.is_muted)
-          .Set("has_audio", media.has_audio)
-          .Set("is_looping", media.is_looping)
-          .Set("is_controls_visible", media.is_controls_visible)
-          .Set("can_toggle_controls", media.can_toggle_controls)
-          .Set("can_print", media.can_print)
-          .Set("can_save", media.can_save)
-          .Set("can_show_picture_in_picture",
-               media.can_show_picture_in_picture)
-          .Set("is_showing_picture_in_picture",
-               media.is_showing_picture_in_picture)
-          .Set("can_rotate", media.can_rotate)
-          .Set("can_loop", media.can_loop));
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventContextMenu{
+      .alt_text = menu.alt_text,
+      .dictionary_suggestions = menu.dictionary_suggestions,
+      .edit_flags = {.can_copy = edit.can_copy,
+                     .can_cut = edit.can_cut,
+                     .can_delete = edit.can_delete,
+                     .can_edit_richly = edit.can_edit_richly,
+                     .can_paste = edit.can_paste,
+                     .can_redo = edit.can_redo,
+                     .can_select_all = edit.can_select_all,
+                     .can_undo = edit.can_undo},
+      .frame_charset = menu.frame_charset,
+      .frame_url = menu.frame_url,
+      .has_image_contents = menu.has_image_contents,
+      .is_editable = menu.is_editable,
+      .link_text = menu.link_text,
+      .link_url = menu.link_url,
+      .media_flags = {.can_loop = media.can_loop,
+                      .can_print = media.can_print,
+                      .can_rotate = media.can_rotate,
+                      .can_save = media.can_save,
+                      .can_show_picture_in_picture =
+                          media.can_show_picture_in_picture,
+                      .can_toggle_controls = media.can_toggle_controls,
+                      .has_audio = media.has_audio,
+                      .in_error = media.in_error,
+                      .is_controls_visible = media.is_controls_visible,
+                      .is_looping = media.is_looping,
+                      .is_muted = media.is_muted,
+                      .is_paused = media.is_paused,
+                      .is_showing_picture_in_picture =
+                          media.is_showing_picture_in_picture},
+      .media_type = menu.media_type,
+      .misspelled_word = menu.misspelled_word,
+      .page_url = menu.page_url,
+      .selection_text = menu.selection_text,
+      .spellcheck_enabled = menu.spellcheck_enabled,
+      .src_url = menu.src_url,
+      .suggested_filename = menu.suggested_filename,
+      .title_text = menu.title_text,
+      .window = window,
+      .x = menu.x,
+      .y = menu.y});
 }
 
 std::string ElectronWindowResized(ElectronWindow window,
                                   int width,
                                   int height) {
-  base::DictValue event = Event("resized", window);
-  event.Set("width", width);
-  event.Set("height", height);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventResized{
+      .height = height, .width = width, .window = window});
 }
 
 std::string ElectronMenuClicked(ElectronWindow window, int command) {
-  base::DictValue event = Event("menu_clicked", window);
-  event.Set("command", command);
-  return Line(std::move(event));
+  return LineOf(
+      electron_wire::EventMenuClicked{.command = command, .window = window});
 }
 
 std::string ElectronAppCommanded(ElectronWindow window,
                                  ElectronAppCommand command) {
-  base::DictValue event = Event("app_command", window);
-  switch (command) {
-    case ElectronAppCommand::kBrowserBackward:
-      event.Set("command", "browser-backward");
-      break;
-    case ElectronAppCommand::kBrowserForward:
-      event.Set("command", "browser-forward");
-      break;
-  }
-  return Line(std::move(event));
+  return LineOf(
+      electron_wire::EventAppCommand{.command = command, .window = window});
 }
 
 std::string ElectronWindowStateChanged(ElectronWindow window,
                                        const ElectronWindowState& state) {
-  base::DictValue event = Event("window_state", window);
-  event.Set("maximized", state.maximized);
-  event.Set("minimized", state.minimized);
-  event.Set("fullscreen", state.fullscreen);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventWindowState{.fullscreen = state.fullscreen,
+                                                .maximized = state.maximized,
+                                                .minimized = state.minimized,
+                                                .window = window});
 }
 
 std::string ElectronPopupMenuClosed(ElectronWindow window,
                                     int popup,
                                     int command) {
-  base::DictValue event = Event("popup_menu_closed", window);
-  event.Set("popup", popup);
-  event.Set("command", command);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventPopupMenuClosed{
+      .command = command, .popup = popup, .window = window});
 }
 
 std::string ElectronMessageBoxAnswered(ElectronWindow window,
                                        int box,
                                        int response,
                                        bool checkbox_checked) {
-  base::DictValue event = Event("message_box_answered", window);
-  event.Set("box", box);
-  event.Set("response", response);
-  event.Set("checkbox_checked", checkbox_checked);
-  return Line(std::move(event));
+  return LineOf(electron_wire::EventMessageBoxAnswered{
+      .box = box,
+      .checkbox_checked = checkbox_checked,
+      .response = response,
+      .window = window});
 }
 
 base::expected<std::string, std::string> ElectronMenuJson(
@@ -2303,7 +2037,7 @@ std::string ElectronPortClosed(ElectronWindow window, std::string_view port) {
 }
 
 std::string ElectronPageGone(ElectronWindow window) {
-  return Line(Event("page_gone", window));
+  return LineOf(electron_wire::EventPageGone{.window = window});
 }
 
 std::string ElectronProtocolRequest(int request,

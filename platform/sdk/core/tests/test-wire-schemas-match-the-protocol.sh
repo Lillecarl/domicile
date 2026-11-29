@@ -9,7 +9,10 @@
 # writer of its own (`written_lines.{h,cc}`), and its side of the command
 # socket, from `domicile-launch`'s schema (`command_lines.{h,cc}`,
 # `command_replies.{h,cc}`), and the app host's client's
-# `src/wire-schemas.ts` and `src/wire-types.ts`, from its schema.
+# `src/wire-schemas.ts` and `src/wire-types.ts`, from its schema, and both
+# sides of the Electron socket from electron-host's schema: its
+# `src/engine-wire-schemas.ts` and `src/engine-wire-types.ts`, and the
+# engine's `electron_lines.{h,cc}` and `electron_events.{h,cc}`.
 #
 # The schemas themselves are checked against the Rust types by
 # `domicile-protocol/tests/schema.rs` and `domicile-launch/tests/command_schema.rs` and
@@ -28,6 +31,8 @@ CHECKED_IN=(
   "$ROOT/platform/sdk/core/src/shell-wire-enums.ts"
   "$ROOT/platform/app-runtimes/client/src/wire-schemas.ts"
   "$ROOT/platform/app-runtimes/client/src/wire-types.ts"
+  "$ROOT/platform/app-runtimes/electron/src/engine-wire-schemas.ts"
+  "$ROOT/platform/app-runtimes/electron/src/engine-wire-types.ts"
   "$ROOT/platform/core/engine/src/components/domicile/common/wire_enums.h"
   "$ROOT/platform/core/engine/src/components/domicile/mojom/wire_enums.mojom"
   "$ROOT/platform/core/engine/src/components/domicile/common/host_lines.h"
@@ -38,6 +43,10 @@ CHECKED_IN=(
   "$ROOT/platform/core/engine/src/components/domicile/common/command_lines.cc"
   "$ROOT/platform/core/engine/src/components/domicile/common/command_replies.h"
   "$ROOT/platform/core/engine/src/components/domicile/common/command_replies.cc"
+  "$ROOT/platform/core/engine/src/components/domicile/common/electron_lines.h"
+  "$ROOT/platform/core/engine/src/components/domicile/common/electron_lines.cc"
+  "$ROOT/platform/core/engine/src/components/domicile/common/electron_events.h"
+  "$ROOT/platform/core/engine/src/components/domicile/common/electron_events.cc"
   "$ROOT/platform/core/engine/src/third_party/blink/renderer/modules/domicile/domicile_cursor_shape.idl"
   "$ROOT/platform/core/engine/src/third_party/blink/renderer/modules/domicile/domicile_theme.idl"
 )

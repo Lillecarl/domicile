@@ -1,7 +1,7 @@
-// Generated from `domicile-protocol/wire/protocol.schema.json` by
-// `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
-// `packages/domicile-protocol`, write its schema afresh (see
-// `tests/schema.rs` there) and run `bun run generate` in `packages/chrome-sdk`.
+// Generated from `platform/core/protocol/wire/protocol.schema.json` by
+// `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change
+// `platform/core/protocol`, write its schema afresh (see `tests/schema.rs`
+// there) and run `bun run generate` in `platform/sdk/core`.
 //
 // The chrome socket's lines, both ways. A parse drops keys it does not know,
 // so a newer compositor can add fields.

@@ -5,7 +5,7 @@ import("//third_party/blink/renderer/modules/modules.gni")
 
 # The SDK's desktop layer, which DomicileShell and DomicileApp evaluate to
 # build the object they hand a module. `domicile_layer.js` is generated from
-# `packages/chrome-sdk/src/desktop/layer.ts`; this makes it a header.
+# `platform/sdk/core/src/desktop/layer.ts`; this makes it a header.
 action("domicile_layer") {
   script = "make_domicile_layer.py"
   inputs = [ "domicile_layer.js" ]

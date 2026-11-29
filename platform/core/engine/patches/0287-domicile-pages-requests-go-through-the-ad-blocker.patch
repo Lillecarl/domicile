@@ -13,7 +13,7 @@ adblock-rust derives serde's traits for its bitflags types, so bitflags
 is built with its serde feature, as adblock-rust's Cargo.toml asks, and
 regex, which it matches regex rules with, is no longer test-only. The
 crate and those it needs that the pin does not vendor come from
-packages/domicile-engine/crates/CRATES, with BUILD.gn files the series
+platform/core/engine/crates/CRATES, with BUILD.gn files the series
 lays down under third_party/rust; guard-ad-blocking.sh checks what a page
 loads.
 ---
@@ -54,7 +54,7 @@ index e4a65c8..229acb2 100644
  
 +  # Domicile's engine fork: adblock-rust derives serde's traits for its flags,
 +  # which its Cargo.toml asks bitflags' `serde` feature for. See
-+  # packages/domicile-engine/crates/CRATES.
++  # platform/core/engine/crates/CRATES.
 +  deps = [ "//third_party/rust/serde_core/v1:lib" ]
 +  features = [ "serde" ]
 +
@@ -73,7 +73,7 @@ index c96c5a5..3b00f94 100644
 +
 +  # Domicile's engine fork: adblock-rust, which the engine ships, matches its
 +  # lists' regex rules with it, so it is not only for tests. See
-+  # packages/domicile-engine/crates/CRATES.
++  # platform/core/engine/crates/CRATES.
  
    #####################################################################
    # Tweaking which GN `config`s apply to this target.

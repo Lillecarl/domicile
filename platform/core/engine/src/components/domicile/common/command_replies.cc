@@ -1,11 +1,11 @@
 // Copyright 2026 Connor Prussin
 // SPDX-License-Identifier: MIT
 //
-// Generated from `domicile-launch/wire/command.schema.json` by
-// `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
-// `packages/domicile-launch/src/command.rs`, write its schema afresh (see
+// Generated from `platform/core/launch/wire/command.schema.json` by
+// `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change
+// `platform/core/launch/src/command.rs`, write its schema afresh (see
 // `tests/command_schema.rs` there) and run `bun run generate` in
-// `packages/chrome-sdk`.
+// `platform/sdk/core`.
 //
 // The engine's replies on the command socket, as structs, and their writer.
 // A type the requests hold too is `command_lines.h`'s.

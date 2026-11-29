@@ -658,7 +658,7 @@ class MODULES_EXPORT DomicileHost final
   // never sees it, and a shell that forgot to say would leave every client laid
   // out against the compositor's startup placeholder. Sent as the channel
   // binds and again on every `resize` and every change of `devicePixelRatio`.
-  // See packages/chrome-sdk/README.md.
+  // See platform/sdk/core/README.md.
   void ReportGeometry();
   void ReportDesktopSize();
   // Re-arms `density_query_` at the new ratio: a `(resolution: Ndppx)` query

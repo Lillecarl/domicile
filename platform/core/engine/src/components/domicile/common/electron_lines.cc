@@ -1,0 +1,835 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+//
+// Generated from `platform/app-runtimes/electron/wire/electron.schema.json`
+// by `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change the
+// schema and run `bun run generate` in `platform/sdk/core`.
+//
+// The Electron socket's lines electron-host writes, as structs, and their
+// reader. A key it does not know is ignored.
+
+#include "components/domicile/common/electron_lines.h"
+
+#include <cmath>
+#include <limits>
+#include <type_traits>
+#include <utility>
+
+#include "base/memory/raw_ref.h"
+#include "base/notreached.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+
+namespace domicile::electron_wire {
+
+namespace {
+
+// Where in the line a reader is, so a failure says which value it was.
+class Path {
+ public:
+  // Records why the value here is not what the schema says. Returns false,
+  // for the reader to return.
+  bool Fail(std::string_view why) {
+    error_ = keys_.empty() ? std::string(why)
+                           : base::StrCat({"`", Where(), "` ", why});
+    return false;
+  }
+
+  const std::string& error() const { return error_; }
+
+  // One step down, for as long as it lives.
+  class Into {
+   public:
+    Into(Path& path, std::string step) : path_(path) {
+      path_->keys_.push_back(std::move(step));
+    }
+    ~Into() { path_->keys_.pop_back(); }
+    Into(const Into&) = delete;
+    Into& operator=(const Into&) = delete;
+
+   private:
+    const raw_ref<Path> path_;
+  };
+
+ private:
+  std::string Where() const {
+    std::string where;
+    for (const std::string& key : keys_) {
+      if (!where.empty() && key.front() != '[') {
+        where += '.';
+      }
+      where += key;
+    }
+    return where;
+  }
+
+  std::vector<std::string> keys_;
+  std::string error_;
+};
+
+template <typename T>
+bool Read(const base::Value& value, std::optional<T>& out, Path& at);
+template <typename T>
+bool Read(const base::Value& value, std::vector<T>& out, Path& at);
+template <typename T, size_t N>
+bool Read(const base::Value& value, std::array<T, N>& out, Path& at);
+template <typename T>
+bool Read(const base::Value& value,
+          base::flat_map<std::string, T>& out,
+          Path& at);
+template <typename T>
+  requires(std::is_integral_v<T> && !std::is_same_v<T, bool>)
+bool Read(const base::Value& value, T& out, Path& at);
+template <typename T>
+  requires std::is_floating_point_v<T>
+bool Read(const base::Value& value, T& out, Path& at);
+template <typename T>
+  requires std::is_same_v<T, base::Value>
+bool Read(const base::Value& value, T& out, Path& at);
+
+bool Read(const base::Value& value, std::string& out, Path& at) {
+  if (const std::string* text = value.GetIfString()) {
+    out = *text;
+    return true;
+  }
+  return at.Fail("is not a string");
+}
+
+bool Read(const base::Value& value, bool& out, Path& at) {
+  if (const std::optional<bool> flag = value.GetIfBool()) {
+    out = *flag;
+    return true;
+  }
+  return at.Fail("is not true or false");
+}
+
+bool ReadFields(const base::DictValue& dict, RequestHello& out, Path& at);
+bool ReadFields(const base::DictValue& dict, HistoryEntry& out, Path& at);
+bool Read(const base::Value& value, HistoryEntry& out, Path& at);
+bool ReadFields(const base::DictValue& dict, History& out, Path& at);
+bool Read(const base::Value& value, History& out, Path& at);
+bool ReadFields(const base::DictValue& dict, Node& out, Path& at);
+bool Read(const base::Value& value, Node& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestOpenWindow& out, Path& at);
+bool Named(std::string_view name, WindowOpenAction& out);
+bool Read(const base::Value& value, WindowOpenAction& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestWindowOpenAnswer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, ViewPlacement& out, Path& at);
+bool Read(const base::Value& value, ViewPlacement& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetViews& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestLoadUrl& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestFocusWindow& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestGoToIndex& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestClearHistory& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestRemoveHistoryEntry& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestNavigationListen& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestNavigationAnswer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestUnloadAnswer& out, Path& at);
+bool Named(std::string_view name, EditCommand& out);
+bool Read(const base::Value& value, EditCommand& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestEdit& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestReplace& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestFindInPage& out, Path& at);
+bool Named(std::string_view name, StopFindAction& out);
+bool Read(const base::Value& value, StopFindAction& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestStopFindInPage& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetTitle& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetHidden& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetUserAgentFallback& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetWindowState& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestFlashFrame& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetIgnoreMouseEvents& out, Path& at);
+bool ReadFields(const base::DictValue& dict, Rect& out, Path& at);
+bool Read(const base::Value& value, Rect& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetShape& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestClosePopupMenu& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestCloseWindow& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestDestroyWindow& out, Path& at);
+bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
+
+template <typename T>
+  requires(std::is_integral_v<T> && !std::is_same_v<T, bool>)
+bool Read(const base::Value& value, T& out, Path& at) {
+  // base::Value holds a whole number that fits an int as one, and any other
+  // as a double: a u32 over INT32_MAX arrives as a double.
+  const std::optional<double> number = value.GetIfDouble();
+  if (!number) {
+    return at.Fail("is not a number");
+  }
+  // Every T's range is [min, 2^digits), and both ends are exact doubles.
+  const double above = std::ldexp(1.0, std::numeric_limits<T>::digits);
+  const double below = std::is_signed_v<T> ? -above : 0.0;
+  if (*number != std::trunc(*number) || *number < below || *number >= above) {
+    return at.Fail("is not a whole number in its type's range");
+  }
+  out = static_cast<T>(*number);
+  return true;
+}
+
+template <typename T>
+  requires std::is_floating_point_v<T>
+bool Read(const base::Value& value, T& out, Path& at) {
+  if (const std::optional<double> number = value.GetIfDouble()) {
+    out = static_cast<T>(*number);
+    return true;
+  }
+  return at.Fail("is not a number");
+}
+
+// Any value, handed on as it is.
+template <typename T>
+  requires std::is_same_v<T, base::Value>
+bool Read(const base::Value& value, T& out, Path& at) {
+  (void)at;
+  out = value.Clone();
+  return true;
+}
+
+template <typename T>
+bool Read(const base::Value& value, std::optional<T>& out, Path& at) {
+  if (value.is_none()) {
+    out.reset();
+    return true;
+  }
+  return Read(value, out.emplace(), at);
+}
+
+template <typename T>
+bool Read(const base::Value& value, std::vector<T>& out, Path& at) {
+  const base::ListValue* list = value.GetIfList();
+  if (!list) {
+    return at.Fail("is not a list");
+  }
+  out.clear();
+  out.reserve(list->size());
+  for (size_t index = 0; index < list->size(); ++index) {
+    Path::Into into(at, base::StrCat({"[", base::NumberToString(index), "]"}));
+    if (!Read((*list)[index], out.emplace_back(), at)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template <typename T, size_t N>
+bool Read(const base::Value& value, std::array<T, N>& out, Path& at) {
+  const base::ListValue* list = value.GetIfList();
+  if (!list || list->size() != N) {
+    return at.Fail(
+        base::StrCat({"is not a list of ", base::NumberToString(N)}));
+  }
+  for (size_t index = 0; index < N; ++index) {
+    Path::Into into(at, base::StrCat({"[", base::NumberToString(index), "]"}));
+    if (!Read((*list)[index], out[index], at)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template <typename T>
+bool Read(const base::Value& value,
+          base::flat_map<std::string, T>& out,
+          Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  out.clear();
+  for (const auto [key, entry] : *dict) {
+    Path::Into into(at, base::StrCat({"[", key, "]"}));
+    if (!Read(entry, out[key], at)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A key the line must have.
+template <typename T>
+bool Required(const base::DictValue& dict,
+              std::string_view key,
+              T& out,
+              Path& at) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    return at.Fail(base::StrCat({"has no `", key, "`"}));
+  }
+  Path::Into into(at, std::string(key));
+  return Read(*value, out, at);
+}
+
+// A key that may be absent or null, as an `Option` is.
+template <typename T>
+bool Optional(const base::DictValue& dict,
+              std::string_view key,
+              std::optional<T>& out,
+              Path& at) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    out.reset();
+    return true;
+  }
+  Path::Into into(at, std::string(key));
+  return Read(*value, out, at);
+}
+
+// An enum that may be absent or name a value this engine does not know,
+// which keeps the member's default: a newer compositor may write one.
+template <typename T>
+bool DefaultedName(const base::DictValue& dict,
+                   std::string_view key,
+                   T& out,
+                   Path& at) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    return true;
+  }
+  Path::Into into(at, std::string(key));
+  const std::string* name = value->GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  Named(*name, out);
+  return true;
+}
+
+// A key whose `null` unsets it, apart from its absence, which leaves it.
+template <typename T>
+bool Unsettable(const base::DictValue& dict,
+                std::string_view key,
+                std::optional<std::optional<T>>& out,
+                Path& at) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    out.reset();
+    return true;
+  }
+  if (value->is_none()) {
+    out.emplace();
+    return true;
+  }
+  Path::Into into(at, std::string(key));
+  return Read(*value, out.emplace().emplace(), at);
+}
+
+// A key that may be absent, which keeps the member's default.
+template <typename T>
+bool Defaulted(const base::DictValue& dict,
+               std::string_view key,
+               T& out,
+               Path& at) {
+  const base::Value* value = dict.Find(key);
+  if (!value) {
+    return true;
+  }
+  Path::Into into(at, std::string(key));
+  return Read(*value, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestHello& out, Path& at) {
+  return Required(dict, "app_id", out.app_id, at) &&
+         Required(dict, "electron_version", out.electron_version, at) &&
+         Required(dict, "partition", out.partition, at) &&
+         Required(dict, "resources_path", out.resources_path, at) &&
+         Required(dict, "version", out.version, at);
+}
+
+bool Read(const base::Value& value, HistoryEntry& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, HistoryEntry& out, Path& at) {
+  return Required(dict, "title", out.title, at) &&
+         Required(dict, "url", out.url, at);
+}
+
+bool Read(const base::Value& value, History& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, History& out, Path& at) {
+  return Required(dict, "entries", out.entries, at) &&
+         Required(dict, "index", out.index, at);
+}
+
+bool Read(const base::Value& value, Node& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, Node& out, Path& at) {
+  return Defaulted(dict, "app_path", out.app_path, at) &&
+         Defaulted(dict, "context_isolation", out.context_isolation, at) &&
+         Optional(dict, "env", out.env, at) &&
+         Defaulted(dict, "integration", out.integration, at) &&
+         Optional(dict, "preload", out.preload, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestOpenWindow& out, Path& at) {
+  return Optional(dict, "arguments", out.arguments, at) &&
+         Defaulted(dict, "hidden", out.hidden, at) &&
+         Optional(dict, "history", out.history, at) &&
+         Optional(dict, "node", out.node, at) &&
+         Optional(dict, "preload", out.preload, at) &&
+         Optional(dict, "session", out.session, at) &&
+         Optional(dict, "title", out.title, at) &&
+         Required(dict, "url", out.url, at) &&
+         Optional(dict, "user_agent", out.user_agent, at) &&
+         Defaulted(dict, "view", out.view, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool Named(std::string_view name, WindowOpenAction& out) {
+  if (name == "allow") {
+    out = WindowOpenAction::kAllow;
+    return true;
+  }
+  if (name == "deny") {
+    out = WindowOpenAction::kDeny;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, WindowOpenAction& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no WindowOpenAction"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestWindowOpenAnswer& out, Path& at) {
+  return Required(dict, "action", out.action, at) &&
+         Optional(dict, "arguments", out.arguments, at) &&
+         Required(dict, "ask", out.ask, at) &&
+         Defaulted(dict, "hidden", out.hidden, at) &&
+         Optional(dict, "node", out.node, at) &&
+         Optional(dict, "preload", out.preload, at) &&
+         Optional(dict, "session", out.session, at) &&
+         Optional(dict, "title", out.title, at) &&
+         Optional(dict, "user_agent", out.user_agent, at) &&
+         Defaulted(dict, "view", out.view, at) &&
+         Optional(dict, "window", out.window, at);
+}
+
+bool Read(const base::Value& value, ViewPlacement& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, ViewPlacement& out, Path& at) {
+  return Required(dict, "height", out.height, at) &&
+         Defaulted(dict, "hidden", out.hidden, at) &&
+         Required(dict, "width", out.width, at) &&
+         Required(dict, "window", out.window, at) &&
+         Required(dict, "x", out.x, at) &&
+         Required(dict, "y", out.y, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetViews& out, Path& at) {
+  return Required(dict, "views", out.views, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestLoadUrl& out, Path& at) {
+  return Required(dict, "url", out.url, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestFocusWindow& out, Path& at) {
+  return Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestGoToIndex& out, Path& at) {
+  return Required(dict, "index", out.index, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestClearHistory& out, Path& at) {
+  return Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestRemoveHistoryEntry& out, Path& at) {
+  return Required(dict, "index", out.index, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestNavigationListen& out, Path& at) {
+  return Required(dict, "listening", out.listening, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestNavigationAnswer& out, Path& at) {
+  return Required(dict, "ask", out.ask, at) &&
+         Required(dict, "proceed", out.proceed, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestUnloadAnswer& out, Path& at) {
+  return Required(dict, "ask", out.ask, at) &&
+         Required(dict, "unload", out.unload, at);
+}
+
+bool Named(std::string_view name, EditCommand& out) {
+  if (name == "undo") {
+    out = EditCommand::kUndo;
+    return true;
+  }
+  if (name == "redo") {
+    out = EditCommand::kRedo;
+    return true;
+  }
+  if (name == "cut") {
+    out = EditCommand::kCut;
+    return true;
+  }
+  if (name == "copy") {
+    out = EditCommand::kCopy;
+    return true;
+  }
+  if (name == "paste") {
+    out = EditCommand::kPaste;
+    return true;
+  }
+  if (name == "paste_and_match_style") {
+    out = EditCommand::kPasteAndMatchStyle;
+    return true;
+  }
+  if (name == "delete") {
+    out = EditCommand::kDelete;
+    return true;
+  }
+  if (name == "select_all") {
+    out = EditCommand::kSelectAll;
+    return true;
+  }
+  if (name == "unselect") {
+    out = EditCommand::kUnselect;
+    return true;
+  }
+  if (name == "center_selection") {
+    out = EditCommand::kCenterSelection;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, EditCommand& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no EditCommand"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestEdit& out, Path& at) {
+  return Required(dict, "command", out.command, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestReplace& out, Path& at) {
+  return Required(dict, "misspelling", out.misspelling, at) &&
+         Required(dict, "text", out.text, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestFindInPage& out, Path& at) {
+  return Required(dict, "find_next", out.find_next, at) &&
+         Required(dict, "forward", out.forward, at) &&
+         Required(dict, "match_case", out.match_case, at) &&
+         Required(dict, "request", out.request, at) &&
+         Required(dict, "text", out.text, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool Named(std::string_view name, StopFindAction& out) {
+  if (name == "clear_selection") {
+    out = StopFindAction::kClearSelection;
+    return true;
+  }
+  if (name == "keep_selection") {
+    out = StopFindAction::kKeepSelection;
+    return true;
+  }
+  if (name == "activate_selection") {
+    out = StopFindAction::kActivateSelection;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, StopFindAction& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no StopFindAction"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestStopFindInPage& out, Path& at) {
+  return Required(dict, "action", out.action, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetTitle& out, Path& at) {
+  return Required(dict, "title", out.title, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetHidden& out, Path& at) {
+  return Required(dict, "hidden", out.hidden, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetUserAgentFallback& out, Path& at) {
+  return Required(dict, "user_agent", out.user_agent, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetWindowState& out, Path& at) {
+  return Required(dict, "fullscreen", out.fullscreen, at) &&
+         Required(dict, "maximized", out.maximized, at) &&
+         Required(dict, "minimized", out.minimized, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestFlashFrame& out, Path& at) {
+  return Required(dict, "flash", out.flash, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetIgnoreMouseEvents& out, Path& at) {
+  return Required(dict, "ignore", out.ignore, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool Read(const base::Value& value, Rect& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, Rect& out, Path& at) {
+  return Required(dict, "height", out.height, at) &&
+         Required(dict, "width", out.width, at) &&
+         Required(dict, "x", out.x, at) &&
+         Required(dict, "y", out.y, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetShape& out, Path& at) {
+  return Required(dict, "rects", out.rects, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestClosePopupMenu& out, Path& at) {
+  return Required(dict, "popup", out.popup, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestCloseWindow& out, Path& at) {
+  return Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestDestroyWindow& out, Path& at) {
+  return Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
+  const std::string* tag = dict.FindString("type");
+  if (!tag) {
+    return at.Fail("has no string `type`");
+  }
+  if (*tag == "hello") {
+    return ReadFields(dict, out.emplace<RequestHello>(), at);
+  }
+  if (*tag == "open_window") {
+    return ReadFields(dict, out.emplace<RequestOpenWindow>(), at);
+  }
+  if (*tag == "window_open_answer") {
+    return ReadFields(dict, out.emplace<RequestWindowOpenAnswer>(), at);
+  }
+  if (*tag == "set_views") {
+    return ReadFields(dict, out.emplace<RequestSetViews>(), at);
+  }
+  if (*tag == "load_url") {
+    return ReadFields(dict, out.emplace<RequestLoadUrl>(), at);
+  }
+  if (*tag == "focus_window") {
+    return ReadFields(dict, out.emplace<RequestFocusWindow>(), at);
+  }
+  if (*tag == "go_to_index") {
+    return ReadFields(dict, out.emplace<RequestGoToIndex>(), at);
+  }
+  if (*tag == "clear_history") {
+    return ReadFields(dict, out.emplace<RequestClearHistory>(), at);
+  }
+  if (*tag == "remove_history_entry") {
+    return ReadFields(dict, out.emplace<RequestRemoveHistoryEntry>(), at);
+  }
+  if (*tag == "navigation_listen") {
+    return ReadFields(dict, out.emplace<RequestNavigationListen>(), at);
+  }
+  if (*tag == "navigation_answer") {
+    return ReadFields(dict, out.emplace<RequestNavigationAnswer>(), at);
+  }
+  if (*tag == "unload_answer") {
+    return ReadFields(dict, out.emplace<RequestUnloadAnswer>(), at);
+  }
+  if (*tag == "edit") {
+    return ReadFields(dict, out.emplace<RequestEdit>(), at);
+  }
+  if (*tag == "replace") {
+    return ReadFields(dict, out.emplace<RequestReplace>(), at);
+  }
+  if (*tag == "find_in_page") {
+    return ReadFields(dict, out.emplace<RequestFindInPage>(), at);
+  }
+  if (*tag == "stop_find_in_page") {
+    return ReadFields(dict, out.emplace<RequestStopFindInPage>(), at);
+  }
+  if (*tag == "set_title") {
+    return ReadFields(dict, out.emplace<RequestSetTitle>(), at);
+  }
+  if (*tag == "set_hidden") {
+    return ReadFields(dict, out.emplace<RequestSetHidden>(), at);
+  }
+  if (*tag == "set_user_agent_fallback") {
+    return ReadFields(dict, out.emplace<RequestSetUserAgentFallback>(), at);
+  }
+  if (*tag == "set_window_state") {
+    return ReadFields(dict, out.emplace<RequestSetWindowState>(), at);
+  }
+  if (*tag == "flash_frame") {
+    return ReadFields(dict, out.emplace<RequestFlashFrame>(), at);
+  }
+  if (*tag == "set_ignore_mouse_events") {
+    return ReadFields(dict, out.emplace<RequestSetIgnoreMouseEvents>(), at);
+  }
+  if (*tag == "set_shape") {
+    return ReadFields(dict, out.emplace<RequestSetShape>(), at);
+  }
+  if (*tag == "close_popup_menu") {
+    return ReadFields(dict, out.emplace<RequestClosePopupMenu>(), at);
+  }
+  if (*tag == "close_window") {
+    return ReadFields(dict, out.emplace<RequestCloseWindow>(), at);
+  }
+  if (*tag == "destroy_window") {
+    return ReadFields(dict, out.emplace<RequestDestroyWindow>(), at);
+  }
+  return at.Fail(base::StrCat(
+      {"has a `type` of `", *tag, "`, which this engine does not read"}));
+}
+
+}  // namespace
+
+base::expected<Request, std::string> ReadRequest(
+    const base::DictValue& line) {
+  Request read;
+  Path at;
+  if (!ReadFields(line, read, at)) {
+    return base::unexpected(at.error());
+  }
+  return read;
+}
+
+std::string_view NameOf(WindowOpenAction value) {
+  switch (value) {
+    case WindowOpenAction::kAllow:
+      return "allow";
+    case WindowOpenAction::kDeny:
+      return "deny";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(EditCommand value) {
+  switch (value) {
+    case EditCommand::kUndo:
+      return "undo";
+    case EditCommand::kRedo:
+      return "redo";
+    case EditCommand::kCut:
+      return "cut";
+    case EditCommand::kCopy:
+      return "copy";
+    case EditCommand::kPaste:
+      return "paste";
+    case EditCommand::kPasteAndMatchStyle:
+      return "paste_and_match_style";
+    case EditCommand::kDelete:
+      return "delete";
+    case EditCommand::kSelectAll:
+      return "select_all";
+    case EditCommand::kUnselect:
+      return "unselect";
+    case EditCommand::kCenterSelection:
+      return "center_selection";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(StopFindAction value) {
+  switch (value) {
+    case StopFindAction::kClearSelection:
+      return "clear_selection";
+    case StopFindAction::kKeepSelection:
+      return "keep_selection";
+    case StopFindAction::kActivateSelection:
+      return "activate_selection";
+  }
+  NOTREACHED();
+}
+
+bool ReadsRequest(std::string_view type) {
+  return type == "hello" ||
+         type == "open_window" ||
+         type == "window_open_answer" ||
+         type == "set_views" ||
+         type == "load_url" ||
+         type == "focus_window" ||
+         type == "go_to_index" ||
+         type == "clear_history" ||
+         type == "remove_history_entry" ||
+         type == "navigation_listen" ||
+         type == "navigation_answer" ||
+         type == "unload_answer" ||
+         type == "edit" ||
+         type == "replace" ||
+         type == "find_in_page" ||
+         type == "stop_find_in_page" ||
+         type == "set_title" ||
+         type == "set_hidden" ||
+         type == "set_user_agent_fallback" ||
+         type == "set_window_state" ||
+         type == "flash_frame" ||
+         type == "set_ignore_mouse_events" ||
+         type == "set_shape" ||
+         type == "close_popup_menu" ||
+         type == "close_window" ||
+         type == "destroy_window";
+}
+
+}  // namespace domicile::electron_wire

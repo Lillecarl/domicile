@@ -311,6 +311,31 @@ source_set("command_replies") {
   ]
 }
 
+# The Electron socket's lines electron-host writes and their reader, generated
+# from electron-host's schema.
+source_set("electron_lines") {
+  sources = [
+    "common/electron_lines.cc",
+    "common/electron_lines.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The engine's lines on the Electron socket and their writer, generated beside
+# :electron_lines.
+source_set("electron_events") {
+  sources = [
+    "common/electron_events.cc",
+    "common/electron_events.h",
+  ]
+
+  public_deps = [
+    ":electron_lines",
+    "//base",
+  ]
+}
+
 # Which LocalSurfaceId shows a synced frame. Wanted by the engine library,
 # which submits at it, and Blink's <app>, which embeds it.
 source_set("synced_frame") {
@@ -1242,6 +1267,8 @@ source_set("electron_protocol") {
   ]
 
   public_deps = [
+    ":electron_events",
+    ":electron_lines",
     ":electron_schemes",
     ":web_view_partition",
     "//base",

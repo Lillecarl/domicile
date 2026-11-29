@@ -1,0 +1,409 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+//
+// Generated from `platform/app-runtimes/electron/wire/electron.schema.json`
+// by `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change the
+// schema and run `bun run generate` in `platform/sdk/core`.
+//
+// The Electron socket's lines electron-host writes, as structs, and their
+// reader. A key it does not know is ignored.
+
+#ifndef COMPONENTS_DOMICILE_COMMON_ELECTRON_LINES_H_
+#define COMPONENTS_DOMICILE_COMMON_ELECTRON_LINES_H_
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "base/containers/flat_map.h"
+#include "base/types/expected.h"
+#include "base/values.h"
+
+namespace domicile::electron_wire {
+
+// The app's first line: what it is, which its pages are told.
+struct RequestHello {
+  // The app's desktop id, never empty.
+  std::string app_id;
+  // process.versions.electron in its pages. Never empty.
+  std::string electron_version;
+  // Where the app's pages keep their data. Never the profile's own.
+  std::string partition;
+  // process.resourcesPath in its pages, absolute.
+  std::string resources_path;
+  // The protocol's version, 1.
+  int32_t version = 0;
+};
+
+// One entry of a page's history: an address and its title.
+struct HistoryEntry {
+  std::string title;
+  std::string url;
+};
+
+// navigationHistory.restore: the history a page opens with and the entry it
+// shows.
+struct History {
+  // Oldest first; never empty.
+  std::vector<HistoryEntry> entries;
+  // The entry the page shows.
+  int32_t index = 0;
+};
+
+// Node.js in a window's page, as Electron gives a window that isn't sandboxed:
+// its preload loads through Node's require, in its own world, or in the page's
+// without context isolation.
+struct Node {
+  // The app's directory, which a page that isn't a file searches for modules
+  // from.
+  std::string app_path = "";
+  // contextIsolation: the preload runs in a world of its own, not the page's.
+  bool context_isolation = true;
+  // The main process's environment, which the page's process.env is. Left out
+  // for none.
+  std::optional<base::flat_map<std::string, std::string>> env;
+  // nodeIntegration: Node's require and globals in the page's own world too.
+  // Electron gives them only without context isolation.
+  bool integration = false;
+  // The preload's file, absolute, for Node's require. Left out for none.
+  std::optional<std::string> preload;
+};
+
+// Opens window `window` at `url`; then `window_opened` or `window_refused`.
+struct RequestOpenWindow {
+  // webPreferences.additionalArguments, in the page's process.argv. Left out
+  // for none.
+  std::optional<std::vector<std::string>> arguments;
+  // Whether the window opens hidden, as `show: false`. Never a view.
+  bool hidden = false;
+  // navigationHistory.restore: the page opens with this history at entry
+  // `index`, whose address `url` is, instead of loading `url`.
+  std::optional<History> history;
+  // Node.js in the page of a window that isn't sandboxed; left out when it is.
+  // Its preload is a file Node loads, so the top-level `preload` is left out.
+  std::optional<Node> node;
+  // The preload's source, run before each page's own scripts, for a sandboxed
+  // page. Left out for none, and for a page with `node`.
+  std::optional<std::string> preload;
+  // Its session's Electron partition. Left out or empty for the app's own
+  // session.
+  std::optional<std::string> session;
+  // A window's own title, which the desktop shows over its page's. Left out for
+  // none; never a view's.
+  std::optional<std::string> title;
+  std::string url;
+  // webContents.setUserAgent's, over its session's, from its first load. Left
+  // out for its session's.
+  std::optional<std::string> user_agent;
+  // A WebContentsView's page rather than a BrowserWindow's: listed to the shell
+  // only while a window holds it (`set_views`).
+  bool view = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// Whether the app's setWindowOpenHandler lets a page's new window open.
+enum class WindowOpenAction {
+  kAllow,
+  kDeny,
+};
+
+// The app's answer to a page's `window_open`. An allowed window opens where the
+// page asked, with open_window's other keys, and is window `window`.
+struct RequestWindowOpenAnswer {
+  WindowOpenAction action;
+  // webPreferences.additionalArguments, in the page's process.argv. Left out
+  // for none.
+  std::optional<std::vector<std::string>> arguments;
+  // The engine's number for the question, which the answer names.
+  int32_t ask = 0;
+  // Whether the window opens hidden, as `show: false`. Never a view.
+  bool hidden = false;
+  // Node.js in the page of a window that isn't sandboxed; left out when it is.
+  // Its preload is a file Node loads, so the top-level `preload` is left out.
+  std::optional<Node> node;
+  // The preload's source, run before each page's own scripts, for a sandboxed
+  // page. Left out for none, and for a page with `node`.
+  std::optional<std::string> preload;
+  // Its session's Electron partition. Left out or empty for the app's own
+  // session.
+  std::optional<std::string> session;
+  // A window's own title, which the desktop shows over its page's. Left out for
+  // none; never a view's.
+  std::optional<std::string> title;
+  // webContents.setUserAgent's, over its session's, from its first load. Left
+  // out for its session's.
+  std::optional<std::string> user_agent;
+  // A WebContentsView's page rather than a BrowserWindow's: listed to the shell
+  // only while a window holds it (`set_views`).
+  bool view = false;
+  // The window, numbered by the host from 1.
+  std::optional<int32_t> window;
+};
+
+// Where a window holds one of its views, in CSS pixels from the top left of the
+// window's page, as the app asked: the shell lays the view out there or
+// elsewhere.
+struct ViewPlacement {
+  int32_t height = 0;
+  bool hidden = false;
+  int32_t width = 0;
+  // The view's number.
+  int32_t window = 0;
+  int32_t x = 0;
+  int32_t y = 0;
+};
+
+// contentView.addChildView and friends: the views a window holds.
+struct RequestSetViews {
+  // Bottom first, replacing those it held.
+  std::vector<ViewPlacement> views;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// webContents.loadURL.
+struct RequestLoadUrl {
+  std::string url;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// win.focus.
+struct RequestFocusWindow {
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// navigationHistory.goToIndex, and goBack and goForward.
+struct RequestGoToIndex {
+  // An index the last page_state listed.
+  int32_t index = 0;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// navigationHistory.clear: every entry but the one shown.
+struct RequestClearHistory {
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// navigationHistory.removeEntryAtIndex.
+struct RequestRemoveHistoryEntry {
+  // An index the last page_state listed, not the one shown.
+  int32_t index = 0;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// Whether the window's webContents has a will-navigate, will-frame-navigate or
+// will-redirect listener: only then do its navigations wait on a
+// navigation_answer.
+struct RequestNavigationListen {
+  bool listening = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// Whether a navigation `will_navigate` asked about goes on.
+struct RequestNavigationAnswer {
+  // The engine's number for the question, which the answer names.
+  int32_t ask = 0;
+  bool proceed = false;
+};
+
+// Whether a page whose `beforeunload` asked to stay leaves anyway.
+struct RequestUnloadAnswer {
+  // The engine's number for the question, which the answer names.
+  int32_t ask = 0;
+  bool unload = false;
+};
+
+// What webContents.undo and the rest of the Edit menu do at the page's focus.
+enum class EditCommand {
+  kUndo,
+  kRedo,
+  kCut,
+  kCopy,
+  kPaste,
+  kPasteAndMatchStyle,
+  kDelete,
+  kSelectAll,
+  kUnselect,
+  kCenterSelection,
+};
+
+// webContents.undo and the rest of the Edit menu, at the page's focus.
+struct RequestEdit {
+  EditCommand command;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// webContents.replace, or replaceMisspelling.
+struct RequestReplace {
+  // replaceMisspelling rather than replace.
+  bool misspelling = false;
+  std::string text;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// webContents.findInPage; answered by found_in_page.
+struct RequestFindInPage {
+  bool find_next = false;
+  bool forward = false;
+  bool match_case = false;
+  // The app's number for the search, from 1.
+  int32_t request = 0;
+  // Never empty.
+  std::string text;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// What webContents.stopFindInPage does with the match it found.
+enum class StopFindAction {
+  kClearSelection,
+  kKeepSelection,
+  kActivateSelection,
+};
+
+// webContents.stopFindInPage.
+struct RequestStopFindInPage {
+  StopFindAction action;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// win.setTitle, and a page title the app let through.
+struct RequestSetTitle {
+  std::string title;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// win.hide, and win.show with false.
+struct RequestSetHidden {
+  bool hidden = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// app.userAgentFallback: the user agent of each session without its own.
+struct RequestSetUserAgentFallback {
+  std::string user_agent;
+};
+
+// win.maximize, minimize, setFullScreen and their undoing: what the app asks
+// the shell to make the window. The shell decides, and says what it did with
+// window_state.
+struct RequestSetWindowState {
+  bool fullscreen = false;
+  bool maximized = false;
+  bool minimized = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// win.flashFrame: whether the window asks for the user's attention.
+struct RequestFlashFrame {
+  bool flash = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// win.setIgnoreMouseEvents: the pointer goes through the window.
+struct RequestSetIgnoreMouseEvents {
+  bool ignore = false;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// A rectangle of a window's page, in its CSS pixels from its top left.
+struct Rect {
+  int32_t height = 0;
+  int32_t width = 0;
+  int32_t x = 0;
+  int32_t y = 0;
+};
+
+// win.setShape: the window draws and takes input only within `rects`.
+struct RequestSetShape {
+  std::vector<Rect> rects;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// Menu.closePopup: puts the popup away, if it still shows.
+struct RequestClosePopupMenu {
+  // The popup_menu's number, from 1.
+  int32_t popup = 0;
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// win.close: the page may refuse.
+struct RequestCloseWindow {
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// win.destroy: closes without asking.
+struct RequestDestroyWindow {
+  // The window, numbered by the host from 1.
+  int32_t window = 0;
+};
+
+// A line electron-host writes and the engine reads.
+// Which one its `type` names.
+using Request = std::variant<
+    RequestHello,
+    RequestOpenWindow,
+    RequestWindowOpenAnswer,
+    RequestSetViews,
+    RequestLoadUrl,
+    RequestFocusWindow,
+    RequestGoToIndex,
+    RequestClearHistory,
+    RequestRemoveHistoryEntry,
+    RequestNavigationListen,
+    RequestNavigationAnswer,
+    RequestUnloadAnswer,
+    RequestEdit,
+    RequestReplace,
+    RequestFindInPage,
+    RequestStopFindInPage,
+    RequestSetTitle,
+    RequestSetHidden,
+    RequestSetUserAgentFallback,
+    RequestSetWindowState,
+    RequestFlashFrame,
+    RequestSetIgnoreMouseEvents,
+    RequestSetShape,
+    RequestClosePopupMenu,
+    RequestCloseWindow,
+    RequestDestroyWindow>;
+
+// Each enum's value by its name on the wire.
+std::string_view NameOf(WindowOpenAction value);
+std::string_view NameOf(EditCommand value);
+std::string_view NameOf(StopFindAction value);
+
+// `line` as the Request its `type` names, or where and why it is not
+// one. A `type` this engine does not read is an error too: ask
+// ReadsRequest first.
+base::expected<Request, std::string> ReadRequest(
+    const base::DictValue& line);
+
+// Whether `type` is a line ReadRequest reads.
+bool ReadsRequest(std::string_view type);
+
+}  // namespace domicile::electron_wire
+
+#endif  // COMPONENTS_DOMICILE_COMMON_ELECTRON_LINES_H_

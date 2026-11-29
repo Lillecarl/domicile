@@ -70,23 +70,24 @@ bool HasSource(const content::ContextMenuParams& params) {
          params.src_url.is_valid();
 }
 
-// Electron's names for them. No default arm, as AsWebViewMediaType.
-std::string ElectronMediaType(ContextMenuDataMediaType type) {
+// Electron's media type for each. No default arm, as AsWebViewMediaType.
+electron_wire::MediaType ElectronMediaType(ContextMenuDataMediaType type) {
+  using electron_wire::MediaType;
   switch (type) {
     case ContextMenuDataMediaType::kNone:
-      return "none";
+      return MediaType::kNone;
     case ContextMenuDataMediaType::kImage:
-      return "image";
+      return MediaType::kImage;
     case ContextMenuDataMediaType::kVideo:
-      return "video";
+      return MediaType::kVideo;
     case ContextMenuDataMediaType::kAudio:
-      return "audio";
+      return MediaType::kAudio;
     case ContextMenuDataMediaType::kCanvas:
-      return "canvas";
+      return MediaType::kCanvas;
     case ContextMenuDataMediaType::kFile:
-      return "file";
+      return MediaType::kFile;
     case ContextMenuDataMediaType::kPlugin:
-      return "plugin";
+      return MediaType::kPlugin;
   }
 }
 

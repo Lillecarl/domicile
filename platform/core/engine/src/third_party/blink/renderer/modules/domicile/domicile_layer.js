@@ -1,9 +1,9 @@
 // Copyright 2026 Connor Prussin
 // SPDX-License-Identifier: MIT
 //
-// Generated from `packages/chrome-sdk/src/desktop/layer.ts` by
-// `codegen/generate-engine-layer.ts`. Do not edit: change the SDK and run
-// `bun run generate` in `packages/chrome-sdk`.
+// Generated from `platform/sdk/core/src/desktop/layer.ts` by
+// `platform/sdk/core/codegen/generate-engine-layer.ts`. Do not edit: change
+// the SDK and run `bun run generate` in `platform/sdk/core`.
 //
 // One expression: the object `{ appDesktop, desktop }`. DomicileShell and
 // DomicileApp evaluate it on each page they run a module in.

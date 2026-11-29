@@ -37,7 +37,7 @@ class CORE_EXPORT DomicilePermissionRequestEvent final : public Event {
       PermissionRequestedCallback;
 
   // The name of each permission, shared with the element's site permissions.
-  // Must match WEBVIEW_PERMISSIONS in packages/chrome-sdk/src/webview-element.ts.
+  // Must match WEBVIEW_PERMISSIONS in platform/sdk/core/src/webview-element.ts.
   static String PermissionName(
       domicile::mojom::blink::WebViewPermission permission);
   // The permission named `name`, or nothing for an unknown name.

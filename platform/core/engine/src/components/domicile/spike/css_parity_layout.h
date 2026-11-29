@@ -9,7 +9,7 @@
 namespace domicile::spike {
 
 // Spike: page geometry for the CSS parity check. Must match
-// packages/domicile-engine/scripts/spike-css-page.html. Nothing checks this; a
+// platform/core/engine/scripts/spike-css-page.html. Nothing checks this; a
 // mismatch misaligns the halves, so every cell fails rather than one passing
 // wrongly.
 //

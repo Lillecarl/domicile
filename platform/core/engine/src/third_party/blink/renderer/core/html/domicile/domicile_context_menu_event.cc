@@ -17,7 +17,7 @@ namespace {
 using domicile::mojom::blink::WebViewContextMenuAction;
 using domicile::mojom::blink::WebViewMediaType;
 
-// The actions `run()` takes. packages/chrome-sdk/src/webview-element.ts lists
+// The actions `run()` takes. platform/sdk/core/src/webview-element.ts lists
 // the same names.
 std::optional<WebViewContextMenuAction> ActionNamed(const String& name) {
   if (name == "undo") {

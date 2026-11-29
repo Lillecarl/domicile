@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# From Electron (MIT): see packages/domicile-engine/node/LICENSE.electron.
+# From Electron (MIT): see platform/core/engine/node/LICENSE.electron.
 
 import os
 import sys

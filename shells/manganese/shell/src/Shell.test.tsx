@@ -4648,6 +4648,18 @@ describe("the launcher", () => {
     Element.prototype.getAnimations = () => [
       { finished: closing.promise } as Animation,
     ];
+    // Frames run only when the test says, so "not yet" does not depend on
+    // how long the runner takes to get back from `act`.
+    const frames: FrameRequestCallback[] = [];
+    const { requestAnimationFrame } = globalThis;
+    globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+    const nextFrame = () =>
+      act(async () => {
+        for (const frame of frames.splice(0)) {
+          frame(performance.now());
+        }
+        await Promise.resolve();
+      });
     try {
       await typeIntoLauncher("example.com{Enter}");
 
@@ -4658,11 +4670,21 @@ describe("the launcher", () => {
       });
       // Not yet: the screen may still show the launcher's last frame.
       expect(browsing()).toStrictEqual([]);
-      await waitFor(() => {
-        expect(browsing()).toStrictEqual(["https://example.com"]);
-      });
+      // Gone from the page once its exit has been seen to finish.
+      for (let frame = 0; launcherBox() !== null && frame < 10; frame += 1) {
+        await nextFrame();
+      }
+      expect(launcherBox()).toBeNull();
+      // Then it opens once a frame without the launcher has been painted:
+      // the second frame from there.
+      expect(browsing()).toStrictEqual([]);
+      await nextFrame();
+      expect(browsing()).toStrictEqual([]);
+      await nextFrame();
+      expect(browsing()).toStrictEqual(["https://example.com"]);
     } finally {
       Element.prototype.getAnimations = getAnimations;
+      globalThis.requestAnimationFrame = requestAnimationFrame;
     }
   });
 

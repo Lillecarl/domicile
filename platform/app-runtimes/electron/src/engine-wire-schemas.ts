@@ -1,0 +1,287 @@
+// Generated from `platform/app-runtimes/electron/wire/electron.schema.json`
+// by `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change the
+// schema and run `bun run generate` in `platform/sdk/core`.
+//
+// The engine's lines on the Electron socket, which electron-host parses. A
+// parse drops keys it does not know, so a newer engine can add fields.
+
+import { z } from "zod";
+
+/** The mouse's back or forward button, as Electron's app-command names it. */
+export const appCommandSchema = z.enum(["browser-backward", "browser-forward"]);
+
+/** What the page can do at a context menu's focus. */
+export const editFlagsSchema = z.object({
+  can_copy: z.boolean(),
+  can_cut: z.boolean(),
+  can_delete: z.boolean(),
+  can_edit_richly: z.boolean(),
+  can_paste: z.boolean(),
+  can_redo: z.boolean(),
+  can_select_all: z.boolean(),
+  can_undo: z.boolean(),
+});
+
+/** One of the app's own schemes the engine registered as it started. */
+export const schemeSchema = z.object({
+  privileges: z.array(z.string()),
+  scheme: z.string(),
+});
+
+/** One entry of a page's history: an address and its title. */
+export const historyEntrySchema = z.object({
+  title: z.string(),
+  url: z.string(),
+});
+
+/** A rectangle of a window's page, in its CSS pixels from its top left. */
+export const rectSchema = z.object({
+  height: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  width: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  x: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  y: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+});
+
+/** What a context menu's media is and can do. */
+export const mediaFlagsSchema = z.object({
+  can_loop: z.boolean(),
+  can_print: z.boolean(),
+  can_rotate: z.boolean(),
+  can_save: z.boolean(),
+  can_show_picture_in_picture: z.boolean(),
+  can_toggle_controls: z.boolean(),
+  has_audio: z.boolean(),
+  in_error: z.boolean(),
+  is_controls_visible: z.boolean(),
+  is_looping: z.boolean(),
+  is_muted: z.boolean(),
+  is_paused: z.boolean(),
+  is_showing_picture_in_picture: z.boolean(),
+});
+
+/** What a context menu is over. */
+export const mediaTypeSchema = z.enum([
+  "none",
+  "image",
+  "audio",
+  "video",
+  "canvas",
+  "file",
+  "plugin",
+]);
+
+/** A frame of a page, by Chromium's ids for it. */
+export const frameSchema = z.object({
+  process: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  routing: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+});
+
+/** A line the engine writes and electron-host reads. */
+export const electronEventSchema = z.union([
+  z.object({
+    chrome_version: z.string(),
+    schemes: z.array(schemeSchema),
+    type: z.literal("ready"),
+    user_agent: z.string(),
+  }),
+  z.object({
+    type: z.literal("refused"),
+    why: z.string(),
+  }),
+  z.object({
+    type: z.literal("window_opened"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("window_refused"),
+    why: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    disposition: z.string(),
+    features: z.string(),
+    frame_name: z.string(),
+    referrer: z.string(),
+    type: z.literal("window_open"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("window_dom_ready"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("window_loaded"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    title: z.string(),
+    type: z.literal("title_changed"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("window_closed"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("close_asked"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    crashed: z.boolean(),
+    entries: z.array(historyEntrySchema),
+    focused: z.boolean(),
+    frame_token: z.string(),
+    index: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    loading: z.boolean(),
+    pid: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    process_id: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    routing_id: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("page_state"),
+    waiting: z.boolean(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    active_match_ordinal: z
+      .number()
+      .int()
+      .min(-2_147_483_648)
+      .max(2_147_483_647),
+    matches: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    request: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    selection: rectSchema,
+    type: z.literal("found_in_page"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    alt_text: z.string(),
+    dictionary_suggestions: z.array(z.string()),
+    edit_flags: editFlagsSchema,
+    frame_charset: z.string(),
+    frame_url: z.string(),
+    has_image_contents: z.boolean(),
+    is_editable: z.boolean(),
+    link_text: z.string(),
+    link_url: z.string(),
+    media_flags: mediaFlagsSchema,
+    media_type: mediaTypeSchema,
+    misspelled_word: z.string(),
+    page_url: z.string(),
+    selection_text: z.string(),
+    spellcheck_enabled: z.boolean(),
+    src_url: z.string(),
+    suggested_filename: z.string(),
+    title_text: z.string(),
+    type: z.literal("context_menu"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    x: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    y: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    height: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("resized"),
+    width: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    command: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("menu_clicked"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    command: appCommandSchema,
+    type: z.literal("app_command"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    fullscreen: z.boolean(),
+    maximized: z.boolean(),
+    minimized: z.boolean(),
+    type: z.literal("window_state"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    command: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    popup: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("popup_menu_closed"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    box: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    checkbox_checked: z.boolean(),
+    response: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("message_box_answered"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    frame: frameSchema.optional(),
+    initiator: frameSchema.optional(),
+    main_frame: z.boolean(),
+    same_document: z.boolean(),
+    type: z.literal("navigation_started"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    frame: frameSchema.optional(),
+    initiator: frameSchema.optional(),
+    main_frame: z.boolean(),
+    same_document: z.boolean(),
+    type: z.literal("navigation_redirected"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    frame: frameSchema.optional(),
+    http_response_code: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    http_status_text: z.string(),
+    initiator: frameSchema.optional(),
+    main_frame: z.boolean(),
+    same_document: z.boolean(),
+    type: z.literal("navigation_committed"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    frame: frameSchema.optional(),
+    initiator: frameSchema.optional(),
+    main_frame: z.boolean(),
+    redirect: z.boolean(),
+    same_document: z.boolean(),
+    type: z.literal("will_navigate"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    error_code: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    error_description: z.string(),
+    frame: frameSchema.optional(),
+    main_frame: z.boolean(),
+    provisional: z.boolean(),
+    type: z.literal("load_failed"),
+    url: z.string(),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    frame: frameSchema,
+    type: z.literal("frame_loaded"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    frame: frameSchema,
+    main_frame: z.boolean(),
+    type: z.literal("frame_created"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    type: z.literal("will_prevent_unload"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+  z.object({
+    type: z.literal("page_gone"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  }),
+]);

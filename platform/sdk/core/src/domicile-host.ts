@@ -1560,7 +1560,7 @@ export type DomicileHost = {
    * The desk's state, as attributes. Each is what the compositor last said,
    * null until it has said anything, and a bare `<name>changed` event says it
    * moved: a shell reads, then listens, and one that listens late misses
-   * nothing. See packages/chrome-sdk/README.md.
+   * nothing. See platform/sdk/core/README.md.
    */
   readonly clipboard: readonly DomicileClipboardEntry[] | null;
   /**
@@ -1593,7 +1593,7 @@ export type DomicileHost = {
   /**
    * The compositor seat's modifiers, which count only keys forwarded to a
    * client. Read a page's own key events instead; see "Reading held
-   * modifiers" in packages/chrome-sdk/docs/ELEMENTS.md.
+   * modifiers" in platform/sdk/core/docs/ELEMENTS.md.
    */
   readonly altKey: boolean | null;
   readonly ctrlKey: boolean | null;

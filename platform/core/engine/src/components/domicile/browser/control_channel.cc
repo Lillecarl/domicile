@@ -484,7 +484,7 @@ Mojom MojomOf(Wire value,
   const std::optional<Mojom> named = from_wire(wire::NameOf(value));
   CHECK(named) << "domicile: `" << wire::NameOf(value)
                << "` is in the protocol's schema and not in wire_enums.h; "
-                  "run `bun run generate` in packages/chrome-sdk.";
+                  "run `bun run generate` in platform/sdk/core.";
   return *named;
 }
 

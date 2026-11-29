@@ -38,10 +38,10 @@ type Source = {
 
 const PROTOCOL: Source = {
   generated: [
-    "Generated from `domicile-protocol/wire/protocol.schema.json` by",
-    "`chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change",
-    "`packages/domicile-protocol`, write its schema afresh (see",
-    "`tests/schema.rs` there) and run `bun run generate` in `packages/chrome-sdk`.",
+    "Generated from `platform/core/protocol/wire/protocol.schema.json` by",
+    "`platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change",
+    "`platform/core/protocol`, write its schema afresh (see `tests/schema.rs`",
+    "there) and run `bun run generate` in `platform/sdk/core`.",
     "",
   ],
   schema: SCHEMA,
@@ -49,11 +49,11 @@ const PROTOCOL: Source = {
 
 const COMMAND: Source = {
   generated: [
-    "Generated from `domicile-launch/wire/command.schema.json` by",
-    "`chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change",
-    "`packages/domicile-launch/src/command.rs`, write its schema afresh (see",
+    "Generated from `platform/core/launch/wire/command.schema.json` by",
+    "`platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change",
+    "`platform/core/launch/src/command.rs`, write its schema afresh (see",
     "`tests/command_schema.rs` there) and run `bun run generate` in",
-    "`packages/chrome-sdk`.",
+    "`platform/sdk/core`.",
     "",
   ],
   schema: path.join(ROOT, "platform/core/launch/wire/command.schema.json"),
@@ -62,8 +62,8 @@ const COMMAND: Source = {
 /** A wire reads as a newer writer may have written: unknown keys dropped. */
 const APP_HOST: Source = {
   generated: [
-    "Generated from `domicile-app-host/wire/app-host.schema.json` by",
-    "`chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change",
+    "Generated from `platform/app-runtimes/host/wire/app-host.schema.json` by",
+    "`platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change",
     "`platform/app-runtimes/host/src/lib.rs`, write its schema afresh (see",
     "`tests/app_host_schema.rs` there) and run `bun run generate` in",
     "`platform/sdk/core`.",
@@ -72,6 +72,20 @@ const APP_HOST: Source = {
   schema: path.join(
     ROOT,
     "platform/app-runtimes/host/wire/app-host.schema.json",
+  ),
+};
+
+/** Written by hand: only TypeScript and C++ speak the Electron socket. */
+const ELECTRON: Source = {
+  generated: [
+    "Generated from `platform/app-runtimes/electron/wire/electron.schema.json`",
+    "by `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change the",
+    "schema and run `bun run generate` in `platform/sdk/core`.",
+    "",
+  ],
+  schema: path.join(
+    ROOT,
+    "platform/app-runtimes/electron/wire/electron.schema.json",
   ),
 };
 
@@ -257,6 +271,47 @@ const COMMAND_REPLIES_ABOUT = [
   "A type the requests hold too is `command_lines.h`'s.",
 ];
 
+const ELECTRON_NAMESPACE = "domicile::electron_wire";
+
+const ELECTRON_LINES_PATH = "components/domicile/common/electron_lines.h";
+
+/** The engine's reader of the lines electron-host writes. */
+const electronLines = (root: RootSchema, header: readonly string[]) =>
+  readerOfLines(root, {
+    header: withCopyright(header),
+    name: "Request",
+    namespace: ELECTRON_NAMESPACE,
+    path: ELECTRON_LINES_PATH,
+    reads: linesOf(root, "ElectronRequest"),
+    union: "ElectronRequest",
+  });
+
+/** The engine's writer of its own lines, beside the reader of the host's. */
+const electronEvents = (root: RootSchema, header: readonly string[]) =>
+  writerOfLines(root, {
+    beside: { path: ELECTRON_LINES_PATH, reader: electronLines(root, header) },
+    header: withCopyright(header),
+    lines: [
+      {
+        name: "Event",
+        union: "ElectronEvent",
+        writes: linesOf(root, "ElectronEvent"),
+      },
+    ],
+    namespace: ELECTRON_NAMESPACE,
+    path: "components/domicile/common/electron_events.h",
+  });
+
+const ELECTRON_LINES_ABOUT = [
+  "The Electron socket's lines electron-host writes, as structs, and their",
+  "reader. A key it does not know is ignored.",
+];
+
+const ELECTRON_EVENTS_ABOUT = [
+  "The engine's lines on the Electron socket, as structs, and their writer.",
+  "A type electron-host's lines hold too is `electron_lines.h`'s.",
+];
+
 const HOST_LINES_ABOUT = [
   "The compositor's lines the control channel reads, as structs, and their",
   "reader. A key it does not know is ignored, as is an enum's name in a field",
@@ -275,6 +330,59 @@ type Output = {
 };
 
 const OUTPUTS: readonly Output[] = [
+  {
+    about: [
+      "The engine's lines on the Electron socket, which electron-host parses. A",
+      "parse drops keys it does not know, so a newer engine can add fields.",
+    ],
+    from: ELECTRON,
+    target: "platform/app-runtimes/electron/src/engine-wire-schemas.ts",
+    write: (root, header) =>
+      jsonSchemaToZod(root, {
+        header,
+        only: ["ElectronEvent"],
+        reading: WIRE,
+      }),
+  },
+  {
+    about: [
+      "The lines electron-host writes on the Electron socket. Types only: the",
+      "engine checks each line.",
+    ],
+    from: ELECTRON,
+    target: "platform/app-runtimes/electron/src/engine-wire-types.ts",
+    write: (root, header) =>
+      jsonSchemaToTypeScript(root, {
+        header,
+        only: ["ElectronRequest"],
+        optionalMayBeUndefined: true,
+        readonlyArrays: true,
+      }),
+  },
+  {
+    about: ELECTRON_LINES_ABOUT,
+    from: ELECTRON,
+    target: `${ENGINE}/${ELECTRON_LINES_PATH}`,
+    write: (root, header) => electronLines(root, header).header,
+  },
+  {
+    about: ELECTRON_LINES_ABOUT,
+    from: ELECTRON,
+    target: `${ENGINE}/${ELECTRON_LINES_PATH.replace(/\.h$/, ".cc")}`,
+    write: (root, header) => electronLines(root, header).source,
+  },
+  {
+    about: ELECTRON_EVENTS_ABOUT,
+    from: ELECTRON,
+    target: `${ENGINE}/components/domicile/common/electron_events.h`,
+    write: (root, header) => electronEvents(root, header).header,
+  },
+  {
+    about: ELECTRON_EVENTS_ABOUT,
+    from: ELECTRON,
+    target: `${ENGINE}/components/domicile/common/electron_events.cc`,
+    write: (root, header) => electronEvents(root, header).source,
+  },
   {
     about: [
       "What `domicile-app-host` answers and tells an app, which the client",
@@ -473,7 +581,7 @@ const isTypeScript = (target: string): boolean => target.endsWith(".ts");
 
 const generate = (directory: string | undefined): void => {
   const roots = new Map(
-    [PROTOCOL, COMMAND, APP_HOST].map((source) => [
+    [PROTOCOL, COMMAND, APP_HOST, ELECTRON].map((source) => [
       source,
       parseRootSchema(JSON.parse(readFileSync(source.schema, "utf8"))),
     ]),

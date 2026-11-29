@@ -59,6 +59,10 @@ const main = async () => {
     options: { ignoreDefaultArgs: SHOWN },
     variable: "DOMICILE_POPOVER_CHROMIUM",
   });
+  // Said at once, so a check that fails on a closed page says why it closed.
+  browser.on("disconnected", () => {
+    said("test-harness-popovers: the browser went away");
+  });
   const server = served(STORYBOOK);
   const verdicts: boolean[] = [];
   for (const crowd of crowds) {
@@ -87,6 +91,10 @@ const checked = async (
   crowd: Crowd,
 ): Promise<boolean> => {
   const page = await browser.newPage({ viewport: DESK });
+  page.on("crash", () => {
+    said(`test-harness-popovers: ${crowd.id}: the page's renderer crashed`);
+  });
+
   // Each error the page reports, such as a ResizeObserver loop, which the
   // engine logs as the shell's error.
   const errors: string[] = [];

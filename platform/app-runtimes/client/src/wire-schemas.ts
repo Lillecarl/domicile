@@ -1,5 +1,5 @@
-// Generated from `domicile-app-host/wire/app-host.schema.json` by
-// `chrome-sdk/codegen/generate-wire.ts`. Do not edit. Change
+// Generated from `platform/app-runtimes/host/wire/app-host.schema.json` by
+// `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change
 // `platform/app-runtimes/host/src/lib.rs`, write its schema afresh (see
 // `tests/app_host_schema.rs` there) and run `bun run generate` in
 // `platform/sdk/core`.

@@ -17,7 +17,7 @@
 //   --check=iframe  an <app> against an out-of-process <iframe> under the same
 //                   transform, against spike-iframe-page.html
 //
-// packages/domicile-engine/scripts/guard-css-and-resize.sh runs the checks with
+// platform/core/engine/scripts/guard-css-and-resize.sh runs the checks with
 // the engine flags they need.
 
 #include <algorithm>

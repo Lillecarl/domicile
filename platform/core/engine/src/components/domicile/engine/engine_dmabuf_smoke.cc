@@ -11,7 +11,7 @@
 //
 // C++ only to use //ui/gfx/linux:gbm for allocation; it still calls the C ABI.
 //
-// Run it with packages/domicile-engine/scripts/spike-dmabuf.sh. It cannot pass
+// Run it with platform/core/engine/scripts/spike-dmabuf.sh. It cannot pass
 // under --ozone-platform=headless, which lacks CreateNativePixmapFromHandle.
 
 #include <fcntl.h>

@@ -1,8 +1,8 @@
 # Copyright 2026 Connor Prussin
 # SPDX-License-Identifier: MIT
 
-# @generated from packages/domicile-engine/crates/CRATES by
-# packages/domicile-engine/crates/generate-build-files.py, as Chromium's gnrt
+# @generated from platform/core/engine/crates/CRATES by
+# platform/core/engine/crates/generate-build-files.py, as Chromium's gnrt
 # would write it. Do not edit.
 
 import("//build/rust/cargo_crate.gni")

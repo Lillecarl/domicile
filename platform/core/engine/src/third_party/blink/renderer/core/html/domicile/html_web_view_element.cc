@@ -55,7 +55,7 @@ namespace blink {
 
 // Event names. State events carry no detail: the state is readable on the
 // element, so a shell that mounts late still sees it. The other end is
-// packages/chrome-sdk/src/webview-element.ts.
+// platform/sdk/core/src/webview-element.ts.
 //
 // Char arrays, not AtomicStrings, because the atom table does not exist at
 // static initialization.

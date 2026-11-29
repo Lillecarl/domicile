@@ -216,6 +216,10 @@ void FocusBrowserWindow(const std::string& id);
 // Closes browser window `id` of the shell's profile once its page agrees.
 void AskToCloseBrowserWindow(const std::string& id);
 
+// Closes browser window `id` of the shell's profile as the shell's close does:
+// an Electron app's window asks its app, any other its page.
+void UserAskedToCloseBrowserWindow(const std::string& id);
+
 // Closes browser window `id` of the shell's profile without asking.
 void CloseBrowserWindow(const std::string& id);
 

@@ -485,23 +485,32 @@ using DisableWhileTyping =
         std::optional<bool> enabled)>;
 
 // Domicile's own `devtools` methods, which the engine answers itself: a file
-// request an agent's press or key set off waits for the agent, not the shell.
+// request an agent's press or key set off waits for the agent, not the shell;
+// whether a page still loads, which DevTools answers only as events; and
+// closing a browser window as the shell's close does.
 //
 //   Domicile.fileChooser -> {"chooser":{"mode":"open-multiple",
 //                            "accept":["mp4"],"suggestedName":"",
 //                            "folder":""}}, or {} when none waits
 //   Domicile.chooseFiles {"files":["/abs/path"]} or {"cancel":true} -> {}
+//   Domicile.loading -> {"loading":true}, from a navigation's start until
+//                       its page and frames stop loading
+//   Domicile.close -> {}, then the window closes once its page agrees
 //
 // `mode` and the rest are the `domicile-file-chooser` event's. See
 // docs/architecture/AGENT-SEATS.md.
 inline constexpr char kFileChooserMethod[] = "Domicile.fileChooser";
 inline constexpr char kChooseFilesMethod[] = "Domicile.chooseFiles";
+inline constexpr char kLoadingMethod[] = "Domicile.loading";
+inline constexpr char kCloseMethod[] = "Domicile.close";
 
 // The methods `devtools` sends: Chrome DevTools Protocol methods and
 // Domicile's own. Page.navigate goes only to http and https addresses.
 inline constexpr std::string_view kDevToolsMethods[] = {
     kChooseFilesMethod,
+    kCloseMethod,
     kFileChooserMethod,
+    kLoadingMethod,
     "Accessibility.getFullAXTree",
     "Accessibility.getPartialAXTree",
     "Accessibility.queryAXTree",

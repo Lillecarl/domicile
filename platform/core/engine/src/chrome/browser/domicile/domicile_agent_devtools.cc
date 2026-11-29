@@ -332,6 +332,18 @@ void SendDevToolsNow(const std::string& window,
         base::StrCat({method, " is refused on the shell's page"})));
     return;
   }
+  // Before the private check: closing reads nothing of the page, and
+  // `domicile close-window` closes the user's private windows too.
+  if (method == kCloseMethod) {
+    if (window == kShellWindow) {
+      std::move(answered).Run(base::unexpected(base::StrCat(
+          {method, " is for a browser window; the shell's page stays"})));
+      return;
+    }
+    UserAskedToCloseBrowserWindow(window);
+    std::move(answered).Run(base::ok(base::DictValue()));
+    return;
+  }
   if (page->GetBrowserContext()->IsOffTheRecord()) {
     std::move(answered).Run(base::unexpected(base::StrCat(
         {"browser window ", window,
@@ -355,6 +367,14 @@ void SendDevToolsNow(const std::string& window,
       return;
     }
     ChooseFiles(window, params, std::move(answered));
+    return;
+  }
+  // DevTools says a page loads only as events, and a client that sends one
+  // method hears none of them.
+  if (method == kLoadingMethod) {
+    base::DictValue loading;
+    loading.Set("loading", page->IsLoading());
+    std::move(answered).Run(base::ok(std::move(loading)));
     return;
   }
   if (window != kShellWindow && PressesOrKeys(method, params)) {

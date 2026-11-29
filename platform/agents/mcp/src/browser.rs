@@ -5,8 +5,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io;
+use std::time::{Duration, Instant};
 
-use domicile_protocol::{ListedView, ListedWindow};
+use domicile_protocol::{ListedView, ListedWindow, WindowKind};
 use serde_json::{json, Map, Value};
 
 use super::changes::{changed, SETTLE};
@@ -34,6 +35,20 @@ pub(super) const SHELL: &str = domicile_protocol::SHELL_WINDOW;
 /// The longest name or value a snapshot shows of one element, in characters.
 const LONGEST: usize = 200;
 
+/// How long a read waits for a page to stop loading, and `open` for its
+/// window to be listed.
+const LOADS_WITHIN: Duration = Duration::from_secs(10);
+
+/// How often a read asks whether the page still loads.
+const ASKS_EVERY: Duration = Duration::from_millis(50);
+
+/// Domicile's own method that answers whether a page still loads.
+const LOADING: &str = "Domicile.loading";
+
+/// The roles of the fields a page splits into parts, such as a time's hour
+/// and minute, which take keys and no inserted text.
+const KEYED_FIELDS: [&str; 3] = ["Date", "DateTime", "InputTime"];
+
 /// A browser tool's description, its arguments' JSON schemas and which are
 /// required.
 pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str>) {
@@ -44,8 +59,13 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
     let at = json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[x, y] in the pixels of browser_screenshot of the same page or view."});
     match tool {
         Browser::Snapshot => (
-            "Read a browser window's page, then each view it holds, as accessibility trees: one element a line, with the ref the other browser tools take. An Electron app such as Claude or Slack draws its page in views. Works on hidden windows; private ones are refused, and the shell shows what it holds of them as \"(hidden: private window)\".",
-            json!({"window": window}),
+            "Read a browser window's page, then each view it holds, as accessibility trees: one element a line, with the ref the other browser tools take, once the page stops loading. An Electron app such as Claude or Slack draws its page in views. Works on hidden windows; private ones are refused, and the shell shows what it holds of them as \"(hidden: private window)\". A long page is cut: read on with `from`, or read one part with its `ref`.",
+            json!({
+                "window": window,
+                "ref": {"type": "string", "description": "Read only this element and what it holds."},
+                "view": view.clone(),
+                "from": {"type": "integer", "minimum": 0, "description": "Skip this many elements, to read on where a snapshot was cut."},
+            }),
             vec![],
         ),
         Browser::Click => (
@@ -71,7 +91,7 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
             vec!["at", "by"],
         ),
         Browser::Type => (
-            "Type text into a browser window's page or view: into the element with ref, focusing it first, or where its focus is. Never into the window the user is typing in. Answers what it changed in the window.",
+            "Type text into a browser window's page or view: into the element with ref, focusing it first, or where its focus is. A date or time field takes the text as it shows it, such as 10:30 AM. Never into the window the user is typing in. Answers what it changed in the window.",
             json!({"window": window, "ref": element, "view": view, "text": {"type": "string"}}),
             vec!["text"],
         ),
@@ -81,7 +101,7 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
             vec!["key"],
         ),
         Browser::Navigate => (
-            "Load an http or https address in a browser window. Answers what it changed in the window.",
+            "Load an http or https address in a browser window. Answers once it loads, with what it changed in the window.",
             json!({"window": window, "url": {"type": "string"}}),
             vec!["url"],
         ),
@@ -143,7 +163,9 @@ pub(super) fn called(
         Err(why) => return Ok(said(false, why)),
     };
     if quiet || !acts(tool) {
-        if tool == Browser::Snapshot {
+        // A part of the page is no outline to answer the next act's changes
+        // against.
+        if tool == Browser::Snapshot && whole(arguments) {
             let outline = answer["content"][0]["text"]
                 .as_str()
                 .expect("a browser tool answers text");
@@ -164,6 +186,14 @@ pub(super) fn called(
     };
     let changes = read_again(&page.window, page.domicile, read, titles)?;
     Ok(said(true, format!("{did}\n{changes}")))
+}
+
+/// Whether a snapshot with `arguments` reads the whole window: its page and
+/// every view, from the first element.
+fn whole(arguments: &Map<String, Value>) -> bool {
+    !["ref", "view", "from"]
+        .iter()
+        .any(|part| arguments.contains_key(*part))
 }
 
 /// Whether `tool` acts on a window, rather than reading it.
@@ -343,16 +373,7 @@ impl<D: FnMut(&[String]) -> io::Result<Ran>> Page<'_, D> {
 
     /// The windows `domicile list-windows` lists, or why it can't.
     fn listed(&mut self) -> io::Result<Result<Vec<ListedWindow>, String>> {
-        let ran = (self.domicile)(&["list-windows".to_string(), "--json".to_string()])?;
-        if !ran.success {
-            return Ok(Err(ran.stderr));
-        }
-        serde_json::from_str(&ran.stdout).map(Ok).map_err(|why| {
-            io::Error::other(format!(
-                "domicile list-windows printed {:?}, which is not its windows: {why}",
-                ran.stdout
-            ))
-        })
+        listed(&mut self.domicile)
     }
 }
 
@@ -417,37 +438,67 @@ fn waiting_chooser<D: FnMut(&[String]) -> io::Result<Ran>>(
     Ok(Ok(Some(said)))
 }
 
-/// The window's page, then each view it holds, as outlines, or why they
-/// can't be read.
+/// Once the page or view stops loading, or [`LOADS_WITHIN`] passes, that it
+/// still loads, if it does, or why whether it loads can't be read. A page
+/// read while it loads is empty, or the one it leaves.
+fn loaded<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+) -> io::Result<Result<Option<String>, String>> {
+    let started = Instant::now();
+    loop {
+        let answer = sent!(page, LOADING, json!({}));
+        match answer["loading"].as_bool() {
+            Some(false) => return Ok(Ok(None)),
+            Some(true) if started.elapsed() >= LOADS_WITHIN => {
+                return Ok(Ok(Some(format!(
+                    "It still loads after {} s, so it may show more when read again.",
+                    LOADS_WITHIN.as_secs()
+                ))))
+            }
+            Some(true) => std::thread::sleep(ASKS_EVERY),
+            None => {
+                return Ok(Err(format!(
+                    "the engine answered {LOADING} with {answer}, not whether the page loads"
+                )))
+            }
+        }
+    }
+}
+
+/// `lines`, after `note` on a line of its own if there is one.
+fn noted(note: Option<String>, lines: String) -> String {
+    match note {
+        Some(note) => format!("{note}\n{lines}"),
+        None => lines,
+    }
+}
+
+/// Once it loads, the window's page, then each view it holds, as outlines,
+/// or why they can't be read.
 fn outline_of<D: FnMut(&[String]) -> io::Result<Ran>>(
     page: &mut Page<'_, D>,
 ) -> io::Result<Result<String, String>> {
+    let note = match loaded(page)? {
+        Ok(note) => note,
+        Err(why) => return Ok(Err(why)),
+    };
     let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
     // The shell's page holds no views, and is no window list-windows lists.
     // It shows private windows' titles, which it marks: read after the tree,
     // so every element the tree has is in the DOM read.
     if page.window == SHELL {
-        let snapshot = sent!(
-            page,
-            "DOMSnapshot.captureSnapshot",
-            json!({"computedStyles": []})
-        );
-        let nodes = match private_nodes(&snapshot) {
-            Ok(nodes) => nodes,
-            Err(why) => return Ok(Err(why)),
-        };
-        let marks = match page.private_texts()? {
-            Ok(texts) => PrivateMarks { nodes, texts },
+        let marks = match marks_of(page)? {
+            Ok(marks) => marks,
             Err(why) => return Ok(Err(why)),
         };
         page.title =
             Some(marks.unless_private(tree["nodes"][0]["name"]["value"].as_str().unwrap_or("")));
-        return Ok(Ok(outline(&tree, 0, "", &marks)));
+        return Ok(Ok(noted(note, outline(&tree, 0, "", &marks))));
     }
     page.title = tree["nodes"][0]["name"]["value"]
         .as_str()
         .map(str::to_string);
-    let mut lines = outline(&tree, 0, "", &PrivateMarks::default());
+    let mut lines = noted(note, outline(&tree, 0, "", &PrivateMarks::default()));
     let views = match page.views()? {
         Ok(views) => views,
         Err(why) => return Ok(Err(why)),
@@ -471,6 +522,179 @@ fn outline_of<D: FnMut(&[String]) -> io::Result<Ran>>(
     Ok(Ok(lines))
 }
 
+/// What the shell's page shows of private windows: the elements it marks
+/// and the windows' titles and addresses, or why they can't be read.
+fn marks_of<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+) -> io::Result<Result<PrivateMarks, String>> {
+    let snapshot = sent!(
+        page,
+        "DOMSnapshot.captureSnapshot",
+        json!({"computedStyles": []})
+    );
+    let nodes = match private_nodes(&snapshot) {
+        Ok(nodes) => nodes,
+        Err(why) => return Ok(Err(why)),
+    };
+    Ok(page
+        .private_texts()?
+        .map(|texts| PrivateMarks { nodes, texts }))
+}
+
+/// Once it loads, the page or view as an outline of element `start` and what
+/// it holds, or of all of it, leaving out its first `from` elements, or why
+/// it can't be read.
+fn part_of<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    start: Option<u64>,
+    from: usize,
+) -> io::Result<Result<String, String>> {
+    let note = match loaded(page)? {
+        Ok(note) => note,
+        Err(why) => return Ok(Err(why)),
+    };
+    let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+    // Read after the tree, as in outline_of.
+    let marks = if page.window == SHELL {
+        match marks_of(page)? {
+            Ok(marks) => marks,
+            Err(why) => return Ok(Err(why)),
+        }
+    } else {
+        PrivateMarks::default()
+    };
+    let prefix = page
+        .view
+        .as_ref()
+        .map_or(String::new(), |view| format!("{view}:"));
+    Ok(match outline_from(&tree, start, from, 0, &prefix, &marks) {
+        Some(lines) => Ok(noted(note, lines)),
+        None => Err(format!(
+            "there is no element {prefix}{} now: read it again with browser_snapshot",
+            start.expect("only a part names an element")
+        )),
+    })
+}
+
+/// Whether element `element`, or the page's focus, is in a field a page
+/// splits into parts, such as a time's hour and minute, or why it can't be
+/// read.
+fn in_a_keyed_field<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    element: Option<u64>,
+) -> io::Result<Result<bool, String>> {
+    let tree = match element {
+        Some(element) => sent!(
+            page,
+            "Accessibility.getPartialAXTree",
+            json!({"backendNodeId": element, "fetchRelatives": true})
+        ),
+        None => sent!(page, "Accessibility.getFullAXTree", json!({})),
+    };
+    let Some(nodes) = tree["nodes"].as_array() else {
+        return Ok(Err(format!(
+            "the page answered {tree}, which is no accessibility tree"
+        )));
+    };
+    let focused = |node: &&Value| {
+        node["properties"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|property| property["name"] == "focused" && property["value"]["value"] == true)
+    };
+    let mut at = match element {
+        Some(element) => nodes
+            .iter()
+            .find(|node| node["backendDOMNodeId"].as_u64() == Some(element)),
+        None => nodes.iter().find(focused),
+    };
+    // Up through its parents, since the focus is in one of the field's parts.
+    while let Some(node) = at {
+        if node["role"]["value"]
+            .as_str()
+            .is_some_and(|role| KEYED_FIELDS.contains(&role))
+        {
+            return Ok(Ok(true));
+        }
+        at = node["parentId"]
+            .as_str()
+            .and_then(|parent| nodes.iter().find(|node| node["nodeId"] == parent));
+    }
+    Ok(Ok(false))
+}
+
+/// What `open` answers once agent `seat`'s keyboard is in a browser window
+/// that is none of `before`, the windows listed before it opened: the window
+/// and its title once its page loads, or that none showed within
+/// [`LOADS_WITHIN`].
+pub(super) fn opened(
+    seat: u32,
+    before: &[String],
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<String> {
+    let started = Instant::now();
+    let window = loop {
+        let windows = match listed(domicile)? {
+            Ok(windows) => windows,
+            Err(why) => return Ok(format!("Its window could not be listed: {why}")),
+        };
+        if let Some(window) = windows.into_iter().find(|window| {
+            window.kind == WindowKind::Browser
+                && window.focused_by.as_deref() == Some(format!("agent-{seat}").as_str())
+                && !before.contains(&window.id)
+        }) {
+            break window.id;
+        }
+        if started.elapsed() >= LOADS_WITHIN {
+            return Ok(format!(
+                "No window of yours showed it within {} s: list_windows lists it once it does.",
+                LOADS_WITHIN.as_secs()
+            ));
+        }
+        std::thread::sleep(ASKS_EVERY);
+    };
+    let mut page = Page {
+        window: window.clone(),
+        agent: None,
+        view: None,
+        domicile,
+        title: None,
+    };
+    let note = match loaded(&mut page)? {
+        Ok(None) => "It loaded.".to_string(),
+        Ok(Some(note)) => note,
+        Err(why) => format!("Whether it loaded could not be read: {why}"),
+    };
+    let title = match listed(page.domicile)? {
+        Ok(windows) => windows
+            .into_iter()
+            .find(|listed| listed.id == window)
+            .map_or_else(
+                || "closed".to_string(),
+                |listed| format!("{:?}", listed.title),
+            ),
+        Err(why) => format!("its title could not be read: {why}"),
+    };
+    Ok(format!("Opened browser window {window}, {title}. {note}"))
+}
+
+/// The windows `domicile list-windows` lists, or why it lists none.
+pub(super) fn listed(
+    domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
+) -> io::Result<Result<Vec<ListedWindow>, String>> {
+    let ran = domicile(&["list-windows".to_string(), "--json".to_string()])?;
+    if !ran.success {
+        return Ok(Err(ran.stderr));
+    }
+    serde_json::from_str(&ran.stdout).map(Ok).map_err(|why| {
+        io::Error::other(format!(
+            "domicile list-windows printed {:?}, which is not its windows: {why}",
+            ran.stdout
+        ))
+    })
+}
+
 fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
     tool: Browser,
     arguments: &Map<String, Value>,
@@ -478,7 +702,19 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
     page: &mut Page<'_, D>,
 ) -> io::Result<Result<Value, String>> {
     match tool {
-        Browser::Snapshot => Ok(outline_of(page)?.map(|lines| said(true, lines))),
+        Browser::Snapshot if whole(arguments) => {
+            Ok(outline_of(page)?.map(|lines| said(true, lines)))
+        }
+        Browser::Snapshot => {
+            let from = match arguments.get("from") {
+                None => 0,
+                Some(from) => match from.as_u64() {
+                    Some(from) => from as usize,
+                    None => return Ok(Err(format!("from is a count of elements, not {from}"))),
+                },
+            };
+            Ok(part_of(page, element, from)?.map(|lines| said(true, lines)))
+        }
         Browser::Click if element.is_none() => {
             let Some(at) = arguments.get("at") else {
                 return Ok(Err(
@@ -597,8 +833,33 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
             if let Some(element) = element {
                 sent!(page, "DOM.focus", json!({"backendNodeId": element}));
             }
-            sent!(page, "Input.insertText", json!({"text": text}));
-            Ok(Ok(said(true, "typed".to_string())))
+            let keyed = match in_a_keyed_field(page, element)? {
+                Ok(keyed) => keyed,
+                Err(why) => return Ok(Err(why)),
+            };
+            if !keyed {
+                sent!(page, "Input.insertText", json!({"text": text}));
+                return Ok(Ok(said(true, "typed".to_string())));
+            }
+            // A key for each character, as a hand types: a field in parts
+            // takes no inserted text.
+            for character in text.chars() {
+                let key = character.to_string();
+                sent!(
+                    page,
+                    "Input.dispatchKeyEvent",
+                    json!({"type": "keyDown", "key": key, "text": key})
+                );
+                sent!(
+                    page,
+                    "Input.dispatchKeyEvent",
+                    json!({"type": "keyUp", "key": key})
+                );
+            }
+            Ok(Ok(said(
+                true,
+                "typed, a key for each character".to_string(),
+            )))
         }
         Browser::Key => {
             let named = string(arguments, "key").ok().flatten();
@@ -630,10 +891,16 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                 Err(why) => return Ok(Err(why)),
             };
             let navigated = sent!(page, "Page.navigate", json!({"url": url}));
-            match navigated["errorText"].as_str() {
-                Some(why) if !why.is_empty() => Ok(Err(format!("{url} did not load: {why}"))),
-                _ => Ok(Ok(said(true, format!("loading {url}")))),
+            if let Some(why) = navigated["errorText"]
+                .as_str()
+                .filter(|why| !why.is_empty())
+            {
+                return Ok(Err(format!("{url} did not load: {why}")));
             }
+            Ok(loaded(page)?.map(|note| match note {
+                None => said(true, format!("loaded {url}")),
+                Some(note) => said(true, format!("loading {url}. {note}")),
+            }))
         }
         Browser::ChooseFiles => {
             let cancel = match arguments.get("cancel") {
@@ -809,6 +1076,20 @@ const GROUPING: [&str; 4] = ["generic", "none", "presentation", "LineBreak"];
 /// What `marks` holds is left out: one line for each element marked, and
 /// [`HIDDEN`] for any name or value that says what one holds.
 fn outline(tree: &Value, depth: usize, prefix: &str, marks: &PrivateMarks) -> String {
+    outline_from(tree, None, 0, depth, prefix, marks).expect("a whole tree starts at its root")
+}
+
+/// [`outline`] of element `start` and what it holds, or of the whole tree,
+/// leaving out its first `from` elements, or nothing when the tree holds no
+/// element `start`.
+fn outline_from(
+    tree: &Value,
+    start: Option<u64>,
+    from: usize,
+    depth: usize,
+    prefix: &str,
+    marks: &PrivateMarks,
+) -> Option<String> {
     let nodes: Vec<&Value> = tree["nodes"]
         .as_array()
         .map_or(Vec::new(), |nodes| nodes.iter().collect());
@@ -816,26 +1097,47 @@ fn outline(tree: &Value, depth: usize, prefix: &str, marks: &PrivateMarks) -> St
         .iter()
         .filter_map(|node| Some((node["nodeId"].as_str()?, *node)))
         .collect();
+    let root = match start {
+        None => nodes.first().copied(),
+        Some(start) => Some(
+            *nodes
+                .iter()
+                .find(|node| node["backendDOMNodeId"].as_u64() == Some(start))?,
+        ),
+    };
     let mut outline = Outline {
         lines: String::new(),
+        from,
         listed: 0,
         cut: false,
     };
-    if let Some(root) = nodes.first() {
+    if let Some(root) = root {
         write_node(root, &by_id, depth, "", prefix, marks, &mut outline);
     }
     if outline.cut {
-        outline
-            .lines
-            .push_str(&format!("… cut at {MOST} elements\n"));
+        let view = match prefix.strip_suffix(':') {
+            Some(view) => format!(" and view {view}"),
+            None => String::new(),
+        };
+        outline.lines.push_str(&format!(
+            "… cut at {MOST} elements: read on with browser_snapshot's from {}{view}\n",
+            from + MOST
+        ));
+    } else if from > 0 && outline.listed <= from {
+        outline.lines.push_str(&format!(
+            "… it holds {} elements, so none from {from}\n",
+            outline.listed
+        ));
     }
-    outline.lines
+    Some(outline.lines)
 }
 
 /// An outline as it is written.
 struct Outline {
     lines: String,
-    /// How many elements it lists.
+    /// How many elements it leaves out first.
+    from: usize,
+    /// How many elements it came to, those left out included.
     listed: usize,
     /// Whether it stopped at [`MOST`] with elements left.
     cut: bool,
@@ -866,13 +1168,17 @@ fn write_node(
         && role != "InlineTextBox"
         && !(name.is_empty() && GROUPING.contains(&role))
         && !(role == "StaticText" && (name.is_empty() || name == parent_name));
-    if shown && outline.listed >= MOST {
+    if shown && outline.listed >= outline.from + MOST {
         outline.cut = true;
         return;
     }
-    let lines = &mut outline.lines;
-    let (depth_below, name_below) = if shown {
+    if shown {
         outline.listed += 1;
+    }
+    // One left out still gives its children their place below it.
+    let written = shown && outline.listed > outline.from;
+    let lines = &mut outline.lines;
+    let (depth_below, name_below) = if written {
         lines.push_str(&"  ".repeat(depth));
         lines.push_str("- ");
         lines.push_str(role);
@@ -904,6 +1210,8 @@ fn write_node(
             }
         }
         lines.push('\n');
+        (depth + 1, name)
+    } else if shown {
         (depth + 1, name)
     } else {
         (depth, parent_name)

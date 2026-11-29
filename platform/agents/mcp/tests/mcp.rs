@@ -337,8 +337,8 @@ fn exec_runs_its_argv_for_the_agents_seat() {
 #[test]
 fn open_takes_an_app_flag_and_a_profile_for_the_agents_seat() {
     assert_eq!(
-        ran_for("open", json!({"target": "https://example.com"})),
-        ["open", "--agent", "7", "https://example.com"]
+        ran_for("open", json!({"target": "/home/me/notes.txt"})),
+        ["open", "--agent", "7", "/home/me/notes.txt"]
     );
     assert_eq!(
         ran_for(
@@ -353,6 +353,63 @@ fn open_takes_an_app_flag_and_a_profile_for_the_agents_seat() {
             "--profile",
             "work",
             "https://example.com"
+        ]
+    );
+}
+
+/// Stands in for `domicile` as `open` opens browser window `w2` for the
+/// agent's seat: listed once asked for after the open, at first with no
+/// title, and its page loads on the second ask. Records every run in `ran`.
+fn opening<'a>(ran: &'a mut Vec<String>) -> impl FnMut(&[String]) -> io::Result<Ran> + 'a {
+    let (mut opened, mut listed, mut loading) = (false, 0, 0);
+    move |args| {
+        ran.push(args.join(" "));
+        match args[0].as_str() {
+            "open" => {
+                opened = true;
+                printed("")
+            }
+            "list-windows" if !opened => printed("[]\n"),
+            "list-windows" => {
+                listed += 1;
+                let title = match listed {
+                    1 => "",
+                    _ => "Example Domain",
+                };
+                printed(&format!(
+                    "[{{\"id\": \"w2\", \"kind\": \"browser\", \"title\": \"{title}\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"held_by\": \"agent-7\", \"focused_by\": \"agent-7\", \"url\": \"https://example.com/\", \"private\": false, \"engine_id\": \"2\"}}]\n"
+                ))
+            }
+            "devtools" => {
+                loading += 1;
+                printed(&format!("{}\n", json!({"loading": loading < 2})))
+            }
+            _ => panic!("ran domicile {args:?}"),
+        }
+    }
+}
+
+#[test]
+fn opening_an_address_answers_once_its_window_loads_with_its_id_and_title() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("open", json!({"target": "https://example.com/"}))],
+        opening(&mut ran),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "Opened browser window w2, \"Example Domain\". It loaded."
+    );
+    assert_eq!(
+        ran,
+        [
+            "list-windows --json",
+            "open --agent 7 https://example.com/",
+            "list-windows --json",
+            "devtools --window w2 Domicile.loading {}",
+            "devtools --window w2 Domicile.loading {}",
+            "list-windows --json",
         ]
     );
 }
@@ -612,7 +669,7 @@ fn arguments_that_are_not_an_object_are_a_tool_error() {
 
 /// The DevTools methods the engine sends for `domicile devtools`, as
 /// `kDevToolsMethods` in the engine's `command_protocol.h` lists them.
-const AGENTS_METHODS: [&str; 19] = [
+const AGENTS_METHODS: [&str; 21] = [
     "Accessibility.getFullAXTree",
     "Accessibility.getPartialAXTree",
     "Accessibility.queryAXTree",
@@ -622,7 +679,9 @@ const AGENTS_METHODS: [&str; 19] = [
     "DOM.scrollIntoViewIfNeeded",
     "DOMSnapshot.captureSnapshot",
     "Domicile.chooseFiles",
+    "Domicile.close",
     "Domicile.fileChooser",
+    "Domicile.loading",
     "Input.dispatchKeyEvent",
     "Input.dispatchMouseEvent",
     "Input.insertText",
@@ -684,8 +743,18 @@ fn page<'a>(
         let answer = answers
             .iter()
             .find(|(method, _)| *method == args[3])
-            .map_or(json!({}), |(_, answer)| answer.clone());
+            .map_or_else(|| unasked(&args[3]), |(_, answer)| answer.clone());
         printed(&format!("{answer}\n"))
+    }
+}
+
+/// What the fake page answers `method` with when a test gives no answer: a
+/// page that has loaded, and an empty result for the rest.
+fn unasked(method: &str) -> Value {
+    match method {
+        "Domicile.loading" => json!({"loading": false}),
+        "Accessibility.getFullAXTree" | "Accessibility.getPartialAXTree" => json!({"nodes": []}),
+        _ => json!({}),
     }
 }
 
@@ -716,7 +785,7 @@ fn a_batch_runs_its_steps_in_order_and_reads_the_window_once_at_the_end() {
             "batch",
             json!({"steps": [
                 {"tool": "browser_click", "arguments": {"window": "w1", "ref": "12"}},
-                {"tool": "browser_type", "arguments": {"window": "w1", "text": "hi"}},
+                {"tool": "browser_type", "arguments": {"window": "w1", "ref": "12", "text": "hi"}},
                 {"tool": "browser_key", "arguments": {"window": "w1", "key": "Enter"}},
             ]}),
         )],
@@ -741,6 +810,32 @@ fn a_batch_runs_its_steps_in_order_and_reads_the_window_once_at_the_end() {
     assert!(
         text.starts_with("1. clicked element 12\n2. typed\n3. pressed Enter\nIn w1: "),
         "{text}"
+    );
+}
+
+#[test]
+fn a_snapshot_in_a_batch_reads_the_page_once_it_loads() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call(
+            "batch",
+            json!({"steps": [
+                {"tool": "browser_key", "arguments": {"window": "w1", "key": "Enter"}},
+                {"tool": "browser_snapshot", "arguments": {"window": "w1"}},
+            ]}),
+        )],
+        page(&[], &mut ran),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    let methods: Vec<&str> = ran.iter().map(|(method, _)| method.as_str()).collect();
+    assert_eq!(
+        methods[..4],
+        [
+            "Input.dispatchKeyEvent",
+            "Input.dispatchKeyEvent",
+            "Domicile.loading",
+            "Accessibility.getFullAXTree"
+        ]
     );
 }
 
@@ -896,7 +991,10 @@ fn a_browser_snapshot_is_the_pages_accessibility_tree_with_refs() {
     );
     assert_eq!(
         ran,
-        [("Accessibility.getFullAXTree".to_string(), json!({}))]
+        [
+            ("Domicile.loading".to_string(), json!({})),
+            ("Accessibility.getFullAXTree".to_string(), json!({}))
+        ]
     );
     assert_eq!(replies[0]["result"]["isError"], false);
     assert_eq!(
@@ -943,6 +1041,7 @@ fn a_browser_click_scrolls_the_element_into_view_and_clicks_its_middle() {
             mouse("mouseReleased"),
             // Read again, to answer what it changed.
             ("Domicile.fileChooser".to_string(), json!({})),
+            ("Domicile.loading".to_string(), json!({})),
             ("Accessibility.getFullAXTree".to_string(), json!({})),
             // The agent's keyboard goes where it clicked, as a hand's does.
             ("focus-window --agent 7 w1".to_string(), json!({})),
@@ -1136,12 +1235,67 @@ fn browser_type_focuses_the_element_then_inserts_the_text() {
         ran,
         [
             ("DOM.focus".to_string(), json!({"backendNodeId": 21})),
+            // Whether it is a field in parts, which takes keys.
+            (
+                "Accessibility.getPartialAXTree".to_string(),
+                json!({"backendNodeId": 21, "fetchRelatives": true})
+            ),
             ("Input.insertText".to_string(), json!({"text": "hi"})),
+            ("Domicile.loading".to_string(), json!({})),
+            ("Accessibility.getFullAXTree".to_string(), json!({})),
+            // With no ref, the field the focus is in.
             ("Accessibility.getFullAXTree".to_string(), json!({})),
             ("Input.insertText".to_string(), json!({"text": "there"})),
+            ("Domicile.loading".to_string(), json!({})),
             ("Accessibility.getFullAXTree".to_string(), json!({})),
         ]
     );
+}
+
+#[test]
+fn browser_type_into_a_time_field_presses_a_key_for_each_character() {
+    // The time input, and the focus in its hour.
+    let field = json!({"nodes": [
+        {"nodeId": "5", "ignored": false, "role": {"value": "InputTime"}, "childIds": ["6"], "backendDOMNodeId": 30},
+        {"nodeId": "6", "ignored": false, "role": {"value": "SpinButton"}, "name": {"value": "Hours"}, "parentId": "5",
+         "properties": [{"name": "focused", "value": {"value": true}}], "childIds": [], "backendDOMNodeId": 31}
+    ]});
+    for arguments in [
+        json!({"window": "w1", "ref": 30, "text": "1A"}),
+        json!({"window": "w1", "ref": 31, "text": "1A"}),
+        json!({"window": "w1", "text": "1A"}),
+    ] {
+        let mut ran = Vec::new();
+        let replies = served(
+            &[call("browser_type", arguments.clone())],
+            page(
+                &[
+                    ("Accessibility.getPartialAXTree", field.clone()),
+                    ("Accessibility.getFullAXTree", field.clone()),
+                ],
+                &mut ran,
+            ),
+        );
+        assert!(
+            texts(&replies[0]).starts_with("typed, a key for each character\n"),
+            "{arguments}: {replies:?}"
+        );
+        let keys: Vec<&Value> = ran
+            .iter()
+            .filter(|(method, _)| method.starts_with("Input."))
+            .map(|(_, params)| params)
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                &json!({"type": "keyDown", "key": "1", "text": "1"}),
+                &json!({"type": "keyUp", "key": "1"}),
+                &json!({"type": "keyDown", "key": "A", "text": "A"}),
+                &json!({"type": "keyUp", "key": "A"}),
+            ],
+            "{arguments}"
+        );
+    }
 }
 
 #[test]
@@ -1163,6 +1317,7 @@ fn browser_key_presses_and_releases_a_named_key() {
                 json!({"type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13})
             ),
             ("Domicile.fileChooser".to_string(), json!({})),
+            ("Domicile.loading".to_string(), json!({})),
             ("Accessibility.getFullAXTree".to_string(), json!({})),
         ]
     );
@@ -1259,6 +1414,9 @@ fn browser_navigate_goes_to_the_address() {
                 "Page.navigate".to_string(),
                 json!({"url": "https://example.com/"})
             ),
+            // It answers once the page loads, read again.
+            ("Domicile.loading".to_string(), json!({})),
+            ("Domicile.loading".to_string(), json!({})),
             ("Accessibility.getFullAXTree".to_string(), json!({})),
         ]
     );
@@ -1320,7 +1478,7 @@ fn electron_window<'a>(
         let answer = answers
             .iter()
             .find(|(method, _)| *method == args[0] && view.is_some())
-            .map_or(json!({"nodes": []}), |(_, answer)| answer.clone());
+            .map_or_else(|| unasked(&args[0]), |(_, answer)| answer.clone());
         printed(&format!("{answer}\n"))
     }
 }
@@ -1340,6 +1498,7 @@ fn a_browser_snapshot_reads_each_view_the_window_holds_with_its_refs() {
     assert_eq!(
         ran,
         [
+            (None, "Domicile.loading".to_string(), json!({})),
             (None, "Accessibility.getFullAXTree".to_string(), json!({})),
             (
                 Some("9".to_string()),
@@ -1385,10 +1544,13 @@ fn browser_tools_act_in_the_view_a_ref_names_or_the_view_given() {
             .all(|reply| reply["result"]["isError"] == false),
         "{replies:?}"
     );
-    // Reading the window again, after each act, reads all of it.
+    // Reading the window again, after each act, reads all of it once its
+    // page loads.
     assert!(
         ran.iter()
-            .filter(|(_, method, _)| method != "Accessibility.getFullAXTree")
+            .filter(|(_, method, _)| {
+                !["Accessibility.getFullAXTree", "Domicile.loading"].contains(&method.as_str())
+            })
             .all(|(view, _, _)| view.as_deref() == Some("9")),
         "{ran:?}"
     );
@@ -1797,7 +1959,7 @@ fn what_an_agent_did_is_listed_with_the_windows_title_and_never_what_it_typed() 
         ],
         |args| {
             match args[0].as_str() {
-            "devtools" => printed("{\"nodes\": []}"),
+            "devtools" => printed(&format!("{}\n", unasked(method_of(args)))),
             "list-windows" => printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]"),
             _ => printed(""),
         }
@@ -1831,6 +1993,7 @@ fn what_an_agent_did_in_a_browser_window_names_the_page_it_shows_now() {
             "devtools" if method_of(args) == "Accessibility.getFullAXTree" => {
                 printed(&format!("{new_page}\n"))
             }
+            "devtools" => printed(&format!("{}\n", unasked(method_of(args)))),
             _ => printed("{}"),
         }
         },
@@ -1979,7 +2142,7 @@ fn changing_page(trees: Vec<Value>) -> impl FnMut(&[String]) -> io::Result<Ran> 
                 trees[(read - 1).min(trees.len() - 1)].clone()
             }
             "DOM.getContentQuads" => json!({"quads": [[10, 20, 110, 20, 110, 40, 10, 40]]}),
-            _ => json!({}),
+            method => unasked(method),
         };
         printed(&format!("{answer}\n"))
     }
@@ -2043,7 +2206,7 @@ fn a_browser_snapshot_leaves_out_the_text_boxes_that_repeat_their_text() {
 }
 
 #[test]
-fn a_browser_snapshot_of_a_huge_page_is_cut_and_says_so() {
+fn a_browser_snapshot_of_a_huge_page_is_cut_and_says_how_to_read_on() {
     let replies = served(
         &[call("browser_snapshot", json!({"window": "w1"}))],
         changing_page(vec![buttons(MOST as u64 + 10)]),
@@ -2051,8 +2214,131 @@ fn a_browser_snapshot_of_a_huge_page_is_cut_and_says_so() {
     let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
     assert_eq!(text.lines().count(), MOST + 1);
     assert!(
-        text.ends_with(&format!("… cut at {MOST} elements\n")),
+        text.ends_with(&format!(
+            "… cut at {MOST} elements: read on with browser_snapshot's from {MOST}\n"
+        )),
         "{text}"
+    );
+}
+
+#[test]
+fn a_browser_snapshot_from_where_one_was_cut_reads_on() {
+    let replies = served(
+        &[
+            call("browser_snapshot", json!({"window": "w1", "from": MOST})),
+            call(
+                "browser_snapshot",
+                json!({"window": "w1", "from": MOST + 20}),
+            ),
+        ],
+        changing_page(vec![buttons(MOST as u64 + 10)]),
+    );
+    // The root and 1,499 buttons came before; 11 buttons are left, each
+    // still below the root.
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(text.lines().count(), 11, "{text}");
+    assert!(text.starts_with("  - button \"b\" [ref=1599]\n"), "{text}");
+    assert_eq!(
+        replies[1]["result"]["content"][0]["text"],
+        format!(
+            "… it holds {} elements, so none from {}\n",
+            MOST + 11,
+            MOST + 20
+        )
+    );
+}
+
+#[test]
+fn a_browser_snapshot_of_a_ref_reads_only_that_element_and_what_it_holds() {
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "Inbox"}, "childIds": ["2", "3"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "navigation"}, "name": {"value": "Folders"}, "childIds": ["4"], "backendDOMNodeId": 10},
+        {"nodeId": "4", "ignored": false, "role": {"value": "link"}, "name": {"value": "Sent"}, "childIds": [], "backendDOMNodeId": 11},
+        {"nodeId": "3", "ignored": false, "role": {"value": "button"}, "name": {"value": "Compose"}, "childIds": [], "backendDOMNodeId": 12}
+    ]});
+    let replies = served(
+        &[
+            call("browser_snapshot", json!({"window": "w1", "ref": "10"})),
+            call("browser_snapshot", json!({"window": "w1", "ref": "99"})),
+        ],
+        page(&[("Accessibility.getFullAXTree", tree)], &mut Vec::new()),
+    );
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "- navigation \"Folders\" [ref=10]\n  - link \"Sent\" [ref=11]\n"
+    );
+    assert_eq!(replies[1]["result"]["isError"], true);
+    assert_eq!(
+        replies[1]["result"]["content"][0]["text"],
+        "there is no element 99 now: read it again with browser_snapshot"
+    );
+}
+
+/// A part read is no outline to answer an act's changes against: the act
+/// after it answers what changed since the whole window was read.
+#[test]
+fn a_part_of_a_window_read_is_not_what_an_act_answers_changes_against() {
+    let replies = served(
+        &[
+            call("browser_snapshot", json!({"window": "w1"})),
+            call("browser_snapshot", json!({"window": "w1", "ref": "12"})),
+            call("browser_key", json!({"window": "w1", "key": "Tab"})),
+        ],
+        changing_page(vec![one_button("Send")]),
+    );
+    assert_eq!(
+        replies[2]["result"]["content"][0]["text"],
+        "pressed Tab\nNothing in the window changed.\n"
+    );
+}
+
+#[test]
+fn a_read_waits_for_the_page_to_stop_loading() {
+    let mut asked = 0;
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("browser_snapshot", json!({"window": "w1"}))],
+        |args: &[String]| {
+            if args == ["list-windows", "--json"] {
+                return printed(NO_PRIVATE_WINDOWS);
+            }
+            let method = method_of(args).to_string();
+            ran.push(method.clone());
+            let answer = match method.as_str() {
+                "Domicile.loading" => {
+                    asked += 1;
+                    json!({"loading": asked < 3})
+                }
+                _ => one_button("Send"),
+            };
+            printed(&format!("{answer}\n"))
+        },
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        ran,
+        [
+            "Domicile.loading",
+            "Domicile.loading",
+            "Domicile.loading",
+            "Accessibility.getFullAXTree"
+        ]
+    );
+}
+
+#[test]
+fn a_read_says_when_the_engine_cannot_say_whether_the_page_loads() {
+    let replies = served(
+        &[call("browser_snapshot", json!({"window": "w1"}))],
+        |args: &[String]| match method_of(args) {
+            "Domicile.loading" => printed("{}\n"),
+            _ => printed(&format!("{}\n", one_button("Send"))),
+        },
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "the engine answered Domicile.loading with {}, not whether the page loads"
     );
 }
 
@@ -2154,6 +2440,7 @@ fn an_act_whose_window_cannot_be_read_again_says_so_and_that_it_acted() {
             ("devtools", Some("Accessibility.getFullAXTree")) | ("accessibility", _) => {
                 refused("domicile: the window closed\n")
             }
+            ("devtools", Some(method)) => printed(&format!("{}\n", unasked(method))),
             _ => printed("{}\n"),
         },
     );
@@ -2184,6 +2471,7 @@ fn shell_page<'a>(
             ("list-windows", _) => printed(windows),
             (_, "Accessibility.getFullAXTree") => printed(&format!("{tree}\n")),
             (_, "DOMSnapshot.captureSnapshot") => printed(&format!("{snapshot}\n")),
+            (_, "Domicile.loading") => printed(&format!("{}\n", unasked("Domicile.loading"))),
             _ => panic!("ran {args:?}"),
         }
     }
@@ -2208,6 +2496,7 @@ fn the_browser_tools_read_the_shells_own_page_as_window_shell() {
     assert_eq!(
         ran,
         [
+            vec!["devtools", "--window", "shell", "Domicile.loading", "{}"],
             vec![
                 "devtools",
                 "--window",

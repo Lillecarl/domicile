@@ -795,6 +795,8 @@ fn a_desktop_asked_its_displays_or_windows_asks_the_compositor() {
         reply_to(
             "{\"type\":\"act_on_window\",\"id\":\"kD3m\",\"act\":\"close\"}",
             &Desktop {
+                // A native window, which the compositor closes.
+                windows: &|| Ok(Vec::new()),
                 act_on_window: &|id, act| {
                     assert_eq!((id, act), ("kD3m", WindowAct::Close));
                     Err("the desktop is locked".to_string())
@@ -2579,6 +2581,71 @@ fn closing_with_no_window_closes_the_drivers_focus_and_an_agent_only_its_own() {
             ("n1".to_string(), WindowAct::Close),
             ("n2".to_string(), WindowAct::Close)
         ]
+    );
+}
+
+/// The shell, not the compositor, shows and closes a browser window, so the
+/// engine asks its page, as the shell's close does. A private one too: closing
+/// reads nothing of it.
+#[test]
+fn closing_a_browser_window_asks_the_engine() {
+    let asked = RefCell::new(Vec::new());
+    let desktop = Desktop {
+        windows: &three_windows,
+        browser_layouts: &|| Ok(Vec::new()),
+        status: &|| status(false),
+        act_on_window: &|_, _| panic!("the compositor closes only native windows"),
+        devtools: &|window, agent, method, params| {
+            asked.borrow_mut().push((
+                window.to_string(),
+                agent,
+                method.to_string(),
+                params.clone(),
+            ));
+            Ok(serde_json::json!({}))
+        },
+        ..nothing_dialed()
+    };
+    for id in [
+        "Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE",
+        "aU2iO9pE4rT7yW1qZ5xC8vB3nM6lK0jH",
+    ] {
+        assert_eq!(
+            reply_to(
+                &format!("{{\"type\":\"act_on_window\",\"id\":\"{id}\",\"act\":\"close\"}}"),
+                &desktop
+            ),
+            Response::Done
+        );
+    }
+    assert_eq!(
+        *asked.borrow(),
+        [
+            (
+                "3".to_string(),
+                None,
+                "Domicile.close".to_string(),
+                serde_json::json!({})
+            ),
+            (
+                "7".to_string(),
+                None,
+                "Domicile.close".to_string(),
+                serde_json::json!({})
+            )
+        ]
+    );
+    assert_eq!(
+        reply_to(
+            "{\"type\":\"act_on_window\",\"id\":\"Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE\",\"act\":\"close\"}",
+            &Desktop {
+                status: &|| status(true),
+                ..desktop
+            }
+        ),
+        Response::Refused {
+            why: "the desktop is locked".to_string()
+        }
     );
 }
 

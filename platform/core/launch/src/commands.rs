@@ -361,9 +361,10 @@ pub const COMMANDS: &[Command] = &[
         summary: "Ask a window to close",
         forms: &[],
         about: &[
-            "Asks a native window to close, as its close button does: the one the \
+            "Asks a window to close, as its close button does: the one the \
              keyboard is in, or the one `--window` names. The app may ask first, for example \
-             about unsaved work.",
+             about unsaved work. A browser window's page may ask to stay, as closing a \
+             tab does.",
         ],
         sections: &[ON_A_WINDOW],
         examples: &[],

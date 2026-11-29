@@ -787,9 +787,7 @@ pub fn answer(line: &str, desktop: &Desktop) -> String {
             Err(why) => Response::Refused { why },
         }),
         Ok(Request::ActOnWindow { id, act, agent }) => {
-            to_line(&match aimed_window(desktop, id.as_deref(), agent)
-                .and_then(|window| (desktop.act_on_window)(&window, act))
-            {
+            to_line(&match acted_on_window(desktop, id.as_deref(), act, agent) {
                 Ok(()) => Response::Done,
                 Err(why) => Response::Refused { why },
             })
@@ -943,6 +941,40 @@ fn opened(
         )
     })
 }
+
+/// Does `act` to the window `said` names, or the focused one, as
+/// [`aimed_window`] finds it. The engine closes a browser window, asking its
+/// page first as the shell's close does; the compositor acts on the rest.
+fn acted_on_window(
+    desktop: &Desktop,
+    said: Option<&str>,
+    act: WindowAct,
+    agent: Option<u32>,
+) -> Result<(), String> {
+    let window = aimed_window(desktop, said, agent)?;
+    if act != WindowAct::Close {
+        return (desktop.act_on_window)(&window, act);
+    }
+    let windows = (desktop.windows)()?;
+    let browser = windows
+        .iter()
+        .find(|listed| listed.id == window && listed.kind == WindowKind::Browser);
+    let Some(listed) = browser else {
+        return (desktop.act_on_window)(&window, act);
+    };
+    // As the compositor refuses its own windows' acts.
+    if (desktop.status)()?.locked {
+        return Err("the desktop is locked".to_string());
+    }
+    let engine_id = listed.engine_id.as_ref().ok_or_else(|| {
+        format!("the compositor listed browser window {window} without its id in the engine")
+    })?;
+    (desktop.devtools)(engine_id, None, CLOSE_METHOD, &serde_json::json!({})).map(|_| ())
+}
+
+/// The engine's own `devtools` method that closes a browser window as the
+/// shell's close does: `Domicile.close` in its `command_protocol.h`.
+const CLOSE_METHOD: &str = "Domicile.close";
 
 /// The window `said` names, or the focused one as [`focused_window`] finds
 /// it. With `agent`, only a window that agent's seat holds, so an agent acts

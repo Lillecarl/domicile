@@ -116,6 +116,7 @@ TOGETHER=(
   guard-webview-dialog
   guard-webview-passkey-extension
   guard-agent-file-chooser
+  guard-agent-load-and-close
   guard-extension-reload
   guard-webview-browser-page
   guard-webview-activate

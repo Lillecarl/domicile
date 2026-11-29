@@ -249,7 +249,11 @@ Only the methods an agent needs to read and drive a page go through:
 `DOM.focus`, `getBoxModel`, `getContentQuads` and `scrollIntoViewIfNeeded`;
 `Input.dispatchKeyEvent`, `dispatchMouseEvent` and `insertText`; and `Page.captureScreenshot`,
 `getLayoutMetrics`, `getNavigationHistory`, `navigate` (to http and https
-only), `navigateToHistoryEntry` and `reload`. Nothing reads cookies or
+only), `navigateToHistoryEntry` and `reload`. The engine answers its own
+methods too: `Domicile.loading` answers `{"loading": true}` from a
+navigation's start until the page stops loading, `Domicile.close` closes the
+window as the shell's close does, and `Domicile.fileChooser` and
+`Domicile.chooseFiles` answer a file chooser an agent opened. Nothing reads cookies or
 storage or runs script. Private windows and native windows are refused, and
 so is navigating or reloading the shell's page. A page
 that does not answer in 10 seconds is refused too.
@@ -544,9 +548,9 @@ stays, and nothing is raised.
 
 ## `domicile close-window [--agent <session>] [--window <id>]`
 
-Ask a native window to close, as its close button does: the one the keyboard
-is in, or the one `--window` names. The app may ask first, for example about
-unsaved work.
+Ask a window to close, as its close button does: the one the keyboard is in,
+or the one `--window` names. The app may ask first, for example about unsaved
+work, and a browser window's page may ask to stay, as closing a tab does.
 
 ## `domicile kill-window [--agent <session>] [--window <id>]`
 
@@ -555,9 +559,8 @@ chooses it, for an app that no
 longer answers. Every window of that process goes with it, and for an X11 app
 that is `xwayland-satellite` and every X11 window.
 
-`focus-window` without `--agent`, `close-window` and `kill-window` take only
-native windows. The shell shows and closes browser windows:
-`send-shell kill --window <id>` closes one.
+`focus-window` without `--agent` and `kill-window` take only native windows:
+the shell shows browser windows, and a browser window's process holds others.
 
 ## `domicile exec [--agent <session>] <program> [<arg>...]`
 
@@ -739,7 +742,7 @@ Each tool runs a verb and answers what it printed, or its error:
 | `list_windows`, `list_displays`, `list_inputs`, `status`, `list_shell_commands`, `list_bindings` | that verb with `--json` |
 | `send_shell` | `send-shell --agent <words>...`, on the window the agent's keyboard is in; when `words` hold `--window <window>`, `focus-window --agent <window>` first |
 | `exec` | `exec <argv>...` |
-| `open` | `open [--app] [--profile <id>] <target>` |
+| `open` | `open [--app] [--profile <id>] <target>`. For a web address not opened as an app, it then waits for the agent's new browser window and its page to load, and answers the window's id and title |
 | `focus_window` | `focus-window --agent <window>` |
 | `close_window` | `close-window --agent`, on the window the agent's keyboard is in; given `window`, `focus-window --agent` on it, then `close-window --agent --window <window>` |
 | `theme` | `theme [light\|dark\|toggle]` |
@@ -748,13 +751,13 @@ Each tool runs a verb and answers what it printed, or its error:
 | `drag` | `drag`, with both points scaled the same way |
 | `scroll` | `pointer`, then `scroll` |
 | `key`, `type_text` | `key [--window <window>] <chord>`, `type [--window <window>] <text>` |
-| `browser_snapshot` | `devtools --window <window> Accessibility.getFullAXTree`, then the same for each view the window holds, answered as an outline of the page and each view, one element a line with its ref. A view's refs are `<view>:<element>`. For `shell`, then `DOMSnapshot.captureSnapshot` and `list-windows --json`: what the shell marks `data-domicile-private`, and any name or value holding a private window's title or address, reads "(hidden: private window)" |
+| `browser_snapshot` | `devtools --window <window> Accessibility.getFullAXTree` once `Domicile.loading` answers the page loaded, then the same for each view the window holds, answered as an outline of the page and each view, one element a line with its ref. A view's refs are `<view>:<element>`. Past 1,500 elements a tree is cut; `from` skips that many elements, `ref` reads one element and what it holds, and `view` one view. For `shell`, then `DOMSnapshot.captureSnapshot` and `list-windows --json`: what the shell marks `data-domicile-private`, and any name or value holding a private window's title or address, reads "(hidden: private window)" |
 | `browser_click` | `devtools` scrolling the element into view, finding its box, and clicking its middle; or, given `at`, pressing at that point of the page, in `browser_screenshot`'s pixels, with `button` and `count`. Then `focus-window --agent` on the window, unless it clicked in a view, so `key` and `type_text` type there; when the window can't have the agent's keyboard, the answer says why |
 | `browser_drag` | `devtools` pressing at `from`, moving to `to` in steps, and letting go |
 | `browser_scroll` | `devtools` turning the wheel at `at` by `by` |
-| `browser_type` | `devtools` focusing the element, if given a ref, then `Input.insertText` |
+| `browser_type` | `devtools` focusing the element, if given a ref, then `Input.insertText`; into a date or time field, which takes no inserted text, a key for each character |
 | `browser_key` | `devtools` pressing and releasing Enter, Tab, Escape, an arrow or another named key |
-| `browser_navigate` | `devtools --window <window> Page.navigate` |
+| `browser_navigate` | `devtools --window <window> Page.navigate`, then `Domicile.loading` until the page loads |
 | `browser_screenshot` | `devtools --window <window> [--view <view>] Page.captureScreenshot`, answered as a WebP. The engine refuses `shell` while it shows a private window |
 | `browser_choose_files` | `devtools --window <window> [--view <view>] Domicile.chooseFiles` with `paths` or `cancel`: answers the file chooser the agent's press or key opened, which never reaches the shell. `browser_click`, `browser_drag` and `browser_key` ask `Domicile.fileChooser` after and say when the page waits on one |
 | `app_snapshot` | `accessibility --window <window>` |

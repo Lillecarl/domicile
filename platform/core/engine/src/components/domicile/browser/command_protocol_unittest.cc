@@ -1907,11 +1907,12 @@ TEST(CommandProtocolTest, PassesOnWhyABrowserWindowCouldNotAnswer) {
   EXPECT_THAT(WhyOf(refused), HasSubstr("no browser window w9"));
 }
 
-// A file request an agent's input set off waits for the agent, which reads
-// and answers it with Domicile's own methods.
-TEST(CommandProtocolTest, SendsDomicilesFileChooserMethodsToABrowserWindow) {
+// Domicile's own methods go to a browser window: the file request an agent's
+// input set off, whether its page loads, and closing it.
+TEST(CommandProtocolTest, SendsDomicilesOwnMethodsToABrowserWindow) {
   Told told;
-  for (const char* method : {"Domicile.fileChooser", "Domicile.chooseFiles"}) {
+  for (const char* method : {"Domicile.fileChooser", "Domicile.chooseFiles",
+                             "Domicile.loading", "Domicile.close"}) {
     EXPECT_EQ(TypeOf(Answer(base::StrCat({R"({"type":"devtools","version":1,)",
                                           R"("window":"w1","method":")",
                                           method, R"("})"}),

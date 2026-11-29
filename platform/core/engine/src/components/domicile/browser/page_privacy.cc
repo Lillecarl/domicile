@@ -3,6 +3,7 @@
 
 #include "components/domicile/browser/page_privacy.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -23,6 +24,11 @@ constexpr base::TimeDelta kCountEvery = base::Milliseconds(250);
 
 }  // namespace
 
+BlockedPopup::BlockedPopup() = default;
+BlockedPopup::BlockedPopup(const BlockedPopup&) = default;
+BlockedPopup& BlockedPopup::operator=(const BlockedPopup&) = default;
+BlockedPopup::~BlockedPopup() = default;
+
 PagePrivacy::PagePrivacy(content::WebContents* contents)
     : content::WebContentsObserver(contents),
       content::WebContentsUserData<PagePrivacy>(*contents) {
@@ -33,7 +39,8 @@ PagePrivacy::PagePrivacy(content::WebContents* contents)
   watched_.Add(kProfileAdBlockingPref, base::BindRepeating(&PagePrivacy::Changed,
                                                  base::Unretained(this)));
   for (const char* pref : {kSiteProtectionsPref, kHideDeviceDetailsPref,
-                           kRemoveLinkTrackingPref, kHideCookieBannersPref}) {
+                           kRemoveLinkTrackingPref, kHideCookieBannersPref,
+                           kBlockPopupsPref}) {
     watched_.Add(pref, base::BindRepeating(&PagePrivacy::Changed,
                                            base::Unretained(this)));
   }
@@ -135,6 +142,32 @@ void PagePrivacy::CountBlocked() {
   }
 }
 
+void PagePrivacy::AddBlockedPopup(const GURL& url,
+                                  const content::Referrer& referrer,
+                                  BlockedPopup::Reason reason) {
+  BlockedPopup popup;
+  popup.id = next_popup_id_++;
+  popup.url = url;
+  popup.referrer = referrer;
+  popup.reason = reason;
+  blocked_popups_.push_back(std::move(popup));
+  if (blocked_popups_.size() > kMaxBlockedPopups) {
+    blocked_popups_.erase(blocked_popups_.begin());
+  }
+  Changed();
+}
+
+std::optional<BlockedPopup> PagePrivacy::TakeBlockedPopup(int id) {
+  const auto found = std::ranges::find(blocked_popups_, id, &BlockedPopup::id);
+  if (found == blocked_popups_.end()) {
+    return std::nullopt;
+  }
+  BlockedPopup popup = *found;
+  blocked_popups_.erase(found);
+  Changed();
+  return popup;
+}
+
 void PagePrivacy::SetForWindow(std::optional<AdBlockingMode> mode) {
   window_ = mode;
   Changed();
@@ -146,6 +179,7 @@ void PagePrivacy::OnChanged(base::RepeatingClosure changed) {
 
 void PagePrivacy::PrimaryPageChanged(content::Page& page) {
   blocked_ = 0;
+  blocked_popups_.clear();
   count_report_.Stop();
   Changed();
 }

@@ -44,7 +44,7 @@ constexpr char kProtections[] =
     R"("block_third_party_cookies":true,)"
     R"("global_privacy_control":true,"hide_local_ip_address":true,)"
     R"("remove_tracking_from_links":true,"hide_device_details":true,)"
-    R"("hide_cookie_banners":true})";
+    R"("hide_cookie_banners":true,"block_popups":true})";
 
 // The block lists and rules every message carries.
 constexpr char kBlocking[] =
@@ -67,7 +67,7 @@ std::string Message(const std::string& sites) {
          R"("block_third_party_cookies":false,)"
          R"("global_privacy_control":true,"hide_local_ip_address":true,)"
          R"("remove_tracking_from_links":true,"hide_device_details":true,)"
-         R"("hide_cookie_banners":false}},)"
+         R"("hide_cookie_banners":false,"block_popups":false}},)"
          R"({"id":"incognito","name":"Private","color":"#a78bfa",)"
          R"("private":true,"extensions":null,)" +
          kProtections +
@@ -135,6 +135,7 @@ TEST(BrowserProfilesTest, EachProfileReadsItsOwnProtections) {
       read->Find("work")->protections,
       (BrowserProtections{.block_third_party_cookies = false,
                           .hide_cookie_banners = false,
+                          .block_popups = false,
                           .block_ads_and_trackers = AdBlockingMode::kOff}));
 }
 
@@ -207,7 +208,7 @@ TEST(BrowserProfilesTest, AnAdBlockingModeTheEngineDoesNotKnowIsRefused) {
 TEST(BrowserProfilesTest, AProfileMissingAProtectionIsRefused) {
   // Personal's protections, the first in the message, lose their last.
   std::string message = Message("{}");
-  const std::string last = R"(,"hide_cookie_banners":true})";
+  const std::string last = R"(,"block_popups":true})";
   message.replace(message.find(last), last.size(), "}");
 
   EXPECT_FALSE(ReadProfiles(message));

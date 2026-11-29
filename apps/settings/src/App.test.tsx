@@ -641,6 +641,20 @@ describe(App, () => {
       });
     });
 
+    it("lets popups through in the default profile", async () => {
+      const { host, user } = await renderApp("Privacy");
+      const protections = await profileCard("Website protections");
+      await user.click(
+        protections.getByRole("switch", { name: "Block popups" }),
+      );
+      await waitFor(() => {
+        const { profiles } = written(host.writes).browser;
+        expect(profiles.default.protections).toEqual({
+          block_popups: false,
+        });
+      });
+    });
+
     it("blocks a site's own ads too in the default profile", async () => {
       const { host, user } = await renderApp("Privacy");
       await choose(user, "Block ads and trackers", "Strict");
@@ -700,6 +714,7 @@ describe(App, () => {
             block_ads_and_trackers: undefined,
             profile: "personal",
             protections: {
+              block_popups: false,
               hide_device_details: false,
               remove_tracking_from_links: true,
             },
@@ -718,7 +733,7 @@ describe(App, () => {
       expect(sites.getByText("Ads and trackers: Strict")).toBeInTheDocument();
       expect(
         sites.getByText(
-          "Device details not hidden · Tracking removed from links",
+          "Popups allowed · Device details not hidden · Tracking removed from links",
         ),
       ).toBeInTheDocument();
       expect(sites.queryByText("espn.com")).toBeNull();

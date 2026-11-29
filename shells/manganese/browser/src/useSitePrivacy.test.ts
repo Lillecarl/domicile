@@ -9,6 +9,7 @@ type Reported = {
   blockAdsAndTrackers: string;
   blockAdsAndTrackersSetFor: string;
   blockedCount: number;
+  blockedPopups?: { id: number; reason: string; url: string }[];
   privacySite: string;
   protections?: Record<string, string>;
   protectionsSetFor?: Record<string, string>;
@@ -49,6 +50,7 @@ const viewReporting = (
       get: () => current.blockAdsAndTrackersSetFor,
     },
     blockedCount: { get: () => current.blockedCount },
+    blockedPopups: { value: () => current.blockedPopups ?? [] },
     privacyProtections: { value: () => current.protections ?? {} },
     privacyProtectionsSetFor: { value: () => current.protectionsSetFor ?? {} },
     privacySite: { get: () => current.privacySite },
@@ -71,6 +73,7 @@ describe("useSitePrivacy", () => {
 
     expect(result.current).toStrictEqual({
       blocked: 23,
+      blockedPopups: [],
       mode: "standard",
       protections: NYTIMES_PROTECTIONS,
       setFor: "profile",
@@ -91,11 +94,37 @@ describe("useSitePrivacy", () => {
 
     expect(result.current).toStrictEqual({
       blocked: 0,
+      blockedPopups: [],
       mode: "off",
       protections: NYTIMES_PROTECTIONS,
       setFor: "window",
       site: "nytimes.com",
     });
+  });
+
+  it("lists the popups it stopped, leaving out a reason it doesn't know", () => {
+    const view = viewReporting({
+      ...NYTIMES,
+      blockedPopups: [
+        { id: 1, reason: "noClick", url: "https://nytimes.com/share" },
+        { id: 2, reason: "sideways", url: "https://ads.example/" },
+        { id: 3, reason: "tabUnder", url: "https://ads.example/landing" },
+      ],
+    });
+    const logged = spyOn(console, "error").mockImplementation(() => {
+      /* asserted below */
+    });
+
+    const { result } = renderHook(() => useSitePrivacy(view));
+
+    expect(result.current?.blockedPopups).toStrictEqual([
+      { id: 1, reason: "noClick", url: "https://nytimes.com/share" },
+      { id: 3, reason: "tabUnder", url: "https://ads.example/landing" },
+    ]);
+    expect(logged.mock.calls[0]?.[0]).toBe(
+      "The page reported a blocked popup the shell doesn't know",
+    );
+    logged.mockRestore();
   });
 
   it("has nothing for a page that is never blocked", () => {

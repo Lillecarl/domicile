@@ -1,11 +1,13 @@
 import type {
   WebViewAdBlocking,
   WebViewAdBlockingSetFor,
+  WebViewPopupBlockReason,
   WebViewPrivacyProtection,
 } from "@domicile-desktop/sdk/webview-element";
 import {
   WEBVIEW_AD_BLOCKING_MODES,
   WEBVIEW_AD_BLOCKING_SET_FOR,
+  WEBVIEW_POPUP_BLOCK_REASONS,
   WEBVIEW_PRIVACY_PROTECTIONS,
   WEBVIEW_SITE_PRIVACY_CHANGE_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
@@ -18,10 +20,20 @@ export type PageProtection = {
   setFor: WebViewAdBlockingSetFor;
 };
 
+/** A window, or a place the page went, that popup blocking stopped. */
+export type BlockedPopup = {
+  /** For `openBlockedPopup`. */
+  id: number;
+  reason: WebViewPopupBlockReason;
+  url: string;
+};
+
 /** What the shield shows for a page, as its view reports it. */
 export type SitePrivacy = {
   /** Ads and trackers blocked since the page loaded. */
   blocked: number;
+  /** What popup blocking stopped since the page loaded, oldest first. */
+  blockedPopups: readonly BlockedPopup[];
   /** How the page blocks ads and trackers. */
   mode: WebViewAdBlocking;
   /**
@@ -78,6 +90,32 @@ const protectionsOf = (
 };
 
 /**
+ * What popup blocking stopped in `view`'s page, leaving out one with a reason
+ * the shell doesn't know, which says so on the console. None from an engine
+ * before popup blocking.
+ */
+const blockedPopupsOf = (view: HTMLWebViewElement): BlockedPopup[] => {
+  if (!("blockedPopups" in view)) {
+    return [];
+  }
+  const popups: BlockedPopup[] = [];
+  for (const { id, reason, url } of view.blockedPopups()) {
+    const known = WEBVIEW_POPUP_BLOCK_REASONS.find((each) => each === reason);
+    if (known === undefined) {
+      // biome-ignore lint/suspicious/noConsole: the chip leaves it out, and this says why
+      console.error(
+        "The page reported a blocked popup the shell doesn't know",
+        reason,
+        url,
+      );
+    } else {
+      popups.push({ id, reason: known, url });
+    }
+  }
+  return popups;
+};
+
+/**
  * What `view` reports of its page's privacy, or nothing for a page that is
  * never blocked (not `http` or `https`) or an engine before ad blocking.
  *
@@ -107,6 +145,7 @@ export const sitePrivacyOf = (
     } else {
       return {
         blocked: view.blockedCount,
+        blockedPopups: blockedPopupsOf(view),
         mode,
         protections: protectionsOf(view),
         setFor,

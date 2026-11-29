@@ -97,6 +97,9 @@ enum class AdBlocking {
 struct BrowserProtections {
   // How its pages block ads and trackers.
   AdBlocking block_ads_and_trackers;
+  // Blocks windows opened without a click, the lists' `$popup` and
+  // `$popunder` rules, and tab-unders.
+  bool block_popups = false;
   // Blocks cookies a page's embedded sites set or read.
   bool block_third_party_cookies = false;
   // Sends `Sec-GPC: 1` and sets `navigator.globalPrivacyControl`.

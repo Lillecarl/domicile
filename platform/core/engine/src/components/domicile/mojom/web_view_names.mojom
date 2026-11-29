@@ -175,6 +175,18 @@ enum WebViewProtection {
   kHideDeviceDetails,
   kRemoveTrackingFromLinks,
   kHideCookieBanners,
+  kBlockPopups,
+};
+
+// Why popup blocking stopped what a page did. domicile::BlockedPopup::Reason's.
+//
+// The names, in order: `WEBVIEW_POPUP_BLOCK_REASONS` in the SDK's
+// `src/webview-element.ts`.
+enum WebViewPopupBlockReason {
+  kNoClick,
+  kAdPopup,
+  kPopunder,
+  kTabUnder,
 };
 
 // A permission a site asks for, and the shell shows in its site permissions.

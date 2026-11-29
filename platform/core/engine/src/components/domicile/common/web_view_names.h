@@ -406,6 +406,8 @@ const char* WebViewProtectionName(Enum value) {
       return "removeTrackingFromLinks";
     case Enum::kHideCookieBanners:
       return "hideCookieBanners";
+    case Enum::kBlockPopups:
+      return "blockPopups";
   }
   NOTREACHED();
 }
@@ -422,6 +424,46 @@ std::optional<Enum> WebViewProtectionNamed(std::string_view name) {
   }
   if (name == "hideCookieBanners") {
     return Enum::kHideCookieBanners;
+  }
+  if (name == "blockPopups") {
+    return Enum::kBlockPopups;
+  }
+  return std::nullopt;
+}
+
+// The name of a `mojom::WebViewPopupBlockReason`, as
+// `WEBVIEW_POPUP_BLOCK_REASONS` in the SDK's `src/webview-element.ts` has it.
+template <typename Enum>
+const char* WebViewPopupBlockReasonName(Enum value) {
+  switch (value) {
+    case Enum::kNoClick:
+      return "noClick";
+    case Enum::kAdPopup:
+      return "adPopup";
+    case Enum::kPopunder:
+      return "popunder";
+    case Enum::kTabUnder:
+      return "tabUnder";
+  }
+  NOTREACHED();
+}
+
+// The `mojom::WebViewPopupBlockReason` named `name`, or `std::nullopt` for a
+// name not in `WEBVIEW_POPUP_BLOCK_REASONS` in the SDK's
+// `src/webview-element.ts`.
+template <typename Enum>
+std::optional<Enum> WebViewPopupBlockReasonNamed(std::string_view name) {
+  if (name == "noClick") {
+    return Enum::kNoClick;
+  }
+  if (name == "adPopup") {
+    return Enum::kAdPopup;
+  }
+  if (name == "popunder") {
+    return Enum::kPopunder;
+  }
+  if (name == "tabUnder") {
+    return Enum::kTabUnder;
   }
   return std::nullopt;
 }

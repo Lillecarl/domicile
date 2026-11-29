@@ -185,6 +185,9 @@ Every profile keeps these from the sites you visit, unless you turn one off:
   and with Strict ad blocking its campaign tags (`utm_`) too.
 - **Hide cookie banners.** The pop-ups that ask you to accept cookies are
   hidden, without accepting anything.
+- **Block popups.** A site can't open a window you didn't click for, and
+  the ad windows and sneaky redirects the ad block lists name are stopped
+  even when you did.
 - **Block cookies from other sites.** A page's ads, buttons and embeds from
   other sites can't keep cookies that follow you from site to site. Sign-ins
   that open in their own window still work.
@@ -214,7 +217,17 @@ there. **Privacy settings** at its foot opens Settings on the Privacy page.
 If only one thing breaks a site, such as a sign-in that needs a link's
 tracking, turn just that one off instead: **Hide cookie banners**, **Remove
 tracking from links** and **Hide your device's details** each have a switch
-under the shield, which asks how long the same way.
+under the shield, which asks how long the same way. **Block popups** has one
+too, which needs no reload.
+
+### Blocked popups
+
+When a page tries to open a popup and it's blocked, **Popup blocked** shows
+beside the shield. Open it to see each one: **Open** opens it after all, and
+**Go there** follows a page that tried to leave for somewhere else. When the
+site only opened windows without a click, **Always allow on this site** lets
+its popups through from then on. The ones your ad block lists name are always
+blocked while ad blocking is on.
 
 <!-- tab: Settings app -->
 
@@ -250,8 +263,8 @@ or **Remove** undoes one.
 `protections` takes `block_ads_and_trackers`, which is `"standard"`,
 `"strict"` or `"off"`, and `block_third_party_cookies`,
 `global_privacy_control`, `hide_local_ip_address`,
-`remove_tracking_from_links`, `hide_device_details` and
-`hide_cookie_banners`, each `true` unless set.
+`remove_tracking_from_links`, `hide_device_details`, `hide_cookie_banners`
+and `block_popups`, each `true` unless set.
 
 `browser.block_lists` replaces the lists: each is an `https:` address or a
 file's absolute path, in the syntax uBlock Origin and Adblock Plus read.

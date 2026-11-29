@@ -253,6 +253,9 @@ base::DictValue FieldsOf(const ReplySitePermissions& value) {
 
 base::DictValue FieldsOf(const SitePrivacyProtections& value) {
   base::DictValue dict;
+  if (value.block_popups) {
+    dict.Set("block_popups", ValueOf(*value.block_popups));
+  }
   if (value.hide_cookie_banners) {
     dict.Set("hide_cookie_banners", ValueOf(*value.hide_cookie_banners));
   }

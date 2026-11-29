@@ -322,6 +322,7 @@ fn the_browser_profiles_ride_with_the_handshake() {
             remove_tracking_from_links: false,
             hide_device_details: true,
             hide_cookie_banners: false,
+            block_popups: false,
             block_ads_and_trackers: AdBlocking::Strict,
         },
     }];

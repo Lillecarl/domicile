@@ -41,7 +41,8 @@ sets the first two ([SHELL-BROWSER-WINDOWS.md](../SHELL-BROWSER-WINDOWS.md#ads-a
   by itself, so it never outlives what it fixed.
 
 Each protection beside it, a profile's `hide_device_details`,
-`remove_tracking_from_links` and `hide_cookie_banners` (`PageProtection`), is
+`remove_tracking_from_links`, `hide_cookie_banners` and `block_popups`
+(`PageProtection`), is
 the same: its window's,
 else its site's (`domicile.privacy.sites`, by name), else its profile's, and
 off on any page whose mode is `off`, so turning a site's shield off turns off
@@ -233,6 +234,43 @@ sets its trackers' cookies never sets them. A page that locks its scrolling
 under the banner is unlocked by the cookie list's scriptlets, which run only
 where the protection is on.
 
+## Popups
+
+A profile with `protections.block_popups` (on unless set `false`) blocks a
+website page's popups, as Chrome, Brave and uBlock Origin do between them
+(`components/domicile/browser/popup_blocking.h`). Chrome's own popup blocker
+asks a `PopupBlockerTabHelper` no `<webview>` guest has, so it let every
+window through; patch 0301 asks `MayOpenWindow` first, from
+`ChromeContentBrowserClient::CanCreateWindow`.
+
+- **A window opened without a click** is refused, as Chrome refuses it:
+  `window.open()` returns null.
+- **A window the lists' `$popup` rules name** is refused, click or not, with
+  the page as the context, as uBlock Origin checks it. One that goes to such
+  an address in its first ten seconds, through a redirect or its own script,
+  is canceled and closed.
+- **A popunder**: for ten seconds after a page opens a window, it may not
+  leave, without a click, for an address the lists' `$popunder` rules name,
+  with the window's page as the context (uBlock Origin's order, swapped from
+  `$popup`'s).
+- **A tab-under**: in those ten seconds, a hidden page may not leave, without
+  a click, for another site, as Chrome once blocked it. A redirect of a
+  navigation that started on the page's own site is the site's.
+
+adblock-rust reads neither option, so `split_popup_rules` (`filter_engine.rs`)
+takes each rule that names one out of the request rules, unless it names a
+request type too, and writes it again as a `$document` rule into an engine of
+its own: one for `$popup` (and `$all`), one for `$popunder`. A rule that
+changes a request, such as `$redirect` or `$csp`, names no popup. The user's
+rules are split the same way, and their exceptions lift the lists' rules.
+
+Each blocked popup is listed on the page's `PagePrivacy`, at most twenty, and
+cleared when the page changes. Its `<webview>` reports them with the rest
+(`blockedPopups()`), and `openBlockedPopup(id)` opens one after all: a window
+as the user opening a link in one, with no opener, or the page going where it
+tried to. Popup blocking is off on a page whose mode is `off`, in an Electron
+app's pages and in the shell's and extensions'.
+
 ## Scriptlets
 
 Some ads and banners can't be hidden by a selector or blocked by an address:
@@ -373,6 +411,10 @@ the screen's size.
   are GPL-3.0 and the engine is MIT, and they change with the lists; a
   release of their own, pinned by hash, keeps them apart and lets a fix
   reach people without an engine release.
+- **Popups blocked as a protection, not by the lists alone.** Most popups
+  are opened without a click, which no list names; a switch of its own lets
+  a site that needs them (a bank's statement, a sign-in window) allow them
+  without turning its ad blocking off.
 - **Standard by default, strict in private**, as the mockup settled: strict's
   breakage is a site's own scripts, which a person in a private window is
   likelier to accept.
@@ -397,4 +439,6 @@ the screen's size.
 - [x] Electron apps' pages, when the config asks
 - [x] procedural filters, with Brave's own script
 - [x] fingerprinting protection: canvas, audio and processor count farbled
+- [x] popups: without a click, `$popup`, `$popunder` and tab-unders, each
+      listed for the shell to open after all
 - [ ] farbling in workers, WebGL, fonts and the screen

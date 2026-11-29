@@ -40,6 +40,7 @@ void ApplyProtections(PrefService& prefs,
                    protections.remove_tracking_from_links);
   prefs.SetBoolean(kHideDeviceDetailsPref, protections.hide_device_details);
   prefs.SetBoolean(kHideCookieBannersPref, protections.hide_cookie_banners);
+  prefs.SetBoolean(kBlockPopupsPref, protections.block_popups);
   SetProfileAdBlocking(prefs, protections.block_ads_and_trackers);
 }
 

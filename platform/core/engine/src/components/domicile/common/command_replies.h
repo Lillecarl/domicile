@@ -88,6 +88,7 @@ struct ReplySitePermissions : SiteSettings {
 
 // Each protection the site has on or off of its own.
 struct SitePrivacyProtections {
+  std::optional<bool> block_popups;
   std::optional<bool> hide_cookie_banners;
   std::optional<bool> hide_device_details;
   std::optional<bool> remove_tracking_from_links;

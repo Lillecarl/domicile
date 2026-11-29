@@ -875,6 +875,7 @@ fn every_profile_starts_with_every_protection_on() {
         assert!(profile.protections.remove_tracking_from_links);
         assert!(profile.protections.hide_device_details);
         assert!(profile.protections.hide_cookie_banners);
+        assert!(profile.protections.block_popups);
     }
 }
 
@@ -896,6 +897,7 @@ fn a_profile_turns_off_the_protections_it_names() {
     assert!(protections.remove_tracking_from_links);
     assert!(protections.hide_device_details);
     assert!(protections.hide_cookie_banners);
+    assert!(protections.block_popups);
 }
 
 #[test]

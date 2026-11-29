@@ -544,6 +544,72 @@ TEST(AdBlockerScriptletsTest, RefusesAFileThatIsNotAResourcesFile) {
   }
 }
 
+TEST_F(AdBlockerTest, BlocksAWindowAPopupRuleNames) {
+  Build({"||ads.example^$popup,third-party\n||all.example^$all\n"}, {});
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://ads.example/win"),
+                                    GURL("https://news.example/")));
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://all.example/"),
+                                    GURL("https://news.example/")));
+  // `$third-party`: the opener is the context, as for a request.
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/win"),
+                                     GURL("https://www.ads.example/")));
+  // A popup rule is no request rule.
+  EXPECT_FALSE(Blocks("https://ads.example/a.js", "https://news.example/"));
+  // `$all` is both.
+  EXPECT_TRUE(Blocks("https://all.example/a.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, KeepsARulesOtherTypesBesideItsPopup) {
+  // adblock-rust alone leaves out the whole rule.
+  Build({"||both.example^$script,popup\n"}, {});
+  EXPECT_TRUE(Blocks("https://both.example/a.js", "https://news.example/"));
+  EXPECT_FALSE(Blocks("https://both.example/a.png", "https://news.example/",
+                      kStandard, "image"));
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://both.example/"),
+                                    GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, APopupRuleWithoutPopupsIsARequestRule) {
+  Build({"||neg.example^$~popup\n"}, {});
+  EXPECT_TRUE(Blocks("https://neg.example/a.js", "https://news.example/"));
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://neg.example/"),
+                                     GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, APopupRuleAppliesOnTheSitesItNames) {
+  Build({"||ads.example^$popup,domain=opener.example\n"}, {});
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://ads.example/"),
+                                    GURL("https://opener.example/")));
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/"),
+                                     GURL("https://other.example/")));
+}
+
+TEST_F(AdBlockerTest, APopupExceptionLiftsAListsPopupRule) {
+  Build({"||ads.example^$popup\n@@||ads.example/ok^$popup\n"},
+        {"@@||ads.example/mine^$popup", "||mine.example^$popup"});
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/ok/1"),
+                                     GURL("https://news.example/")));
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/mine/1"),
+                                     GURL("https://news.example/")));
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://mine.example/"),
+                                    GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, ARuleThatChangesARequestNamesNoPopup) {
+  Build({"||red.example^$popup,redirect=noop.js\n"}, {});
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://red.example/"),
+                                     GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, APopunderRuleNamesTheOpenerLeavingForAnAd) {
+  Build({"||track.example^$popunder\n"}, {});
+  EXPECT_TRUE(blocker_->BlocksPopunder(GURL("https://track.example/go"),
+                                       GURL("https://news.example/")));
+  // A popunder rule is no popup rule.
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://track.example/go"),
+                                     GURL("https://news.example/")));
+}
+
 TEST(AdBlockRequestTypeTest, NamesWhatARequestFetchesAsFiltersDo) {
   EXPECT_EQ(AdBlockRequestType(RequestDestination::kScript), "script");
   EXPECT_EQ(AdBlockRequestType(RequestDestination::kServiceWorker), "script");

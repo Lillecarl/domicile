@@ -76,6 +76,7 @@ export type SiteSettings = {
  * each by the config key it overrides.
  */
 export const SITE_PROTECTIONS = [
+  "block_popups",
   "hide_device_details",
   "remove_tracking_from_links",
   "hide_cookie_banners",

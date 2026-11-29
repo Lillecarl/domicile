@@ -94,6 +94,14 @@ struct WebViewPageProtection {
   WebViewAdBlockingSetFor set_for;
 };
 
+// A window the page opened, or a place it went, that popup blocking stopped.
+struct WebViewBlockedPopup {
+  // For OpenBlockedPopup. Unique in its page.
+  int32 id;
+  url.mojom.Url url;
+  WebViewPopupBlockReason reason;
+};
+
 // How the page blocks ads and trackers, for a shield in the address bar.
 struct WebViewSitePrivacy {
   // The site a setting is kept for: the page's registrable domain, or its
@@ -105,6 +113,8 @@ struct WebViewSitePrivacy {
   int32 blocked;
   // Each WebViewProtection, in its order.
   array<WebViewPageProtection> protections;
+  // What popup blocking stopped since the page was committed, oldest first.
+  array<WebViewBlockedPopup> blocked_popups;
 };
 
 // A question for the shell to ask over the page. `origin` is the site that
@@ -821,6 +831,12 @@ interface WebViewGuest {
   // on, off, or null for the site's or the profile's.
   SetProtectionForSite(WebViewProtection protection, bool? on);
   SetProtectionForWindow(WebViewProtection protection, bool? on);
+
+  // Opens blocked popup `id` of SitePrivacyChanged's after all, as a click
+  // would: a window at its address, or, for the page itself going somewhere
+  // (a popunder or tab-under), the page there. Takes it off the list. Does
+  // nothing once the page has navigated, or for an id no longer listed.
+  OpenBlockedPopup(int32 id);
 
   // The cameras and microphones, ranked by the profile's preference. The
   // preference is the profile's, not the site's, so every guest lists the

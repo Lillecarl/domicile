@@ -476,6 +476,7 @@ void BrowserProfileRegistry::ProtectOne(Profile& profile,
           << (protections.hide_device_details ? "hidden" : "shown")
           << ", cookie banners "
           << (protections.hide_cookie_banners ? "hidden" : "shown")
+          << ", popups " << (protections.block_popups ? "blocked" : "allowed")
           << (profile.HasPrimaryOTRProfile() ? ", and its off-the-record one"
                                              : "")
           << ".";

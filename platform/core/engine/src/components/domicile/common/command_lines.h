@@ -122,6 +122,7 @@ enum class AdBlocking {
 };
 
 struct CommandSetSitePrivacyProtections {
+  std::optional<std::optional<bool>> block_popups;
   std::optional<std::optional<bool>> hide_cookie_banners;
   std::optional<std::optional<bool>> hide_device_details;
   std::optional<std::optional<bool>> remove_tracking_from_links;

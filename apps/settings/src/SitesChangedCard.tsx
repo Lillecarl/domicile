@@ -70,6 +70,10 @@ const MODE_NAMES: Record<
 
 /** What a site has of its own, on or off, in words. */
 const PROTECTION_NAMES: Record<SiteProtection, Record<"off" | "on", string>> = {
+  block_popups: {
+    off: "Popups allowed",
+    on: "Popups blocked",
+  },
   hide_cookie_banners: {
     off: "Cookie banners shown",
     on: "Cookie banners hidden",

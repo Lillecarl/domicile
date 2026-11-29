@@ -915,6 +915,7 @@ class WebViewGuest : public mojom::WebViewGuest,
                             std::optional<bool> on) override;
   void SetProtectionForWindow(mojom::WebViewProtection protection,
                               std::optional<bool> on) override;
+  void OpenBlockedPopup(int32_t id) override;
 
   // The profile's camera and microphone preference, through MediaAccess.
   void ListMediaDevices(ListMediaDevicesCallback callback) override;

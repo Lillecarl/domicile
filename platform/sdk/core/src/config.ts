@@ -611,6 +611,14 @@ export type Protections = {
    */
   block_ads_and_trackers?: AdBlocking | null;
   /**
+   * Blocks the windows a page opens without a click, the ad windows
+   * [`BrowserConfig::block_lists`] name (`$popup`), and a page that sends
+   * itself to an ad, or to another site unseen, right after it opens one
+   * (`$popunder`, a tab-under), as Chrome, Brave and uBlock Origin do.
+   * Not on a site or in a window whose ad blocking is off.
+   */
+  block_popups?: boolean;
+  /**
    * Blocks cookies a page's embedded sites set or read, which track you
    * from site to site.
    */

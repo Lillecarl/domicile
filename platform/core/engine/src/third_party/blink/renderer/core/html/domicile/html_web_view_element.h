@@ -16,6 +16,7 @@
 #include "third_party/blink/renderer/core/html/html_frame_element_base.h"
 #include "third_party/blink/renderer/platform/mojo/heap_mojo_receiver.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
+#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 #include "third_party/blink/renderer/platform/mojo/heap_mojo_remote.h"
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
 #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
@@ -23,6 +24,7 @@
 
 namespace blink {
 
+class DomicileBlockedPopup;
 class DomicileContextMenuEvent;
 class DomicileDeviceRequestEvent;
 class DomicileDialogEvent;
@@ -226,6 +228,9 @@ class CORE_EXPORT HTMLWebViewElement final
                             std::optional<bool> on,
                             const String& scope,
                             ExceptionState&);
+  // What popup blocking stopped, from SitePrivacyChanged.
+  HeapVector<Member<DomicileBlockedPopup>> blockedPopups() const;
+  void openBlockedPopup(int32_t id);
   ScriptPromise<DomicileMediaDevices> mediaDevices(ScriptState*,
                                                    ExceptionState&);
   ScriptPromise<IDLUndefined> setMediaDevice(ScriptState*,
@@ -631,6 +636,13 @@ class CORE_EXPORT HTMLWebViewElement final
   // See privacyProtections().
   Vector<std::pair<String, String>> privacy_protections_;
   Vector<std::pair<String, String>> privacy_protections_set_for_;
+  // See blockedPopups().
+  struct BlockedPopup {
+    int32_t id;
+    String url;
+    String reason;
+  };
+  Vector<BlockedPopup> blocked_popups_;
 };
 
 }  // namespace blink

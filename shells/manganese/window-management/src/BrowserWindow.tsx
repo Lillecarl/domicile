@@ -873,6 +873,11 @@ export const BrowserWindow = ({
               loaded.goForwardInNewWindow();
             })}
             onNavigate={navigate}
+            onOpenBlockedPopup={(id) => {
+              withView((loaded) => {
+                loaded.openBlockedPopup(id);
+              });
+            }}
             onOpenPrivacySettings={() => {
               domicile.processes.launch(["domicile-settings", "privacy"]);
             }}

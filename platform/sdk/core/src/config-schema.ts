@@ -37,6 +37,7 @@ export const protectionsSchema = z.strictObject({
   block_ads_and_trackers: adBlockingSchema
     .nullish()
     .transform((value) => value ?? undefined),
+  block_popups: z.boolean().prefault(true),
   block_third_party_cookies: z.boolean().prefault(true),
   global_privacy_control: z.boolean().prefault(true),
   hide_cookie_banners: z.boolean().prefault(true),
@@ -56,6 +57,7 @@ export const browserProfileSchema = z.strictObject({
   private: z.boolean().prefault(false),
   protections: protectionsSchema.prefault({
     block_ads_and_trackers: null,
+    block_popups: true,
     block_third_party_cookies: true,
     global_privacy_control: true,
     hide_cookie_banners: true,
@@ -96,6 +98,7 @@ export const browserConfigSchema = z.strictObject({
       private: false,
       protections: {
         block_ads_and_trackers: null,
+        block_popups: true,
         block_third_party_cookies: true,
         global_privacy_control: true,
         hide_cookie_banners: true,
@@ -111,6 +114,7 @@ export const browserConfigSchema = z.strictObject({
       private: true,
       protections: {
         block_ads_and_trackers: null,
+        block_popups: true,
         block_third_party_cookies: true,
         global_privacy_control: true,
         hide_cookie_banners: true,
@@ -612,6 +616,7 @@ export const configSchema = z.strictObject({
         private: false,
         protections: {
           block_ads_and_trackers: null,
+          block_popups: true,
           block_third_party_cookies: true,
           global_privacy_control: true,
           hide_cookie_banners: true,
@@ -627,6 +632,7 @@ export const configSchema = z.strictObject({
         private: true,
         protections: {
           block_ads_and_trackers: null,
+          block_popups: true,
           block_third_party_cookies: true,
           global_privacy_control: true,
           hide_cookie_banners: true,

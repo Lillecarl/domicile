@@ -120,6 +120,9 @@ pub struct BrowserProtections {
     pub hide_device_details: bool,
     /// Hides cookie banners with the `cookie_banner_lists`.
     pub hide_cookie_banners: bool,
+    /// Blocks windows opened without a click, the lists' `$popup` and
+    /// `$popunder` rules, and tab-unders.
+    pub block_popups: bool,
     /// How its pages block ads and trackers.
     pub block_ads_and_trackers: AdBlocking,
 }

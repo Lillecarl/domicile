@@ -9,6 +9,7 @@
 #include "components/domicile/browser/app_navigation_throttle.h"
 #include "components/domicile/browser/browser_pages.h"
 #include "components/domicile/browser/link_tracking_throttle.h"
+#include "components/domicile/browser/popup_blocking.h"
 #include "components/domicile/browser/profile_route_throttle.h"
 #include "components/domicile/browser/web_view_guest.h"
 #include "components/domicile/browser/web_view_url.h"
@@ -35,6 +36,9 @@ void BrowserPageThrottle::MaybeCreateAndAdd(
     // Last: a page that moves profile is checked again in its new one, where
     // the mode may differ.
     LinkTrackingThrottle::Add(registry);
+    // Last too: what a popup or its opener may not go to is checked where it
+    // ends up going.
+    PopupThrottle::Add(registry);
   }
 }
 

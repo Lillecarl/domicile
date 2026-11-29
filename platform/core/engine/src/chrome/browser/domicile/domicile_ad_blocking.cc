@@ -31,6 +31,7 @@
 #include "components/domicile/ad_blocking/ad_blocker.h"
 #include "components/domicile/browser/browser_profiles.h"
 #include "components/domicile/browser/page_privacy.h"
+#include "components/domicile/browser/popup_blocking.h"
 #include "components/domicile/browser/site_privacy.h"
 #include "components/domicile/mojom/cosmetic_filters.mojom.h"
 #include "content/public/browser/browser_context.h"
@@ -193,6 +194,10 @@ AdBlocking::AdBlocking() {
   base::FilePath user_data;
   CHECK(base::PathService::Get(chrome::DIR_USER_DATA, &user_data));
   kept_dir_ = user_data.AppendASCII("domicile-block-lists");
+  // Popup blocking checks the lists' `$popup` and `$popunder` rules with the
+  // blocker of the moment.
+  SetPopupBlocker(base::BindRepeating(
+      []() -> const AdBlocker* { return AdBlocking::Get().blocker(); }));
 }
 
 AdBlocking::~AdBlocking() = default;

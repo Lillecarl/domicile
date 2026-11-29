@@ -32,6 +32,7 @@ PROTECTIONS = {
     "remove_tracking_from_links": True,
     "hide_device_details": True,
     "hide_cookie_banners": True,
+    "block_popups": True,
 }
 
 # Unlike a desk's, no filter lists unless the guard names some, so a guard

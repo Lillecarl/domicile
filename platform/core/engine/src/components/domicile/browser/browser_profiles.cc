@@ -47,6 +47,7 @@ BrowserProfile ProfileOf(const wire::BrowserProfile& profile) {
           .remove_tracking_from_links = protections.remove_tracking_from_links,
           .hide_device_details = protections.hide_device_details,
           .hide_cookie_banners = protections.hide_cookie_banners,
+          .block_popups = protections.block_popups,
           .block_ads_and_trackers =
               AdBlockingModeOf(protections.block_ads_and_trackers),
       }};

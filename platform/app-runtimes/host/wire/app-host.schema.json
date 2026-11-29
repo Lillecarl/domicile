@@ -1812,6 +1812,9 @@
           "description": "Each protection the site has on or off of its own.",
           "type": "object",
           "properties": {
+            "block_popups": {
+              "type": "boolean"
+            },
             "hide_cookie_banners": {
               "type": "boolean"
             },
@@ -1858,6 +1861,12 @@
         "protections": {
           "type": "object",
           "properties": {
+            "block_popups": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "hide_cookie_banners": {
               "type": [
                 "boolean",

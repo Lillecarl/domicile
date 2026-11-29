@@ -526,7 +526,8 @@ bool Read(const base::Value& value, CommandSetSitePrivacyProtections& out, Path&
 }
 
 bool ReadFields(const base::DictValue& dict, CommandSetSitePrivacyProtections& out, Path& at) {
-  return Unsettable(dict, "hide_cookie_banners", out.hide_cookie_banners, at) &&
+  return Unsettable(dict, "block_popups", out.block_popups, at) &&
+         Unsettable(dict, "hide_cookie_banners", out.hide_cookie_banners, at) &&
          Unsettable(dict, "hide_device_details", out.hide_device_details, at) &&
          Unsettable(dict, "remove_tracking_from_links", out.remove_tracking_from_links, at);
 }

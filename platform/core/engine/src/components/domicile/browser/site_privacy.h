@@ -49,6 +49,11 @@ inline constexpr char kHideDeviceDetailsPref[] =
 // blocked, with the cookie banner lists (AdBlocker), as the config has it.
 // Off too wherever the page's ad blocking is Off.
 inline constexpr char kHideCookieBannersPref[] = "domicile.cookie_banners.hide";
+// Whether pages' popups are blocked (popup_blocking.h): those opened without
+// a click, those the lists' `$popup` rules name, and the page that sends
+// itself away right after opening one. Off too wherever the page's ad
+// blocking is Off.
+inline constexpr char kBlockPopupsPref[] = "domicile.popups.block";
 
 // A site's protections, by PageProtectionName, each true or false: a
 // dictionary of dictionaries, by PrivacySiteOf.
@@ -59,12 +64,14 @@ enum class PageProtection {
   kHideDeviceDetails,
   kRemoveTrackingFromLinks,
   kHideCookieBanners,
+  kBlockPopups,
 };
 
 inline constexpr PageProtection kPageProtections[] = {
     PageProtection::kHideDeviceDetails,
     PageProtection::kRemoveTrackingFromLinks,
     PageProtection::kHideCookieBanners,
+    PageProtection::kBlockPopups,
 };
 
 // The prefs above, on every profile.

@@ -1020,6 +1020,12 @@ pub struct Protections {
     /// show them. A page that asks first may then keep only the cookies it
     /// needs, or none. Not on a site or in a window whose ad blocking is off.
     pub hide_cookie_banners: bool,
+    /// Blocks the windows a page opens without a click, the ad windows
+    /// [`BrowserConfig::block_lists`] name (`$popup`), and a page that sends
+    /// itself to an ad, or to another site unseen, right after it opens one
+    /// (`$popunder`, a tab-under), as Chrome, Brave and uBlock Origin do.
+    /// Not on a site or in a window whose ad blocking is off.
+    pub block_popups: bool,
     /// How the profile's pages block ads and trackers, with
     /// [`BrowserConfig::block_lists`]. Unset: `standard`, or `strict` in a
     /// private profile.
@@ -1062,6 +1068,7 @@ impl Default for Protections {
             remove_tracking_from_links: true,
             hide_device_details: true,
             hide_cookie_banners: true,
+            block_popups: true,
             block_ads_and_trackers: None,
         }
     }

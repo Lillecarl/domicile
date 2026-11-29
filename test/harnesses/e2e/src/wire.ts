@@ -253,6 +253,7 @@ export const boundShortcutSchema = z.object({
  */
 export const browserProtectionsSchema = z.object({
   block_ads_and_trackers: adBlockingSchema,
+  block_popups: z.boolean(),
   block_third_party_cookies: z.boolean(),
   global_privacy_control: z.boolean(),
   hide_cookie_banners: z.boolean(),

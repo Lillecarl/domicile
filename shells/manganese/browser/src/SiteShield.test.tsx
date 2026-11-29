@@ -11,8 +11,10 @@ setDefaultTimeout(15_000);
 
 const ON: SitePrivacy = {
   blocked: 23,
+  blockedPopups: [],
   mode: "standard",
   protections: {
+    blockPopups: { on: true, setFor: "profile" },
     hideCookieBanners: { on: true, setFor: "profile" },
     hideDeviceDetails: { on: true, setFor: "profile" },
     removeTrackingFromLinks: { on: true, setFor: "profile" },
@@ -146,6 +148,7 @@ describe("SiteShield", () => {
         .map((each) => each.getAttribute("aria-label")),
     ).toStrictEqual([
       "Protections",
+      "Block popups",
       "Hide cookie banners",
       "Remove tracking from links",
       "Hide your device's details",
@@ -171,6 +174,31 @@ describe("SiteShield", () => {
     );
 
     expect(calls).toStrictEqual(["hideCookieBanners false site", "reload"]);
+  });
+
+  it("turns popup blocking off without a reload", async () => {
+    const calls = renderShield(ON);
+    await openShield("Protections");
+
+    await userEvent.click(screen.getByRole("switch", { name: "Block popups" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
+
+    expect(calls).toStrictEqual(["blockPopups false window"]);
+  });
+
+  it("turns popup blocking back on without a reload", async () => {
+    const calls = renderShield({
+      ...ON,
+      protections: {
+        ...ON.protections,
+        blockPopups: { on: false, setFor: "site" },
+      },
+    });
+    await openShield("Protections");
+
+    await userEvent.click(screen.getByRole("switch", { name: "Block popups" }));
+
+    expect(calls).toStrictEqual(["blockPopups clear site"]);
   });
 
   it("says where a protection was turned off, and clears that to turn on", async () => {

@@ -18,6 +18,12 @@ import { ShieldSlashIcon } from "@phosphor-icons/react/dist/ssr/ShieldSlash";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack, vstack } from "../styled-system/patterns";
+import {
+  headingStyles,
+  panelStyles,
+  siteStyles,
+  subtitleStyles,
+} from "./site-panel-styles";
 import type { PageProtection, SitePrivacy } from "./useSitePrivacy";
 
 /** Where a change made here is kept. */
@@ -52,7 +58,8 @@ type Props = {
  * window closes, or always on the site. Either way, and turning them back
  * on, reloads the page, since a change applies from the next request. Each
  * protection beside ad blocking has a switch of its own, which asks and
- * reloads the same way.
+ * reloads the same way, but popup blocking, which applies to the next popup
+ * and needs no reload.
  *
  * A filled shield while on, an outlined one with a slash while off. The bar
  * shows no count, which would draw the eye on every page.
@@ -89,7 +96,9 @@ export const SiteShield = ({
       onSetProtection(asking, false, scope);
     }
     setAsking(undefined);
-    onReload();
+    if (asking === undefined || needsReload(asking)) {
+      onReload();
+    }
   };
 
   // Back on where it was turned off: clearing a window's or a site's "off"
@@ -122,7 +131,9 @@ export const SiteShield = ({
         onSetProtection(protection, true, "site");
         break;
     }
-    onReload();
+    if (needsReload(protection)) {
+      onReload();
+    }
   };
 
   const choose = (mode: WebViewAdBlocking) => {
@@ -285,7 +296,9 @@ export const SiteShield = ({
                 Cancel
               </Button>
               <Button onClick={turnOff} size="sm" variant="accent">
-                Turn off and reload
+                {asking === "protections" || needsReload(asking)
+                  ? "Turn off and reload"
+                  : "Turn off"}
               </Button>
             </div>
           </>
@@ -308,6 +321,11 @@ const PROTECTION_ROWS: readonly {
   protection: WebViewPrivacyProtection;
 }[] = [
   {
+    detail: "Ones opened without a click, and ad popups.",
+    name: "Block popups",
+    protection: "blockPopups",
+  },
+  {
     detail: "Without accepting them.",
     name: "Hide cookie banners",
     protection: "hideCookieBanners",
@@ -323,6 +341,13 @@ const PROTECTION_ROWS: readonly {
     protection: "hideDeviceDetails",
   },
 ];
+
+/**
+ * Whether turning `protection` on or off needs the page reloaded to apply:
+ * all but popup blocking, which applies to the next popup.
+ */
+const needsReload = (protection: Asking): boolean =>
+  protection !== "blockPopups";
 
 /** A protection's name, for the question about it. */
 const nameOf = (protection: WebViewPrivacyProtection): string =>
@@ -367,30 +392,6 @@ const offText = (setFor: SitePrivacy["setFor"]): string => {
       return "Off in this profile's settings";
   }
 };
-
-const headingStyles = vstack({
-  alignItems: "flex-start",
-  gap: 0,
-});
-
-const siteStyles = css({
-  color: "foreground",
-  fontSize: "sm",
-  fontWeight: "semibold",
-  overflowWrap: "anywhere",
-});
-
-const subtitleStyles = css({
-  color: "muted",
-  fontSize: "xs",
-  fontWeight: "normal",
-});
-
-const panelStyles = vstack({
-  alignItems: "stretch",
-  gap: 3,
-  minInlineSize: 72,
-});
 
 const mainStyles = hstack({
   gap: 3,

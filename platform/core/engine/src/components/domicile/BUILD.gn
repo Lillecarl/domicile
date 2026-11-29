@@ -762,6 +762,10 @@ source_set("unfocused_web_views") {
 
 source_set("web_view_guest") {
   sources = [
+    # Here, not a target of its own: it closes and asks the guest, and the
+    # guest tells it what its page opens.
+    "browser/popup_blocking.cc",
+    "browser/popup_blocking.h",
     "browser/web_view_guest.cc",
     "browser/web_view_guest.h",
   ]
@@ -787,6 +791,8 @@ source_set("web_view_guest") {
     ":web_view_partition",
     ":web_view_url",
     "//base",
+    # The lists' `$popup` and `$popunder` rules (popup_blocking.h).
+    "//components/domicile/ad_blocking",
     # Site permissions: the profile's settings, found through Chrome's
     # PermissionsClient, which //components may reach.
     "//components/content_settings/core/browser",
@@ -1669,6 +1675,7 @@ source_set("page_privacy") {
     "//base",
     "//components/prefs",
     "//content/public/browser",
+    "//content/public/common",
     "//url",
   ]
 

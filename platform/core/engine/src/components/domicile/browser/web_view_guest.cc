@@ -50,6 +50,7 @@
 #include "components/domicile/browser/screen_capture.h"
 #include "components/domicile/browser/shortcut_registry.h"
 #include "components/domicile/browser/page_privacy.h"
+#include "components/domicile/browser/popup_blocking.h"
 #include "components/domicile/browser/site_permissions.h"
 #include "components/domicile/browser/site_privacy.h"
 #include "components/user_prefs/user_prefs.h"
@@ -2394,6 +2395,8 @@ PageProtection ProtectionOf(mojom::WebViewProtection protection) {
       return PageProtection::kRemoveTrackingFromLinks;
     case mojom::WebViewProtection::kHideCookieBanners:
       return PageProtection::kHideCookieBanners;
+    case mojom::WebViewProtection::kBlockPopups:
+      return PageProtection::kBlockPopups;
   }
 }
 
@@ -2405,6 +2408,21 @@ mojom::WebViewProtection WireProtectionOf(PageProtection protection) {
       return mojom::WebViewProtection::kRemoveTrackingFromLinks;
     case PageProtection::kHideCookieBanners:
       return mojom::WebViewProtection::kHideCookieBanners;
+    case PageProtection::kBlockPopups:
+      return mojom::WebViewProtection::kBlockPopups;
+  }
+}
+
+mojom::WebViewPopupBlockReason WireReasonOf(BlockedPopup::Reason reason) {
+  switch (reason) {
+    case BlockedPopup::Reason::kNoClick:
+      return mojom::WebViewPopupBlockReason::kNoClick;
+    case BlockedPopup::Reason::kAdPopup:
+      return mojom::WebViewPopupBlockReason::kAdPopup;
+    case BlockedPopup::Reason::kPopunder:
+      return mojom::WebViewPopupBlockReason::kPopunder;
+    case BlockedPopup::Reason::kTabUnder:
+      return mojom::WebViewPopupBlockReason::kTabUnder;
   }
 }
 
@@ -2483,6 +2501,33 @@ void WebViewGuest::SetProtectionForWindow(mojom::WebViewProtection protection,
   VLOG(1) << "domicile: " << PageProtectionName(own) << " in browser window "
           << window_id_ << " is now " << OnOffName(on, "its site's");
   PagePrivacy::FromWebContents(guest_contents_)->SetForWindow(own, on);
+}
+
+void WebViewGuest::OpenBlockedPopup(int32_t id) {
+  CHECK(guest_contents_);
+  // The shell sends what it last saw, and the page may have navigated since.
+  std::optional<BlockedPopup> popup =
+      PagePrivacy::FromWebContents(guest_contents_)->TakeBlockedPopup(id);
+  if (!popup.has_value()) {
+    LOG(WARNING) << "domicile: the shell opened blocked popup " << id
+                 << ", which the page no longer lists; it is dropped.";
+    return;
+  }
+  // guard-popup-blocking.sh greps for this.
+  LOG(INFO) << "domicile: the shell opened what popup blocking stopped: "
+            << popup->url.possibly_invalid_spec();
+  if (popup->page_went()) {
+    // Where the page itself was going, as a click on a link would take it.
+    content::NavigationController::LoadURLParams params(popup->url);
+    params.referrer = popup->referrer;
+    params.transition_type = ui::PAGE_TRANSITION_LINK;
+    params.is_renderer_initiated = false;
+    guest_contents_->GetController().LoadURLWithParams(params);
+  } else {
+    // A window of its own, as the user opening a link in one: with no
+    // opener, which a page's script can no longer reach.
+    ReportNewWindow(popup->url);
+  }
 }
 
 void WebViewGuest::ListMediaDevices(ListMediaDevicesCallback callback) {
@@ -3165,10 +3210,15 @@ void WebViewGuest::ReportSitePrivacy() {
           WireProtectionOf(protection), privacy.IsOn(protection),
           WireSetForOf(privacy.SetFor(protection))));
     }
+    std::vector<mojom::WebViewBlockedPopupPtr> blocked_popups;
+    for (const BlockedPopup& popup : privacy.blocked_popups()) {
+      blocked_popups.push_back(mojom::WebViewBlockedPopup::New(
+          popup.id, popup.url, WireReasonOf(popup.reason)));
+    }
     now = mojom::WebViewSitePrivacy::New(
         std::move(site), WireModeOf(privacy.mode()),
         WireSetForOf(privacy.set_for()), privacy.blocked(),
-        std::move(protections));
+        std::move(protections), std::move(blocked_popups));
   }
   if (now.Equals(reported_site_privacy_)) {
     return;
@@ -3560,6 +3610,9 @@ content::WebContents* WebViewGuest::AddNewContents(
     window_opening_.Run(std::move(request), std::move(new_contents));
     return nullptr;
   }
+  // A website's popup, and the page that opened it, are watched for what
+  // popup blocking stops.
+  WatchPopup(*guest_contents_, *new_contents);
   // Only the size the page asked for is kept, so the shell can float a sized
   // window, such as a call's, at that size. The shell places windows itself.
   // Content navigates the window after this returns. The shell hears which

@@ -30,6 +30,7 @@ import {
   WEBVIEW_PERMISSION_SETTINGS,
   WEBVIEW_PERMISSIONS,
   WEBVIEW_PICKER_KINDS,
+  WEBVIEW_POPUP_BLOCK_REASONS,
   WEBVIEW_PRIVACY_PROTECTIONS,
   WEBVIEW_PROMPT_KINDS,
   WEBVIEW_RENDER_PROCESS_GONE_REASONS,
@@ -159,6 +160,13 @@ const LISTS: readonly WebViewNames[] = [
     list: "WEBVIEW_PRIVACY_PROTECTIONS",
     mojom: "WebViewProtection",
     names: WEBVIEW_PRIVACY_PROTECTIONS,
+  },
+  {
+    about:
+      "Why popup blocking stopped what a page did. domicile::BlockedPopup::Reason's.",
+    list: "WEBVIEW_POPUP_BLOCK_REASONS",
+    mojom: "WebViewPopupBlockReason",
+    names: WEBVIEW_POPUP_BLOCK_REASONS,
   },
   {
     about:

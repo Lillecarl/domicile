@@ -730,6 +730,10 @@
           "description": "How its pages block ads and trackers.",
           "$ref": "#/$defs/AdBlocking"
         },
+        "block_popups": {
+          "description": "Blocks windows opened without a click, the lists' `$popup` and\n`$popunder` rules, and tab-unders.",
+          "type": "boolean"
+        },
         "block_third_party_cookies": {
           "description": "Blocks cookies a page's embedded sites set or read.",
           "type": "boolean"
@@ -762,6 +766,7 @@
         "remove_tracking_from_links",
         "hide_device_details",
         "hide_cookie_banners",
+        "block_popups",
         "block_ads_and_trackers"
       ]
     },

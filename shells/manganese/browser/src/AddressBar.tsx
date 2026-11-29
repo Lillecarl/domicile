@@ -28,6 +28,7 @@ import type { CSSProperties, FormEvent } from "react";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
+import { BlockedPopups } from "./BlockedPopups";
 import { ConnectionIndicator } from "./ConnectionIndicator";
 import { HistoryButton } from "./HistoryButton";
 import type { MediaDeviceChoice } from "./media-devices";
@@ -90,6 +91,8 @@ type Props = {
   onForwardInNewWindow: () => void;
   /** Loads `url`, already resolved from what was typed. */
   onNavigate: (url: string) => void;
+  /** Opens a popup popup blocking stopped, as a click would. */
+  onOpenBlockedPopup: (id: number) => void;
   /** Opens Settings, from the protections panel. */
   onOpenPrivacySettings: () => void;
   onReload: () => void;
@@ -152,6 +155,7 @@ export const AddressBar = ({
   onForward,
   onForwardInNewWindow,
   onNavigate,
+  onOpenBlockedPopup,
   onOpenPrivacySettings,
   onReload,
   onSetAdBlocking,
@@ -273,13 +277,30 @@ export const AddressBar = ({
         // At the field's end, where Brave keeps its Shields.
         suffixButtons={
           privacy === undefined ? undefined : (
-            <SiteShield
-              onOpenSettings={onOpenPrivacySettings}
-              onReload={onReload}
-              onSet={onSetAdBlocking}
-              onSetProtection={onSetPrivacyProtection}
-              privacy={privacy}
-            />
+            <>
+              {privacy.blockedPopups.length > 0 && (
+                <BlockedPopups
+                  onAllowSite={() => {
+                    onSetPrivacyProtection("blockPopups", false, "site");
+                    for (const popup of privacy.blockedPopups) {
+                      if (popup.reason === "noClick") {
+                        onOpenBlockedPopup(popup.id);
+                      }
+                    }
+                  }}
+                  onOpen={onOpenBlockedPopup}
+                  popups={privacy.blockedPopups}
+                  site={privacy.site}
+                />
+              )}
+              <SiteShield
+                onOpenSettings={onOpenPrivacySettings}
+                onReload={onReload}
+                onSet={onSetAdBlocking}
+                onSetProtection={onSetPrivacyProtection}
+                privacy={privacy}
+              />
+            </>
           )
         }
         suggestions={suggestionsFor(typed, visited)}

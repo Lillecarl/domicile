@@ -251,6 +251,7 @@ export type SitePrivacyChange = {
   profile: string;
   protections?:
     | {
+        block_popups?: boolean | null | undefined;
         hide_cookie_banners?: boolean | null | undefined;
         hide_device_details?: boolean | null | undefined;
         remove_tracking_from_links?: boolean | null | undefined;

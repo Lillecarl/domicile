@@ -365,6 +365,43 @@ std::string AdBlocker::CspDirectives(const GURL& url,
   return base::JoinString(policies, ",");
 }
 
+namespace {
+
+// BlocksPopup's and BlocksPopunder's verdict from the user's rules' and the
+// lists', as Decide orders them, in any mode.
+bool PopupVerdict(const ad_blocking::Verdict& mine,
+                  const ad_blocking::Verdict& listed) {
+  if (mine.important || listed.important) {
+    return true;
+  }
+  if (mine.exception) {
+    return false;
+  }
+  return mine.matched || (listed.matched && !listed.exception);
+}
+
+}  // namespace
+
+bool AdBlocker::BlocksPopup(const GURL& url, const GURL& opener) const {
+  const bool third_party = IsThirdParty(url, opener);
+  const auto check = [&](const ad_blocking::FilterEngine& engine) {
+    return engine.check_popup(Str(url.spec()), Str(url.host()),
+                              Str(opener.host()), third_party,
+                              /*popunder=*/false);
+  };
+  return PopupVerdict(check(*engines_->rules), check(*engines_->lists));
+}
+
+bool AdBlocker::BlocksPopunder(const GURL& url, const GURL& popup) const {
+  const bool third_party = IsThirdParty(url, popup);
+  const auto check = [&](const ad_blocking::FilterEngine& engine) {
+    return engine.check_popup(Str(url.spec()), Str(url.host()),
+                              Str(popup.host()), third_party,
+                              /*popunder=*/true);
+  };
+  return PopupVerdict(check(*engines_->rules), check(*engines_->lists));
+}
+
 // static
 std::optional<base::TimeDelta> AdBlocker::ListExpiry(std::string_view text) {
   if (!base::IsStringUTF8(text)) {

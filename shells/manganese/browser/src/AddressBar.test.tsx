@@ -21,6 +21,7 @@ const BAR = {
   onForward: () => undefined,
   onForwardInNewWindow: () => undefined,
   onNavigate: () => undefined,
+  onOpenBlockedPopup: () => undefined,
   onOpenPrivacySettings: () => undefined,
   onReload: () => undefined,
   onSetAdBlocking: () => undefined,
@@ -303,6 +304,7 @@ describe("AddressBar", () => {
   describe("protections", () => {
     const PRIVACY = {
       blocked: 23,
+      blockedPopups: [],
       mode: "standard",
       protections: {},
       setFor: "profile",

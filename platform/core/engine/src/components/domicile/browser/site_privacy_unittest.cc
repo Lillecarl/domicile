@@ -61,6 +61,9 @@ TEST_F(SitePrivacyTest, AProfileHasEachProtectionAsTheConfigSays) {
   EXPECT_TRUE(ProfileProtection(prefs_, PageProtection::kHideCookieBanners));
   prefs_.SetBoolean(kHideCookieBannersPref, false);
   EXPECT_FALSE(ProfileProtection(prefs_, PageProtection::kHideCookieBanners));
+  EXPECT_TRUE(ProfileProtection(prefs_, PageProtection::kBlockPopups));
+  prefs_.SetBoolean(kBlockPopupsPref, false);
+  EXPECT_FALSE(ProfileProtection(prefs_, PageProtection::kBlockPopups));
 }
 
 TEST_F(SitePrivacyTest, ASiteKeepsEachProtectionOfItsOwnUntilRemoved) {
@@ -112,6 +115,7 @@ TEST_F(SitePrivacyTest, EachProtectionIsNamedAsTheConfigNamesIt) {
             "hide_device_details");
   EXPECT_EQ(PageProtectionName(PageProtection::kHideCookieBanners),
             "hide_cookie_banners");
+  EXPECT_EQ(PageProtectionName(PageProtection::kBlockPopups), "block_popups");
   EXPECT_EQ(PageProtectionNamed("block_third_party_cookies"), std::nullopt);
 }
 

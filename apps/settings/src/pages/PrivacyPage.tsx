@@ -36,6 +36,11 @@ const SWITCHES = [
 /** Each of a browser profile's `protections`, as a person reads it. */
 const PROTECTIONS = [
   {
+    hint: "Stops windows a site opens without a click, and the ad windows and redirects your ad block lists name. The address bar lists each one, to open after all.",
+    key: "block_popups",
+    label: "Block popups",
+  },
+  {
     hint: "Sites see slightly different graphics, audio and processor details on each start, so they can't recognize you by them.",
     key: "hide_device_details",
     label: "Hide your device's details",

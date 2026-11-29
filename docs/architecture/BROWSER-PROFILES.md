@@ -53,7 +53,9 @@ every page and keep one state (one Bitwarden login).
   [Links](AD-BLOCKING.md#links)) and `hide_device_details` (canvas, audio and
   processor count farbled, see [Device details](AD-BLOCKING.md#device-details))
   and `hide_cookie_banners` (the cookie banner lists, see
-  [Cookie banners](AD-BLOCKING.md#cookie-banners)). The engine sets them as the profile's prefs when the profiles
+  [Cookie banners](AD-BLOCKING.md#cookie-banners)) and `block_popups`
+  (windows opened without a click and the lists' popup rules, see
+  [Popups](AD-BLOCKING.md#popups)). The engine sets them as the profile's prefs when the profiles
   arrive, and on a private profile's off-the-record one as it is made
   (`protection_settings.cc`). `block_ads_and_trackers` is `standard`,
   `strict` or `off`, unset `standard` or `strict` in a private profile: see

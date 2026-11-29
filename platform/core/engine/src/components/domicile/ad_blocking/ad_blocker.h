@@ -171,6 +171,22 @@ class AdBlocker {
                             std::string_view method,
                             bool hide_cookie_banners) const;
 
+  // Whether a window the page at `opener`, the top-level document's address,
+  // opens is an ad by the lists' or the user's `$popup` rules (or `$all`),
+  // once it is at `url`: what it opens at, and each address it goes to
+  // after. In any mode: a `$popup` rule names what is never a site's own
+  // content. A `$popup` exception (`@@...$popup`) lifts a list's, as the
+  // user's exceptions do in Decide, and no exception lifts an `$important`
+  // rule.
+  bool BlocksPopup(const GURL& url, const GURL& opener) const;
+
+  // Whether the page that just opened a window, now at `popup`, and is
+  // leaving for `url` is a popunder by the lists' or the user's `$popunder`
+  // rules: a page that hides an ad behind the window it opens, or sends
+  // itself to one, as uBlock Origin checks it, the window's page as the
+  // context. Exceptions as BlocksPopup.
+  bool BlocksPopunder(const GURL& url, const GURL& popup) const;
+
   // How long a filter list's `text` says to keep it before it is fetched
   // again (`! Expires: 4 days`), or nothing when it says nothing.
   static std::optional<base::TimeDelta> ListExpiry(std::string_view text);

@@ -63,6 +63,7 @@ pub fn hand_over_the_browser_profiles(host: &mut Host, browser: &BrowserConfig) 
                     remove_tracking_from_links: profile.protections.remove_tracking_from_links,
                     hide_device_details: profile.protections.hide_device_details,
                     hide_cookie_banners: profile.protections.hide_cookie_banners,
+                    block_popups: profile.protections.block_popups,
                     block_ads_and_trackers: match profile.ad_blocking() {
                         domicile_config::AdBlocking::Standard => {
                             domicile_protocol::AdBlocking::Standard

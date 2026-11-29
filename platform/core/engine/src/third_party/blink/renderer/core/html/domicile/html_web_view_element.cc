@@ -17,6 +17,7 @@
 #include "third_party/blink/public/platform/task_type.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_domicile_history.h"
+#include "third_party/blink/renderer/bindings/core/v8/v8_domicile_blocked_popup.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_domicile_history_entry.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_domicile_media_device.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_domicile_media_devices.h"
@@ -1409,6 +1410,13 @@ void HTMLWebViewElement::SitePrivacyChanged(
       privacy_protections_set_for_.emplace_back(
           name, domicile::WebViewAdBlockingSetForName(protection->set_for));
     }
+    blocked_popups_.clear();
+    for (const auto& popup : privacy->blocked_popups) {
+      blocked_popups_.push_back(BlockedPopup{
+          .id = popup->id,
+          .url = popup->url.GetString(),
+          .reason = domicile::WebViewPopupBlockReasonName(popup->reason)});
+    }
   } else {
     privacy_site_ = g_empty_string;
     block_ads_and_trackers_ = g_empty_string;
@@ -1416,6 +1424,7 @@ void HTMLWebViewElement::SitePrivacyChanged(
     blocked_count_ = 0;
     privacy_protections_.clear();
     privacy_protections_set_for_.clear();
+    blocked_popups_.clear();
   }
 
   DispatchEvent(*Event::CreateBubble(AtomicString(kSitePrivacyChangeEvent)));
@@ -1456,6 +1465,28 @@ void HTMLWebViewElement::setBlockAdsAndTrackers(
   }
 }
 
+HeapVector<Member<DomicileBlockedPopup>> HTMLWebViewElement::blockedPopups()
+    const {
+  HeapVector<Member<DomicileBlockedPopup>> listed;
+  listed.reserve(blocked_popups_.size());
+  for (const BlockedPopup& popup : blocked_popups_) {
+    auto* entry = DomicileBlockedPopup::Create();
+    entry->setId(popup.id);
+    entry->setUrl(popup.url);
+    entry->setReason(popup.reason);
+    listed.push_back(entry);
+  }
+  return listed;
+}
+
+// The browser reports what is left in SitePrivacyChanged.
+void HTMLWebViewElement::openBlockedPopup(int32_t id) {
+  // Only a guest lists blocked popups; an id from before it went is dropped.
+  if (guest_.is_bound()) {
+    guest_->OpenBlockedPopup(id);
+  }
+}
+
 // As setBlockAdsAndTrackers: the browser reports the result.
 void HTMLWebViewElement::setPrivacyProtection(const String& protection,
                                               std::optional<bool> on,
@@ -1467,7 +1498,8 @@ void HTMLWebViewElement::setPrivacyProtection(const String& protection,
   if (!named.has_value()) {
     exception_state.ThrowTypeError(
         "A protection must be \"hideDeviceDetails\", "
-        "\"removeTrackingFromLinks\" or \"hideCookieBanners\".");
+        "\"removeTrackingFromLinks\", \"hideCookieBanners\" or "
+        "\"blockPopups\".");
     return;
   }
   if (scope != "site" && scope != "window") {

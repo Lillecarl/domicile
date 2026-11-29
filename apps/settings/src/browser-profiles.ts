@@ -24,6 +24,7 @@ export type AdBlocking = NonNullable<
  */
 export const PROTECTIONS_ON: ConfigProfile["protections"] = {
   block_ads_and_trackers: undefined,
+  block_popups: true,
   block_third_party_cookies: true,
   global_privacy_control: true,
   hide_cookie_banners: true,

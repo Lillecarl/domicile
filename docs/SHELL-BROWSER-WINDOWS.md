@@ -1053,9 +1053,9 @@ or its window:
   A private profile's sites are kept until its last page closes.
 
 Each protection beside it works the same way, by name
-(`WEBVIEW_PRIVACY_PROTECTIONS`): `hideDeviceDetails`,
+(`WEBVIEW_PRIVACY_PROTECTIONS`): `blockPopups`, `hideDeviceDetails`,
 `removeTrackingFromLinks` and `hideCookieBanners`, the profile's
-`hide_device_details`, `remove_tracking_from_links` and
+`block_popups`, `hide_device_details`, `remove_tracking_from_links` and
 `hide_cookie_banners`.
 
 - `view.privacyProtections()`: each protection's name and `on` or `off`. Every
@@ -1065,7 +1065,25 @@ Each protection beside it works the same way, by name
 - `view.setPrivacyProtection(name, on, scope)` turns one on (`true`) or off
   (`false`) for the site or the window, as `setBlockAdsAndTrackers` does, and
   `null` goes back to the site's or the profile's. It applies from the next
-  load.
+  load, but `blockPopups` from the next window the page opens.
+
+Where popups are blocked, the view lists what it stopped, so a shell can show
+a chip like Chrome's blocked popup icon:
+
+- `view.blockedPopups()`: each popup stopped since the page loaded, oldest
+  first, at most twenty, as `{id, url, reason}`. `reason`
+  (`WEBVIEW_POPUP_BLOCK_REASONS`) is `noClick` (opened without a click),
+  `adPopup` (the lists' `$popup` rules name it), `popunder` (the page tried
+  to leave for an ad the lists' `$popunder` rules name) or `tabUnder` (the
+  page tried to leave for another site, unseen, right after opening a
+  window).
+- `view.openBlockedPopup(id)` opens one after all and takes it off the list:
+  a new browser window with no opener, or for `popunder` and `tabUnder` the
+  page going where it tried to.
+
+Allowing only `noClick` ones for the site, with
+`setPrivacyProtection("blockPopups", false, "site")`, is enough: the lists'
+rules apply wherever ad blocking is on.
 
 `domicile-site-privacy-change` signals a change to any of them, the count at
 most every quarter second.

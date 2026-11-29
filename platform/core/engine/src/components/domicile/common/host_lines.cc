@@ -497,6 +497,7 @@ bool Read(const base::Value& value, BrowserProtections& out, Path& at) {
 
 bool ReadFields(const base::DictValue& dict, BrowserProtections& out, Path& at) {
   return Required(dict, "block_ads_and_trackers", out.block_ads_and_trackers, at) &&
+         Required(dict, "block_popups", out.block_popups, at) &&
          Required(dict, "block_third_party_cookies", out.block_third_party_cookies, at) &&
          Required(dict, "global_privacy_control", out.global_privacy_control, at) &&
          Required(dict, "hide_cookie_banners", out.hide_cookie_banners, at) &&

@@ -107,6 +107,7 @@ export const sitePrivacySchema = z.object({
     .transform((value) => value ?? undefined),
   profile: z.string(),
   protections: z.object({
+    block_popups: z.boolean().optional(),
     hide_cookie_banners: z.boolean().optional(),
     hide_device_details: z.boolean().optional(),
     remove_tracking_from_links: z.boolean().optional(),

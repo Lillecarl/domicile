@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "base/functional/callback.h"
 #include "base/timer/timer.h"
@@ -15,6 +16,7 @@
 #include "components/prefs/pref_change_registrar.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
+#include "content/public/common/referrer.h"
 #include "url/gurl.h"
 
 class PrefService;
@@ -33,6 +35,42 @@ enum class AdBlockingSetFor {
   kProfile,
   kSite,
   kWindow,
+};
+
+// A window a page opened, or a place it went, that popup blocking stopped
+// (popup_blocking.h), which the shell may open after all.
+struct BlockedPopup {
+  // As the SDK's WEBVIEW_POPUP_BLOCK_REASONS.
+  enum class Reason {
+    // A window opened without a click.
+    kNoClick,
+    // A window the lists' `$popup` rules name, at its first address or one
+    // it went to after.
+    kAdPopup,
+    // The page itself, leaving for an ad the lists' `$popunder` rules name
+    // right after it opened a window.
+    kPopunder,
+    // The page itself, leaving for another site unseen and without a click
+    // right after it opened a window.
+    kTabUnder,
+  };
+
+  BlockedPopup();
+  BlockedPopup(const BlockedPopup&);
+  BlockedPopup& operator=(const BlockedPopup&);
+  ~BlockedPopup();
+
+  // Whether it was the page itself going somewhere, which opening it
+  // continues in its window, rather than a window of its own.
+  bool page_went() const {
+    return reason == Reason::kPopunder || reason == Reason::kTabUnder;
+  }
+
+  // Unique in its page.
+  int id = 0;
+  GURL url;
+  content::Referrer referrer;
+  Reason reason = Reason::kNoClick;
 };
 
 // One page's ad blocking. UI thread only.
@@ -60,6 +98,22 @@ class PagePrivacy : public content::WebContentsObserver,
 
   // Counts a request the blocker refused.
   void CountBlocked();
+
+  // What popup blocking stopped since the page was committed, oldest first:
+  // at most the last kMaxBlockedPopups.
+  const std::vector<BlockedPopup>& blocked_popups() const {
+    return blocked_popups_;
+  }
+  static constexpr size_t kMaxBlockedPopups = 20;
+
+  // Lists one more, the oldest going past kMaxBlockedPopups.
+  void AddBlockedPopup(const GURL& url,
+                       const content::Referrer& referrer,
+                       BlockedPopup::Reason reason);
+
+  // Takes blocked popup `id` off the list, for the shell to open, or none
+  // when it is not listed.
+  std::optional<BlockedPopup> TakeBlockedPopup(int id);
 
   // Sets the mode for the window, or none for its site's or profile's.
   void SetForWindow(std::optional<AdBlockingMode> mode);
@@ -96,6 +150,8 @@ class PagePrivacy : public content::WebContentsObserver,
   std::optional<AdBlockingMode> window_;
   std::map<PageProtection, bool> window_protections_;
   int blocked_ = 0;
+  std::vector<BlockedPopup> blocked_popups_;
+  int next_popup_id_ = 1;
   base::RepeatingClosure changed_;
   base::OneShotTimer count_report_;
 

@@ -46,6 +46,9 @@ struct BrowserProtections {
   bool hide_device_details = true;
   // Hides cookie banners with the cookie banner lists.
   bool hide_cookie_banners = true;
+  // Blocks windows opened without a click, the lists' `$popup` and
+  // `$popunder` rules, and tab-unders (popup_blocking.h).
+  bool block_popups = true;
   AdBlockingMode block_ads_and_trackers = AdBlockingMode::kStandard;
 
   friend bool operator==(const BrowserProtections&,

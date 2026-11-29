@@ -23,6 +23,7 @@ void RegisterSitePrivacyPrefs(PrefRegistrySimple* registry) {
   registry->RegisterBooleanPref(kRemoveLinkTrackingPref, true);
   registry->RegisterBooleanPref(kHideDeviceDetailsPref, true);
   registry->RegisterBooleanPref(kHideCookieBannersPref, true);
+  registry->RegisterBooleanPref(kBlockPopupsPref, true);
   registry->RegisterDictionaryPref(kSiteProtectionsPref);
 }
 
@@ -103,6 +104,8 @@ std::string_view PageProtectionName(PageProtection protection) {
       return "remove_tracking_from_links";
     case PageProtection::kHideCookieBanners:
       return "hide_cookie_banners";
+    case PageProtection::kBlockPopups:
+      return "block_popups";
   }
 }
 
@@ -123,6 +126,8 @@ bool ProfileProtection(const PrefService& prefs, PageProtection protection) {
       return prefs.GetBoolean(kRemoveLinkTrackingPref);
     case PageProtection::kHideCookieBanners:
       return prefs.GetBoolean(kHideCookieBannersPref);
+    case PageProtection::kBlockPopups:
+      return prefs.GetBoolean(kBlockPopupsPref);
   }
 }
 

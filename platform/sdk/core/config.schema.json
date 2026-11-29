@@ -112,6 +112,7 @@
               "private": false,
               "protections": {
                 "block_ads_and_trackers": null,
+                "block_popups": true,
                 "block_third_party_cookies": true,
                 "global_privacy_control": true,
                 "hide_cookie_banners": true,
@@ -127,6 +128,7 @@
               "private": true,
               "protections": {
                 "block_ads_and_trackers": null,
+                "block_popups": true,
                 "block_third_party_cookies": true,
                 "global_privacy_control": true,
                 "hide_cookie_banners": true,
@@ -184,6 +186,7 @@
           "$ref": "#/$defs/Protections",
           "default": {
             "block_ads_and_trackers": null,
+            "block_popups": true,
             "block_third_party_cookies": true,
             "global_privacy_control": true,
             "hide_cookie_banners": true,
@@ -860,6 +863,11 @@
           "default": null,
           "description": "How the profile's pages block ads and trackers, with\n[`BrowserConfig::block_lists`]. Unset: `standard`, or `strict` in a\nprivate profile."
         },
+        "block_popups": {
+          "default": true,
+          "description": "Blocks the windows a page opens without a click, the ad windows\n[`BrowserConfig::block_lists`] name (`$popup`), and a page that sends\nitself to an ad, or to another site unseen, right after it opens one\n(`$popunder`, a tab-under), as Chrome, Brave and uBlock Origin do.\nNot on a site or in a window whose ad blocking is off.",
+          "type": "boolean"
+        },
         "block_third_party_cookies": {
           "default": true,
           "description": "Blocks cookies a page's embedded sites set or read, which track you\nfrom site to site.",
@@ -1200,6 +1208,7 @@
             "private": false,
             "protections": {
               "block_ads_and_trackers": null,
+              "block_popups": true,
               "block_third_party_cookies": true,
               "global_privacy_control": true,
               "hide_cookie_banners": true,
@@ -1215,6 +1224,7 @@
             "private": true,
             "protections": {
               "block_ads_and_trackers": null,
+              "block_popups": true,
               "block_third_party_cookies": true,
               "global_privacy_control": true,
               "hide_cookie_banners": true,

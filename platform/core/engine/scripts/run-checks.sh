@@ -98,6 +98,7 @@ TOGETHER=(
   guard-webview-notifications
   guard-webview-find
   guard-site-privacy
+  guard-popup-blocking
   guard-webview-framing
   guard-agent-input-keeps-focus
   guard-shell-web-apis
@@ -225,6 +226,7 @@ ONCE=(
   guard-pdf-scaled-text
   guard-pdf-after-hiding
   guard-pdf-zoom
+  guard-popup-blocking
   guard-portal-requests
   guard-shell-handover
   guard-shell-pdf

@@ -207,6 +207,8 @@ auto& ProtectionIn(Protections& protections, PageProtection protection) {
       return protections.remove_tracking_from_links;
     case PageProtection::kHideCookieBanners:
       return protections.hide_cookie_banners;
+    case PageProtection::kBlockPopups:
+      return protections.block_popups;
   }
   NOTREACHED();
 }

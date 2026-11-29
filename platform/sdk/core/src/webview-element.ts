@@ -432,10 +432,12 @@ export const WEBVIEW_SITE_PERMISSIONS_CHANGE_EVENT =
  * Fired when {@link HTMLWebViewElement.privacySite},
  * {@link HTMLWebViewElement.blockAdsAndTrackers},
  * {@link HTMLWebViewElement.blockAdsAndTrackersSetFor},
- * {@link HTMLWebViewElement.blockedCount} or
- * {@link HTMLWebViewElement.privacyProtections} changed: the page moved, its
- * mode or a protection changed, or more of its requests were blocked (at most every quarter
- * second). Carries no payload. Bubbles.
+ * {@link HTMLWebViewElement.blockedCount},
+ * {@link HTMLWebViewElement.privacyProtections} or
+ * {@link HTMLWebViewElement.blockedPopups} changed: the page moved, its mode
+ * or a protection changed, more of its requests were blocked (at most every
+ * quarter second), or a popup was blocked or opened. Carries no payload.
+ * Bubbles.
  */
 export const WEBVIEW_SITE_PRIVACY_CHANGE_EVENT = "domicile-site-privacy-change";
 
@@ -465,14 +467,38 @@ export type WebViewAdBlockingSetFor =
 /**
  * The protections a shield turns on and off one by one, beside ad blocking:
  * whether pages read the device's details a little off, whether links to
- * other sites lose their click ids, and whether cookie banners are hidden.
- * Each is off while the page's ad blocking is `off`.
+ * other sites lose their click ids, whether cookie banners are hidden, and
+ * whether popups are blocked. Each is off while the page's ad blocking is
+ * `off`.
  */
 export const WEBVIEW_PRIVACY_PROTECTIONS = [
   "hideDeviceDetails",
   "removeTrackingFromLinks",
   "hideCookieBanners",
+  "blockPopups",
 ] as const;
+
+/**
+ * Why popup blocking stopped something a page did:
+ *
+ * - `noClick`: it opened a window without a click.
+ * - `adPopup`: it opened a window, or its window went, where the block
+ *   lists' `$popup` rules name an ad.
+ * - `popunder`: right after it opened a window, it left for an ad the
+ *   lists' `$popunder` rules name, behind that window.
+ * - `tabUnder`: right after it opened a window, it left for another site,
+ *   unseen and without a click.
+ */
+export const WEBVIEW_POPUP_BLOCK_REASONS = [
+  "noClick",
+  "adPopup",
+  "popunder",
+  "tabUnder",
+] as const;
+
+/** One of {@link WEBVIEW_POPUP_BLOCK_REASONS}. */
+export type WebViewPopupBlockReason =
+  (typeof WEBVIEW_POPUP_BLOCK_REASONS)[number];
 
 /** One of {@link WEBVIEW_PRIVACY_PROTECTIONS}. */
 export type WebViewPrivacyProtection =
@@ -1081,6 +1107,22 @@ declare global {
       on: boolean | null,
       scope: "site" | "window",
     ): void;
+    /**
+     * What popup blocking stopped since the page loaded, oldest first, at
+     * most the last 20: each one's id, where it was going, and why, one of
+     * {@link WEBVIEW_POPUP_BLOCK_REASONS}. Empty when
+     * {@link HTMLWebViewElement.privacySite} is. Changes fire
+     * {@link WEBVIEW_SITE_PRIVACY_CHANGE_EVENT}. External data: parse it at
+     * the boundary.
+     */
+    blockedPopups(): { id: number; reason: string; url: string }[];
+    /**
+     * Opens blocked popup `id` after all, as a click would: in a window of
+     * its own, with no opener, or, for a `popunder` or `tabUnder`, in this
+     * one. Takes it off {@link HTMLWebViewElement.blockedPopups}. Does
+     * nothing for an id the page no longer lists.
+     */
+    openBlockedPopup(id: number): void;
     /**
      * The cameras and microphones, each most preferred first: a page that
      * names no device gets the first. The preference is the profile's, not

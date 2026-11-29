@@ -24,6 +24,7 @@ pub enum SiteProtection {
     HideDeviceDetails,
     RemoveTrackingFromLinks,
     HideCookieBanners,
+    BlockPopups,
 }
 
 /// One site with ad blocking or protections of its own in one browser

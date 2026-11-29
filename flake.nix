@@ -3317,7 +3317,8 @@
             inherit name;
             # npm: bun has no `dist-tag` or `unpublish`.
             runtimeInputs = [ pkgs.nodejs_24 pkgs.jq ];
-            text = builtins.readFile ./.github/scripts/${name}.sh;
+            # The scripts source it beside them when run from the tree.
+            text = "NPM_OTP_LIB=${./.github/scripts/npm-otp.sh}\n" + builtins.readFile ./.github/scripts/${name}.sh;
           };
         in
         {
@@ -3325,7 +3326,7 @@
           program = pkgs.lib.getExe script;
           meta.description =
             {
-              npm-claim = "Claim new @domicile-desktop npm packages for publish-packages.yml";
+              npm-claim = "Claim new @domicile-desktop npm packages for publish-packages.yml, asking for npm one-time codes";
               npm-claim-cleanup = "Remove claimed npm packages' placeholders once CI has published them";
             }.${name};
         });

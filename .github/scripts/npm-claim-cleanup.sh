@@ -6,18 +6,14 @@
 # Skips what is already gone, so it can run again.
 #
 # Run as an owner of the scope, logged in (`npm login`):
-#   nix run .#npm-claim-cleanup -- [--otp <code>] @domicile-desktop/<name>...
-# One OTP (`--otp` or `NPM_CONFIG_OTP`) covers every package, so npm asks for
-# none. If it expires partway, the run stops and names the packages it did not
-# clean up; rerun with those and a fresh code.
+#   nix run .#npm-claim-cleanup -- @domicile-desktop/<name>...
+# It asks for an npm one-time code, and for a fresh one whenever npm turns
+# the last down.
 set -euo pipefail
 
-USAGE="usage: npm-claim-cleanup [--otp <code>] @domicile-desktop/<name>..."
-if [ "${1:-}" = --otp ]; then
-  export NPM_CONFIG_OTP="${2:?$USAGE}"
-  shift 2
-fi
-[ "$#" -gt 0 ] || { echo "$USAGE" >&2; exit 1; }
+[ "$#" -gt 0 ] || { echo "usage: npm-claim-cleanup @domicile-desktop/<name>..." >&2; exit 1; }
+# shellcheck source=/dev/null # npm-otp.sh, beside this or in the store
+source "${NPM_OTP_LIB:-$(dirname "$0")/npm-otp.sh}"
 PLACEHOLDER=0.0.0-0
 
 # Check every package before cleaning any. Unpublishing a package's only
@@ -33,18 +29,18 @@ for pkg in "$@"; do
 done
 
 LEFT=("$@")
-# On a failure (an expired OTP, say), name what is left to rerun.
-trap '[ "${#LEFT[@]}" -eq 0 ] || echo "stopped; not cleaned up: ${LEFT[*]} (rerun them, with a fresh --otp if it expired)" >&2' EXIT
+# On a failure, name what is left to rerun.
+trap '[ "${#LEFT[@]}" -eq 0 ] || echo "stopped; not cleaned up: ${LEFT[*]}" >&2' EXIT
 for pkg in "$@"; do
-  npm dist-tag add "$pkg@${NEXT[$pkg]}" latest
+  npm_write dist-tag add "$pkg@${NEXT[$pkg]}" latest
   if [ -n "$(npm view "$pkg" dist-tags.placeholder)" ]; then
-    npm dist-tag rm "$pkg" placeholder
+    npm_write dist-tag rm "$pkg" placeholder
   fi
   # `npm view --json` gives one version as a string, several as an array.
   versions="$(npm view "$pkg" versions --json | jq -r 'if type == "array" then .[] else . end')"
   for version in "$PLACEHOLDER" 0.0.0-stage; do
     if grep -qxF "$version" <<<"$versions"; then
-      npm unpublish "$pkg@$version"
+      npm_write unpublish "$pkg@$version"
     fi
   done
   LEFT=("${LEFT[@]:1}")

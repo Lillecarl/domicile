@@ -428,7 +428,30 @@ Mutations:
 | `tabs.getZoomSettings`, `setZoomSettings` | The guest's zoom mode, kept by Chrome's `ZoomController` as for a Chrome tab. `manual` keeps the page at the default zoom and reports the factor; the PDF viewer zooms its own pages this way. Manual and per-tab modes end when the page navigates away. |
 | `action.openPopup()` | The shell's tray (above) |
 | `sidePanel.open()`, `sidePanel.close()` | A popup window showing the side panel (above) |
-| `tabs.move`, `group`, `ungroup`, `discard`, `duplicate`, `createSplit`, `unsplit`, `detectLanguage`; `tabs.update`'s `pinned`, `openerTabId`, `autoDiscardable`; `windows.update` bounds and state; any `windows.create` other than a `popup` with one `url` | Error: `not supported on a Domicile desk` |
+| `tabs.group`, `ungroup`; `tabGroups.get`, `query`, `update` | The desk's window (below) |
+| `tabs.move`, `discard`, `duplicate`, `createSplit`, `unsplit`, `detectLanguage`; `tabGroups.move`; `tabs.update`'s `pinned`, `openerTabId`, `autoDiscardable`; `windows.update` bounds and state; any `windows.create` other than a `popup` with one `url` | Error: `not supported on a Domicile desk` |
+
+### Tab groups
+
+Claude in Chrome keeps its tabs in a group: `tabs.group`, then
+`tabs.query({groupId})` to find them again. The desk's window keeps groups as
+Chrome's tab strip does (`DeskTabGroups` in
+`//components/domicile:desk_tabs`):
+
+- A tab is in at most one group. A group is gone once its last tab leaves or
+  closes.
+- A new group takes the first color, in Chrome's order, that the fewest
+  groups use.
+- Ids are unique across desks, from 0.
+- Only the desk's own window has groups, as Chrome groups only normal
+  windows' tabs. Grouping a popup window's tab fails as in Chrome.
+- `tabs.group` groups tabs of one window. Chrome would move the others into
+  it; a desk moves no tab between windows, so that fails with `not supported
+  on a Domicile desk`.
+- `Tab.groupId` comes from the `CreateTabObject` hook. The desk fires
+  `tabGroups.onCreated`, `onUpdated`, `onRemoved` and `tabs.onUpdated`'s
+  `groupId`.
+- The shell is not told of groups: nothing shows them yet.
 
 ### Popup windows
 

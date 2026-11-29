@@ -23,6 +23,7 @@
 #include "chrome/browser/extensions/api/tabs/tabs_constants.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/common/extensions/api/side_panel.h"
+#include "chrome/common/extensions/api/tab_groups.h"
 #include "chrome/common/extensions/api/tabs.h"
 #include "chrome/common/extensions/api/windows.h"
 #include "components/domicile/browser/desk_tabs.h"
@@ -49,12 +50,24 @@
 namespace domicile {
 namespace {
 
+namespace tab_groups = extensions::api::tab_groups;
 namespace tabs = extensions::api::tabs;
 namespace windows = extensions::api::windows;
 using extensions::ExtensionTabUtil;
 
 // Matches Chrome's message, so extensions that match on it still work.
 constexpr char kTabNotFoundError[] = "No tab with id: *.";
+
+// Chrome's tab group errors, in its words.
+constexpr char kGroupNotFoundError[] = "No group with id: *.";
+constexpr char kNoTabsToGroupError[] = "You must specify at least one tab.";
+constexpr char kGroupParamsError[] =
+    "Cannot specify 'createProperties' along with a 'groupId'.";
+
+// Returned for grouping a popup window's tab: Chrome groups only a normal
+// window's.
+constexpr char kGroupInPopupError[] =
+    "Tabs can only be grouped in normal windows.";
 
 // Returned when the desk has no tab to ask the shell through.
 constexpr char kNoWindowToAskError[] =
@@ -159,6 +172,43 @@ std::string TabNotFound(std::optional<int> tab_id) {
       kTabNotFoundError, base::NumberToString(tab_id.value_or(-1)));
 }
 
+std::string GroupNotFound(int group_id) {
+  return extensions::ErrorUtils::FormatErrorMessage(
+      kGroupNotFoundError, base::NumberToString(group_id));
+}
+
+// The window holding tab `tab_id` in any desk `function` sees, or null.
+DomicileWindowController* WindowOfTab(ExtensionFunction& function,
+                                      int tab_id) {
+  for (DomicileWindowController* desk : DesksOf(function)) {
+    if (DomicileWindowController* window = desk->WindowWithTab(tab_id)) {
+      return window;
+    }
+  }
+  return nullptr;
+}
+
+// The desk window holding group `group_id`, or null. Only a desk's own
+// window has groups.
+DomicileWindowController* WindowOfGroup(ExtensionFunction& function,
+                                        int group_id) {
+  for (DomicileWindowController* desk : DesksOf(function)) {
+    if (desk->FindGroup(group_id) != nullptr) {
+      return desk;
+    }
+  }
+  return nullptr;
+}
+
+// tabs.group's and tabs.ungroup's `tabIds`: one id or a list.
+template <typename TabIds>
+std::vector<int> IdsOf(const TabIds& ids) {
+  if (ids.as_integer) {
+    return {*ids.as_integer};
+  }
+  return ids.as_integers.value_or(std::vector<int>());
+}
+
 WebViewGuest& GuestOf(content::WebContents& tab) {
   WebViewGuest* guest = WebViewGuest::FromWebContents(&tab);
   CHECK(guest);
@@ -240,7 +290,8 @@ DeskTabFacts FactsOf(DomicileWindowController& window,
           std::string(tabs::ToString(ExtensionTabUtil::GetLoadingStatus(&tab))),
       .window_type = window.GetWindowTypeText(),
       .in_current_window = &window == &current,
-      .in_last_focused_window = &window == &last_focused};
+      .in_last_focused_window = &window == &last_focused,
+      .group_id = window.GroupOf(tab)};
 }
 
 // Matches the privileged `title` and `url` filters. A tab the extension may
@@ -441,6 +492,177 @@ class DeskTabsCreateFunction : public ExtensionFunction {
   void Created(content::WebContents* tab) {
     CHECK(tab);
     Respond(WithArguments(TabValue(*this, *tab)));
+  }
+};
+
+// tabs.group: groups tabs of one desk window, which Chrome would move into
+// the group's window first. A desk moves no tab between windows.
+class DeskTabsGroupFunction : public ExtensionFunction {
+ public:
+  DECLARE_EXTENSION_FUNCTION("tabs.group", TABS_GROUP)
+
+ private:
+  ~DeskTabsGroupFunction() override = default;
+
+  ResponseAction Run() override {
+    std::optional<tabs::Group::Params> params =
+        tabs::Group::Params::Create(args());
+    EXTENSION_FUNCTION_VALIDATE(params);
+    const tabs::Group::Params::Options& options = params->options;
+    if (options.group_id && options.create_properties) {
+      return RespondNow(Error(kGroupParamsError));
+    }
+    const std::vector<int> ids = IdsOf(options.tab_ids);
+    if (ids.empty()) {
+      return RespondNow(Error(kNoTabsToGroupError));
+    }
+
+    DomicileWindowController* window = nullptr;
+    for (int id : ids) {
+      DomicileWindowController* holder = WindowOfTab(*this, id);
+      if (holder == nullptr) {
+        return RespondNow(Error(TabNotFound(id)));
+      }
+      if (holder->IsPopup()) {
+        return RespondNow(Error(kGroupInPopupError));
+      }
+      if (window != nullptr && holder != window) {
+        return RespondNow(Error(kNotOnADesk));
+      }
+      window = holder;
+    }
+
+    if (options.group_id && window->FindGroup(*options.group_id) == nullptr) {
+      return RespondNow(Error(WindowOfGroup(*this, *options.group_id) == nullptr
+                                  ? GroupNotFound(*options.group_id)
+                                  : std::string(kNotOnADesk)));
+    }
+    if (options.create_properties && options.create_properties->window_id &&
+        WindowNamed(*this, *options.create_properties->window_id) != window) {
+      return RespondNow(Error(kNotOnADesk));
+    }
+    return RespondNow(WithArguments(window->Group(ids, options.group_id)));
+  }
+};
+
+class DeskTabsUngroupFunction : public ExtensionFunction {
+ public:
+  DECLARE_EXTENSION_FUNCTION("tabs.ungroup", TABS_UNGROUP)
+
+ private:
+  ~DeskTabsUngroupFunction() override = default;
+
+  ResponseAction Run() override {
+    std::optional<tabs::Ungroup::Params> params =
+        tabs::Ungroup::Params::Create(args());
+    EXTENSION_FUNCTION_VALIDATE(params);
+    const std::vector<int> ids = IdsOf(params->tab_ids);
+    if (ids.empty()) {
+      return RespondNow(Error(kNoTabsToGroupError));
+    }
+    std::vector<DomicileWindowController*> windows;
+    for (int id : ids) {
+      DomicileWindowController* holder = WindowOfTab(*this, id);
+      if (holder == nullptr) {
+        return RespondNow(Error(TabNotFound(id)));
+      }
+      windows.push_back(holder);
+    }
+    for (size_t i = 0; i < ids.size(); ++i) {
+      windows[i]->Ungroup({ids[i]});
+    }
+    return RespondNow(NoArguments());
+  }
+};
+
+class DeskTabGroupsGetFunction : public ExtensionFunction {
+ public:
+  DECLARE_EXTENSION_FUNCTION("tabGroups.get", TAB_GROUPS_GET)
+
+ private:
+  ~DeskTabGroupsGetFunction() override = default;
+
+  ResponseAction Run() override {
+    std::optional<tab_groups::Get::Params> params =
+        tab_groups::Get::Params::Create(args());
+    EXTENSION_FUNCTION_VALIDATE(params);
+    DomicileWindowController* window = WindowOfGroup(*this, params->group_id);
+    if (window == nullptr) {
+      return RespondNow(Error(GroupNotFound(params->group_id)));
+    }
+    return RespondNow(ArgumentList(tab_groups::Get::Results::Create(
+        window->GroupValue(*window->FindGroup(params->group_id)))));
+  }
+};
+
+class DeskTabGroupsQueryFunction : public ExtensionFunction {
+ public:
+  DECLARE_EXTENSION_FUNCTION("tabGroups.query", TAB_GROUPS_QUERY)
+
+ private:
+  ~DeskTabGroupsQueryFunction() override = default;
+
+  ResponseAction Run() override {
+    std::optional<tab_groups::Query::Params> params =
+        tab_groups::Query::Params::Create(args());
+    EXTENSION_FUNCTION_VALIDATE(params);
+    const tab_groups::Query::Params::QueryInfo& info = params->query_info;
+
+    DeskTabGroupQuery query;
+    query.collapsed = info.collapsed;
+    query.shared = info.shared;
+    query.title = info.title;
+    if (info.color != tab_groups::Color::kNone) {
+      query.color = std::string(tab_groups::ToString(info.color));
+    }
+    DomicileWindowController* only = nullptr;
+    if (info.window_id) {
+      only = WindowNamed(*this, *info.window_id);
+      if (only == nullptr) {
+        return RespondNow(Error(WindowNotFound(*info.window_id)));
+      }
+    }
+
+    std::vector<tab_groups::TabGroup> found;
+    for (DomicileWindowController* desk : DesksOf(*this)) {
+      if (only != nullptr && only != desk) {
+        continue;
+      }
+      for (const DeskTabGroup& group : desk->Groups()) {
+        if (DeskTabGroupMatches(query, group)) {
+          found.push_back(desk->GroupValue(group));
+        }
+      }
+    }
+    return RespondNow(
+        ArgumentList(tab_groups::Query::Results::Create(found)));
+  }
+};
+
+class DeskTabGroupsUpdateFunction : public ExtensionFunction {
+ public:
+  DECLARE_EXTENSION_FUNCTION("tabGroups.update", TAB_GROUPS_UPDATE)
+
+ private:
+  ~DeskTabGroupsUpdateFunction() override = default;
+
+  ResponseAction Run() override {
+    std::optional<tab_groups::Update::Params> params =
+        tab_groups::Update::Params::Create(args());
+    EXTENSION_FUNCTION_VALIDATE(params);
+    const auto& update = params->update_properties;
+    DomicileWindowController* window = WindowOfGroup(*this, params->group_id);
+    if (window == nullptr) {
+      return RespondNow(Error(GroupNotFound(params->group_id)));
+    }
+    window->UpdateGroup(
+        params->group_id, update.title,
+        update.color == tab_groups::Color::kNone
+            ? std::nullopt
+            : std::optional<std::string>(tab_groups::ToString(update.color)),
+        update.collapsed);
+    return RespondNow(ArgumentList(tab_groups::Update::Results::Create(
+        window->GroupValue(*window->FindGroup(params->group_id)))));
   }
 };
 
@@ -1055,6 +1277,11 @@ void RegisterDeskFunctions() {
   registry.RegisterFunction<DeskTabsUpdateFunction>();
   registry.RegisterFunction<DeskTabsCreateFunction>();
   registry.RegisterFunction<DeskTabsRemoveFunction>();
+  registry.RegisterFunction<DeskTabsGroupFunction>();
+  registry.RegisterFunction<DeskTabsUngroupFunction>();
+  registry.RegisterFunction<DeskTabGroupsGetFunction>();
+  registry.RegisterFunction<DeskTabGroupsQueryFunction>();
+  registry.RegisterFunction<DeskTabGroupsUpdateFunction>();
   registry.RegisterFunction<DeskTabsSetZoomFunction>();
   registry.RegisterFunction<DeskTabsGetZoomFunction>();
   registry.RegisterFunction<DeskTabsSetZoomSettingsFunction>();

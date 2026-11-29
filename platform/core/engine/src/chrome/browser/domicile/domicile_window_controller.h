@@ -21,9 +21,11 @@
 #include "chrome/browser/domicile/domicile_desk.h"
 #include "chrome/browser/extensions/window_controller.h"
 #include "chrome/browser/profiles/profile_observer.h"
+#include "chrome/common/extensions/api/tab_groups.h"
 #include "chrome/common/extensions/api/tabs.h"
 #include "components/domicile/browser/desk_tabs.h"
 #include "components/sessions/core/session_id.h"
+#include "extensions/browser/extension_event_histogram_value.h"
 #include "ui/base/base_window.h"
 
 class GURL;
@@ -166,6 +168,32 @@ class DomicileWindowController final : public extensions::WindowController,
   int IndexOf(content::WebContents& tab) const;
   bool IsActive(content::WebContents& tab) const;
 
+  // Tab groups, which only a desk's own window has: Chrome groups only a
+  // normal window's tabs.
+  //
+  // The group `tab` is in, or kNoGroup.
+  int GroupOf(content::WebContents& tab) const;
+  // Groups `tab_ids`, which must be this window's, into `group_id`, or into
+  // a new group when it is unset, and returns the group. Fires
+  // tabGroups.onCreated, tabs.onUpdated for each tab that moved, and
+  // tabGroups.onRemoved for each group this emptied.
+  int Group(const std::vector<int>& tab_ids, std::optional<int> group_id);
+  // Takes `tab_ids` out of their groups, firing as Group does.
+  void Ungroup(const std::vector<int>& tab_ids);
+  // The group `group_id` in this window, or null.
+  const DeskTabGroup* FindGroup(int group_id) const;
+  // Every group in this window, in creation order.
+  const std::vector<DeskTabGroup>& Groups() const { return groups_.Groups(); }
+  // Sets each of `group_id`'s fields that is given, and fires
+  // tabGroups.onUpdated. `color` is a tabGroups.Color value.
+  void UpdateGroup(int group_id,
+                   std::optional<std::string> title,
+                   std::optional<std::string> color,
+                   std::optional<bool> collapsed);
+  // chrome.tabGroups' object for `group`, a group of this window.
+  extensions::api::tab_groups::TabGroup GroupValue(
+      const DeskTabGroup& group) const;
+
   // Runs `gained` once with the next tab this window gains, in request order.
   // tabs.create and windows.create use it because the shell creates the tab.
   // Runs with null if a popup closes before getting a tab.
@@ -231,6 +259,15 @@ class DomicileWindowController final : public extensions::WindowController,
   // Deletes the Tab calling it.
   void Removed(int tab_id);
 
+  // Fires tabs.onUpdated's groupId for each of `moved`, then
+  // tabGroups.onRemoved for each of `emptied`, as it was in `before`.
+  void GroupsChanged(const std::vector<int>& moved,
+                     const std::vector<int>& emptied,
+                     const std::vector<DeskTabGroup>& before);
+  // Fires a tabGroups event for `group`.
+  void BroadcastGroupEvent(extensions::events::HistogramValue histogram,
+                           const std::string& event_name,
+                           const DeskTabGroup& group);
   // Fires onActivated and notifies observers if the active tab changed from
   // `before`.
   void ActiveMaybeChanged(std::optional<int> before);
@@ -240,6 +277,8 @@ class DomicileWindowController final : public extensions::WindowController,
   // The desk's window, for a popup; null for the desk's own.
   const raw_ptr<DomicileWindowController> desk_;
   DeskTabs tabs_;
+  // Desk window only.
+  DeskTabGroups groups_;
   std::map<int, std::unique_ptr<Tab>> by_id_;
   base::circular_deque<base::OnceCallback<void(content::WebContents*)>>
       waiting_for_tab_;

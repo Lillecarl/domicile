@@ -60,6 +60,9 @@ the detail, when there is one. Remove a gap when it's fixed.
   the desktop's print dialog.
 - **Some extension calls are refused.**
   [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md).
+- **Tab groups are not shown.** Extensions can group tabs, but the shell is
+  not told, so no window shows its group.
+  [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md#tab-groups).
 - **A browser window attached while hidden is visible for a moment,** so the
   page sees `visibilitychange` twice (`WebViewGuest::AttachWindowTo`).
 - **No payments.** Chrome draws the payment sheet itself, so it is turned off

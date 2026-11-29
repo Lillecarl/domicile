@@ -61,19 +61,19 @@ TEST(DeskTabsTest, AnExtensionPageNeverTakesTheActiveTab) {
 
 TEST(DeskTabsTest, WhatADeskDoesNotDoIsRefused) {
   for (const char* refused :
-       {"tabs.move", "tabs.group", "tabs.ungroup", "tabs.discard",
-        "tabs.duplicate", "tabs.createSplit", "tabs.unsplit",
-        "tabs.detectLanguage"}) {
+       {"tabs.move", "tabs.discard", "tabs.duplicate", "tabs.createSplit",
+        "tabs.unsplit", "tabs.detectLanguage", "tabGroups.move"}) {
     EXPECT_TRUE(IsRefusedOnDesk(refused)) << refused;
   }
   for (const char* answered :
        {"tabs.query", "tabs.get", "tabs.update", "tabs.create", "tabs.remove",
         "tabs.reload", "tabs.setZoom", "tabs.getZoom", "tabs.setZoomSettings",
         "tabs.getZoomSettings", "windows.get", "windows.update",
-        "windows.create", "windows.remove"}) {
+        "windows.create", "windows.remove", "tabs.group", "tabs.ungroup",
+        "tabGroups.get", "tabGroups.query", "tabGroups.update"}) {
     EXPECT_FALSE(IsRefusedOnDesk(answered)) << answered;
   }
-  EXPECT_EQ(RefusedOnDesk().size(), 8u);
+  EXPECT_EQ(RefusedOnDesk().size(), 7u);
 }
 
 DeskWindowCreate APopup() {
@@ -266,6 +266,71 @@ TEST(DeskTabsTest, TheTabsOwnStateIsCompared) {
   query.muted = false;
   query.highlighted = true;
   EXPECT_TRUE(DeskTabMatches(query, Facts()));
+}
+
+TEST(DeskTabsTest, AGroupedTabIsFoundByItsGroup) {
+  DeskTabQuery query;
+  query.group_id = 7;
+  DeskTabFacts tab = Facts();
+  EXPECT_FALSE(DeskTabMatches(query, tab));
+  tab.group_id = 7;
+  EXPECT_TRUE(DeskTabMatches(query, tab));
+  query.group_id = kNoGroup;
+  EXPECT_FALSE(DeskTabMatches(query, tab));
+}
+
+TEST(DeskTabsTest, ANewGroupTakesTheFirstColorFewestGroupsUse) {
+  DeskTabGroups groups;
+  EXPECT_TRUE(groups.Create(1, {10}).empty());
+  EXPECT_TRUE(groups.Create(2, {11}).empty());
+  EXPECT_EQ(groups.Find(1)->color, "grey");
+  EXPECT_EQ(groups.Find(2)->color, "blue");
+  groups.Find(1)->color = "blue";
+  groups.Create(3, {12});
+  EXPECT_EQ(groups.Find(3)->color, "grey");
+  EXPECT_EQ(groups.Find(3)->title, "");
+  EXPECT_FALSE(groups.Find(3)->collapsed);
+}
+
+TEST(DeskTabsTest, ATabIsInOneGroupAndAnEmptiedGroupIsGone) {
+  DeskTabGroups groups;
+  groups.Create(1, {10, 11});
+  EXPECT_EQ(groups.GroupOf(10), 1);
+  EXPECT_EQ(groups.TabsIn(1), (std::vector<int>{10, 11}));
+  // Moving 10 leaves 1 with 11; moving 11 too empties it.
+  EXPECT_TRUE(groups.Create(2, {10}).empty());
+  EXPECT_EQ(groups.GroupOf(10), 2);
+  EXPECT_EQ(groups.Add(2, {11}), (std::vector<int>{1}));
+  EXPECT_EQ(groups.Find(1), nullptr);
+  EXPECT_EQ(groups.TabsIn(2), (std::vector<int>{10, 11}));
+}
+
+TEST(DeskTabsTest, UngroupingTheLastTabRemovesTheGroup) {
+  DeskTabGroups groups;
+  groups.Create(1, {10, 11});
+  EXPECT_TRUE(groups.Remove({10, 12}).empty());
+  EXPECT_EQ(groups.GroupOf(10), kNoGroup);
+  EXPECT_EQ(groups.Remove({11}), (std::vector<int>{1}));
+  EXPECT_TRUE(groups.Groups().empty());
+}
+
+TEST(DeskTabsTest, AGroupQueryMatchesItsFields) {
+  const DeskTabGroup group{
+      .id = 1, .title = "Claude (MCP)", .color = "yellow", .collapsed = false};
+  DeskTabGroupQuery query;
+  EXPECT_TRUE(DeskTabGroupMatches(query, group));
+  query.title = "Claude*";
+  query.color = "yellow";
+  query.collapsed = false;
+  EXPECT_TRUE(DeskTabGroupMatches(query, group));
+  query.title = "Other*";
+  EXPECT_FALSE(DeskTabGroupMatches(query, group));
+  query.title.reset();
+  query.color = "orange";
+  EXPECT_FALSE(DeskTabGroupMatches(query, group));
+  query.color.reset();
+  query.shared = true;
+  EXPECT_FALSE(DeskTabGroupMatches(query, group));
 }
 
 }  // namespace

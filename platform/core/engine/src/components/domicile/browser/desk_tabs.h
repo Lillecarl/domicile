@@ -4,6 +4,7 @@
 #ifndef COMPONENTS_DOMICILE_BROWSER_DESK_TABS_H_
 #define COMPONENTS_DOMICILE_BROWSER_DESK_TABS_H_
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,13 +22,16 @@ namespace domicile {
 // The error message for every refused call.
 inline constexpr char kNotOnADesk[] = "not supported on a Domicile desk";
 
+// chrome.tabGroups.TAB_GROUP_ID_NONE: a tab in no group.
+inline constexpr int kNoGroup = -1;
+
 // chrome.windows.WINDOW_ID_CURRENT. Copied from extension_misc because this
 // target does not depend on //extensions.
 inline constexpr int kCurrentWindowId = -2;
 
 // The chrome.tabs calls a desk refuses, by ExtensionFunctionRegistry name.
 //
-// Moves, groups, splits, duplicates and discards have no desktop meaning, and a
+// Moves, splits, duplicates and discards have no desktop meaning, and a
 // desk does not translate, so it detects no language.
 // Reporting success without acting would hide the failure from the extension.
 base::span<const char* const> RefusedOnDesk();
@@ -112,6 +116,7 @@ struct DeskTabFacts {
   // focused window.
   bool in_current_window = false;
   bool in_last_focused_window = false;
+  int group_id = kNoGroup;
 };
 
 // chrome.tabs.query's queryInfo without `url` and `title`, which need
@@ -141,8 +146,74 @@ struct DeskTabQuery {
 };
 
 // Whether `query` matches `tab`. A desk tab is highlighted when active, and is
-// never pinned, grouped, split, frozen or discarded.
+// never pinned, split, frozen or discarded.
 bool DeskTabMatches(const DeskTabQuery& query, const DeskTabFacts& tab);
+
+// A chrome.tabGroups group. `color` is a tabGroups.Color value.
+struct DeskTabGroup {
+  int id = kNoGroup;
+  std::string title;
+  std::string color;
+  bool collapsed = false;
+};
+
+// One desk window's tab groups, as Chrome keeps a tab strip's: a tab is in at
+// most one group, and a group is gone once its last tab leaves. Groups are
+// the extension's bookkeeping; the shell is not told of them.
+class DeskTabGroups {
+ public:
+  DeskTabGroups();
+  DeskTabGroups(const DeskTabGroups&) = delete;
+  DeskTabGroups& operator=(const DeskTabGroups&) = delete;
+  ~DeskTabGroups();
+
+  // Starts group `group_id` with `tab_ids`, in the first color, in Chrome's
+  // order, that the fewest groups use. Returns the groups this emptied.
+  std::vector<int> Create(int group_id, const std::vector<int>& tab_ids);
+  // Moves `tab_ids` into the existing group `group_id`. Returns the groups
+  // this emptied.
+  std::vector<int> Add(int group_id, const std::vector<int>& tab_ids);
+  // Takes `tab_ids` out of their groups. Returns the groups this emptied.
+  std::vector<int> Remove(const std::vector<int>& tab_ids);
+
+  // The group `tab_id` is in, or kNoGroup.
+  int GroupOf(int tab_id) const;
+  // The tabs in `group_id`, in the order they joined.
+  std::vector<int> TabsIn(int group_id) const;
+  // The group `group_id`, or null.
+  DeskTabGroup* Find(int group_id);
+  const DeskTabGroup* Find(int group_id) const;
+  // Every group, in creation order.
+  const std::vector<DeskTabGroup>& Groups() const { return groups_; }
+
+ private:
+  // Takes `tab_id` out of its group, adding that group to `emptied` if it
+  // was its last tab.
+  void Leave(int tab_id, std::vector<int>& emptied);
+
+  std::vector<DeskTabGroup> groups_;
+  // Each grouped tab's group, and the order tabs joined.
+  std::map<int, int> group_of_;
+  std::vector<int> joined_;
+};
+
+// tabGroups.query's queryInfo without `windowId`, which the caller resolves.
+// Each string is unset when omitted; `title` is a pattern, as in Chrome.
+struct DeskTabGroupQuery {
+  DeskTabGroupQuery();
+  DeskTabGroupQuery(const DeskTabGroupQuery&);
+  DeskTabGroupQuery& operator=(const DeskTabGroupQuery&);
+  ~DeskTabGroupQuery();
+
+  std::optional<bool> collapsed;
+  std::optional<std::string> color;
+  std::optional<std::string> title;
+  std::optional<bool> shared;
+};
+
+// Whether `query` matches `group`. A desk's groups are never shared.
+bool DeskTabGroupMatches(const DeskTabGroupQuery& query,
+                         const DeskTabGroup& group);
 
 }  // namespace domicile
 

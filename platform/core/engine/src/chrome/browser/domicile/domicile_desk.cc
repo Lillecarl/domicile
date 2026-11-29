@@ -73,8 +73,8 @@ class DeskHooks final : public extensions::domicile_desk::Desk {
     return true;
   }
 
-  // CreateTabObject finds no tab strip for a guest, so it reports index -1
-  // and inactive. Fill both in from the guest's window.
+  // CreateTabObject finds no tab strip for a guest, so it reports index -1,
+  // inactive and ungrouped. Fill them in from the guest's window.
   void AmendTab(content::WebContents& contents,
                 extensions::api::tabs::Tab& tab) override {
     DomicileWindowController* desk =
@@ -87,6 +87,7 @@ class DeskHooks final : public extensions::domicile_desk::Desk {
       tab.active = active;
       tab.selected = active;
       tab.highlighted = active;
+      tab.group_id = window->GroupOf(contents);
     }
   }
 

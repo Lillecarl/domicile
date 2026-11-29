@@ -3,6 +3,8 @@
 
 #include "chrome/browser/domicile/domicile_window_controller.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include "base/check.h"
@@ -19,6 +21,7 @@
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/extensions/window_controller_list.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/common/extensions/api/tab_groups.h"
 #include "chrome/common/extensions/api/tabs.h"
 #include "chrome/common/extensions/api/windows.h"
 #include "components/domicile/browser/desk_tabs.h"
@@ -49,6 +52,7 @@ constexpr char kDeskUserDataKey[] = "domicile_desk";
 // them locally.
 constexpr char kMutedInfoKey[] = "mutedInfo";
 constexpr char kTabIdKey[] = "tabId";
+constexpr char kGroupIdKey[] = "groupId";
 // A windows event filter key, also local in WindowsEventRouter.
 constexpr char kWindowTypesKey[] = "windowTypes";
 
@@ -62,6 +66,13 @@ std::vector<DomicileWindowController*>& Live() {
 uint64_t& FocusCount() {
   static uint64_t count = 0;
   return count;
+}
+
+// The next tab group's id. Process-wide, so ids are unique across desks, as
+// Chrome's are within a browser session. 0 is a valid id; kNoGroup is not.
+int NextGroupId() {
+  static int next = 0;
+  return next++;
 }
 
 // Looks up tab `tab_id` at dispatch time rather than send time: a lazy
@@ -548,6 +559,116 @@ bool DomicileWindowController::IsActive(content::WebContents& tab) const {
   return tabs_.Active() == ExtensionTabUtil::GetTabId(&tab);
 }
 
+int DomicileWindowController::GroupOf(content::WebContents& tab) const {
+  return groups_.GroupOf(ExtensionTabUtil::GetTabId(&tab));
+}
+
+int DomicileWindowController::Group(const std::vector<int>& tab_ids,
+                                    std::optional<int> group_id) {
+  CHECK(!IsPopup());
+  for (int tab_id : tab_ids) {
+    CHECK(TabWithId(tab_id) != nullptr);
+  }
+  std::vector<int> moved;
+  std::ranges::copy_if(tab_ids, std::back_inserter(moved),
+                       [this, group_id](int tab_id) {
+                         return !group_id.has_value() ||
+                                groups_.GroupOf(tab_id) != *group_id;
+                       });
+  const std::vector<DeskTabGroup> before = groups_.Groups();
+  if (group_id.has_value()) {
+    GroupsChanged(moved, groups_.Add(*group_id, tab_ids), before);
+    return *group_id;
+  }
+  const int created = NextGroupId();
+  const std::vector<int> emptied = groups_.Create(created, tab_ids);
+  VLOG(1) << "domicile: extension window " << GetWindowId()
+          << " starts tab group " << created << " with "
+          << tab_ids.size() << " tabs.";
+  BroadcastGroupEvent(extensions::events::TAB_GROUPS_ON_CREATED,
+                      extensions::api::tab_groups::OnCreated::kEventName,
+                      *groups_.Find(created));
+  GroupsChanged(moved, emptied, before);
+  return created;
+}
+
+void DomicileWindowController::Ungroup(const std::vector<int>& tab_ids) {
+  std::vector<int> moved;
+  std::ranges::copy_if(tab_ids, std::back_inserter(moved),
+                       [this](int tab_id) {
+                         return groups_.GroupOf(tab_id) != kNoGroup;
+                       });
+  const std::vector<DeskTabGroup> before = groups_.Groups();
+  GroupsChanged(moved, groups_.Remove(tab_ids), before);
+}
+
+const DeskTabGroup* DomicileWindowController::FindGroup(int group_id) const {
+  return groups_.Find(group_id);
+}
+
+void DomicileWindowController::UpdateGroup(int group_id,
+                                           std::optional<std::string> title,
+                                           std::optional<std::string> color,
+                                           std::optional<bool> collapsed) {
+  DeskTabGroup* group = groups_.Find(group_id);
+  CHECK(group);
+  if (title.has_value()) {
+    group->title = std::move(*title);
+  }
+  if (color.has_value()) {
+    group->color = std::move(*color);
+  }
+  if (collapsed.has_value()) {
+    group->collapsed = *collapsed;
+  }
+  BroadcastGroupEvent(extensions::events::TAB_GROUPS_ON_UPDATED,
+                      extensions::api::tab_groups::OnUpdated::kEventName,
+                      *group);
+}
+
+extensions::api::tab_groups::TabGroup DomicileWindowController::GroupValue(
+    const DeskTabGroup& group) const {
+  extensions::api::tab_groups::TabGroup value;
+  value.id = group.id;
+  value.collapsed = group.collapsed;
+  value.color = extensions::api::tab_groups::ParseColor(group.color);
+  CHECK_NE(value.color, extensions::api::tab_groups::Color::kNone)
+      << group.color;
+  value.title = group.title;
+  value.window_id = GetWindowId();
+  value.shared = false;
+  return value;
+}
+
+void DomicileWindowController::GroupsChanged(
+    const std::vector<int>& moved,
+    const std::vector<int>& emptied,
+    const std::vector<DeskTabGroup>& before) {
+  for (int tab_id : moved) {
+    Updated(tab_id, {kGroupIdKey});
+  }
+  for (int group_id : emptied) {
+    VLOG(1) << "domicile: tab group " << group_id << " of extension window "
+            << GetWindowId() << " has no tabs left, and is gone.";
+    // Reported as it last was, as Chrome reports a removed group.
+    const auto last = std::ranges::find(before, group_id, &DeskTabGroup::id);
+    CHECK(last != before.end());
+    BroadcastGroupEvent(extensions::events::TAB_GROUPS_ON_REMOVED,
+                        extensions::api::tab_groups::OnRemoved::kEventName,
+                        *last);
+  }
+}
+
+void DomicileWindowController::BroadcastGroupEvent(
+    extensions::events::HistogramValue histogram,
+    const std::string& event_name,
+    const DeskTabGroup& group) {
+  auto args = base::MakeRefCounted<extensions::EventArgs>();
+  args->data.Append(GroupValue(group).ToValue());
+  Broadcast(profile(), std::make_unique<extensions::Event>(
+                           histogram, event_name, std::move(args), profile()));
+}
+
 void DomicileWindowController::AddObserver(DeskObserver* observer) {
   observers_.AddObserver(observer);
 }
@@ -706,6 +827,8 @@ void DomicileWindowController::Removed(int tab_id) {
   const std::optional<int> before = tabs_.Active();
   tabs_.Remove(tab_id);
   by_id_.erase(tab_id);
+  const std::vector<DeskTabGroup> groups_before = groups_.Groups();
+  const std::vector<int> emptied = groups_.Remove({tab_id});
 
   base::DictValue info;
   info.Set(extensions::tabs_constants::kWindowIdKey, GetWindowId());
@@ -719,6 +842,8 @@ void DomicileWindowController::Removed(int tab_id) {
                            extensions::events::TABS_ON_REMOVED,
                            extensions::api::tabs::OnRemoved::kEventName,
                            std::move(args), profile()));
+  // A closed tab's group change is its removal; only emptied groups report.
+  GroupsChanged({}, emptied, groups_before);
 
   ActiveMaybeChanged(before);
 

@@ -30,11 +30,15 @@
 # does. Chrome's own crashes the browser on a desk, where no tab has a
 # ChromeTranslateClient.
 #
+# Last, it groups the tab with `tabs.group`, names the group, finds the tab
+# with `tabs.query({groupId})` and ungroups it, as Claude in Chrome keeps its
+# tabs. Chrome's own find no group on a desk.
+#
 # WHAT IT ASSERTS. That the popup's answer is the address of window `a`, the
 # one the shell focused; that `a`'s element, and not `b`'s, heard the zoom
 # (WebViewGuestClient.ZoomChanged, as `domicile-zoom-change`); that getZoom
-# read back 1.5; that getAllFrames' top frame is `a`'s address; and that
-# detectLanguage was refused.
+# read back 1.5; that getAllFrames' top frame is `a`'s address; that
+# detectLanguage was refused; and that the popup's group answer is `ok`.
 #
 # HOW IT CAN FAIL. NEGATIVE=1 runs the control: the same run, focusing window
 # `b` instead. The answer must be `b`'s and NOT `a`'s, and so must the zoom.
@@ -235,27 +239,30 @@ else
 fi
 
 REFUSED=$(saw '"GUARD answer language=error-not supported on a Domicile desk"')
+GROUPED=$(saw '"GUARD answer group=ok"')
 
 MEASURED="$LEG $SENT $TRAY $SHOWN $FOCUSED $ANSWERED $NAMED_A $NAMED_B \
-$ZOOMED_A $ZOOMED_B $READ $FRAMED $REFUSED"
+$ZOOMED_A $ZOOMED_B $READ $FRAMED $REFUSED $GROUPED"
 echo
 echo "measured: $MEASURED"
 echo "what the popup answered, and the zoom the windows heard:"
-grep -F -e '"GUARD answer ' -e '"GUARD zoom ' "$ENGINE_LOG" | tail -7 || true
+grep -F -e '"GUARD answer ' -e '"GUARD zoom ' "$ENGINE_LOG" | tail -8 || true
 
 # WHICH END TO BLAME. `platform/core/engine/tests/test-webview-tabs-guard.sh` runs this block
 # directly. MEASURED is "<leg> <sent> <tray> <shown> <focused> <answered>
-# <named-a> <named-b> <zoomed-a> <zoomed-b> <read> <framed> <refused>".
+# <named-a> <named-b> <zoomed-a> <zoomed-b> <read> <framed> <refused>
+# <grouped>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"tabs 1 1 1 1 1 1 0 1 0 1 1 1")
+"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1")
   PASSED="the popup's tabs.query({active: true, currentWindow: true}) named \
 the <webview> the shell focused, its tabs.setZoom zoomed that window and no \
 other, tabs.getZoom read it back, webNavigation.getAllFrames listed its page, \
-and tabs.detectLanguage was refused"
+tabs.detectLanguage was refused, and the tab was grouped, found by its group \
+and ungrouped"
   ;;
-"control 1 1 1 1 1 0 1 0 1 1 1 1")
+"control 1 1 1 1 1 0 1 0 1 1 1 1 1")
   PASSED="the control is sharp: with the other window focused, the same \
 popup named and zoomed that one and not the claim's -- so the claim's answer \
 is focus's, not the first window's or the last's, and its zoom the named tab's"
@@ -333,10 +340,19 @@ the GUARD answer frames= line says what it listed: count-0 is a guest with no \
 WebNavigationTabObserver (AttachTabHelpers), so no frame has a navigation \
 state; no-tab is the lookups not finding the tab"
   ;;
-"tabs 1 1 1 1 1 1 0 1 0 1 1 0" | "control 1 1 1 1 1 0 1 0 1 1 1 0")
+"tabs 1 1 1 1 1 1 0 1 0 1 1 0 "* | "control 1 1 1 1 1 0 1 0 1 1 1 0 "*)
   FAILURE="tabs.detectLanguage was not refused -- the GUARD answer language= \
 line says what it answered: RefusedOnDesk does not name it, or Chrome's own is \
 still registered over it"
+  ;;
+# The language is refused. What is left is the group.
+"tabs 1 1 1 1 1 1 0 1 0 1 1 1 0" | "control 1 1 1 1 1 0 1 0 1 1 1 1 0")
+  FAILURE="the tab was not grouped, found by its group and ungrouped -- the \
+GUARD answer group= line names the step: an error is a refusal, or Chrome's \
+own tabs.group or tabGroups function still registered over the desk's \
+(RegisterDeskFunctions); query-count is tabs.query's groupId filter \
+(DeskTabMatches); tab-group and ungrouped are the tab object's groupId \
+(AmendTab); group-outlived-its-tab is DeskTabGroups keeping an empty group"
   ;;
 *)
   FAILURE="there is no measurement here of any kind ($MEASURED) -- the run did \

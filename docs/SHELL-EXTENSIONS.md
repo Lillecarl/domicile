@@ -215,8 +215,11 @@ The browser carries out some extension calls. Others fire an event on a
 | `action.openPopup()` | `extensions.on("popup")`: open that popup ([A click](#a-click)) |
 | `sidePanel.open()` | A popup window showing the side panel, with no size (0 by 0), in `browserwindowschanged`: tile it; a second call sends `domicile-focus-request` for it. `sidePanel.close()` closes it |
 
-Calls with no desktop meaning (`tabs.move`, `tabs.group`, `tabs.discard`, …)
-and `tabs.detectLanguage` fail with `not supported on a Domicile desk`.
+Tab groups (`tabs.group`, `tabs.ungroup`, `tabGroups.get`, `query` and
+`update`) are kept by the browser alone. A shell is not told of them yet.
+
+Calls with no desktop meaning (`tabs.move`, `tabGroups.move`, `tabs.discard`,
+…) and `tabs.detectLanguage` fail with `not supported on a Domicile desk`.
 
 ## Extension popup windows
 

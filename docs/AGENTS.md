@@ -244,6 +244,12 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
   tokens create deploy -a domicile-relay`. Anyone can run another: it needs
   two plain TCP ports, a wildcard DNS name for the zone, and one process,
   since a desk and the agents reaching it must meet on the same relay.
+- **`--timings` says where an agent's call waits.** As each client's
+  connection ends, the relay says on stderr when it reached each step (its
+  hello, asking the desk, the desk opening) and when each burst of bytes went
+  each way, from its being accepted, on the relay's clock. It says no
+  address and nothing sent, only sizes. Domicile's relay runs with it; read
+  it with `fly logs -a domicile-relay`.
 
 ## Shells
 

@@ -4,6 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -14,6 +15,11 @@ const ZONE: &str = "relay.example";
 
 /// A relay on ports of its own: (public, desks).
 fn relay() -> (u16, u16) {
+    timed_relay(None)
+}
+
+/// As [`relay`], saying its connection timings to `timings`.
+fn timed_relay(timings: Option<domicile_relay::Says>) -> (u16, u16) {
     let public = TcpListener::bind("127.0.0.1:0").unwrap();
     let desks = TcpListener::bind("127.0.0.1:0").unwrap();
     let ports = (
@@ -21,7 +27,11 @@ fn relay() -> (u16, u16) {
         desks.local_addr().unwrap().port(),
     );
     let counter = AtomicU8::new(0);
-    let relay = Relay::new(ZONE, move || [counter.fetch_add(1, Ordering::SeqCst); 32]);
+    let relay = Relay::timed(
+        ZONE,
+        move || [counter.fetch_add(1, Ordering::SeqCst); 32],
+        timings,
+    );
     thread::spawn(move || relay.serve(public, desks));
     ports
 }
@@ -254,4 +264,57 @@ fn quickest(mut exchange: impl FnMut()) -> Duration {
         })
         .min()
         .unwrap()
+}
+
+#[test]
+fn a_timed_relay_says_when_each_side_of_a_connection_sent_but_not_what() {
+    let (said, heard) = mpsc::channel::<String>();
+    let said = std::sync::Mutex::new(said);
+    let (public, desks) = timed_relay(Some(Box::new(move |line: &str| {
+        let _ = said.lock().unwrap().send(line.to_string());
+    })));
+    let (_, mut control) = dialed_in(desks, &key(1), &key(1));
+    let host = format!("{}.{ZONE}", label(key(1).verifying_key().as_bytes()));
+    let mut client = TcpStream::connect(("127.0.0.1", public)).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let hello = client_hello(&host);
+    client.write_all(&hello).unwrap();
+    let Some(RelaySays::Open { token }) = control.hear() else {
+        panic!("not asked to open");
+    };
+    let mut opened = Line::to(desks);
+    opened.say(&DeskSays::Accept { token });
+    let mut got = vec![0; hello.len()];
+    opened.reader.read_exact(&mut got).unwrap();
+    // A pause between two requests, which go as bursts of their own.
+    thread::sleep(Duration::from_millis(100));
+    client.write_all(b"secret request").unwrap();
+    let mut asked = [0; 14];
+    opened.reader.read_exact(&mut asked).unwrap();
+    opened.stream.write_all(b"secret answer").unwrap();
+    opened.stream.shutdown(Shutdown::Write).unwrap();
+    let mut answer = String::new();
+    client.read_to_string(&mut answer).unwrap();
+    client.shutdown(Shutdown::Write).unwrap();
+
+    let line = heard.recv_timeout(Duration::from_secs(5)).unwrap();
+    let desk: String = label(key(1).verifying_key().as_bytes())
+        .chars()
+        .take(4)
+        .collect();
+    assert!(
+        line.starts_with(&format!("connection 0 to desk {desk}…: hello +")),
+        "{line}"
+    );
+    assert!(line.contains("desk opened +"), "{line}");
+    assert!(
+        line.contains(" 14B"),
+        "the request is its own burst: {line}"
+    );
+    assert!(line.contains("out: +"), "{line}");
+    assert!(line.contains(" 13B"), "{line}");
+    assert!(!line.contains("secret"), "{line}");
+    assert!(!line.contains("127.0.0.1"), "{line}");
 }

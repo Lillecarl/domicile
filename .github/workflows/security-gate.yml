@@ -28,7 +28,10 @@ permissions:
   pull-requests: read
 
 jobs:
-  security-gate:
+  # Not named security-gate: GitHub counts this job's check run under the same
+  # name as the required status, and a comment's run can't update it.
+  run:
+    name: Run the security gate
     if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
     runs-on: ubuntu-latest
     environment: gate
@@ -98,4 +101,3 @@ jobs:
             -f state="$(jq -r .state <<< "$VERDICT")" \
             -f description="$(jq -r .description <<< "$VERDICT")" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          [ "$(jq -r .state <<< "$VERDICT")" = success ]

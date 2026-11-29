@@ -21,8 +21,10 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { addedLines, binaryFiles } from "./added-lines";
 import { isApproved, signaturesIn } from "./approval";
+import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
 import { sensitivePathFindings } from "./sensitive-paths";
+import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
 import { verdict } from "./verdict";
 
@@ -64,12 +66,20 @@ const subject = {
   repository: required("repository"),
 };
 const base = required("base");
+const files = await changedFiles(base, subject.head);
 const findings = [
-  ...sensitivePathFindings(await changedFiles(base, subject.head)),
+  ...sensitivePathFindings(files),
   ...unreadableCodeFindings({
     added: await addedLines(base, subject.head),
     binaries: await binaryFiles(base, subject.head),
   }),
+  ...supplyChainFindings(
+    await changedContents(
+      base,
+      subject.head,
+      files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
+    ),
+  ),
 ];
 const comments = commentPages
   .parse(JSON.parse(await readFile(required("comments"), "utf8")))

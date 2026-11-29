@@ -26,12 +26,16 @@ gpg --with-colons --fingerprint approver@t 2>/dev/null | awk -F: '$1 == "fpr" { 
 
 git init -q "$WORK/repo"
 cd "$WORK/repo"
-git commit -q --allow-empty -m base
+echo '{"dependencies":{"zod":"^3"}}' > package.json
+git add . && git commit -q -m base
 base="$(git rev-parse HEAD)"
-mkdir -p src .github/workflows
+mkdir -p src
 echo x > src/a.ts
+# A version bump is no new dependency.
+echo '{"dependencies":{"zod":"^4"}}' > package.json
 git add . && git commit -q -m clean
 clean="$(git rev-parse HEAD)"
+mkdir -p .github/workflows
 echo x > .github/workflows/ci.yml
 git add . && git commit -q -m ci
 ci="$(git rev-parse HEAD)"

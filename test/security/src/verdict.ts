@@ -23,7 +23,7 @@ const describeFindings = (count: number, approved: boolean): string => {
   } else {
     return approved
       ? `Approved: ${findings}`
-      : `${findings} needs a signed approval`;
+      : `${findings} need${count === 1 ? "s" : ""} a signed approval`;
   }
 };
 

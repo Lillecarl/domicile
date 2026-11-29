@@ -21,6 +21,9 @@ describe("verdict", () => {
       description: "1 finding needs a signed approval",
       state: "failure",
     });
+    expect(verdict([FINDING, FINDING], false).description).toBe(
+      "2 findings need a signed approval",
+    );
     expect(verdict([FINDING], true)).toMatchObject({
       description: "Approved: 1 finding",
       state: "success",

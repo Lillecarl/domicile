@@ -16,6 +16,9 @@ bun run turbo test --filter=@domicile-desktop/test-security
 - The `domicile-gate` GitHub App posts the `security-gate` commit status. Main's
   ruleset requires it from that app, with no bypass. The app's key is in the
   `gate` environment, which only main may use.
+- The workflow's own job passes whenever the gate ran: the verdict is only in
+  the status. A job that shares the status's name would hold a stale failure,
+  since a comment's run reports its check on main, not on the pull request.
 
 ## Findings
 
@@ -28,6 +31,11 @@ bun run turbo test --filter=@domicile-desktop/test-security
 | `encoded-text` | In JS or TS: `String.fromCharCode`, `atob(` or a `\x` escape. |
 | `encoded-blob` | A base64 run of 200 characters or a hex run of 128. |
 | `minified` | In JS or TS: an added line over 1000 characters. |
+| `new-dependency` | A package new to `bun.lock`, or a crate from crates.io or git new to `Cargo.lock`. A new version passes. |
+| `install-script` | A change to `trustedDependencies`, which lets a dependency run scripts on install. |
+| `build-script` | A new `build.rs`, or a change to a crate's `build` or `proc-macro`. |
+| `flake-input` | A `flake.lock` input that is new or whose origin changed. A new revision passes. |
+| `nix-fetch` | In a `.nix` file: a URL to a new place (host and first two path segments), another fetcher, or a new fixed-output derivation. |
 
 Generated files (`GENERATED` in `src/unreadable-code.ts`) and docs (`*.md`)
 are not read for the line rules.

@@ -136,6 +136,7 @@ jobs:
     if: ${{ !cancelled() && needs.release-check.outputs.commit != '' && (needs.release-packages.result == 'success' || needs.reuse.outputs.run != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    environment: publish
     permissions:
       actions: read
       contents: write
@@ -145,11 +146,22 @@ jobs:
       DOMICILE_PRERELEASE: ${{ inputs.prerelease && '1' || '' }}
       DOMICILE_RELEASE_DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
     steps:
+      # domicile-publish: the only actor the stable, site and release
+      # rulesets let move those refs. Its key is in the `publish` environment,
+      # which only main may use, so no pull request's workflow can push there.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.PUBLISH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUBLISH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
       # The tags, so `release-tag.sh` tags only versions not tagged yet.
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.release-check.outputs.commit }}
           fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v7
         with:

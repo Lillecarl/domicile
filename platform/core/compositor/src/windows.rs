@@ -339,6 +339,8 @@ impl DomicileCompositor {
             self.end_linger_after(linger, gone.lasts);
         }
         // The engine has its own fds for the uploads its last frame shows.
+        // A frame kept for the CPU is one of the uploads.
+        self.kept_frames.remove(app_id);
         self.uploads.forget(app_id);
         self.configure_answers.remove(app_id);
         self.shown.missed(app_id);

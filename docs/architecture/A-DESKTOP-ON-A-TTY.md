@@ -263,8 +263,14 @@ vkms) gives the GPU process no GL. The desktop is composited on the CPU instead.
   loud: the compositor logs an error and posts an urgent "Graphics aren't
   working" notification with a "Report it" button. A client already drawing
   in dmabufs stays blank until it restarts; its dmabufs are not copied into
-  memory (#1972, won't fix). The VM check
-  `tty-with-an-engine-that-fell-back-to-the-cpu` covers it.
+  memory (#1972, won't fix).
+- **A `wl_shm` client that drew before the fallback** shows once it lands,
+  without drawing again. When the engine is still on the GPU and the
+  compositor cannot copy to it (no EGL renderer or no libgbm), its latest
+  frame is copied into memory and kept (`KeptFrame`), then submitted when the
+  engine says it composites in memory. foot draws once and waits, so without
+  this it stayed blank. The VM check
+  `tty-with-an-engine-that-fell-back-to-the-cpu` covers both.
 - **Mesa in the GPU sandbox:** every card reaches the GPU process after its
   sandbox is up, so `gbm_create_device` runs inside it. Desktop Linux's broker
   allows only `/dev/dri/card*` and refuses the rest with `EACCES` (`no GBM for

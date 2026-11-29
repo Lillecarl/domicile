@@ -481,6 +481,9 @@ struct DomicileCompositor {
     /// Clients whose shm frame could not be copied, already logged. Logged once
     /// per client, not per frame.
     shm_refused: OncePerWindow,
+    /// Shm frames an engine on the GPU could not take, kept for when it falls
+    /// back to the CPU. See [`frame_publishing::KeptFrame`].
+    kept_frames: HashMap<String, frame_publishing::KeptFrame>,
     /// The buffers shm frames are copied into: GPU buffers, so the engine gets
     /// a dmabuf, or memfds for an engine on the CPU. See [`crate::uploads`].
     uploads: Uploads<Upload>,
@@ -1320,6 +1323,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         pending_key: None,
         latency_run: Default::default(),
         shm_refused: OncePerWindow::default(),
+        kept_frames: HashMap::new(),
         uploads: Uploads::default(),
         software_compositing: arguments.software_compositing,
         engine_takes_input: arguments.engine_takes_input,

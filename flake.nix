@@ -1800,6 +1800,11 @@
         # screen, and the fallback is logged as an error. See
         # docs/architecture/A-DESKTOP-ON-A-TTY.md#software-output.
         #
+        # foot starts as soon as the desktop takes clients, so it draws its one
+        # frame while the engine is still on the GPU, which the compositor here
+        # (no EGL) cannot copy to. The frame shows only if it is kept for the
+        # fallback.
+        #
         # Runs the pinned engine, as `tty-on-a-card-with-no-3d` does.
         tty-with-an-engine-that-fell-back-to-the-cpu = pkgs.testers.runNixOSTest {
           name = "tty-with-an-engine-that-fell-back-to-the-cpu";
@@ -1848,18 +1853,18 @@
             def the_desktop_shows_a_window():
                 machine.wait_until_succeeds("ls /run/user/1000/wayland-[0-9]", timeout=dt.timedelta(seconds=120))
 
-                def page_is_up(_):
-                    shares = colors_on_the_screen("desk")
-                    color = max(shares, key=lambda color: shares[color])
-                    return shares[color] > 0.5 and color != (0, 0, 0)
-                retry(page_is_up, timeout=dt.timedelta(seconds=300))
-
                 machine.succeed(
                     "su alice -c 'XDG_RUNTIME_DIR=/run/user/1000 "
                     "WAYLAND_DISPLAY=$(basename $(ls /run/user/1000/wayland-[0-9] | head -1)) "
                     "foot --override=colors-dark.background=3366cc "
                     "--override=colors-light.background=3366cc "
                     "--window-size-pixels=400x300 sleep 600' >/tmp/foot.log 2>&1 &")
+
+                def page_is_up(_):
+                    shares = colors_on_the_screen("desk")
+                    color = max(shares, key=lambda color: shares[color])
+                    return shares[color] > 0.5 and color != (0, 0, 0)
+                retry(page_is_up, timeout=dt.timedelta(seconds=300))
 
                 def window_is_up(_):
                     return colors_on_the_screen("window").get((0x33, 0x66, 0xCC), 0) > 0.04
@@ -1882,6 +1887,8 @@
                     "| sort | uniq -c | sort -rn | head -12 | cut -c1-220 || true",
                     "grep -E 'FATAL|Check failed|ERROR:' /tmp/domicile.log | tail -8 | cut -c1-220 || true",
                     "grep -E ' (WARN|ERROR) ' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
+                    "grep -E 'toplevel created|toplevel drew|kept frame|window is blank|will be blank|"
+                    "Switching to software|ProduceMemory' /tmp/domicile.log | tail -8 | cut -c1-200 || true",
                     "tail -3 /tmp/foot.log | cut -c1-160",
                 ]:
                     print(f"$ {command}")

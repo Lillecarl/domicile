@@ -8,10 +8,11 @@ use std::time::Instant;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer as _;
 use smithay::reexports::wayland_server::protocol::{wl_buffer, wl_surface::WlSurface};
+use smithay::utils::Transform;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::shm::with_buffer_contents;
-use tracing::error;
+use tracing::{error, info};
 
 use crate::buffer_transform::Sampled;
 use crate::dmabuf_descriptor::descriptor_from;
@@ -103,6 +104,24 @@ struct CopiedFrame {
     fence: Option<OwnedFd>,
 }
 
+/// An shm frame an engine on the GPU could not take, because this compositor
+/// cannot copy frames to the GPU, kept in memory for when the engine falls
+/// back to the CPU. See [`DomicileCompositor::engine_composites`].
+///
+/// A client that drew before the fallback may not draw again, so without it
+/// the window stays blank.
+pub struct KeptFrame {
+    copied: CopiedFrame,
+    /// The buffer's size in pixels.
+    size: (u32, u32),
+    surface: WlSurface,
+    buffer: wl_buffer::WlBuffer,
+    sampled: Sampled,
+    pixels_a_point: (f64, f64),
+    at_box: u64,
+    box_size: Option<(u32, u32)>,
+}
+
 /// Why an shm client's frame could not be shown. Logged once per client.
 #[derive(Debug, thiserror::Error)]
 enum ShmRefused {
@@ -132,6 +151,14 @@ enum ShmRefused {
     NoMemoryImport,
     #[error("could not put this client's frame in memory for the engine: {0}")]
     Memory(#[from] MemoryError),
+}
+
+impl ShmRefused {
+    /// Whether an engine on the CPU could take the frame: the copy failed
+    /// only because it was to the GPU.
+    fn is_the_gpu_copy(&self) -> bool {
+        matches!(self, ShmRefused::NoRenderer | ShmRefused::NoAllocator)
+    }
 }
 
 impl DomicileCompositor {
@@ -298,8 +325,23 @@ impl DomicileCompositor {
         commit: &Commit,
         damage: (i32, i32, i32, i32),
     ) -> Published {
+        // A newer frame replaces one kept for the CPU.
+        if let Some(kept) = self.kept_frames.remove(app_id) {
+            self.uploads.give_back(kept.copied.id);
+        }
         let copied = match self.copy_shm_frame(app_id, commit) {
             Ok(copied) => copied,
+            Err(why) if why.is_the_gpu_copy() => {
+                if self.shm_refused.first(app_id) {
+                    error!(
+                        app_id,
+                        %why,
+                        "this client's window is blank until the engine composites on the CPU"
+                    );
+                }
+                self.keep_for_the_cpu(app_id, commit);
+                return Published::NotShown;
+            }
             Err(why) => {
                 if self.shm_refused.first(app_id) {
                     error!(app_id, %why, "this client's window will be blank");
@@ -372,6 +414,102 @@ impl DomicileCompositor {
         if let (true, Some(global)) = (in_memory, &self.dmabuf_global) {
             self.dmabuf_state
                 .disable_global::<DomicileCompositor>(&self.display_handle, global);
+        }
+        if in_memory {
+            self.show_the_kept_frames();
+        }
+    }
+
+    /// Copy a frame the engine on the GPU could not take into memory, for when
+    /// it falls back to the CPU. An engine that takes no frames in memory
+    /// gets nothing kept.
+    fn keep_for_the_cpu(&mut self, app_id: &str, commit: &Commit) {
+        let copied = match self.copy_shm_frame_to_memory(app_id, commit) {
+            Ok(copied) => copied,
+            Err(why) => {
+                error!(app_id, %why, "could not keep this client's frame for the CPU");
+                return;
+            }
+        };
+        let shape = shm_shape(commit.buffer).expect("a frame copied to memory has a shape");
+        self.kept_frames.insert(
+            app_id.to_owned(),
+            KeptFrame {
+                copied,
+                size: (shape.width, shape.height),
+                surface: commit.surface.clone(),
+                buffer: commit.buffer.clone(),
+                sampled: commit.sampled,
+                pixels_a_point: commit.pixels_a_point,
+                at_box: commit.at_box,
+                box_size: commit.box_size,
+            },
+        );
+    }
+
+    /// Submit each frame kept for the CPU, now that the engine composites
+    /// there. A client that drew before the fallback shows without drawing
+    /// again.
+    fn show_the_kept_frames(&mut self) {
+        for (app_id, kept) in std::mem::take(&mut self.kept_frames) {
+            let commit = Commit {
+                surface: &kept.surface,
+                buffer: &kept.buffer,
+                sampled: kept.sampled,
+                pixels_a_point: kept.pixels_a_point,
+                at_box: kept.at_box,
+                box_size: kept.box_size,
+                damage: None,
+            };
+            let damage = self.shown.damage(
+                &app_id,
+                engine_damage::Next {
+                    damage: None,
+                    at_box: kept.at_box,
+                    box_size: kept.box_size,
+                    crop: kept.sampled.crop,
+                    buffer: kept.size,
+                },
+            );
+            let fourcc = kept.copied.fourcc;
+            let published = self.submit_to_the_engine(
+                &app_id,
+                Submitted::Upload(kept.copied.id),
+                &kept.copied.descriptor,
+                None,
+                &commit,
+                damage,
+                Published::Copied { fourcc },
+            );
+            match published {
+                Published::Copied { .. } => {
+                    info!(
+                        app_id,
+                        "the engine composites on the CPU now, so this window's kept frame shows"
+                    );
+                    self.shown.shown(
+                        &app_id,
+                        engine_damage::Frame {
+                            at_box: kept.at_box,
+                            crop: kept.sampled.crop,
+                            buffer: kept.size,
+                            upright: kept.sampled.transform == Transform::Normal,
+                            texture: Some(fourcc),
+                        },
+                    );
+                    self.frame_shown(&app_id);
+                }
+                Published::Waiting { .. } => self.shown.missed(&app_id),
+                Published::Held => unreachable!("a copied frame is never held"),
+                Published::NotShown => {
+                    error!(
+                        app_id,
+                        "the engine on the CPU refused this window's kept frame"
+                    );
+                    self.uploads.give_back(kept.copied.id);
+                    self.shown.missed(&app_id);
+                }
+            }
         }
     }
 

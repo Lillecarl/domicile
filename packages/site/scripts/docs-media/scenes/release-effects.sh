@@ -10,7 +10,7 @@ close_titled() { # title regex
   local id
   id="$("$DOMICILE_BIN" list-windows --json |
     "$JQ" -r --arg title "$1" -e 'first(.[] | select(.title | test($title; "i")) | .id)')"
-  "$DOMICILE_BIN" close-window "$id"
+  "$DOMICILE_BIN" close-window --window "$id"
 }
 
 # Waits until the shell hears `send-shell`: the desktop is up before the

@@ -462,14 +462,14 @@ agent_glide() { # x1 y1 x2 y2
 # or `shell`.
 ax_spot() { # window role [name]
   local node
-  node="$("$DOMICILE_BIN" devtools "$1" Accessibility.getFullAXTree '{}' |
+  node="$("$DOMICILE_BIN" devtools --window "$1" Accessibility.getFullAXTree '{}' |
     jq --arg role "$2" --arg name "${3-}" 'first(.nodes[] | select(.ignored != true) |
       select(.role.value == $role and ($name == "" or .name.value == $name)) | .backendDOMNodeId)')"
   if [ -z "$node" ] || [ "$node" = null ]; then
     echo "no $2 named \"${3-}\" in $1" >&2
     exit 1
   fi
-  "$DOMICILE_BIN" devtools "$1" DOM.getContentQuads "{\"backendNodeId\":$node}" |
+  "$DOMICILE_BIN" devtools --window "$1" DOM.getContentQuads "{\"backendNodeId\":$node}" |
     jq -r '.quads[0] | "\((.[0] + .[4]) / 2 | floor) \((.[1] + .[5]) / 2 | floor)"'
 }
 
@@ -497,10 +497,10 @@ page_origin() { # window
   size="$("$DOMICILE_BIN" list-windows --json | jq -c --arg id "$1" '.[] | select(.id == $id) | .size | map(round)')"
   title="$("$DOMICILE_BIN" list-windows --json | jq -r --arg id "$1" '.[] | select(.id == $id) | .title')"
   title="$(ax_spot shell StaticText "$title")"
-  frames="$("$DOMICILE_BIN" devtools shell Accessibility.getFullAXTree '{}' |
+  frames="$("$DOMICILE_BIN" devtools --window shell Accessibility.getFullAXTree '{}' |
     jq -r '.nodes[] | select(.role.value == "Iframe") | .backendDOMNodeId' |
     while read -r frame; do
-      "$DOMICILE_BIN" devtools shell DOM.getContentQuads "{\"backendNodeId\":$frame}" |
+      "$DOMICILE_BIN" devtools --window shell DOM.getContentQuads "{\"backendNodeId\":$frame}" |
         jq -r --argjson size "$size" '.quads[0] |
           select([(.[4] - .[0] | round), (.[5] - .[1] | round)] == $size) |
           "\(.[0] | round) \(.[1] | round) \(.[4] | round)"'

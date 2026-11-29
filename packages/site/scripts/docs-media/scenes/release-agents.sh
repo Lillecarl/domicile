@@ -35,7 +35,7 @@ wtype -d 110 "banana bread recipe" &
 typing=$!
 # As browser_type types, into the field Claude's click focused.
 for word in Big " " Buck " " Bunny; do
-  "$DOMICILE_BIN" devtools --agent "$AGENT" "$theirs" Input.insertText \
+  "$DOMICILE_BIN" devtools --agent "$AGENT" --window "$theirs" Input.insertText \
     "$(jq -cn --arg text "$word" '{text: $text}')" >/dev/null
   sleep 0.4
 done

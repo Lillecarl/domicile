@@ -107,6 +107,77 @@
       "enum": ["debug", "info", "warning", "error"],
       "type": "string"
     },
+    "Cookie": {
+      "description": "Electron's Cookie, as session.cookies shows it.",
+      "properties": {
+        "domain": {
+          "description": "Its domain.",
+          "type": "string"
+        },
+        "expirationDate": {
+          "description": "When it expires, in seconds since the epoch. Left out for a session cookie.",
+          "type": "number"
+        },
+        "hostOnly": {
+          "description": "Whether it is sent only to its own host.",
+          "type": "boolean"
+        },
+        "httpOnly": {
+          "description": "Whether pages' scripts can't read it.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Its name.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Its path.",
+          "type": "string"
+        },
+        "sameSite": {
+          "$ref": "#/$defs/CookieSameSite",
+          "description": "Its SameSite."
+        },
+        "secure": {
+          "description": "Whether it is sent only over secure connections.",
+          "type": "boolean"
+        },
+        "session": {
+          "description": "Whether it ends with the session: it has no expirationDate.",
+          "type": "boolean"
+        },
+        "value": {
+          "description": "Its value.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "domain",
+        "hostOnly",
+        "path",
+        "secure",
+        "httpOnly",
+        "session",
+        "sameSite"
+      ],
+      "type": "object"
+    },
+    "CookieChangeCause": {
+      "description": "Why a cookie changed, as session.cookies' `changed` names it.",
+      "enum": [
+        "inserted",
+        "inserted-no-change-overwrite",
+        "inserted-no-value-change-overwrite",
+        "explicit",
+        "overwrite",
+        "expired",
+        "evicted",
+        "expired-overwrite"
+      ],
+      "type": "string"
+    },
     "CookieSameSite": {
       "description": "A cookie's SameSite, as Electron names it.",
       "enum": ["unspecified", "no_restriction", "lax", "strict"],
@@ -2230,6 +2301,201 @@
             }
           },
           "required": ["type", "ask", "session", "url", "chains"],
+          "type": "object"
+        },
+        {
+          "description": "The answer to a session_call: its result, or why it failed.",
+          "properties": {
+            "call": {
+              "description": "The session_call's call.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "Why it failed.",
+              "type": "string"
+            },
+            "result": true,
+            "type": {
+              "const": "session_result",
+              "type": "string"
+            }
+          },
+          "required": ["type", "call"],
+          "type": "object"
+        },
+        {
+          "description": "A change to the cookies of a session the app watches (session_call cookies_watch): session.cookies' `changed`.",
+          "properties": {
+            "cause": {
+              "$ref": "#/$defs/CookieChangeCause",
+              "description": "Why it changed."
+            },
+            "cookie": {
+              "$ref": "#/$defs/Cookie",
+              "description": "The cookie."
+            },
+            "removed": {
+              "description": "Whether the cookie was removed.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "cookie_changed",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "cookie", "cause", "removed"],
+          "type": "object"
+        },
+        {
+          "description": "A page's resource hint opened a connection: Session's `preconnect`.",
+          "properties": {
+            "allow_credentials": {
+              "description": "Whether the connection may send credentials.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "preconnect",
+              "type": "string"
+            },
+            "url": {
+              "description": "The URL it connected to.",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "url", "allow_credentials"],
+          "type": "object"
+        },
+        {
+          "description": "A dictionary the engine checks spelling with is loaded: every session's `spellcheck-dictionary-initialized`, as the app's sessions share the engine's dictionaries.",
+          "properties": {
+            "language": {
+              "description": "Its language, \"en-US\".",
+              "type": "string"
+            },
+            "type": {
+              "const": "spellcheck_dictionary_initialized",
+              "type": "string"
+            }
+          },
+          "required": ["type", "language"],
+          "type": "object"
+        },
+        {
+          "description": "The engine learned more of its GPU: app's `gpu-info-update`.",
+          "properties": {
+            "type": {
+              "const": "gpu_info_update",
+              "type": "string"
+            }
+          },
+          "required": ["type"],
+          "type": "object"
+        },
+        {
+          "description": "A service worker of a session whose workers the app watches (session_call service_workers_watch) starts or stops running: ServiceWorkers' `running-status-changed`.",
+          "properties": {
+            "running_status": {
+              "$ref": "#/$defs/ServiceWorkerRunningStatus",
+              "description": "How far it is."
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "service_worker_running_status",
+              "type": "string"
+            },
+            "version_id": {
+              "description": "Its version.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "worker": {
+              "$ref": "#/$defs/RunningServiceWorker",
+              "description": "With running, the worker."
+            }
+          },
+          "required": ["type", "session", "version_id", "running_status"],
+          "type": "object"
+        },
+        {
+          "description": "A service worker registered for a session whose workers the app watches: ServiceWorkers' `registration-completed`.",
+          "properties": {
+            "scope": {
+              "description": "Its scope.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "service_worker_registration_completed",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "scope"],
+          "type": "object"
+        },
+        {
+          "description": "A service worker of a session whose workers the app watches logged to its console: ServiceWorkers' `console-message`.",
+          "properties": {
+            "level": {
+              "description": "Its level: 0 verbose, 1 info, 2 warning, 3 error.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "line_number": {
+              "description": "The line it was logged from.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "message": {
+              "description": "What it logged.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Electron's name for where it came from: \"javascript\", \"console-api\".",
+              "type": "string"
+            },
+            "source_url": {
+              "description": "The script it was logged from.",
+              "type": "string"
+            },
+            "type": {
+              "const": "service_worker_console_message",
+              "type": "string"
+            },
+            "version_id": {
+              "description": "The worker's version.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "version_id",
+            "message",
+            "source",
+            "level",
+            "source_url",
+            "line_number"
+          ],
           "type": "object"
         }
       ]
@@ -4874,6 +5140,31 @@
       "required": ["x", "y", "width", "height"],
       "type": "object"
     },
+    "RunningServiceWorker": {
+      "description": "A service worker that runs: Electron's ServiceWorkerInfo, by its version.",
+      "properties": {
+        "render_process_id": {
+          "description": "The process it runs in.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "scope": {
+          "description": "Its scope.",
+          "type": "string"
+        },
+        "script_url": {
+          "description": "Its script's URL.",
+          "type": "string"
+        },
+        "version_id": {
+          "description": "Its version.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": ["version_id", "scope", "script_url", "render_process_id"],
+      "type": "object"
+    },
     "Scheme": {
       "description": "One of the app's own schemes the engine registered as it started.",
       "properties": {
@@ -4894,6 +5185,11 @@
     "SecureDnsPolicy": {
       "description": "resolveHost's secureDnsPolicy.",
       "enum": ["allow", "disable"],
+      "type": "string"
+    },
+    "ServiceWorkerRunningStatus": {
+      "description": "How far a service worker is in running, as Electron's `running-status-changed` names it.",
+      "enum": ["starting", "running", "stopping", "stopped"],
       "type": "string"
     },
     "StopFindAction": {

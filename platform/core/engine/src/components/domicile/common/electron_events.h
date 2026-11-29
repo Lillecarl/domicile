@@ -1161,12 +1161,186 @@ struct EventSelectClientCertificate {
                          const EventSelectClientCertificate&) = default;
 };
 
+// The answer to a session_call: its result, or why it failed.
+struct EventSessionResult {
+  // The session_call's call.
+  int32_t call = 0;
+  // Why it failed.
+  std::optional<std::string> error;
+  std::optional<base::Value> result;
+
+  friend bool operator==(const EventSessionResult&,
+                         const EventSessionResult&) = default;
+};
+
+// Why a cookie changed, as session.cookies' `changed` names it.
+enum class CookieChangeCause {
+  kInserted,
+  kInsertedNoChangeOverwrite,
+  kInsertedNoValueChangeOverwrite,
+  kExplicit,
+  kOverwrite,
+  kExpired,
+  kEvicted,
+  kExpiredOverwrite,
+};
+
+// Electron's Cookie, as session.cookies shows it.
+struct Cookie {
+  // Its domain.
+  std::string domain;
+  // When it expires, in seconds since the epoch. Left out for a session cookie.
+  std::optional<double> expirationDate;
+  // Whether it is sent only to its own host.
+  bool hostOnly = false;
+  // Whether pages' scripts can't read it.
+  bool httpOnly = false;
+  // Its name.
+  std::string name;
+  // Its path.
+  std::string path;
+  // Its SameSite.
+  CookieSameSite sameSite;
+  // Whether it is sent only over secure connections.
+  bool secure = false;
+  // Whether it ends with the session: it has no expirationDate.
+  bool session = false;
+  // Its value.
+  std::string value;
+
+  friend bool operator==(const Cookie&, const Cookie&) = default;
+};
+
+// A change to the cookies of a session the app watches (session_call
+// cookies_watch): session.cookies' `changed`.
+struct EventCookieChanged {
+  // Why it changed.
+  CookieChangeCause cause;
+  // The cookie.
+  Cookie cookie;
+  // Whether the cookie was removed.
+  bool removed = false;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+
+  friend bool operator==(const EventCookieChanged&,
+                         const EventCookieChanged&) = default;
+};
+
+// A page's resource hint opened a connection: Session's `preconnect`.
+struct EventPreconnect {
+  // Whether the connection may send credentials.
+  bool allow_credentials = false;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+  // The URL it connected to.
+  std::string url;
+
+  friend bool operator==(const EventPreconnect&,
+                         const EventPreconnect&) = default;
+};
+
+// A dictionary the engine checks spelling with is loaded: every session's
+// `spellcheck-dictionary-initialized`, as the app's sessions share the engine's
+// dictionaries.
+struct EventSpellcheckDictionaryInitialized {
+  // Its language, "en-US".
+  std::string language;
+
+  friend bool operator==(const EventSpellcheckDictionaryInitialized&,
+                         const EventSpellcheckDictionaryInitialized&) = default;
+};
+
+// The engine learned more of its GPU: app's `gpu-info-update`.
+struct EventGpuInfoUpdate {
+
+  friend bool operator==(const EventGpuInfoUpdate&,
+                         const EventGpuInfoUpdate&) = default;
+};
+
+// How far a service worker is in running, as Electron's
+// `running-status-changed` names it.
+enum class ServiceWorkerRunningStatus {
+  kStarting,
+  kRunning,
+  kStopping,
+  kStopped,
+};
+
+// A service worker that runs: Electron's ServiceWorkerInfo, by its version.
+struct RunningServiceWorker {
+  // The process it runs in.
+  int32_t render_process_id = 0;
+  // Its scope.
+  std::string scope;
+  // Its script's URL.
+  std::string script_url;
+  // Its version.
+  int64_t version_id = 0;
+
+  friend bool operator==(const RunningServiceWorker&,
+                         const RunningServiceWorker&) = default;
+};
+
+// A service worker of a session whose workers the app watches (session_call
+// service_workers_watch) starts or stops running: ServiceWorkers'
+// `running-status-changed`.
+struct EventServiceWorkerRunningStatus {
+  // How far it is.
+  ServiceWorkerRunningStatus running_status;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+  // Its version.
+  int64_t version_id = 0;
+  // With running, the worker.
+  std::optional<RunningServiceWorker> worker;
+
+  friend bool operator==(const EventServiceWorkerRunningStatus&,
+                         const EventServiceWorkerRunningStatus&) = default;
+};
+
+// A service worker registered for a session whose workers the app watches:
+// ServiceWorkers' `registration-completed`.
+struct EventServiceWorkerRegistrationCompleted {
+  // Its scope.
+  std::string scope;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+
+  friend bool operator==(const EventServiceWorkerRegistrationCompleted&,
+                         const EventServiceWorkerRegistrationCompleted&) = default;
+};
+
+// A service worker of a session whose workers the app watches logged to its
+// console: ServiceWorkers' `console-message`.
+struct EventServiceWorkerConsoleMessage {
+  // Its level: 0 verbose, 1 info, 2 warning, 3 error.
+  int32_t level = 0;
+  // The line it was logged from.
+  int32_t line_number = 0;
+  // What it logged.
+  std::string message;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+  // Electron's name for where it came from: "javascript", "console-api".
+  std::string source;
+  // The script it was logged from.
+  std::string source_url;
+  // The worker's version.
+  int64_t version_id = 0;
+
+  friend bool operator==(const EventServiceWorkerConsoleMessage&,
+                         const EventServiceWorkerConsoleMessage&) = default;
+};
+
 // Each enum's value by its name on the wire.
 std::string_view NameOf(MediaType value);
 std::string_view NameOf(AppCommand value);
 std::string_view NameOf(DownloadState value);
 std::string_view NameOf(ConsoleLevel value);
 std::string_view NameOf(KeyInputType value);
+std::string_view NameOf(CookieChangeCause value);
+std::string_view NameOf(ServiceWorkerRunningStatus value);
 
 // Each line as its reader reads it, tag and all.
 base::DictValue WriteLine(const EventReady& line);
@@ -1231,6 +1405,14 @@ base::DictValue WriteLine(const EventInputEvent& line);
 base::DictValue WriteLine(const EventLogin& line);
 base::DictValue WriteLine(const EventCertificateError& line);
 base::DictValue WriteLine(const EventSelectClientCertificate& line);
+base::DictValue WriteLine(const EventSessionResult& line);
+base::DictValue WriteLine(const EventCookieChanged& line);
+base::DictValue WriteLine(const EventPreconnect& line);
+base::DictValue WriteLine(const EventSpellcheckDictionaryInitialized& line);
+base::DictValue WriteLine(const EventGpuInfoUpdate& line);
+base::DictValue WriteLine(const EventServiceWorkerRunningStatus& line);
+base::DictValue WriteLine(const EventServiceWorkerRegistrationCompleted& line);
+base::DictValue WriteLine(const EventServiceWorkerConsoleMessage& line);
 
 }  // namespace domicile::electron_wire
 

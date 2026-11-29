@@ -874,7 +874,7 @@ Method MethodOf(electron_wire::RequestSessionCallCookiesSet line) {
                                .http_only = details.http_only,
                                .expiration_date = details.expiration_date};
   if (details.same_site.has_value()) {
-    cookie.same_site = electron_wire::NameOf(*details.same_site);
+    cookie.same_site = *details.same_site;
   }
   return ElectronSetCookie{.details = std::move(cookie)};
 }
@@ -1398,43 +1398,47 @@ std::string ElectronJavaScriptResult(
 std::string ElectronSessionResult(
     int call,
     const base::expected<base::Value, std::string>& result) {
-  base::DictValue event;
-  event.Set("type", "session_result");
-  event.Set("call", call);
+  electron_wire::EventSessionResult event{.call = call};
   if (result.has_value()) {
-    event.Set("result", result->Clone());
+    event.result = result->Clone();
   } else {
-    event.Set("error", result.error());
+    event.error = result.error();
   }
-  return Line(std::move(event));
+  return LineOf(event);
 }
 
+namespace {
+
+electron_wire::Cookie WireCookieOf(const ElectronCookie& cookie) {
+  return {.domain = cookie.domain,
+          .expirationDate = cookie.expiration_date,
+          .hostOnly = cookie.host_only,
+          .httpOnly = cookie.http_only,
+          .name = cookie.name,
+          .path = cookie.path,
+          .sameSite = cookie.same_site,
+          .secure = cookie.secure,
+          .session = !cookie.expiration_date.has_value(),
+          .value = cookie.value};
+}
+
+}  // namespace
+
 base::DictValue ElectronCookieValue(const ElectronCookie& cookie) {
-  base::DictValue value;
-  value.Set("name", cookie.name);
-  value.Set("value", cookie.value);
-  value.Set("domain", cookie.domain);
-  value.Set("hostOnly", cookie.host_only);
-  value.Set("path", cookie.path);
-  value.Set("secure", cookie.secure);
-  value.Set("httpOnly", cookie.http_only);
-  value.Set("session", !cookie.expiration_date.has_value());
-  if (cookie.expiration_date.has_value()) {
-    value.Set("expirationDate", *cookie.expiration_date);
-  }
-  value.Set("sameSite", cookie.same_site);
-  return value;
+  // The cookie as a cookie_changed line says it, so cookies.get's result and
+  // the events say a cookie alike.
+  base::DictValue line = electron_wire::WriteLine(
+      electron_wire::EventCookieChanged{.cookie = WireCookieOf(cookie)});
+  return std::move(*line.FindDict("cookie"));
 }
 
 std::string ElectronCookieChanged(std::string_view session,
                                   const ElectronCookieChange& change) {
-  base::DictValue event;
-  event.Set("type", "cookie_changed");
-  event.Set("session", session);
-  event.Set("cookie", ElectronCookieValue(change.cookie));
-  event.Set("cause", change.cause);
-  event.Set("removed", change.removed);
-  return Line(std::move(event));
+  return LineOf(
+      electron_wire::EventCookieChanged{.cause = change.cause,
+                                        .cookie = WireCookieOf(change.cookie),
+                                        .removed = change.removed,
+                                        .session = std::string(session)});
 }
 
 std::string ElectronReady(const std::vector<ElectronScheme>& schemes,

@@ -126,19 +126,17 @@ describe(createSessions, () => {
     );
 
     sessions.heardServiceWorker({
-      event: "registration_completed",
       scope: "https://a.test/",
       session: "persist:a",
-      type: "service_worker",
+      type: "service_worker_registration_completed",
     });
 
     expect(scopes).toEqual([{ scope: "https://a.test/" }]);
     expect(() =>
       sessions.heardServiceWorker({
-        event: "registration_completed",
         scope: "https://a.test/",
         session: "persist:b",
-        type: "service_worker",
+        type: "service_worker_registration_completed",
       }),
     ).toThrow(
       'the engine reported a service worker of session "persist:b", which watches none',

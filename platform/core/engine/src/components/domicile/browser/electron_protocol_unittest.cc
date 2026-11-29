@@ -1038,16 +1038,18 @@ TEST(ElectronProtocolTest, EventsAreOneLineEach) {
           3, {.maximized = false, .minimized = true, .fullscreen = false}),
       "{\"fullscreen\":false,\"maximized\":false,\"minimized\":true,"
       "\"type\":\"window_state\",\"window\":3}\n");
-  EXPECT_EQ(ElectronCookieChanged("persist:x", {.cookie = {.name = "lc",
-                                                           .value = "1",
-                                                           .domain = ".a.test",
-                                                           .path = "/"},
-                                                .cause = "inserted"}),
-            "{\"cause\":\"inserted\",\"cookie\":{\"domain\":\".a.test\","
-            "\"hostOnly\":false,\"httpOnly\":false,\"name\":\"lc\","
-            "\"path\":\"/\",\"sameSite\":\"unspecified\",\"secure\":false,"
-            "\"session\":true,\"value\":\"1\"},\"removed\":false,"
-            "\"session\":\"persist:x\",\"type\":\"cookie_changed\"}\n");
+  EXPECT_EQ(
+      ElectronCookieChanged(
+          "persist:x", {.cookie = {.name = "lc",
+                                   .value = "1",
+                                   .domain = ".a.test",
+                                   .path = "/"},
+                        .cause = electron_wire::CookieChangeCause::kInserted}),
+      "{\"cause\":\"inserted\",\"cookie\":{\"domain\":\".a.test\","
+      "\"hostOnly\":false,\"httpOnly\":false,\"name\":\"lc\","
+      "\"path\":\"/\",\"sameSite\":\"unspecified\",\"secure\":false,"
+      "\"session\":true,\"value\":\"1\"},\"removed\":false,"
+      "\"session\":\"persist:x\",\"type\":\"cookie_changed\"}\n");
   EXPECT_EQ(ElectronPopupMenuClosed(3, 5, 0),
             "{\"command\":0,\"popup\":5,\"type\":\"popup_menu_closed\","
             "\"window\":3}\n");
@@ -1730,17 +1732,18 @@ TEST(ElectronProtocolTest, ASessionCallSetsAndRemovesCookies) {
       R"("domain":".a.test","path":"/p","secure":true,"http_only":true,)"
       R"("expiration_date":1900000000.5,"same_site":"strict"}})");
   ASSERT_TRUE(set.has_value()) << set.error().why;
-  EXPECT_EQ(std::get<ElectronSessionCall>(*set).method,
-            ElectronSessionMethod(
-                ElectronSetCookie{.details = {.url = GURL("https://a.test/"),
-                                              .name = "n",
-                                              .value = "v",
-                                              .domain = ".a.test",
-                                              .path = "/p",
-                                              .secure = true,
-                                              .http_only = true,
-                                              .expiration_date = 1900000000.5,
-                                              .same_site = "strict"}}));
+  EXPECT_EQ(
+      std::get<ElectronSessionCall>(*set).method,
+      ElectronSessionMethod(ElectronSetCookie{
+          .details = {.url = GURL("https://a.test/"),
+                      .name = "n",
+                      .value = "v",
+                      .domain = ".a.test",
+                      .path = "/p",
+                      .secure = true,
+                      .http_only = true,
+                      .expiration_date = 1900000000.5,
+                      .same_site = electron_wire::CookieSameSite::kStrict}}));
 
   const auto bare = ParseElectronRequest(
       R"({"type":"session_call","call":4,"session":"","method":"cookies_set",)"
@@ -1843,16 +1846,17 @@ TEST(ElectronProtocolTest, ASessionResultIsOneLine) {
   EXPECT_EQ(ElectronSessionResult(2, base::unexpected("no")),
             "{\"call\":2,\"error\":\"no\",\"type\":\"session_result\"}\n");
   std::string json;
-  base::JSONWriter::Write(ElectronCookieValue({.name = "n",
-                                               .value = "v",
-                                               .domain = "a.test",
-                                               .host_only = true,
-                                               .path = "/",
-                                               .secure = true,
-                                               .http_only = false,
-                                               .expiration_date = 2.5,
-                                               .same_site = "lax"}),
-                          &json);
+  base::JSONWriter::Write(
+      ElectronCookieValue({.name = "n",
+                           .value = "v",
+                           .domain = "a.test",
+                           .host_only = true,
+                           .path = "/",
+                           .secure = true,
+                           .http_only = false,
+                           .expiration_date = 2.5,
+                           .same_site = electron_wire::CookieSameSite::kLax}),
+      &json);
   EXPECT_EQ(json, R"({"domain":"a.test","expirationDate":2.5,"hostOnly":true,)"
                   R"("httpOnly":false,"name":"n","path":"/","sameSite":"lax",)"
                   R"("secure":true,"session":false,"value":"v"})");
@@ -2057,18 +2061,46 @@ TEST(ElectronProtocolTest, AServiceWorkerChangeIsOneLine) {
           "",
           ElectronServiceWorkerStatus{
               .version_id = 2,
-              .running_status = "running",
+              .running_status =
+                  electron_wire::ServiceWorkerRunningStatus::kRunning,
               .worker =
                   ElectronRunningServiceWorker{
                       .version_id = 2,
                       .scope = GURL("https://a.test/"),
                       .script_url = GURL("https://a.test/sw.js"),
                       .render_process_id = 7}}),
-      R"({"event":"running_status","running_status":"running","session":"",)"
-      R"("type":"service_worker","version_id":2.0,"worker":{)"
+      R"({"running_status":"running","session":"",)"
+      R"("type":"service_worker_running_status","version_id":2,"worker":{)"
       R"("render_process_id":7,"scope":"https://a.test/",)"
-      R"("script_url":"https://a.test/sw.js","version_id":2.0}})"
+      R"("script_url":"https://a.test/sw.js","version_id":2}})"
       "\n");
+  EXPECT_EQ(ElectronServiceWorkerChanged(
+                "persist:a",
+                ElectronServiceWorkerStatus{
+                    .version_id = 2,
+                    .running_status =
+                        electron_wire::ServiceWorkerRunningStatus::kStopped}),
+            R"({"running_status":"stopped","session":"persist:a",)"
+            R"("type":"service_worker_running_status","version_id":2})"
+            "\n");
+  EXPECT_EQ(ElectronServiceWorkerChanged("",
+                                         ElectronServiceWorkerRegistered{
+                                             .scope = GURL("https://a.test/")}),
+            R"({"scope":"https://a.test/","session":"",)"
+            R"("type":"service_worker_registration_completed"})"
+            "\n");
+  EXPECT_EQ(ElectronServiceWorkerChanged(
+                "", ElectronServiceWorkerConsole{.version_id = 2,
+                                                 .message = "hi",
+                                                 .source = "console-api",
+                                                 .level = 2,
+                                                 .source_url = GURL(
+                                                     "https://a.test/sw.js"),
+                                                 .line_number = 3}),
+            R"({"level":2,"line_number":3,"message":"hi","session":"",)"
+            R"("source":"console-api","source_url":"https://a.test/sw.js",)"
+            R"("type":"service_worker_console_message","version_id":2})"
+            "\n");
 }
 
 }  // namespace

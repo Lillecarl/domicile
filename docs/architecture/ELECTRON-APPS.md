@@ -632,7 +632,9 @@ The host carries out the webContents members that act on the page with
   `storagePath` answer at once (`null` in memory). The first use of
   `session.serviceWorkers` sends `service_workers_watch`, answered by the
   workers running then; from then on each start, stop, registration and
-  console message comes back as `service_worker`
+  console message comes back as `service_worker_running_status`,
+  `service_worker_registration_completed` or
+  `service_worker_console_message`
   ([`electron_network_calls.h`](../../platform/core/engine/src/components/domicile/browser/electron_network_calls.h),
   [`domicile_electron_network.h`](../../platform/core/engine/src/chrome/browser/domicile/domicile_electron_network.h)).
   A session's own preloads (`registerPreloadScript` with type `frame`, and

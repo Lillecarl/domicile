@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { createConnection } from "node:net";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
-import { z } from "zod";
+import type { z } from "zod";
 import type {
   IncomingDownloadUpdate,
   IncomingWillDownload,
@@ -16,11 +16,7 @@ import type { IncomingPermissionRequest } from "./electron/permissions";
 import type { IncomingRequest } from "./electron/protocol";
 import type { RegisteredScheme } from "./electron/schemes";
 import type { ServiceWorkerEvent } from "./electron/service-workers";
-import type {
-  CookieChanged,
-  SessionCallMessage,
-  SessionResult,
-} from "./electron/session-calls";
+import type { CookieChanged, SessionResult } from "./electron/session-calls";
 import type { IncomingSignIn } from "./electron/sign-ins";
 import type { IncomingWebRequest } from "./electron/web-request";
 import type { frameSchema } from "./engine-wire-schemas";
@@ -62,97 +58,11 @@ export type EngineHello = Omit<
 
 export type { EditCommand };
 
-/**
- * What this host asks of the engine: the lines `wire/electron.schema.json`
- * names, and those it does not name yet.
- */
-export type EngineRequest = ElectronRequest | SessionCallMessage;
+/** What this host asks of the engine. */
+export type EngineRequest = ElectronRequest;
 
-/** A change to a session's service workers: see electron/service-workers.ts. */
-const serviceWorkerEvent = z.discriminatedUnion("event", [
-  z.object({
-    event: z.literal("running_status"),
-    running_status: z.enum(["starting", "running", "stopping", "stopped"]),
-    session: z.string(),
-    type: z.literal("service_worker"),
-    version_id: z.number(),
-    worker: z
-      .object({
-        render_process_id: z.number(),
-        scope: z.string(),
-        script_url: z.string(),
-        version_id: z.number(),
-      })
-      .optional(),
-  }),
-  z.object({
-    event: z.literal("registration_completed"),
-    scope: z.string(),
-    session: z.string(),
-    type: z.literal("service_worker"),
-  }),
-  z.object({
-    event: z.literal("console_message"),
-    level: z.number(),
-    line_number: z.number(),
-    message: z.string(),
-    session: z.string(),
-    source: z.string(),
-    source_url: z.string(),
-    type: z.literal("service_worker"),
-    version_id: z.number(),
-  }),
-]);
-
-/** What the engine says that `wire/electron.schema.json` does not name yet. */
-const engineEvent = z.discriminatedUnion("type", [
-  z.object({
-    call: z.number(),
-    error: z.string().optional(),
-    result: z.unknown().optional(),
-    type: z.literal("session_result"),
-  }),
-  z.object({
-    cause: z.string(),
-    cookie: z.object({
-      domain: z.string(),
-      expirationDate: z.number().exactOptional(),
-      hostOnly: z.boolean(),
-      httpOnly: z.boolean(),
-      name: z.string(),
-      path: z.string(),
-      sameSite: z.string(),
-      secure: z.boolean(),
-      session: z.boolean(),
-      value: z.string(),
-    }),
-    removed: z.boolean(),
-    session: z.string(),
-    type: z.literal("cookie_changed"),
-  }),
-  z.object({
-    allow_credentials: z.boolean(),
-    session: z.string(),
-    type: z.literal("preconnect"),
-    url: z.string(),
-  }),
-  z.object({
-    language: z.string(),
-    type: z.literal("spellcheck_dictionary_initialized"),
-  }),
-  z.object({ type: z.literal("gpu_info_update") }),
-]);
-
-/** What the engine says, a service worker report included. */
-const engineLine = z.union([
-  electronEventSchema,
-  engineEvent,
-  serviceWorkerEvent,
-]);
-
-export type EngineEvent =
-  | z.infer<typeof electronEventSchema>
-  | z.infer<typeof engineEvent>;
+/** What the engine says. */
+export type EngineEvent = z.infer<typeof electronEventSchema>;
 
 /** A page's preconnect, as the engine reports it. */
 export type IncomingPreconnect = Extract<EngineEvent, { type: "preconnect" }>;
@@ -257,7 +167,7 @@ export const connectEngine = (
     };
 
     const take = (line: string) => {
-      const parsed = engineLine.safeParse(parseJson(line));
+      const parsed = electronEventSchema.safeParse(parseJson(line));
       if (!parsed.success) {
         throw new Error(`the engine sent a line this host can't read: ${line}`);
       } else if (!ready) {
@@ -276,7 +186,11 @@ export const connectEngine = (
                 `the engine refused this app: ${"why" in parsed.data ? parsed.data.why : parsed.data.type}`,
               ),
         );
-      } else if (parsed.data.type === "service_worker") {
+      } else if (
+        parsed.data.type === "service_worker_running_status" ||
+        parsed.data.type === "service_worker_registration_completed" ||
+        parsed.data.type === "service_worker_console_message"
+      ) {
         events.emit("serviceWorker", parsed.data);
       } else if (parsed.data.type === "refused") {
         events.emit("refused", parsed.data.why);

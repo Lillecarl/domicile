@@ -15,6 +15,7 @@
 #include "base/files/file_path.h"
 #include "base/types/expected.h"
 #include "base/values.h"
+#include "components/domicile/common/electron_events.h"
 #include "components/domicile/common/electron_lines.h"
 #include "url/gurl.h"
 
@@ -41,16 +42,16 @@ namespace domicile {
 //   "clear_shared_dictionary_cache_for_isolation_key" and
 //     "get_shared_dictionary_info", with "frame_origin" and "top_frame_site"
 //   "service_workers_watch" -> the workers running now; from then on each
-//     change comes as a service_worker event:
+//     change comes as one of these events:
 //
-//   -> {"type":"service_worker","session":"","event":"running_status",
+//   -> {"type":"service_worker_running_status","session":"",
 //       "version_id":2,"running_status":"running",
 //       "worker":{"version_id":2,"scope":"https://a.test/",
 //                 "script_url":"https://a.test/sw.js",
 //                 "render_process_id":7}}    ("worker" with "running" only)
-//   -> {"type":"service_worker","session":"",
-//       "event":"registration_completed","scope":"https://a.test/"}
-//   -> {"type":"service_worker","session":"","event":"console_message",
+//   -> {"type":"service_worker_registration_completed","session":"",
+//       "scope":"https://a.test/"}
+//   -> {"type":"service_worker_console_message","session":"",
 //       "version_id":2,"message":"hi","source":"console-api","level":1,
 //       "source_url":"https://a.test/sw.js","line_number":3}
 
@@ -169,8 +170,8 @@ struct ElectronRunningServiceWorker {
 };
 struct ElectronServiceWorkerStatus {
   int64_t version_id = 0;
-  // "starting", "running", "stopping" or "stopped".
-  std::string running_status;
+  electron_wire::ServiceWorkerRunningStatus running_status =
+      electron_wire::ServiceWorkerRunningStatus::kStarting;
   // With "running".
   std::optional<ElectronRunningServiceWorker> worker;
 

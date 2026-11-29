@@ -5,36 +5,19 @@
 
 import { EventEmitter } from "node:events";
 
+import type { EngineEvent } from "../engine";
 import type { RunningServiceWorker } from "./session-calls";
 
 /** A change to a session's service workers, as the engine says it. */
-export type ServiceWorkerEvent =
-  | {
-      readonly type: "service_worker";
-      readonly session: string;
-      readonly event: "running_status";
-      readonly version_id: number;
-      readonly running_status: "starting" | "running" | "stopping" | "stopped";
-      /** With "running": the worker that runs. */
-      readonly worker?: RunningServiceWorker | undefined;
-    }
-  | {
-      readonly type: "service_worker";
-      readonly session: string;
-      readonly event: "registration_completed";
-      readonly scope: string;
-    }
-  | {
-      readonly type: "service_worker";
-      readonly session: string;
-      readonly event: "console_message";
-      readonly version_id: number;
-      readonly message: string;
-      readonly source: string;
-      readonly level: number;
-      readonly source_url: string;
-      readonly line_number: number;
-    };
+export type ServiceWorkerEvent = Extract<
+  EngineEvent,
+  {
+    type:
+      | "service_worker_running_status"
+      | "service_worker_registration_completed"
+      | "service_worker_console_message";
+  }
+>;
 
 /** Electron's `ServiceWorkerInfo`. */
 export type ServiceWorkerInfo = {
@@ -92,8 +75,8 @@ export const createServiceWorkers = (
   });
 
   const heard = (event: ServiceWorkerEvent) => {
-    switch (event.event) {
-      case "running_status": {
+    switch (event.type) {
+      case "service_worker_running_status": {
         if (event.worker === undefined) {
           running.delete(event.version_id);
         } else {
@@ -106,12 +89,12 @@ export const createServiceWorkers = (
         });
         break;
       }
-      case "registration_completed":
+      case "service_worker_registration_completed":
         emitter.emit("registration-completed", eventObject(), {
           scope: event.scope,
         });
         break;
-      case "console_message":
+      case "service_worker_console_message":
         emitter.emit("console-message", eventObject(), {
           level: event.level,
           lineNumber: event.line_number,

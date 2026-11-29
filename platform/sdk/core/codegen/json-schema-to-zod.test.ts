@@ -110,6 +110,9 @@ export const configSchema = z.strictObject({
     expect(schemaOf({ format: "uint32", minimum: 1, type: "integer" })).toBe(
       "z.number().int().min(1).max(4294967295)",
     );
+    expect(schemaOf({ format: "int64", type: "integer" })).toBe(
+      "z.number().int()",
+    );
     expect(() => schemaOf({ format: "uint8", type: "integer" })).toThrow(
       "uint8",
     );

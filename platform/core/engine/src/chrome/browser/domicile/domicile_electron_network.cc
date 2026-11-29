@@ -493,21 +493,21 @@ class ServiceWorkerWatch final : public ElectronServiceWorkerWatch,
     changed_.Run(ElectronServiceWorkerRegistered{.scope = scope});
   }
   void OnVersionStartingRunning(int64_t version_id) override {
-    Status(version_id, "starting");
+    Status(version_id, electron_wire::ServiceWorkerRunningStatus::kStarting);
   }
   void OnVersionStartedRunning(
       int64_t version_id,
       const content::ServiceWorkerRunningInfo& running_info) override {
     changed_.Run(ElectronServiceWorkerStatus{
         .version_id = version_id,
-        .running_status = "running",
+        .running_status = electron_wire::ServiceWorkerRunningStatus::kRunning,
         .worker = WorkerOf(version_id, running_info)});
   }
   void OnVersionStoppingRunning(int64_t version_id) override {
-    Status(version_id, "stopping");
+    Status(version_id, electron_wire::ServiceWorkerRunningStatus::kStopping);
   }
   void OnVersionStoppedRunning(int64_t version_id) override {
-    Status(version_id, "stopped");
+    Status(version_id, electron_wire::ServiceWorkerRunningStatus::kStopped);
   }
   void OnReportConsoleMessage(int64_t version_id,
                               const GURL& scope,
@@ -526,9 +526,10 @@ class ServiceWorkerWatch final : public ElectronServiceWorkerWatch,
   }
 
  private:
-  void Status(int64_t version_id, std::string status) {
-    changed_.Run(ElectronServiceWorkerStatus{
-        .version_id = version_id, .running_status = std::move(status)});
+  void Status(int64_t version_id,
+              electron_wire::ServiceWorkerRunningStatus status) {
+    changed_.Run(ElectronServiceWorkerStatus{.version_id = version_id,
+                                             .running_status = status});
   }
 
   raw_ptr<content::ServiceWorkerContext> context_;

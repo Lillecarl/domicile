@@ -1165,8 +1165,8 @@ struct ElectronCookie {
   bool http_only = false;
   // Seconds since the epoch; none for a session cookie.
   std::optional<double> expiration_date;
-  // "unspecified", "no_restriction", "lax" or "strict".
-  std::string same_site = "unspecified";
+  electron_wire::CookieSameSite same_site =
+      electron_wire::CookieSameSite::kUnspecified;
 
   friend bool operator==(const ElectronCookie&,
                          const ElectronCookie&) = default;
@@ -1203,7 +1203,7 @@ struct ElectronCookieDetails {
   bool secure = false;
   bool http_only = false;
   std::optional<double> expiration_date;
-  std::string same_site = "lax";
+  electron_wire::CookieSameSite same_site = electron_wire::CookieSameSite::kLax;
 
   friend bool operator==(const ElectronCookieDetails&,
                          const ElectronCookieDetails&) = default;
@@ -1386,7 +1386,8 @@ base::DictValue ElectronCookieValue(const ElectronCookie& cookie);
 // and `removed` whether the change took the cookie away.
 struct ElectronCookieChange {
   ElectronCookie cookie;
-  std::string cause;
+  electron_wire::CookieChangeCause cause =
+      electron_wire::CookieChangeCause::kInserted;
   bool removed = false;
 
   friend bool operator==(const ElectronCookieChange&,

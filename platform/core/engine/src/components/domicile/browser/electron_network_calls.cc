@@ -158,12 +158,52 @@ Call Of(const electron_wire::RequestSessionCallGetSharedDictionaryUsageInfo&) {
   return ElectronGetSharedDictionaryUsage{};
 }
 
-base::DictValue WorkerValue(const ElectronRunningServiceWorker& worker) {
-  return base::DictValue()
-      .Set("version_id", static_cast<double>(worker.version_id))
-      .Set("scope", worker.scope.spec())
-      .Set("script_url", worker.script_url.spec())
-      .Set("render_process_id", worker.render_process_id);
+electron_wire::RunningServiceWorker WireWorkerOf(
+    const ElectronRunningServiceWorker& worker) {
+  return {.render_process_id = worker.render_process_id,
+          .scope = worker.scope.spec(),
+          .script_url = worker.script_url.spec(),
+          .version_id = worker.version_id};
+}
+
+std::string Line(const base::DictValue& line) {
+  std::string text;
+  // A change holds strings and numbers: a write failure is a bug.
+  CHECK(base::JSONWriter::Write(line, &text));
+  text.push_back('\n');
+  return text;
+}
+
+std::string LineOf(std::string_view session,
+                   const ElectronServiceWorkerStatus& status) {
+  electron_wire::EventServiceWorkerRunningStatus line{
+      .running_status = status.running_status,
+      .session = std::string(session),
+      .version_id = status.version_id};
+  if (status.worker.has_value()) {
+    line.worker = WireWorkerOf(*status.worker);
+  }
+  return Line(electron_wire::WriteLine(line));
+}
+
+std::string LineOf(std::string_view session,
+                   const ElectronServiceWorkerRegistered& registered) {
+  return Line(electron_wire::WriteLine(
+      electron_wire::EventServiceWorkerRegistrationCompleted{
+          .scope = registered.scope.spec(), .session = std::string(session)}));
+}
+
+std::string LineOf(std::string_view session,
+                   const ElectronServiceWorkerConsole& console) {
+  return Line(
+      electron_wire::WriteLine(electron_wire::EventServiceWorkerConsoleMessage{
+          .level = console.level,
+          .line_number = console.line_number,
+          .message = console.message,
+          .session = std::string(session),
+          .source = console.source,
+          .source_url = console.source_url.spec(),
+          .version_id = console.version_id}));
 }
 
 }  // namespace
@@ -190,7 +230,14 @@ base::Value ElectronRunningServiceWorkersValue(
     const std::vector<ElectronRunningServiceWorker>& workers) {
   base::ListValue list;
   for (const ElectronRunningServiceWorker& worker : workers) {
-    list.Append(WorkerValue(worker));
+    // The worker as a running_status line says it, so the result and the
+    // events say a worker alike.
+    base::DictValue line =
+        electron_wire::WriteLine(electron_wire::EventServiceWorkerRunningStatus{
+            .running_status =
+                electron_wire::ServiceWorkerRunningStatus::kRunning,
+            .worker = WireWorkerOf(worker)});
+    list.Append(std::move(*line.FindDict("worker")));
   }
   return base::Value(std::move(list));
 }
@@ -198,35 +245,8 @@ base::Value ElectronRunningServiceWorkersValue(
 std::string ElectronServiceWorkerChanged(
     std::string_view session,
     const ElectronServiceWorkerChange& change) {
-  base::DictValue line;
-  line.Set("type", "service_worker");
-  line.Set("session", session);
-  if (const auto* status = std::get_if<ElectronServiceWorkerStatus>(&change)) {
-    line.Set("event", "running_status");
-    line.Set("version_id", static_cast<double>(status->version_id));
-    line.Set("running_status", status->running_status);
-    if (status->worker.has_value()) {
-      line.Set("worker", WorkerValue(*status->worker));
-    }
-  } else if (const auto* registered =
-                 std::get_if<ElectronServiceWorkerRegistered>(&change)) {
-    line.Set("event", "registration_completed");
-    line.Set("scope", registered->scope.spec());
-  } else {
-    const auto& console = std::get<ElectronServiceWorkerConsole>(change);
-    line.Set("event", "console_message");
-    line.Set("version_id", static_cast<double>(console.version_id));
-    line.Set("message", console.message);
-    line.Set("source", console.source);
-    line.Set("level", console.level);
-    line.Set("source_url", console.source_url.spec());
-    line.Set("line_number", console.line_number);
-  }
-  std::string text;
-  // A change holds strings and numbers: a write failure is a bug.
-  CHECK(base::JSONWriter::Write(line, &text));
-  text.push_back('\n');
-  return text;
+  return std::visit(
+      [session](const auto& held) { return LineOf(session, held); }, change);
 }
 
 }  // namespace domicile

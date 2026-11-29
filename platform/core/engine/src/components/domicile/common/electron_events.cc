@@ -169,6 +169,18 @@ base::DictValue FieldsOf(const Certificate& value);
 base::Value ValueOf(const Certificate& value);
 base::DictValue FieldsOf(const EventCertificateError& value);
 base::DictValue FieldsOf(const EventSelectClientCertificate& value);
+base::DictValue FieldsOf(const EventSessionResult& value);
+base::DictValue FieldsOf(const Cookie& value);
+base::Value ValueOf(const Cookie& value);
+base::DictValue FieldsOf(const EventCookieChanged& value);
+base::DictValue FieldsOf(const EventPreconnect& value);
+base::DictValue FieldsOf(const EventSpellcheckDictionaryInitialized& value);
+base::DictValue FieldsOf(const EventGpuInfoUpdate& value);
+base::DictValue FieldsOf(const RunningServiceWorker& value);
+base::Value ValueOf(const RunningServiceWorker& value);
+base::DictValue FieldsOf(const EventServiceWorkerRunningStatus& value);
+base::DictValue FieldsOf(const EventServiceWorkerRegistrationCompleted& value);
+base::DictValue FieldsOf(const EventServiceWorkerConsoleMessage& value);
 
 template <typename T>
 base::Value ValueOf(const std::optional<T>& value) {
@@ -1071,6 +1083,111 @@ base::DictValue FieldsOf(const EventSelectClientCertificate& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const EventSessionResult& value) {
+  base::DictValue dict;
+  dict.Set("call", ValueOf(value.call));
+  if (value.error) {
+    dict.Set("error", ValueOf(*value.error));
+  }
+  if (value.result) {
+    dict.Set("result", ValueOf(*value.result));
+  }
+  return dict;
+}
+
+base::DictValue FieldsOf(const Cookie& value) {
+  base::DictValue dict;
+  dict.Set("domain", ValueOf(value.domain));
+  if (value.expirationDate) {
+    dict.Set("expirationDate", ValueOf(*value.expirationDate));
+  }
+  dict.Set("hostOnly", ValueOf(value.hostOnly));
+  dict.Set("httpOnly", ValueOf(value.httpOnly));
+  dict.Set("name", ValueOf(value.name));
+  dict.Set("path", ValueOf(value.path));
+  dict.Set("sameSite", ValueOf(value.sameSite));
+  dict.Set("secure", ValueOf(value.secure));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("value", ValueOf(value.value));
+  return dict;
+}
+
+base::Value ValueOf(const Cookie& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventCookieChanged& value) {
+  base::DictValue dict;
+  dict.Set("cause", ValueOf(value.cause));
+  dict.Set("cookie", ValueOf(value.cookie));
+  dict.Set("removed", ValueOf(value.removed));
+  dict.Set("session", ValueOf(value.session));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventPreconnect& value) {
+  base::DictValue dict;
+  dict.Set("allow_credentials", ValueOf(value.allow_credentials));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("url", ValueOf(value.url));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventSpellcheckDictionaryInitialized& value) {
+  base::DictValue dict;
+  dict.Set("language", ValueOf(value.language));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventGpuInfoUpdate& value) {
+  (void)value;
+  base::DictValue dict;
+  return dict;
+}
+
+base::DictValue FieldsOf(const RunningServiceWorker& value) {
+  base::DictValue dict;
+  dict.Set("render_process_id", ValueOf(value.render_process_id));
+  dict.Set("scope", ValueOf(value.scope));
+  dict.Set("script_url", ValueOf(value.script_url));
+  dict.Set("version_id", ValueOf(value.version_id));
+  return dict;
+}
+
+base::Value ValueOf(const RunningServiceWorker& value) {
+  return base::Value(FieldsOf(value));
+}
+
+base::DictValue FieldsOf(const EventServiceWorkerRunningStatus& value) {
+  base::DictValue dict;
+  dict.Set("running_status", ValueOf(value.running_status));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("version_id", ValueOf(value.version_id));
+  if (value.worker) {
+    dict.Set("worker", ValueOf(*value.worker));
+  }
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventServiceWorkerRegistrationCompleted& value) {
+  base::DictValue dict;
+  dict.Set("scope", ValueOf(value.scope));
+  dict.Set("session", ValueOf(value.session));
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventServiceWorkerConsoleMessage& value) {
+  base::DictValue dict;
+  dict.Set("level", ValueOf(value.level));
+  dict.Set("line_number", ValueOf(value.line_number));
+  dict.Set("message", ValueOf(value.message));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("source", ValueOf(value.source));
+  dict.Set("source_url", ValueOf(value.source_url));
+  dict.Set("version_id", ValueOf(value.version_id));
+  return dict;
+}
+
 }  // namespace
 
 base::DictValue WriteLine(const EventReady& line) {
@@ -1445,6 +1562,54 @@ base::DictValue WriteLine(const EventSelectClientCertificate& line) {
   return dict;
 }
 
+base::DictValue WriteLine(const EventSessionResult& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "session_result");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventCookieChanged& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "cookie_changed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventPreconnect& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "preconnect");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventSpellcheckDictionaryInitialized& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "spellcheck_dictionary_initialized");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventGpuInfoUpdate& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "gpu_info_update");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventServiceWorkerRunningStatus& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "service_worker_running_status");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventServiceWorkerRegistrationCompleted& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "service_worker_registration_completed");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventServiceWorkerConsoleMessage& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "service_worker_console_message");
+  return dict;
+}
+
 std::string_view NameOf(MediaType value) {
   switch (value) {
     case MediaType::kNone:
@@ -1509,6 +1674,42 @@ std::string_view NameOf(KeyInputType value) {
       return "keyDown";
     case KeyInputType::kKeyUp:
       return "keyUp";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(CookieChangeCause value) {
+  switch (value) {
+    case CookieChangeCause::kInserted:
+      return "inserted";
+    case CookieChangeCause::kInsertedNoChangeOverwrite:
+      return "inserted-no-change-overwrite";
+    case CookieChangeCause::kInsertedNoValueChangeOverwrite:
+      return "inserted-no-value-change-overwrite";
+    case CookieChangeCause::kExplicit:
+      return "explicit";
+    case CookieChangeCause::kOverwrite:
+      return "overwrite";
+    case CookieChangeCause::kExpired:
+      return "expired";
+    case CookieChangeCause::kEvicted:
+      return "evicted";
+    case CookieChangeCause::kExpiredOverwrite:
+      return "expired-overwrite";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(ServiceWorkerRunningStatus value) {
+  switch (value) {
+    case ServiceWorkerRunningStatus::kStarting:
+      return "starting";
+    case ServiceWorkerRunningStatus::kRunning:
+      return "running";
+    case ServiceWorkerRunningStatus::kStopping:
+      return "stopping";
+    case ServiceWorkerRunningStatus::kStopped:
+      return "stopped";
   }
   NOTREACHED();
 }

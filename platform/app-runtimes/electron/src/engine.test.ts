@@ -251,10 +251,9 @@ describe(connectEngine, () => {
       engine.events.on("serviceWorker", resolve),
     );
     const event = {
-      event: "running_status",
       running_status: "running",
       session: "",
-      type: "service_worker",
+      type: "service_worker_running_status",
       version_id: 2,
       worker: {
         render_process_id: 7,

@@ -2099,7 +2099,7 @@ TEST_F(ElectronAppTest, AWatchedSessionsCookieChangesReachTheApp) {
              R"("method":"cookies_watch"})");
   desk_.cookie_changed.Run(
       {.cookie = {.name = "lc", .value = "1", .domain = ".a.test"},
-       .cause = "inserted"});
+       .cause = electron_wire::CookieChangeCause::kInserted});
 
   // Watching twice is watching once.
   EXPECT_EQ(desk_.calls, Lines{"watch cookies in electron-claude:work"});
@@ -2544,16 +2544,14 @@ TEST_F(ElectronAppTest, AWatchOnServiceWorkersGivesTheRunningOnesThenEachChange)
   EXPECT_EQ(desk_.calls, Lines{"watch service workers in electron-claude"});
   const std::string running =
       R"([{"render_process_id":7,"scope":"https://a.test/",)"
-      R"("script_url":"https://a.test/sw.js","version_id":2.0}])";
-  EXPECT_EQ(sent_,
-            (Lines{base::StrCat({R"({"call":1,"result":)", running,
-                                 R"(,"type":"session_result"})", "\n"}),
-                   base::StrCat({R"({"call":2,"result":)", running,
-                                 R"(,"type":"session_result"})", "\n"}),
-                   R"({"event":"registration_completed",)"
-                   R"("scope":"https://a.test/","session":"",)"
-                   R"("type":"service_worker"})"
-                   "\n"}));
+      R"("script_url":"https://a.test/sw.js","version_id":2}])";
+  EXPECT_EQ(sent_, (Lines{base::StrCat({R"({"call":1,"result":)", running,
+                                        R"(,"type":"session_result"})", "\n"}),
+                          base::StrCat({R"({"call":2,"result":)", running,
+                                        R"(,"type":"session_result"})", "\n"}),
+                          R"({"scope":"https://a.test/","session":"",)"
+                          R"("type":"service_worker_registration_completed"})"
+                          "\n"}));
 }
 
 }  // namespace

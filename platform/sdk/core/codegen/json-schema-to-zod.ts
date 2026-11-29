@@ -163,6 +163,9 @@ const rangeOf = (
     case "uint64": {
       return [0, undefined];
     }
+    case "int64": {
+      return [undefined, undefined];
+    }
     default: {
       throw new Error(`a number format with no known range: ${format}`);
     }

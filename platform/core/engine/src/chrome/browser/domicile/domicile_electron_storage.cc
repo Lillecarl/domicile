@@ -47,28 +47,31 @@ content::StoragePartition* StorageOf(const WebViewPartition& partition) {
 
 namespace {
 
-std::string SameSiteName(net::CookieSameSite same_site) {
+electron_wire::CookieSameSite SameSiteOf(net::CookieSameSite same_site) {
   switch (same_site) {
     case net::CookieSameSite::NO_RESTRICTION:
-      return "no_restriction";
+      return electron_wire::CookieSameSite::kNoRestriction;
     case net::CookieSameSite::LAX_MODE:
-      return "lax";
+      return electron_wire::CookieSameSite::kLax;
     case net::CookieSameSite::STRICT_MODE:
-      return "strict";
+      return electron_wire::CookieSameSite::kStrict;
     default:
-      return "unspecified";
+      return electron_wire::CookieSameSite::kUnspecified;
   }
 }
 
-net::CookieSameSite SameSiteNamed(const std::string& name) {
-  if (name == "no_restriction") {
-    return net::CookieSameSite::NO_RESTRICTION;
-  } else if (name == "lax") {
-    return net::CookieSameSite::LAX_MODE;
-  } else if (name == "strict") {
-    return net::CookieSameSite::STRICT_MODE;
+net::CookieSameSite NetSameSiteOf(electron_wire::CookieSameSite same_site) {
+  switch (same_site) {
+    case electron_wire::CookieSameSite::kNoRestriction:
+      return net::CookieSameSite::NO_RESTRICTION;
+    case electron_wire::CookieSameSite::kLax:
+      return net::CookieSameSite::LAX_MODE;
+    case electron_wire::CookieSameSite::kStrict:
+      return net::CookieSameSite::STRICT_MODE;
+    case electron_wire::CookieSameSite::kUnspecified:
+      return net::CookieSameSite::UNSPECIFIED;
   }
-  return net::CookieSameSite::UNSPECIFIED;
+  NOTREACHED();
 }
 
 ElectronCookie CookieOf(const net::CanonicalCookie& cookie) {
@@ -84,31 +87,32 @@ ElectronCookie CookieOf(const net::CanonicalCookie& cookie) {
           cookie.IsPersistent()
               ? std::optional(cookie.ExpiryDate().InSecondsFSinceUnixEpoch())
               : std::nullopt,
-      .same_site = SameSiteName(cookie.SameSite())};
+      .same_site = SameSiteOf(cookie.SameSite())};
 }
 
 // Electron's name for why a cookie changed, as session.cookies' `changed`
 // gives it.
-std::string CauseName(net::CookieChangeCause cause) {
+electron_wire::CookieChangeCause CauseOf(net::CookieChangeCause cause) {
+  using Cause = electron_wire::CookieChangeCause;
   switch (cause) {
     case net::CookieChangeCause::INSERTED:
-      return "inserted";
+      return Cause::kInserted;
     case net::CookieChangeCause::INSERTED_NO_CHANGE_OVERWRITE:
-      return "inserted-no-change-overwrite";
+      return Cause::kInsertedNoChangeOverwrite;
     case net::CookieChangeCause::INSERTED_NO_VALUE_CHANGE_OVERWRITE:
-      return "inserted-no-value-change-overwrite";
+      return Cause::kInsertedNoValueChangeOverwrite;
     case net::CookieChangeCause::EXPLICIT:
     // Electron has no name of its own for a deletion it knows nothing about.
     case net::CookieChangeCause::UNKNOWN_DELETION:
-      return "explicit";
+      return Cause::kExplicit;
     case net::CookieChangeCause::OVERWRITE:
-      return "overwrite";
+      return Cause::kOverwrite;
     case net::CookieChangeCause::EXPIRED:
-      return "expired";
+      return Cause::kExpired;
     case net::CookieChangeCause::EVICTED:
-      return "evicted";
+      return Cause::kEvicted;
     case net::CookieChangeCause::EXPIRED_OVERWRITE:
-      return "expired-overwrite";
+      return Cause::kExpiredOverwrite;
   }
   NOTREACHED();
 }
@@ -130,7 +134,7 @@ class CookieWatch final : public ElectronCookieWatch,
   void OnCookieChange(const net::CookieChangeInfo& change) override {
     changed_.Run(ElectronCookieChange{
         .cookie = CookieOf(change.cookie),
-        .cause = CauseName(change.cause),
+        .cause = CauseOf(change.cause),
         .removed = net::CookieChangeCauseIsDeletion(change.cause)});
   }
 
@@ -233,7 +237,7 @@ void SetElectronCookie(
               ? base::Time::FromSecondsSinceUnixEpoch(*details.expiration_date)
               : base::Time(),
           now, details.secure, details.http_only,
-          SameSiteNamed(details.same_site), net::COOKIE_PRIORITY_DEFAULT,
+          NetSameSiteOf(details.same_site), net::COOKIE_PRIORITY_DEFAULT,
           /*partition_key=*/std::nullopt, &status);
   if (!cookie) {
     std::move(done).Run(status.GetDebugString());

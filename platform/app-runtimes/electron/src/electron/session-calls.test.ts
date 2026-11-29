@@ -3,6 +3,19 @@ import { describe, expect, it } from "bun:test";
 import type { SessionCallMessage } from "./session-calls";
 import { createSessionCalls } from "./session-calls";
 
+/** A cookie as the engine gives one. */
+const cookie = (name: string) => ({
+  domain: "a.test",
+  hostOnly: true,
+  httpOnly: false,
+  name,
+  path: "/",
+  sameSite: "lax" as const,
+  secure: true,
+  session: true,
+  value: "v",
+});
+
 const setUp = () => {
   const sent: SessionCallMessage[] = [];
   const calls = createSessionCalls(
@@ -20,7 +33,7 @@ describe(createSessionCalls, () => {
     const got = cookies.get({ httpOnly: true, url: "https://a.test/" });
     calls.hear({
       call: 1,
-      result: [{ domain: "a.test", name: "n", value: "v" }],
+      result: [cookie("n")],
       type: "session_result",
     });
 
@@ -33,7 +46,21 @@ describe(createSessionCalls, () => {
         type: "session_call",
       },
     ]);
-    expect(await got).toEqual([{ domain: "a.test", name: "n", value: "v" }]);
+    expect(await got).toEqual([cookie("n")]);
+  });
+
+  it("fails loudly on a cookie the engine gives that Electron has no way to say", async () => {
+    const { calls } = setUp();
+    const { cookies } = calls.forSession("");
+
+    const got = cookies.get({});
+    calls.hear({
+      call: 1,
+      result: [{ ...cookie("n"), sameSite: "sometimes" }],
+      type: "session_result",
+    });
+
+    await expect(got).rejects.toThrow("sameSite");
   });
 
   it("watches a session's cookies once something listens, and says each change", () => {
@@ -48,7 +75,7 @@ describe(createSessionCalls, () => {
     cookies.on("changed", () => undefined);
     calls.heardCookie({
       cause: "inserted",
-      cookie: { name: "lc", value: "1" },
+      cookie: cookie("lc"),
       removed: false,
       session: "persist:a",
       type: "cookie_changed",
@@ -62,7 +89,7 @@ describe(createSessionCalls, () => {
         type: "session_call",
       },
     ]);
-    expect(heard).toEqual([[{ name: "lc", value: "1" }, "inserted", false]]);
+    expect(heard).toEqual([[cookie("lc"), "inserted", false]]);
   });
 
   it("refuses a change to a session nobody made", () => {
@@ -71,7 +98,7 @@ describe(createSessionCalls, () => {
     expect(() =>
       calls.heardCookie({
         cause: "inserted",
-        cookie: { name: "lc", value: "1" },
+        cookie: cookie("lc"),
         removed: false,
         session: "persist:b",
         type: "cookie_changed",

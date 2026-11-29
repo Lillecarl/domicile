@@ -36,6 +36,40 @@ export const certificateSchema = z.object({
 /** console-message's level, by Electron's name. */
 export const consoleLevelSchema = z.enum(["debug", "info", "warning", "error"]);
 
+/** A cookie's SameSite, as Electron names it. */
+export const cookieSameSiteSchema = z.enum([
+  "unspecified",
+  "no_restriction",
+  "lax",
+  "strict",
+]);
+
+/** Electron's Cookie, as session.cookies shows it. */
+export const cookieSchema = z.object({
+  domain: z.string(),
+  expirationDate: z.number().optional(),
+  hostOnly: z.boolean(),
+  httpOnly: z.boolean(),
+  name: z.string(),
+  path: z.string(),
+  sameSite: cookieSameSiteSchema,
+  secure: z.boolean(),
+  session: z.boolean(),
+  value: z.string(),
+});
+
+/** Why a cookie changed, as session.cookies' `changed` names it. */
+export const cookieChangeCauseSchema = z.enum([
+  "inserted",
+  "inserted-no-change-overwrite",
+  "inserted-no-value-change-overwrite",
+  "explicit",
+  "overwrite",
+  "expired",
+  "evicted",
+  "expired-overwrite",
+]);
+
 /** A download's DownloadItem state, by Electron's names. */
 export const downloadStateSchema = z.enum([
   "progressing",
@@ -176,6 +210,22 @@ export const inputEventSchema = z.object({
   wheel_ticks_y: z.number().optional(),
   x: z.number().optional(),
   y: z.number().optional(),
+});
+
+/** How far a service worker is in running, as Electron's `running-status-changed` names it. */
+export const serviceWorkerRunningStatusSchema = z.enum([
+  "starting",
+  "running",
+  "stopping",
+  "stopped",
+]);
+
+/** A service worker that runs: Electron's ServiceWorkerInfo, by its version. */
+export const runningServiceWorkerSchema = z.object({
+  render_process_id: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+  scope: z.string(),
+  script_url: z.string(),
+  version_id: z.number().int(),
 });
 
 /** A line the engine writes and electron-host reads. */
@@ -664,5 +714,53 @@ export const electronEventSchema = z.union([
     type: z.literal("select_client_certificate"),
     url: z.string(),
     window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+  }),
+  z.object({
+    call: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    error: z.string().optional(),
+    result: z.unknown().optional(),
+    type: z.literal("session_result"),
+  }),
+  z.object({
+    cause: cookieChangeCauseSchema,
+    cookie: cookieSchema,
+    removed: z.boolean(),
+    session: z.string(),
+    type: z.literal("cookie_changed"),
+  }),
+  z.object({
+    allow_credentials: z.boolean(),
+    session: z.string(),
+    type: z.literal("preconnect"),
+    url: z.string(),
+  }),
+  z.object({
+    language: z.string(),
+    type: z.literal("spellcheck_dictionary_initialized"),
+  }),
+  z.object({
+    type: z.literal("gpu_info_update"),
+  }),
+  z.object({
+    running_status: serviceWorkerRunningStatusSchema,
+    session: z.string(),
+    type: z.literal("service_worker_running_status"),
+    version_id: z.number().int(),
+    worker: runningServiceWorkerSchema.optional(),
+  }),
+  z.object({
+    scope: z.string(),
+    session: z.string(),
+    type: z.literal("service_worker_registration_completed"),
+  }),
+  z.object({
+    level: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    line_number: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    message: z.string(),
+    session: z.string(),
+    source: z.string(),
+    source_url: z.string(),
+    type: z.literal("service_worker_console_message"),
+    version_id: z.number().int(),
   }),
 ]);

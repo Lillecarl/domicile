@@ -6,6 +6,11 @@
 import { EventEmitter } from "node:events";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
+import type { EngineEvent } from "../engine";
+import {
+  cookieSchema,
+  runningServiceWorkerSchema,
+} from "../engine-wire-schemas";
 import type { ElectronRequest } from "../engine-wire-types";
 
 /** The calls the host makes on a session, by their names on the wire. */
@@ -35,13 +40,7 @@ export type SessionResult =
     };
 
 /** A change to a watched session's cookies, as the engine says it. */
-export type CookieChanged = {
-  readonly type: "cookie_changed";
-  readonly session: string;
-  readonly cookie: Cookie;
-  readonly cause: string;
-  readonly removed: boolean;
-};
+export type CookieChanged = Extract<EngineEvent, { type: "cookie_changed" }>;
 
 /** Electron's `CookiesGetFilter`. */
 export type CookiesGetFilter = {
@@ -68,18 +67,7 @@ export type CookiesSetDetails = {
 };
 
 /** Electron's `Cookie`, as the engine gives it. */
-export type Cookie = {
-  readonly name: string;
-  readonly value: string;
-  readonly domain?: string;
-  readonly hostOnly?: boolean;
-  readonly path?: string;
-  readonly secure?: boolean;
-  readonly httpOnly?: boolean;
-  readonly session?: boolean;
-  readonly expirationDate?: number;
-  readonly sameSite?: string;
-};
+export type Cookie = z.infer<typeof cookieSchema>;
 
 /** Electron's `Cookies`. */
 export type Cookies = {
@@ -150,12 +138,7 @@ export type SharedDictionaryUsageInfo = SharedDictionaryIsolationKey & {
 };
 
 /** A running service worker, as the engine says it. */
-export type RunningServiceWorker = {
-  readonly version_id: number;
-  readonly scope: string;
-  readonly script_url: string;
-  readonly render_process_id: number;
-};
+export type RunningServiceWorker = z.infer<typeof runningServiceWorkerSchema>;
 
 /** What one session has of these calls. */
 export type SessionCalls = {
@@ -197,7 +180,7 @@ export type SessionCalls = {
   >;
   /**
    * Has the engine say each change to the session's service workers, as
-   * `service_worker` events; gives the ones running now.
+   * `service_worker_*` events; gives the ones running now.
    */
   readonly watchServiceWorkers: () => Promise<RunningServiceWorker[]>;
 };
@@ -235,14 +218,7 @@ const wireResolvedHost = z.object({
   ),
 });
 
-const wireRunningWorkers = z.array(
-  z.object({
-    render_process_id: z.number(),
-    scope: z.string(),
-    script_url: z.string(),
-    version_id: z.number(),
-  }),
-);
+const wireRunningWorkers = z.array(runningServiceWorkerSchema);
 
 const isolationKey = (key: SharedDictionaryIsolationKey) => ({
   frame_origin: key.frameOrigin,
@@ -350,18 +326,20 @@ export const createSessionCalls = (
       cookies: Object.assign<EventEmitter, Cookies>(cookiesEmitter(session), {
         flushStore: () => nothing(call(session, { method: "cookies_flush" })),
         get: async (filter) =>
-          (await call(session, {
-            filter: defined({
-              domain: filter.domain,
-              http_only: filter.httpOnly,
-              name: filter.name,
-              path: filter.path,
-              secure: filter.secure,
-              session: filter.session,
-              url: filter.url,
+          z.array(cookieSchema).parse(
+            await call(session, {
+              filter: defined({
+                domain: filter.domain,
+                http_only: filter.httpOnly,
+                name: filter.name,
+                path: filter.path,
+                secure: filter.secure,
+                session: filter.session,
+                url: filter.url,
+              }),
+              method: "cookies_get",
             }),
-            method: "cookies_get",
-          })) as Cookie[],
+          ),
         remove: (url, name) =>
           nothing(call(session, { method: "cookies_remove", name, url })),
         set: (details) =>

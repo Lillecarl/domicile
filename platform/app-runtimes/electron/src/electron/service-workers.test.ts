@@ -46,19 +46,17 @@ describe(createServiceWorkers, () => {
     );
 
     heard({
-      event: "running_status",
       running_status: "running",
       session: "",
-      type: "service_worker",
+      type: "service_worker_running_status",
       version_id: 2,
       worker: worker(2),
     });
     expect(Object.keys(serviceWorkers.getAllRunning())).toEqual(["2"]);
     heard({
-      event: "running_status",
       running_status: "stopped",
       session: "",
-      type: "service_worker",
+      type: "service_worker_running_status",
       version_id: 2,
     });
 
@@ -81,20 +79,18 @@ describe(createServiceWorkers, () => {
     );
 
     heard({
-      event: "registration_completed",
       scope: "https://a.test/",
       session: "",
-      type: "service_worker",
+      type: "service_worker_registration_completed",
     });
     heard({
-      event: "console_message",
       level: 2,
       line_number: 3,
       message: "hi",
       session: "",
       source: "console-api",
       source_url: "https://a.test/sw.js",
-      type: "service_worker",
+      type: "service_worker_console_message",
       version_id: 2,
     });
 

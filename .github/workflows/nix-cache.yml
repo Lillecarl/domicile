@@ -28,6 +28,8 @@ permissions:
 jobs:
   push:
     runs-on: ubuntu-latest
+    # The cache's signing key is only in `publish`, which only main may use.
+    environment: publish
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7

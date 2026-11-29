@@ -128,6 +128,9 @@ base::DictValue FieldsOf(const EventPortClosed& value);
 base::DictValue FieldsOf(const EventJavascriptResult& value);
 base::DictValue FieldsOf(const EventProtocolRequest& value);
 base::DictValue FieldsOf(const EventWebRequest& value);
+base::DictValue FieldsOf(const EventPermissionRequest& value);
+base::DictValue FieldsOf(const EventWillDownload& value);
+base::DictValue FieldsOf(const EventDownloadUpdated& value);
 
 template <typename T>
 base::Value ValueOf(const std::optional<T>& value) {
@@ -640,6 +643,61 @@ base::DictValue FieldsOf(const EventWebRequest& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const EventPermissionRequest& value) {
+  base::DictValue dict;
+  dict.Set("ask", ValueOf(value.ask));
+  if (value.media_types) {
+    dict.Set("media_types", ValueOf(*value.media_types));
+  }
+  dict.Set("permission", ValueOf(value.permission));
+  dict.Set("requesting_url", ValueOf(value.requesting_url));
+  dict.Set("session", ValueOf(value.session));
+  if (value.window) {
+    dict.Set("window", ValueOf(*value.window));
+  }
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventWillDownload& value) {
+  base::DictValue dict;
+  dict.Set("content_disposition", ValueOf(value.content_disposition));
+  dict.Set("download", ValueOf(value.download));
+  dict.Set("etag", ValueOf(value.etag));
+  dict.Set("filename", ValueOf(value.filename));
+  dict.Set("has_user_gesture", ValueOf(value.has_user_gesture));
+  dict.Set("initiator_origin", ValueOf(value.initiator_origin));
+  dict.Set("last_modified", ValueOf(value.last_modified));
+  dict.Set("mime_type", ValueOf(value.mime_type));
+  dict.Set("session", ValueOf(value.session));
+  dict.Set("start_time", ValueOf(value.start_time));
+  dict.Set("total_bytes", ValueOf(value.total_bytes));
+  dict.Set("url", ValueOf(value.url));
+  dict.Set("url_chain", ValueOf(value.url_chain));
+  if (value.window) {
+    dict.Set("window", ValueOf(*value.window));
+  }
+  return dict;
+}
+
+base::DictValue FieldsOf(const EventDownloadUpdated& value) {
+  base::DictValue dict;
+  dict.Set("bytes_per_second", ValueOf(value.bytes_per_second));
+  dict.Set("can_resume", ValueOf(value.can_resume));
+  dict.Set("done", ValueOf(value.done));
+  dict.Set("download", ValueOf(value.download));
+  if (value.end_time) {
+    dict.Set("end_time", ValueOf(*value.end_time));
+  }
+  dict.Set("filename", ValueOf(value.filename));
+  dict.Set("mime_type", ValueOf(value.mime_type));
+  dict.Set("paused", ValueOf(value.paused));
+  dict.Set("received_bytes", ValueOf(value.received_bytes));
+  dict.Set("save_path", ValueOf(value.save_path));
+  dict.Set("state", ValueOf(value.state));
+  dict.Set("total_bytes", ValueOf(value.total_bytes));
+  return dict;
+}
+
 }  // namespace
 
 base::DictValue WriteLine(const EventReady& line) {
@@ -864,6 +922,24 @@ base::DictValue WriteLine(const EventWebRequest& line) {
   return dict;
 }
 
+base::DictValue WriteLine(const EventPermissionRequest& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "permission_request");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventWillDownload& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "will_download");
+  return dict;
+}
+
+base::DictValue WriteLine(const EventDownloadUpdated& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "download_updated");
+  return dict;
+}
+
 std::string_view NameOf(MediaType value) {
   switch (value) {
     case MediaType::kNone:
@@ -890,6 +966,20 @@ std::string_view NameOf(AppCommand value) {
       return "browser-backward";
     case AppCommand::kBrowserForward:
       return "browser-forward";
+  }
+  NOTREACHED();
+}
+
+std::string_view NameOf(DownloadState value) {
+  switch (value) {
+    case DownloadState::kProgressing:
+      return "progressing";
+    case DownloadState::kCompleted:
+      return "completed";
+    case DownloadState::kCanceled:
+      return "canceled";
+    case DownloadState::kInterrupted:
+      return "interrupted";
   }
   NOTREACHED();
 }

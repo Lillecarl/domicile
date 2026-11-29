@@ -9,17 +9,13 @@ import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import { z } from "zod";
 import type {
-  DownloadMessage,
   IncomingDownloadUpdate,
   IncomingWillDownload,
 } from "./electron/downloads";
 import type { PageMethod } from "./electron/page-control";
 import type { PageEventRequest } from "./electron/page-events";
 import { pageEventSchemas } from "./electron/page-events";
-import type {
-  IncomingPermissionRequest,
-  PermissionMessage,
-} from "./electron/permissions";
+import type { IncomingPermissionRequest } from "./electron/permissions";
 import type { IncomingRequest } from "./electron/protocol";
 import type { RegisteredScheme } from "./electron/schemes";
 import type { ServiceWorkerEvent } from "./electron/service-workers";
@@ -86,8 +82,6 @@ export type EngineRequest =
       readonly call: number;
     } & PageMethod)
   | SessionCallMessage
-  | PermissionMessage
-  | DownloadMessage
   | PageEventRequest
   | SignInMessage;
 
@@ -248,47 +242,6 @@ const engineEvent = z.discriminatedUnion("type", [
     type: z.literal("spellcheck_dictionary_initialized"),
   }),
   z.object({ type: z.literal("gpu_info_update") }),
-  z.object({
-    ask: z.number(),
-    media_types: z.array(z.string()).optional(),
-    permission: z.string(),
-    requesting_url: z.string(),
-    session: z.string(),
-    type: z.literal("permission_request"),
-    window: z.number().optional(),
-  }),
-  z.object({
-    content_disposition: z.string(),
-    download: z.number(),
-    etag: z.string(),
-    filename: z.string(),
-    has_user_gesture: z.boolean(),
-    initiator_origin: z.string(),
-    last_modified: z.string(),
-    mime_type: z.string(),
-    session: z.string(),
-    start_time: z.number(),
-    total_bytes: z.number(),
-    type: z.literal("will_download"),
-    url: z.string(),
-    url_chain: z.array(z.string()),
-    window: z.number().optional(),
-  }),
-  z.object({
-    bytes_per_second: z.number(),
-    can_resume: z.boolean(),
-    done: z.boolean(),
-    download: z.number(),
-    end_time: z.number().optional(),
-    filename: z.string(),
-    mime_type: z.string(),
-    paused: z.boolean(),
-    received_bytes: z.number(),
-    save_path: z.string(),
-    state: z.enum(["progressing", "completed", "canceled", "interrupted"]),
-    total_bytes: z.number(),
-    type: z.literal("download_updated"),
-  }),
   ...pageEventSchemas,
   ...signInEvents,
 ]);

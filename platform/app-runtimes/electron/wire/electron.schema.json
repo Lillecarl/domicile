@@ -5,6 +5,16 @@
       "enum": ["browser-backward", "browser-forward"],
       "type": "string"
     },
+    "DownloadAction": {
+      "description": "What download_control does: DownloadItem's pause, resume or cancel.",
+      "enum": ["pause", "resume", "cancel"],
+      "type": "string"
+    },
+    "DownloadState": {
+      "description": "A download's DownloadItem state, by Electron's names.",
+      "enum": ["progressing", "completed", "canceled", "interrupted"],
+      "type": "string"
+    },
     "EditCommand": {
       "description": "What webContents.undo and the rest of the Edit menu do at the page's focus.",
       "enum": [
@@ -1269,6 +1279,211 @@
             "referrer"
           ],
           "type": "object"
+        },
+        {
+          "description": "A page's permission request, which waits for a permission_answer.",
+          "properties": {
+            "ask": {
+              "description": "Names the request in its answer, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "media_types": {
+              "description": "media's kinds: video, audio. Left out when it has none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "permission": {
+              "description": "Electron's name for it: media, geolocation, notifications...",
+              "type": "string"
+            },
+            "requesting_url": {
+              "description": "The origin that asked.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "permission_request",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked, if a page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "ask",
+            "session",
+            "permission",
+            "requesting_url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A download a page started, as will-download's DownloadItem first reads it. It waits for a download_answer.",
+          "properties": {
+            "content_disposition": {
+              "description": "Its Content-Disposition header.",
+              "type": "string"
+            },
+            "download": {
+              "description": "Names the download from here on, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "etag": {
+              "description": "Its ETag header.",
+              "type": "string"
+            },
+            "filename": {
+              "description": "The name it would be saved under.",
+              "type": "string"
+            },
+            "has_user_gesture": {
+              "description": "Whether a user gesture started it.",
+              "type": "boolean"
+            },
+            "initiator_origin": {
+              "description": "The origin that started it.",
+              "type": "string"
+            },
+            "last_modified": {
+              "description": "Its Last-Modified header.",
+              "type": "string"
+            },
+            "mime_type": {
+              "description": "Its MIME type.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "start_time": {
+              "description": "When it started, in seconds since the epoch.",
+              "type": "number"
+            },
+            "total_bytes": {
+              "description": "Its size, or 0 when unknown.",
+              "type": "number"
+            },
+            "type": {
+              "const": "will_download",
+              "type": "string"
+            },
+            "url": {
+              "description": "Its URL.",
+              "type": "string"
+            },
+            "url_chain": {
+              "description": "The redirects it followed, `url` last.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "window": {
+              "description": "The window whose page started it, if a page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "download",
+            "session",
+            "url",
+            "url_chain",
+            "filename",
+            "mime_type",
+            "total_bytes",
+            "content_disposition",
+            "has_user_gesture",
+            "start_time",
+            "etag",
+            "last_modified",
+            "initiator_origin"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "How a download goes.",
+          "properties": {
+            "bytes_per_second": {
+              "description": "How fast it goes.",
+              "type": "number"
+            },
+            "can_resume": {
+              "description": "Whether it can resume.",
+              "type": "boolean"
+            },
+            "done": {
+              "description": "Finished for good: completed, canceled, or interrupted past resuming.",
+              "type": "boolean"
+            },
+            "download": {
+              "description": "The download, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "end_time": {
+              "description": "When it finished, in seconds since the epoch. Left out until then.",
+              "type": "number"
+            },
+            "filename": {
+              "description": "The name it is saved under.",
+              "type": "string"
+            },
+            "mime_type": {
+              "description": "Its MIME type.",
+              "type": "string"
+            },
+            "paused": {
+              "description": "Whether it is paused.",
+              "type": "boolean"
+            },
+            "received_bytes": {
+              "description": "The bytes it has.",
+              "type": "number"
+            },
+            "save_path": {
+              "description": "Where it is saved.",
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/DownloadState"
+            },
+            "total_bytes": {
+              "description": "Its size, or 0 when unknown.",
+              "type": "number"
+            },
+            "type": {
+              "const": "download_updated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "download",
+            "state",
+            "done",
+            "paused",
+            "can_resume",
+            "received_bytes",
+            "total_bytes",
+            "bytes_per_second",
+            "save_path",
+            "filename",
+            "mime_type"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2417,6 +2632,89 @@
             }
           },
           "required": ["type", "ask"],
+          "type": "object"
+        },
+        {
+          "description": "The session's permission request handler is set, or cleared when `handle` is false: its pages' permission requests go to the app, or are the shell's.",
+          "properties": {
+            "handle": {
+              "description": "Whether the app answers the session's permission requests.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "permission_handler",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "handle"],
+          "type": "object"
+        },
+        {
+          "description": "The handler's answer to a permission_request.",
+          "properties": {
+            "ask": {
+              "description": "The permission_request's ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "granted": {
+              "description": "Whether to grant it.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "permission_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "granted"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a will_download: save it at `path`, cancel it, or, with neither, ask the user where.",
+          "properties": {
+            "cancel": {
+              "default": false,
+              "description": "Cancel the download.",
+              "type": "boolean"
+            },
+            "download": {
+              "description": "The will_download's download, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "path": {
+              "description": "An absolute path to save it at.",
+              "type": "string"
+            },
+            "type": {
+              "const": "download_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "download"],
+          "type": "object"
+        },
+        {
+          "description": "What the app does to a download.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/DownloadAction"
+            },
+            "download": {
+              "description": "The download, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "download_control",
+              "type": "string"
+            }
+          },
+          "required": ["type", "download", "action"],
           "type": "object"
         }
       ]

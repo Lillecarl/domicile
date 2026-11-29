@@ -610,6 +610,48 @@ struct RequestWebRequestAnswer {
   std::optional<std::string> status_line;
 };
 
+// The session's permission request handler is set, or cleared when `handle` is
+// false: its pages' permission requests go to the app, or are the shell's.
+struct RequestPermissionHandler {
+  // Whether the app answers the session's permission requests.
+  bool handle = false;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+};
+
+// The handler's answer to a permission_request.
+struct RequestPermissionAnswer {
+  // The permission_request's ask, from 1.
+  int32_t ask = 0;
+  // Whether to grant it.
+  bool granted = false;
+};
+
+// The app's answer to a will_download: save it at `path`, cancel it, or, with
+// neither, ask the user where.
+struct RequestDownloadAnswer {
+  // Cancel the download.
+  bool cancel = false;
+  // The will_download's download, from 1.
+  int32_t download = 0;
+  // An absolute path to save it at.
+  std::optional<std::string> path;
+};
+
+// What download_control does: DownloadItem's pause, resume or cancel.
+enum class DownloadAction {
+  kPause,
+  kResume,
+  kCancel,
+};
+
+// What the app does to a download.
+struct RequestDownloadControl {
+  DownloadAction action;
+  // The download, from 1.
+  int32_t download = 0;
+};
+
 // A line electron-host writes and the engine reads.
 // Which one its `type` names.
 using Request = std::variant<
@@ -654,7 +696,11 @@ using Request = std::variant<
     RequestProtocolData,
     RequestProtocolEnd,
     RequestWebRequestListen,
-    RequestWebRequestAnswer>;
+    RequestWebRequestAnswer,
+    RequestPermissionHandler,
+    RequestPermissionAnswer,
+    RequestDownloadAnswer,
+    RequestDownloadControl>;
 
 // Each enum's value by its name on the wire.
 std::string_view NameOf(WindowOpenAction value);
@@ -663,6 +709,7 @@ std::string_view NameOf(StopFindAction value);
 std::string_view NameOf(MenuItemType value);
 std::string_view NameOf(MessageBoxType value);
 std::string_view NameOf(WebRequestEvent value);
+std::string_view NameOf(DownloadAction value);
 
 // `line` as the Request its `type` names, or where and why it is not
 // one. A `type` this engine does not read is an error too: ask

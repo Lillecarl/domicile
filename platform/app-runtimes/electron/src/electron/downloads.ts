@@ -4,62 +4,31 @@
 // "Requests" in docs/architecture/ELECTRON-APPS.md.
 
 import { EventEmitter } from "node:events";
+import type { z } from "zod";
+import type { electronEventSchema } from "../engine-wire-schemas";
+import type { ElectronRequest } from "../engine-wire-types";
 
 /** What the host tells the engine of a download. */
-export type DownloadMessage =
-  | {
-      readonly type: "download_answer";
-      readonly download: number;
-      readonly path?: string;
-      readonly cancel?: true;
-    }
-  | {
-      readonly type: "download_control";
-      readonly download: number;
-      readonly action: "pause" | "resume" | "cancel";
-    };
+export type DownloadMessage = Extract<
+  ElectronRequest,
+  { readonly type: "download_answer" | "download_control" }
+>;
+
+type EngineEvent = z.infer<typeof electronEventSchema>;
 
 /** A download a page started, as the engine asks about it. */
-export type IncomingWillDownload = {
-  readonly type: "will_download";
-  readonly download: number;
-  readonly session: string;
-  readonly window?: number | undefined;
-  readonly url: string;
-  readonly url_chain: string[];
-  readonly filename: string;
-  readonly mime_type: string;
-  readonly total_bytes: number;
-  readonly content_disposition: string;
-  readonly has_user_gesture: boolean;
-  readonly start_time: number;
-  readonly etag: string;
-  readonly last_modified: string;
-  readonly initiator_origin: string;
-};
+export type IncomingWillDownload = Extract<
+  EngineEvent,
+  { type: "will_download" }
+>;
 
 /** How a download goes, as the engine says. */
-export type IncomingDownloadUpdate = {
-  readonly type: "download_updated";
-  readonly download: number;
-  readonly state: EngineDownloadState;
-  readonly done: boolean;
-  readonly paused: boolean;
-  readonly can_resume: boolean;
-  readonly received_bytes: number;
-  readonly total_bytes: number;
-  readonly bytes_per_second: number;
-  readonly save_path: string;
-  readonly filename: string;
-  readonly mime_type: string;
-  readonly end_time?: number | undefined;
-};
+export type IncomingDownloadUpdate = Extract<
+  EngineEvent,
+  { type: "download_updated" }
+>;
 
-export type EngineDownloadState =
-  | "progressing"
-  | "completed"
-  | "canceled"
-  | "interrupted";
+export type EngineDownloadState = IncomingDownloadUpdate["state"];
 
 /** Electron's name for a canceled download, spelled the British way. */
 const electronCanceled = "cancelled";

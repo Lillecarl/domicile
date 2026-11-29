@@ -10,6 +10,14 @@ import { z } from "zod";
 /** The mouse's back or forward button, as Electron's app-command names it. */
 export const appCommandSchema = z.enum(["browser-backward", "browser-forward"]);
 
+/** A download's DownloadItem state, by Electron's names. */
+export const downloadStateSchema = z.enum([
+  "progressing",
+  "completed",
+  "canceled",
+  "interrupted",
+]);
+
 /** What the page can do at a context menu's focus. */
 export const editFlagsSchema = z.object({
   can_copy: z.boolean(),
@@ -374,5 +382,46 @@ export const electronEventSchema = z.union([
     type: z.literal("web_request"),
     url: z.string(),
     window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+  }),
+  z.object({
+    ask: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    media_types: z.array(z.string()).optional(),
+    permission: z.string(),
+    requesting_url: z.string(),
+    session: z.string(),
+    type: z.literal("permission_request"),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+  }),
+  z.object({
+    content_disposition: z.string(),
+    download: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    etag: z.string(),
+    filename: z.string(),
+    has_user_gesture: z.boolean(),
+    initiator_origin: z.string(),
+    last_modified: z.string(),
+    mime_type: z.string(),
+    session: z.string(),
+    start_time: z.number(),
+    total_bytes: z.number(),
+    type: z.literal("will_download"),
+    url: z.string(),
+    url_chain: z.array(z.string()),
+    window: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+  }),
+  z.object({
+    bytes_per_second: z.number(),
+    can_resume: z.boolean(),
+    done: z.boolean(),
+    download: z.number().int().min(-2_147_483_648).max(2_147_483_647),
+    end_time: z.number().optional(),
+    filename: z.string(),
+    mime_type: z.string(),
+    paused: z.boolean(),
+    received_bytes: z.number(),
+    save_path: z.string(),
+    state: downloadStateSchema,
+    total_bytes: z.number(),
+    type: z.literal("download_updated"),
   }),
 ]);

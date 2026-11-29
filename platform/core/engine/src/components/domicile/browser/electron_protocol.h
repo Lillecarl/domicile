@@ -988,7 +988,7 @@ struct ElectronDownloadAnswer {
 
 // What the app does to download `download`: DownloadItem's pause, resume
 // and cancel.
-enum class ElectronDownloadAction { kPause, kResume, kCancel };
+using ElectronDownloadAction = electron_wire::DownloadAction;
 struct ElectronDownloadControlCall {
   int download = 0;
   ElectronDownloadAction action = ElectronDownloadAction::kPause;
@@ -1021,12 +1021,7 @@ struct ElectronDownloadDetails {
 };
 
 // A download's DownloadItem state.
-enum class ElectronDownloadState {
-  kProgressing,
-  kCompleted,
-  kCanceled,
-  kInterrupted,
-};
+using ElectronDownloadState = electron_wire::DownloadState;
 
 // How a download goes, for its DownloadItem's `updated` and `done`.
 struct ElectronDownloadProgress {

@@ -3,30 +3,21 @@
 // requests instead of the shell. See "Requests" in
 // docs/architecture/ELECTRON-APPS.md.
 
-/** What the host tells the engine of a session's permission handler. */
-export type PermissionMessage =
-  | {
-      readonly type: "permission_handler";
-      readonly session: string;
-      readonly handle: boolean;
-    }
-  | {
-      readonly type: "permission_answer";
-      readonly ask: number;
-      readonly granted: boolean;
-    };
+import type { z } from "zod";
+import type { electronEventSchema } from "../engine-wire-schemas";
+import type { ElectronRequest } from "../engine-wire-types";
+
+/** What the host tells the engine of a session's permission requests. */
+export type PermissionMessage = Extract<
+  ElectronRequest,
+  { readonly type: "permission_handler" | "permission_answer" }
+>;
 
 /** A page's permission request, as the engine sends it. */
-export type IncomingPermissionRequest = {
-  readonly ask: number;
-  readonly session: string;
-  readonly window?: number | undefined;
-  /** Electron's name for it: "media", "geolocation", "notifications"... */
-  readonly permission: string;
-  readonly requesting_url: string;
-  /** "media"'s kinds: "video", "audio". */
-  readonly media_types?: string[] | undefined;
-};
+export type IncomingPermissionRequest = Omit<
+  Extract<z.infer<typeof electronEventSchema>, { type: "permission_request" }>,
+  "type"
+>;
 
 /** What Electron hands a permission request handler as its details. */
 export type PermissionRequestDetails = {

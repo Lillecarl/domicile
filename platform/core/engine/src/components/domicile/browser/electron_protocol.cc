@@ -93,89 +93,6 @@ base::expected<std::string, std::string> SessionIn(
   }
 }
 
-base::expected<ElectronRequest, ElectronRefusal> ParsePermissionHandler(
-    const base::DictValue& request) {
-  base::expected<std::string, std::string> session =
-      SessionIn(request, /*optional=*/false);
-  const std::optional<bool> handle = request.FindBool("handle");
-  if (!session.has_value()) {
-    return Refuse(std::move(session.error()));
-  } else if (!handle.has_value()) {
-    return Refuse("\"handle\" must be true or false");
-  }
-  return ElectronPermissionHandler{.session = std::move(*session),
-                                   .handle = *handle};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParsePermissionAnswer(
-    const base::DictValue& request) {
-  const std::optional<int> ask = request.FindInt("ask");
-  const std::optional<bool> granted = request.FindBool("granted");
-  if (!ask.has_value() || *ask < 1) {
-    return Refuse("\"ask\" must be a whole number from 1");
-  } else if (!granted.has_value()) {
-    return Refuse("\"granted\" must be true or false");
-  }
-  return ElectronPermissionAnswer{.ask = *ask, .granted = *granted};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseDownloadAnswer(
-    const base::DictValue& request) {
-  const std::optional<int> download = request.FindInt("download");
-  const base::Value* path = request.Find("path");
-  const base::Value* cancel = request.Find("cancel");
-  if (!download.has_value() || *download < 1) {
-    return Refuse("\"download\" must be a whole number from 1");
-  } else if (path != nullptr &&
-             (!path->is_string() ||
-              !base::FilePath(path->GetString()).IsAbsolute())) {
-    return Refuse("\"path\" must be an absolute path");
-  } else if (cancel != nullptr && !cancel->is_bool()) {
-    return Refuse("\"cancel\" must be true or false");
-  } else if (path != nullptr && cancel != nullptr && cancel->GetBool()) {
-    return Refuse("a download_answer cancels or names a path, not both");
-  }
-  return ElectronDownloadAnswer{
-      .download = *download,
-      .path = path == nullptr
-                  ? std::nullopt
-                  : std::optional(base::FilePath(path->GetString())),
-      .cancel = cancel != nullptr && cancel->GetBool()};
-}
-
-base::expected<ElectronRequest, ElectronRefusal> ParseDownloadControl(
-    const base::DictValue& request) {
-  const std::optional<int> download = request.FindInt("download");
-  const std::string* action = request.FindString("action");
-  if (!download.has_value() || *download < 1) {
-    return Refuse("\"download\" must be a whole number from 1");
-  } else if (action != nullptr && *action == "pause") {
-    return ElectronDownloadControlCall{
-        .download = *download, .action = ElectronDownloadAction::kPause};
-  } else if (action != nullptr && *action == "resume") {
-    return ElectronDownloadControlCall{
-        .download = *download, .action = ElectronDownloadAction::kResume};
-  } else if (action != nullptr && *action == "cancel") {
-    return ElectronDownloadControlCall{
-        .download = *download, .action = ElectronDownloadAction::kCancel};
-  }
-  return Refuse("\"action\" must be \"pause\", \"resume\" or \"cancel\"");
-}
-
-std::string_view DownloadStateName(ElectronDownloadState state) {
-  switch (state) {
-    case ElectronDownloadState::kProgressing:
-      return "progressing";
-    case ElectronDownloadState::kCompleted:
-      return "completed";
-    case ElectronDownloadState::kCanceled:
-      return "canceled";
-    case ElectronDownloadState::kInterrupted:
-      return "interrupted";
-  }
-  NOTREACHED();
-}
-
 // `headers` as the wire's [name, value] pairs.
 std::vector<std::array<std::string, 2>> PairsOf(
     const ElectronHeaders& headers) {
@@ -1131,6 +1048,45 @@ Read Convert(electron_wire::RequestWebRequestListen line) {
                                       line.events.begin(), line.events.end())};
 }
 
+Read Convert(electron_wire::RequestPermissionHandler line) {
+  return ElectronPermissionHandler{.session = std::move(line.session),
+                                   .handle = line.handle};
+}
+
+Read Convert(electron_wire::RequestPermissionAnswer line) {
+  if (line.ask < 1) {
+    return Refuse("\"ask\" must be a whole number from 1");
+  }
+  return ElectronPermissionAnswer{.ask = line.ask, .granted = line.granted};
+}
+
+constexpr std::string_view kNotDownload =
+    "\"download\" must be a whole number from 1";
+
+Read Convert(electron_wire::RequestDownloadAnswer line) {
+  if (line.download < 1) {
+    return Refuse(std::string(kNotDownload));
+  } else if (line.path.has_value() &&
+             !base::FilePath(*line.path).IsAbsolute()) {
+    return Refuse("\"path\" must be an absolute path");
+  } else if (line.path.has_value() && line.cancel) {
+    return Refuse("a download_answer cancels or names a path, not both");
+  }
+  return ElectronDownloadAnswer{
+      .download = line.download,
+      .path = line.path.has_value() ? std::optional(base::FilePath(*line.path))
+                                    : std::nullopt,
+      .cancel = line.cancel};
+}
+
+Read Convert(electron_wire::RequestDownloadControl line) {
+  if (line.download < 1) {
+    return Refuse(std::string(kNotDownload));
+  }
+  return ElectronDownloadControlCall{.download = line.download,
+                                     .action = line.action};
+}
+
 Read Convert(electron_wire::RequestWebRequestAnswer line) {
   if (line.ask < 1) {
     return Refuse("\"ask\" must be a whole number from 1");
@@ -1211,14 +1167,6 @@ base::expected<ElectronRequest, ElectronRefusal> ParseElectronRequest(
     return ParseSessionCall(*request);
   } else if (*type == "page_call") {
     return ParsePageCall(*request);
-  } else if (*type == "permission_handler") {
-    return ParsePermissionHandler(*request);
-  } else if (*type == "permission_answer") {
-    return ParsePermissionAnswer(*request);
-  } else if (*type == "download_answer") {
-    return ParseDownloadAnswer(*request);
-  } else if (*type == "download_control") {
-    return ParseDownloadControl(*request);
   } else if (IsElectronSignInReply(*type)) {
     base::expected<ElectronSignInReply, std::string> reply =
         ParseElectronSignInReply(*type, *request);
@@ -1382,74 +1330,59 @@ std::string ElectronPermissionRequest(
     std::optional<ElectronWindow> window,
     std::string_view session,
     const ElectronPermissionDetails& details) {
-  base::DictValue line;
-  line.Set("type", "permission_request");
-  line.Set("ask", ask);
-  if (window.has_value()) {
-    line.Set("window", *window);
-  }
-  line.Set("session", session);
-  line.Set("permission", details.permission);
-  line.Set("requesting_url", details.requesting_url.spec());
-  if (!details.media_types.empty()) {
-    base::ListValue types;
-    for (const std::string& type : details.media_types) {
-      types.Append(type);
-    }
-    line.Set("media_types", std::move(types));
-  }
-  return Line(std::move(line));
+  return LineOf(electron_wire::EventPermissionRequest{
+      .ask = ask,
+      .media_types = details.media_types.empty()
+                         ? std::nullopt
+                         : std::optional(details.media_types),
+      .permission = details.permission,
+      .requesting_url = details.requesting_url.spec(),
+      .session = std::string(session),
+      .window = window});
 }
 
 std::string ElectronWillDownload(int download,
                                  std::optional<ElectronWindow> window,
                                  std::string_view session,
                                  const ElectronDownloadDetails& details) {
-  base::DictValue line;
-  line.Set("type", "will_download");
-  line.Set("download", download);
-  if (window.has_value()) {
-    line.Set("window", *window);
-  }
-  line.Set("session", session);
-  line.Set("url", details.url.possibly_invalid_spec());
-  base::ListValue chain;
+  std::vector<std::string> chain;
+  chain.reserve(details.url_chain.size());
   for (const GURL& url : details.url_chain) {
-    chain.Append(url.possibly_invalid_spec());
+    chain.push_back(url.possibly_invalid_spec());
   }
-  line.Set("url_chain", std::move(chain));
-  line.Set("filename", details.filename);
-  line.Set("mime_type", details.mime_type);
-  // A double: a size may not fit an int.
-  line.Set("total_bytes", static_cast<double>(details.total_bytes));
-  line.Set("content_disposition", details.content_disposition);
-  line.Set("has_user_gesture", details.has_user_gesture);
-  line.Set("start_time", details.start_time);
-  line.Set("etag", details.etag);
-  line.Set("last_modified", details.last_modified);
-  line.Set("initiator_origin", details.initiator_origin);
-  return Line(std::move(line));
+  // Sizes go as doubles: a size may not fit an int.
+  return LineOf(electron_wire::EventWillDownload{
+      .content_disposition = details.content_disposition,
+      .download = download,
+      .etag = details.etag,
+      .filename = details.filename,
+      .has_user_gesture = details.has_user_gesture,
+      .initiator_origin = details.initiator_origin,
+      .last_modified = details.last_modified,
+      .mime_type = details.mime_type,
+      .session = std::string(session),
+      .start_time = details.start_time,
+      .total_bytes = static_cast<double>(details.total_bytes),
+      .url = details.url.possibly_invalid_spec(),
+      .url_chain = std::move(chain),
+      .window = window});
 }
 
 std::string ElectronDownloadUpdated(int download,
                                     const ElectronDownloadProgress& progress) {
-  base::DictValue line;
-  line.Set("type", "download_updated");
-  line.Set("download", download);
-  line.Set("state", DownloadStateName(progress.state));
-  line.Set("done", progress.done);
-  line.Set("paused", progress.paused);
-  line.Set("can_resume", progress.can_resume);
-  line.Set("received_bytes", static_cast<double>(progress.received_bytes));
-  line.Set("total_bytes", static_cast<double>(progress.total_bytes));
-  line.Set("bytes_per_second", static_cast<double>(progress.bytes_per_second));
-  line.Set("save_path", progress.save_path.AsUTF8Unsafe());
-  line.Set("filename", progress.filename);
-  line.Set("mime_type", progress.mime_type);
-  if (progress.end_time.has_value()) {
-    line.Set("end_time", *progress.end_time);
-  }
-  return Line(std::move(line));
+  return LineOf(electron_wire::EventDownloadUpdated{
+      .bytes_per_second = static_cast<double>(progress.bytes_per_second),
+      .can_resume = progress.can_resume,
+      .done = progress.done,
+      .download = download,
+      .end_time = progress.end_time,
+      .filename = progress.filename,
+      .mime_type = progress.mime_type,
+      .paused = progress.paused,
+      .received_bytes = static_cast<double>(progress.received_bytes),
+      .save_path = progress.save_path.AsUTF8Unsafe(),
+      .state = progress.state,
+      .total_bytes = static_cast<double>(progress.total_bytes)});
 }
 
 bool IsElectronStorage(std::string_view storage) {

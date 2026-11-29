@@ -505,9 +505,94 @@ struct EventWebRequest {
   std::optional<int32_t> window;
 };
 
+// A page's permission request, which waits for a permission_answer.
+struct EventPermissionRequest {
+  // Names the request in its answer, from 1.
+  int32_t ask = 0;
+  // media's kinds: video, audio. Left out when it has none.
+  std::optional<std::vector<std::string>> media_types;
+  // Electron's name for it: media, geolocation, notifications...
+  std::string permission;
+  // The origin that asked.
+  std::string requesting_url;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+  // The window whose page asked, if a page did.
+  std::optional<int32_t> window;
+};
+
+// A download a page started, as will-download's DownloadItem first reads it. It
+// waits for a download_answer.
+struct EventWillDownload {
+  // Its Content-Disposition header.
+  std::string content_disposition;
+  // Names the download from here on, from 1.
+  int32_t download = 0;
+  // Its ETag header.
+  std::string etag;
+  // The name it would be saved under.
+  std::string filename;
+  // Whether a user gesture started it.
+  bool has_user_gesture = false;
+  // The origin that started it.
+  std::string initiator_origin;
+  // Its Last-Modified header.
+  std::string last_modified;
+  // Its MIME type.
+  std::string mime_type;
+  // The session, by its Electron partition: "" for the app's own.
+  std::string session;
+  // When it started, in seconds since the epoch.
+  double start_time = 0;
+  // Its size, or 0 when unknown.
+  double total_bytes = 0;
+  // Its URL.
+  std::string url;
+  // The redirects it followed, `url` last.
+  std::vector<std::string> url_chain;
+  // The window whose page started it, if a page did.
+  std::optional<int32_t> window;
+};
+
+// A download's DownloadItem state, by Electron's names.
+enum class DownloadState {
+  kProgressing,
+  kCompleted,
+  kCanceled,
+  kInterrupted,
+};
+
+// How a download goes.
+struct EventDownloadUpdated {
+  // How fast it goes.
+  double bytes_per_second = 0;
+  // Whether it can resume.
+  bool can_resume = false;
+  // Finished for good: completed, canceled, or interrupted past resuming.
+  bool done = false;
+  // The download, from 1.
+  int32_t download = 0;
+  // When it finished, in seconds since the epoch. Left out until then.
+  std::optional<double> end_time;
+  // The name it is saved under.
+  std::string filename;
+  // Its MIME type.
+  std::string mime_type;
+  // Whether it is paused.
+  bool paused = false;
+  // The bytes it has.
+  double received_bytes = 0;
+  // Where it is saved.
+  std::string save_path;
+  DownloadState state;
+  // Its size, or 0 when unknown.
+  double total_bytes = 0;
+};
+
 // Each enum's value by its name on the wire.
 std::string_view NameOf(MediaType value);
 std::string_view NameOf(AppCommand value);
+std::string_view NameOf(DownloadState value);
 
 // Each line as its reader reads it, tag and all.
 base::DictValue WriteLine(const EventReady& line);
@@ -547,6 +632,9 @@ base::DictValue WriteLine(const EventPortClosed& line);
 base::DictValue WriteLine(const EventJavascriptResult& line);
 base::DictValue WriteLine(const EventProtocolRequest& line);
 base::DictValue WriteLine(const EventWebRequest& line);
+base::DictValue WriteLine(const EventPermissionRequest& line);
+base::DictValue WriteLine(const EventWillDownload& line);
+base::DictValue WriteLine(const EventDownloadUpdated& line);
 
 }  // namespace domicile::electron_wire
 

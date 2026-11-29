@@ -1378,9 +1378,9 @@ TEST(ElectronProtocolTest, APermissionHandlerIsSetOrCleared) {
   EXPECT_EQ(std::get<ElectronPermissionHandler>(*cleared),
             (ElectronPermissionHandler{.session = "", .handle = false}));
   EXPECT_EQ(WhyRefused(R"({"type":"permission_handler","handle":true})"),
-            "\"session\" must be a string");
+            "permission_handler: has no `session`");
   EXPECT_EQ(WhyRefused(R"({"type":"permission_handler","session":""})"),
-            "\"handle\" must be true or false");
+            "permission_handler: has no `handle`");
 }
 
 TEST(ElectronProtocolTest, APermissionAnswerGrantsOrDenies) {
@@ -1391,10 +1391,10 @@ TEST(ElectronProtocolTest, APermissionAnswerGrantsOrDenies) {
   EXPECT_EQ(std::get<ElectronPermissionAnswer>(*request),
             (ElectronPermissionAnswer{.ask = 2, .granted = true}));
   EXPECT_EQ(WhyRefused(R"({"type":"permission_answer","granted":true})"),
-            "\"ask\" must be a whole number from 1");
+            "permission_answer: has no `ask`");
   // No answer is not a denial: the app's bug is refused.
   EXPECT_EQ(WhyRefused(R"({"type":"permission_answer","ask":2})"),
-            "\"granted\" must be true or false");
+            "permission_answer: has no `granted`");
 }
 
 TEST(ElectronProtocolTest, AWindowOpenIsOneLine) {
@@ -1584,7 +1584,7 @@ TEST(ElectronProtocolTest, ADownloadAnswerSavesCancelsOrAsksTheUser) {
 
 TEST(ElectronProtocolTest, ABadDownloadAnswerIsRefused) {
   EXPECT_EQ(WhyRefused(R"({"type":"download_answer"})"),
-            "\"download\" must be a whole number from 1");
+            "download_answer: has no `download`");
   // Electron's save path is absolute; a relative one would land wherever
   // the engine runs.
   EXPECT_EQ(WhyRefused(R"({"type":"download_answer","download":2,)"
@@ -1592,7 +1592,7 @@ TEST(ElectronProtocolTest, ABadDownloadAnswerIsRefused) {
             "\"path\" must be an absolute path");
   EXPECT_EQ(WhyRefused(R"({"type":"download_answer","download":2,)"
                        R"("cancel":"yes"})"),
-            "\"cancel\" must be true or false");
+            "download_answer: `cancel` is not true or false");
   EXPECT_EQ(WhyRefused(R"({"type":"download_answer","download":2,)"
                        R"("path":"/a.csv","cancel":true})"),
             "a download_answer cancels or names a path, not both");
@@ -1617,10 +1617,11 @@ TEST(ElectronProtocolTest, ADownloadControlPausesResumesOrCancels) {
             (ElectronDownloadControlCall{
                 .download = 3, .action = ElectronDownloadAction::kCancel}));
   EXPECT_EQ(WhyRefused(R"({"type":"download_control","action":"pause"})"),
-            "\"download\" must be a whole number from 1");
-  EXPECT_EQ(WhyRefused(R"({"type":"download_control","download":3,)"
-                       R"("action":"open"})"),
-            "\"action\" must be \"pause\", \"resume\" or \"cancel\"");
+            "download_control: has no `download`");
+  EXPECT_EQ(
+      WhyRefused(R"({"type":"download_control","download":3,)"
+                 R"("action":"open"})"),
+      "download_control: `action` is `open`, which names no DownloadAction");
 }
 
 TEST(ElectronProtocolTest, AWillDownloadIsOneLine) {

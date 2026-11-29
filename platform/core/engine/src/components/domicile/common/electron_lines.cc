@@ -169,6 +169,12 @@ bool Named(std::string_view name, WebRequestEvent& out);
 bool Read(const base::Value& value, WebRequestEvent& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestWebRequestListen& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestWebRequestAnswer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPermissionHandler& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestPermissionAnswer& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestDownloadAnswer& out, Path& at);
+bool Named(std::string_view name, DownloadAction& out);
+bool Read(const base::Value& value, DownloadAction& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestDownloadControl& out, Path& at);
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at);
 
 template <typename T>
@@ -924,6 +930,53 @@ bool ReadFields(const base::DictValue& dict, RequestWebRequestAnswer& out, Path&
          Optional(dict, "status_line", out.status_line, at);
 }
 
+bool ReadFields(const base::DictValue& dict, RequestPermissionHandler& out, Path& at) {
+  return Required(dict, "handle", out.handle, at) &&
+         Required(dict, "session", out.session, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestPermissionAnswer& out, Path& at) {
+  return Required(dict, "ask", out.ask, at) &&
+         Required(dict, "granted", out.granted, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestDownloadAnswer& out, Path& at) {
+  return Defaulted(dict, "cancel", out.cancel, at) &&
+         Required(dict, "download", out.download, at) &&
+         Optional(dict, "path", out.path, at);
+}
+
+bool Named(std::string_view name, DownloadAction& out) {
+  if (name == "pause") {
+    out = DownloadAction::kPause;
+    return true;
+  }
+  if (name == "resume") {
+    out = DownloadAction::kResume;
+    return true;
+  }
+  if (name == "cancel") {
+    out = DownloadAction::kCancel;
+    return true;
+  }
+  return false;
+}
+
+bool Read(const base::Value& value, DownloadAction& out, Path& at) {
+  const std::string* name = value.GetIfString();
+  if (!name) {
+    return at.Fail("is not a string");
+  }
+  return Named(*name, out) ||
+         at.Fail(base::StrCat(
+             {"is `", *name, "`, which names no DownloadAction"}));
+}
+
+bool ReadFields(const base::DictValue& dict, RequestDownloadControl& out, Path& at) {
+  return Required(dict, "action", out.action, at) &&
+         Required(dict, "download", out.download, at);
+}
+
 bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   const std::string* tag = dict.FindString("type");
   if (!tag) {
@@ -1055,6 +1108,18 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   if (*tag == "web_request_answer") {
     return ReadFields(dict, out.emplace<RequestWebRequestAnswer>(), at);
   }
+  if (*tag == "permission_handler") {
+    return ReadFields(dict, out.emplace<RequestPermissionHandler>(), at);
+  }
+  if (*tag == "permission_answer") {
+    return ReadFields(dict, out.emplace<RequestPermissionAnswer>(), at);
+  }
+  if (*tag == "download_answer") {
+    return ReadFields(dict, out.emplace<RequestDownloadAnswer>(), at);
+  }
+  if (*tag == "download_control") {
+    return ReadFields(dict, out.emplace<RequestDownloadControl>(), at);
+  }
   return at.Fail(base::StrCat(
       {"has a `type` of `", *tag, "`, which this engine does not read"}));
 }
@@ -1173,6 +1238,18 @@ std::string_view NameOf(WebRequestEvent value) {
   NOTREACHED();
 }
 
+std::string_view NameOf(DownloadAction value) {
+  switch (value) {
+    case DownloadAction::kPause:
+      return "pause";
+    case DownloadAction::kResume:
+      return "resume";
+    case DownloadAction::kCancel:
+      return "cancel";
+  }
+  NOTREACHED();
+}
+
 bool ReadsRequest(std::string_view type) {
   return type == "hello" ||
          type == "open_window" ||
@@ -1215,7 +1292,11 @@ bool ReadsRequest(std::string_view type) {
          type == "protocol_data" ||
          type == "protocol_end" ||
          type == "web_request_listen" ||
-         type == "web_request_answer";
+         type == "web_request_answer" ||
+         type == "permission_handler" ||
+         type == "permission_answer" ||
+         type == "download_answer" ||
+         type == "download_control";
 }
 
 }  // namespace domicile::electron_wire

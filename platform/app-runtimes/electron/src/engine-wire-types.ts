@@ -5,6 +5,9 @@
 // The lines electron-host writes on the Electron socket. Types only: the
 // engine checks each line.
 
+/** What download_control does: DownloadItem's pause, resume or cancel. */
+export type DownloadAction = "pause" | "resume" | "cancel";
+
 /** What webContents.undo and the rest of the Edit menu do at the page's focus. */
 export type EditCommand =
   | "undo"
@@ -394,6 +397,35 @@ export type ElectronRequest =
       /** onHeadersReceived's statusLine, an HTTP status line. */
       status_line?: string | undefined;
       type: "web_request_answer";
+    }
+  | {
+      /** Whether the app answers the session's permission requests. */
+      handle: boolean;
+      /** The session, by its Electron partition: "" for the app's own. */
+      session: string;
+      type: "permission_handler";
+    }
+  | {
+      /** The permission_request's ask, from 1. */
+      ask: number;
+      /** Whether to grant it. */
+      granted: boolean;
+      type: "permission_answer";
+    }
+  | {
+      /** Cancel the download. */
+      cancel?: boolean | undefined;
+      /** The will_download's download, from 1. */
+      download: number;
+      /** An absolute path to save it at. */
+      path?: string | undefined;
+      type: "download_answer";
+    }
+  | {
+      action: DownloadAction;
+      /** The download, from 1. */
+      download: number;
+      type: "download_control";
     };
 
 /** navigationHistory.restore: the history a page opens with and the entry it shows. */

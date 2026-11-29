@@ -248,8 +248,9 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
   connection ends, the relay says on stderr when it reached each step (its
   hello, asking the desk, the desk opening) and when each burst of bytes went
   each way, from its being accepted, on the relay's clock. It says no
-  address and nothing sent, only sizes. Domicile's relay runs with it; read
-  it with `fly logs -a domicile-relay`.
+  address and nothing sent, only sizes. Domicile's relay runs without it;
+  add it to the `CMD` in `platform/agents/relay/Dockerfile` while looking
+  into a slow agent, and read it with `fly logs -a domicile-relay`.
 
 ## Shells
 

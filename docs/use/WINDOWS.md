@@ -99,4 +99,4 @@ Meta+F fills the monitor with the window, or with the group after Meta+A.
 Meta+Shift+F spans every monitor. A video's own fullscreen button does the
 same.
 
-How it all works: [WINDOW-MANAGEMENT.md](../../packages/manganese-window-management/docs/WINDOW-MANAGEMENT.md).
+How it all works: [WINDOW-MANAGEMENT.md](../../shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md).

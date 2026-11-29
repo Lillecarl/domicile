@@ -5,8 +5,8 @@
 # which would bury the failure under the script's source.
 set -u
 
-# shellcheck source=packages/domicile-engine/scripts/lib-last-words.sh
-. "$(dirname "$0")/../../packages/domicile-engine/scripts/lib-last-words.sh"
+# shellcheck source=platform/core/engine/scripts/lib-last-words.sh
+. "$(dirname "$0")/../../platform/core/engine/scripts/lib-last-words.sh"
 
 # Where the guards and `check.sh` write. A test points it elsewhere.
 LOGS="${DOMICILE_DIAGNOSTICS_LOGS:-/tmp}"

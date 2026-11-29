@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install, type-check and build `examples/minimal-shell` from npm, with its
+# Install, type-check and build `examples/shells/minimal` from npm, with its
 # manifest as committed.
 #
 #   .github/scripts/example-shell-from-npm.sh
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-EXAMPLE="$ROOT/examples/minimal-shell"
+EXAMPLE="$ROOT/examples/shells/minimal"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

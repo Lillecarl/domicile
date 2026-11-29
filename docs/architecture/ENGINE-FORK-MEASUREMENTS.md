@@ -4,7 +4,7 @@ The evidence behind [ENGINE-FORK.md](ENGINE-FORK.md) and the host shortcut
 inhibitor in [ENGINE-BROWSER-BEHAVIOR.md](ENGINE-BROWSER-BEHAVIOR.md). All runs are on `crux`
 (GTX 970, proprietary NVIDIA driver, no display connected), except
 [Engine size by subsystem](#engine-size-by-subsystem), which reads a published
-release. Scripts live in `packages/domicile-engine/scripts/` unless noted.
+release. Scripts live in `platform/core/engine/scripts/` unless noted.
 
 Every pixel here is read back from a `CopyOutputRequest`, which forces the draw
 it reads. Nothing measures presentation on a lit screen yet.
@@ -44,7 +44,7 @@ gets `FrameSinkId(0, 2)` from the broker and submits solid colors.
 Embedded through a page:
 
 ```
-$ ... packages/domicile-engine/scripts/spike.sh /build/chromium/src -- --color=FF00C853
+$ ... platform/core/engine/scripts/spike.sh /build/chromium/src -- --color=FF00C853
 brokered frame sink: FrameSinkId(0, 2)
 waiting for a page to embed it...
 a page embedded us: LocalSurfaceId(1, 1, E8F6...) at 1024x681
@@ -96,7 +96,7 @@ rasterization.
   - The last cell's control uses a color the producer never submits, so a diff
     that cannot see differences fails there.
 - `spike-css-page.html` and `spike-resize-page.html` use `<app app-id="…">`.
-  `packages/domicile-engine/tests/test-parity-page-uses-the-native-tag.sh` keeps them that way. It
+  `platform/core/engine/tests/test-parity-page-uses-the-native-tag.sh` keeps them that way. It
   runs in the shell group, because a page back on the canvas path would
   measure the wrong element and still pass.
 - The canvas path (`embedExternalSurface()`) gives the same numbers in both
@@ -231,7 +231,7 @@ that compositor's. `PLATFORM=drm` runs on the scanout platform:
 - The run refuses `drm` inside a session (no DRM master) and `wayland` outside
   one (no compositor).
 - `latency_window_flags` and `latency_platform_refusal` in `lib-latency.sh`
-  implement this. `packages/domicile-engine/tests/test-the-latency-run-picks-its-platform.sh` tests
+  implement this. `platform/core/engine/tests/test-the-latency-run-picks-its-platform.sh` tests
   it.
 - Nested in a desktop session, `commit to present` includes the host
   compositor's own pass. Set `PRESENT_FRAMES` to allow the host's frame too.
@@ -275,8 +275,8 @@ Nested in a domicile session on the same panel, 2026-10-25:
 
 ```
 $ nix develop .#full --command \
-    packages/domicile-engine/scripts/under-wayland.sh /build/chromium/src \
-    packages/domicile-engine/scripts/guard-client-window.sh /build/chromium/src
+    platform/core/engine/scripts/under-wayland.sh /build/chromium/src \
+    platform/core/engine/scripts/guard-client-window.sh /build/chromium/src
 the engine is listening on /tmp/domicile-client-window-broker
 driving kitty, drawing #3366CC
 the engine drew #FF3366CC; the client drew #3366CC

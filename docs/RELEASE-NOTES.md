@@ -14,7 +14,7 @@ _Unreleased_
 
 Draw your own SkSL shaders over any element, including closing windows: register one with `domicile.effects.register()`, then use it in `filter: domicile-shader(…)`.
 
-[Shader effects](SHELL-SHADER-EFFECTS.md) · [`example-shell-effects`](/packages/example-shell-effects) · [Design](architecture/MOTION.md#shader-primitive)
+[Shader effects](SHELL-SHADER-EFFECTS.md) · [`example-shell-effects`](/examples/shells/effects) · [Design](architecture/MOTION.md#shader-primitive)
 
 ### Agents work beside the user
 
@@ -44,7 +44,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - Tab completion for `domicile` in bash, zsh, fish, nushell, elvish and PowerShell, installed by the flake and the packages. It completes window ids, displays, agents and the running shell's `send-shell` commands from their usages; name a window id `<window>` in a usage to have it completed, and offer your own values, such as workspace names, from `bindKeys`' `onComplete`. [`domicile completions`](CLI.md#domicile-completions-bashzshfishnushellelvishpowershell)
 - `idle.ignore_pointer_motion` keeps a drifting mouse from holding the desktop awake. [`idle`](SHELL-CONFIG.md#idle)
 - Pointer lock and confinement come with the SDK: `followPointerLock` (`@domicile-desktop/sdk/pointer-lock`) and `usePointerLock`, `usePointerConfinement` (`@domicile-desktop/sdk-react`) grant them to the window with the keyboard, and the simple shell uses them. [Windows](WRITING-A-SHELL.md#windows)
-- The simple shell asks for the passphrase on a locked desktop, and a conformance test names what it answers of each ask the SDK lists (`PortalKind`, `WindowRequestKind`, the host's events, `PointerConstraint` from `@domicile-desktop/sdk/pointer-constraint`, and a `<webview>`'s asks). [`shell-simple`](/packages/shell-simple)
+- The simple shell asks for the passphrase on a locked desktop, and a conformance test names what it answers of each ask the SDK lists (`PortalKind`, `WindowRequestKind`, the host's events, `PointerConstraint` from `@domicile-desktop/sdk/pointer-constraint`, and a `<webview>`'s asks). [`shell-simple`](/shells/simple)
 - `@domicile-desktop/sdk-react` has `useShellOptions` for your shell's options, `useRequests` for requests to a system service, `useNamedIcons` and `sharedIconTheme` for icons by name, `watchHost` to follow an attribute outside React, `useProvided` for a context that must be set, and `superseded` for a `searchFiles` call a newer one replaced. [With React](WRITING-A-SHELL.md#with-react)
 
 ### Breaking changes
@@ -57,9 +57,9 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - `domicile close-window`, `kill-window`, `accessibility`, `accessibility-act` and `devtools` take the window as `--window <id>`, not a positional argument, and the MCP server's `close_window` takes `window`, not `id`. An agent's `send_shell` acts on the agent's own window, never the user's focus, so it refuses a command that acts on the desk, such as `workspace 2`, and no longer waits for the user to step away. [The domicile command](CLI.md#a-window-by-its-id-or-the-focus)
 - `@domicile-desktop/system-audio`'s `Timing` takes `reopenMaxMs`: with no sound server, the watch waits twice as long before each try, up to it.
 - Manganese's browser UI is its own package, `@domicile-desktop/manganese-browser`. Import `AppMenuBar` and `BROWSER_KEYS` from `@domicile-desktop/manganese-browser/AppMenuBar` and `@domicile-desktop/manganese-browser/browser-command`, not `@domicile-desktop/manganese-window-management/browser/…`.
-- `@domicile-desktop/manganese-host` is gone: import its helpers from `@domicile-desktop/sdk-react` (`use-shell-options`, `use-requests`, `use-named-icons`, `followed-icon-theme`, `watch-host`, `use-provided`, `superseded`), and reference `@domicile-desktop/sdk-react/elements` for `<app>` and `<webview>` in JSX. `useDomicile` and `useAppDomicile` without a provider throw `the desktop (<DomicileProvider>) was not provided`. [`@domicile-desktop/sdk-react`](/packages/sdk-react/README.md)
+- `@domicile-desktop/manganese-host` is gone: import its helpers from `@domicile-desktop/sdk-react` (`use-shell-options`, `use-requests`, `use-named-icons`, `followed-icon-theme`, `watch-host`, `use-provided`, `superseded`), and reference `@domicile-desktop/sdk-react/elements` for `<app>` and `<webview>` in JSX. `useDomicile` and `useAppDomicile` without a provider throw `the desktop (<DomicileProvider>) was not provided`. [`@domicile-desktop/sdk-react`](/platform/sdk/react/README.md)
 - `shellBuild` moved to its own package: import it from `@domicile-desktop/sdk-vite`, not `@domicile-desktop/component-library/vite-shell`. [Shell packaging](SHELL-PACKAGING.md#bundling)
-- `PortalDialogs` moved to its own package: import it from `@domicile-desktop/manganese-portal-dialogs`, not `@domicile-desktop/component-library/PortalDialogs`. A shell that runs Panda includes `packages/manganese-portal-dialog*/src` too. `shown-windows` and `source-name` are in `@domicile-desktop/manganese-portal-dialog`. [Dialogs and portals](PORTALS.md)
+- `PortalDialogs` moved to its own package: import it from `@domicile-desktop/manganese-portal-dialogs`, not `@domicile-desktop/component-library/PortalDialogs`. A shell that runs Panda includes `shells/manganese/portal-dialogs/*/src` too. `shown-windows` and `source-name` are in `@domicile-desktop/manganese-portal-dialog`. [Dialogs and portals](PORTALS.md)
 - A shell chooses its portal dialogs: `PortalDialogs` takes `dialogs`, a component for each kind it draws itself, typed by `PortalDialogProps<K>`, and draws manganese's for the rest. Each `manganese-portal-dialog-<name>` package exports its dialog in that shape, such as `AccessPortalDialog`. `usePortalRequests(domicile)` in `@domicile-desktop/sdk-react/portals` lists the open requests, each with its own `answer`, for a shell that draws every dialog; it takes the desktop and is empty, not `undefined`, before the first push. `DialogDesktop` moved to `@domicile-desktop/manganese-portal-dialog/portal-dialog-props`. [Choosing dialogs](PORTALS.md#choosing-dialogs)
 - The SDK's packages are named `sdk-*`: import `@domicile-desktop/sdk-react`, not `@domicile-desktop/react`, and `@domicile-desktop/sdk-component-library`, not `@domicile-desktop/component-library`, and depend on them by those names. Their subpaths are unchanged. [Writing a shell](WRITING-A-SHELL.md)
 
@@ -217,7 +217,7 @@ Bind touchpad gestures and touchscreen edge swipes beside keys, in sway's `bindg
 
 ### Shells in WebAssembly
 
-Write a shell in Rust or anything that compiles to wasm. `examples/dioxus-shell` is one.
+Write a shell in Rust or anything that compiles to wasm. `examples/shells/dioxus` is one.
 
 [#1868](https://github.com/cprussin/domicile/pull/1868)
 

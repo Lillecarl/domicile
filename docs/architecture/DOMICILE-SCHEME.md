@@ -73,7 +73,7 @@ page stays on `domicile://shell/`, so it keeps its origin, its CSP and its
 capabilities, and no TCP port opens.
 
 - The builder runs Vite's dev server on a unix socket in `XDG_RUNTIME_DIR`,
-  mode 600 (`packages/domicile-builder/src/serve.ts`).
+  mode 600 (`tools/builder/src/serve.ts`).
 - `load_shell` with `"dev_server": true`, or `--domicile-shell-dev-server` at
   launch, makes the shell root that socket. The supervisor passes the switch
   again when it restarts the engine.
@@ -145,5 +145,5 @@ always, with no headers.
 - `--domicile-control-socket` names the compositor's socket. The engine holds
   it, not the page.
 - `components/domicile/mojom/control_channel.mojom` defines the protocol.
-- [CONTROL-CHANNEL.md](/packages/domicile-engine/docs/CONTROL-CHANNEL.md) has
+- [CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md) has
   the details.

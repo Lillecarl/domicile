@@ -12,7 +12,7 @@ Two pieces of work:
   then shader effects where they add something.
 
 Shaders make motion richer, not cheaper. Every manganese motion already runs
-on the compositor thread (`packages/test-animated-properties`). A shaded element
+on the compositor thread (`test/animated-properties`). A shaded element
 costs one more render pass.
 
 ## Shader primitive
@@ -182,7 +182,7 @@ app[data-closing] {
 From a Hyprland setup on r/unixporn (frames: project files
 `shader-effects/reference-contact-*.png`). Domicile ships none of them as is;
 a shell can build each.
-[`packages/example-shell-effects`](/packages/example-shell-effects) builds
+[`examples/shells/effects`](/examples/shells/effects) builds
 smoke, cloth, swarm, liquid and cube.
 
 | Effect | What it does | Built with |
@@ -326,7 +326,7 @@ Shader primitive (engine):
       opened it
 - [x] guard on `crux` for CSS 3D transforms on `<app>`
       (`guard-app-3d-transform.sh`)
-- [x] `packages/example-shell-effects`: smoke, cloth, swarm, liquid and
+- [x] `examples/shells/effects`: smoke, cloth, swarm, liquid and
       cube, as proof each reference effect builds
 - [x] docs: `SHELL-SHADER-EFFECTS.md` with the API, costs and the timing note
 

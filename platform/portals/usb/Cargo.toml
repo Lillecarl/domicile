@@ -1,0 +1,22 @@
+[package]
+name = "domicile-portal-usb"
+description = "The Usb portal: asks the user whether an application may open a USB device."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-host = { path = "../../core/host" }
+domicile-portal = { path = "../core" }
+domicile-protocol = { path = "../../core/protocol" }
+libc = "0.2"
+zbus.workspace = true
+
+[dev-dependencies]
+domicile-portal = { path = "../core", features = ["testing"] }
+tempfile.workspace = true
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

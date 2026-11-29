@@ -104,7 +104,7 @@ uninstalls it ([SETTINGS.md](/docs/SETTINGS.md)).
 A home-manager config is read-only, so the Settings app also installs and
 uninstalls through the engine's command socket, relayed by
 `domicile-app-host` and `domicile`
-([CONTROL-CHANNEL.md](/packages/domicile-engine/docs/CONTROL-CHANNEL.md#command-socket)):
+([CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md#command-socket)):
 
 | Command | Does |
 |---|---|
@@ -366,10 +366,10 @@ interface DomicileExtension {
   - The list is resent once per burst of changes: an install, a load, a pref
     or permission change, a new config, a loaded icon.
   - Manganese draws it as the tray's menu: see
-    [TOP-BAR.md](/packages/shell-manganese/docs/TOP-BAR.md#tray).
+    [TOP-BAR.md](/shells/manganese/shell/docs/TOP-BAR.md#tray).
 
-SDK side: the `DomicileHost` types in `packages/sdk`, and the tray,
-its menu and popup panel in `packages/manganese-bar-module-tray/src/`.
+SDK side: the `DomicileHost` types in `platform/sdk/core`, and the tray,
+its menu and popup panel in `shells/manganese/bar-modules/tray/src/`.
 
 ### Tabs
 
@@ -508,7 +508,7 @@ relative to the source window and passes `NaN` without them.
 
 ## Tests
 
-Engine guards in `packages/domicile-engine/scripts/`:
+Engine guards in `platform/core/engine/scripts/`:
 
 - `guard-extension-installer.sh`
 - `guard-extension-in-private.sh`

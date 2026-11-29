@@ -1,0 +1,42 @@
+{
+  "dependencies": {
+    "@domicile-desktop/sdk": "workspace:*"
+  },
+  "description": "The Vite config a Domicile shell or app module needs: a fixed module name, the entry's exports kept, and its CSS inlined into the module.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    ".": "./src/vite-shell.ts"
+  },
+  "files": [
+    "src/**",
+    "!src/**/*.test.ts"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/sdk-vite",
+  "peerDependencies": {
+    "vite": "catalog:"
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "platform/sdk/vite",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

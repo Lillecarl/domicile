@@ -100,7 +100,7 @@ the detail, when there is one. Remove a gap when it's fixed.
 
 - **Engine CI is one machine.** `crux` runs one cold build at a time, and a
   build from scratch takes 4h 16m.
-  [BUILD-MACHINE.md](/packages/domicile-engine/docs/BUILD-MACHINE.md#build-cost).
+  [BUILD-MACHINE.md](/platform/core/engine/docs/BUILD-MACHINE.md#build-cost).
 - **A guard's engine once crashed in fontconfig.** A use-after-free in the
   browser process's font service (`FontDataServiceImpl::MatchFamilyName` →
   `FcConfigSubstituteWithPat` → `FcStrHashIgnoreCase`), seen once in

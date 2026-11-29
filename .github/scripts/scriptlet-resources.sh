@@ -7,7 +7,7 @@
 #   .github/scripts/scriptlet-resources.sh [--publish]
 #
 # The config's default `browser.scriptlet_resources`
-# (DEFAULT_SCRIPTLET_RESOURCES in packages/domicile-config/src/lib.rs) names
+# (DEFAULT_SCRIPTLET_RESOURCES in platform/core/config/src/lib.rs) names
 # `ublock-origin-resources-<version>/resources.json` in the builds
 # repository and pins it by its sha256, so the engine runs nothing but what
 # this built. This clones uBlock Origin at UBO_VERSION, checks the tag is
@@ -44,7 +44,7 @@ case "${1:-}" in
 esac
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-CONFIG="${SCRIPTLETS_CONFIG:-$ROOT/packages/domicile-config/src/lib.rs}"
+CONFIG="${SCRIPTLETS_CONFIG:-$ROOT/platform/core/config/src/lib.rs}"
 BUILDS_REPO="${DOMICILE_BUILDS_REPO:-cprussin/domicile-builds}"
 TAG="ublock-origin-resources-$UBO_VERSION"
 URL="https://github.com/$BUILDS_REPO/releases/download/$TAG/resources.json"

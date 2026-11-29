@@ -19,7 +19,7 @@ bun run turbo run test:e2e   # one task: test, test:rust, test:e2e, test:nix, te
 - Each package's `tests/*.sh` runs in its turbo `test:shell`, or `test:e2e`
   for `test-harness-e2e`. A new script there runs automatically. There is no
   top-level `scripts/`: a check belongs to the package it checks.
-- `packages/test-harness-e2e/bin/smoke-compositor.sh` is not in `bun run check`. Run
+- `test/harnesses/e2e/bin/smoke-compositor.sh` is not in `bun run check`. Run
   it by hand.
 - No test needs a display.
 - The flake has no app for running checks; use a checkout.
@@ -36,7 +36,7 @@ nix run 'github:cprussin/domicile' -- ./dist/shell.js   # your own shell
 bun run --filter @domicile-desktop/manganese start:dev  # rebuild and reload on edit
 ```
 
-`start:dev` runs [`dev-shell`](/packages/dev-shell/README.md), which sends each
+`start:dev` runs [`dev-shell`](/tools/dev-shell/README.md), which sends each
 finished build to its running desktop with
 `domicile load-shell`. Windows stay open across reloads. If the engine rejects
 a build (for example, a syntax error), it prints the error and keeps the

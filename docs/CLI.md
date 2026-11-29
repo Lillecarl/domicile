@@ -327,7 +327,7 @@ domicile export-logs --show-everything ~/bug.txt
 
 Run a shell command, as a keybinding bound to it does:
 `domicile send-shell workspace 2`. Manganese's commands are in
-[KEYS.md](/packages/manganese-window-management/docs/KEYS.md#commands), and
+[KEYS.md](/shells/manganese/window-management/docs/KEYS.md#commands), and
 `list-shell-commands` prints whichever shell is running's. It fails, with the
 shell's reason, when no page listens for commands, when every page refuses
 the command (an unknown command or a wrong argument), or when none says it ran
@@ -876,7 +876,7 @@ Print the commands, grouped, or one command's usage, options and examples.
   for each command. The flake and the distribution packages install them, so
   `man domicile-configure-display` works.
 - Help, man pages and the tests that keep `docs/CLI.md` in step come from one
-  table: `packages/domicile-launch/src/commands.rs`.
+  table: `platform/core/launch/src/commands.rs`.
 
 ## `domicile --version`
 
@@ -892,7 +892,7 @@ engine   s2ffe1826ced0, checked build of Chromium 7703634 at 246fa60eff4e, built
   of the version: `domicile stable 144a93c1d2e3` when it runs the official
   engine, else `domicile main 144a93c1d2e3`.
 - The first two lines are `libexec/domicile/version`, which
-  `packages/distro/version-file.sh` writes for the flake and the distribution
+  `distro/version-file.sh` writes for the flake and the distribution
   packages.
 - The engine line is from its release's `PROVENANCE`.
 - A missing file fails, naming it.

@@ -62,7 +62,7 @@ Each call reads state or changes what a laptop's brightness and volume keys
 change, so someone at a locked desktop learns or does nothing more.
 `domicile_host::lock_screen_readouts` lists each one field by field; `reach`
 judges a request `Reach::Readout` only on a full match.
-`packages/domicile-protocol/wire/lock-screen-readouts.jsonl` records what each
+`platform/core/protocol/wire/lock-screen-readouts.jsonl` records what each
 library sends; the libraries' tests and the allowlist's both check it.
 
 | Library | Call |
@@ -126,9 +126,9 @@ library sends; the libraries' tests and the allowlist's both check it.
 The machine declares the service; a home-manager module cannot:
 
 - **NixOS:** `nixosModules.default`, or `security.pam.services.domicile = {};`.
-- **Distribution packages** install `/etc/pam.d/domicile` (`packages/distro/pam/`).
+- **Distribution packages** install `/etc/pam.d/domicile` (`distro/pam/`).
 - **Anywhere else**, add `/etc/pam.d/domicile`: copy the file for your
-  distribution from `packages/distro/pam/`. Each includes the distribution's password
+  distribution from `distro/pam/`. Each includes the distribution's password
   stack.
 
 Without the file the desktop does not lock: locked, nothing could unlock it.

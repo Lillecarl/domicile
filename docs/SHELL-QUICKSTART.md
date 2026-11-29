@@ -241,12 +241,12 @@ Then put `// @ts-check` at the top of `shell.js` and
 - [Start from manganese](SHELL-FROM-MANGANESE.md) instead of from nothing.
 - [How a shell works](WRITING-A-SHELL.md): windows, popups, focus, keys,
   options.
-- [Hooks](/packages/sdk-react/README.md): displays, theme, idle, lock, portals.
+- [Hooks](/platform/sdk/react/README.md): displays, theme, idle, lock, portals.
 - [Browser windows](SHELL-BROWSER-WINDOWS.md) are `<webview>`s.
 - [Dialogs](SHELL-DESKTOP-EVENTS.md#application-dialogs): this shell draws
   none, so an app that asks for a file picker or a screen share waits. Mount
   `<PortalDialogs />` to draw them all, or refuse them.
 - [Ship it](SHELL-PACKAGING.md): bundle and distribute your shell.
-- This shell is [`examples/react-shell`](/examples/react-shell) in React,
-  [`examples/vanilla-shell`](/examples/vanilla-shell) in JavaScript and
-  [`examples/dioxus-shell`](/examples/dioxus-shell) in Rust.
+- This shell is [`examples/shells/react`](/examples/shells/react) in React,
+  [`examples/shells/vanilla`](/examples/shells/vanilla) in JavaScript and
+  [`examples/shells/dioxus`](/examples/shells/dioxus) in Rust.

@@ -181,7 +181,7 @@ it:
 - **`cssInTheModule`:** Vite extracts imported CSS into a separate file for a
   `<link>`, and Domicile's document has none.
 
-[`@domicile-desktop/sdk-vite`](/packages/sdk-vite/README.md)'s
+[`@domicile-desktop/sdk-vite`](/platform/sdk/vite/README.md)'s
 `shellBuild({ entry })` sets all of these but `base`.
 
 `domicile`'s builder sets all of these itself, and resolves
@@ -207,7 +207,7 @@ Markup from outside (a notification body, window title or file name put in
 `innerHTML`) cannot run script with the desktop.
 
 Those files may compile WebAssembly, so a shell can be written in Rust or any
-language that targets wasm. See [`examples/dioxus-shell`](/examples/dioxus-shell).
+language that targets wasm. See [`examples/shells/dioxus`](/examples/shells/dioxus).
 
 The shell is cross-origin isolated without COOP or COEP headers:
 `crossOriginIsolated` is true and `SharedArrayBuffer` works, so threaded wasm
@@ -279,7 +279,7 @@ domicile @domicile-desktop/manganese     # Domicile's own, prebuilt
   entry's local imports, the lockfile and Domicile's install. A cache hit
   builds nothing.
 - On first start, a build that takes over 500 ms runs behind a splash
-  ([`shell-splash`](/packages/shell-splash/README.md)). Nothing else runs in
+  ([`shell-splash`](/shells/splash/README.md)). Nothing else runs in
   its place, so a desktop never shows a shell the user did not choose.
 - A failed first build is printed, or shown on the splash, and the desktop
   does not start. A failed `load-shell` prints the error and keeps the
@@ -349,7 +349,7 @@ export default defineConfig({
 - Install the manganese version your Domicile runs. Its config sets the class
   name hashing, so a different version can name classes differently.
 - `include` lists your files; keep `node_modules` out of it.
-- The [builder's tests](/packages/domicile-builder/fixtures/panda-shell) build
+- The [builder's tests](/tools/builder/fixtures/panda-shell) build
   this setup.
 
 ### What the builder adds

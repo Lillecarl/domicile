@@ -35,7 +35,7 @@ bands, which needs a `data-band` attribute on every painting element. See
 [STACKING-PARITY.md](STACKING-PARITY.md).
 
 Cost: rebases and a four-hour build. The series is mostly new files under
-`packages/domicile-engine/src`, which do not conflict on rebase. Edits to
+`platform/core/engine/src`, which do not conflict on rebase. Edits to
 Chromium's own files are mostly build lists (`BUILD.gn`, `.gni`, `.json5`).
 See [ENGINE-FORK.md](ENGINE-FORK.md).
 
@@ -80,7 +80,7 @@ See [ONE-PAGE-FOR-THE-DESK.md](ONE-PAGE-FOR-THE-DESK.md).
 - **Control:** the page calls the compositor through the `domicile` handed to
   its `Shell`. The engine makes it when it runs the shell on the shell's
   origin, and forwards calls to the compositor's control socket. See
-  [the SDK's README](/packages/sdk/README.md#design).
+  [the SDK's README](/platform/sdk/core/README.md#design).
 - **Serving:** the engine serves the shell over `domicile://`, so no port is
   bound. See [DOMICILE-SCHEME.md](DOMICILE-SCHEME.md).
 
@@ -180,42 +180,42 @@ Outside the default members (needs Smithay and native Wayland; build in
 
 Web side:
 
-- `packages/sdk`: the shell API (elements, the types of the desktop a
+- `platform/sdk/core`: the shell API (elements, the types of the desktop a
   shell is handed, measurement, input).
-- `packages/sdk-react`: React for a shell or app: mounting, the desktop as
+- `platform/sdk/react`: React for a shell or app: mounting, the desktop as
   context, hooks over its state, shared watches.
-- `packages/system-battery`: the battery from UPower, on the SDK's system
+- `platform/system/battery`: the battery from UPower, on the SDK's system
   calls.
-- `packages/sdk-component-library`: shared components and the Panda preset.
-- `packages/manganese-portal-dialogs`: `PortalDialogs`, which draws each portal request
-  with its dialog from a `packages/manganese-portal-dialog-<interface>` package, one per
-  portal, on the shared pieces in `packages/manganese-portal-dialog`.
-- `packages/system-apps`: installed applications and bookmarks for a
+- `platform/sdk/component-library`: shared components and the Panda preset.
+- `shells/manganese/portal-dialogs/all`: `PortalDialogs`, which draws each portal request
+  with its dialog from a `shells/manganese/portal-dialogs/<interface>` package, one per
+  portal, on the shared pieces in `shells/manganese/portal-dialogs/core`.
+- `platform/system/installed-apps`: installed applications and bookmarks for a
   launcher, read through the desktop's `files`, `processes` and `dbus`.
-- `packages/system-audio`: the mixer's sound server, through `pactl` and
+- `platform/system/audio`: the mixer's sound server, through `pactl` and
   `parec` on the SDK's system calls.
-- `packages/domicile-builder`: builds a shell from a user's TS/JS entry.
-- `packages/sdk-vite`: the Vite config that builds a shell or app as the
+- `tools/builder`: builds a shell from a user's TS/JS entry.
+- `platform/sdk/vite`: the Vite config that builds a shell or app as the
   module Domicile loads.
-- `packages/shell-manganese`: the reference desktop, composed from the
-  `packages/manganese-*` libraries: the bar and one package per bar item,
+- `shells/manganese/shell`: the reference desktop, composed from the
+  `shells/manganese/*` libraries: the bar and one package per bar item,
   window management, the browser UI, the launcher, notifications, clipboard,
   lock screen and wallpaper.
-- `packages/shell-simple`: a desktop with only windows.
-- `packages/shell-splash`: the page shown while `domicile` builds a shell on
+- `shells/simple`: a desktop with only windows.
+- `shells/splash`: the page shown while `domicile` builds a shell on
   first start.
-- `packages/example-shell-effects`: an example shell that builds the
+- `examples/shells/effects`: an example shell that builds the
   reference shader effects in [MOTION.md](MOTION.md#reference-effects).
-- `packages/system-network`, `packages/system-bluetooth`: NetworkManager, iwd
+- `platform/system/network`, `platform/system/bluetooth`: NetworkManager, iwd
   or wpa_supplicant, and BlueZ, on the SDK's D-Bus calls.
-- `examples/minimal-shell`: the smallest shell; the worked example in
+- `examples/shells/minimal`: the smallest shell; the worked example in
   [WRITING-A-SHELL.md](../WRITING-A-SHELL.md).
-- `packages/test-harness-e2e`, `packages/test-support`: fixtures for the e2e scripts
+- `test/harnesses/e2e`, `test/support`: fixtures for the e2e scripts
   and DOM tests.
 
 Engine:
 
-- `packages/domicile-engine`: the fork. Holds the Chromium pin, the patch
+- `platform/core/engine`: the fork. Holds the Chromium pin, the patch
   series, the guards and spikes that measure it, and the pin of the published
   build the flake fetches. Nothing builds from the checkout; its `README.md`
   says how to get a prebuilt engine.

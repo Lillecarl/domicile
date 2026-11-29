@@ -1,0 +1,23 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:engine": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "test:shell": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/test/runner/**",
+        "$TURBO_ROOT$/platform/sdk/core/codegen/**",
+        "$TURBO_ROOT$/platform/sdk/core/src/**",
+        "$TURBO_ROOT$/platform/core/compositor/src/**",
+        "$TURBO_ROOT$/platform/core/config/src/**",
+        "$TURBO_ROOT$/platform/core/launch/src/**",
+        "$TURBO_ROOT$/platform/core/protocol/**"
+      ],
+      "passThroughEnv": ["DOMICILE_CHECK_LOG_DIR", "GITHUB_TOKEN"]
+    }
+  }
+}

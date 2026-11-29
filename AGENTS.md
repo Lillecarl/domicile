@@ -1,13 +1,24 @@
 # AGENTS
 
 Index of context files for this repo. Domicile is mixed-language, and both
-languages share one package tree: `packages/*` holds the Rust crates that make
-up the compositor and host (`domicile-*`) alongside the TypeScript libraries
-for the chrome and the shell packages that use them (`shell-*`). A package
-that only tests or checks the repo, in either language, is named `test-*`, and
-an example for shell authors `example-*`. A package is a cargo crate or a bun
+languages share one tree, laid out by what each package is for:
+
+- `platform/`: Domicile itself. `core/` (the compositor, the engine, the
+  protocol, the host), `sdk/` (what shells are written against),
+  `app-runtimes/`, `portals/`, `system/`, `media/` and `agents/`.
+- `shells/`: the shells, `manganese/` and its packages among them.
+- `apps/`: Domicile's own apps.
+- `examples/`: examples for shell, app and extension authors.
+- `tools/`, `test/`, `site/` and `distro/`: the dev tools, the checks, the
+  website and the distribution packages.
+
+A directory drops the prefix its parent implies: `platform/portals/settings`
+holds the crate `domicile-portal-settings`, and `test/runner` the package
+`test-runner`. Package and crate names keep their prefixes: `domicile-*` for
+the Rust crates, `test-*` for a package that only tests or checks the repo,
+`example-*` for an example for shell authors. A package is a cargo crate or a bun
 workspace depending on whether it carries a `Cargo.toml` or a `package.json`;
-`packages/domicile-engine` is neither, and holds the Chromium pin and the
+`platform/core/engine` is neither, and holds the Chromium pin and the
 patch series that make the fork. Each entry below is tagged with an authority
 level so its weight is unambiguous.
 
@@ -35,7 +46,7 @@ reason is mechanical rather than aesthetic: you read this tree before you write
 in it, so whichever spelling is in it is the spelling that comes back out, and
 a tree holding both teaches both.
 
-`packages/test-spelling/tests/test-american-english.sh` is what says so, and it runs
+`test/spelling/tests/test-american-english.sh` is what says so, and it runs
 in `turbo test`. The one exemption is a spelling that is somebody
 else's API — `nix-store --realise` is Nix's flag, not a word.
 
@@ -57,7 +68,7 @@ to:
 - or drop or narrow a user-facing feature.
 
 If the right fix needs the engine, make the engine change in the same pull
-request. See [RELEASES.md](/packages/domicile-engine/docs/RELEASES.md) for how
+request. See [RELEASES.md](/platform/core/engine/docs/RELEASES.md) for how
 CI builds and pins it.
 
 ## Release notes
@@ -84,7 +95,7 @@ when:
 - **It has a merge conflict** with `main`.
 - **It changes the engine, you are about to merge it, and `main`'s engine
   series has changed** since its engine release was built. The engine series is
-  `packages/domicile-engine/CHROMIUM_PIN`, `patches/` and `src/`. Merging it
+  `platform/core/engine/CHROMIUM_PIN`, `patches/` and `src/`. Merging it
   stale pins a release missing `main`'s patches. Rebase once, let the engine
   job write `engine-release.nix` back, then merge.
 - **A check on it is red because of something `main` has since fixed.**
@@ -159,7 +170,7 @@ every TS file you write or modify.
 | Doc | Load when |
 |---|---|
 | [/docs/guidelines/LOGGING.md](/docs/guidelines/LOGGING.md) | You add, change or remove a log line, or write to stderr or the console. Quiet by default, a level and subsystem on every line, which logger each part uses, and what may print bare. |
-| [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `packages/domicile-*` packages, `packages/test-chrome` and `packages/test-client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
+| [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `domicile-*` crates under `platform/`, `test/chrome` and `test/client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
 | [/docs/guidelines/REACT.md](/docs/guidelines/REACT.md) | You author or modify a component, hook, or JSX. No `className`/`style` prop, Phosphor icon imports, wrapping `@base-ui/react`, the error-boundary contract, and never suppress `useExhaustiveDependencies`. |
 | [/docs/guidelines/STYLING.md](/docs/guidelines/STYLING.md) | Any UI styling work. **Mandatory for any UI package.** Panda CSS is the only styling system; all packages extend the `@domicile-desktop/sdk-component-library` preset and use its components where possible. |
 | [/docs/guidelines/APP_NAMES.md](/docs/guidelines/APP_NAMES.md) | You show a person an application (a window, a portal request, a notification, a holder). Name it from its desktop entry through `domicile_host::app_names` or `useApps`, never by its id. |
@@ -228,14 +239,14 @@ How to use, configure and debug Domicile. No authority level.
 | [/docs/HISTORY.md](/docs/HISTORY.md) | The History app: how visits are recorded, how every desktop installs and opens it, and Domicile's own launcher entries. |
 | [/docs/SETTINGS.md](/docs/SETTINGS.md) | The Settings app: what it can change, the host it spawns, and how it lists site permissions. |
 | [/docs/LAUNCHER.md](/docs/LAUNCHER.md) | Launcher config: `files.omit`, `applications.omit`, `X-Domicile-Preview`, bookmarks and their icons. |
-| [/docs/WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md) | Writing a shell outside this repo. Read before changing anything a shell can see (module name, document, SDK surface). Example: `examples/minimal-shell`. |
+| [/docs/WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md) | Writing a shell outside this repo. Read before changing anything a shell can see (module name, document, SDK surface). Example: `examples/shells/minimal`. |
 | [/docs/SHELL-BROWSER-WINDOWS.md](/docs/SHELL-BROWSER-WINDOWS.md) | `<webview>` for shell authors: state properties and events, focus, keyboard, new windows, close requests, file pickers. |
 | [/docs/SHELL-EXTENSIONS.md](/docs/SHELL-EXTENSIONS.md) | Extensions for shell authors: the extensions list, `extensions.activate`, popups, the tab/window mapping. |
 | [/docs/SHELL-DESKTOP-EVENTS.md](/docs/SHELL-DESKTOP-EVENTS.md) | Desktop events for shell authors: displays, theme, system tray, notifications. |
 | [/docs/PORTALS.md](/docs/PORTALS.md) | Domicile as the only `xdg-desktop-portal` backend: the request channel, the shell's dialogs, each interface and the decisions behind it. |
 | [/docs/SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md) | Files, processes and D-Bus for shell authors: the page API, the system libraries, the wire and the security rules. |
 | [/docs/SHELL-IDLE-AND-LOCK.md](/docs/SHELL-IDLE-AND-LOCK.md) | Idle and lock for shell authors: the idle message, what is blocked while locked, drawing a lock screen. |
-| [/docs/SHELL-SHADER-EFFECTS.md](/docs/SHELL-SHADER-EFFECTS.md) | Shader effects for shell authors: registering SkSL, uniforms and arguments, meshes, arrays, animating on the compositor, closing windows, cost and limits. Example: `packages/example-shell-effects`. |
+| [/docs/SHELL-SHADER-EFFECTS.md](/docs/SHELL-SHADER-EFFECTS.md) | Shader effects for shell authors: registering SkSL, uniforms and arguments, meshes, arrays, animating on the compositor, closing windows, cost and limits. Example: `examples/shells/effects`. |
 | [/docs/SHELL-PACKAGING.md](/docs/SHELL-PACKAGING.md) | Packaging a shell: required Vite settings, inlined CSS, avoiding a theme flash, distributing, building with `domicile`. |
 | [/docs/DISPLAYS.md](/docs/DISPLAYS.md) | Displays on a tty: display-list sources, profiles, which connectors light, pointer crossing, tablets, rotation, shell windows per CRTC, monitor names. |
 | [/docs/CASTING-TO-TVS.md](/docs/CASTING-TO-TVS.md) | Casting to TVs: Google Cast in the engine, `domicile-miracast` for Miracast, Extend onto a virtual monitor or Cast… through the share picker. |
@@ -251,25 +262,25 @@ How to use, configure and debug Domicile. No authority level.
 
 | Doc | Covers |
 |---|---|
-| [/packages/sdk/docs/ELEMENTS.md](/packages/sdk/docs/ELEMENTS.md) | `<app>` and `<webview>` for shells: sizing, the engine's pointer and keyboard forwarding, focus, context menu, popups, held modifiers. |
-| [/packages/domicile-engine/docs/BUILDING-CHROMIUM.md](/packages/domicile-engine/docs/BUILDING-CHROMIUM.md) | A Chromium checkout from scratch, the gn args, pitfalls, and rolling the pin. |
-| [/packages/domicile-engine/docs/BUILD-MACHINE.md](/packages/domicile-engine/docs/BUILD-MACHINE.md) | `crux`: the shared checkout and tree lock, the toolchain shell, moving the pin, the tree pool, build cost. |
-| [/packages/domicile-engine/docs/RELEASES.md](/packages/domicile-engine/docs/RELEASES.md) | The pinned engines, release names, the write-back flow, `DOMICILE_WRITEBACK_TOKEN`. |
-| [/packages/domicile-engine/docs/CONTROL-CHANNEL.md](/packages/domicile-engine/docs/CONTROL-CHANNEL.md) | `DomicileHost` members, typed values, adding a message or event, the command socket and dev reload. |
-| [/packages/domicile-engine/docs/GUARDS.md](/packages/domicile-engine/docs/GUARDS.md) | One line per guard, helper and spike script in the engine package's `scripts/`, by area. |
-| [/packages/domicile-engine/docs/SOURCE-MAP.md](/packages/domicile-engine/docs/SOURCE-MAP.md) | Where the surface-embedding code lives under `src/`. |
-| [/packages/domicile-engine/docs/TESTING.md](/packages/domicile-engine/docs/TESTING.md) | Engine unit test suites, their filters and minimum counts, and the command that runs what CI runs. |
-| [/packages/test-harness-e2e/docs/SCRIPT-VERDICTS.md](/packages/test-harness-e2e/docs/SCRIPT-VERDICTS.md) | Exit codes, `packages/test-harness-e2e/lib/harness.sh` helpers, required script structure, and the rules `src/verdicts.ts` enforces. |
-| [/packages/manganese-window-management/docs/WINDOW-MANAGEMENT.md](/packages/manganese-window-management/docs/WINDOW-MANAGEMENT.md) | Layout tree, screens and workspaces, focus, pointer warping, dragging, title bars, animations. |
-| [/packages/manganese-window-management/docs/FOCUS-INTERNALS.md](/packages/manganese-window-management/docs/FOCUS-INTERNALS.md) | How pointer warping, browser-window focus and modifier drags over clients work. |
-| [/packages/manganese-window-management/docs/KEYS.md](/packages/manganese-window-management/docs/KEYS.md) | Default bindings, resize mode, commands, keysym rules, a sample config, differences from sway. |
-| [/packages/shell-manganese/docs/TOP-BAR.md](/packages/shell-manganese/docs/TOP-BAR.md) | The `bar` option and its items: workspaces, clock, network, Bluetooth, battery, brightness, volume, notifications, tray. |
-| [/packages/shell-manganese/docs/HOST-READOUTS.md](/packages/shell-manganese/docs/HOST-READOUTS.md) | How backlight and audio are read for the top bar. |
-| [/packages/shell-manganese/docs/CUSTOM-BAR-ITEMS.md](/packages/shell-manganese/docs/CUSTOM-BAR-ITEMS.md) | Styling custom bar items. |
-| [/packages/manganese-launcher/docs/LAUNCHER.md](/packages/manganese-launcher/docs/LAUNCHER.md) | Launcher row order, sources and previews. |
-| [/packages/manganese-clipboard/docs/CLIPBOARD.md](/packages/manganese-clipboard/docs/CLIPBOARD.md) | Clipboard history and the browser-window clipboard on tty vs nested. |
-| [/packages/manganese-wallpaper/docs/WALLPAPER.md](/packages/manganese-wallpaper/docs/WALLPAPER.md) | Wallpaper rotation, per-theme photos, crossfade, sources. |
-| [/packages/shell-manganese/docs/SOURCE.md](/packages/shell-manganese/docs/SOURCE.md) | How the root composes manganese's packages, and its source map. |
+| [/platform/sdk/core/docs/ELEMENTS.md](/platform/sdk/core/docs/ELEMENTS.md) | `<app>` and `<webview>` for shells: sizing, the engine's pointer and keyboard forwarding, focus, context menu, popups, held modifiers. |
+| [/platform/core/engine/docs/BUILDING-CHROMIUM.md](/platform/core/engine/docs/BUILDING-CHROMIUM.md) | A Chromium checkout from scratch, the gn args, pitfalls, and rolling the pin. |
+| [/platform/core/engine/docs/BUILD-MACHINE.md](/platform/core/engine/docs/BUILD-MACHINE.md) | `crux`: the shared checkout and tree lock, the toolchain shell, moving the pin, the tree pool, build cost. |
+| [/platform/core/engine/docs/RELEASES.md](/platform/core/engine/docs/RELEASES.md) | The pinned engines, release names, the write-back flow, `DOMICILE_WRITEBACK_TOKEN`. |
+| [/platform/core/engine/docs/CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md) | `DomicileHost` members, typed values, adding a message or event, the command socket and dev reload. |
+| [/platform/core/engine/docs/GUARDS.md](/platform/core/engine/docs/GUARDS.md) | One line per guard, helper and spike script in the engine package's `scripts/`, by area. |
+| [/platform/core/engine/docs/SOURCE-MAP.md](/platform/core/engine/docs/SOURCE-MAP.md) | Where the surface-embedding code lives under `src/`. |
+| [/platform/core/engine/docs/TESTING.md](/platform/core/engine/docs/TESTING.md) | Engine unit test suites, their filters and minimum counts, and the command that runs what CI runs. |
+| [/test/harnesses/e2e/docs/SCRIPT-VERDICTS.md](/test/harnesses/e2e/docs/SCRIPT-VERDICTS.md) | Exit codes, `test/harnesses/e2e/lib/harness.sh` helpers, required script structure, and the rules `src/verdicts.ts` enforces. |
+| [/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md](/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md) | Layout tree, screens and workspaces, focus, pointer warping, dragging, title bars, animations. |
+| [/shells/manganese/window-management/docs/FOCUS-INTERNALS.md](/shells/manganese/window-management/docs/FOCUS-INTERNALS.md) | How pointer warping, browser-window focus and modifier drags over clients work. |
+| [/shells/manganese/window-management/docs/KEYS.md](/shells/manganese/window-management/docs/KEYS.md) | Default bindings, resize mode, commands, keysym rules, a sample config, differences from sway. |
+| [/shells/manganese/shell/docs/TOP-BAR.md](/shells/manganese/shell/docs/TOP-BAR.md) | The `bar` option and its items: workspaces, clock, network, Bluetooth, battery, brightness, volume, notifications, tray. |
+| [/shells/manganese/shell/docs/HOST-READOUTS.md](/shells/manganese/shell/docs/HOST-READOUTS.md) | How backlight and audio are read for the top bar. |
+| [/shells/manganese/shell/docs/CUSTOM-BAR-ITEMS.md](/shells/manganese/shell/docs/CUSTOM-BAR-ITEMS.md) | Styling custom bar items. |
+| [/shells/manganese/launcher/docs/LAUNCHER.md](/shells/manganese/launcher/docs/LAUNCHER.md) | Launcher row order, sources and previews. |
+| [/shells/manganese/clipboard/docs/CLIPBOARD.md](/shells/manganese/clipboard/docs/CLIPBOARD.md) | Clipboard history and the browser-window clipboard on tty vs nested. |
+| [/shells/manganese/wallpaper/docs/WALLPAPER.md](/shells/manganese/wallpaper/docs/WALLPAPER.md) | Wallpaper rotation, per-theme photos, crossfade, sources. |
+| [/shells/manganese/shell/docs/SOURCE.md](/shells/manganese/shell/docs/SOURCE.md) | How the root composes manganese's packages, and its source map. |
 
 ## Checking your work
 
@@ -310,7 +321,7 @@ Three things this cannot reach, so do not read a green run as covering them:
 
 ## Per-package addenda
 
-When working on any package in `/packages/`, you MUST check for
+When working on any package, you MUST check for
 and load package-specific agent instructions in `{package}/docs/AGENTS.md`,
 if such a file exists. These hold rules specific to the package and augment —
 never weaken — the root docs. On conflict, package rules win. They are

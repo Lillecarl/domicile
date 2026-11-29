@@ -60,7 +60,7 @@ scratch only for components base-ui does not cover.
 The detailed wrapping rules for `@domicile-desktop/sdk-component-library` — props via
 `ExtendProps`, re-exporting `createHandle`, composing compound parts — are in
 that package's own
-[`docs/COMPONENTS.md`](/packages/sdk-component-library/docs/COMPONENTS.md).
+[`docs/COMPONENTS.md`](/platform/sdk/component-library/docs/COMPONENTS.md).
 
 ## Errors and error boundaries
 

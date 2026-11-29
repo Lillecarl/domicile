@@ -45,7 +45,7 @@ pending="$(find .changeset -name '*.md' ! -name README.md | sort)"
   echo "$pending"
 }
 
-version="$(jq -r .version packages/domicile/package.json)"
+version="$(jq -r .version platform/core/domicile/package.json)"
 [ "$version" != 0.0.0 ] || {
   echo "domicile is at 0.0.0; no changeset has versioned it" >&2
   exit 1
@@ -65,7 +65,7 @@ dated_notes() { # file version
   esac
 }
 dated_notes docs/RELEASE-NOTES.md "$version"
-dated_notes docs/use/RELEASE-NOTES.md "$(jq -r .version packages/shell-manganese/package.json)"
+dated_notes docs/use/RELEASE-NOTES.md "$(jq -r .version shells/manganese/shell/package.json)"
 
 echo "releasing ${head:0:12}, domicile $version"
 echo "commit=$head" >>"${GITHUB_OUTPUT:-/dev/null}"

@@ -278,6 +278,6 @@ the page in devtools does not unlock the desktop.
   ([LOCK.md](LOCK.md#failures-fail-closed)).
 
 Manganese's lock screen:
-[`lock/Lock.tsx`](/packages/manganese-lock/src/Lock.tsx),
-[`lock/LockBar.tsx`](/packages/manganese-lock/src/LockBar.tsx) and
-[`lock/useLocked.ts`](/packages/manganese-lock/src/useLocked.ts).
+[`lock/Lock.tsx`](/shells/manganese/lock/src/Lock.tsx),
+[`lock/LockBar.tsx`](/shells/manganese/lock/src/LockBar.tsx) and
+[`lock/useLocked.ts`](/shells/manganese/lock/src/useLocked.ts).

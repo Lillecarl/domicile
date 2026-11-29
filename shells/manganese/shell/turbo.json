@@ -1,0 +1,15 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "prepare": {
+      "inputs": [
+        "panda.config.ts",
+        "src/**/*.{ts,tsx}",
+        "package.json",
+        "$TURBO_ROOT$/platform/sdk/component-library/src/**/*.{ts,tsx}",
+        "$TURBO_ROOT$/shells/manganese/*/src/**/*.{ts,tsx}",
+        "$TURBO_ROOT$/shells/manganese/*/*/src/**/*.{ts,tsx}"
+      ]
+    }
+  }
+}

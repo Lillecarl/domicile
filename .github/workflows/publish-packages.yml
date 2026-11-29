@@ -94,7 +94,7 @@ jobs:
       - id: precheck
         if: inputs.prerelease
         run: |
-          version="$(jq -r .version packages/domicile/package.json)"
+          version="$(jq -r .version platform/core/domicile/package.json)"
           if git rev-parse -q --verify "refs/tags/domicile@$version" >/dev/null; then
             echo "domicile $version is released: a prerelease of it would sort before it" >&2
             exit 1
@@ -179,7 +179,7 @@ jobs:
           DOMICILE_PUBLISH_DRY_RUN: ${{ inputs.dry_run && runner.temp || '' }}
       - name: The apt, rpm and pacman repositories
         run: |
-          mapfile -t tools < <(sed -n 's/^\([a-z]\)/nixpkgs#\1/p' packages/distro/repo-tools)
+          mapfile -t tools < <(sed -n 's/^\([a-z]\)/nixpkgs#\1/p' distro/repo-tools)
           nix shell --inputs-from . "${tools[@]}" --command \
             .github/scripts/release-repos.sh distro-out distro-repo
         env:
@@ -192,7 +192,7 @@ jobs:
       # PKGBUILD names.
       - name: The AUR
         run: |
-          version="$(packages/distro/version.sh . arch)"
+          version="$(distro/version.sh . arch)"
           nix shell --inputs-from . nixpkgs#libarchive --command .github/scripts/release-aur.sh \
             "distro-repo/arch/x86_64/domicile-$version-1-x86_64.pkg.tar.zst"
         env:

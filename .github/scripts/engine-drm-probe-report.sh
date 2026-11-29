@@ -11,7 +11,7 @@
 # A script rather than an inline `run:` block, because GitHub echoes inline
 # scripts into the log and a long one hides the failure.
 #
-# Tested by packages/test-ci-workflows/tests/test-engine-drm-probe-report.sh.
+# Tested by test/ci-workflows/tests/test-engine-drm-probe-report.sh.
 set -u
 
 LOG="${1:-}"

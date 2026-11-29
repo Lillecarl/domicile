@@ -10,7 +10,7 @@
         "turbo": "catalog:",
       },
     },
-    "packages/app-history": {
+    "apps/history": {
       "name": "@domicile-desktop/app-history",
       "version": "0.0.5",
       "dependencies": {
@@ -41,38 +41,7 @@
         "vite": "catalog:",
       },
     },
-    "packages/app-host-client": {
-      "name": "@domicile-desktop/app-host-client",
-      "version": "0.0.1",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@types/bun": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/app-host-electron": {
-      "name": "@domicile-desktop/app-host-electron",
-      "version": "0.1.0",
-      "bin": {
-        "electron-host": "./src/main.ts",
-      },
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "dbus-next": "catalog:",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@types/bun": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/app-settings": {
+    "apps/settings": {
       "name": "@domicile-desktop/app-settings",
       "version": "0.2.0",
       "dependencies": {
@@ -104,75 +73,14 @@
         "vite": "catalog:",
       },
     },
-    "packages/benchmarks": {
-      "name": "@domicile-desktop/benchmarks",
-      "version": "0.0.0",
-      "dependencies": {
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@types/bun": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/dev-shell": {
-      "name": "@domicile-desktop/dev-shell",
-      "version": "0.0.3",
-      "bin": {
-        "dev-shell": "./bin/dev-shell.sh",
-      },
-      "devDependencies": {
-        "@domicile-desktop/test-runner": "workspace:*",
-      },
-    },
-    "packages/distro": {
+    "distro": {
       "name": "@domicile-desktop/distro",
       "version": "0.2.0",
       "devDependencies": {
         "@domicile-desktop/test-runner": "workspace:*",
       },
     },
-    "packages/domicile": {
-      "name": "domicile",
-      "version": "1.3.1",
-      "dependencies": {
-        "@domicile-desktop/app-history": "workspace:*",
-        "@domicile-desktop/app-settings": "workspace:*",
-        "@domicile-desktop/builder": "workspace:*",
-        "@domicile-desktop/manganese": "workspace:*",
-        "@domicile-desktop/shell-simple": "workspace:*",
-        "@domicile-desktop/shell-splash": "workspace:*",
-      },
-    },
-    "packages/domicile-builder": {
-      "name": "@domicile-desktop/builder",
-      "version": "0.2.0",
-      "bin": {
-        "domicile-builder": "./src/main.ts",
-      },
-      "dependencies": {
-        "@domicile-desktop/sdk-vite": "workspace:*",
-        "vite": "catalog:",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/manganese": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "@types/bun": "catalog:",
-        "@vitejs/plugin-react": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/domicile-engine": {
-      "name": "@domicile-desktop/engine",
-      "version": "0.4.0",
-      "devDependencies": {
-        "@domicile-desktop/test-runner": "workspace:*",
-      },
-    },
-    "packages/example-shell-effects": {
+    "examples/shells/effects": {
       "name": "@domicile-desktop/example-shell-effects",
       "version": "0.0.0",
       "dependencies": {
@@ -185,7 +93,269 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-address": {
+    "platform/app-runtimes/client": {
+      "name": "@domicile-desktop/app-host-client",
+      "version": "0.0.1",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "platform/app-runtimes/electron": {
+      "name": "@domicile-desktop/app-host-electron",
+      "version": "0.1.0",
+      "bin": {
+        "electron-host": "./src/main.ts",
+      },
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "dbus-next": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "platform/core/domicile": {
+      "name": "domicile",
+      "version": "1.3.1",
+      "dependencies": {
+        "@domicile-desktop/app-history": "workspace:*",
+        "@domicile-desktop/app-settings": "workspace:*",
+        "@domicile-desktop/builder": "workspace:*",
+        "@domicile-desktop/manganese": "workspace:*",
+        "@domicile-desktop/shell-simple": "workspace:*",
+        "@domicile-desktop/shell-splash": "workspace:*",
+      },
+    },
+    "platform/core/engine": {
+      "name": "@domicile-desktop/engine",
+      "version": "0.4.0",
+      "devDependencies": {
+        "@domicile-desktop/test-runner": "workspace:*",
+      },
+    },
+    "platform/sdk/component-library": {
+      "name": "@domicile-desktop/sdk-component-library",
+      "version": "2.2.0",
+      "dependencies": {
+        "@base-ui/react": "catalog:",
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/system-apps": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@pandacss/preset-base": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@phosphor-icons/react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-harness-stories": "workspace:*",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@storybook/addon-docs": "catalog:",
+        "@storybook/addon-themes": "catalog:",
+        "@storybook/react-vite": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@testing-library/user-event": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "http-server": "catalog:",
+        "postcss": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "storybook": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+    },
+    "platform/sdk/core": {
+      "name": "@domicile-desktop/sdk",
+      "version": "3.0.0",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-runner": "workspace:*",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "platform/sdk/react": {
+      "name": "@domicile-desktop/sdk-react",
+      "version": "0.2.0",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/system-apps": "workspace:*",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@testing-library/react": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "typescript": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+    },
+    "platform/sdk/vite": {
+      "name": "@domicile-desktop/sdk-vite",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+      },
+      "peerDependencies": {
+        "vite": "catalog:",
+      },
+    },
+    "platform/system/audio": {
+      "name": "@domicile-desktop/system-audio",
+      "version": "1.2.0",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-react": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "react": "catalog:",
+        "typescript": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+      },
+    },
+    "platform/system/backlight": {
+      "name": "@domicile-desktop/system-backlight",
+      "version": "1.1.3",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-react": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "react": "catalog:",
+        "typescript": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+      },
+    },
+    "platform/system/battery": {
+      "name": "@domicile-desktop/system-battery",
+      "version": "1.1.3",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-react": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "react": "catalog:",
+        "typescript": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+      },
+    },
+    "platform/system/bluetooth": {
+      "name": "@domicile-desktop/system-bluetooth",
+      "version": "1.1.3",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-react": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "react": "catalog:",
+        "typescript": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+      },
+    },
+    "platform/system/installed-apps": {
+      "name": "@domicile-desktop/system-apps",
+      "version": "1.3.0",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "platform/system/network": {
+      "name": "@domicile-desktop/system-network",
+      "version": "1.2.0",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-react": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "react": "catalog:",
+        "typescript": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+      },
+    },
+    "shells/manganese/address": {
       "name": "@domicile-desktop/manganese-address",
       "version": "1.1.0",
       "dependencies": {
@@ -207,7 +377,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar": {
+    "shells/manganese/bar": {
       "name": "@domicile-desktop/manganese-bar",
       "version": "1.1.3",
       "dependencies": {
@@ -229,7 +399,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-battery": {
+    "shells/manganese/bar-modules/battery": {
       "name": "@domicile-desktop/manganese-bar-module-battery",
       "version": "1.1.3",
       "dependencies": {
@@ -255,7 +425,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-bluetooth": {
+    "shells/manganese/bar-modules/bluetooth": {
       "name": "@domicile-desktop/manganese-bar-module-bluetooth",
       "version": "1.1.3",
       "dependencies": {
@@ -282,7 +452,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-brightness": {
+    "shells/manganese/bar-modules/brightness": {
       "name": "@domicile-desktop/manganese-bar-module-brightness",
       "version": "2.0.3",
       "dependencies": {
@@ -310,7 +480,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-cast": {
+    "shells/manganese/bar-modules/cast": {
       "name": "@domicile-desktop/manganese-bar-module-cast",
       "version": "0.1.3",
       "dependencies": {
@@ -336,7 +506,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-clock": {
+    "shells/manganese/bar-modules/clock": {
       "name": "@domicile-desktop/manganese-bar-module-clock",
       "version": "1.0.4",
       "dependencies": {
@@ -357,7 +527,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-downloads": {
+    "shells/manganese/bar-modules/downloads": {
       "name": "@domicile-desktop/manganese-bar-module-downloads",
       "version": "0.1.3",
       "dependencies": {
@@ -383,7 +553,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-gmail": {
+    "shells/manganese/bar-modules/gmail": {
       "name": "@domicile-desktop/manganese-bar-module-gmail",
       "version": "2.1.0",
       "dependencies": {
@@ -410,7 +580,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-google-messages": {
+    "shells/manganese/bar-modules/google-messages": {
       "name": "@domicile-desktop/manganese-bar-module-google-messages",
       "version": "1.0.3",
       "dependencies": {
@@ -435,7 +605,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-idle-inhibitor": {
+    "shells/manganese/bar-modules/idle-inhibitor": {
       "name": "@domicile-desktop/manganese-bar-module-idle-inhibitor",
       "version": "1.1.3",
       "dependencies": {
@@ -462,7 +632,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-keymap": {
+    "shells/manganese/bar-modules/keymap": {
       "name": "@domicile-desktop/manganese-bar-module-keymap",
       "version": "0.1.3",
       "dependencies": {
@@ -487,7 +657,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-launcher-button": {
+    "shells/manganese/bar-modules/launcher-button": {
       "name": "@domicile-desktop/manganese-bar-module-launcher-button",
       "version": "1.1.1",
       "dependencies": {
@@ -510,7 +680,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-mode": {
+    "shells/manganese/bar-modules/mode": {
       "name": "@domicile-desktop/manganese-bar-module-mode",
       "version": "1.0.4",
       "dependencies": {
@@ -532,7 +702,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-network": {
+    "shells/manganese/bar-modules/network": {
       "name": "@domicile-desktop/manganese-bar-module-network",
       "version": "1.2.0",
       "dependencies": {
@@ -559,7 +729,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-notifications": {
+    "shells/manganese/bar-modules/notifications": {
       "name": "@domicile-desktop/manganese-bar-module-notifications",
       "version": "2.0.1",
       "dependencies": {
@@ -582,7 +752,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-sharing": {
+    "shells/manganese/bar-modules/sharing": {
       "name": "@domicile-desktop/manganese-bar-module-sharing",
       "version": "1.2.0",
       "dependencies": {
@@ -608,7 +778,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-theme-switch": {
+    "shells/manganese/bar-modules/theme-switch": {
       "name": "@domicile-desktop/manganese-bar-module-theme-switch",
       "version": "1.1.3",
       "dependencies": {
@@ -629,7 +799,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-tray": {
+    "shells/manganese/bar-modules/tray": {
       "name": "@domicile-desktop/manganese-bar-module-tray",
       "version": "1.2.0",
       "dependencies": {
@@ -659,7 +829,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-volume": {
+    "shells/manganese/bar-modules/volume": {
       "name": "@domicile-desktop/manganese-bar-module-volume",
       "version": "2.0.3",
       "dependencies": {
@@ -686,7 +856,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-bar-module-workspace-switcher": {
+    "shells/manganese/bar-modules/workspace-switcher": {
       "name": "@domicile-desktop/manganese-bar-module-workspace-switcher",
       "version": "1.2.1",
       "dependencies": {
@@ -709,7 +879,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-browser": {
+    "shells/manganese/browser": {
       "name": "@domicile-desktop/manganese-browser",
       "version": "0.0.0",
       "dependencies": {
@@ -736,7 +906,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-clipboard": {
+    "shells/manganese/clipboard": {
       "name": "@domicile-desktop/manganese-clipboard",
       "version": "1.2.0",
       "dependencies": {
@@ -761,7 +931,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-inbox-gmail": {
+    "shells/manganese/inboxes/gmail": {
       "name": "@domicile-desktop/manganese-inbox-gmail",
       "version": "0.2.0",
       "dependencies": {
@@ -780,7 +950,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-inbox-google-messages": {
+    "shells/manganese/inboxes/google-messages": {
       "name": "@domicile-desktop/manganese-inbox-google-messages",
       "version": "0.2.0",
       "dependencies": {
@@ -797,7 +967,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-launcher": {
+    "shells/manganese/launcher": {
       "name": "@domicile-desktop/manganese-launcher",
       "version": "1.2.0",
       "dependencies": {
@@ -828,7 +998,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-lock": {
+    "shells/manganese/lock": {
       "name": "@domicile-desktop/manganese-lock",
       "version": "1.0.4",
       "dependencies": {
@@ -855,7 +1025,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-notifications": {
+    "shells/manganese/notifications": {
       "name": "@domicile-desktop/manganese-notifications",
       "version": "2.1.0",
       "dependencies": {
@@ -883,7 +1053,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-page-requests": {
+    "shells/manganese/page-requests": {
       "name": "@domicile-desktop/manganese-page-requests",
       "version": "1.3.0",
       "dependencies": {
@@ -909,31 +1079,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-portal-dialog": {
-      "name": "@domicile-desktop/manganese-portal-dialog",
-      "version": "0.0.0",
-      "dependencies": {
-        "@base-ui/react": "catalog:",
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "@phosphor-icons/react": "catalog:",
-        "react": "catalog:",
-        "react-dom": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-access": {
+    "shells/manganese/portal-dialogs/access": {
       "name": "@domicile-desktop/manganese-portal-dialog-access",
       "version": "0.0.0",
       "dependencies": {
@@ -953,7 +1099,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-portal-dialog-account": {
+    "shells/manganese/portal-dialogs/account": {
       "name": "@domicile-desktop/manganese-portal-dialog-account",
       "version": "0.0.0",
       "dependencies": {
@@ -973,7 +1119,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-portal-dialog-agent": {
+    "shells/manganese/portal-dialogs/agent": {
       "name": "@domicile-desktop/manganese-portal-dialog-agent",
       "version": "0.0.0",
       "dependencies": {
@@ -995,230 +1141,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-portal-dialog-app-chooser": {
-      "name": "@domicile-desktop/manganese-portal-dialog-app-chooser",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@domicile-desktop/system-apps": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-dynamic-launcher": {
-      "name": "@domicile-desktop/manganese-portal-dialog-dynamic-launcher",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-file-chooser": {
-      "name": "@domicile-desktop/manganese-portal-dialog-file-chooser",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-global-shortcuts": {
-      "name": "@domicile-desktop/manganese-portal-dialog-global-shortcuts",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-input-capture": {
-      "name": "@domicile-desktop/manganese-portal-dialog-input-capture",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-print": {
-      "name": "@domicile-desktop/manganese-portal-dialog-print",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "@phosphor-icons/react": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-remote-desktop": {
-      "name": "@domicile-desktop/manganese-portal-dialog-remote-desktop",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-screen-cast": {
-      "name": "@domicile-desktop/manganese-portal-dialog-screen-cast",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "@phosphor-icons/react": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-screenshot": {
-      "name": "@domicile-desktop/manganese-portal-dialog-screenshot",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-usb": {
-      "name": "@domicile-desktop/manganese-portal-dialog-usb",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialog-wallpaper": {
-      "name": "@domicile-desktop/manganese-portal-dialog-wallpaper",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-portal-dialogs": {
+    "shells/manganese/portal-dialogs/all": {
       "name": "@domicile-desktop/manganese-portal-dialogs",
       "version": "0.0.0",
       "dependencies": {
@@ -1265,7 +1188,254 @@
         "vite": "catalog:",
       },
     },
-    "packages/manganese-quick-settings": {
+    "shells/manganese/portal-dialogs/app-chooser": {
+      "name": "@domicile-desktop/manganese-portal-dialog-app-chooser",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@domicile-desktop/system-apps": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/core": {
+      "name": "@domicile-desktop/manganese-portal-dialog",
+      "version": "0.0.0",
+      "dependencies": {
+        "@base-ui/react": "catalog:",
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@phosphor-icons/react": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/dynamic-launcher": {
+      "name": "@domicile-desktop/manganese-portal-dialog-dynamic-launcher",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/file-chooser": {
+      "name": "@domicile-desktop/manganese-portal-dialog-file-chooser",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/global-shortcuts": {
+      "name": "@domicile-desktop/manganese-portal-dialog-global-shortcuts",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/input-capture": {
+      "name": "@domicile-desktop/manganese-portal-dialog-input-capture",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/print": {
+      "name": "@domicile-desktop/manganese-portal-dialog-print",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@phosphor-icons/react": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/remote-desktop": {
+      "name": "@domicile-desktop/manganese-portal-dialog-remote-desktop",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/screen-cast": {
+      "name": "@domicile-desktop/manganese-portal-dialog-screen-cast",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@phosphor-icons/react": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/screenshot": {
+      "name": "@domicile-desktop/manganese-portal-dialog-screenshot",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/usb": {
+      "name": "@domicile-desktop/manganese-portal-dialog-usb",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/portal-dialogs/wallpaper": {
+      "name": "@domicile-desktop/manganese-portal-dialog-wallpaper",
+      "version": "0.0.0",
+      "dependencies": {
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@pandacss/preset-panda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/quick-settings": {
       "name": "@domicile-desktop/manganese-quick-settings",
       "version": "1.0.3",
       "dependencies": {
@@ -1295,157 +1465,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/manganese-wallpaper": {
-      "name": "@domicile-desktop/manganese-wallpaper",
-      "version": "1.2.0",
-      "dependencies": {
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "react": "catalog:",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/manganese-window-management": "workspace:*",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@pandacss/preset-panda": "catalog:",
-        "@testing-library/react": "catalog:",
-        "@testing-library/user-event": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/manganese-window-management": {
-      "name": "@domicile-desktop/manganese-window-management",
-      "version": "2.0.0",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/manganese-address": "workspace:*",
-        "@domicile-desktop/manganese-bar": "workspace:*",
-        "@domicile-desktop/manganese-browser": "workspace:*",
-        "@domicile-desktop/manganese-page-requests": "workspace:*",
-        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-component-library": "workspace:*",
-        "@domicile-desktop/sdk-react": "workspace:*",
-        "@domicile-desktop/system-apps": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "@phosphor-icons/react": "catalog:",
-        "react": "catalog:",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@pandacss/preset-panda": "catalog:",
-        "@testing-library/react": "catalog:",
-        "@testing-library/user-event": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "postcss": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/sdk": {
-      "name": "@domicile-desktop/sdk",
-      "version": "3.0.0",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-runner": "workspace:*",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@types/bun": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/sdk-component-library": {
-      "name": "@domicile-desktop/sdk-component-library",
-      "version": "2.2.0",
-      "dependencies": {
-        "@base-ui/react": "catalog:",
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/system-apps": "workspace:*",
-        "@pandacss/dev": "catalog:",
-        "@pandacss/preset-base": "catalog:",
-        "@pandacss/preset-panda": "catalog:",
-        "@phosphor-icons/react": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-harness-stories": "workspace:*",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@storybook/addon-docs": "catalog:",
-        "@storybook/addon-themes": "catalog:",
-        "@storybook/react-vite": "catalog:",
-        "@testing-library/react": "catalog:",
-        "@testing-library/user-event": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "http-server": "catalog:",
-        "postcss": "catalog:",
-        "react": "catalog:",
-        "react-dom": "catalog:",
-        "storybook": "catalog:",
-        "typescript": "catalog:",
-        "vite": "catalog:",
-      },
-      "peerDependencies": {
-        "react": "catalog:",
-        "react-dom": "catalog:",
-      },
-    },
-    "packages/sdk-react": {
-      "name": "@domicile-desktop/sdk-react",
-      "version": "0.2.0",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/system-apps": "workspace:*",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@testing-library/react": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "@types/react-dom": "catalog:",
-        "react": "catalog:",
-        "react-dom": "catalog:",
-        "typescript": "catalog:",
-      },
-      "peerDependencies": {
-        "react": "catalog:",
-        "react-dom": "catalog:",
-      },
-    },
-    "packages/sdk-vite": {
-      "name": "@domicile-desktop/sdk-vite",
-      "version": "0.0.0",
-      "dependencies": {
-        "@domicile-desktop/sdk": "workspace:*",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@types/bun": "catalog:",
-        "typescript": "catalog:",
-        "vite": "catalog:",
-      },
-      "peerDependencies": {
-        "vite": "catalog:",
-      },
-    },
-    "packages/shell-manganese": {
+    "shells/manganese/shell": {
       "name": "@domicile-desktop/manganese",
       "version": "1.3.0",
       "dependencies": {
@@ -1508,7 +1528,64 @@
         "vite": "catalog:",
       },
     },
-    "packages/shell-simple": {
+    "shells/manganese/wallpaper": {
+      "name": "@domicile-desktop/manganese-wallpaper",
+      "version": "1.2.0",
+      "dependencies": {
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "react": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/manganese-window-management": "workspace:*",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@pandacss/preset-panda": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@testing-library/user-event": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/manganese/window-management": {
+      "name": "@domicile-desktop/manganese-window-management",
+      "version": "2.0.0",
+      "dependencies": {
+        "@cprussin/option-result": "catalog:",
+        "@domicile-desktop/manganese-address": "workspace:*",
+        "@domicile-desktop/manganese-bar": "workspace:*",
+        "@domicile-desktop/manganese-browser": "workspace:*",
+        "@domicile-desktop/manganese-page-requests": "workspace:*",
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+        "@domicile-desktop/sdk": "workspace:*",
+        "@domicile-desktop/sdk-component-library": "workspace:*",
+        "@domicile-desktop/sdk-react": "workspace:*",
+        "@domicile-desktop/system-apps": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@phosphor-icons/react": "catalog:",
+        "react": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-support": "workspace:*",
+        "@pandacss/preset-panda": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@testing-library/user-event": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "postcss": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "shells/simple": {
       "name": "@domicile-desktop/shell-simple",
       "version": "0.0.5",
       "dependencies": {
@@ -1537,7 +1614,7 @@
         "vite": "catalog:",
       },
     },
-    "packages/shell-splash": {
+    "shells/splash": {
       "name": "@domicile-desktop/shell-splash",
       "version": "0.0.5",
       "dependencies": {
@@ -1564,7 +1641,7 @@
         "vite": "catalog:",
       },
     },
-    "packages/site": {
+    "site": {
       "name": "@domicile-desktop/site",
       "version": "0.3.0",
       "dependencies": {
@@ -1601,126 +1678,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/system-apps": {
-      "name": "@domicile-desktop/system-apps",
-      "version": "1.3.0",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@types/bun": "catalog:",
-        "typescript": "catalog:",
-      },
-    },
-    "packages/system-audio": {
-      "name": "@domicile-desktop/system-audio",
-      "version": "1.2.0",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-react": "workspace:*",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "react": "catalog:",
-        "typescript": "catalog:",
-      },
-      "peerDependencies": {
-        "react": "catalog:",
-      },
-    },
-    "packages/system-backlight": {
-      "name": "@domicile-desktop/system-backlight",
-      "version": "1.1.3",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-react": "workspace:*",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "react": "catalog:",
-        "typescript": "catalog:",
-      },
-      "peerDependencies": {
-        "react": "catalog:",
-      },
-    },
-    "packages/system-battery": {
-      "name": "@domicile-desktop/system-battery",
-      "version": "1.1.3",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-react": "workspace:*",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "react": "catalog:",
-        "typescript": "catalog:",
-      },
-      "peerDependencies": {
-        "react": "catalog:",
-      },
-    },
-    "packages/system-bluetooth": {
-      "name": "@domicile-desktop/system-bluetooth",
-      "version": "1.1.3",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-react": "workspace:*",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@domicile-desktop/test-support": "workspace:*",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "react": "catalog:",
-        "typescript": "catalog:",
-      },
-      "peerDependencies": {
-        "react": "catalog:",
-      },
-    },
-    "packages/system-network": {
-      "name": "@domicile-desktop/system-network",
-      "version": "1.2.0",
-      "dependencies": {
-        "@cprussin/option-result": "catalog:",
-        "@domicile-desktop/sdk": "workspace:*",
-        "@domicile-desktop/sdk-react": "workspace:*",
-        "zod": "catalog:",
-      },
-      "devDependencies": {
-        "@cprussin/tsconfig": "catalog:",
-        "@types/bun": "catalog:",
-        "@types/react": "catalog:",
-        "react": "catalog:",
-        "typescript": "catalog:",
-      },
-      "peerDependencies": {
-        "react": "catalog:",
-      },
-    },
-    "packages/test-animated-properties": {
+    "test/animated-properties": {
       "name": "@domicile-desktop/test-animated-properties",
       "version": "0.0.2",
       "devDependencies": {
@@ -1731,7 +1689,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/test-architecture": {
+    "test/architecture": {
       "name": "@domicile-desktop/test-architecture",
       "version": "0.0.1",
       "devDependencies": {
@@ -1742,21 +1700,21 @@
         "typescript": "catalog:",
       },
     },
-    "packages/test-cargo": {
+    "test/cargo": {
       "name": "@domicile-desktop/test-cargo",
       "version": "0.0.1",
       "devDependencies": {
         "@domicile-desktop/test-runner": "workspace:*",
       },
     },
-    "packages/test-ci-workflows": {
+    "test/ci-workflows": {
       "name": "@domicile-desktop/test-ci-workflows",
       "version": "0.0.3",
       "devDependencies": {
         "@domicile-desktop/test-runner": "workspace:*",
       },
     },
-    "packages/test-duplication": {
+    "test/duplication": {
       "name": "@domicile-desktop/test-duplication",
       "version": "0.0.1",
       "devDependencies": {
@@ -1764,7 +1722,7 @@
         "jscpd": "catalog:",
       },
     },
-    "packages/test-harness-e2e": {
+    "test/harnesses/e2e": {
       "name": "@domicile-desktop/test-harness-e2e",
       "version": "0.1.0",
       "dependencies": {
@@ -1778,7 +1736,7 @@
         "typescript": "catalog:",
       },
     },
-    "packages/test-harness-motion": {
+    "test/harnesses/motion": {
       "name": "@domicile-desktop/test-harness-motion",
       "version": "0.0.0",
       "dependencies": {
@@ -1807,7 +1765,7 @@
         "zod": "catalog:",
       },
     },
-    "packages/test-harness-popovers": {
+    "test/harnesses/popovers": {
       "name": "@domicile-desktop/test-harness-popovers",
       "version": "0.0.0",
       "dependencies": {
@@ -1844,7 +1802,7 @@
         "vite": "catalog:",
       },
     },
-    "packages/test-harness-stories": {
+    "test/harnesses/stories": {
       "name": "@domicile-desktop/test-harness-stories",
       "version": "0.0.0",
       "devDependencies": {
@@ -1857,7 +1815,7 @@
         "vite": "catalog:",
       },
     },
-    "packages/test-runner": {
+    "test/runner": {
       "name": "@domicile-desktop/test-runner",
       "version": "0.0.2",
       "bin": {
@@ -1869,14 +1827,14 @@
         "typescript": "catalog:",
       },
     },
-    "packages/test-spelling": {
+    "test/spelling": {
       "name": "@domicile-desktop/test-spelling",
       "version": "0.0.1",
       "devDependencies": {
         "@domicile-desktop/test-runner": "workspace:*",
       },
     },
-    "packages/test-support": {
+    "test/support": {
       "name": "@domicile-desktop/test-support",
       "version": "0.0.2",
       "dependencies": {
@@ -1897,6 +1855,48 @@
       },
       "peerDependencies": {
         "react": "catalog:",
+      },
+    },
+    "tools/benchmarks": {
+      "name": "@domicile-desktop/benchmarks",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "tools/builder": {
+      "name": "@domicile-desktop/builder",
+      "version": "0.2.0",
+      "bin": {
+        "domicile-builder": "./src/main.ts",
+      },
+      "dependencies": {
+        "@domicile-desktop/sdk-vite": "workspace:*",
+        "vite": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/manganese": "workspace:*",
+        "@pandacss/dev": "catalog:",
+        "@types/bun": "catalog:",
+        "@vitejs/plugin-react": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
+    "tools/dev-shell": {
+      "name": "@domicile-desktop/dev-shell",
+      "version": "0.0.3",
+      "bin": {
+        "dev-shell": "./bin/dev-shell.sh",
+      },
+      "devDependencies": {
+        "@domicile-desktop/test-runner": "workspace:*",
       },
     },
   },
@@ -2047,173 +2047,173 @@
 
     "@cprussin/tsconfig": ["@cprussin/tsconfig@5.0.0", "", { "peerDependencies": { "typescript": "^6.0.3" } }, "sha512-2n2pUP9oIilDUqD0jN/SfINzIMd1Kdnb97aWakPunJXlf3oKrzufl6c7gglHxF1gSJHV9XdWAELwqN9JAJLlIw=="],
 
-    "@domicile-desktop/app-history": ["@domicile-desktop/app-history@workspace:packages/app-history"],
+    "@domicile-desktop/app-history": ["@domicile-desktop/app-history@workspace:apps/history"],
 
-    "@domicile-desktop/app-host-client": ["@domicile-desktop/app-host-client@workspace:packages/app-host-client"],
+    "@domicile-desktop/app-host-client": ["@domicile-desktop/app-host-client@workspace:platform/app-runtimes/client"],
 
-    "@domicile-desktop/app-host-electron": ["@domicile-desktop/app-host-electron@workspace:packages/app-host-electron"],
+    "@domicile-desktop/app-host-electron": ["@domicile-desktop/app-host-electron@workspace:platform/app-runtimes/electron"],
 
-    "@domicile-desktop/app-settings": ["@domicile-desktop/app-settings@workspace:packages/app-settings"],
+    "@domicile-desktop/app-settings": ["@domicile-desktop/app-settings@workspace:apps/settings"],
 
-    "@domicile-desktop/benchmarks": ["@domicile-desktop/benchmarks@workspace:packages/benchmarks"],
+    "@domicile-desktop/benchmarks": ["@domicile-desktop/benchmarks@workspace:tools/benchmarks"],
 
-    "@domicile-desktop/builder": ["@domicile-desktop/builder@workspace:packages/domicile-builder"],
+    "@domicile-desktop/builder": ["@domicile-desktop/builder@workspace:tools/builder"],
 
-    "@domicile-desktop/dev-shell": ["@domicile-desktop/dev-shell@workspace:packages/dev-shell"],
+    "@domicile-desktop/dev-shell": ["@domicile-desktop/dev-shell@workspace:tools/dev-shell"],
 
-    "@domicile-desktop/distro": ["@domicile-desktop/distro@workspace:packages/distro"],
+    "@domicile-desktop/distro": ["@domicile-desktop/distro@workspace:distro"],
 
-    "@domicile-desktop/engine": ["@domicile-desktop/engine@workspace:packages/domicile-engine"],
+    "@domicile-desktop/engine": ["@domicile-desktop/engine@workspace:platform/core/engine"],
 
-    "@domicile-desktop/example-shell-effects": ["@domicile-desktop/example-shell-effects@workspace:packages/example-shell-effects"],
+    "@domicile-desktop/example-shell-effects": ["@domicile-desktop/example-shell-effects@workspace:examples/shells/effects"],
 
-    "@domicile-desktop/manganese": ["@domicile-desktop/manganese@workspace:packages/shell-manganese"],
+    "@domicile-desktop/manganese": ["@domicile-desktop/manganese@workspace:shells/manganese/shell"],
 
-    "@domicile-desktop/manganese-address": ["@domicile-desktop/manganese-address@workspace:packages/manganese-address"],
+    "@domicile-desktop/manganese-address": ["@domicile-desktop/manganese-address@workspace:shells/manganese/address"],
 
-    "@domicile-desktop/manganese-bar": ["@domicile-desktop/manganese-bar@workspace:packages/manganese-bar"],
+    "@domicile-desktop/manganese-bar": ["@domicile-desktop/manganese-bar@workspace:shells/manganese/bar"],
 
-    "@domicile-desktop/manganese-bar-module-battery": ["@domicile-desktop/manganese-bar-module-battery@workspace:packages/manganese-bar-module-battery"],
+    "@domicile-desktop/manganese-bar-module-battery": ["@domicile-desktop/manganese-bar-module-battery@workspace:shells/manganese/bar-modules/battery"],
 
-    "@domicile-desktop/manganese-bar-module-bluetooth": ["@domicile-desktop/manganese-bar-module-bluetooth@workspace:packages/manganese-bar-module-bluetooth"],
+    "@domicile-desktop/manganese-bar-module-bluetooth": ["@domicile-desktop/manganese-bar-module-bluetooth@workspace:shells/manganese/bar-modules/bluetooth"],
 
-    "@domicile-desktop/manganese-bar-module-brightness": ["@domicile-desktop/manganese-bar-module-brightness@workspace:packages/manganese-bar-module-brightness"],
+    "@domicile-desktop/manganese-bar-module-brightness": ["@domicile-desktop/manganese-bar-module-brightness@workspace:shells/manganese/bar-modules/brightness"],
 
-    "@domicile-desktop/manganese-bar-module-cast": ["@domicile-desktop/manganese-bar-module-cast@workspace:packages/manganese-bar-module-cast"],
+    "@domicile-desktop/manganese-bar-module-cast": ["@domicile-desktop/manganese-bar-module-cast@workspace:shells/manganese/bar-modules/cast"],
 
-    "@domicile-desktop/manganese-bar-module-clock": ["@domicile-desktop/manganese-bar-module-clock@workspace:packages/manganese-bar-module-clock"],
+    "@domicile-desktop/manganese-bar-module-clock": ["@domicile-desktop/manganese-bar-module-clock@workspace:shells/manganese/bar-modules/clock"],
 
-    "@domicile-desktop/manganese-bar-module-downloads": ["@domicile-desktop/manganese-bar-module-downloads@workspace:packages/manganese-bar-module-downloads"],
+    "@domicile-desktop/manganese-bar-module-downloads": ["@domicile-desktop/manganese-bar-module-downloads@workspace:shells/manganese/bar-modules/downloads"],
 
-    "@domicile-desktop/manganese-bar-module-gmail": ["@domicile-desktop/manganese-bar-module-gmail@workspace:packages/manganese-bar-module-gmail"],
+    "@domicile-desktop/manganese-bar-module-gmail": ["@domicile-desktop/manganese-bar-module-gmail@workspace:shells/manganese/bar-modules/gmail"],
 
-    "@domicile-desktop/manganese-bar-module-google-messages": ["@domicile-desktop/manganese-bar-module-google-messages@workspace:packages/manganese-bar-module-google-messages"],
+    "@domicile-desktop/manganese-bar-module-google-messages": ["@domicile-desktop/manganese-bar-module-google-messages@workspace:shells/manganese/bar-modules/google-messages"],
 
-    "@domicile-desktop/manganese-bar-module-idle-inhibitor": ["@domicile-desktop/manganese-bar-module-idle-inhibitor@workspace:packages/manganese-bar-module-idle-inhibitor"],
+    "@domicile-desktop/manganese-bar-module-idle-inhibitor": ["@domicile-desktop/manganese-bar-module-idle-inhibitor@workspace:shells/manganese/bar-modules/idle-inhibitor"],
 
-    "@domicile-desktop/manganese-bar-module-keymap": ["@domicile-desktop/manganese-bar-module-keymap@workspace:packages/manganese-bar-module-keymap"],
+    "@domicile-desktop/manganese-bar-module-keymap": ["@domicile-desktop/manganese-bar-module-keymap@workspace:shells/manganese/bar-modules/keymap"],
 
-    "@domicile-desktop/manganese-bar-module-launcher-button": ["@domicile-desktop/manganese-bar-module-launcher-button@workspace:packages/manganese-bar-module-launcher-button"],
+    "@domicile-desktop/manganese-bar-module-launcher-button": ["@domicile-desktop/manganese-bar-module-launcher-button@workspace:shells/manganese/bar-modules/launcher-button"],
 
-    "@domicile-desktop/manganese-bar-module-mode": ["@domicile-desktop/manganese-bar-module-mode@workspace:packages/manganese-bar-module-mode"],
+    "@domicile-desktop/manganese-bar-module-mode": ["@domicile-desktop/manganese-bar-module-mode@workspace:shells/manganese/bar-modules/mode"],
 
-    "@domicile-desktop/manganese-bar-module-network": ["@domicile-desktop/manganese-bar-module-network@workspace:packages/manganese-bar-module-network"],
+    "@domicile-desktop/manganese-bar-module-network": ["@domicile-desktop/manganese-bar-module-network@workspace:shells/manganese/bar-modules/network"],
 
-    "@domicile-desktop/manganese-bar-module-notifications": ["@domicile-desktop/manganese-bar-module-notifications@workspace:packages/manganese-bar-module-notifications"],
+    "@domicile-desktop/manganese-bar-module-notifications": ["@domicile-desktop/manganese-bar-module-notifications@workspace:shells/manganese/bar-modules/notifications"],
 
-    "@domicile-desktop/manganese-bar-module-sharing": ["@domicile-desktop/manganese-bar-module-sharing@workspace:packages/manganese-bar-module-sharing"],
+    "@domicile-desktop/manganese-bar-module-sharing": ["@domicile-desktop/manganese-bar-module-sharing@workspace:shells/manganese/bar-modules/sharing"],
 
-    "@domicile-desktop/manganese-bar-module-theme-switch": ["@domicile-desktop/manganese-bar-module-theme-switch@workspace:packages/manganese-bar-module-theme-switch"],
+    "@domicile-desktop/manganese-bar-module-theme-switch": ["@domicile-desktop/manganese-bar-module-theme-switch@workspace:shells/manganese/bar-modules/theme-switch"],
 
-    "@domicile-desktop/manganese-bar-module-tray": ["@domicile-desktop/manganese-bar-module-tray@workspace:packages/manganese-bar-module-tray"],
+    "@domicile-desktop/manganese-bar-module-tray": ["@domicile-desktop/manganese-bar-module-tray@workspace:shells/manganese/bar-modules/tray"],
 
-    "@domicile-desktop/manganese-bar-module-volume": ["@domicile-desktop/manganese-bar-module-volume@workspace:packages/manganese-bar-module-volume"],
+    "@domicile-desktop/manganese-bar-module-volume": ["@domicile-desktop/manganese-bar-module-volume@workspace:shells/manganese/bar-modules/volume"],
 
-    "@domicile-desktop/manganese-bar-module-workspace-switcher": ["@domicile-desktop/manganese-bar-module-workspace-switcher@workspace:packages/manganese-bar-module-workspace-switcher"],
+    "@domicile-desktop/manganese-bar-module-workspace-switcher": ["@domicile-desktop/manganese-bar-module-workspace-switcher@workspace:shells/manganese/bar-modules/workspace-switcher"],
 
-    "@domicile-desktop/manganese-browser": ["@domicile-desktop/manganese-browser@workspace:packages/manganese-browser"],
+    "@domicile-desktop/manganese-browser": ["@domicile-desktop/manganese-browser@workspace:shells/manganese/browser"],
 
-    "@domicile-desktop/manganese-clipboard": ["@domicile-desktop/manganese-clipboard@workspace:packages/manganese-clipboard"],
+    "@domicile-desktop/manganese-clipboard": ["@domicile-desktop/manganese-clipboard@workspace:shells/manganese/clipboard"],
 
-    "@domicile-desktop/manganese-inbox-gmail": ["@domicile-desktop/manganese-inbox-gmail@workspace:packages/manganese-inbox-gmail"],
+    "@domicile-desktop/manganese-inbox-gmail": ["@domicile-desktop/manganese-inbox-gmail@workspace:shells/manganese/inboxes/gmail"],
 
-    "@domicile-desktop/manganese-inbox-google-messages": ["@domicile-desktop/manganese-inbox-google-messages@workspace:packages/manganese-inbox-google-messages"],
+    "@domicile-desktop/manganese-inbox-google-messages": ["@domicile-desktop/manganese-inbox-google-messages@workspace:shells/manganese/inboxes/google-messages"],
 
-    "@domicile-desktop/manganese-launcher": ["@domicile-desktop/manganese-launcher@workspace:packages/manganese-launcher"],
+    "@domicile-desktop/manganese-launcher": ["@domicile-desktop/manganese-launcher@workspace:shells/manganese/launcher"],
 
-    "@domicile-desktop/manganese-lock": ["@domicile-desktop/manganese-lock@workspace:packages/manganese-lock"],
+    "@domicile-desktop/manganese-lock": ["@domicile-desktop/manganese-lock@workspace:shells/manganese/lock"],
 
-    "@domicile-desktop/manganese-notifications": ["@domicile-desktop/manganese-notifications@workspace:packages/manganese-notifications"],
+    "@domicile-desktop/manganese-notifications": ["@domicile-desktop/manganese-notifications@workspace:shells/manganese/notifications"],
 
-    "@domicile-desktop/manganese-page-requests": ["@domicile-desktop/manganese-page-requests@workspace:packages/manganese-page-requests"],
+    "@domicile-desktop/manganese-page-requests": ["@domicile-desktop/manganese-page-requests@workspace:shells/manganese/page-requests"],
 
-    "@domicile-desktop/manganese-portal-dialog": ["@domicile-desktop/manganese-portal-dialog@workspace:packages/manganese-portal-dialog"],
+    "@domicile-desktop/manganese-portal-dialog": ["@domicile-desktop/manganese-portal-dialog@workspace:shells/manganese/portal-dialogs/core"],
 
-    "@domicile-desktop/manganese-portal-dialog-access": ["@domicile-desktop/manganese-portal-dialog-access@workspace:packages/manganese-portal-dialog-access"],
+    "@domicile-desktop/manganese-portal-dialog-access": ["@domicile-desktop/manganese-portal-dialog-access@workspace:shells/manganese/portal-dialogs/access"],
 
-    "@domicile-desktop/manganese-portal-dialog-account": ["@domicile-desktop/manganese-portal-dialog-account@workspace:packages/manganese-portal-dialog-account"],
+    "@domicile-desktop/manganese-portal-dialog-account": ["@domicile-desktop/manganese-portal-dialog-account@workspace:shells/manganese/portal-dialogs/account"],
 
-    "@domicile-desktop/manganese-portal-dialog-agent": ["@domicile-desktop/manganese-portal-dialog-agent@workspace:packages/manganese-portal-dialog-agent"],
+    "@domicile-desktop/manganese-portal-dialog-agent": ["@domicile-desktop/manganese-portal-dialog-agent@workspace:shells/manganese/portal-dialogs/agent"],
 
-    "@domicile-desktop/manganese-portal-dialog-app-chooser": ["@domicile-desktop/manganese-portal-dialog-app-chooser@workspace:packages/manganese-portal-dialog-app-chooser"],
+    "@domicile-desktop/manganese-portal-dialog-app-chooser": ["@domicile-desktop/manganese-portal-dialog-app-chooser@workspace:shells/manganese/portal-dialogs/app-chooser"],
 
-    "@domicile-desktop/manganese-portal-dialog-dynamic-launcher": ["@domicile-desktop/manganese-portal-dialog-dynamic-launcher@workspace:packages/manganese-portal-dialog-dynamic-launcher"],
+    "@domicile-desktop/manganese-portal-dialog-dynamic-launcher": ["@domicile-desktop/manganese-portal-dialog-dynamic-launcher@workspace:shells/manganese/portal-dialogs/dynamic-launcher"],
 
-    "@domicile-desktop/manganese-portal-dialog-file-chooser": ["@domicile-desktop/manganese-portal-dialog-file-chooser@workspace:packages/manganese-portal-dialog-file-chooser"],
+    "@domicile-desktop/manganese-portal-dialog-file-chooser": ["@domicile-desktop/manganese-portal-dialog-file-chooser@workspace:shells/manganese/portal-dialogs/file-chooser"],
 
-    "@domicile-desktop/manganese-portal-dialog-global-shortcuts": ["@domicile-desktop/manganese-portal-dialog-global-shortcuts@workspace:packages/manganese-portal-dialog-global-shortcuts"],
+    "@domicile-desktop/manganese-portal-dialog-global-shortcuts": ["@domicile-desktop/manganese-portal-dialog-global-shortcuts@workspace:shells/manganese/portal-dialogs/global-shortcuts"],
 
-    "@domicile-desktop/manganese-portal-dialog-input-capture": ["@domicile-desktop/manganese-portal-dialog-input-capture@workspace:packages/manganese-portal-dialog-input-capture"],
+    "@domicile-desktop/manganese-portal-dialog-input-capture": ["@domicile-desktop/manganese-portal-dialog-input-capture@workspace:shells/manganese/portal-dialogs/input-capture"],
 
-    "@domicile-desktop/manganese-portal-dialog-print": ["@domicile-desktop/manganese-portal-dialog-print@workspace:packages/manganese-portal-dialog-print"],
+    "@domicile-desktop/manganese-portal-dialog-print": ["@domicile-desktop/manganese-portal-dialog-print@workspace:shells/manganese/portal-dialogs/print"],
 
-    "@domicile-desktop/manganese-portal-dialog-remote-desktop": ["@domicile-desktop/manganese-portal-dialog-remote-desktop@workspace:packages/manganese-portal-dialog-remote-desktop"],
+    "@domicile-desktop/manganese-portal-dialog-remote-desktop": ["@domicile-desktop/manganese-portal-dialog-remote-desktop@workspace:shells/manganese/portal-dialogs/remote-desktop"],
 
-    "@domicile-desktop/manganese-portal-dialog-screen-cast": ["@domicile-desktop/manganese-portal-dialog-screen-cast@workspace:packages/manganese-portal-dialog-screen-cast"],
+    "@domicile-desktop/manganese-portal-dialog-screen-cast": ["@domicile-desktop/manganese-portal-dialog-screen-cast@workspace:shells/manganese/portal-dialogs/screen-cast"],
 
-    "@domicile-desktop/manganese-portal-dialog-screenshot": ["@domicile-desktop/manganese-portal-dialog-screenshot@workspace:packages/manganese-portal-dialog-screenshot"],
+    "@domicile-desktop/manganese-portal-dialog-screenshot": ["@domicile-desktop/manganese-portal-dialog-screenshot@workspace:shells/manganese/portal-dialogs/screenshot"],
 
-    "@domicile-desktop/manganese-portal-dialog-usb": ["@domicile-desktop/manganese-portal-dialog-usb@workspace:packages/manganese-portal-dialog-usb"],
+    "@domicile-desktop/manganese-portal-dialog-usb": ["@domicile-desktop/manganese-portal-dialog-usb@workspace:shells/manganese/portal-dialogs/usb"],
 
-    "@domicile-desktop/manganese-portal-dialog-wallpaper": ["@domicile-desktop/manganese-portal-dialog-wallpaper@workspace:packages/manganese-portal-dialog-wallpaper"],
+    "@domicile-desktop/manganese-portal-dialog-wallpaper": ["@domicile-desktop/manganese-portal-dialog-wallpaper@workspace:shells/manganese/portal-dialogs/wallpaper"],
 
-    "@domicile-desktop/manganese-portal-dialogs": ["@domicile-desktop/manganese-portal-dialogs@workspace:packages/manganese-portal-dialogs"],
+    "@domicile-desktop/manganese-portal-dialogs": ["@domicile-desktop/manganese-portal-dialogs@workspace:shells/manganese/portal-dialogs/all"],
 
-    "@domicile-desktop/manganese-quick-settings": ["@domicile-desktop/manganese-quick-settings@workspace:packages/manganese-quick-settings"],
+    "@domicile-desktop/manganese-quick-settings": ["@domicile-desktop/manganese-quick-settings@workspace:shells/manganese/quick-settings"],
 
-    "@domicile-desktop/manganese-wallpaper": ["@domicile-desktop/manganese-wallpaper@workspace:packages/manganese-wallpaper"],
+    "@domicile-desktop/manganese-wallpaper": ["@domicile-desktop/manganese-wallpaper@workspace:shells/manganese/wallpaper"],
 
-    "@domicile-desktop/manganese-window-management": ["@domicile-desktop/manganese-window-management@workspace:packages/manganese-window-management"],
+    "@domicile-desktop/manganese-window-management": ["@domicile-desktop/manganese-window-management@workspace:shells/manganese/window-management"],
 
-    "@domicile-desktop/sdk": ["@domicile-desktop/sdk@workspace:packages/sdk"],
+    "@domicile-desktop/sdk": ["@domicile-desktop/sdk@workspace:platform/sdk/core"],
 
-    "@domicile-desktop/sdk-component-library": ["@domicile-desktop/sdk-component-library@workspace:packages/sdk-component-library"],
+    "@domicile-desktop/sdk-component-library": ["@domicile-desktop/sdk-component-library@workspace:platform/sdk/component-library"],
 
-    "@domicile-desktop/sdk-react": ["@domicile-desktop/sdk-react@workspace:packages/sdk-react"],
+    "@domicile-desktop/sdk-react": ["@domicile-desktop/sdk-react@workspace:platform/sdk/react"],
 
-    "@domicile-desktop/sdk-vite": ["@domicile-desktop/sdk-vite@workspace:packages/sdk-vite"],
+    "@domicile-desktop/sdk-vite": ["@domicile-desktop/sdk-vite@workspace:platform/sdk/vite"],
 
-    "@domicile-desktop/shell-simple": ["@domicile-desktop/shell-simple@workspace:packages/shell-simple"],
+    "@domicile-desktop/shell-simple": ["@domicile-desktop/shell-simple@workspace:shells/simple"],
 
-    "@domicile-desktop/shell-splash": ["@domicile-desktop/shell-splash@workspace:packages/shell-splash"],
+    "@domicile-desktop/shell-splash": ["@domicile-desktop/shell-splash@workspace:shells/splash"],
 
-    "@domicile-desktop/site": ["@domicile-desktop/site@workspace:packages/site"],
+    "@domicile-desktop/site": ["@domicile-desktop/site@workspace:site"],
 
-    "@domicile-desktop/system-apps": ["@domicile-desktop/system-apps@workspace:packages/system-apps"],
+    "@domicile-desktop/system-apps": ["@domicile-desktop/system-apps@workspace:platform/system/installed-apps"],
 
-    "@domicile-desktop/system-audio": ["@domicile-desktop/system-audio@workspace:packages/system-audio"],
+    "@domicile-desktop/system-audio": ["@domicile-desktop/system-audio@workspace:platform/system/audio"],
 
-    "@domicile-desktop/system-backlight": ["@domicile-desktop/system-backlight@workspace:packages/system-backlight"],
+    "@domicile-desktop/system-backlight": ["@domicile-desktop/system-backlight@workspace:platform/system/backlight"],
 
-    "@domicile-desktop/system-battery": ["@domicile-desktop/system-battery@workspace:packages/system-battery"],
+    "@domicile-desktop/system-battery": ["@domicile-desktop/system-battery@workspace:platform/system/battery"],
 
-    "@domicile-desktop/system-bluetooth": ["@domicile-desktop/system-bluetooth@workspace:packages/system-bluetooth"],
+    "@domicile-desktop/system-bluetooth": ["@domicile-desktop/system-bluetooth@workspace:platform/system/bluetooth"],
 
-    "@domicile-desktop/system-network": ["@domicile-desktop/system-network@workspace:packages/system-network"],
+    "@domicile-desktop/system-network": ["@domicile-desktop/system-network@workspace:platform/system/network"],
 
-    "@domicile-desktop/test-animated-properties": ["@domicile-desktop/test-animated-properties@workspace:packages/test-animated-properties"],
+    "@domicile-desktop/test-animated-properties": ["@domicile-desktop/test-animated-properties@workspace:test/animated-properties"],
 
-    "@domicile-desktop/test-architecture": ["@domicile-desktop/test-architecture@workspace:packages/test-architecture"],
+    "@domicile-desktop/test-architecture": ["@domicile-desktop/test-architecture@workspace:test/architecture"],
 
-    "@domicile-desktop/test-cargo": ["@domicile-desktop/test-cargo@workspace:packages/test-cargo"],
+    "@domicile-desktop/test-cargo": ["@domicile-desktop/test-cargo@workspace:test/cargo"],
 
-    "@domicile-desktop/test-ci-workflows": ["@domicile-desktop/test-ci-workflows@workspace:packages/test-ci-workflows"],
+    "@domicile-desktop/test-ci-workflows": ["@domicile-desktop/test-ci-workflows@workspace:test/ci-workflows"],
 
-    "@domicile-desktop/test-duplication": ["@domicile-desktop/test-duplication@workspace:packages/test-duplication"],
+    "@domicile-desktop/test-duplication": ["@domicile-desktop/test-duplication@workspace:test/duplication"],
 
-    "@domicile-desktop/test-harness-e2e": ["@domicile-desktop/test-harness-e2e@workspace:packages/test-harness-e2e"],
+    "@domicile-desktop/test-harness-e2e": ["@domicile-desktop/test-harness-e2e@workspace:test/harnesses/e2e"],
 
-    "@domicile-desktop/test-harness-motion": ["@domicile-desktop/test-harness-motion@workspace:packages/test-harness-motion"],
+    "@domicile-desktop/test-harness-motion": ["@domicile-desktop/test-harness-motion@workspace:test/harnesses/motion"],
 
-    "@domicile-desktop/test-harness-popovers": ["@domicile-desktop/test-harness-popovers@workspace:packages/test-harness-popovers"],
+    "@domicile-desktop/test-harness-popovers": ["@domicile-desktop/test-harness-popovers@workspace:test/harnesses/popovers"],
 
-    "@domicile-desktop/test-harness-stories": ["@domicile-desktop/test-harness-stories@workspace:packages/test-harness-stories"],
+    "@domicile-desktop/test-harness-stories": ["@domicile-desktop/test-harness-stories@workspace:test/harnesses/stories"],
 
-    "@domicile-desktop/test-runner": ["@domicile-desktop/test-runner@workspace:packages/test-runner"],
+    "@domicile-desktop/test-runner": ["@domicile-desktop/test-runner@workspace:test/runner"],
 
-    "@domicile-desktop/test-spelling": ["@domicile-desktop/test-spelling@workspace:packages/test-spelling"],
+    "@domicile-desktop/test-spelling": ["@domicile-desktop/test-spelling@workspace:test/spelling"],
 
-    "@domicile-desktop/test-support": ["@domicile-desktop/test-support@workspace:packages/test-support"],
+    "@domicile-desktop/test-support": ["@domicile-desktop/test-support@workspace:test/support"],
 
     "@emnapi/core": ["@emnapi/core@2.0.0-beta.2", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A=="],
 
@@ -2837,7 +2837,7 @@
 
     "dom-accessibility-api": ["dom-accessibility-api@0.6.3", "", {}, "sha512-7ZgogeTnjuHbo+ct10G9Ffp0mif17idi0IyWNVA/wcwcm7NPOD/WEHVP3n7n3MhXqxoIYm8d6MuZohYWIZ4T3w=="],
 
-    "domicile": ["domicile@workspace:packages/domicile"],
+    "domicile": ["domicile@workspace:platform/core/domicile"],
 
     "dunder-proto": ["dunder-proto@1.0.1", "", { "dependencies": { "call-bind-apply-helpers": "^1.0.1", "es-errors": "^1.3.0", "gopd": "^1.2.0" } }, "sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A=="],
 

@@ -32,11 +32,11 @@ Miracast.
   - **Show…** The share picker opens, titled "Cast to <TV>". Whatever is
     picked (window, monitor, region) goes to the TV.
 - **Sound follows the source:** a window's own apps, or every app for a
-  monitor or region ([audio.rs](/packages/domicile-compositor/src/casting/audio.rs)).
+  monitor or region ([audio.rs](/platform/core/compositor/src/casting/audio.rs)).
 - **While casting,** the popover shows the TV, what is on it, and **Stop**. The shell holds off idle blanking through the
   Inhibit portal and holds notification banners, which the TV could show;
   notifications still reach the drawer
-  ([cast-holds.ts](/packages/shell-manganese/src/cast-holds.ts)).
+  ([cast-holds.ts](/shells/manganese/shell/src/cast-holds.ts)).
 
 ## Design
 
@@ -114,7 +114,7 @@ bar item ──casting(host).start(target, Extend | Pick)──▶ backend (engi
 
 ### Miracast, `domicile-miracast`
 
-- `packages/domicile-miracast`: a Rust D-Bus service, `com.domicile_desktop.Miracast`
+- `platform/media/miracast`: a Rust D-Bus service, `com.domicile_desktop.Miracast`
   on the session bus, which D-Bus starts on the shell's first call as the
   user unit `domicile-miracast.service`. That unit is `PartOf=` and
   `Requisite=graphical-session.target`, so it ends with the desk. The SDK's

@@ -60,7 +60,7 @@ Details live in separate docs:
 - Patch `0012` relaxes the `BUILD.gn` assert to `is_linux || is_chromeos` and
   gates the ChromeOS-only deps.
 - Both build scripts set `ozone_platform_drm = true`;
-  `packages/domicile-engine/tests/test-the-builds-agree-on-ozone.sh` checks they agree.
+  `platform/core/engine/tests/test-the-builds-agree-on-ozone.sh` checks they agree.
 - Some gaps show up only at link time. `host/drm_cursor.cc` includes
   `cursor_controller.h`, which ships everywhere, but `cursor_controller.cc`
   compiles only on ChromeOS. CI builds a drm probe

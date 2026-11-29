@@ -128,7 +128,7 @@ const inbox = await domicile.browser.fetch(
   cookie never reaches the page. A hashed request follows no redirect.
 - Only the shell's `domicile` has it; app modules do not.
 - Engine side:
-  [CONTROL-CHANNEL.md](../packages/domicile-engine/docs/CONTROL-CHANNEL.md#outside-the-control-channel).
+  [CONTROL-CHANNEL.md](../platform/core/engine/docs/CONTROL-CHANNEL.md#outside-the-control-channel).
 
 ## Libraries
 
@@ -158,7 +158,7 @@ recorded output.
 | Notifications, tray, portals | D-Bus servers that own a bus name |
 | The home file index and `searchFiles` | speed: only the matches cross to the page |
 | Launching apps (`spawn`) | a client outlives a shell reload and runs on the compositor's Wayland display |
-| Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../packages/manganese-clipboard/docs/CLIPBOARD.md)) |
+| Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../shells/manganese/clipboard/docs/CLIPBOARD.md)) |
 | The screen's color temperature (`set_color_temperature`) | only the engine reaches the display's gamma ramp ([Night light](DISPLAYS.md#night-light-and-gamma-control)) |
 | Theme (`theme`, `windowsTheme`) | clients read it from the portal's `Settings`; the compositor switches them only after every chrome captures its old frame |
 

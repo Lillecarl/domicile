@@ -163,7 +163,7 @@ compositor names, and the page embeds that id in the same render as the move.
 
 A client can ask for its window to be laid out at a named place in the page,
 such as a slot in a panel (`domicile_anchor_v1`,
-`packages/domicile-compositor/protocols/domicile-anchor-v1.xml`). The page lays
+`platform/core/compositor/protocols/domicile-anchor-v1.xml`). The page lays
 it out with its own elements, so the window moves with them in the same frame.
 
 ```
@@ -327,8 +327,8 @@ Translucent chrome above an `<app>` should blur the window beneath it.
   filter reads. At the pin, viz does not promote a quad under a backdrop
   filter, except protected content (`requires_overlay`). Source references:
   [ENGINE-FORK-CHROMIUM-NOTES.md](ENGINE-FORK-CHROMIUM-NOTES.md#backdrop-filters-and-overlay-promotion).
-- **The check:** `packages/domicile-engine/scripts/guard-css-and-resize.sh`
-  (run by `packages/domicile-engine/scripts/check-css-and-resize.sh` on `crux`) reruns
+- **The check:** `platform/core/engine/scripts/guard-css-and-resize.sh`
+  (run by `platform/core/engine/scripts/check-css-and-resize.sh` on `crux`) reruns
   `spike-css-page.html` with `?backdrop-filter=`.
   - Each test cell shows an `<app>` next to a `<div>`. With the filter on, both
     halves must still match.
@@ -389,7 +389,7 @@ a memfd of the window's (`memory_frames.rs`) and imports it with
 - The browser makes the memfd a software SharedImage
   (`DomicileCreateSharedImageForSoftwareCompositor`, patch `0136`). Viz reads
   it without a copy.
-- [`uploads.rs`](../../packages/domicile-compositor/src/uploads.rs) keeps a
+- [`uploads.rs`](../../platform/core/compositor/src/uploads.rs) keeps a
   memfd out until viz releases it, as for GPU buffers.
 - The whole frame is copied, since each memfd misses the frames shown from the
   others. A 1080p frame is 8 MB.

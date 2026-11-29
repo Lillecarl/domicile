@@ -9,8 +9,8 @@ name: Docs media
 on:
   pull_request:
     paths:
-      - packages/site/scripts/docs-media.sh
-      - packages/site/scripts/docs-media/**
+      - site/scripts/docs-media.sh
+      - site/scripts/docs-media/**
       - .github/workflows/docs-media.yml
       - .github/scripts/docs-media-writeback.sh
   workflow_dispatch:
@@ -20,7 +20,7 @@ on:
         required: false
         default: ""
 
-# Keyed by ref, as packages/test-ci-workflows/tests/test-engine-concurrency.sh requires of every
+# Keyed by ref, as test/ci-workflows/tests/test-engine-concurrency.sh requires of every
 # workflow on this machine. Cancels in progress: a capture leaves nothing on
 # disk, and a newer push retakes everything.
 concurrency:
@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2086 # scenes are space-separated names
           .github/scripts/engine-render-node-lock.sh noisy "$CARD_OWNER" -- \
-            packages/site/scripts/docs-media.sh $SCENES
+            site/scripts/docs-media.sh $SCENES
 
       - name: Upload the media
         if: ${{ steps.gate.outputs.run == 'true' }}

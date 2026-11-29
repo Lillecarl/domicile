@@ -1,18 +1,18 @@
 name: Example shell
 
-# Install `examples/minimal-shell` from npm as committed, type-check and build
+# Install `examples/shells/minimal` from npm as committed, type-check and build
 # it. See .github/scripts/example-shell-from-npm.sh. Not in `check.sh`, since
 # it needs npm.
 on:
   pull_request:
     paths:
-      - examples/minimal-shell/**
+      - examples/shells/minimal/**
       - .github/scripts/example-shell-from-npm.sh
       - .github/workflows/example-shell.yml
   push:
     branches: [main]
     paths:
-      - examples/minimal-shell/**
+      - examples/shells/minimal/**
       - .github/scripts/example-shell-from-npm.sh
       - .github/workflows/example-shell.yml
   workflow_dispatch:

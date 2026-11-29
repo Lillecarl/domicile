@@ -39,7 +39,7 @@ CHROMIUM="${1:-}"
 }
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-NODE_DIR="$ROOT/packages/domicile-engine/node"
+NODE_DIR="$ROOT/platform/core/engine/node"
 
 field() { grep -v '^#' "$NODE_DIR/NODE_PIN" | sed -n "s/^$1 //p" | tr -d '[:space:]'; }
 

@@ -14,7 +14,7 @@ Starting a desktop means:
 
 This logic is easier to write and test in Rust than in bash. Scripts may
 build and start things. All launch logic lives in the binary.
-`packages/dev-shell/bin/dev-shell.sh` builds, then calls the binary.
+`tools/dev-shell/bin/dev-shell.sh` builds, then calls the binary.
 
 ## Design
 
@@ -131,7 +131,7 @@ to `options.json` beside `shell.js`. `settings_files` reports it
 
 ### Home Manager module
 
-`packages/distro/nix/home-manager.nix` writes the config file that `config_path`
+`distro/nix/home-manager.nix` writes the config file that `config_path`
 reads. It has one option per field of the `domicile-config` schema and generates JSON
 with `pkgs.formats.json`. `configDirectory` adds a config module's exports,
 evaluated at build time by the builder.
@@ -143,18 +143,18 @@ whole file (see Config file) and the desk does not start. So:
   config fails the build.
 - `removedSettings` lists settings the schema dropped, by dotted path
   (`output.profiles[].displays[].mode`). Setting one fails an assertion that
-  says where it went; `packages/distro/nix/removed-settings.nix` builds them.
+  says where it went; `distro/nix/removed-settings.nix` builds them.
 
 Checks:
 
-- `packages/distro/tests/test-the-home-manager-module-agrees.sh` compares option names to
+- `distro/tests/test-the-home-manager-module-agrees.sh` compares option names to
   the Rust structs, without Nix.
-- `packages/distro/tests/test-a-dropped-config-field-is-removed-here.sh` fails when a
+- `distro/tests/test-a-dropped-config-field-is-removed-here.sh` fails when a
   config field at any depth is gone since the base commit and
   `removedSettings` lists neither it nor an ancestor.
 - `nix flake check` evaluates the module, reads back the file it writes,
   checks that a refused config fails to build, and tests
-  `packages/distro/nix/removed-settings.nix` at the top, in a section and in a list.
+  `distro/nix/removed-settings.nix` at the top, in a section and in a list.
 
 ## Key decisions
 
@@ -170,7 +170,7 @@ Checks:
   under `libexec/domicile/shells`), needs no build.
 - Users need no build toolchain. The supervisor only spawns the builder; the
   builder owns the bundler
-  ([`domicile-builder`](/packages/domicile-builder/README.md)).
+  ([`domicile-builder`](/tools/builder/README.md)).
 - Bun installs and runs the builder and TS configs. Vite transpiles and
   bundles through `shellBuild`, and runs no other compile step. Packages ship
   their CSS prebuilt: manganese's covers its own packages. A project's own
@@ -213,13 +213,13 @@ domicile load-shell ./my-desktop/dist/shell.js
   in place and keep the page's state
   ([WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md#hot-module-replacement)).
 
-`packages/dev-shell/bin/dev-shell.sh` is the watch script built on it:
+`tools/dev-shell/bin/dev-shell.sh` is the watch script built on it:
 
 - The script starts the supervisor itself, so it reads the socket path off
   the end of the supervisor's `domicile is up.` line, which comes once the
   engine runs: an earlier `load-shell` would be refused, because the socket
   exists before the engine does.
-- `packages/dev-shell/bin/dev-shell-reload.sh` waits for the bundle to stop changing (a quiet
+- `tools/dev-shell/bin/dev-shell-reload.sh` waits for the bundle to stop changing (a quiet
   period plus a cap). `vite build --watch` writes one build in several steps,
   and reloading mid-write would load a broken shell.
 - If the engine refuses a shell, the script prints the engine's `why` and
@@ -311,7 +311,7 @@ Detecting a new engine:
 - An older engine has no `disconnected`. The browser process dials the control
   channel, so `SO_PEERCRED` gives the browser's pid, and a `hello` from a new
   pid also means a new engine
-  (`packages/domicile-compositor/src/which_engine.rs`).
+  (`platform/core/compositor/src/which_engine.rs`).
 - `load-shell` binds a new channel from the same browser, so the pid matches
   and no reconnect happens.
 
@@ -515,5 +515,5 @@ Done:
 - [x] `flake.nix` places the components beside the binary
 - [x] control socket and `domicile which-shell`
 - [x] engine command socket (fork patch) and `domicile load-shell`
-- [x] `packages/domicile-engine/scripts/guard-shell.sh` starts its desktop
+- [x] `platform/core/engine/scripts/guard-shell.sh` starts its desktop
       with `domicile`

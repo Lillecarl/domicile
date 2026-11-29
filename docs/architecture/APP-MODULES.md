@@ -164,7 +164,7 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
   Those stay with the shell.
 - **Domicile's state through a spawned host over new `DomicileAppHost`
   members.** A member is an engine release per feature
-  ([CONTROL-CHANNEL.md](/packages/domicile-engine/docs/CONTROL-CHANNEL.md#control-channel));
+  ([CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md#control-channel));
   a host message is not. A native program can run the same host, so this
   grants an app nothing a binary lacks.
 - **The engine keeps the id-to-root map.** It serves the files, and the
@@ -176,7 +176,7 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
 - [x] engine: `domicile://app-<id>/`, the `main` runner, `DomicileAppHost`,
   `run_app`, guests pinned to an app
 - [x] supervisor: `domicile open --app`; SDK: `DomicileAppHost`, `system()`
-  takes it; an example app (`examples/minimal-app`)
+  takes it; an example app (`examples/apps/minimal`)
 - [x] guard: `run_app` runs `main`, an app's system call crosses, and a
   `<webview>` not opened for the app cannot open its URL
   (`guard-app-module.sh`)

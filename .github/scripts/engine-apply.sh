@@ -21,10 +21,10 @@ CHROMIUM="${1:-}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-pin="$(grep -v '^#' packages/domicile-engine/CHROMIUM_PIN | tr -d '[:space:]')"
+pin="$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
 # A failed apply leaves the tree for a person to finish, and a build after
 # that would make the snapshot stale. See engine-keep-mtimes.sh.
-packages/domicile-engine/scripts/apply.sh "$CHROMIUM" || {
+platform/core/engine/scripts/apply.sh "$CHROMIUM" || {
   .github/scripts/engine-keep-mtimes.sh drop "$CHROMIUM"
   exit 1
 }
@@ -41,5 +41,5 @@ echo "series applied: $(git -C "$CHROMIUM" log --oneline "$pin..HEAD" | wc -l) p
 # from checkouts of their own.
 .github/scripts/engine-node.sh "$CHROMIUM"
 # The crates ad blocking builds with, from crates.io rather than this
-# repository: see packages/domicile-engine/crates/CRATES.
+# repository: see platform/core/engine/crates/CRATES.
 .github/scripts/engine-crates.sh "$CHROMIUM"

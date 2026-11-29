@@ -28,7 +28,7 @@ BRANCH="$1"
 
 bun install --lockfile-only
 bun install --frozen-lockfile
-(cd packages/sdk && bun run generate)
+(cd platform/sdk/core && bun run generate)
 
 # Swaps each stale hash nix reports for the one it got. Any other nix failure
 # fails the job.

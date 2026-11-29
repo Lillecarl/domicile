@@ -29,9 +29,9 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-# Overridable so packages/test-ci-workflows/tests/test-crux-check-repeat.sh can stand in for
+# Overridable so test/ci-workflows/tests/test-crux-check-repeat.sh can stand in for
 # them.
-RUN_CHECKS="${RUN_CHECKS:-$ROOT/packages/domicile-engine/scripts/run-checks.sh}"
+RUN_CHECKS="${RUN_CHECKS:-$ROOT/platform/core/engine/scripts/run-checks.sh}"
 RENDER_NODE_LOCK="${RENDER_NODE_LOCK:-$ROOT/.github/scripts/engine-render-node-lock.sh}"
 LOG_DIR="${LOG_DIR:-/tmp}"
 # The most runs one job takes: at about four minutes a run, with the pauses,

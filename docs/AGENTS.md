@@ -197,7 +197,7 @@ agent ── MCP (stdio) ── domicile mcp ── domicile agent <name> ──
 ## The relay
 
 Agents on the web, such as claude.ai, connect from the internet, and most
-desks are behind a router. `domicile-relay` (`packages/domicile-relay`, `nix
+desks are behind a router. `domicile-relay` (`platform/agents/relay`, `nix
 run .#relay`) runs on a server and passes their connections to the desk
 without being able to read them:
 
@@ -237,7 +237,7 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
   quiet connection isn't dropped. Each connection's TLS ends on the desk, and
   what's inside goes to the HTTP server on 127.0.0.1.
 - **Domicile's own relay is `mcp.domicile-desktop.com`,** on fly.io
-  (`packages/domicile-relay/fly.toml`), deployed by `.github/workflows/relay.yml`
+  (`platform/agents/relay/fly.toml`), deployed by `.github/workflows/relay.yml`
   each time main changes it. Set up once: `fly apps create domicile-relay`,
   `fly ips allocate-v4`, and the repository secret `FLY_API_TOKEN` from `fly
   tokens create deploy -a domicile-relay`. Anyone can run another: it needs

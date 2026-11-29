@@ -3,7 +3,7 @@
 `<webview>` is a tag built into the engine. It shows a web page in its own
 browsing context. A browser window in a shell is an address bar you draw over a
 `<webview>`. Manganese's is
-[`BrowserWindow.tsx`](/packages/manganese-window-management/src/BrowserWindow.tsx).
+[`BrowserWindow.tsx`](/shells/manganese/window-management/src/BrowserWindow.tsx).
 
 Part of [WRITING-A-SHELL.md](WRITING-A-SHELL.md). Extensions are in
 [SHELL-EXTENSIONS.md](SHELL-EXTENSIONS.md).
@@ -514,7 +514,7 @@ title bar page with the whole chat in a view under it.
 - The app hears the size you give each page, its window's and its views', and
   lays itself out again, so a view you draw at another size still fits.
 - Manganese draws each view where its app asks
-  (`packages/manganese-browser/src/PageViews.tsx`).
+  (`shells/manganese/browser/src/PageViews.tsx`).
 
 ```js
 for (const view of domicile.browser.views ?? []) {

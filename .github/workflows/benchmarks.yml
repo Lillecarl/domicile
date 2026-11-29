@@ -3,7 +3,7 @@ name: Benchmarks
 # Measures Domicile against other desktops in identical VMs: memory and CPU at
 # rest, with Slack and a browser, and with an editor too. Started by hand only,
 # as it signs in to the Slack test workspace with this repository's secrets.
-# See packages/benchmarks/README.md.
+# See tools/benchmarks/README.md.
 on:
   workflow_dispatch:
     inputs:
@@ -179,7 +179,7 @@ jobs:
         with:
           pattern: benchmark-*
           path: results
-      - run: bun packages/benchmarks/src/main.ts results | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: bun tools/benchmarks/src/main.ts results | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: benchmark-summary

@@ -12,7 +12,7 @@ extension.
   History, in its group.
 - A row's **Clear cookies for this site** removes the cookies and site
   storage of the row's origin.
-- Source and design: [`packages/app-history`](/packages/app-history/README.md).
+- Source and design: [`apps/history`](/apps/history/README.md).
 
 ## How it works
 

@@ -20,13 +20,13 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
 
 | Piece | Where |
 |---|---|
-| Wire types: `HostMessage::Tray`, `ChromeMessage::ActivateTrayItem`, `TrayItem`, `TrayAction` | `packages/domicile-protocol` |
-| Item properties → title, image, hidden; the `Registry`; pixmap → PNG | `packages/domicile-host/src/tray.rs`, `png.rs` |
-| D-Bus: watcher, host name, signals, clicks | `packages/domicile-compositor/src/tray.rs` |
+| Wire types: `HostMessage::Tray`, `ChromeMessage::ActivateTrayItem`, `TrayItem`, `TrayAction` | `platform/core/protocol` |
+| Item properties → title, image, hidden; the `Registry`; pixmap → PNG | `platform/core/host/src/tray.rs`, `png.rs` |
+| D-Bus: watcher, host name, signals, clicks | `platform/core/compositor/src/tray.rs` |
 | `tray` attribute, `activateTrayItem()` | `components/domicile/mojom/control_channel.mojom`, `modules/domicile/domicile_tray_*`, patch 0063 |
 | SDK: `DomicileTrayItem`, `tray`, `activateTrayItem`; `TrayItem`, `TrayAction` | `@domicile-desktop/sdk/domicile-host`, `@domicile-desktop/sdk/tray` |
 | Menus: `watchMenu` reads, follows and clicks an item's dbusmenu | `@domicile-desktop/sdk/dbusmenu` |
-| Manganese tray: one reorderable row shared with extension actions, with a menu of every icon to pin or unpin it; menus drawn with `ContextMenu`, entry icons looked up with `@domicile-desktop/system-apps/app-icons` | `packages/manganese-bar-module-tray/src/` |
+| Manganese tray: one reorderable row shared with extension actions, with a menu of every icon to pin or unpin it; menus drawn with `ContextMenu`, entry icons looked up with `@domicile-desktop/system-apps/app-icons` | `shells/manganese/bar-modules/tray/src/` |
 
 ## Key decisions
 

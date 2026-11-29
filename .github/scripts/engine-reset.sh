@@ -35,8 +35,8 @@ git -C "$CHROMIUM" rev-parse --git-dir >/dev/null 2>&1 || {
   exit 1
 }
 
-SERIES="$ROOT/packages/domicile-engine/src"
-pin="$(grep -v '^#' "$ROOT/packages/domicile-engine/CHROMIUM_PIN" | tr -d '[:space:]')"
+SERIES="$ROOT/platform/core/engine/src"
+pin="$(grep -v '^#' "$ROOT/platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
 
 # A canceled run can leave index.lock behind. This job holds the tree lock, so
 # any index.lock is stale.
@@ -74,7 +74,7 @@ git -C "$CHROMIUM" cat-file -e "$pin^{commit}" 2>/dev/null || {
 # inside `git reset`.
 git -C "$CHROMIUM" cat-file -e "$pin^{commit}" 2>/dev/null || {
   echo "::error::$pin is not a revision $CHROMIUM's origin has" >&2
-  echo "It came from packages/domicile-engine/CHROMIUM_PIN, and a fetch did not find it." >&2
+  echo "It came from platform/core/engine/CHROMIUM_PIN, and a fetch did not find it." >&2
   echo "Either it is mistyped, or it is a commit that was never pushed upstream." >&2
   exit 1
 }
@@ -114,7 +114,7 @@ git -C "$CHROMIUM" reset --hard "$pin"
 # below. A branch without Node must build them as the pin has them, or V8
 # links against BoringSSL that names functions it doesn't build. A branch with
 # Node leaves them to engine-node.sh, which keeps them patched between runs.
-if [ ! -e "$ROOT/packages/domicile-engine/node/NODE_PIN" ]; then
+if [ ! -e "$ROOT/platform/core/engine/node/NODE_PIN" ]; then
   { git -C "$CHROMIUM" config --get-regexp '^submodule\..*\.ignore$' 2>/dev/null || true; } |
     while read -r key _; do
       path="${key#submodule.}" path="${path%.ignore}"
@@ -287,9 +287,9 @@ tracked="$(printf '%s\n' "$dirty" | sed -n '/^?? /!p')"
     left="$(printf '%s\n' "$untracked" | sed -n '21,$p' | wc -l | tr -d ' ')"
     [ "$left" -eq 0 ] || echo "  ... and $left more"
     echo
-    echo "Each belongs at the mirrored path under packages/domicile-engine/src/:"
+    echo "Each belongs at the mirrored path under platform/core/engine/src/:"
     printf '%s\n' "$untracked" | sed -n '1,5p' |
-      sed "s|^|  packages/domicile-engine/src/|"
+      sed "s|^|  platform/core/engine/src/|"
     echo
     echo "Committed there, it is reset-proof — and this step then removes it"
     echo "from the checkout by name, every run, for free."
@@ -297,7 +297,7 @@ tracked="$(printf '%s\n' "$dirty" | sed -n '/^?? /!p')"
     # A file from another branch's earlier run looks the same as uncommitted
     # work, so warn before anyone deletes it.
     echo "One of these is not like the other, so check before removing anything:"
-    echo "a path that also exists under packages/domicile-engine/src/ on some"
+    echo "a path that also exists under platform/core/engine/src/ on some"
     echo "other branch is a previous run's, already committed there, and safe to"
     echo "remove from the checkout. Anything else is the only copy of somebody's"
     echo "work and removing it destroys it."
@@ -325,7 +325,7 @@ tracked="$(printf '%s\n' "$dirty" | sed -n '/^?? /!p')"
   echo "build's worth of files gclient's hooks put there."
   echo
   echo "The fix is at the other end: commit the files into"
-  echo "packages/domicile-engine/src/ and remove them from $CHROMIUM."
+  echo "platform/core/engine/src/ and remove them from $CHROMIUM."
   echo "Then re-run this job."
 } >&2
 exit 1

@@ -19,8 +19,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-CHECKED=packages/domicile-engine/engine-release.nix
-OFFICIAL=packages/domicile-engine/engine-official.nix
+CHECKED=platform/core/engine/engine-release.nix
+OFFICIAL=platform/core/engine/engine-official.nix
 
 identity_of() { sed -n 's/^ *identity = "\([0-9a-f]*\)";.*/\1/p' "$1" | head -1; }
 

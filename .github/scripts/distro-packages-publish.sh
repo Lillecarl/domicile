@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish the distribution packages `packages/distro/build.sh` made as the
+# Publish the distribution packages `distro/build.sh` made as the
 # `packages-latest` release of the builds repository.
 #
 #   GH_TOKEN=... .github/scripts/distro-packages-publish.sh <packages>
@@ -28,8 +28,8 @@ cd "$ROOT"
 
 # Stable runs the official engine; promote-stable.sh checks the same way.
 identity_of() { sed -n 's/^ *identity = "\([0-9a-f]*\)";.*/\1/p' "$1" | head -1; }
-checked="$(identity_of packages/domicile-engine/engine-release.nix)"
-official="$(identity_of packages/domicile-engine/engine-official.nix)"
+checked="$(identity_of platform/core/engine/engine-release.nix)"
+official="$(identity_of platform/core/engine/engine-official.nix)"
 [ "$checked" = "$official" ] || {
   echo "this commit runs the checked engine (series ${checked:0:12}), so its packages are not published" >&2
   exit 1

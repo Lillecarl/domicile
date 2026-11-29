@@ -25,7 +25,7 @@
 
       # The bun `package.json` asks for, ahead of nixpkgs'. The x86_64 build is
       # nixpkgs' choice of upstream zip. Drop this once nixpkgs ships it.
-      # `packages/distro/tests/nix-the-flake-ships-the-bun-package-json-asks-for.sh` checks
+      # `distro/tests/nix-the-flake-ships-the-bun-package-json-asks-for.sh` checks
       # the version.
       bunOverlay = final: prev: {
         bun = prev.bun.overrideAttrs (finalAttrs: old: {
@@ -65,7 +65,7 @@
         # via `bun install`.
         bun
         biome
-        # For the engine release scripts (`packages/domicile-engine/scripts/update-engine-release.sh`,
+        # For the engine release scripts (`platform/core/engine/scripts/update-engine-release.sh`,
         # `.github/scripts/engine-release-*.sh`) and `spike-iframe.sh`. In the
         # core shell because the release workflow runs there.
         curl
@@ -100,7 +100,7 @@
         # `grim`, the screenshot tool the screencopy checks run.
         grim
         # `dbus-daemon`, a private session bus for the portal checks
-        # (`packages/domicile-compositor/tests/`).
+        # (`platform/core/compositor/tests/`).
         dbus
         # The terminal the demo shell's Alt+Enter binding launches.
         kitty
@@ -128,7 +128,7 @@
       #
       # The compositor `dlopen`s the engine, so these must be on the loader
       # path of the shell the compositor runs in. Kept apart from `hostLibs`
-      # because they track Chromium (`packages/domicile-engine/CHROMIUM_PIN`),
+      # because they track Chromium (`platform/core/engine/CHROMIUM_PIN`),
       # not Domicile.
       engineRuntimeLibs = with pkgs; [
         glib
@@ -174,10 +174,10 @@
       #
       # Uses the production build of this series when one exists, else the
       # checked build. See engine-pin.nix.
-      engineRelease = import ./packages/domicile-engine/engine-pin.nix {
-        checked = import ./packages/domicile-engine/engine-release.nix;
+      engineRelease = import ./platform/core/engine/engine-pin.nix {
+        checked = import ./platform/core/engine/engine-release.nix;
         official =
-          let file = ./packages/domicile-engine/engine-official.nix;
+          let file = ./platform/core/engine/engine-official.nix;
           in if builtins.pathExists file then import file else null;
       };
       domicileEngine = pkgs.stdenv.mkDerivation {
@@ -310,7 +310,7 @@
         meta = {
           description =
             "The patched Chromium domicile-compositor uses as its engine";
-          # Chromium's license; see packages/domicile-engine/LICENSE.
+          # Chromium's license; see platform/core/engine/LICENSE.
           license = pkgs.lib.licenses.bsd3;
         };
       };
@@ -323,6 +323,10 @@
 
       # A shell's web page: only the renderer bundle. `build:vite`'s launcher,
       # main and preload bundles are for running a shell outside a browser.
+      # Where shell `name` lives: manganese's is one of its packages.
+      shellDir = name:
+        if name == "manganese" then "shells/manganese/shell" else "shells/${name}";
+
       shellPage = name: pkgs.stdenv.mkDerivation {
         pname = "domicile-page-${name}";
         version = "0.0.0";
@@ -332,13 +336,13 @@
         buildPhase = ''
           runHook preBuild
           node_modules/.bin/turbo build:vite \
-            --filter "./packages/shell-${name}" --no-daemon
+            --filter "./${shellDir name}" --no-daemon
           runHook postBuild
         '';
         # `main_window` is the window name in the shell's `vite.config.ts`.
         installPhase = ''
           runHook preInstall
-          cp -R "packages/shell-${name}/.vite/renderer/main_window" "$out"
+          cp -R "${shellDir name}/.vite/renderer/main_window" "$out"
           runHook postInstall
         '';
         # Fail the build if there is no entry module; at run time that shows
@@ -370,12 +374,12 @@
         buildPhase = ''
           runHook preBuild
           node_modules/.bin/turbo build:vite \
-            --filter "./packages/app-${name}" --no-daemon
+            --filter "./apps/${name}" --no-daemon
           runHook postBuild
         '';
         installPhase = ''
           runHook preInstall
-          cp -R "packages/app-${name}/.vite/app" "$out"
+          cp -R "apps/${name}/.vite/app" "$out"
           runHook postInstall
         '';
         # `domicile open --app` would fail on a missing module.
@@ -390,11 +394,11 @@
       };
 
       # A launcher entry, `domicile-<id>.desktop`, for something Domicile
-      # does: `packages/distro/share/launcher/domicile-<id>.desktop` filled in, as
-      # `packages/distro/stage.sh` does. The icon is `<icon>` and the launcher's
+      # does: `distro/share/launcher/domicile-<id>.desktop` filled in, as
+      # `distro/stage.sh` does. The icon is `<icon>` and the launcher's
       # preview `<preview>`, both SVGs.
       launcherFile = { id, icon, preview }: ''
-        substitute ${./packages/distro/share/launcher + "/domicile-${id}.desktop"} \
+        substitute ${./distro/share/launcher + "/domicile-${id}.desktop"} \
           "$out/share/applications/domicile-${id}.desktop" \
           --subst-var-by bin "$out/bin" \
           --subst-var-by icon ${icon} \
@@ -405,7 +409,7 @@
       # `--domicile`, from which it resolves manganese and React. Laid out like
       # this repository, because that is the layout the builder reads. Holds
       # only what the builder, manganese and `electron-host` ship, as
-      # `packages/distro/stage.sh` does. `electron-host` runs from it too.
+      # `distro/stage.sh` does. `electron-host` runs from it too.
       shellWorkspace = pkgs.stdenv.mkDerivation {
         pname = "domicile-shell-workspace";
         version = "0.0.0";
@@ -422,9 +426,10 @@
           runHook preInstall
           cp -a ${shellModules} "$out"
           chmod -R u+w "$out"
-          bash ${./packages/distro/shell-workspace.sh} files ${pkgs.bun}/bin/bun "$PWD" "$out"
-          bash packages/distro/stamp-version.sh ${self.rev or self.dirtyRev} \
-            "$out"/packages/*/package.json
+          bash ${shellWorkspaceScripts}/shell-workspace.sh files ${pkgs.bun}/bin/bun "$PWD" "$out"
+          mapfile -t manifests < <(bash ${./distro/workspace-manifests.sh} ${pkgs.bun}/bin/bun "$out")
+          bash distro/stamp-version.sh ${self.rev or self.dirtyRev} \
+            "''${manifests[@]/#/$out/}"
           runHook postInstall
         '';
       };
@@ -432,7 +437,7 @@
       # The program `domicile` builds a shell with, from an entry or a
       # package. A script, because the builder is TypeScript run by bun.
       domicileBuilder = pkgs.writeShellScript "domicile-builder" ''
-        exec ${pkgs.bun}/bin/bun ${shellWorkspace}/packages/domicile-builder/src/main.ts \
+        exec ${pkgs.bun}/bin/bun ${shellWorkspace}/tools/builder/src/main.ts \
           --domicile ${shellWorkspace} "$@"
       '';
 
@@ -441,18 +446,18 @@
       # `electron-host` is TypeScript run by bun.
       #
       # `PATH`, after the user's own: `wl-copy` and `wl-paste`, which the
-      # app's `clipboard` runs (`packages/app-host-electron/src/electron/clipboard.ts`),
+      # app's `clipboard` runs (`platform/app-runtimes/electron/src/electron/clipboard.ts`),
       # and `xdg-mime` and `xdg-settings`, which its `app` asks for link
-      # handlers (`packages/app-host-electron/src/electron/app.ts`).
+      # handlers (`platform/app-runtimes/electron/src/electron/app.ts`).
       domicileElectronHost = pkgs.writeShellScript "electron-host" ''
         export PATH="''${PATH:+$PATH:}${pkgs.lib.makeBinPath [ pkgs.wl-clipboard pkgs.xdg-utils ]}"
-        exec ${pkgs.bun}/bin/bun ${shellWorkspace}/packages/app-host-electron/src/main.ts "$@"
+        exec ${pkgs.bun}/bin/bun ${shellWorkspace}/platform/app-runtimes/electron/src/main.ts "$@"
       '';
 
       # Loads graphics libraries as the compositor and the engine do, with
       # this flake's glibc. The NixOS module runs it on the system's driver.
       domicileGraphicsProbe = pkgs.writeCBin "domicile-graphics-probe"
-        (builtins.readFile ./packages/distro/graphics-probe.c);
+        (builtins.readFile ./distro/graphics-probe.c);
 
       # Domicile, laid out so that `domicile` can find the rest of itself.
       #
@@ -497,7 +502,7 @@
       # stay a symlink because nothing resolves its path.
       domicilePackage = pkgs.runCommand "domicile"
         {
-          # The login session, `packages/distro/share/domicile-session.desktop`. NixOS's
+          # The login session, `distro/share/domicile-session.desktop`. NixOS's
           # `sessionPackages` requires `providedSessions`.
           passthru.providedSessions = [ "domicile" ];
           meta = {
@@ -509,9 +514,9 @@
         } ''
         mkdir -p "$out/bin" "$out/libexec/domicile"
         # What `domicile --version` prints first: the channel and the commit,
-        # since the flake is never a release. `packages/distro/stage.sh` writes
+        # since the flake is never a release. `distro/stage.sh` writes
         # it the same way.
-        ${pkgs.bash}/bin/bash ${./packages/distro/version-file.sh} \
+        ${pkgs.bash}/bin/bash ${./distro/version-file.sh} \
           ${self} ${self.rev or self.dirtyRev} > "$out/libexec/domicile/version"
         cp ${domicileBinaries}/bin/domicile "$out/bin/domicile"
         # `man domicile` and `man domicile-<command>`, from the same
@@ -520,7 +525,7 @@
         # Tab completion, where each shell looks: bash-completion, zsh's
         # site-functions, fish's vendor dir and nushell's vendor autoload
         # (from `XDG_DATA_DIRS`).
-        ${pkgs.bash}/bin/bash ${./packages/distro/install-completions.sh} \
+        ${pkgs.bash}/bin/bash ${./distro/install-completions.sh} \
           "$out/bin/domicile" "$out/share"
         cp ${domicileBinaries}/bin/domicile-compositor "$out/bin/domicile-compositor"
         # `BROWSER` inside a desktop. Copied for the same reason as above.
@@ -540,11 +545,11 @@
         # reason.
         cp ${domicileBinaries}/bin/domicile-miracast "$out/bin/domicile-miracast"
         mkdir -p "$out/share/dbus-1/services"
-        substitute ${./packages/distro/share/com.domicile_desktop.Miracast.service} \
+        substitute ${./distro/share/com.domicile_desktop.Miracast.service} \
           "$out/share/dbus-1/services/com.domicile_desktop.Miracast.service" \
           --subst-var-by bin "$out/bin"
         mkdir -p "$out/lib/systemd/user"
-        substitute ${./packages/distro/share/domicile-miracast.service} \
+        substitute ${./distro/share/domicile-miracast.service} \
           "$out/lib/systemd/user/domicile-miracast.service" \
           --subst-var-by bin "$out/bin"
         # Records the screen for the compositor, which finds it beside
@@ -552,10 +557,10 @@
         cp ${domicileBinaries}/bin/domicile-recorder "$out/bin/domicile-recorder"
         # The web link handler and the file making it the default.
         mkdir -p "$out/share/applications"
-        substitute ${./packages/distro/share/domicile-open-url.desktop} \
+        substitute ${./distro/share/domicile-open-url.desktop} \
           "$out/share/applications/domicile-open-url.desktop" \
           --subst-var-by bin "$out/bin"
-        cp ${./packages/distro/share/domicile-mimeapps.list} \
+        cp ${./distro/share/domicile-mimeapps.list} \
           "$out/share/applications/domicile-mimeapps.list"
         ln -s ${domicileEngine} "$out/libexec/domicile/engine"
         # What `domicile trace` records the engine with.
@@ -574,58 +579,58 @@
         # What the launcher offers of Domicile's own.
         ${launcherFile {
           id = "history";
-          icon = ./packages/app-history/icons/history.svg;
-          preview = ./packages/app-history/icons/history-preview.svg;
+          icon = ./apps/history/icons/history.svg;
+          preview = ./apps/history/icons/history-preview.svg;
         }}
         ${launcherFile {
           id = "settings";
-          icon = ./packages/app-settings/icons/settings.svg;
-          preview = ./packages/app-settings/icons/settings-preview.svg;
+          icon = ./apps/settings/icons/settings.svg;
+          preview = ./apps/settings/icons/settings-preview.svg;
         }}
         ${launcherFile {
           id = "screenshot";
-          icon = ./packages/distro/share/launcher/screenshot.svg;
-          preview = ./packages/distro/share/launcher/screenshot-preview.svg;
+          icon = ./distro/share/launcher/screenshot.svg;
+          preview = ./distro/share/launcher/screenshot-preview.svg;
         }}
         ${launcherFile {
           id = "screen-record";
-          icon = ./packages/distro/share/launcher/screen-record.svg;
-          preview = ./packages/distro/share/launcher/screen-record-preview.svg;
+          icon = ./distro/share/launcher/screen-record.svg;
+          preview = ./distro/share/launcher/screen-record-preview.svg;
         }}
         ${launcherFile {
           id = "shutdown";
-          icon = ./packages/distro/share/launcher/shutdown.svg;
-          preview = ./packages/distro/share/launcher/shutdown-preview.svg;
+          icon = ./distro/share/launcher/shutdown.svg;
+          preview = ./distro/share/launcher/shutdown-preview.svg;
         }}
         ${launcherFile {
           id = "reboot";
-          icon = ./packages/distro/share/launcher/reboot.svg;
-          preview = ./packages/distro/share/launcher/reboot-preview.svg;
+          icon = ./distro/share/launcher/reboot.svg;
+          preview = ./distro/share/launcher/reboot-preview.svg;
         }}
         ${launcherFile {
           id = "logout";
-          icon = ./packages/distro/share/launcher/logout.svg;
-          preview = ./packages/distro/share/launcher/logout-preview.svg;
+          icon = ./distro/share/launcher/logout.svg;
+          preview = ./distro/share/launcher/logout-preview.svg;
         }}
         # Tells `xdg-desktop-portal` which interfaces Domicile implements. The
         # compositor owns the D-Bus name and sets the matching
         # `XDG_CURRENT_DESKTOP` on clients.
         mkdir -p "$out/share/xdg-desktop-portal/portals"
-        cp ${./packages/distro/share/domicile.portal} \
+        cp ${./distro/share/domicile.portal} \
           "$out/share/xdg-desktop-portal/portals/domicile.portal"
         # Routes portal calls (xdg-desktop-portal >= 1.17): Domicile for
         # everything but `Secret`, which goes to the keyring.
-        cp ${./packages/distro/share/domicile-portals.conf} \
+        cp ${./distro/share/domicile-portals.conf} \
           "$out/share/xdg-desktop-portal/domicile-portals.conf"
         # The user target the login session starts. It binds
         # `graphical-session.target`, which the portal requires.
         mkdir -p "$out/lib/systemd/user"
-        cp ${./packages/distro/share/domicile-session.target} \
+        cp ${./distro/share/domicile-session.target} \
           "$out/lib/systemd/user/domicile-session.target"
-        cp ${./packages/distro/share/domicile-session-shutdown.target} \
+        cp ${./distro/share/domicile-session-shutdown.target} \
           "$out/lib/systemd/user/domicile-session-shutdown.target"
         mkdir -p "$out/share/wayland-sessions"
-        substitute ${./packages/distro/share/domicile-session.desktop} \
+        substitute ${./distro/share/domicile-session.desktop} \
           "$out/share/wayland-sessions/domicile.desktop" \
           --subst-var-by bin "$out/bin"
       '';
@@ -667,10 +672,8 @@
       # There is no default package because the flake cannot pick a desktop
       # for you. The default `nix run` app is `domicile`, which takes a shell.
 
-      # Every package with a `Cargo.toml`.
-      rustCrates = builtins.attrNames (pkgs.lib.filterAttrs
-        (name: _: builtins.pathExists (./packages + "/${name}/Cargo.toml"))
-        (builtins.readDir ./packages));
+      # Every crate in the cargo workspace, by its directory.
+      rustCrates = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.members;
 
       # What cargo reads: the workspace, and the engine's headers, which
       # `domicile-compositor`'s build script generates its side of the ABI
@@ -681,14 +684,14 @@
           ([
             ./Cargo.toml
             ./Cargo.lock
-            ./packages/domicile-engine/src/components/domicile/engine/domicile_engine.h
-            ./packages/domicile-engine/src/components/domicile/engine/domicile_engine_spike.h
+            ./platform/core/engine/src/components/domicile/engine/domicile_engine.h
+            ./platform/core/engine/src/components/domicile/engine/domicile_engine_spike.h
           ]
-          ++ map (name: ./packages + "/${name}") rustCrates);
+          ++ map (dir: ./. + "/${dir}") rustCrates);
       };
 
       # The relay that passes web agents' connections to desks
-      # (packages/domicile-relay). It runs on a server, not a desk.
+      # (platform/agents/relay). It runs on a server, not a desk.
       domicileRelay = pkgs.rustPlatform.buildRustPackage {
         pname = "domicile-relay";
         version = "0.0.0";
@@ -774,7 +777,7 @@
             --set-default DOMICILE_PNP_IDS "${pkgs.hwdata}/share/hwdata/pnp.ids" \
             --suffix PATH : "${pkgs.lib.makeBinPath [ pkgs.pulseaudio pkgs.curl pkgs.iproute2 ]}"
           # `gst-launch-1.0` and the plugins a Miracast cast's pipeline uses
-          # (`packages/domicile-miracast/src/stream.rs`).
+          # (`platform/media/miracast/src/stream.rs`).
           wrapProgram "$out/bin/domicile-miracast" \
             --suffix PATH : "${pkgs.lib.makeBinPath [ pkgs.gst_all_1.gstreamer ]}" \
             --set-default GST_PLUGIN_SYSTEM_PATH_1_0 "${pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (with pkgs.gst_all_1; [
@@ -802,11 +805,31 @@
       workspaceManifests = pkgs.lib.fileset.toSource {
         root = ./.;
         fileset = pkgs.lib.fileset.unions ([ ./package.json ./bun.lock ./bunfig.toml ]
-          ++ pkgs.lib.mapAttrsToList (name: _: ./packages + "/${name}/package.json")
-            (pkgs.lib.filterAttrs
-              (name: _: builtins.pathExists (./packages + "/${name}/package.json"))
-              (builtins.readDir ./packages)));
+          ++ map (dir: dir + "/package.json") workspaceDirs);
       };
+
+      # The directories the root `package.json`'s `workspaces` globs name that
+      # hold a package. A `*` stands for one directory, as in bun.
+      workspaceDirs =
+        let
+          expand = dir: segments:
+            if segments == [ ] then [ dir ]
+            else
+              let
+                segment = builtins.head segments;
+                rest = builtins.tail segments;
+                children = builtins.attrNames (pkgs.lib.filterAttrs
+                  (_: type: type == "directory") (builtins.readDir dir));
+              in
+              if segment == "*" then
+                pkgs.lib.concatMap (child: expand (dir + "/${child}") rest) children
+              else if builtins.pathExists (dir + "/${segment}") then
+                expand (dir + "/${segment}") rest
+              else [ ];
+        in
+        builtins.filter (dir: builtins.pathExists (dir + "/package.json"))
+          (pkgs.lib.concatMap (glob: expand ./. (pkgs.lib.splitString "/" glob))
+            (builtins.fromJSON (builtins.readFile ./package.json)).workspaces);
 
       # Everything `bun install` fetches, as one fixed-output derivation.
       # Install scripts are skipped so the result is reproducible.
@@ -842,20 +865,30 @@
             -type d -path '*/node_modules/.bin' -exec rm -rf {} +
           mkdir -p "$out"
           cp -a node_modules "$out/node_modules"
-          for tree in packages/*/node_modules; do
-            mkdir -p "$out/$(dirname "$tree")"
-            cp -a "$tree" "$out/$tree"
-          done
+          find . -path ./node_modules -prune -o -type d -name node_modules -prune -print |
+            while IFS= read -r tree; do
+              mkdir -p "$out/$(dirname "$tree")"
+              cp -a "$tree" "$out/$tree"
+            done
           runHook postInstall
         '';
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-INck5iwkbS3iKjwYsCZYfiiInRBhGcHEBFyg92Uo6VY=";
+        outputHash = "sha256-G0ulrCUOawVkAnvGTEhEGbnrcV3hIZyhQ08N9Ngwqjk=";
+      };
+
+      # `distro/shell-workspace.sh` and the script it lists manifests with.
+      shellWorkspaceScripts = pkgs.lib.fileset.toSource {
+        root = ./distro;
+        fileset = pkgs.lib.fileset.unions [
+          ./distro/shell-workspace.sh
+          ./distro/workspace-manifests.sh
+        ];
       };
 
       # The production modules `shellWorkspace` ships, from
-      # `packages/distro/shell-workspace.sh modules`. A fixed-output derivation like
+      # `distro/shell-workspace.sh modules`. A fixed-output derivation like
       # `nodeModules`, and its `outputHash` goes stale with the same changes.
       shellModules = pkgs.stdenv.mkDerivation {
         pname = "domicile-shell-modules";
@@ -867,7 +900,7 @@
         installPhase = ''
           runHook preInstall
           export HOME="$TMPDIR"
-          bash ${./packages/distro/shell-workspace.sh} modules ${pkgs.bun}/bin/bun "$PWD" "$out"
+          bash ${shellWorkspaceScripts}/shell-workspace.sh modules ${pkgs.bun}/bin/bun "$PWD" "$out"
           rm -rf "$out/node_modules/.cache"
           # As in `nodeModules`.
           find "$out/node_modules/.bun" -mindepth 3 -maxdepth 3 \
@@ -877,7 +910,7 @@
         dontFixup = true;
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-o+Txl57sBo3GOT7r7w5SV0qY6zboOtK6wMAwLcLw+v0=";
+        outputHash = "sha256-QHHvwpkozfKjup081ACVMGUJWgsseo5br8sCTJftVjE=";
       };
 
 
@@ -887,13 +920,15 @@
       sharedShellConfigure = ''
             runHook preConfigure
             cp -a "${nodeModules}/node_modules" node_modules
-            for tree in "${nodeModules}"/packages/*/node_modules; do
-              cp -a "$tree" "packages/$(basename "$(dirname "$tree")")/node_modules"
+            mapfile -t trees < <(cd "${nodeModules}" &&
+              find . -path ./node_modules -prune -o -type d -name node_modules -prune -print)
+            for tree in "''${trees[@]}"; do
+              cp -a "${nodeModules}/$tree" "$tree"
             done
-            chmod -R u+w node_modules packages/*/node_modules
+            chmod -R u+w node_modules "''${trees[@]}"
             # The sandbox has no `/usr/bin/env`, so `#!/usr/bin/env node`
             # shims fail with `bad interpreter`. Point them at `bunAsNode`.
-            patchShebangs node_modules packages/*/node_modules
+            patchShebangs node_modules "''${trees[@]}"
             export HOME="$TMPDIR"
             # Stops `//#build:install-modules` from running `bun install`;
             # there is no network, and the modules are already in place.
@@ -917,15 +952,15 @@
         };
       };
 
-      # examples/dioxus-shell built: `shell.js` and the wasm it loads. Run it
+      # examples/shells/dioxus built: `shell.js` and the wasm it loads. Run it
       # with `domicile <out>/shell.js`. It is its own cargo workspace, so
       # Dioxus stays out of Domicile's Cargo.lock. wasm-bindgen-cli must match
       # the `wasm-bindgen` version its Cargo.toml pins.
       dioxusShellExample = pkgs.rustPlatform.buildRustPackage {
         pname = "dioxus-shell-example";
         version = "0.1.0";
-        src = ./examples/dioxus-shell;
-        cargoLock.lockFile = ./examples/dioxus-shell/Cargo.lock;
+        src = ./examples/shells/dioxus;
+        cargoLock.lockFile = ./examples/shells/dioxus/Cargo.lock;
         nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 ];
         buildPhase = ''
           runHook preBuild
@@ -943,7 +978,7 @@
         meta.description = "The quickstart shell in Rust with Dioxus, compiled to WebAssembly";
       };
 
-      # Domicile running examples/dioxus-shell, for `nix run`. Inside a
+      # Domicile running examples/shells/dioxus, for `nix run`. Inside a
       # desktop it opens nested.
       dioxusShellDesktop = pkgs.runCommand "dioxus-shell-example"
         {
@@ -980,7 +1015,7 @@
       # The login session and the lock screen's PAM service are machine
       # settings, so they live in `nixosModules`.
       homeManagerModules = rec {
-        domicile = import ./packages/distro/nix/home-manager.nix {
+        domicile = import ./distro/nix/home-manager.nix {
           domicilePackages = self.packages.${system};
           bun2nix = bun2nix.packages.${system}.default;
         };
@@ -991,7 +1026,7 @@
 
       # NixOS module for the machine-level settings.
       nixosModules = rec {
-        domicile = import ./packages/distro/nix/nixos.nix {
+        domicile = import ./distro/nix/nixos.nix {
           domicilePackages = self.packages.${system};
         };
         default = domicile;
@@ -1005,7 +1040,7 @@
         engine = domicileEngine;
         # The shell builder on its own, for `DOMICILE_BUILDER`.
         builder = domicileBuilder;
-        # Domicile running examples/dioxus-shell, a shell written in Rust.
+        # Domicile running examples/shells/dioxus, a shell written in Rust.
         dioxus-shell-example = dioxusShellDesktop;
         # The relay for agents on the web, for a server.
         relay = domicileRelay;
@@ -1018,9 +1053,9 @@
       # The nixpkgs this flake builds with, so scripts take tools such as
       # `.#bun` from the same set.
       # `benchmarks`: Domicile against other desktops in identical VMs, run by
-      # hand from benchmarks.yml. See packages/benchmarks/README.md.
+      # hand from benchmarks.yml. See tools/benchmarks/README.md.
       legacyPackages.${system} = pkgs // {
-        benchmarks = import ./packages/benchmarks/desktops.nix { inherit pkgs nixpkgs system self; };
+        benchmarks = import ./tools/benchmarks/desktops.nix { inherit pkgs nixpkgs system self; };
       };
 
       # `nix run` offers running a desktop and claiming a new npm package.
@@ -1029,7 +1064,7 @@
 
       # `nix flake check` evaluates the two modules, which nothing else does.
       #
-      # `packages/distro/tests/test-the-home-manager-module-agrees.sh` checks option names
+      # `distro/tests/test-the-home-manager-module-agrees.sh` checks option names
       # against the Rust schema without nix. These checks cover types,
       # defaults and the generated config JSON.
       #
@@ -1172,7 +1207,7 @@
               ];
               specialArgs = { inherit pkgs; };
             };
-            # The module with `packages/distro/nix/test-ts-config`, a TS config that
+            # The module with `distro/nix/test-ts-config`, a TS config that
             # imports a package from npm, as its config directory.
             fromDirectory = directory: pkgs.lib.evalModules {
               modules = [
@@ -1188,10 +1223,10 @@
               ];
               specialArgs = { inherit pkgs; };
             };
-            fromTs = (fromDirectory ./packages/distro/nix/test-ts-config).config;
+            fromTs = (fromDirectory ./distro/nix/test-ts-config).config;
             # A directory with no `domicile.{ts,tsx,js,mjs}` fails evaluation.
             withoutModule = builtins.tryEval
-              (fromDirectory ./packages/distro/share/launcher).config.programs.domicile.shell;
+              (fromDirectory ./distro/share/launcher).config.programs.domicile.shell;
 
             appEntry = withApp.config.xdg.desktopEntries.Music;
             # Built as home-manager builds it, so `desktop-file-validate` runs.
@@ -1367,13 +1402,13 @@
             touch "$out"
           '';
 
-        # `packages/distro/nix/removed-settings.nix` on its own, with paths the real
+        # `distro/nix/removed-settings.nix` on its own, with paths the real
         # module does not list: one at the top, one in a section, one in a
         # list's elements.
         removed-settings =
           let
             lib = pkgs.lib;
-            removed = import ./packages/distro/nix/removed-settings.nix { inherit lib; } {
+            removed = import ./distro/nix/removed-settings.nix { inherit lib; } {
               gone = "top note";
               "section.gone" = "section note";
               "items[].gone" = "item note";
@@ -2904,7 +2939,7 @@
                       kind = typed.group(1) if typed else "main"
                       if exe.startswith(ENGINE):
                           name = f"engine {kind}"
-                      elif "app-host-electron/src/main.ts" in args:
+                      elif "app-runtimes/electron/src/main.ts" in args:
                           name = "electron-host"
                       else:
                           name = os.path.basename(exe) + ("" if kind == "main" else f" {kind}")
@@ -2991,7 +3026,7 @@
                   before = processes()
                   machine.succeed(in_the_desk("domicile open fixture://hello") + " >/tmp/open.log 2>&1 &")
                   retry(lambda _: blue_share("on-the-engine") > 0.1, timeout=WAIT)
-                  machine.succeed("pgrep -u alice -f 'app-host-electron/src/main.ts'")
+                  machine.succeed("pgrep -u alice -f 'app-runtimes/electron/src/main.ts'")
                   machine.fail("pgrep -u alice -f '${pkgs.electron}'")
                   # The app's clipboard works with no `wl-clipboard` installed.
                   machine.fail("command -v wl-copy")
@@ -3014,7 +3049,7 @@
 
 
               def the_same_app_on_its_own_electron(host):
-                  machine.succeed("pkill -u alice -f 'app-host-electron/src/main.ts'")
+                  machine.succeed("pkill -u alice -f 'app-runtimes/electron/src/main.ts'")
                   retry(lambda _: blue_share("closed") < 0.01, timeout=WAIT)
                   # The host is gone, so it is not left to count here. The
                   # engine's processes don't count on this side, so what the
@@ -3156,7 +3191,7 @@
 
               WAIT = dt.timedelta(seconds=300)
               APPS = json.loads(${pkgs.lib.escapeShellArg (builtins.toJSON (builtins.mapAttrs (_: app: { inherit (app) open onTheEngine; }) apps))})
-              HOST = "app-host-electron/src/main.ts"
+              HOST = "app-runtimes/electron/src/main.ts"
 
 
               def engine():
@@ -3266,7 +3301,7 @@
               runtimeInputs = [ pkgs.bun bunAsNode pkgs.coreutils ];
               text = ''
                 export SITE_SOURCE=${self}
-              '' + builtins.readFile ./packages/site/scripts/preview.sh;
+              '' + builtins.readFile ./site/scripts/preview.sh;
             };
           in
           {

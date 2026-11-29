@@ -1,0 +1,48 @@
+{
+  "dependencies": {
+    "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+    "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "react": "catalog:"
+  },
+  "description": "The dialog for the GlobalShortcuts portal: reviews the chords an application asks to hold, and flags those taken.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@pandacss/preset-panda": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    ".": "./src/GlobalShortcutsDialog.tsx"
+  },
+  "files": [
+    "src/**",
+    "styled-system/**",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/manganese-portal-dialog-global-shortcuts",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "shells/manganese/portal-dialogs/global-shortcuts",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "prepare": "panda codegen --log-level silent",
+    "test:types": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

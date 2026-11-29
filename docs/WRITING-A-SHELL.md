@@ -9,7 +9,7 @@ repository.
   shell in one file. Most shells use
   [`@domicile-desktop/sdk-react`](#with-react). This guide's examples use the
   `domicile` object `Shell` is handed; in React, `useDomicile()` returns it.
-- [`examples/minimal-shell`](/examples/minimal-shell) is the worked example.
+- [`examples/shells/minimal`](/examples/shells/minimal) is the worked example.
   It pins the SDK published from a `stable` commit and runs on that commit,
   and CI builds it. If this guide and the example disagree,
   the example is right.
@@ -248,12 +248,12 @@ export const Shell: ShellModule = mount(Taskbar);
   (`@domicile-desktop/sdk-react/fake-domicile`) and drive `fake`, a
   `FakeDomicileHost`.
 
-See [the package's README](/packages/sdk-react/README.md).
+See [the package's README](/platform/sdk/react/README.md).
 
 ## In Rust
 
 A shell can be Rust, or any language that compiles to WebAssembly.
-[`examples/dioxus-shell`](/examples/dioxus-shell) is the quickstart shell in
+[`examples/shells/dioxus`](/examples/shells/dioxus) is the quickstart shell in
 [Dioxus](https://dioxuslabs.com):
 
 - Export `Shell` with `#[wasm_bindgen(js_name = Shell)]`. It takes the root
@@ -289,7 +289,7 @@ you run, as the example does.
 The desktop `Shell` is handed is the API; the SDK is its types plus helpers.
 The engine builds it from the SDK's own `src/desktop/` over the host its IDL
 describes, in
-`packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/`.
+`platform/core/engine/src/third_party/blink/renderer/modules/domicile/`.
 The engine routes the pointer and keyboard over an `<app>` to its client, in
 the client's own coordinates through every CSS transform, so no helper is
 required.
@@ -385,7 +385,7 @@ This is a working desktop: every window full-screen, newest on top.
 - This shell answers no portal requests, so an app's portal dialog, a bare
   `domicile screenshot` and `domicile screen-record` wait until the desktop
   exits. Answer or refuse them as
-  `examples/minimal-shell` does; see [PORTALS.md](PORTALS.md).
+  `examples/shells/minimal` does; see [PORTALS.md](PORTALS.md).
 
 ### Popups
 
@@ -485,7 +485,7 @@ Each entry in `domicile.windows.list` describes one client window.
 - **Size:** the `<app>` element's layout box is the window size. The engine
   sends it to the client. Resize a window by styling its element. Set
   `resizing` on the element while the user drags an edge; see
-  [ELEMENTS.md](/packages/sdk/docs/ELEMENTS.md).
+  [ELEMENTS.md](/platform/sdk/core/docs/ELEMENTS.md).
 - **Zoom:** set CSS `zoom` on a window's `<app>` to draw its content larger or
   smaller without touching its monitor's scale, as scroll's per-window scale
   does. It stays sharp: the client draws at the zoomed density. Give the
@@ -496,7 +496,7 @@ Each entry in `domicile.windows.list` describes one client window.
   `domicile-presented` on the `<app>` before revealing a window, for example
   to start an open animation. `domicile-suspended` and `domicile-resumed` say
   when its client stops and starts drawing. See
-  [ELEMENTS.md](/packages/sdk/docs/ELEMENTS.md).
+  [ELEMENTS.md](/platform/sdk/core/docs/ELEMENTS.md).
 - **Listed when drawn:** a window joins `windows.list` with its first frame, so
   its title, `desktopId`, limits and hints are already set.
 - **Drawn size:** `width` and `height` are the size the client drew at. The
@@ -957,7 +957,7 @@ bindKeys(
 - It returns `{ setMode, unbind }`. `setMode` keeps one mode across a desktop
   of several pages.
 - Command meanings are yours. Describe them in `commands`, and in your README,
-  as [manganese does](/packages/shell-manganese/README.md). Manganese takes keys
+  as [manganese does](/shells/manganese/shell/README.md). Manganese takes keys
   from `runManganese({ keybindings })`, defaulting to sway's.
 - While bound, a key bound in any mode is taken from every client. `unbind`
   gives the chords back (`domicile.keyboard.ungrab`). Each `grab` needs its
@@ -1083,7 +1083,7 @@ watchShellOptions(domicile, options, (values) => {
 - On the wire: the compositor sends the JSON text in `shell_config`, and the
   desktop exposes it as `domicile.shell.options` with a
   `shell.on("optionschange")` event
-  ([CONTROL-CHANNEL.md](/packages/domicile-engine/docs/CONTROL-CHANNEL.md)).
+  ([CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md)).
 
 Key decisions:
 

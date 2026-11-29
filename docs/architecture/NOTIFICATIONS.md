@@ -20,9 +20,9 @@ shell ─ dismissNotifications(ids) / invokeNotificationAction(id, key)
 
 | Piece | Where |
 |---|---|
-| Wire types: `HostMessage::Notifications`, `ChromeMessage::DismissNotifications`, `InvokeNotificationAction`, `ReplyToNotification`, `Notification`, `Urgency` | `packages/domicile-protocol` |
-| History; mapping a `Notify` call to a notification (images, actions, urgency, page origin) | `packages/domicile-host/src/notifications.rs` |
-| D-Bus: the name, `Notify`, the signals | `packages/domicile-compositor/src/notifications.rs` |
+| Wire types: `HostMessage::Notifications`, `ChromeMessage::DismissNotifications`, `InvokeNotificationAction`, `ReplyToNotification`, `Notification`, `Urgency` | `platform/core/protocol` |
+| History; mapping a `Notify` call to a notification (images, actions, urgency, page origin) | `platform/core/host/src/notifications.rs` |
+| D-Bus: the name, `Notify`, the signals | `platform/core/compositor/src/notifications.rs` |
 | `notifications` attribute, `dismissNotifications()`, `invokeNotificationAction()`, `replyToNotification()` | `control_channel.mojom`, `modules/domicile/domicile_notification*`, patch 0067 |
 | Sites ask before they notify; the shell page is allowed; a notification that stays up is not marked critical | patch 0105, `guard-webview-notifications.sh`; for the shell page, `guard-shell-web-apis.sh` |
 | Chrome waits for the server, which starts after the engine | patch 0133, `guard-notification-server-late.sh` |
@@ -30,7 +30,7 @@ shell ─ dismissNotifications(ids) / invokeNotificationAction(id, key)
 | A site's notification carries the site's favicon as its application icon | patch 0239, `guard-notification-site-icon.sh` |
 | SDK: `DomicileNotification`, `notifications`, `dismissNotifications`, `invokeNotificationAction`, `replyToNotification`; `Notification` | `@domicile-desktop/sdk/domicile-host`, `@domicile-desktop/sdk/notification` |
 | `Toaster` component | `@domicile-desktop/sdk-component-library/Toaster` |
-| Manganese toasts, bell and drawer | `packages/manganese-notifications/src/` |
+| Manganese toasts, bell and drawer | `shells/manganese/notifications/src/` |
 
 ## Key decisions
 

@@ -1,0 +1,149 @@
+{
+  "dependencies": {
+    "@cprussin/option-result": "catalog:",
+    "@domicile-desktop/sdk": "workspace:*"
+  },
+  "description": "React for a Domicile shell or app: mount it on the desktop, read the desktop from context, and follow its state with hooks.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/system-apps": "workspace:*",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@testing-library/react": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    "./appearance": {
+      "types": "./dist/appearance.d.ts",
+      "default": "./dist/appearance.js"
+    },
+    "./displays": {
+      "types": "./dist/displays.d.ts",
+      "default": "./dist/displays.js"
+    },
+    "./domicile-provider": {
+      "types": "./dist/domicile-provider.d.ts",
+      "default": "./dist/domicile-provider.js"
+    },
+    "./elements": {
+      "types": "./src/elements.d.ts"
+    },
+    "./fake-domicile": {
+      "types": "./dist/fake-domicile.d.ts",
+      "default": "./dist/fake-domicile.js"
+    },
+    "./followed-icon-theme": {
+      "types": "./dist/followed-icon-theme.d.ts",
+      "default": "./dist/followed-icon-theme.js"
+    },
+    "./mount": {
+      "types": "./dist/mount.d.ts",
+      "default": "./dist/mount.js"
+    },
+    "./nested-shell": {
+      "types": "./dist/nested-shell.d.ts",
+      "default": "./dist/nested-shell.js"
+    },
+    "./per-desktop": {
+      "types": "./dist/per-desktop.d.ts",
+      "default": "./dist/per-desktop.js"
+    },
+    "./pointer-confinement": {
+      "types": "./dist/pointer-confinement.d.ts",
+      "default": "./dist/pointer-confinement.js"
+    },
+    "./pointer-lock": {
+      "types": "./dist/pointer-lock.d.ts",
+      "default": "./dist/pointer-lock.js"
+    },
+    "./portals": {
+      "types": "./dist/portals.d.ts",
+      "default": "./dist/portals.js"
+    },
+    "./seats": {
+      "types": "./dist/seats.d.ts",
+      "default": "./dist/seats.js"
+    },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "default": "./dist/session.js"
+    },
+    "./shared-watch": {
+      "types": "./dist/shared-watch.d.ts",
+      "default": "./dist/shared-watch.js"
+    },
+    "./superseded": {
+      "types": "./dist/superseded.d.ts",
+      "default": "./dist/superseded.js"
+    },
+    "./use-named-icons": {
+      "types": "./dist/use-named-icons.d.ts",
+      "default": "./dist/use-named-icons.js"
+    },
+    "./use-provided": {
+      "types": "./dist/use-provided.d.ts",
+      "default": "./dist/use-provided.js"
+    },
+    "./use-requests": {
+      "types": "./dist/use-requests.d.ts",
+      "default": "./dist/use-requests.js"
+    },
+    "./use-shared-watch": {
+      "types": "./dist/use-shared-watch.d.ts",
+      "default": "./dist/use-shared-watch.js"
+    },
+    "./use-shell-options": {
+      "types": "./dist/use-shell-options.d.ts",
+      "default": "./dist/use-shell-options.js"
+    },
+    "./use-watch": {
+      "types": "./dist/use-watch.d.ts",
+      "default": "./dist/use-watch.js"
+    },
+    "./watch-host": {
+      "types": "./dist/watch-host.d.ts",
+      "default": "./dist/watch-host.js"
+    },
+    "./watch-presence": {
+      "types": "./dist/watch-presence.d.ts",
+      "default": "./dist/watch-presence.js"
+    },
+    "./windows": {
+      "types": "./dist/windows.d.ts",
+      "default": "./dist/windows.js"
+    }
+  },
+  "files": [
+    "dist/**",
+    "src/elements.d.ts"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/sdk-react",
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git",
+    "directory": "platform/sdk/react"
+  }
+}

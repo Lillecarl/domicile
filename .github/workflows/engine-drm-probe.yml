@@ -16,7 +16,7 @@ on:
 
 # Per ref, not shared with engine.yml: `engine-tree-pool.sh pick` and the
 # per-tree lock already keep runs out of each other's trees, and a shared group
-# evicts pending runs. packages/test-ci-workflows/tests/test-engine-concurrency.sh requires every
+# evicts pending runs. test/ci-workflows/tests/test-engine-concurrency.sh requires every
 # `self-hosted, crux` workflow to key its group by ref.
 #
 # Never canceled mid-run: a killed `autoninja` leaves a half-linked output
@@ -90,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           tree="$(.github/scripts/engine-tree-pool.sh pick \
-            "$(grep -v '^#' packages/domicile-engine/CHROMIUM_PIN | tr -d '[:space:]')" \
+            "$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')" \
             "$LOCK_OWNER")"
           echo "this probe builds in $tree"
           echo "CHROMIUM=$tree" >>"$GITHUB_ENV"
@@ -201,7 +201,7 @@ jobs:
           # `DrmScreen` is reached through. engine.yml runs the cheaper subset.
           # The test floors are kept in the script.
           nix develop "$GITHUB_WORKSPACE#full" --command \
-            "$GITHUB_WORKSPACE/packages/domicile-engine/scripts/drm-unit-tests.sh" all
+            "$GITHUB_WORKSPACE/platform/core/engine/scripts/drm-unit-tests.sh" all
 
       # Removed while the tree is still locked, and even on failure. Nothing
       # reads it after this job.

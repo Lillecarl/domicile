@@ -4,7 +4,7 @@
 #
 #   .github/scripts/engine-crates.sh <path to chromium/src>
 #
-# Runs after `apply.sh`. Each line of packages/domicile-engine/crates/CRATES
+# Runs after `apply.sh`. Each line of platform/core/engine/crates/CRATES
 # names a crate, its version, its directory under vendor/ and the sha256 of
 # its `.crate`, fetched from crates.io (`DOMICILE_CRATES_URL` names another
 # mirror). A crate's directory is its `.crate`'s files, as `cargo vendor`
@@ -24,7 +24,7 @@ CHROMIUM="${1:-}"
 }
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-MANIFEST="$ROOT/packages/domicile-engine/crates/CRATES"
+MANIFEST="$ROOT/platform/core/engine/crates/CRATES"
 URL="${DOMICILE_CRATES_URL:-https://static.crates.io/crates}"
 VENDOR="$CHROMIUM/third_party/rust/chromium_crates_io/vendor"
 STAMP=.domicile-crate

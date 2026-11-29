@@ -64,7 +64,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       # With DOMICILE_WRITEBACK_TOKEN: a pull request GITHUB_TOKEN opens runs
-      # no checks. See packages/domicile-engine/docs/RELEASES.md.
+      # no checks. See platform/core/engine/docs/RELEASES.md.
       - uses: changesets/action@v2.1.2
         with:
           version-script: bun run version-packages

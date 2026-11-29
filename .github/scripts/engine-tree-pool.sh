@@ -11,7 +11,7 @@
 # directions. With several trees, pull requests on different pins each keep a
 # tree at their pin, and a run on a pin some tree already carries skips the
 # reset, apply and compile. See
-# packages/domicile-engine/docs/BUILD-MACHINE.md#tree-pool.
+# platform/core/engine/docs/BUILD-MACHINE.md#tree-pool.
 #
 # - Each tree is built at its own path (`/build/trees/tree-N`) so two runs can
 #   build at once. `gn gen` writes absolute paths, so a tree must keep its path.
@@ -273,7 +273,7 @@ case "$action" in
     #
     # The 45-minute wait comes out of the build job's budget, which must also
     # cover the compile slot's wait and a cold repin
-    # (packages/test-ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh).
+    # (test/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh).
     WAIT="${DOMICILE_TREE_WAIT:-2700}"
     POLL="${DOMICILE_TREE_POLL:-15}"
     WAITER_STALE="${DOMICILE_TREE_WAITER_STALE:-120}"

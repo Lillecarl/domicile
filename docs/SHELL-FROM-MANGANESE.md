@@ -30,15 +30,15 @@ domicile ./shell.tsx
 ```
 
 - `bar`: the top bar's `left`, `center` and `right` columns
-  ([TOP-BAR.md](/packages/shell-manganese/docs/TOP-BAR.md)).
+  ([TOP-BAR.md](/shells/manganese/shell/docs/TOP-BAR.md)).
 - `keybindings`: the key table
-  ([KEYS.md](/packages/manganese-window-management/docs/KEYS.md)).
+  ([KEYS.md](/shells/manganese/window-management/docs/KEYS.md)).
 - `floating`: windows that open floating
-  ([WINDOW-MANAGEMENT.md](/packages/manganese-window-management/docs/WINDOW-MANAGEMENT.md#opening-floating)).
+  ([WINDOW-MANAGEMENT.md](/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md#opening-floating)).
 - `applications`: the launcher's hidden apps and bookmarks
   ([LAUNCHER.md](LAUNCHER.md)).
 - `inboxes`: Gmail and Google Messages in the notification drawer
-  ([TOP-BAR.md](/packages/shell-manganese/docs/TOP-BAR.md#inboxes)).
+  ([TOP-BAR.md](/shells/manganese/shell/docs/TOP-BAR.md#inboxes)).
 
 The same `Shell` export in `~/.config/domicile/domicile.tsx` makes it your
 desktop ([SHELL-CONFIG.md](SHELL-CONFIG.md#a-config-module)).
@@ -65,13 +65,13 @@ export const Shell = runManganese({
 To use a CSS tool such as Tailwind, add a `vite.config`
 ([Build config](SHELL-PACKAGING.md#build-config)).
 
-More: [CUSTOM-BAR-ITEMS.md](/packages/shell-manganese/docs/CUSTOM-BAR-ITEMS.md),
-[HOST-READOUTS.md](/packages/shell-manganese/docs/HOST-READOUTS.md).
+More: [CUSTOM-BAR-ITEMS.md](/shells/manganese/shell/docs/CUSTOM-BAR-ITEMS.md),
+[HOST-READOUTS.md](/shells/manganese/shell/docs/HOST-READOUTS.md).
 
 ## Take its parts
 
 Each part of manganese is its own package: the bar and each bar item, window
 management, the launcher, notifications, the clipboard, the lock screen, the
 wallpaper. Mount the ones you want in your own shell. The list:
-[shell-manganese](/packages/shell-manganese/README.md#packages), and how they
-fit: [SOURCE.md](/packages/shell-manganese/docs/SOURCE.md).
+[shell-manganese](/shells/manganese/shell/README.md#packages), and how they
+fit: [SOURCE.md](/shells/manganese/shell/docs/SOURCE.md).

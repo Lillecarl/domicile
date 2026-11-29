@@ -80,5 +80,5 @@ export const Shell = runManganese({
 The launcher also lists Settings, History, Screenshot, Screen Record,
 Shutdown, Reboot and Logout. The last three ask first.
 
-More: [the launcher's design](../../packages/manganese-launcher/docs/LAUNCHER.md),
+More: [the launcher's design](../../shells/manganese/launcher/docs/LAUNCHER.md),
 [its sources](../LAUNCHER.md).

@@ -68,6 +68,19 @@
   },
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "apps/*",
+    "distro",
+    "examples/shells/effects",
+    "platform/*/*",
+    "shells/manganese/*",
+    "shells/manganese/bar-modules/*",
+    "shells/manganese/inboxes/*",
+    "shells/manganese/portal-dialogs/*",
+    "shells/simple",
+    "shells/splash",
+    "site",
+    "test/*",
+    "test/harnesses/*",
+    "tools/*"
   ]
 }

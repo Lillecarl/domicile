@@ -39,10 +39,10 @@ nix run github:cprussin/domicile/release#simple
   takes the screen; no setting is needed
   ([how](/docs/architecture/A-DESKTOP-ON-A-TTY.md)).
 - The packages and the flake ship a prebuilt engine, so you do not build
-  Chromium ([how](/packages/domicile-engine/README.md#using-a-prebuilt-engine)).
+  Chromium ([how](/platform/core/engine/README.md#using-a-prebuilt-engine)).
 - Each desktop documents its own keys and settings:
-  [simple](/packages/shell-simple/README.md),
-  [manganese](/packages/shell-manganese/README.md).
+  [simple](/shells/simple/README.md),
+  [manganese](/shells/manganese/shell/README.md).
 - Clients that draw in software are copied into a GPU buffer. This is checked
   on NVIDIA's driver and llvmpipe, not on Mesa hardware drivers
   ([status](/docs/architecture/WINDOW-COMPOSITING.md#wl_shm-clients-on-a-gpu)).
@@ -59,7 +59,7 @@ Settings live in `~/.config/domicile/domicile.json` (or `.ts`/`.js`). Reference:
 - Domicile prints `XDG_RUNTIME_DIR` and `WAYLAND_DISPLAY` at startup. Set both
   to start any Wayland client on the desktop.
 - `simple`: Alt+Enter opens a terminal. More:
-  [shell-simple](/packages/shell-simple/README.md#launch-an-app-into-it).
+  [shell-simple](/shells/simple/README.md#launch-an-app-into-it).
 - manganese has no launch binding by default. Add one that `exec`s your
   launcher or terminal.
 - Apps started from the desktop's terminal or launcher run on the desktop.
@@ -146,7 +146,7 @@ desktop, as a keybinding bound to it does. `domicile send-shell focus right`
 moves focus right in manganese, like Meta+l.
 
 - Every word after `send-shell` is the command. The shell's README lists its
-  commands; manganese's are in [KEYS.md](../packages/manganese-window-management/docs/KEYS.md#commands).
+  commands; manganese's are in [KEYS.md](../shells/manganese/window-management/docs/KEYS.md#commands).
 - Every page of the desktop hears it.
 - It fails when no page listens for commands, and while the desk is locked.
 - It exits 0 once the pages have the command. The shell does not report
@@ -529,13 +529,13 @@ Upgrade a `stable` package by downloading and installing it again.
 `nix profile install github:cprussin/domicile/release#domicile` installs
 Domicile without the machine's half. Add it by hand, from this repository:
 
-- **Session:** `packages/distro/share/domicile-session.desktop` as
+- **Session:** `distro/share/domicile-session.desktop` as
   `/usr/local/share/wayland-sessions/domicile.desktop`, with `@bin@` replaced
   by your profile's `bin` as an absolute path (`/home/<you>/.nix-profile/bin`).
-- **PAM:** your distribution's file from `packages/distro/pam/` as
+- **PAM:** your distribution's file from `distro/pam/` as
   `/etc/pam.d/domicile`.
-- **Group and limits:** `packages/distro/sysusers.conf` as
+- **Group and limits:** `distro/sysusers.conf` as
   `/etc/sysusers.d/domicile.conf` (then `sudo systemd-sysusers`), and
-  `packages/distro/limits.conf` as `/etc/security/limits.d/10-domicile.conf`.
+  `distro/limits.conf` as `/etc/security/limits.d/10-domicile.conf`.
 - **User units:** link `~/.nix-profile/lib/systemd/user/domicile-*.target`
   into `~/.config/systemd/user/`.

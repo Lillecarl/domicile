@@ -10,14 +10,14 @@ captured by a script, never by hand, so it can be retaken for each release.
   (`.github/workflows/docs-media-upload.yml`) puts each file on R2 under its
   hash. The site links there (`media.domicile-desktop.com`), so deployments
   don't carry the files.
-- **Locally:** `packages/site/scripts/docs-media.sh [scene...]` on a machine with a GPU.
+- **Locally:** `site/scripts/docs-media.sh [scene...]` on a machine with a GPU.
   Without a DRM render node, app windows come out blank.
 
 ## Scenes
 
-A scene is `packages/site/scripts/docs-media/scenes/<name>.sh`, plus an optional
+A scene is `site/scripts/docs-media/scenes/<name>.sh`, plus an optional
 `scenes/<name>/` directory for its shell and fixtures. It runs in its own
-nested sway with these helpers (`packages/site/scripts/docs-media/lib.sh`):
+nested sway with these helpers (`site/scripts/docs-media/lib.sh`):
 
 | Helper | Does |
 |---|---|
@@ -76,5 +76,5 @@ Real desktop apps, run as `domicile` runs them (Wayland only, in the scene's own
 | `possible-css.png`, `possible-css.webm`, `possible-css.mp4` | `possible-css` | The Domicile hero: SuperTuxKart, Big Buck Bunny, a terminal aquarium and Wikipedia in a grid, restyled by one CSS rule after another. The shell shows each rule at its foot. |
 | `possible-websites.png`, `possible-websites.webm`, `possible-websites.mp4` | `possible-websites` | Manganese: Wikipedia opened from the launcher beside LibreOffice, split, sent to workspace 2, followed and floated. Captions name each key. |
 | `possible-blend.png`, `possible-blend.webm`, `possible-blend.mp4` | `possible-blend` | A desktop laid out as an article: text wraps around a terminal, Wikipedia as a figure, Big Buck Bunny under a blended heading, all scrolling together. |
-| `possible-extensions.png`, `possible-extensions.webm`, `possible-extensions.mp4` | `possible-extensions` | Manganese with `examples/site-switcher-extension`: its popup lists the websites on three workspaces, then a click switches to Wikipedia's. |
+| `possible-extensions.png`, `possible-extensions.webm`, `possible-extensions.mp4` | `possible-extensions` | Manganese with `examples/extensions/site-switcher`: its popup lists the websites on three workspaces, then a click switches to Wikipedia's. |
 | `shell-quickstart.png` | `shell-quickstart` | The shell quickstart's example shell: nvim editing it, beside a film. |

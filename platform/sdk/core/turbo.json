@@ -1,0 +1,15 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:shell": {
+      "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/bun.lock",
+        "$TURBO_ROOT$/examples/shells/minimal/**",
+        "$TURBO_ROOT$/test/runner/**",
+        "$TURBO_ROOT$/platform/core/config/**"
+      ]
+    }
+  }
+}

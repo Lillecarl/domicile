@@ -46,7 +46,7 @@ case "$action" in
 esac
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PACKAGE="$ROOT/packages/domicile-engine"
+PACKAGE="$ROOT/platform/core/engine"
 SERIES="$PACKAGE/src"
 PATCHES="$PACKAGE/patches"
 # Electron's Node and its patches, which engine-node.sh puts in.
@@ -168,7 +168,7 @@ series_files_are_laid_down() {
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     same_bytes "$SERIES/$file" "$CHROMIUM/$file" || {
-      reason="$file in the checkout is not the one under packages/domicile-engine/src"
+      reason="$file in the checkout is not the one under platform/core/engine/src"
       return 1
     }
   done <<EOF
@@ -188,7 +188,7 @@ case "$action" in
       # `engine-reset.sh` reports a missing pin file properly and runs after
       # this, so answer `false` and let it explain. Checked here so grep's own
       # error does not leak onto stderr.
-      reason="this checkout has no packages/domicile-engine/CHROMIUM_PIN to read"
+      reason="this checkout has no platform/core/engine/CHROMIUM_PIN to read"
     elif [ ! -f "$STAMP" ]; then
       reason="nothing is written down beside this checkout"
     else

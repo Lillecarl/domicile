@@ -1,0 +1,39 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:distro": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "test:nix": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "test:shell": {
+      "env": ["DOMICILE_PR_BASE_SHA"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/bun.lock",
+        "$TURBO_ROOT$/bunfig.toml",
+        "$TURBO_ROOT$/flake.nix",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/distro/package.json",
+        "$TURBO_ROOT$/examples/shells/effects/package.json",
+        "$TURBO_ROOT$/platform/*/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/bar-modules/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/inboxes/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/portal-dialogs/*/package.json",
+        "$TURBO_ROOT$/shells/simple/package.json",
+        "$TURBO_ROOT$/shells/splash/package.json",
+        "$TURBO_ROOT$/site/package.json",
+        "$TURBO_ROOT$/test/*/package.json",
+        "$TURBO_ROOT$/test/harnesses/*/package.json",
+        "$TURBO_ROOT$/tools/*/package.json",
+        "$TURBO_ROOT$/test/runner/**",
+        "$TURBO_ROOT$/platform/core/config/src/**"
+      ]
+    }
+  }
+}

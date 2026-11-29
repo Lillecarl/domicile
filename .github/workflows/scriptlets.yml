@@ -16,13 +16,13 @@ on:
     paths:
       - .github/scripts/scriptlet-resources.*
       - .github/workflows/scriptlets.yml
-      - packages/domicile-config/src/lib.rs
+      - platform/core/config/src/lib.rs
   push:
     branches: [main]
     paths:
       - .github/scripts/scriptlet-resources.*
       - .github/workflows/scriptlets.yml
-      - packages/domicile-config/src/lib.rs
+      - platform/core/config/src/lib.rs
   workflow_dispatch:
 
 concurrency:

@@ -130,7 +130,7 @@ domicile.tray.activate(id, "primary"); // or "secondary", "context"
   ([SYSTEM-TRAY.md](/docs/architecture/SYSTEM-TRAY.md)).
 - `itemIsMenu` is the item's `ItemIsMenu`: open its menu on the primary
   button instead of sending `"primary"`.
-- Manganese's: [`tray/Tray.tsx`](/packages/manganese-bar-module-tray/src/Tray.tsx).
+- Manganese's: [`tray/Tray.tsx`](/shells/manganese/bar-modules/tray/src/Tray.tsx).
 
 ## Notifications
 
@@ -178,7 +178,7 @@ domicile.notifications.dismiss([id]);          // clear; the app is told
   a reply, not a plain action: pressing it never sends the key. Its `label`
   labels the reply.
 - Design: [NOTIFICATIONS.md](/docs/architecture/NOTIFICATIONS.md).
-  Manganese's: [`notifications/`](/packages/manganese-notifications/src/).
+  Manganese's: [`notifications/`](/shells/manganese/notifications/src/).
 
 ## Application dialogs
 

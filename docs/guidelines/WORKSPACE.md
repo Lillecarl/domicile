@@ -16,11 +16,24 @@ TypeScript side; the Rust side is in
 
 ## Layout
 
-Every bun workspace in this repo lives in `/packages`, whether it is a library
-(`sdk`, `system-battery`, `sdk-component-library`, the `manganese-*`
-packages manganese composes, `test-support`, `test-harness-e2e`) or a shell —
-a chrome package, named `shell-*` (`shell-manganese`, `shell-simple`). A shell
-is not a program: it is a built web page, and Domicile is what runs it.
+Packages live by what they are for. The root `package.json`'s `workspaces`
+and `Cargo.toml`'s `members` list them:
+
+| Directory | Holds |
+|---|---|
+| `platform/core/` | The compositor, the engine, the protocol, the config, the host and `domicile` itself |
+| `platform/sdk/` | What shells and apps are written against: `core` (`@domicile-desktop/sdk`), `react`, `vite`, `component-library` |
+| `platform/app-runtimes/` | What runs an app module or an Electron app |
+| `platform/portals/`, `platform/system/`, `platform/media/`, `platform/agents/` | The portal crates, system services, recording and casting, agents |
+| `shells/` | The shells: `manganese/` (`shell` and the packages it composes), `simple`, `splash` |
+| `apps/` | Domicile's own apps |
+| `examples/` | Examples for shell, app and extension authors |
+| `tools/`, `test/`, `site/`, `distro/` | Dev tools, the checks and harnesses, the website, the distribution packages |
+
+A directory drops the prefix its parent implies (`shells/manganese/lock` is
+`@domicile-desktop/manganese-lock`); the package keeps its name. A shell is a
+chrome package, named `shell-*` (`shell-simple`). A shell is not a program: it
+is a built web page, and Domicile is what runs it.
 
 Two more prefixes group packages by purpose:
 
@@ -29,9 +42,8 @@ Two more prefixes group packages by purpose:
 - **`example-*`:** a package that shows shell authors how to use a feature
   (`example-shell-effects`).
 
-The `shell-` prefix is a directory convention, not part of a shell's identity:
-`packages/` is shared with the cargo crates, and the prefix is what keeps the
-shells together in one tree. A shell's own name is what the flake calls its app
+The `shell-` prefix is a naming convention, not part of a shell's identity.
+A shell's own name is what the flake calls its app
 — `simple`, `manganese` — which is what a user types after `nix run`. A shell
 has no `bin/` entry and nothing to install: it is a built module, and
 `nix run github:cprussin/domicile#simple` is the whole of running one. Out of a
@@ -39,14 +51,14 @@ checkout, `bun run --filter @domicile-desktop/shell-simple start:dev` builds
 the page and runs the engine and the compositor against it. The end-to-end scripts drive the
 compositor directly with a stand-in chrome of their own, which is why they name
 a `--chrome-socket` and a `--session` and start no shell at all.
-See `packages/domicile-launch`, which is `domicile` itself — every decision it
+See `platform/core/launch`, which is `domicile` itself — every decision it
 makes on the way to a running desktop, and the compositor's own command line
 and session besides.
 
 Neither in-tree shell is privileged. Both are served and loaded through exactly
 the machinery an out-of-tree shell uses, and
 [/docs/WRITING-A-SHELL.md](/docs/WRITING-A-SHELL.md) is the contract they
-observe. `examples/minimal-shell` is that document's worked example: it sits
+observe. `examples/shells/minimal` is that document's worked example: it sits
 outside the bun workspace on purpose, and
 `scripts/test-out-of-tree-shell.sh` builds it against the *published* SDK
 tarball somewhere outside the repo — the only check that can catch an
@@ -68,9 +80,9 @@ changeset naming the packages it changes: `bun changeset`. See
 [/.changeset/README.md](/.changeset/README.md).
 
 Every package, Bun or Cargo, is in a layer, which says what it may use:
-`packages/test-architecture/layers.json`. A new package fails the check until
+`test/architecture/layers.json`. A new package fails the check until
 it is listed there. See
-[its README](/packages/test-architecture/README.md#layers).
+[its README](/test/architecture/README.md#layers).
 
 A new public package goes in `.github/scripts/published-packages`, after what
 it depends on. npm gives a trusted publisher only to a package it has, so
@@ -94,10 +106,10 @@ points there rather than at `src/` — a consumer outside this repo has no
 TypeScript toolchain of ours to transpile our source with. Everything that
 depends on it therefore depends on `^build` in `turbo.json`.
 
-`/packages` is shared with the Rust side: the `domicile-*` crates and the
-`test-chrome` and `test-client` crates live there too, as members of the cargo
-workspace declared in the root `Cargo.toml`. One package tree, two build
-systems — a package is a crate when it carries a `Cargo.toml` and a bun
+The tree is shared with the Rust side: the `domicile-*` crates and the
+`test-chrome` and `test-client` crates sit beside the TypeScript packages, as
+members of the cargo workspace declared in the root `Cargo.toml`. One tree,
+two build systems — a package is a crate when it carries a `Cargo.toml` and a bun
 workspace when it carries a `package.json`. Nothing in
 this doc applies to the crates; see
 [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md).
@@ -107,7 +119,7 @@ the crates and what each one owns.
 
 ## Package READMEs
 
-Every bun workspace in `/packages/` should have a `README.md`. (The crates
+Every bun workspace should have a `README.md`. (The crates
 document themselves in rustdoc.)
 It should orient a new contributor: what the package does, why it exists, its
 dependencies, how to use it, and how to test it. Be comprehensive but
@@ -173,7 +185,7 @@ its own, for when that is all you have changed.
 All TypeScript code should pass all checks run via
 `bun run turbo test -- --ui stream`. This runs linting, formatting,
 typechecking, unit tests and each package's shell checks (`test:shell`, run by
-[`test-runner`](/packages/test-runner/README.md)), and builds the shells' Vite bundles so a green
+[`test-runner`](/test/runner/README.md)), and builds the shells' Vite bundles so a green
 run means they actually build. If code is failing, first try
 `bun run turbo fix -- --ui stream` to apply auto-fixes.
 

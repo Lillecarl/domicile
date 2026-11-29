@@ -1,0 +1,13 @@
+# The programs `flake.nix` installs in `bin/`, which `distro/binaries.sh` builds
+# and `distro/stage.sh` installs. `distro/tests/test-distro-stage.sh` checks the two
+# lists match.
+domicile
+domicile-compositor
+domicile-open-url
+domicile-xdg-open
+domicile-xdg-email
+domicile-history
+domicile-settings
+domicile-app-host
+domicile-miracast
+domicile-recorder

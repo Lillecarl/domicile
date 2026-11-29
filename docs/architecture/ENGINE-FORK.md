@@ -23,7 +23,7 @@ Related docs:
   platforms and dmabuf import).
 - [DOMICILE-SCHEME.md](DOMICILE-SCHEME.md): how the shell page is served and
   reaches the compositor.
-- [`packages/domicile-engine/docs/BUILDING-CHROMIUM.md`](/packages/domicile-engine/docs/BUILDING-CHROMIUM.md):
+- [`platform/core/engine/docs/BUILDING-CHROMIUM.md`](/platform/core/engine/docs/BUILDING-CHROMIUM.md):
   checking out and building the engine.
 
 ## Problem
@@ -129,7 +129,7 @@ lists two undocumented transport constraints.
   `guard-two-windows.html` use it.
 - A fork element must override `Node::GetElementType`. Without it, casts to
   the element return null and `<app>` never embeds.
-  `packages/domicile-engine/tests/test-fork-elements-know-their-type.sh` checks this.
+  `platform/core/engine/tests/test-fork-elements-know-their-type.sh` checks this.
 
 Two mojo interfaces carry the ids:
 
@@ -223,7 +223,7 @@ on other Wayland compositors.
   latest frame shows at its own size until the page draws at the new box.
 - **Cost:** a client slower than the deadline slows the whole desktop during a
   resize without `resizing`. Past the deadline, viz shows the window's last frame stretched.
-- `packages/domicile-engine/tests/test-a-resized-window-holds-the-shell-until-it-draws.sh` checks
+- `platform/core/engine/tests/test-a-resized-window-holds-the-shell-until-it-draws.sh` checks
   this.
 
 ## The C ABI
@@ -306,7 +306,7 @@ Callbacks (engine → compositor):
 
 - The compositor's side of the ABI is generated from the headers
   (`domicile_engine.h` and `domicile_engine_spike.h`) by bindgen in its build
-  script, with the configuration in `packages/domicile-engine-abi`. No struct,
+  script, with the configuration in `platform/core/engine-abi`. No struct,
   callback, constant or signature is restated in Rust.
 - The compositor and the engine ship separately, and a compositor must work
   with the engine released before it. So a released struct, constant, typedef
@@ -314,7 +314,7 @@ Callbacks (engine → compositor):
   at the end: an older engine reads the prefix it knows. Removing an item is
   fine. Add a new struct with a new function or callback instead of changing
   one.
-- `packages/test-cargo/tests/rust-engine-abi-only-grows.sh` enforces that
+- `test/cargo/tests/rust-engine-abi-only-grows.sh` enforces that
   against the headers of the engine the base commit pins
   (`engine-release.nix`'s `commit`).
 
@@ -408,7 +408,7 @@ over the window is in the frames.
   rebase. The generated lists (`runtime_enabled_features.json5`, the `json5`
   name lists, `.gni` bindings lists, `BUILD.gn` source lists) are what
   conflict. Count edited files from the patch headers (see the
-  [package README](/packages/domicile-engine/README.md#why-a-patch-series)).
+  [package README](/platform/core/engine/README.md#why-a-patch-series)).
 
 ## Plan
 
@@ -416,7 +416,7 @@ Ozone/DRM is tracked in [A-DESKTOP-ON-A-TTY.md](A-DESKTOP-ON-A-TTY.md). Open
 items:
 
 - [x] **shm clients on a GPU.** The compositor copies each shm frame into one
-      of its own GBM buffers (`packages/domicile-compositor/src/uploads.rs`)
+      of its own GBM buffers (`platform/core/compositor/src/uploads.rs`)
       and submits it like a dmabuf. The compositing guards drive a `wl_shm`
       client on `crux`'s render node
       ([WINDOW-COMPOSITING.md](WINDOW-COMPOSITING.md#wl_shm-clients-on-a-gpu)).

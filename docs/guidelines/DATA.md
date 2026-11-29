@@ -73,8 +73,8 @@ The host↔chrome protocol looks like the exception and is not one yet.
 `PROTOCOL_VERSION` is negotiated in the `hello`/`welcome` handshake, but it is
 **pinned at 1 and does not get bumped**: nothing ships the compositor and a
 chrome apart, so the two halves are one deploy unit and there is no skew for a
-number to catch. See the constant's own docs in `packages/domicile-protocol`
-for what would change that. `packages/domicile-protocol` is the one source of
+number to catch. See the constant's own docs in `platform/core/protocol`
+for what would change that. `platform/core/protocol` is the one source of
 that contract: its JSON Schema (`wire/protocol.schema.json`) generates the e2e
 harness's `src/wire.ts`, and both are regenerated in the same PR as the Rust
 change, which is what makes the pin safe.

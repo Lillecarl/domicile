@@ -1,7 +1,8 @@
 # Rust
 
-Rules for the cargo crates in `/packages`. They share that directory with the
-TypeScript packages: a package is a crate when it carries a `Cargo.toml`. The
+Rules for the cargo crates, the `members` of the root `Cargo.toml`. They share
+the tree with the TypeScript packages: a package is a crate when it carries a
+`Cargo.toml`. The
 TypeScript rules in the other
 guideline docs do not apply here, but their *spirit* does: the TDD mandate in
 [/docs/guidelines/TESTING.md](/docs/guidelines/TESTING.md) and the offensive
@@ -11,7 +12,7 @@ language-agnostic and govern Rust changes too.
 ## Workspace layout
 
 Crates are members of the workspace declared in the root `Cargo.toml`, which
-is what makes `packages/domicile-config` a crate and `packages/sdk` a
+is what makes `platform/core/config` a crate and `platform/sdk/core` a
 bun workspace despite sitting side by side. Shared
 metadata (`version`, `edition`, `license`, `rust-version`) lives in
 `[workspace.package]` and each crate inherits it with `field.workspace = true`;
@@ -88,10 +89,10 @@ for either.
 
 ## The protocol crate is the source of a contract
 
-`packages/domicile-protocol` describes the wire format, and the other sides are
+`platform/core/protocol` describes the wire format, and the other sides are
 generated from it: its types derive `schemars::JsonSchema`, the schema is
 checked in as `wire/protocol.schema.json` (`tests/schema.rs` fails when it is
-stale), and `bun run generate` in `packages/sdk` writes the e2e
+stale), and `bun run generate` in `platform/sdk/core` writes the e2e
 harness's `src/wire.ts` from it. A Rust change regenerates both in the same PR.
 Do **not** bump `PROTOCOL_VERSION` for it: the constant is pinned at 1 while
 nothing ships the two halves apart, and its own docs say what would change

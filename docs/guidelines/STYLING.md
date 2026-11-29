@@ -22,7 +22,7 @@ in this repo.
   it — don't fork.
 
 **One package is exempt, deliberately:
-[`@domicile-desktop/shell-simple`](/packages/shell-simple/README.md).** It exists to be
+[`@domicile-desktop/shell-simple`](/shells/simple/README.md).** It exists to be
 the smallest usable React shell — the thing somebody writing a desktop outside
 this repo reads to see what a shell is made of — and a design system is exactly
 what that has to be legible without. It uses plain CSS in one stylesheet and
@@ -57,7 +57,7 @@ exemption: a package with a product UI is not a worked example.
    ```ts
    include: [
      "./src/**/*.{ts,tsx}",
-     "../../packages/sdk-component-library/src/**/*.{ts,tsx}",
+     "../../platform/sdk/component-library/src/**/*.{ts,tsx}",
    ],
    ```
    `css()` only produces class names; the build that *scans* a call site is

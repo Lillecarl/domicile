@@ -1,0 +1,39 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:shell": {
+      "dependsOn": ["@domicile-desktop/manganese#build:publish"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.changeset/**",
+        "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/bun.lock",
+        "$TURBO_ROOT$/examples/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/distro/package.json",
+        "$TURBO_ROOT$/examples/shells/effects/package.json",
+        "$TURBO_ROOT$/platform/*/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/bar-modules/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/inboxes/*/package.json",
+        "$TURBO_ROOT$/shells/manganese/portal-dialogs/*/package.json",
+        "$TURBO_ROOT$/shells/simple/package.json",
+        "$TURBO_ROOT$/shells/splash/package.json",
+        "$TURBO_ROOT$/site/package.json",
+        "$TURBO_ROOT$/test/*/package.json",
+        "$TURBO_ROOT$/test/harnesses/*/package.json",
+        "$TURBO_ROOT$/tools/*/package.json",
+        "$TURBO_ROOT$/test/runner/**",
+        "$TURBO_ROOT$/platform/core/engine/**",
+        "$TURBO_ROOT$/distro/stamp-version.sh"
+      ],
+      "passThroughEnv": [
+        "DOMICILE_CHECK_LOG_DIR",
+        "DOMICILE_PR_BASE_SHA",
+        "DOMICILE_PR_HEAD_SHA",
+        "GITHUB_TOKEN"
+      ]
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "dependencies": {
+    "@domicile-desktop/manganese-portal-dialog": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-access": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-account": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-agent": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-app-chooser": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-dynamic-launcher": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-file-chooser": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-global-shortcuts": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-input-capture": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-print": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-remote-desktop": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-screen-cast": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-screenshot": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-usb": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog-wallpaper": "workspace:*",
+    "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "react": "catalog:"
+  },
+  "description": "Every dialog applications ask for through xdg-desktop-portal, in one React component a shell mounts once.",
+  "devDependencies": {
+    "@cprussin/option-result": "catalog:",
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/system-apps": "workspace:*",
+    "@domicile-desktop/test-harness-stories": "workspace:*",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/preset-panda": "catalog:",
+    "@storybook/addon-docs": "catalog:",
+    "@storybook/addon-themes": "catalog:",
+    "@storybook/react-vite": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
+    "react-dom": "catalog:",
+    "storybook": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    ".": "./src/PortalDialogs.tsx"
+  },
+  "files": [
+    "src/**",
+    "styled-system/**",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "!src/**/*.stories.tsx"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/manganese-portal-dialogs",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "shells/manganese/portal-dialogs/all",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "build:storybook": "storybook build",
+    "prepare": "panda codegen --log-level silent && panda cssgen --minimal --log-level silent",
+    "start:dev": "storybook dev -p 4003",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

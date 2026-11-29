@@ -5,7 +5,7 @@
 #   .github/scripts/docs-media-upload.sh [dir]   # default: docs/media
 #
 # Each file goes under `<hash>/<name>`, the first 16 hex digits of its SHA-256
-# (`packages/site/src/media/mediaUrl.ts` builds the same URL). A key never
+# (`site/src/media/mediaUrl.ts` builds the same URL). A key never
 # changes what it holds, so the upload skips keys R2 has, never deletes, and
 # every deployed site keeps working.
 #

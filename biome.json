@@ -14,8 +14,14 @@
   "files": {
     "ignoreUnknown": true,
     "includes": [
-      "packages/**/*",
+      "apps/**/*",
+      "distro/**/*",
       "examples/**/*",
+      "platform/**/*",
+      "shells/**/*",
+      "site/**/*",
+      "test/**/*",
+      "tools/**/*",
       "package.json",
       "biome.json",
       "turbo.json",
@@ -26,11 +32,11 @@
       "!**/coverage/**/*",
       "!**/target/**/*",
       "!**/node_modules/**/*",
-      "!packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/domicile_layer.js",
-      "!packages/domicile-engine/src/components/domicile/renderer/procedural_filters/procedural_filters.js",
-      "!packages/domicile-protocol/wire/protocol.schema.json",
-      "!packages/domicile-launch/wire/command.schema.json",
-      "!packages/domicile-app-host/wire/app-host.schema.json",
+      "!platform/core/engine/src/third_party/blink/renderer/modules/domicile/domicile_layer.js",
+      "!platform/core/engine/src/components/domicile/renderer/procedural_filters/procedural_filters.js",
+      "!platform/core/protocol/wire/protocol.schema.json",
+      "!platform/core/launch/wire/command.schema.json",
+      "!platform/app-runtimes/host/wire/app-host.schema.json",
       "!**/*.tsbuildinfo"
     ]
   },
@@ -251,18 +257,18 @@
         }
       },
       "includes": [
-        "packages/sdk/package.json",
-        "packages/sdk-react/package.json",
-        "packages/shell-manganese/package.json",
-        "packages/system-audio/package.json",
-        "packages/system-backlight/package.json",
-        "packages/system-battery/package.json",
-        "packages/system-bluetooth/package.json",
-        "packages/system-network/package.json"
+        "platform/sdk/core/package.json",
+        "platform/sdk/react/package.json",
+        "shells/manganese/shell/package.json",
+        "platform/system/audio/package.json",
+        "platform/system/backlight/package.json",
+        "platform/system/battery/package.json",
+        "platform/system/bluetooth/package.json",
+        "platform/system/network/package.json"
       ]
     },
     {
-      "includes": ["packages/domicile-engine/scripts/**"],
+      "includes": ["platform/core/engine/scripts/**"],
       "linter": {
         "rules": {
           "suspicious": {

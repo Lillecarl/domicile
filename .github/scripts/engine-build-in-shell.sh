@@ -15,7 +15,7 @@
 #
 # The shell can exit 0 without running anything, so the build writes a sentinel
 # and this checks for it.
-# `packages/domicile-engine/scripts/build-produced-what-the-guards-load.sh` checks the output.
+# `platform/core/engine/scripts/build-produced-what-the-guards-load.sh` checks the output.
 set -euo pipefail
 
 CHROMIUM="${1:-}"

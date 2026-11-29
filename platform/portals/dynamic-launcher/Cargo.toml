@@ -1,0 +1,21 @@
+[package]
+name = "domicile-portal-dynamic-launcher"
+description = "The DynamicLauncher portal: lets an application add launchers to the desk, if the user agrees."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-host = { path = "../../core/host" }
+domicile-portal = { path = "../core" }
+domicile-protocol = { path = "../../core/protocol" }
+tracing = "0.1"
+zbus.workspace = true
+
+[dev-dependencies]
+domicile-portal = { path = "../core", features = ["testing"] }
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

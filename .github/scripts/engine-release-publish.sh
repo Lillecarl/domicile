@@ -120,7 +120,7 @@ if existing=$(api "$API/releases/tags/$TAG" 2>/dev/null); then
   fi
 fi
 
-PIN="$(grep -v '^#' packages/domicile-engine/CHROMIUM_PIN | tr -d '[:space:]')"
+PIN="$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
 BODY=$(cat <<BODY
 A patched Chromium, built on crux, that \`domicile-compositor\` can use as its
 engine without anybody building one.

@@ -5,7 +5,7 @@ name: Engine
 # A clean build needs ~4h and 97G, more than a GitHub-hosted runner holds, so
 # this workflow runs on `crux`, which has the tree, the GPU and the render node.
 # It runs only on paths that can affect the engine. See
-# packages/domicile-engine/docs/BUILD-MACHINE.md.
+# platform/core/engine/docs/BUILD-MACHINE.md.
 #
 # It runs on the merge as well as the pull request. A `pull_request` run builds
 # the head merged into main as main was when the run started. Two patch-series
@@ -26,31 +26,31 @@ on:
     # job never reads them: it builds `CHROMIUM_PIN` plus `patches/`.
     # nix-build.yml fetches the tarball they name and so checks a repin.
     # `CHROMIUM_VERSION` is only for the website; the build reads the pin.
-    # packages/test-ci-workflows/tests/test-engine-path-filter.sh asserts that nix-build.yml keeps
+    # test/ci-workflows/tests/test-engine-path-filter.sh asserts that nix-build.yml keeps
     # running on every change.
     paths:
-      - packages/domicile-engine/**
-      - "!packages/domicile-engine/**/*.md"
-      - "!packages/domicile-engine/engine-release.nix"
-      - "!packages/domicile-engine/engine-official.nix"
-      - "!packages/domicile-engine/CHROMIUM_VERSION"
-      - "!packages/domicile-engine/tests/**"
-      - "!packages/domicile-engine/scripts/update-engine-release.sh"
+      - platform/core/engine/**
+      - "!platform/core/engine/**/*.md"
+      - "!platform/core/engine/engine-release.nix"
+      - "!platform/core/engine/engine-official.nix"
+      - "!platform/core/engine/CHROMIUM_VERSION"
+      - "!platform/core/engine/tests/**"
+      - "!platform/core/engine/scripts/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
-      - packages/test-runner/src/report.sh
+      - test/runner/src/report.sh
   pull_request:
     paths:
-      - packages/domicile-engine/**
-      - "!packages/domicile-engine/**/*.md"
-      - "!packages/domicile-engine/engine-release.nix"
-      - "!packages/domicile-engine/engine-official.nix"
-      - "!packages/domicile-engine/CHROMIUM_VERSION"
-      - "!packages/domicile-engine/tests/**"
-      - "!packages/domicile-engine/scripts/update-engine-release.sh"
+      - platform/core/engine/**
+      - "!platform/core/engine/**/*.md"
+      - "!platform/core/engine/engine-release.nix"
+      - "!platform/core/engine/engine-official.nix"
+      - "!platform/core/engine/CHROMIUM_VERSION"
+      - "!platform/core/engine/tests/**"
+      - "!platform/core/engine/scripts/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
-      - packages/test-runner/src/report.sh
+      - test/runner/src/report.sh
   workflow_dispatch:
 
 # Keyed by ref, so a push can evict only the pending run it supersedes. A
@@ -64,13 +64,13 @@ on:
 #
 # Runs are kept apart on `crux` by `engine-tree-pool.sh pick`,
 # `engine-compile-slot.sh` and `engine-tree-lock.sh`, not by this group.
-# packages/test-ci-workflows/tests/test-engine-concurrency.sh asserts this.
+# test/ci-workflows/tests/test-engine-concurrency.sh asserts this.
 concurrency:
   group: engine-${{ github.ref }}
   cancel-in-progress: false
 
 # `contents: write` lets the engine job push `engine-release.nix` back onto the
-# branch. See packages/domicile-engine/docs/RELEASES.md.
+# branch. See platform/core/engine/docs/RELEASES.md.
 #
 # `actions: write` lets a run cancel itself when its commit was replaced.
 permissions:
@@ -132,7 +132,7 @@ jobs:
         id: pool
         run: |
           .github/scripts/engine-tree-pool.sh compiles \
-            "$(grep -v '^#' packages/domicile-engine/CHROMIUM_PIN | tr -d '[:space:]')"
+            "$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
 
   # Takes a tree, applies this series, builds out/Release, and hands the tree
   # to the engine job still locked. Only the compile runs in the compile queue.
@@ -173,7 +173,7 @@ jobs:
     # cold builds (~9h measured), and the slot wait can be another run's pin
     # roll. Under 24h because GITHUB_TOKEN expires then. `timeout-minutes` is
     # fixed before the job knows which case it is in, so it covers the worst.
-    # packages/test-ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh asserts this.
+    # test/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh asserts this.
     timeout-minutes: 1200
 
     env:
@@ -228,7 +228,7 @@ jobs:
         run: |
           set -euo pipefail
           tree="$(.github/scripts/engine-tree-pool.sh pick \
-            "$(grep -v '^#' packages/domicile-engine/CHROMIUM_PIN | tr -d '[:space:]')" \
+            "$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')" \
             "$LOCK_OWNER")"
           stage="$(dirname "$tree")/engine-release"
           echo "this run builds in $tree"
@@ -371,7 +371,7 @@ jobs:
 
       # Nothing after this compiles Chromium, so the slot is released for
       # other runs. `drop` is a no-op on a slot already dropped. See
-      # packages/test-ci-workflows/tests/test-the-compile-slot-covers-only-the-compile.sh.
+      # test/ci-workflows/tests/test-the-compile-slot-covers-only-the-compile.sh.
       - name: Drop the compile slot, the compile is done
         run: .github/scripts/engine-compile-slot.sh drop "$LOCK_OWNER"
 
@@ -453,7 +453,7 @@ jobs:
 
       # All of this job's checks, the engine package's `test:engine`, so a
       # person on `crux` can run the same suite. Stops at the first failure.
-      # See packages/domicile-engine/docs/TESTING.md.
+      # See platform/core/engine/docs/TESTING.md.
       #
       # The latency guard takes the render node itself, only around its
       # measurement. See .github/scripts/engine-render-node-lock.sh.
@@ -468,7 +468,7 @@ jobs:
           DOMICILE_CARGO_TARGET: /build/cargo-target/${{ runner.name }}
           DOMICILE_CHECK_STRICT: "1"
           # The compile slot's wait, since the compile it waits out can be a
-          # cold build. See packages/test-ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh.
+          # cold build. See test/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh.
           DOMICILE_RENDER_NODE_QUIET_WAIT: 36000
           # Where a failing check's full log goes. /tmp because $TMPDIR inside
           # `nix develop` is per command; `engine-diagnostics.sh` reads it.
@@ -484,7 +484,7 @@ jobs:
       # Publishes the build and writes `engine-release.nix` back onto the
       # branch, so the pull request that changes the fork also repins it.
       # Releases are named after the series, which is computable from the
-      # branch. See packages/domicile-engine/docs/RELEASES.md.
+      # branch. See platform/core/engine/docs/RELEASES.md.
       #
       # The build job decided what to do; the `if:`s below read
       # `needs.build.outputs`.
@@ -502,7 +502,7 @@ jobs:
       #
       # It keeps its control, because no step of this workflow may set
       # `DOMICILE_GUARD_CONTROL`. See
-      # packages/test-ci-workflows/tests/test-the-workflows-delegate-their-checks.sh.
+      # test/ci-workflows/tests/test-the-workflows-delegate-their-checks.sh.
       - name: The packaged release passes the guard
         if: ${{ needs.build.outputs.build == 'true' }}
         run: |
@@ -515,7 +515,7 @@ jobs:
             nix develop .#full --command cargo build -p domicile-compositor
           DOMICILE_CHROMIUM="$CHROMIUM" DOMICILE_ENGINE_OUT=out/Release-staged \
             .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
-            nix develop .#full --command packages/domicile-engine/scripts/run-checks.sh guard-client-window
+            nix develop .#full --command platform/core/engine/scripts/run-checks.sh guard-client-window
 
       - name: Publish the release
         if: ${{ needs.build.outputs.build == 'true' }}
@@ -528,7 +528,7 @@ jobs:
 
       # Only for a pull request from this repository: this job never commits to
       # main, and a fork's branch is not writable. On main,
-      # packages/test-ci-workflows/tests/test-the-pinned-engine-is-this-series.sh fails instead.
+      # test/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh fails instead.
       #
       # Commits onto the branch tip, not the merge ref, so main is not merged
       # into the branch. If main changed the series during the run, this

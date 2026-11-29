@@ -50,7 +50,7 @@ const getInitials = (name: string): string =>
 The only exceptions are cases where hoisting is genuinely required (e.g.
 a helper that's called by a module-level `const` defined above it, where
 moving the helper above the consumer would itself violate top-to-bottom
-reading order — see `packages/sdk-component-library/docs/STRUCTURE.md` for
+reading order — see `platform/sdk/component-library/docs/STRUCTURE.md` for
 the canonical case).
 
 ## Docstrings

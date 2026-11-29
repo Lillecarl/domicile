@@ -58,7 +58,7 @@ A dmabuf becomes a `SharedImage` through
 does not override `CreateNativePixmapFromHandle`. Under
 `--ozone-platform=headless`, every dmabuf import fails.
 
-`packages/domicile-engine/scripts/under-wayland.sh` runs the engine with
+`platform/core/engine/scripts/under-wayland.sh` runs the engine with
 `--ozone-platform=wayland`, nested in a headless wlroots compositor, on the
 GPU. Every gate in `WaylandBufferManagerGpu::GetGbmDevice()` passes on `crux`:
 
@@ -89,7 +89,7 @@ GPU. Every gate in `WaylandBufferManagerGpu::GetGbmDevice()` passes on `crux`:
   provide it, and NixOS keeps vendor libraries in `/run/opengl-driver/lib`. So
   the engine falls back to software unless the library path is set.
 - `GPU=1` on the spike scripts sets the path.
-- `packages/test-harness-e2e/tests/e2e-dmabuf.sh` passes on `crux`.
+- `test/harnesses/e2e/tests/e2e-dmabuf.sh` passes on `crux`.
 
 ## DRM out-fences stall the GPU main thread
 
@@ -102,7 +102,7 @@ GPU wait on it before drawing into the released buffer.
 - A canvas read-back (`getImageData`) blocks in `glReadPixels` until its draw
   is done: about one frame each, against 0.45ms nested.
 - Patch 0164 completes the swap at presentation, with no fence. Tested by
-  `packages/domicile-engine/tests/test-a-canvas-read-back-does-not-wait-for-the-flip.sh`.
+  `platform/core/engine/tests/test-a-canvas-read-back-does-not-wait-for-the-flip.sh`.
 
 ## `SurfaceLayerBridge` vs the OOPIF path
 
@@ -117,7 +117,7 @@ These differences between the two layer setups do not explain it:
   matches its box, which it always does here.
 - `SetOverrideChildPaintFlags(bool)` writes `true` whatever it is passed
   (`cc/layers/surface_layer.cc`). This is an upstream bug; see
-  `packages/domicile-engine/upstream/setoverridechildpaintflags.md`.
+  `platform/core/engine/upstream/setoverridechildpaintflags.md`.
 - Setting `SetMasksToBounds(true)` on an attached layer in layer-list mode
   fails `DCHECK(!IsAttached() || !IsUsingLayerLists())` and crashes the
   renderer.

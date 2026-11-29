@@ -12,7 +12,7 @@ name: Pinned engine
 #   `engine-release.nix` (~210MB), so no Chromium tree or tree lock is
 #   involved. That is why it is a separate workflow from engine.yml.
 # - No `paths:` filter: the compositor's side of the ABI
-#   (`packages/domicile-compositor/src/engine.rs`), the shared header and the
+#   (`platform/core/compositor/src/engine.rs`), the shared header and the
 #   pin can each break the pair.
 # - Runs on main as well as pull requests: a `pull_request` run tests against
 #   main as it was when the event fired, so a repin and an ABI change open at
@@ -22,7 +22,7 @@ on:
   push:
     branches: [main]
 
-# Keyed by ref, as packages/test-ci-workflows/tests/test-engine-concurrency.sh requires of every
+# Keyed by ref, as test/ci-workflows/tests/test-engine-concurrency.sh requires of every
 # workflow on this machine.
 #
 # Unlike the others, this one cancels in progress. They must not because a
@@ -32,7 +32,7 @@ on:
 # run only delays newer runs of this job.
 #
 # Comments here must not name Chromium's build tools:
-# packages/test-ci-workflows/tests/test-the-pinned-engine-meets-the-compositor.sh greps the whole file
+# test/ci-workflows/tests/test-the-pinned-engine-meets-the-compositor.sh greps the whole file
 # for them.
 concurrency:
   group: pinned-engine-${{ github.ref }}
@@ -100,7 +100,7 @@ jobs:
       #   flake.nix provides both the GL stack (for client dmabufs) and
       #   Chromium's runtime libraries (for `libdomicile_engine.so`).
       # - `DOMICILE_ENGINE_OUT=.`: the store path is itself the out directory.
-      #   `packages/domicile-engine/scripts/lib-engine-guard.sh` reads both variables.
+      #   `platform/core/engine/scripts/lib-engine-guard.sh` reads both variables.
       # - `DOMICILE_GUARD_CONTROL=0`: engine.yml already runs the guard with
       #   `NEGATIVE=1` to show it can fail.
       #
@@ -112,7 +112,7 @@ jobs:
           set -euo pipefail
           DOMICILE_CHROMIUM="$ENGINE" DOMICILE_ENGINE_OUT=. \
             DOMICILE_GUARD_CONTROL=0 \
-            nix develop .#full --command packages/domicile-engine/scripts/run-checks.sh guard-client-window
+            nix develop .#full --command platform/core/engine/scripts/run-checks.sh guard-client-window
 
       # Always, including on cancel, so a canceled run does not leak the lock.
       # `drop` is a no-op unless this run holds it.

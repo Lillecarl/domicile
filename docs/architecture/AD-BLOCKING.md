@@ -93,7 +93,7 @@ a request nothing blocks.
   extensions' webRequest, so a blocked request reaches no extension.
 - **Crates**: adblock-rust and the crates it needs that the Chromium pin does
   not vendor are named, with their sha256, in
-  `packages/domicile-engine/crates/CRATES`. `engine-crates.sh` lays them down
+  `platform/core/engine/crates/CRATES`. `engine-crates.sh` lays them down
   in the checkout at apply time; `generate-build-files.py` writes their
   `BUILD.gn`.
 

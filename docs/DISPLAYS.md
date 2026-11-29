@@ -253,7 +253,7 @@ code and the compositor logs one line at startup.
   `display::EdidParser` keeps only a hash, and the serial is what tells
   identical monitors apart. The file uses no Chromium types, so it is tested
   outside a Chromium tree.
-- `packages/domicile-compositor/src/pnp_ids.rs` expands the maker code from
+- `platform/core/compositor/src/pnp_ids.rs` expands the maker code from
   hwdata's `pnp.ids`, read at startup from `DOMICILE_PNP_IDS` (set by the
   flake's wrapper) or the distribution's path. It is read at run time because
   the table is GPL-2+ and this repo is MIT OR Apache-2.0.

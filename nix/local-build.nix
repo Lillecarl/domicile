@@ -63,6 +63,8 @@ let
         targetPkgs = p: with p; [
           alsa-lib at-spi2-atk bash cairo ccache coreutils cups curl dbus diffutils gnutar
           expat file findutils gawk git glib gnugrep gnused gperf gzip libdrm libgbm
+          # `ozone_unittests` links it (`use_libinput = true`).
+          libinput
           libx11 libxcb libxcomposite libxdamage libxext libxfixes libxkbcommon
           libxrandr libxtst mesa nspr nss pango patch perl pkg-config procps python3
           systemd unzip util-linux which xz zlib
@@ -73,12 +75,12 @@ let
         root = ../.;
         fileset = pkgs.lib.fileset.unions [
           ../.github/scripts
-          ../packages/domicile-engine/CHROMIUM_PIN
-          ../packages/domicile-engine/crates
-          ../packages/domicile-engine/node
-          ../packages/domicile-engine/patches
-          ../packages/domicile-engine/scripts/apply.sh
-          ../packages/domicile-engine/src
+          ../platform/core/engine/CHROMIUM_PIN
+          ../platform/core/engine/crates
+          ../platform/core/engine/node
+          ../platform/core/engine/patches
+          ../platform/core/engine/scripts/apply.sh
+          ../platform/core/engine/src
         ];
       };
     in
@@ -92,7 +94,7 @@ let
       claim ${root}/chromium
       cp -r --no-preserve=mode,ownership ${tree} fork
       chmod -R u+rwX fork
-      chmod +x fork/.github/scripts/*.sh fork/packages/domicile-engine/scripts/apply.sh
+      chmod +x fork/.github/scripts/*.sh fork/platform/core/engine/scripts/apply.sh
       export HOME=$TMPDIR/home
       mkdir -p $HOME ${root}/ccache
       # Group-writable, for the next build's user.
@@ -136,9 +138,9 @@ in
       scripts = pkgs.lib.fileset.toSource {
         root = ../.;
         fileset = pkgs.lib.fileset.unions [
-          ../packages/domicile-engine/scripts/lib-annotate.sh
-          ../packages/domicile-engine/scripts/lib-engine-guard.sh
-          ../packages/domicile-engine/scripts/unit-tests.sh
+          ../platform/core/engine/scripts/lib-annotate.sh
+          ../platform/core/engine/scripts/lib-engine-guard.sh
+          ../platform/core/engine/scripts/unit-tests.sh
         ];
       };
     in
@@ -147,7 +149,34 @@ in
       targets = [ "domicile_unittests" ];
       script = ''
         DOMICILE_CHROMIUM=${root}/chromium/src DOMICILE_ENGINE_OUT=out/Local \
-          $fhs ${scripts}/packages/domicile-engine/scripts/unit-tests.sh 2>&1 | tee log
+          $fhs ${scripts}/platform/core/engine/scripts/unit-tests.sh 2>&1 | tee log
+        umask 022
+        cp --no-preserve=mode,ownership log $out
+      '';
+    };
+
+  /**
+    The log of the DRM platform's unit tests in `ozone_unittests`, built and
+    passing: `scripts/drm-unit-tests.sh`, which upstream CI runs only on
+    dispatch (`engine-drm-probe.yml`).
+  */
+  engineDrmUnitTests =
+    let
+      scripts = pkgs.lib.fileset.toSource {
+        root = ../.;
+        fileset = pkgs.lib.fileset.unions [
+          ../platform/core/engine/scripts/lib-annotate.sh
+          ../platform/core/engine/scripts/lib-engine-guard.sh
+          ../platform/core/engine/scripts/drm-unit-tests.sh
+        ];
+      };
+    in
+    engineBuild {
+      name = "domicile-engine-drm-unit-tests";
+      targets = [ "ozone_unittests" ];
+      script = ''
+        DOMICILE_CHROMIUM=${root}/chromium/src DOMICILE_ENGINE_OUT=out/Local \
+          $fhs ${scripts}/platform/core/engine/scripts/drm-unit-tests.sh 2>&1 | tee log
         umask 022
         cp --no-preserve=mode,ownership log $out
       '';

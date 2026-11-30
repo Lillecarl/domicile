@@ -201,6 +201,7 @@
         # Domicile alone, for users with their own shell.
         inherit domicile engine;
         engine-unit-tests = localBuild.engineUnitTests;
+        engine-drm-unit-tests = localBuild.engineDrmUnitTests;
         published-engine = publishedEngine;
         # The shell builder on its own, for `DOMICILE_BUILDER`.
         builder = pkgs.writeShellScript "domicile-builder" ''

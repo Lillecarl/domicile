@@ -41,8 +41,11 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     // Reading agents' sign-ins can say a line, at the desktop's log levels.
     domicile_mcp::say_through(domicile_log::desk::say);
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = advertised(
+        std::env::var(VARIABLE).ok().as_deref(),
+        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
+    )
+    .map_err(|why| why.to_string())?;
     // The desktop waits up to PATIENCE on the engine for most requests, and
     // up to CLEAR_WITHIN to clear browsing data.
     let asking = |request: &Request| {

@@ -38,17 +38,88 @@ fn with_no_runtime_directory_it_goes_where_the_runs_own_files_do() {
 
 #[test]
 fn a_client_is_told_which_desktop_it_is_inside() {
-    // Only the variable counts. A session can hold several desktops, so
-    // scanning the runtime directory would have to guess.
+    // The variable wins over every desktop answering in the session.
+    let (scratch, path) = scratch();
+    let _other = answering(&path);
     assert_eq!(
-        advertised(Some("/run/user/1000/domicile-ipc.4242.sock")),
-        Ok(PathBuf::from("/run/user/1000/domicile-ipc.4242.sock"))
+        advertised(
+            Some("/run/user/1000/domicile-ipc.4243.sock"),
+            scratch.path().to_str()
+        ),
+        Ok(PathBuf::from("/run/user/1000/domicile-ipc.4243.sock"))
     );
 }
 
 #[test]
+fn a_client_outside_every_desktop_finds_the_one_running_in_its_session() {
+    // An agent's app can start `domicile mcp` without the desktop's
+    // environment, as Codex does.
+    let (scratch, path) = scratch();
+    let _desktop = answering(&path);
+    assert_eq!(advertised(None, scratch.path().to_str()), Ok(path));
+}
+
+#[test]
+fn a_socket_a_dead_desktop_left_behind_is_not_found() {
+    let (scratch, path) = scratch();
+    drop(UnixListener::bind(&path).expect("a desktop that is no longer running"));
+    let live = scratch.path().join("domicile-ipc.4243.sock");
+    let _desktop = answering(&live);
+    assert_eq!(advertised(None, scratch.path().to_str()), Ok(live));
+}
+
+#[test]
 fn a_client_outside_every_desktop_is_told_so_rather_than_guessed_for() {
-    assert_eq!(advertised(None), Err(NotInADesktop));
+    let (scratch, path) = scratch();
+    drop(UnixListener::bind(&path).expect("a desktop that is no longer running"));
+    assert_eq!(
+        advertised(None, scratch.path().to_str()),
+        Err(NotInADesktop::Nowhere)
+    );
+}
+
+#[test]
+fn with_several_desktops_in_the_session_a_client_is_not_guessed_for() {
+    // Picking one could send a command to the wrong desktop.
+    let (scratch, path) = scratch();
+    let theirs = scratch.path().join("domicile-ipc.4243.sock");
+    let _mine = answering(&path);
+    let _theirs = answering(&theirs);
+    assert_eq!(
+        advertised(None, scratch.path().to_str()),
+        Err(NotInADesktop::Several {
+            sockets: vec![path.display().to_string(), theirs.display().to_string()]
+        })
+    );
+}
+
+#[test]
+fn only_a_desktops_control_socket_is_found() {
+    let (scratch, _) = scratch();
+    let _wayland = answering(&scratch.path().join("wayland-1"));
+    let _electron = answering(&scratch.path().join("domicile-ipc.4242.electron.sock"));
+    assert_eq!(
+        advertised(None, scratch.path().to_str()),
+        Err(NotInADesktop::Nowhere)
+    );
+}
+
+/// A listener at `path` that answers each connection as a desktop would,
+/// for as long as the test runs.
+fn answering(path: &std::path::Path) -> std::thread::JoinHandle<()> {
+    let listener = UnixListener::bind(path).expect("nothing was there");
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.expect("a client connected");
+            answer_one(stream, BRIEFLY, &|_| {
+                format!(
+                    "{}\n",
+                    serde_json::to_string(&Response::Opened).expect("a response serializes")
+                )
+            })
+            .expect("the client heard its answer");
+        }
+    })
 }
 
 #[test]

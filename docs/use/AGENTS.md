@@ -14,6 +14,21 @@ claude mcp add domicile -- domicile mcp
 
 Other agents that run on your computer take the same command, `domicile mcp`.
 
+## Codex
+
+Add your desktop to Codex, the app or the CLI, as a local server in
+`~/.codex/config.toml`:
+
+```toml
+[mcp_servers.domicile]
+command = "domicile"
+args = ["mcp"]
+```
+
+Use this rather than a ChatGPT connector when Codex runs on your desktop. A
+connector's calls go through OpenAI's servers and take about 4 seconds each.
+The local server answers in about a tenth of a second.
+
 ## claude.ai and ChatGPT
 
 1. Open **Settings**, then **Agents**, and turn on **Connect from the web**.
@@ -23,7 +38,8 @@ Other agents that run on your computer take the same command, `domicile mcp`.
    - **claude.ai**: add it as a custom connector.
    - **ChatGPT**: turn on **Developer mode** in **Settings › Apps › Advanced
      settings**, then **Create** an app with the address as its MCP server
-     URL and OAuth to sign in.
+     URL and OAuth to sign in. For Codex on your desktop, use the
+     [local server](#codex) instead.
 4. Connect. Your desktop asks whether to let it sign in: click **Allow** if
    it shows the same number as your browser.
 

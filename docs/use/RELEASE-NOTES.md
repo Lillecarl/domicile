@@ -51,6 +51,7 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 - Extensions' items show in a page's right-click menu, above Inspect, and right-clicking an extension's icon in the bar, or its row in the tray's menu, shows its own, without a submenu named after it. [Extensions](BROWSER.md#extensions)
 - Bar panels no longer scroll sideways, as the tray's menu did.
 - The browser no longer downloads parts of Chrome it doesn't use, such as its on-device AI models, asks Google for the time or about AI Mode, or connects to your search engine before you search. Left alone, it only fetches certificate, video and hyphenation updates.
+- Codex on your desktop can add it as a local server, which answers in about a tenth of a second where a ChatGPT connector takes about 4. [Agents](AGENTS.md#codex)
 - When memory runs low, pages you can't see, like background tabs and windows on other workspaces, unload as in Chrome, and load again where you left off when you switch to them.
 
 ### Fixes

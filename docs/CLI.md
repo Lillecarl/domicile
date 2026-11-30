@@ -44,7 +44,7 @@ Desktop running. Ctrl-C to stop.
 ```
 
 `socket` is the `DOMICILE_SOCK` for commands from a terminal outside the
-desktop. Off a terminal it says one line instead ([Logs](LOGGING.md#what-they-say)).
+desktop. With one desktop running, commands find it without it. Off a terminal it says one line instead ([Logs](LOGGING.md#what-they-say)).
 
 ## `domicile which-shell`
 

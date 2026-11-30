@@ -43,8 +43,11 @@ fn shows(
 
 /// The desktop's log levels, asked over its control socket.
 fn asked_levels() -> Result<LogLevels, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = advertised(
+        std::env::var(VARIABLE).ok().as_deref(),
+        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
+    )
+    .map_err(|why| why.to_string())?;
     match ask(&socket, &Request::LogLevels, Some(PATIENCE)).map_err(|why| why.to_string())? {
         Response::LogLevels { levels } => Ok(levels),
         other => Err(format!("the desktop answered {other:?}")),

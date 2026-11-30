@@ -28,7 +28,7 @@ use domicile_atspi::{self as accessibility, AtSpi, Element};
 use domicile_config::is_module;
 use domicile_control::history::CLEAR_WITHIN;
 use domicile_control::socket::{
-    address, advertised, ask, hold, listen, PATIENCE as ANSWER_WITHIN, VARIABLE,
+    address, advertised, ask, hold, listen, NotInADesktop, PATIENCE as ANSWER_WITHIN, VARIABLE,
 };
 use domicile_control::{ExportTo, Request, Response, SettingsFiles, EXPORT_WITHIN};
 use domicile_launch::agent_lending::{admit, forward_actions, DECIDING_WITHIN};
@@ -392,8 +392,7 @@ fn run() -> Result<ExitCode, String> {
 /// Prints the desktop's logs: with `journalctl` when they go to the journal,
 /// following them if `follow`; else the lines the desktop kept.
 fn logs_printed(follow: bool) -> Result<ExitCode, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     match ask(&socket, &Request::RecentLogs, Some(ANSWER_WITHIN)).map_err(|why| why.to_string())? {
         Response::RecentLogs { journal: true, .. } => {
             let status = Command::new("journalctl")
@@ -426,8 +425,7 @@ fn logs_printed(follow: bool) -> Result<ExitCode, String> {
 /// engine to attach, and records `duration` of trace events to `file`. See
 /// `domicile_launch::trace`.
 fn traced_to(file: &Path, duration: Duration) -> Result<ExitCode, String> {
-    let control =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let control = this_desktop().map_err(|why| why.to_string())?;
     let env = |name: &str| std::env::var(name).ok();
     let perfetto = perfetto_path(&myself()?, &env, &|path| path.exists())
         .map_err(|missing| missing.to_string())?;
@@ -561,8 +559,7 @@ fn opened(target: &str, profile: Option<String>, agent: Option<u32>) -> Result<E
 /// Hands `url` to the shell page that claims its scheme: true when one took
 /// it, false when none claims it.
 fn link_taken(url: &str) -> Result<bool, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     let request = Request::OpenLink {
         url: url.to_string(),
     };
@@ -956,8 +953,7 @@ fn shells_cache() -> Result<PathBuf, String> {
 /// The dev server's log, such as each update it sends, goes to this
 /// terminal.
 fn developed(entry: &str) -> Result<ExitCode, String> {
-    let desktop =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let desktop = this_desktop().map_err(|why| why.to_string())?;
     let typed = typed_in()?.join(entry);
     let entry = std::fs::canonicalize(&typed)
         .ok()
@@ -1155,8 +1151,7 @@ fn typed_in() -> Result<PathBuf, String> {
 }
 
 fn asked(request: &Request) -> Result<ExitCode, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     let patience = match request {
         // Longer than the supervisor waits for the compositor, so the
         // compositor's own failure reaches this terminal rather than a timeout.
@@ -1315,8 +1310,7 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
 /// The process and title of native window `id`, as `list-windows` lists it,
 /// while the desktop is unlocked.
 fn native_window(id: Option<&str>, agent: Option<u32>) -> Result<(u32, String), String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     let asked =
         |request| ask(&socket, &request, Some(ANSWER_WITHIN)).map_err(|why| why.to_string());
     match asked(Request::Status)? {
@@ -1631,8 +1625,7 @@ fn let_in(binary: &Path, name: &str) -> Result<mcp::Grant, String> {
 }
 
 fn listed(listing: Listing, json: bool) -> Result<ExitCode, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     let answer =
         ask(&socket, &listing.request(), Some(ANSWER_WITHIN)).map_err(|why| why.to_string())?;
     let printed = match (answer, json) {
@@ -1679,7 +1672,7 @@ const COMPLETE_WITHIN: Duration = Duration::from_millis(750);
 /// running desktop. Outside a desktop, or when it does not answer, those
 /// values are left out: completion prints nothing to the terminal it runs in.
 fn completed(words: &[String], current: &str) -> Completion {
-    let socket = advertised(std::env::var(VARIABLE).ok().as_deref()).ok();
+    let socket = this_desktop().ok();
     let asked = |request: Request| {
         socket
             .as_deref()
@@ -1755,8 +1748,7 @@ fn as_json(listed: &impl serde::Serialize) -> String {
 /// on stdin. Ends, removing it, when stdin does; fails when the desktop takes
 /// it away first.
 fn monitored(name: String, mode: MonitorMode) -> Result<ExitCode, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     let request = Request::VirtualMonitor {
         name,
         width: mode.size.0,
@@ -1792,8 +1784,7 @@ fn monitored(name: String, mode: MonitorMode) -> Result<ExitCode, String> {
 /// JSON line, then lists each line of stdin as what it did. Ends when stdin
 /// does, which lets it go; fails when the user refuses, or stops it first.
 fn admitted(name: String) -> Result<ExitCode, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     // As long as the user may take to decide.
     let (answer, held) = hold(
         &socket,
@@ -1848,8 +1839,7 @@ fn admitted(name: String) -> Result<ExitCode, String> {
 /// Prints what the running desktop says about `topics`, one JSON line each,
 /// until it stops or stdout closes.
 fn subscribed(topics: Vec<WatchTopic>) -> Result<ExitCode, String> {
-    let socket =
-        advertised(std::env::var(VARIABLE).ok().as_deref()).map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     let mut code = ExitCode::SUCCESS;
     let mut stdout = std::io::stdout().lock();
     listen(
@@ -3266,4 +3256,13 @@ fn tempdir() -> std::io::Result<std::path::PathBuf> {
     let mine = base.join(format!("domicile-{}", std::process::id()));
     std::fs::create_dir_all(&mine)?;
     Ok(mine)
+}
+
+/// The control socket of the desktop this command is for: [`advertised`] with
+/// this process's [`VARIABLE`] and `XDG_RUNTIME_DIR`.
+fn this_desktop() -> Result<PathBuf, NotInADesktop> {
+    advertised(
+        std::env::var(VARIABLE).ok().as_deref(),
+        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
+    )
 }

@@ -2,8 +2,9 @@
 //!
 //! The path is `$XDG_RUNTIME_DIR/domicile-ipc.<pid>.sock`, exported to child
 //! processes as [`VARIABLE`]. As with sway's `SWAYSOCK`, a per-instance name
-//! lets several desktops run in one session. The desktop serves it in
-//! `domicile_launch::control_socket`.
+//! lets several desktops run in one session. Without the variable, a client
+//! uses the one desktop answering in the runtime directory ([`advertised`]).
+//! The desktop serves it in `domicile_launch::control_socket`.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
@@ -32,22 +33,86 @@ pub fn address(runtime_dir: Option<&str>, pid: u32) -> PathBuf {
     base.join(format!("domicile-ipc.{pid}.sock"))
 }
 
-/// [`VARIABLE`] is not set.
+/// Why no desktop's socket was found.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{VARIABLE} is not set, so there is no desktop here to ask. A desktop \
-     puts it in the environment of everything it starts — run this from a \
-     terminal inside the desktop you mean, or set {VARIABLE} to its socket."
-)]
-pub struct NotInADesktop;
+pub enum NotInADesktop {
+    #[error(
+        "{VARIABLE} is not set and no desktop is running in this session, so \
+         there is no desktop here to ask. Start one, or set {VARIABLE} to its \
+         socket."
+    )]
+    Nowhere,
 
-/// The control socket path from [`VARIABLE`].
+    #[error(
+        "{VARIABLE} is not set and several desktops are running in this \
+         session: {}. Run this from a terminal inside the desktop you mean, or \
+         set {VARIABLE} to its socket.",
+        sockets.join(", ")
+    )]
+    Several { sockets: Vec<String> },
+
+    #[error("{VARIABLE} is not set and the runtime directory {dir} could not be read: {kind:?}")]
+    Unreadable {
+        dir: String,
+        kind: std::io::ErrorKind,
+    },
+}
+
+/// How long a desktop found in the runtime directory has to answer.
+const FOUND_WITHIN: Duration = Duration::from_millis(500);
+
+/// The control socket path from [`VARIABLE`], or else the one desktop
+/// answering in `runtime_dir`, the caller's `XDG_RUNTIME_DIR`.
 ///
-/// There is no search fallback: a session can run several desktops, and
-/// guessing could send a command to the wrong one. `swaymsg` requires
-/// `SWAYSOCK` for the same reason.
-pub fn advertised(said: Option<&str>) -> Result<PathBuf, NotInADesktop> {
-    said.map(PathBuf::from).ok_or(NotInADesktop)
+/// The search lets a program started outside the desktop's environment, such
+/// as an agent's app's `domicile mcp`, reach it. It never picks among several
+/// desktops: that could send a command to the wrong one.
+pub fn advertised(said: Option<&str>, runtime_dir: Option<&str>) -> Result<PathBuf, NotInADesktop> {
+    if let Some(said) = said {
+        return Ok(PathBuf::from(said));
+    }
+    let base = runtime_dir.map_or_else(std::env::temp_dir, PathBuf::from);
+    let unreadable = |why: std::io::Error| NotInADesktop::Unreadable {
+        dir: base.display().to_string(),
+        kind: why.kind(),
+    };
+    let entries = match std::fs::read_dir(&base) {
+        Ok(entries) => entries,
+        // No runtime directory: no desktop made its socket there.
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => {
+            return Err(NotInADesktop::Nowhere)
+        }
+        Err(why) => return Err(unreadable(why)),
+    };
+    let mut answering = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(unreadable)?.path();
+        if is_control_socket_name(&path)
+            && ask(&path, &Request::WhichShell, Some(FOUND_WITHIN)).is_ok()
+        {
+            answering.push(path);
+        }
+    }
+    answering.sort();
+    match answering.len() {
+        0 => Err(NotInADesktop::Nowhere),
+        1 => Ok(answering.remove(0)),
+        _ => Err(NotInADesktop::Several {
+            sockets: answering
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect(),
+        }),
+    }
+}
+
+/// Whether `path` is named as [`address`] names a control socket.
+fn is_control_socket_name(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("domicile-ipc."))
+        .and_then(|rest| rest.strip_suffix(".sock"))
+        .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// Why a request to a desktop failed.

@@ -250,8 +250,8 @@ if env -u DOMICILE_SOCK XDG_RUNTIME_DIR="$WORK/runtime" "$DOMICILE" which-shell 
   echo "FAIL: a command answered from outside every desktop:"
   sed 's/^/    /' "$OUTSIDE"
   FAILED=1
-elif grep -q "DOMICILE_SOCK is not set" "$OUTSIDE"; then
-  echo "PASS: $(grep -m1 'DOMICILE_SOCK is not set' "$OUTSIDE")"
+elif grep -q "several desktops are running" "$OUTSIDE"; then
+  echo "PASS: $(grep -m1 'several desktops are running' "$OUTSIDE")"
 else
   echo "FAIL: it failed for some other reason:"
   sed 's/^/    /' "$OUTSIDE"

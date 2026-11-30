@@ -27,6 +27,7 @@ use crate::lock::Asked;
 use crate::locking::say_what_the_lock_refused;
 use crate::spawning::spawn_client;
 use crate::surface_commit::window_geometry;
+use crate::tray::TokenHanded;
 use crate::virtual_monitors::Resized;
 use crate::DomicileCompositor;
 
@@ -311,10 +312,11 @@ pub enum ClientRequest {
     },
     /// The shell's system call clicked an entry of the tray menu on `bus`,
     /// such as "Show Slack". Gets the item a token, as an icon click does.
-    /// Sent before the call runs, so the token is minted before the app can
-    /// ask with it. Routed here so a locked desktop can refuse it.
+    /// The call waits for `handed` to drop, so the app holds the token before
+    /// it hears the click. Routed here so a locked desktop can refuse it.
     TrayMenuClicked {
         bus: String,
+        handed: TokenHanded,
     },
     /// The shell dismissed notifications. Routed here so a locked desktop can
     /// refuse it.
@@ -619,11 +621,11 @@ impl DomicileCompositor {
                     tray.activate(id, action, token);
                 }
             }
-            ClientRequest::TrayMenuClicked { bus } => {
+            ClientRequest::TrayMenuClicked { bus, handed } => {
                 if let Some(tray) = self.hub.tray.get() {
                     let token =
                         activation::mint(&mut self.xdg_activation_state, tray.pid_on(&bus), None);
-                    tray.provide(bus, token);
+                    tray.provide(bus, token, handed);
                 }
             }
             // Forward to the notification server's worker.

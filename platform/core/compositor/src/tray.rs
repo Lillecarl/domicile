@@ -18,6 +18,8 @@
 //!   lets the item's process raise its window with a token of its own (see
 //!   [`crate::activation::invites`]). A window in a hidden tab or on another
 //!   workspace is then shown.
+//! - A shell's menu click is its own D-Bus call, on another connection, so it
+//!   waits for the item to answer its token (see [`TokenHanded`]).
 //! - Failure leaves the tray empty and logs once. A bare tty may have no
 //!   session bus, and a nested desktop may find the watcher name taken.
 
@@ -77,8 +79,13 @@ enum Event {
         properties: zbus::Result<HashMap<String, OwnedVariant>>,
     },
     /// A shell clicked an entry of the menu on `bus`, with a `token` to raise
-    /// a window with. The click itself is the shell's own D-Bus call.
-    Provide { bus: String, token: String },
+    /// a window with. The click itself is the shell's own D-Bus call, which
+    /// waits for `handed` to drop.
+    Provide {
+        bus: String,
+        token: String,
+        handed: TokenHanded,
+    },
     /// A shell clicked an icon, with a `token` to raise a window with.
     Activate {
         id: String,
@@ -89,6 +96,30 @@ enum Event {
     Rethemed { theme: Option<String> },
     /// Time to read item `id` again, after a read that timed out.
     Retry { id: String },
+}
+
+/// Dropped once a clicked menu's item holds its token, or once the click is
+/// refused or has no tray to go to. The click waits for it, so it never
+/// reaches the item first.
+///
+/// Compares equal to any other: what a click asks is its bus.
+#[derive(Debug)]
+pub struct TokenHanded {
+    _ends: Sender<()>,
+}
+
+impl TokenHanded {
+    /// A handle, and what ends once it drops.
+    pub fn new() -> (TokenHanded, Receiver<()>) {
+        let (ends, ended) = channel();
+        (TokenHanded { _ends: ends }, ended)
+    }
+}
+
+impl PartialEq for TokenHanded {
+    fn eq(&self, _: &TokenHanded) -> bool {
+        true
+    }
 }
 
 /// A handle that forwards clicks to tray items.
@@ -121,10 +152,12 @@ impl Tray {
         self.pids.lock().unwrap().by_bus.get(bus).copied()
     }
 
-    /// Hands the item on `bus`, whose menu was clicked, `token`.
-    pub fn provide(&self, bus: String, token: String) {
+    /// Hands the item on `bus`, whose menu was clicked, `token`, then drops
+    /// `handed`.
+    pub fn provide(&self, bus: String, token: String, handed: TokenHanded) {
         // A closed channel means the worker stopped and already logged why.
-        let _ = self.told.send(Event::Provide { bus, token });
+        // The event, and `handed` with it, is dropped.
+        let _ = self.told.send(Event::Provide { bus, token, handed });
     }
 
     /// Sends a click with `action` to the item `id`, with `token` to raise a
@@ -303,10 +336,16 @@ fn answer(
                     }
                 }
             }
-            Event::Provide { bus, token } => {
-                for path in registry.paths_on(&bus) {
-                    provide(&connection, &bus, &path, &token);
-                }
+            // On its own thread, as each call waits for the item's answer, and
+            // one slow application must not stall the others.
+            Event::Provide { bus, token, handed } => {
+                let (connection, paths) = (connection.clone(), registry.paths_on(&bus));
+                thread::spawn(move || {
+                    for path in paths {
+                        provide(&connection, &bus, &path, &token);
+                    }
+                    drop(handed);
+                });
             }
             Event::Activate { id, action, token } => {
                 activate(&connection, &registry, &id, action, &token);
@@ -481,10 +520,15 @@ fn activate(
 }
 
 /// Hands the item at `path` on `bus` `token`, for a click on its menu.
+///
+/// Waits for the item's answer, at most [`ANSWER_WITHIN`]: the click is a
+/// call on another connection, which the bus does not order after this one.
+/// An item answers once it holds the token. An error (an item without
+/// `ProvideXdgActivationToken`) is an answer too.
 fn provide(connection: &Connection, bus: &str, path: &str, token: &str) {
     let called =
         zbus::block_on(Proxy::new(connection, bus, path, ITEM_INTERFACE)).and_then(|proxy| {
-            zbus::block_on(proxy.call_noreply("ProvideXdgActivationToken", &(token,)))
+            zbus::block_on(proxy.call::<_, _, ()>("ProvideXdgActivationToken", &(token,)))
         });
     if let Err(why) = called {
         debug!(%bus, %why, "a tray icon could not be handed a token");

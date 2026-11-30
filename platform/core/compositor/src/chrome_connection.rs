@@ -34,6 +34,7 @@ use crate::peer_process::peer_pid;
 use crate::scale::output_scale;
 use crate::spawning::{desktop_environment, home_directory, terminal_variable};
 use crate::theme_turnover::chrome_key;
+use crate::tray::TokenHanded;
 use domicile_agents::OpenWindows;
 use domicile_config::ConfigKey;
 
@@ -671,14 +672,23 @@ fn read_chrome_messages(
                 answer_on_the_connection(hub, ConnectionRequest::SearchFiles { query })
             }
             Ok(ChromeMessage::SystemRequest { id, request }) => {
-                // Only a shell's menu click: an app's page draws no tray.
-                if let Some(bus) = domicile_host::tray::menu_clicked(&request) {
+                // Only a shell's menu click: an app's page draws no tray. The
+                // click waits until the app holds its token.
+                let handed = domicile_host::tray::menu_clicked(&request).map(|bus| {
+                    let (handed, ended) = TokenHanded::new();
                     hub.send_request(ClientRequest::TrayMenuClicked {
                         bus: bus.to_string(),
+                        handed,
                     });
-                }
+                    ended
+                });
                 match aimed(hub, request) {
-                    Ok(request) => call_the_system(hub, &system, id, request),
+                    Ok(request) => call_the_system(hub, &system, id, request, move || {
+                        if let Some(ended) = handed {
+                            // Only ever ends by the sender dropping.
+                            let _ = ended.recv();
+                        }
+                    }),
                     Err(message) => vec![HostMessage::SystemReply {
                         id,
                         reply: SystemReply::Failed {
@@ -1300,7 +1310,7 @@ fn answer_an_app(
     match said {
         Ok(ChromeMessage::SystemRequest { id, request }) => match refused_to_an_app(id, &request) {
             Some(refusal) => vec![refusal],
-            None => call_the_system(hub, system, id, request),
+            None => call_the_system(hub, system, id, request, || {}),
         },
         Ok(_) => {
             warn!("an app sent a message only a shell may send; dropped");
@@ -1356,7 +1366,8 @@ fn aimed(hub: &ChromeHub, request: SystemRequest) -> Result<SystemRequest, Strin
     Ok(SystemRequest::SendShell { command, agent })
 }
 
-/// Run a system call for the page, unless the desktop is locked.
+/// Run a system call for the page, unless the desktop is locked. A D-Bus call
+/// is made once `first` returns. See [`System::handle_after`].
 ///
 /// Answers go straight to the page from `system`'s threads. The only response
 /// returned here is a refusal. See `docs/SHELL-SYSTEM-ACCESS.md`.
@@ -1365,6 +1376,7 @@ fn call_the_system(
     system: &System,
     id: u32,
     request: SystemRequest,
+    first: impl FnOnce() + Send + 'static,
 ) -> Vec<HostMessage> {
     let refusal = if hub.the_desk_is_locked() {
         crate::lock::refused(Asked::System(reach(&request)))
@@ -1375,7 +1387,7 @@ fn call_the_system(
         say_what_the_lock_refused(refusal);
         return locked_out(id, &request).into_iter().collect();
     }
-    match system.handle(id, request) {
+    match system.handle_after(id, request, first) {
         Handled::Done => {}
         Handled::NothingRunning => debug!(id, "a system call drove an id that has ended"),
         Handled::Malformed => error!(

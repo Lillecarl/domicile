@@ -503,6 +503,7 @@ mod tests {
     use crate::chrome_connection::ConnectionRequest;
     use crate::client_requests::ClientRequest;
     use crate::engine::Clipboard;
+    use crate::tray::TokenHanded;
 
     /// A verifier that accepts one word, so the tests focus on the lock.
     struct OnlyTheWord(&'static str);
@@ -949,7 +950,10 @@ mod tests {
             ),
             (
                 "a tray menu entry clicked",
-                ClientRequest::TrayMenuClicked { bus: ":1.9".into() },
+                ClientRequest::TrayMenuClicked {
+                    bus: ":1.9".into(),
+                    handed: TokenHanded::new().0,
+                },
             ),
             (
                 "notifications cleared",

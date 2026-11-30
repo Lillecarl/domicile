@@ -64,8 +64,10 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
     within 10 seconds, as a notification press does (`activation::invites`).
   - A shell's D-Bus call clicking a menu entry (`com.canonical.dbusmenu`
     `Event` `clicked`, as "Show Slack" is) gets the same, for the item on the
-    call's bus (`tray::menu_clicked`). The token is minted before the call
-    runs.
+    call's bus (`tray::menu_clicked`). The click is a call on another bus
+    connection, which the bus doesn't order after the token's, so the call
+    waits until the item answers `ProvideXdgActivationToken` (at most 3
+    seconds), or the hand-off is refused or has no tray.
 - **Reads never block the D-Bus worker.** Each `GetAll` runs on its own thread,
   because a call waits as long as its application does.
   - An item has at most one read in flight. Signals during a read cause one

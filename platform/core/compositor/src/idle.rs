@@ -601,6 +601,7 @@ mod tests {
     use crate::client_requests::ClientRequest;
     use crate::engine::{AdaptiveSync, Clipboard, Connector, Display};
     use crate::lock::LOCK_SCREEN_DRAWS_WITHIN;
+    use crate::tray::TokenHanded;
     use domicile_config::IdleConfig;
 
     const AFTER: Duration = Duration::from_secs(600);
@@ -1583,7 +1584,10 @@ mod tests {
             ),
             (
                 "the shell clicking a tray menu entry",
-                ClientRequest::TrayMenuClicked { bus: ":1.9".into() },
+                ClientRequest::TrayMenuClicked {
+                    bus: ":1.9".into(),
+                    handed: TokenHanded::new().0,
+                },
             ),
             (
                 "the shell clearing notifications",

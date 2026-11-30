@@ -719,6 +719,25 @@ impl System {
 
     /// Run `request` under the page's `id`.
     pub fn handle(&self, id: u32, request: SystemRequest) -> Handled {
+        self.handle_after(id, request, || {})
+    }
+
+    /// [`System::handle`], but only once `first` returns. A D-Bus call waits
+    /// on its own thread, so this returns at once; any other request waits
+    /// here.
+    pub fn handle_after(
+        &self,
+        id: u32,
+        request: SystemRequest,
+        first: impl FnOnce() + Send + 'static,
+    ) -> Handled {
+        let first = match request {
+            SystemRequest::DbusCall { .. } => Some(first),
+            _ => {
+                first();
+                None
+            }
+        };
         match request {
             SystemRequest::ReadFile {
                 path,
@@ -818,6 +837,9 @@ impl System {
             } => {
                 let (connect, buses) = (self.connect.clone(), self.buses.clone());
                 self.on_a_thread(id, move |_| -> Result<SystemReply, Failure> {
+                    if let Some(first) = first {
+                        first();
+                    }
                     let values = dbus_json::read(&signature, &body)?;
                     let connection = shared(&connect, &buses, bus)?;
                     let returned = if values.is_empty() {

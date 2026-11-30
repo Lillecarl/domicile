@@ -2478,6 +2478,34 @@ mod dbus {
     }
 
     #[test]
+    fn a_call_handled_after_waits_for_what_comes_first() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard, _services) = connected(home.path());
+        let (go, gone) = channel::<()>();
+
+        system.handle_after(1, call("Greet", "su", r#"["ada", 1]"#), move || {
+            let _ = gone.recv();
+        });
+        system.handle(2, call("Greet", "su", r#"["bob", 1]"#));
+        let overtaken = reply(&heard, 2);
+        drop(go);
+
+        assert_eq!(
+            (overtaken, reply(&heard, 1)),
+            (
+                SystemReply::Returned {
+                    signature: "s".into(),
+                    body: r#"["hello bob"]"#.into(),
+                },
+                SystemReply::Returned {
+                    signature: "s".into(),
+                    body: r#"["hello ada"]"#.into(),
+                },
+            )
+        );
+    }
+
+    #[test]
     fn a_method_error_is_named() {
         let home = tempfile::tempdir().unwrap();
         let (system, heard, _services) = connected(home.path());

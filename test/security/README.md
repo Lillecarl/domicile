@@ -61,10 +61,30 @@ nix run github:cprussin/domicile#approve -- <pull request>
   status, which only `domicile-gate` posts: the gate prints them there as one
   `domicile-gate-report <base64 JSON>` line (`--report`). A report of another
   head is ignored, and without one the diff is shown alone.
-- A push voids it: the signature names the head.
+- A push voids it: the signature names the head. Except a write-back: see
+  below.
 - `approvers.txt` lists the primary key fingerprints that may approve. Their
   public keys are downloaded on each run, so an extended or new subkey needs no
   change here.
+
+## Write-backs
+
+Some pull request runs commit something they computed, such as the engine
+repin after a build. [Write back](/.github/workflows/writeback.yml) pushes that
+one commit and stamps it with a `domicile-writeback` status from the
+`domicile-gate` app, then runs the gate again. An approval of the commit under
+it carries over when the write-back:
+
+- has the stamp, which no pull request's own workflow can post, since the app's
+  key is only in the `gate` environment;
+- sits on the commit the run ran, which `writeback-apply.sh` checks against
+  GitHub's record of the run, so only approved code made it; and
+- needs no approval itself: one parent, and no finding between that parent
+  and it.
+
+A write-back on top of a write-back carries over the same way. Anything else
+on top, including a write-back that has a finding of its own, needs a new
+approval of the head (`src/writeback-chain.ts`).
 
 ## Setup
 

@@ -18,21 +18,32 @@ on:
   # A signed approval arrives as a comment.
   issue_comment:
     types: [created]
+  # Write back (writeback.yml) runs it again once it stamped its commit.
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: The pull request to check
+        required: true
+        type: number
 
 concurrency:
-  group: security-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: security-gate-${{ github.event.pull_request.number || github.event.issue.number || inputs.pull-request }}
   cancel-in-progress: true
 
 permissions:
   contents: read
   pull-requests: read
+  statuses: read
 
 jobs:
   # Not named security-gate: GitHub counts this job's check run under the same
   # name as the required status, and a comment's run can't update it.
   run:
     name: Run the security gate
-    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    if: >-
+      github.event_name == 'pull_request_target'
+      || github.event_name == 'workflow_dispatch'
+      || github.event.issue.pull_request
     runs-on: ubuntu-latest
     environment: gate
     steps:
@@ -48,7 +59,7 @@ jobs:
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pull-request }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr.json
           head="$(jq -r .head.sha pr.json)"
@@ -61,6 +72,15 @@ jobs:
             exit 1
           }
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments" > comments.json
+          # The run of write-backs at the head, newest first: commits Write
+          # back pushed (writeback.yml), by the stamp only the gate's app can
+          # post. It ends at the first commit without one.
+          for commit in $(git rev-list --first-parent --max-count=20 refs/gate/base..refs/gate/head); do
+            stamped="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/statuses?per_page=100" --jq \
+              'any(.[]; .context == "domicile-writeback" and .state == "success" and .creator.login == "domicile-gate[bot]" and .creator.type == "Bot")')"
+            [ "$stamped" = true ] || break
+            echo "$commit"
+          done | jq -R . | jq -s . > writeback-stamps.json
           {
             echo "number=$PR"
             echo "head=$head"
@@ -77,7 +97,7 @@ jobs:
           verdict="$(bun test/security/src/main.ts \
             --repository "$GITHUB_REPOSITORY" --pull-request "$PR" \
             --base refs/gate/base --head "$HEAD" \
-            --comments comments.json \
+            --comments comments.json --writeback-stamps writeback-stamps.json \
             --keys-url https://connor.prussin.net/pubkey.asc \
             --keys-url "https://keys.openpgp.org/vks/v1/by-fingerprint/$KEY" \
             --keys-url "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$KEY" \

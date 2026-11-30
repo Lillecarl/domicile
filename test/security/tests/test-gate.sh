@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the security gate end to end on a scratch repository: a clean change
-# passes, a change to CI fails, and a signature of its head lets it pass.
+# passes, a change to CI fails, and a signature of its head lets it pass, or of
+# the commit under a stamped write-back that needs no approval of its own.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,10 +41,21 @@ echo x > .github/workflows/ci.yml
 git add . && git commit -q -m ci
 ci="$(git rev-parse HEAD)"
 
-gate() { # head comments-json
+# Write-backs on top of ci: one that needs no approval, one that does.
+echo y > src/b.ts
+git add . && git commit -q -m "write back"
+writeback="$(git rev-parse HEAD)"
+echo y > .github/workflows/ci.yml
+git add . && git commit -q -m "write back CI"
+writeback_ci="$(git rev-parse HEAD)"
+
+gate() { # head comments-json [stamped commit...]
   printf '%s' "$2" > "$WORK/comments.json"
-  bun "$ROOT/src/main.ts" --repository o/r --pull-request 7 --base "$base" --head "$1" \
-    --comments "$WORK/comments.json" \
+  head="$1"
+  shift 2
+  printf '%s\n' "$@" | jq -R 'select(. != "")' | jq -s . > "$WORK/stamps.json"
+  bun "$ROOT/src/main.ts" --repository o/r --pull-request 7 --base "$base" --head "$head" \
+    --comments "$WORK/comments.json" --writeback-stamps "$WORK/stamps.json" \
     --keys-url "file://$WORK/keys.asc" --keys-url "file://$WORK/missing.asc" \
     --approvers "$WORK/approvers.txt" --summary "$WORK/summary.md" --report "$WORK/report.json"
 }
@@ -60,6 +72,16 @@ printf 'domicile-gate approve\nrepository o/r\npull-request 7\nhead %s\n' "$ci" 
 comments="$(jq -n --rawfile sig "$WORK/sig.asc" '[[{body: "lgtm"}], [{body: $sig}]]')"
 expect "a signature of its head approves it, with one key source down" \
   '{"description":"Approved: 1 finding","state":"success"}' "$(gate "$ci" "$comments" 2>/dev/null)"
+
+expect "an approval carries over to a stamped write-back that needs none" \
+  '{"description":"Approved: 1 finding","state":"success"}' \
+  "$(gate "$writeback" "$comments" "$writeback" 2>/dev/null)"
+expect "but not to the same commit unstamped" \
+  '{"description":"1 finding needs a signed approval","state":"failure"}' \
+  "$(gate "$writeback" "$comments" 2>/dev/null)"
+expect "nor to a stamped write-back that needs approval itself" \
+  '{"description":"1 finding needs a signed approval","state":"failure"}' \
+  "$(gate "$writeback_ci" "$comments" "$writeback_ci" "$writeback" 2>/dev/null)"
 
 mv "$WORK/keys.asc" "$WORK/gone.asc"
 gate "$ci" "$comments" > /dev/null 2>&1

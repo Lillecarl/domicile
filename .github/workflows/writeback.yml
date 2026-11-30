@@ -5,7 +5,12 @@ name: Write back
 # engine repin. Runs main's code, in the `publish` environment where
 # DOMICILE_WRITEBACK_TOKEN is, so no pull request's own workflow holds the
 # token. The bundle is the pull request's data: writeback-apply.sh pushes only
-# one commit on top of the branch the run was on.
+# one commit on top of the commit the run ran, while that is the branch's tip.
+#
+# Then the `stamp` job marks the pushed commit with a `domicile-writeback`
+# status from the domicile-gate app and runs the security gate again, which
+# carries an approval of the run's commit over to a write-back that needs none
+# of its own (test/security/README.md).
 on:
   workflow_run:
     workflows: [Docs media, Renovate fixup, Engine]
@@ -17,6 +22,8 @@ permissions:
 
 jobs:
   push:
+    outputs:
+      commit: ${{ steps.apply.outputs.commit }}
     if: >-
       github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
@@ -41,9 +48,48 @@ jobs:
             echo "the run wrote nothing back"
           fi
       - name: Push it
+        id: apply
         if: steps.find.outputs.found == 'true'
         env:
           # From GitHub, not from the bundle; never expanded into the script.
           BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RAN: ${{ github.event.workflow_run.head_sha }}
           DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
-        run: .github/scripts/writeback-apply.sh "$RUNNER_TEMP/writeback" "$BRANCH"
+        run: .github/scripts/writeback-apply.sh "$RUNNER_TEMP/writeback" "$BRANCH" "$RAN"
+
+  # In `gate`, whose app the security gate trusts for the stamp: no pull
+  # request's workflow can post it, as none can post `security-gate`.
+  stamp:
+    needs: push
+    if: needs.push.outputs.commit != ''
+    runs-on: ubuntu-latest
+    environment: gate
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.GATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GATE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      - name: Mark the commit as this workflow's write-back
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          COMMIT: ${{ needs.push.outputs.commit }}
+          RAN: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" \
+            -f context=domicile-writeback -f state=success \
+            -f description="Write back pushed this onto ${RAN:0:12}" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Run the security gate again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          # The push's own gate run may have read the commit before the stamp.
+          if [ -n "$PR" ]; then
+            gh workflow run security-gate.yml --repo "$GITHUB_REPOSITORY" --ref main -f pull-request="$PR"
+          fi

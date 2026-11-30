@@ -30,6 +30,7 @@ import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
 import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
+import type { Finding } from "./finding";
 import { hiddenTextFindings } from "./hidden-text";
 import { verifyFor } from "./rules";
 import { runCommand } from "./run-command";
@@ -37,10 +38,14 @@ import { sensitivePathFindings } from "./sensitive-paths";
 import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
 import { verdict } from "./verdict";
+import { coveringCommits } from "./writeback-chain";
 
 const footprint = z.object({ directories: z.array(z.string()) });
 
 const capabilityMap = z.record(z.string(), z.array(z.enum(CAPABILITIES)));
+
+// The security gate workflow's list of the head's stamped write-backs.
+const writebackStamps = z.array(z.string().regex(/^[0-9a-f]{40}$/u));
 
 // `gh api --paginate --slurp repos/<repo>/issues/<n>/comments`: one array per page.
 const commentPages = z.array(z.array(z.object({ body: z.string() })));
@@ -60,6 +65,8 @@ const { values } = parseArgs({
     report: { type: "string" },
     repository: { type: "string" },
     summary: { type: "string" },
+    // writebackStamps: the commits Write back pushed, by their stamps.
+    "writeback-stamps": { type: "string" },
   },
   strict: true,
 });
@@ -81,50 +88,7 @@ const subject = {
   repository: required("repository"),
 };
 const base = required("base");
-const files = await changedFiles(base, subject.head);
-const added = await addedLines(base, subject.head);
-const findings = [
-  ...sensitivePathFindings(files),
-  ...hiddenTextFindings({ added, modes: await fileModes(base, subject.head) }),
-  ...unreadableCodeFindings({
-    added,
-    binaries: await binaryFiles(base, subject.head),
-  }),
-  ...supplyChainFindings(
-    await changedContents(
-      base,
-      subject.head,
-      files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
-    ),
-  ),
-  ...capabilityFindings(
-    added,
-    await packageRoots([base, subject.head]),
-    capabilityMap.parse(
-      JSON.parse(
-        await readFile(
-          join(import.meta.dir, "..", "capabilities.json"),
-          "utf8",
-        ),
-      ),
-    ),
-  ),
-  ...engineFootprintFindings(
-    await changedContents(
-      base,
-      subject.head,
-      files.filter((file) => file.path.endsWith(".patch")),
-    ),
-    footprint.parse(
-      JSON.parse(
-        await readFile(
-          join(import.meta.dir, "..", "engine-footprint.json"),
-          "utf8",
-        ),
-      ),
-    ).directories,
-  ),
-];
+const findings = await findingsBetween(base, subject.head);
 const comments = commentPages
   .parse(JSON.parse(await readFile(required("comments"), "utf8")))
   .flat()
@@ -133,12 +97,38 @@ const fingerprints = (await readFile(required("approvers"), "utf8"))
   .split("\n")
   .filter((line) => line !== "" && !line.startsWith("#"));
 const signatures = signaturesIn(comments);
+const stamped = new Set(
+  values["writeback-stamps"] === undefined
+    ? []
+    : writebackStamps.parse(
+        JSON.parse(await readFile(values["writeback-stamps"], "utf8")),
+      ),
+);
 const approved =
   findings.length > 0 &&
   signatures.length > 0 &&
-  (await withKeys(required("keys-url"), (keys) =>
-    isApproved(subject, signatures, { fingerprints, keys }),
-  ));
+  (await withKeys(required("keys-url"), async (keys) => {
+    // The head, then each write-back's parent its approval carries over from.
+    for (const head of await coveringCommits(subject.head, stamped, {
+      findingsBetween: async (from, to) =>
+        (await findingsBetween(from, to)).length,
+      parentsOf: async (commit) =>
+        (await runCommand(["git", "rev-list", "--parents", "-n", "1", commit]))
+          .trim()
+          .split(" ")
+          .slice(1),
+    })) {
+      if (
+        await isApproved({ ...subject, head }, signatures, {
+          fingerprints,
+          keys,
+        })
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }));
 const result = verdict(findings, approved);
 await writeFile(required("summary"), result.summary);
 if (values.report !== undefined) {
@@ -156,6 +146,57 @@ if (values.report !== undefined) {
 process.stdout.write(
   `${JSON.stringify({ description: result.description, state: result.state })}\n`,
 );
+
+/**
+ * Every finding in the change from commit `from` to commit `to`. A `function`
+ * so the top-level code above can call it.
+ */
+async function findingsBetween(from: string, to: string): Promise<Finding[]> {
+  const files = await changedFiles(from, to);
+  const added = await addedLines(from, to);
+  return [
+    ...sensitivePathFindings(files),
+    ...hiddenTextFindings({ added, modes: await fileModes(from, to) }),
+    ...unreadableCodeFindings({
+      added,
+      binaries: await binaryFiles(from, to),
+    }),
+    ...supplyChainFindings(
+      await changedContents(
+        from,
+        to,
+        files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
+      ),
+    ),
+    ...capabilityFindings(
+      added,
+      await packageRoots([from, to]),
+      capabilityMap.parse(
+        JSON.parse(
+          await readFile(
+            join(import.meta.dir, "..", "capabilities.json"),
+            "utf8",
+          ),
+        ),
+      ),
+    ),
+    ...engineFootprintFindings(
+      await changedContents(
+        from,
+        to,
+        files.filter((file) => file.path.endsWith(".patch")),
+      ),
+      footprint.parse(
+        JSON.parse(
+          await readFile(
+            join(import.meta.dir, "..", "engine-footprint.json"),
+            "utf8",
+          ),
+        ),
+      ).directories,
+    ),
+  ];
+}
 
 /**
  * Downloads the approvers' keys from every source that answers, to files for

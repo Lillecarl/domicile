@@ -3,7 +3,8 @@
 # (`writeback-push.sh` with DOMICILE_WRITEBACK_OUT) and writeback.yml, running
 # main's code with the token, pushes it (`writeback-apply.sh`). The bundle is
 # the pull request's data, so apply takes only one commit on top of the
-# branch's tip, to the branch the run was on.
+# commit the run ran, while that is still the branch's tip, to the branch the
+# run was on.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -47,14 +48,25 @@ bundle() {
   git -C "$WORK/run" commit -q -m "write back $1"
   (cd "$WORK/run" && DOMICILE_WRITEBACK_OUT="$WORK/out" "$PUSH" feature >/dev/null)
 }
-apply() { (cd "$WORK/main" && "$APPLY" "$WORK/out" "$1" 2>&1); }
+# The run ran the branch's tip unless a test says otherwise.
+apply() { (cd "$WORK/main" && "$APPLY" "$WORK/out" "$1" "${2:-$(cat "$WORK/out/base")}" 2>&1); }
 
 before="$(tip feature)"
 bundle one
 expect "the run pushes nothing itself" "$before" "$(tip feature)"
-apply feature >/dev/null
+out="$(GITHUB_OUTPUT="$WORK/output" apply feature)"
 expect "writeback.yml pushes the commit onto the branch" \
   "$(git -C "$WORK/run" rev-parse HEAD)" "$(tip feature)"
+expect "it names the pushed commit for the gate's stamp" \
+  "commit=$(tip feature)" "$(cat "$WORK/output")"
+
+# A run of an earlier commit, still going when the branch moved to one a
+# person approved, builds its write-back on the approved tip.
+bundle stale
+ran_earlier="$(git -C "$WORK/run" rev-parse HEAD~2)"
+held="$(tip feature)"
+apply feature "$ran_earlier" >/dev/null; status=$?
+expect "a write-back on a commit the run did not run is refused" "1 $held" "$status $(tip feature)"
 
 bundle two
 git -C "$WORK/run" push -q origin feature^:refs/heads/elsewhere

@@ -3755,6 +3755,11 @@ void WebViewGuest::Close() {
   }
 }
 
+bool WebViewGuest::CanEnterFullscreenModeForTab(
+    content::RenderFrameHost* requesting_frame) {
+  return guest_contents_->ContainsOrIsFocusedWebContents();
+}
+
 void WebViewGuest::EnterFullscreenModeForTab(
     content::RenderFrameHost* requesting_frame,
     const blink::mojom::FullscreenOptions& options) {

@@ -1,7 +1,7 @@
 // The shell guard-agent-private-areas.sh drives: a private <webview>, a
 // normal one, and two marks of what shows a private page, one in an open
 // shadow root. `private_areas` must answer the private page and both marks,
-// and never the normal page.
+// and never the normal page. The shell logs once each page has drawn.
 
 /** A <webview> at a fixed place, with `private` set before it attaches. */
 const view = (left, isPrivate) => {
@@ -36,17 +36,25 @@ export const HostShell = (root) => {
   const host = document.createElement("div");
   host.attachShadow({ mode: "open" }).append(mark(300, 400, 50, 20));
   root.append(host);
-  // Each page has a view to measure once it has loaded.
-  const loaded = new Set();
-  for (const page of pages) {
-    page.addEventListener("domicile-loading-change", () => {
-      if (!page.loading && page.url.startsWith("data:")) {
-        loaded.add(page);
-        if (loaded.size === pages.length) {
-          console.log("GUARD private-areas ready");
-        }
+  // Each page marks its URL once it has drawn, and the shell says so: a page
+  // only runs frames while the engine shows it at a size, so by then
+  // `private_areas` must count it. A private page's console is not logged.
+  const script =
+    'requestAnimationFrame(() => requestAnimationFrame(() => { history.replaceState(null, "", "#drawn"); }));';
+  for (const [page, which] of [
+    [pages[0], "private"],
+    [pages[1], "normal"],
+  ]) {
+    const said = () => {
+      if (page.url.endsWith("#drawn")) {
+        page.removeEventListener("domicile-page-change", said);
+        console.log(`GUARD private-areas ${which} page drawn`);
       }
-    });
-    page.setAttribute("src", "data:text/html,<p>GUARD page</p>");
+    };
+    page.addEventListener("domicile-page-change", said);
+    page.setAttribute(
+      "src",
+      `data:text/html,${encodeURIComponent(`<p>GUARD page</p><script>${script}</script>`)}`,
+    );
   }
 };

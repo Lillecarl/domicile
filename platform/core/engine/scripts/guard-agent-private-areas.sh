@@ -8,7 +8,8 @@
 # The shell (guard-agent-private-areas.js) places a private <webview> at
 # 100,50 and a normal one at 500,50, both 320x200, and marks two boxes
 # `data-domicile-private`: 200x40 at 100,300, and 50x20 at 300,400 inside an
-# open shadow root. The guard sends `private_areas` to the engine's command
+# open shadow root. Once both pages have drawn in a 1024x768 window, the
+# guard sends `private_areas` to the engine's command
 # socket, as `domicile screenshot --hide-private` does, and asserts it answers
 # exactly the private page and the two marks. Its control is in the same run:
 # the normal page, drawn the same way, must be left out, so an answer that
@@ -38,6 +39,10 @@ COMMAND="${COMMAND:-/tmp/domicile-agent-private-areas-command}"
 PROFILE="${PROFILE:-/tmp/domicile-agent-private-areas-profile}"
 ENGINE_LOG="${ENGINE_LOG:-/tmp/domicile-agent-private-areas-engine.log}"
 FOR_SECONDS="${FOR_SECONDS:-60}"
+# A real viewport: with none, headless gives the shell 0x0, both pages are
+# out of view, and the engine rightly hides them a moment after they draw.
+WIDTH="${WIDTH:-1024}"
+HEIGHT="${HEIGHT:-768}"
 
 STARTED=()
 cleanup() {
@@ -69,16 +74,20 @@ rm -f "$ENGINE_LOG" "$COMMAND"
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-agent-private-areas.js" \
   --domicile-command-socket="$COMMAND" \
+  --window-size="$WIDTH,$HEIGHT" \
   --no-sandbox --password-store=basic --no-first-run --disable-component-update \
   --user-data-dir="$PROFILE" \
   --enable-logging=stderr --log-level=0 --vmodule='*/domicile/*=1' \
   --domicile-broker-socket="$BROKER" >"$ENGINE_LOG" 2>&1 &
 STARTED+=($!)
 
-# No early exit when it never comes: the verdict below says why, with the
-# engine's log.
+# Both pages have drawn, so the engine shows them at their size: asking
+# sooner would race their first frame. No early exit when it never comes: the
+# verdict below says why, with the engine's log.
 for _ in $(seq 1 $((FOR_SECONDS * 4))); do
-  grep -qF "GUARD private-areas ready" "$ENGINE_LOG" 2>/dev/null && [ -S "$COMMAND" ] && break
+  grep -qF "GUARD private-areas private page drawn" "$ENGINE_LOG" 2>/dev/null &&
+    grep -qF "GUARD private-areas normal page drawn" "$ENGINE_LOG" 2>/dev/null &&
+    [ -S "$COMMAND" ] && break
   sleep 0.25
 done
 

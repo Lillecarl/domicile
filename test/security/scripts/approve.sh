@@ -92,7 +92,7 @@ echo "This diff on GitHub: https://github.com/$repo/compare/$base_ref...$head"
   jq -r '.body // ""' <<< "$pr_json" | plain | sed 's/^/  /'
   if found="$(report)"; then
     section "Why it needs your approval ($(jq '.findings | length' <<< "$found") findings)"
-    jq -r --arg rule "$esc[1;33m" --arg check "$esc[36m" --arg off "$esc[0m" \
+    jq -r --arg rule "${esc}[1;33m" --arg check "${esc}[36m" --arg off "${esc}[0m" \
       '.findings | group_by(.rule) | to_entries[] |
       (if .key > 0 then "" else empty end),
       "\($rule)\(.value[0].rule | gsub("\u001b"; "^["))\($off)",

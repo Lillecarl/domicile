@@ -37,6 +37,9 @@ jobs:
   github:
     if: inputs.host == 'github'
     runs-on: ubuntu-latest
+    # The Slack bench account's cookie lives in the main-only environment,
+    # out of reach of any branch's workflow.
+    environment: publish
     # 3 workloads x 3 boots x ~10 minutes, plus building the VM.
     timeout-minutes: 300
     strategy:
@@ -89,6 +92,7 @@ jobs:
     # config/machines/crux/domicile-ci.nix. Safe only while fork pull
     # requests need approval, and this workflow is started by hand anyway.
     runs-on: [self-hosted, crux]
+    environment: publish
     # 6 desktops x ~90 minutes.
     timeout-minutes: 720
     permissions:

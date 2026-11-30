@@ -48,8 +48,8 @@ What `domicile_protocol::wire_schema()` derives, a line either way.
 ## `lock-screen-readouts.jsonl`
 
 The system requests `@domicile-desktop/system-battery`, `system-backlight`,
-`system-audio` and `system-bluetooth` make for a lock screen, one per line,
-tagged by library.
+`system-audio`, `system-bluetooth` and `system-media` make for a lock screen,
+one per line, tagged by library.
 
 - **`platform/core/host/tests/lock_screen_readouts.rs`**: checks that a
   locked desktop runs each one.

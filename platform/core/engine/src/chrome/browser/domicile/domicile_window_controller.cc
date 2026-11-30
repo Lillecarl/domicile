@@ -69,9 +69,11 @@ uint64_t& FocusCount() {
 }
 
 // The next tab group's id. Process-wide, so ids are unique across desks, as
-// Chrome's are within a browser session. 0 is a valid id; kNoGroup is not.
+// Chrome's are within a browser session. Starts at 1: Chrome's ids are
+// session ids, never 0, and extensions such as Claude in Chrome treat a
+// falsy id from tabs.group as a failure.
 int NextGroupId() {
-  static int next = 0;
+  static int next = 1;
   return next++;
 }
 

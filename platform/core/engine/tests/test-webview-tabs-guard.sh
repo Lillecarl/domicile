@@ -202,9 +202,11 @@ expect "and the two windows are two sites, so a site's zoom is one's" "yes" \
 expect "and lists the tab's frames" "yes" \
   "$(grep -qF 'webNavigation.getAllFrames({ tabId: tab.id })' \
     "$FIXTURE/popup.js" && echo yes || echo no)"
-expect "and groups the tab it found" "yes" \
-  "$(grep -qF 'tabs.group({ tabIds: [tab.id] })' \
+expect "and groups the tab it found in its window, as Claude in Chrome does" "yes" \
+  "$(grep -qF 'createProperties: { windowId: tab.windowId }' \
     "$FIXTURE/popup.js" && echo yes || echo no)"
+expect "and refuses a group id of 0, which Chrome never gives" "yes" \
+  "$(grep -qF 'if (!(id > 0))' "$FIXTURE/popup.js" && echo yes || echo no)"
 expect "and may read the answer's url and frames, and name a group" "yes" \
   "$(grep -qF '"permissions": ["tabGroups", "tabs", "webNavigation"]' \
     "$FIXTURE/manifest.json" && echo yes || echo no)"

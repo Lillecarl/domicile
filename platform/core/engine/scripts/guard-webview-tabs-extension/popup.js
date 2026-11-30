@@ -74,12 +74,20 @@ const languageAnswer = (found) =>
   found.length === 1 ? languageOf(found[0]) : Promise.resolve("no-tab");
 
 /**
- * Groups `tab`, names the group, finds the tab by it with tabs.query, reads
+ * Groups `tab` in its window, checks the group id is above 0 as Chrome's are,
+ * names the group, finds the tab by it with tabs.query, reads
  * the group back with tabGroups.get and query, then ungroups the tab, which
  * must leave no group. Returns `ok`, else the first step that went wrong.
  */
 const grouped = async (tab) => {
-  const id = await tabs.group({ tabIds: [tab.id] });
+  const id = await tabs.group({
+    createProperties: { windowId: tab.windowId },
+    tabIds: [tab.id],
+  });
+  // Chrome's group ids are never 0; extensions check the id is truthy.
+  if (!(id > 0)) {
+    return `group-id-${id}`;
+  }
   await tabGroups.update(id, { color: "yellow", title: TITLE });
   const members = await tabs.query({ groupId: id });
   if (members.length !== 1 || members[0].id !== tab.id) {

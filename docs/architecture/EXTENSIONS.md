@@ -442,7 +442,8 @@ Chrome's tab strip does (`DeskTabGroups` in
   closes.
 - A new group takes the first color, in Chrome's order, that the fewest
   groups use.
-- Ids are unique across desks, from 0.
+- Ids are unique across desks, from 1: Chrome's are never 0, and Claude in
+  Chrome takes a 0 from `tabs.group` as a failure.
 - Only the desk's own window has groups, as Chrome groups only normal
   windows' tabs. Grouping a popup window's tab fails as in Chrome.
 - `tabs.group` groups tabs of one window. Chrome would move the others into

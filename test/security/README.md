@@ -52,8 +52,15 @@ are not read for the line rules.
 nix run github:cprussin/domicile#approve -- <pull request>
 ```
 
-- Shows the pull request's diff, then signs `domicile-gate approve`, the repository, the pull request and its head
-  with your GPG key, and posts the signature as a comment.
+- Shows, in order: the pull request's title, author and description; why it
+  needs approval, as the gate's findings at that head grouped by rule, each
+  rule with what to check (`src/rules.ts`); the files changed; and the diff.
+  Then it signs `domicile-gate approve`, the repository, the pull request and
+  its head with your GPG key, and posts the signature as a comment.
+- The findings come from the log of the gate run behind the `security-gate`
+  status, which only `domicile-gate` posts: the gate prints them there as one
+  `domicile-gate-report <base64 JSON>` line (`--report`). A report of another
+  head is ignored, and without one the diff is shown alone.
 - A push voids it: the signature names the head.
 - `approvers.txt` lists the primary key fingerprints that may approve. Their
   public keys are downloaded on each run, so an extended or new subkey needs no

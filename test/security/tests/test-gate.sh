@@ -45,13 +45,15 @@ gate() { # head comments-json
   bun "$ROOT/src/main.ts" --repository o/r --pull-request 7 --base "$base" --head "$1" \
     --comments "$WORK/comments.json" \
     --keys-url "file://$WORK/keys.asc" --keys-url "file://$WORK/missing.asc" \
-    --approvers "$WORK/approvers.txt" --summary "$WORK/summary.md"
+    --approvers "$WORK/approvers.txt" --summary "$WORK/summary.md" --report "$WORK/report.json"
 }
 
 expect "a clean change passes" \
   '{"description":"Nothing needs approval","state":"success"}' "$(gate "$clean" '[[]]')"
 expect "a change to CI needs approval" \
   '{"description":"1 finding needs a signed approval","state":"failure"}' "$(gate "$ci" '[[]]')"
+expect "the report names the head, the finding and what to check" "$ci sensitive-path .github/workflows/ci.yml yes" \
+  "$(jq -r '"\(.head) \(.findings[0].rule) \(.findings[0].path) \(.findings[0].verify | test("Read every changed line") | if . then "yes" else "no" end)"' "$WORK/report.json")"
 
 printf 'domicile-gate approve\nrepository o/r\npull-request 7\nhead %s\n' "$ci" \
   | gpg --batch --armor --detach-sign > "$WORK/sig.asc"

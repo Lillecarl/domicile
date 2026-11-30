@@ -4,7 +4,8 @@
  * between two commits and the text of its comments.
  *
  *   bun src/main.ts --repository o/r --pull-request 1 --base <sha> --head <sha> \
- *     --comments comments.json --keys-url <url> --summary summary.md
+ *     --comments comments.json --keys-url <url> --summary summary.md \
+ *     [--report report.json]
  *
  * Each `--keys-url` serves the approvers' armored public keys. They can be
  * anywhere: only a subkey of a primary key in `approvers.txt` counts. They are
@@ -12,6 +13,8 @@
  * and the gate needs one of them to answer.
  *
  * Prints the commit status to post as JSON: `{"state", "description"}`.
+ * `--report` also writes the findings, each with what an approver checks, for
+ * `approve` to show (`{"head", "findings": [{rule, path, why, verify}]}`).
  */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,6 +31,7 @@ import { changedFiles } from "./changed-files";
 import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
 import { hiddenTextFindings } from "./hidden-text";
+import { verifyFor } from "./rules";
 import { runCommand } from "./run-command";
 import { sensitivePathFindings } from "./sensitive-paths";
 import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
@@ -53,6 +57,7 @@ const { values } = parseArgs({
     head: { type: "string" },
     "keys-url": { multiple: true, type: "string" },
     "pull-request": { type: "string" },
+    report: { type: "string" },
     repository: { type: "string" },
     summary: { type: "string" },
   },
@@ -136,6 +141,18 @@ const approved =
   ));
 const result = verdict(findings, approved);
 await writeFile(required("summary"), result.summary);
+if (values.report !== undefined) {
+  await writeFile(
+    values.report,
+    `${JSON.stringify({
+      findings: findings.map((finding) => ({
+        ...finding,
+        verify: verifyFor(finding.rule),
+      })),
+      head: subject.head,
+    })}\n`,
+  );
+}
 process.stdout.write(
   `${JSON.stringify({ description: result.description, state: result.state })}\n`,
 );

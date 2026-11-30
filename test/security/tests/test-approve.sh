@@ -35,7 +35,12 @@ case "\$1 \$2" in
   ("api repos/cprussin/domicile/commits/abc123/statuses")
     [ -e "$WORK/no-status" ] || echo https://github.com/cprussin/domicile/actions/runs/42 ;;
   ("api repos/cprussin/domicile/actions/runs/42/jobs") echo 9 ;;
-  ("api repos/cprussin/domicile/actions/jobs/9/logs")
+  ("api --allow-escape-sequences")
+    [ "\$3" = repos/cprussin/domicile/actions/jobs/9/logs ] || { echo "unexpected gh \$*" >&2; exit 1; }
+    if [ -e "$WORK/no-logs" ]; then
+      echo "gh: Resource not accessible by personal access token (HTTP 403)" >&2
+      exit 1
+    fi
     echo "2026-11-30T00:00:00Z domicile-gate-report $stale"
     if [ -e "$WORK/stale" ]; then
       echo "2026-11-30T00:00:01Z domicile-gate-report $stale"
@@ -59,39 +64,52 @@ expect "it pages the diff and links it on GitHub" "yes" \
     | grep -qx 2 && echo yes || echo no)"
 
 shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
+# What it shows, without its own colors.
+uncolored() { sed -e 's/\x1b\[[0-9;]*m//g' <<< "$1"; }
+text="$(uncolored "$shown")"
 expect "it colors added lines" "yes" \
   "$(grep -q $'\e\\[32m+added' <<< "$shown" && echo yes || echo no)"
 expect "the diff's own escapes and carriage returns show as text" "yes" \
   "$(grep -qF '+added ^[[8mhidden^M' <<< "$shown" && echo yes || echo no)"
 
 expect "it shows the title, author and description, with their escapes as text" "yes" \
-  "$(grep -qF '#7 Add a ^[[8mthing' <<< "$shown" && grep -qx 'by someone, at abc123' <<< "$shown" \
-    && grep -qxF '  It adds the thing.^M' <<< "$shown" && echo yes || echo no)"
+  "$(grep -qxF ' #7 Add a ^[[8mthing ' <<< "$text" && grep -qx 'by someone, at abc123' <<< "$text" \
+    && grep -qxF '  It adds the thing.^M' <<< "$text" && echo yes || echo no)"
 expect "it lists the findings by rule, each rule with what to check" \
-  "Why it needs your approval (3 findings)
+  "── Why it needs your approval (3 findings) ─────────────────────────────────
 
 new-dependency
   Check: Check the name.
-  - bun.lock: left-pad is new.
+  • bun.lock: left-pad is new.
 
 sensitive-path
   Check: Read every line.
-  - .github/x.yml: CI.
-  - .github/y.yml: CI." \
-  "$(sed -n -e 's/\x1b\[[0-9;]*m//g' -e '/^Why it needs/,/^  - .github\/y.yml/p' <<< "$shown")"
+  • .github/x.yml: CI.
+  • .github/y.yml: CI." \
+  "$(sed -n '/^── Why it needs/,/^  • .github\/y.yml/p' <<< "$text")"
+expect "it colors each section's heading and each rule" "yes" \
+  "$(grep -q $'^\e\\[1;36m── Why it needs' <<< "$shown" && grep -qx $'\e\\[1;33msensitive-path\e\\[0m' <<< "$shown" && echo yes || echo no)"
 expect "the findings come before the diff" "yes" \
-  "$([ "$(grep -n '^sensitive-path$' <<< "$shown" | cut -d: -f1)" -lt "$(grep -n '^the diff$' <<< "$shown" | cut -d: -f1)" ] && echo yes || echo no)"
+  "$([ "$(grep -n '^sensitive-path$' <<< "$text" | cut -d: -f1)" -lt "$(grep -n '^the diff$' <<< "$text" | cut -d: -f1)" ] && echo yes || echo no)"
 
 touch "$WORK/stale"
 shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
-expect "a report of another head is not shown" "yes" \
-  "$(grep -q "report for abc123 isn't available" <<< "$shown" && ! grep -q '^sensitive-path$' <<< "$shown" && echo yes || echo no)"
+text="$(uncolored "$shown")"
+expect "a report of another head is not shown, and it says why" "yes" \
+  "$(grep -q "report for this head is not available" <<< "$text" && grep -q "reported on another head" <<< "$text" \
+    && ! grep -q '^sensitive-path$' <<< "$text" && echo yes || echo no)"
 rm "$WORK/stale"
 touch "$WORK/no-status"
 shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
-expect "without the gate's status it still shows the diff" "yes" \
-  "$(grep -q "report for abc123 isn't available" <<< "$shown" && grep -qx 'the diff' <<< "$shown" && echo yes || echo no)"
+text="$(uncolored "$shown")"
+expect "without the gate's status it says so and still shows the diff" "yes" \
+  "$(grep -q "hasn't posted a status for this head" <<< "$text" && grep -qx 'the diff' <<< "$text" && echo yes || echo no)"
 rm "$WORK/no-status"
+touch "$WORK/no-logs"
+shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
+expect "a log GitHub refuses says what GitHub answered" "yes" \
+  "$(uncolored "$shown" | grep -q "didn't send the log of gate job 9: gh: Resource not accessible by personal access token" && echo yes || echo no)"
+rm "$WORK/no-logs"
 
 printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
 sed -n '/BEGIN PGP SIGNATURE/,/END PGP SIGNATURE/p' "$WORK/comment" > "$WORK/sig.asc"

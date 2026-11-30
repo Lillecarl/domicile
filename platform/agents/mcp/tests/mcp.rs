@@ -133,12 +133,33 @@ fn initialize_names_the_server_and_offers_tools() {
         "{instructions}"
     );
     // Agents choose a workspace of their own first, so the windows they open
-    // never open under the user.
+    // never open under the user. It leads, for clients that cut or skim it.
     assert!(
-        instructions.contains("send_shell [\"workspace\", \"<name>\"]")
+        instructions.starts_with("Before you open a window")
+            && instructions.contains("send_shell [\"workspace\", \"<name>\"]")
             && instructions.contains("stay on their workspace instead"),
         "{instructions}"
     );
+}
+
+/// Clients that load tools late may show a tool's description before, or
+/// instead of, the server's instructions.
+#[test]
+fn each_tool_that_opens_or_moves_a_window_says_to_leave_the_user_s_workspace_first() {
+    let replies = served(
+        &[json!({"jsonrpc": "2.0", "id": 0, "method": "tools/list"})],
+        never_run,
+    );
+    let tools = replies[0]["result"]["tools"].as_array().unwrap();
+    for name in ["open", "exec", "send_shell", "batch"] {
+        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+        let description = tool["description"].as_str().unwrap();
+        assert!(
+            description.contains("first make a workspace the user isn't on your own")
+                && description.contains("send_shell [\"workspace\", \"<name>\"]"),
+            "{name}: {description}"
+        );
+    }
 }
 
 #[test]

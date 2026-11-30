@@ -138,13 +138,21 @@ describe("parseCommand", () => {
     "teleport",
     // Unknown argument.
     "focus sideways",
-    // Workspace out of range.
-    "workspace 11",
     // Extra word.
     "kill now",
   ])("refuses `%s`, naming it", (command) => {
     expect(parsing(command)).toStrictEqual(
       Err(`manganese: no command \`${command}\``),
+    );
+  });
+
+  it.each([
+    "workspace 11",
+    "workspace cat-research",
+    "move container to workspace cat-research",
+  ])("refuses `%s`, naming the workspaces there are", (command) => {
+    expect(parsing(command)).toStrictEqual(
+      Err(`manganese: no command \`${command}\`; workspaces are named 1 to 10`),
     );
   });
 });

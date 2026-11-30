@@ -398,11 +398,17 @@ export const parseAgentCommand = (
     }
   });
 
-/** Look up a command in {@link COMMANDS}. */
+/** Look up a command in {@link COMMANDS}; an unknown workspace says which there are. */
 const parseNamed = (args: readonly string[]): Result<Action, string> => {
   const command = args.join(" ");
   const action = COMMANDS.get(command);
-  return action === undefined
-    ? Err(`manganese: no command \`${command}\``)
-    : Ok(action);
+  if (action !== undefined) {
+    return Ok(action);
+  } else if (TAKES_A_WORKSPACE.has(args.slice(0, -1).join(" "))) {
+    return Err(
+      `manganese: no command \`${command}\`; workspaces are named 1 to 10`,
+    );
+  } else {
+    return Err(`manganese: no command \`${command}\``);
+  }
 };

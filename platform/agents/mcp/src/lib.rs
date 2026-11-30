@@ -253,9 +253,28 @@ fn initialized(params: &Value) -> Value {
     })
 }
 
+/// Where an agent's windows open unless the user should see them, for the
+/// instructions and each tool that opens or moves a window: clients that load
+/// tools late may show a tool's description before the instructions, or
+/// without them.
+macro_rules! out_of_the_way {
+    () => {
+        "Unless the user should see it, first make a workspace the user isn't on your own \
+        with send_shell [\"workspace\", \"<name>\"], <name> being one list_shell_commands \
+        takes, such as \"9\" in manganese: the windows you open then open there, not on \
+        the user's workspace."
+    };
+}
+
 /// How an agent should use the tools, sent in `initialize`. Reading a window
-/// as text takes fewer steps and tokens than looking at the desk.
-const INSTRUCTIONS: &str = "Read and act on windows as text first: list_windows, then \
+/// as text takes fewer steps and tokens than looking at the desk. Where its
+/// windows open leads, for clients that cut or skim it.
+const INSTRUCTIONS: &str = concat!(
+    "Before you open a window: ",
+    out_of_the_way!(),
+    " They keep working there while unseen. When what the user asked clearly belongs \
+    in front of them, such as showing them something, stay on their workspace instead. \
+    Read and act on windows as text first: list_windows, then \
     browser_snapshot or app_snapshot, then the browser_ and app_ tools by ref. The \
     browser_ tools reach the shell's own bars, panels and dialogs as window \"shell\". \
     Each act answers what it changed in the window, so there is no need to look again. \
@@ -269,16 +288,13 @@ const INSTRUCTIONS: &str = "Read and act on windows as text first: list_windows,
     can't. They are refused in a window the user is in, and over the shell, which you \
     act on by ref. A tool that acts on a window acts on the one your own keyboard is in \
     when you name none, never the user's: send_shell too, to move a window of yours to \
-    another workspace say. By default, work out of the user's way: before you open a \
-    window, make a workspace they aren't on your own with send_shell [\"workspace\", \
-    \"<name>\"], and the windows you open then open there, where they keep working \
-    while unseen. When what the user asked clearly belongs in front of them, such as \
-    showing them something, stay on their workspace instead. \
+    another workspace say. \
     Call stop_using_desktop as soon as you are done with \
     the desktop. Before you wait on anything else, such as an approval, a background \
     job or the user, call stop_using_desktop too: asking again later is quick, and a \
     remembered agent is not asked at all. An agent that calls nothing for two minutes \
-    is let go.";
+    is let go."
+);
 
 /// What the client calls itself in `initialize`: its title, else its name.
 fn named(params: &Value) -> String {
@@ -451,19 +467,28 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
             vec![],
         ),
         Tool::SendShell => (
-            "Run a shell command, as a keybinding does, on a window of yours, and answer what it printed. list_shell_commands lists them; those that act on a window take --window <id> after their first word. It acts on the window your keyboard is in, or on the one --window names, which it takes with your keyboard first, as focus_window does. Never on the user's focus: refused in a window the user is in. A command that acts on no window acts on your own desk where the shell allows it, such as workspace <name>, which opens your windows there; others are refused.",
+            concat!(
+                "Run a shell command, as a keybinding does, on a window of yours, and answer what it printed. list_shell_commands lists them; those that act on a window take --window <id> after their first word. It acts on the window your keyboard is in, or on the one --window names, which it takes with your keyboard first, as focus_window does. Never on the user's focus: refused in a window the user is in. A command that acts on no window acts on your own desk where the shell allows it, such as workspace <name>, which opens your windows there; others are refused. Before you open a window: ",
+                out_of_the_way!()
+            ),
             json!({
                 "words": {"type": "array", "items": {"type": "string"}, "description": "The command and its arguments, such as [\"floating\", \"toggle\"] or [\"move\", \"--window\", \"n1\", \"container\", \"to\", \"workspace\", \"3\"]."}
             }),
             vec!["words"],
         ),
         Tool::Exec => (
-            "Start a program as the desktop starts apps, without a shell, its name found on the desktop's PATH. Its windows open held by your own pointer and keyboard, with your keyboard in them, and never take the user's. Fails saying why when it does not start.",
+            concat!(
+                "Start a program as the desktop starts apps, without a shell, its name found on the desktop's PATH. Its windows open held by your own pointer and keyboard, with your keyboard in them, and never take the user's. Fails saying why when it does not start. ",
+                out_of_the_way!()
+            ),
             json!({"argv": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "The program and its arguments, such as [\"kitty\", \"--hold\", \"btop\"]."}}),
             vec!["argv"],
         ),
         Tool::Open => (
-            "Open a file, folder or URL with its default app. What it opens, a file's app or a URL's new browser window, is held by your own pointer and keyboard from the start, and never takes the user's. A URL answers once its page loads, with its window's id and title. A site opened as an app is the user's, since it may be their open one.",
+            concat!(
+                "Open a file, folder or URL with its default app. What it opens, a file's app or a URL's new browser window, is held by your own pointer and keyboard from the start, and never takes the user's. A URL answers once its page loads, with its window's id and title. A site opened as an app is the user's, since it may be their open one. ",
+                out_of_the_way!()
+            ),
             json!({
                 "target": {"type": "string", "description": "An absolute path or a URL."},
                 "app": {"type": "boolean", "description": "Open a site as an app, with no address bar."},
@@ -558,7 +583,10 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
             vec![],
         ),
         Tool::Batch => (
-            "Run several tools in one call, in order, such as clicking a field, typing into it and pressing Enter. Stops at the first step that fails. Answers each step's result, numbered, then what changed in each window the steps acted on, read once at the end. Use it whenever you know the next steps without seeing what the first ones did.",
+            concat!(
+                "Run several tools in one call, in order, such as clicking a field, typing into it and pressing Enter. Stops at the first step that fails. Answers each step's result, numbered, then what changed in each window the steps acted on, read once at the end. Use it whenever you know the next steps without seeing what the first ones did. ",
+                out_of_the_way!()
+            ),
             json!({"steps": {
                 "type": "array",
                 "minItems": 1,

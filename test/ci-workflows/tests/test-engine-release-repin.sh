@@ -57,7 +57,7 @@ setup() {
   git -C "$WORK/repo" config push.negotiate false
   mkdir -p "$WORK/repo/.github/scripts" "$WORK/repo/platform/core/engine/scripts" \
            "$WORK/repo/platform/core/engine"
-  cp "$REPIN" "$WORK/repo/.github/scripts/"
+  cp "$REPIN" "$ROOT/.github/scripts/writeback-push.sh" "$WORK/repo/.github/scripts/"
   echo "pinned = 0" >"$WORK/repo/platform/core/engine/engine-release.nix"
   echo "main" >"$WORK/repo/marker"
   git -C "$WORK/repo" add -A

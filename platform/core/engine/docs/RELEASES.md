@@ -104,12 +104,15 @@ On a pull request that changes the series, `engine.yml`:
 `engine-release.yml` opens a pull request that updates `engine-official.nix`
 (`.github/scripts/engine-official-repin.sh`), with auto-merge on.
 
-It needs the repository secret `DOMICILE_WRITEBACK_TOKEN`. A pull request
+It needs the secret `DOMICILE_WRITEBACK_TOKEN`. A pull request
 opened by `GITHUB_TOKEN` starts no checks. The secret is a fine-grained personal access token:
 
 - Repository access: `cprussin/domicile` only.
 - Permissions: Contents, Pull requests and Workflows, read and write.
 - The repository allows auto-merge (Settings → General → Pull Requests).
 
-`engine.yml`'s write-back also uses this token when it is set, so its push
-starts CI without an approval.
+It lives in the `publish` environment, which only main may use, so no pull
+request's own workflow can read it. A pull request's write-back (`engine.yml`,
+`docs-media.yml`, `renovate-fixup.yml`) bundles its commit, and `writeback.yml`,
+running main's code, pushes it with this token, so the push starts CI
+(`.github/scripts/writeback-apply.sh`).

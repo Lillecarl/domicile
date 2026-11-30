@@ -92,12 +92,19 @@ jobs:
           name: docs-media
           path: docs/media/
 
+      # A pull request's commit is bundled, and writeback.yml pushes it from
+      # main, where the token is.
       - name: Commit the media to the branch
         if: ${{ steps.gate.outputs.run == 'true' }}
         env:
-          # Optional; without it the write-back's CI waits for an approval.
-          DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
+          DOMICILE_WRITEBACK_OUT: ${{ github.event_name == 'pull_request' && format('{0}/writeback', runner.temp) || '' }}
         run: .github/scripts/docs-media-writeback.sh "$BRANCH"
+      - if: ${{ steps.gate.outputs.run == 'true' && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: writeback
+          path: ${{ runner.temp }}/writeback/
+          if-no-files-found: ignore
 
       - name: What the scenes wrote down
         if: ${{ failure() }}

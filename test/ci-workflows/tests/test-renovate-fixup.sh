@@ -47,7 +47,7 @@ setup() {
   mkdir -p "$WORK/repo/.github/scripts" "$WORK/repo/.changeset" \
     "$WORK/repo/platform/sdk/core"
   echo layer-4.5.4 >"$WORK/repo/layer.js"
-  cp "$FIXUP" "$WORK/repo/.github/scripts/"
+  cp "$FIXUP" "$ROOT/.github/scripts/writeback-push.sh" "$WORK/repo/.github/scripts/"
   echo '{"catalog":{"zod":"^4.5.4"}}' >"$WORK/repo/package.json"
   echo lock-4.5.4 >"$WORK/repo/bun.lock"
   echo "# changesets" >"$WORK/repo/.changeset/README.md"

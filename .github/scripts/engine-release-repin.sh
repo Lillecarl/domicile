@@ -62,15 +62,5 @@ be a second pull request.
 EOF
 )"
 
-# Runs started by a GITHUB_TOKEN push wait for manual approval, so use
-# DOMICILE_WRITEBACK_TOKEN when set. The empty value clears the checkout's
-# header before this one is added.
-if [ -n "${DOMICILE_WRITEBACK_TOKEN:-}" ]; then
-  auth="$(printf 'x-access-token:%s' "$DOMICILE_WRITEBACK_TOKEN" | base64 | tr -d '\n')"
-  git -c http.https://github.com/.extraheader= \
-    -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-    push -q origin "$BRANCH"
-else
-  git push -q origin "$BRANCH"
-fi
-echo "pushed $(git rev-parse --short HEAD) to $BRANCH: $FILE now names ${DOMICILE_ENGINE_TAG:-the published engine}"
+"$ROOT/.github/scripts/writeback-push.sh" "$BRANCH"
+echo "$BRANCH: $FILE now names ${DOMICILE_ENGINE_TAG:-the published engine}"

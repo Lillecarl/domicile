@@ -54,6 +54,8 @@ jobs:
   version:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # DOMICILE_WRITEBACK_TOKEN is only in `publish`, which only main may use.
+    environment: publish
     steps:
       # The action pushes with its own token; a persisted GITHUB_TOKEN would
       # take precedence.

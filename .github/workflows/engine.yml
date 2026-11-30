@@ -545,12 +545,22 @@ jobs:
           # This series' tag; `engine-nightly` may be a different series.
           DOMICILE_ENGINE_TAG: ${{ needs.build.outputs.tag }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          # Optional; without it the write-back's CI waits for an approval.
-          DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
+          # Bundled; writeback.yml pushes it from main, where the token is.
+          DOMICILE_WRITEBACK_OUT: ${{ runner.temp }}/writeback
         run: .github/scripts/engine-release-repin.sh "$HEAD_REF"
+      - if: >-
+          ${{ needs.build.outputs.write == 'true'
+              && github.event_name == 'pull_request'
+              && github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: writeback
+          path: ${{ runner.temp }}/writeback/
+          if-no-files-found: ignore
 
-      # Last, so a proof means the write-back landed too. The run it triggers
-      # waits on this one's concurrency group, so it sees the tag.
+      # Last, so a proof means the write-back was bundled too. writeback.yml
+      # pushes it once this run completes, so the run that push starts sees
+      # the tag.
       - name: Record the proof
         if: ${{ needs.gate.outputs.key != '' }}
         env:

@@ -19,6 +19,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    # DOMICILE_WRITEBACK_TOKEN is only in `publish`, which only main may use.
+    environment: publish
     steps:
       - uses: actions/checkout@v7
         with:

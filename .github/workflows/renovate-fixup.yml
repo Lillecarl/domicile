@@ -41,10 +41,17 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+      # Bundles its commit; writeback.yml pushes it from main, where the
+      # token is.
       - run: .github/scripts/renovate-fixup.sh "$BRANCH"
         env:
           BRANCH: ${{ github.head_ref }}
-          DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
+          DOMICILE_WRITEBACK_OUT: ${{ runner.temp }}/writeback
+      - uses: actions/upload-artifact@v7
+        with:
+          name: writeback
+          path: ${{ runner.temp }}/writeback/
+          if-no-files-found: ignore
 
   pin-roll:
     if: startsWith(github.head_ref, 'renovate/')

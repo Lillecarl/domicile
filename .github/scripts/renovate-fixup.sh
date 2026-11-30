@@ -64,13 +64,5 @@ export GIT_COMMITTER_EMAIL="ci@domicile.invalid"
 git add -A
 git commit -q -m "Fix up the dependency updates" -m "Release-notes: none"
 
-if [ -n "${DOMICILE_WRITEBACK_TOKEN:-}" ]; then
-  # The empty value clears the checkout's header before this one is added.
-  auth="$(printf 'x-access-token:%s' "$DOMICILE_WRITEBACK_TOKEN" | base64 | tr -d '\n')"
-  git -c http.https://github.com/.extraheader= \
-    -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-    push -q origin "HEAD:refs/heads/$BRANCH"
-else
-  git push -q origin "HEAD:refs/heads/$BRANCH"
-fi
+"$(dirname "$0")/writeback-push.sh" "$BRANCH"
 echo "fixed up $BRANCH"

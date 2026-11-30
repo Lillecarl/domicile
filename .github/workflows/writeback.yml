@@ -1,0 +1,49 @@
+name: Write back
+
+# Pushes the commit a pull request's run bundled for its branch
+# (.github/scripts/writeback-push.sh): retaken docs media, a Renovate fixup, an
+# engine repin. Runs main's code, in the `publish` environment where
+# DOMICILE_WRITEBACK_TOKEN is, so no pull request's own workflow holds the
+# token. The bundle is the pull request's data: writeback-apply.sh pushes only
+# one commit on top of the branch the run was on.
+on:
+  workflow_run:
+    workflows: [Docs media, Renovate fixup, Engine]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  push:
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: publish
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Find the write-back
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" \
+               --jq '.artifacts[] | select(.name == "writeback") | .id' | grep -q .; then
+            gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name writeback --dir "$RUNNER_TEMP/writeback"
+            echo "found=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "the run wrote nothing back"
+          fi
+      - name: Push it
+        if: steps.find.outputs.found == 'true'
+        env:
+          # From GitHub, not from the bundle; never expanded into the script.
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
+        run: .github/scripts/writeback-apply.sh "$RUNNER_TEMP/writeback" "$BRANCH"

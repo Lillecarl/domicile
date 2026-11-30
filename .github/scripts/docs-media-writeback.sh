@@ -33,15 +33,4 @@ if git diff --cached --quiet; then
 fi
 git commit -q -m "Retake docs media" -m "Captured on crux by docs-media.yml run $GITHUB_RUN_ID."
 
-# Runs started by a GITHUB_TOKEN push wait for manual approval, so use
-# DOMICILE_WRITEBACK_TOKEN when set. The empty value clears the checkout's
-# header before this one is added.
-if [ -n "${DOMICILE_WRITEBACK_TOKEN:-}" ]; then
-  auth="$(printf 'x-access-token:%s' "$DOMICILE_WRITEBACK_TOKEN" | base64 | tr -d '\n')"
-  git -c http.https://github.com/.extraheader= \
-    -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-    push -q origin "HEAD:refs/heads/$BRANCH"
-else
-  git push -q origin "HEAD:refs/heads/$BRANCH"
-fi
-echo "pushed $(git rev-parse --short HEAD) to $BRANCH"
+"$(dirname "$0")/writeback-push.sh" "$BRANCH"

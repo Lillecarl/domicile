@@ -139,8 +139,20 @@ describe("TitleBar's private mark", () => {
     const { container } = render(<TitleBar {...barProps} isPrivate />);
 
     expect(
-      container.querySelector("[data-domicile-private]")?.textContent,
+      container.querySelector("[data-title][data-domicile-private]")
+        ?.textContent,
     ).toBe("kitty");
+  });
+
+  // A page's icon names its site as well as its title does.
+  it("marks a private window's icon", () => {
+    const { container } = render(
+      <TitleBar {...barProps} icon="data:image/png;base64,AA==" isPrivate />,
+    );
+
+    expect(
+      container.querySelector("[data-icon][data-domicile-private] img"),
+    ).not.toBeNull();
   });
 
   it("leaves any other window's title unmarked", () => {

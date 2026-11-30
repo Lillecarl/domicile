@@ -74,8 +74,8 @@ type Props = {
    */
   description?: string | undefined;
   /**
-   * Whether it names a private window. Its title and description are marked
-   * `data-domicile-private`, so an agent's screenshot hides them.
+   * Whether it names a private window. Its icon, title and description are
+   * marked `data-domicile-private`, so an agent's screenshot hides them.
    */
   isPrivate?: boolean | undefined;
   /**
@@ -322,7 +322,12 @@ export const TitleBar = ({
               <GroupMark layout={group.layout} windows={group.windows.length} />
             )}
             {/* Keyed so a new icon gets another try after one fails to load. */}
-            <WindowIcon icon={icon} key={icon} mark={mark} />
+            <WindowIcon
+              icon={icon}
+              isPrivate={isPrivate}
+              key={icon}
+              mark={mark}
+            />
             <span
               className={titleStyles({ hoverable: fill.hoverable, lit })}
               data-title={title}
@@ -386,8 +391,9 @@ export const TitleBar = ({
 };
 
 /**
- * Marks what shows a private window's title as such: `data-domicile-private`,
- * which an agent's screenshot blacks out. See `docs/AGENTS.md`.
+ * Marks what names a private window's page, its title and icon among them:
+ * `data-domicile-private`, which an agent's screenshot blacks out. See
+ * `docs/AGENTS.md`.
  */
 const privateMark = (isPrivate: boolean) =>
   isPrivate ? { "data-domicile-private": "" } : {};
@@ -485,14 +491,16 @@ const GroupMark = ({
  */
 const WindowIcon = ({
   icon,
+  isPrivate,
   mark,
 }: {
   icon: string | undefined;
+  isPrivate: boolean;
   mark: string | undefined;
 }) => {
   const [failed, setFailed] = useState(false);
   return (
-    <span className={iconStyles} data-icon>
+    <span className={iconStyles} data-icon {...privateMark(isPrivate)}>
       {mark !== undefined && (
         <span
           className={markStyles}

@@ -177,8 +177,8 @@ agent ── MCP (stdio) ── domicile mcp ── domicile agent <name> ──
   both, so one that moves meanwhile stays hidden. The engine answers each
   private page the shell shows, and each element of the shell's marked
   `data-domicile-private` (through open shadow roots), such as a private
-  window's title. A private page's popups, such as a `<select>`'s list, are
-  its own widgets and are blacked out with it. When it can't say, the
+  window's title and tab icon. A private page's popups, such as a
+  `<select>`'s list, are its own widgets and are blacked out with it. When it can't say, the
   screenshot is refused. Reading the shell as window `shell`,
   `browser_snapshot` puts "(hidden: private window)" in place of each marked
   element, and of any name or value holding a private window's title or

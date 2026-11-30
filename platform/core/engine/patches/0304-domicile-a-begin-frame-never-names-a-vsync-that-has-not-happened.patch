@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a begin frame never names a vsync that has not
+ happened
+
+On lyra viz logged `Frame latency is negative: -0.015 ms`: a frame's
+swap started before the vsync its begin frame named. DRM page flips
+re-phase viz's DelayBasedTimeSource to each flip's vblank timestamp,
+and the timer stays set on the old phase. When the new phase put a
+vsync up to 0.5 ms after the timer fired, upstream's judder allowance
+(crbug.com/398090404) skipped that vsync and the tick took it as its
+frame time, before it happened. Every frame time in cc and viz then
+reads that much early, and Display drops the frame's timing.
+
+- OnTimerTick waits for a vsync up to 0.5 ms ahead and ticks at it.
+  It still ticks once per vsync, which is what the allowance was for.
+- PostNextTickTask skips only a vsync at `now` itself, so a source
+  started just before a vsync ticks at it, and its missed begin frame
+  names the vsync before.
+- BeginFrameTimeTest in domicile_unittests covers a timebase moved
+  ahead and back, a late timer, and a start just before a vsync.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../frame_sinks/delay_based_time_source.cc    | 35 ++++++++++++++-----
+ 1 file changed, 27 insertions(+), 8 deletions(-)
+
+diff --git a/components/viz/common/frame_sinks/delay_based_time_source.cc b/components/viz/common/frame_sinks/delay_based_time_source.cc
+index 19b7132b9f..c5786a0147 100644
+--- a/components/viz/common/frame_sinks/delay_based_time_source.cc
++++ b/components/viz/common/frame_sinks/delay_based_time_source.cc
+@@ -21,6 +21,14 @@
+ 
+ namespace viz {
+ 
++namespace {
++
++// DOMICILE: how far ahead a vsync can be for a timer tick to wait for it.
++// Upstream's allowance for a vblank timebase with some variance.
++constexpr base::TimeDelta kMaxJudderAllowed = base::Microseconds(500);
++
++}  // namespace
++
+ // The following methods correspond to the DelayBasedTimeSource that uses
+ // the base::TimeTicks::Now as the timebase.
+ DelayBasedTimeSource::DelayBasedTimeSource(
+@@ -73,9 +81,23 @@ base::TimeTicks DelayBasedTimeSource::NextTickTime() const {
+ void DelayBasedTimeSource::OnTimerTick() {
+   DCHECK(active_);
+ 
++  const base::TimeTicks now = Now();
++  // DOMICILE: a timebase that moved since the timer was set can put a vsync
++  // just ahead of `now`. Ticking now would name that vsync before it happens,
++  // a frame time in the future. Wait for it instead.
++  if (!interval_.is_zero()) {
++    const base::TimeTicks vsync = now.SnappedToNextTick(timebase_, interval_);
++    if (vsync > now && vsync - now <= kMaxJudderAllowed) {
++      next_tick_time_ = vsync;
++      timer_.Start(FROM_HERE, next_tick_time_, tick_closure_,
++                   base::subtle::DelayPolicy::kPrecise);
++      return;
++    }
++  }
++
+   last_tick_time_ = next_tick_time_;
+ 
+-  PostNextTickTask(Now());
++  PostNextTickTask(now);
+ 
+   // Fire the tick.
+   if (client_)
+@@ -158,13 +180,10 @@ void DelayBasedTimeSource::PostNextTickTask(base::TimeTicks now) {
+   } else {
+     next_tick_time_ = now.SnappedToNextTick(timebase_, interval_);
+ 
+-    // Some devices report vblank timings with enough variance as to confuse
+-    // 'SnappedToNextTick' on the time remaining for next begin frame. This
+-    // code allows for up to 'kMaxJudderAllowed' time for these values to
+-    // simply be corrected to the next interval and thereby avoid an erroneous
+-    // double tick. See crbug.com/398090404 for details.
+-    const auto kMaxJudderAllowed = base::Microseconds(500);
+-    if (now + kMaxJudderAllowed >= next_tick_time_) {
++    // DOMICILE: OnTimerTick waits for a vsync up to kMaxJudderAllowed ahead,
++    // so a vblank timebase with some variance does not double tick
++    // (crbug.com/398090404). Only a vsync at `now` is the tick just taken.
++    if (next_tick_time_ == now) {
+       next_tick_time_ += interval_;
+     }
+ 
+-- 
+2.43.0
+

@@ -2303,6 +2303,8 @@ source_set("unit_tests") {
     "//components/viz/service/display/domicile:unit_tests",
     # The browser's end of the shader effects, beside //components/viz/host.
     "//components/viz/host/domicile:unit_tests",
+    # Patch 0304's begin frames, which never name a vsync ahead of them.
+    "//components/viz/common/frame_sinks/domicile:unit_tests",
     # The locale fallback's test reads its strings through ResourceBundle.
     "//ui/base",
   ]

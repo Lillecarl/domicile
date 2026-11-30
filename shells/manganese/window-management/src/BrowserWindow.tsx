@@ -304,6 +304,15 @@ export const BrowserWindow = ({
   const [view, setView] = useState<HTMLWebViewElement | null>(null);
   /** The page and the app's views over it, whose keys bubble up to it. */
   const [page, setPage] = useState<HTMLDivElement | null>(null);
+  // The page or app view that last had focus, which gets the keyboard back
+  // with the window, as Electron's focus manager restores a window's focused
+  // view. Claude Desktop's chat is a view over its title bar page.
+  const [lastFocused, setLastFocused] = useState<
+    HTMLWebViewElement | undefined
+  >(undefined);
+  const pageFocus = lastFocused?.isConnected
+    ? lastFocused
+    : (view ?? undefined);
   // The whole window, used to check whether focus is inside it and to ease it
   // into a new box. A ref because only effects read it.
   const element = useRef<HTMLElement>(null);
@@ -473,17 +482,48 @@ export const BrowserWindow = ({
     }
   }, [onReach, unclickable, view]);
 
-  // The page or an extension asked to raise this window. See `onFocusRequest`.
+  // Remembers which page or view took focus. See `lastFocused`.
   useEffect(() => {
-    if (view === null) {
+    if (page === null) {
       return undefined;
     } else {
-      view.addEventListener(WEBVIEW_FOCUS_REQUEST_EVENT, onFocusRequest);
+      const entered = ({ target }: Event) => {
+        if (isWebView(target)) {
+          setLastFocused(target);
+        }
+      };
+      page.addEventListener("focusin", entered);
       return () => {
-        view.removeEventListener(WEBVIEW_FOCUS_REQUEST_EVENT, onFocusRequest);
+        page.removeEventListener("focusin", entered);
       };
     }
-  }, [onFocusRequest, view]);
+  }, [page]);
+
+  // The page, one of the app's views (`webContents.focus()`) or an extension
+  // asked to raise this window, with the keyboard in the page that asked. See
+  // `onFocusRequest`.
+  useEffect(() => {
+    if (page === null) {
+      return undefined;
+    } else {
+      // Only a page fires it, and everything over the page is the shell's.
+      const asked = ({ target }: Event) => {
+        if (isWebView(target)) {
+          setLastFocused(target);
+          if (holdsKeyboard) {
+            focusOwn(target);
+          }
+          onFocusRequest();
+        } else {
+          throw new Error("browser window: a focus request from no page");
+        }
+      };
+      page.addEventListener(WEBVIEW_FOCUS_REQUEST_EVENT, asked);
+      return () => {
+        page.removeEventListener(WEBVIEW_FOCUS_REQUEST_EVENT, asked);
+      };
+    }
+  }, [focusOwn, holdsKeyboard, onFocusRequest, page]);
 
   // A page asking to stay is closing, perhaps behind a tab. Raise it so the
   // user sees the question, as Chrome switches to the tab.
@@ -674,15 +714,15 @@ export const BrowserWindow = ({
   // - Focuses the file picker or the page's dialog instead while one is open,
   //   since the page is waiting on it.
   useEffect(() => {
-    if (holdsKeyboard && view !== null) {
+    if (holdsKeyboard && pageFocus !== undefined) {
       domicile.windows.focusShell();
       if (waiting !== null) {
         focusOwn(waiting);
       } else if (!holdsFocus(element.current)) {
-        focusOwn(view);
+        focusOwn(pageFocus);
       }
     }
-  }, [domicile, focusOwn, holdsKeyboard, view, waiting]);
+  }, [domicile, focusOwn, holdsKeyboard, pageFocus, waiting]);
 
   // Takes the keyboard back for the file picker or the page's dialog when the
   // waiting page takes focus. The PDF viewer refocuses its own button after
@@ -715,7 +755,7 @@ export const BrowserWindow = ({
   // is open. Not behind a panel or the lock screen, whose keys must not reach
   // the page.
   useReclaimFocus<HTMLElement>(
-    waiting ?? view,
+    waiting ?? pageFocus ?? null,
     holdsKeyboard && !behindPanel,
     focusOwn,
   );
@@ -1188,6 +1228,10 @@ export const BrowserWindow = ({
     </section>
   );
 };
+
+/** Whether a focus event's target is a page: the window's or a view's. */
+const isWebView = (target: EventTarget | null): target is HTMLWebViewElement =>
+  target instanceof HTMLElement && target.localName === "webview";
 
 /**
  * Whether focus is anywhere in this window, page or chrome.

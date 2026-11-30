@@ -1495,7 +1495,9 @@ describe("BrowserWindow", () => {
             window="1"
           />,
         );
-        view(container).dispatchEvent(new Event(WEBVIEW_FOCUS_REQUEST_EVENT));
+        view(container).dispatchEvent(
+          new Event(WEBVIEW_FOCUS_REQUEST_EVENT, { bubbles: true }),
+        );
       });
     });
 
@@ -3577,6 +3579,127 @@ describe("an Electron app's menu bar", () => {
     guestPresses(element, { altKey: true, code: "AltLeft", key: "Alt" });
     guestLetsGo(element, { code: "AltLeft", key: "Alt" });
     expect(menuBar()).not.toBeInTheDocument();
+  });
+});
+
+// Claude Desktop's window is a title bar page with the chat in a view. The
+// keyboard goes back where it was, as Electron's focus manager restores a
+// window's focused view.
+describe("an Electron app's views and the keyboard", () => {
+  /** Window "1" with a chat view "2", worked in as `focused` says. */
+  const appWindow = () => {
+    const host = new FakeDomicileHost();
+    host.openBrowser("https://claude.test/");
+    host.openBrowser("https://claude.test/chat", { parent: "1" });
+    const requests: string[] = [];
+    const props = {
+      behindPanel: false,
+      clickThrough: false,
+      covered: false,
+      depth: 0,
+      domicile: {
+        ...host.domicile,
+        windows: {
+          ...host.domicile.windows,
+          focus: () => undefined,
+          focusShell: () => undefined,
+        },
+      },
+      dragging: false,
+      frame: FRAME,
+      fullscreen: false,
+      isApp: true,
+      motion: "resting",
+      onDescription: noDescription,
+      onFocusRequest: () => {
+        requests.push("focus");
+      },
+      onIcon: noIcon,
+      onMotionEnded: nothingEnded,
+      onPageFullscreen: noFullscreen,
+      onReach: () => undefined,
+      rect: ON_SCREEN,
+      resizing: false,
+      url: "https://claude.test/",
+      window: "1",
+    } as const;
+    const rendered = render(<BrowserWindow {...props} focused />);
+    const chat = rendered.container.querySelector<HTMLWebViewElement>(
+      'webview[window="2"]',
+    );
+    if (chat === null) {
+      throw new Error("test: the window drew no chat view");
+    } else {
+      const workIn = (focused: boolean) => {
+        rendered.rerender(<BrowserWindow {...props} focused={focused} />);
+      };
+      return { chat, host, page: view(rendered.container), requests, workIn };
+    }
+  };
+
+  it("gives the keyboard back to the view that had it when the user comes back", () => {
+    const { chat, workIn } = appWindow();
+    act(() => {
+      chat.focus();
+    });
+
+    workIn(false);
+    expect(chat).not.toHaveFocus();
+    workIn(true);
+
+    expect(chat).toHaveFocus();
+  });
+
+  it("gives it back to the window's page once the user works there again", () => {
+    const { chat, page, workIn } = appWindow();
+    act(() => {
+      chat.focus();
+    });
+    act(() => {
+      page.focus();
+    });
+
+    workIn(false);
+    workIn(true);
+
+    expect(page).toHaveFocus();
+  });
+
+  it("gives it to the window's page once the view that had it closes", () => {
+    const { chat, host, page, workIn } = appWindow();
+    act(() => {
+      chat.focus();
+    });
+
+    workIn(false);
+    act(() => {
+      host.closeBrowser("2");
+    });
+    workIn(true);
+
+    expect(page).toHaveFocus();
+  });
+
+  // `webContents.focus()` on a view, as Claude's find bar does when it closes.
+  it("moves the keyboard to a view that asks for it", () => {
+    const { chat, page, requests } = appWindow();
+    expect(page).toHaveFocus();
+
+    fireEvent(chat, new Event(WEBVIEW_FOCUS_REQUEST_EVENT, { bubbles: true }));
+
+    expect(chat).toHaveFocus();
+    expect(requests).toEqual(["focus"]);
+  });
+
+  it("puts a view that asked while the user was elsewhere in front with its window", () => {
+    const { chat, requests, workIn } = appWindow();
+    workIn(false);
+
+    fireEvent(chat, new Event(WEBVIEW_FOCUS_REQUEST_EVENT, { bubbles: true }));
+    expect(requests).toEqual(["focus"]);
+    workIn(true);
+
+    expect(chat).toHaveFocus();
   });
 });
 

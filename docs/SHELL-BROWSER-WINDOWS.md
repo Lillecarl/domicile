@@ -519,6 +519,10 @@ title bar page with the whole chat in a view under it.
   a page draws only while laid out.
 - The app hears the size you give each page, its window's and its views', and
   lays itself out again, so a view you draw at another size still fits.
+- **Focus:** when a window becomes active again, focus the page or view that
+  had focus last, as Electron does. Claude Desktop's prompt is in a view. A
+  view the app focuses (`webContents.focus()`) fires
+  `WEBVIEW_FOCUS_REQUEST_EVENT` on its own `<webview>`, which bubbles.
 - Manganese draws each view where its app asks
   (`shells/manganese/browser/src/PageViews.tsx`).
 

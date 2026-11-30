@@ -135,8 +135,9 @@ export const WEBVIEW_WILL_NAVIGATE_EVENT = "domicile-will-navigate";
  * Fired when the page calls `window.focus()` or `client.focus()` (how a site
  * answers a click on its notification), or when an extension calls
  * `chrome.tabs.update(id, {active: true})` or
- * `chrome.windows.update(id, {focused: true})` for this view. The shell should
- * raise and focus it. Bubbles.
+ * `chrome.windows.update(id, {focused: true})` for this view, or when an
+ * Electron app calls `webContents.focus()` on this page or view. The shell
+ * should raise and focus it. Bubbles.
  */
 export const WEBVIEW_FOCUS_REQUEST_EVENT = "domicile-focus-request";
 

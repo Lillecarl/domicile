@@ -39,6 +39,9 @@ How manganese implements the focus behavior in
   `0011-domicile-let-a-guest-s-focus-reach-the-element-it-ha.patch`).
 - A window that already has focus somewhere inside it does not refocus its
   page. This keeps the caret in the address bar.
+- A window refocuses the page or Electron view that had focus last, or the one
+  that asked for it (`WEBVIEW_FOCUS_REQUEST_EVENT`). Claude Desktop's prompt
+  is in a view over its title bar page.
 - When focus leaves a browser window, the window blurs its `<webview>`.
   Otherwise keys would stay in the guest and no other window would get them.
 

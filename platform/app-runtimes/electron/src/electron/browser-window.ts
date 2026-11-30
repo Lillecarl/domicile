@@ -689,9 +689,12 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     /** A window's page, or a view's. */
     readonly getType = () =>
       this.owner instanceof BaseWindow ? "window" : "browserView";
+    /** A view's page asks for the keyboard as a window's does. */
     readonly focus = () => {
       if (this.owner instanceof BaseWindow) {
         this.owner.focus();
+      } else if (this.owner.isOpen()) {
+        toEngine({ type: "focus_window", window: this.owner.id });
       }
     };
     /** What the engine last said of the page; nothing before it has. */

@@ -462,6 +462,19 @@ describe("View", () => {
 
     expect(window.isFocused()).toBe(true);
   });
+
+  // Claude Desktop focuses its chat view when its find bar closes.
+  it("asks for the keyboard in its page once that page is open", () => {
+    const { sent, WebContentsView } = setUp();
+    const chat = new WebContentsView();
+    chat.webContents.focus();
+    load(chat.webContents, "app://notes/chat");
+    sent.length = 0;
+
+    chat.webContents.focus();
+
+    expect(sent).toEqual([{ type: "focus_window", window: chat.id }]);
+  });
 });
 
 describe("ImageView", () => {

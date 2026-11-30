@@ -59,6 +59,7 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 - A screen recording you pause and resume keeps everything after the resume, and stopping it finishes the file. Before, it ended at the pause and the file could not be played to its end.
 - Agents can no longer see your private windows in their screenshots: each one is blacked out, with its title, address, history and menus. Reading the desktop's bars, they see "hidden" in place of a private window's title.
 - Choosing a spelling suggestion from the right-click menu in Slack, Claude and other Electron apps replaces the misspelled word, and Cut, Copy and Paste in those menus and in an app's Edit menu work too.
+- Coming back to Claude, or another Electron app whose page is in a view, puts the keyboard back where you were typing, so you no longer click its prompt again.
 - Slack and Claude hear the computer sleep, wake and shut down again, so they reconnect after a suspend.
 - A bar panel easing to a new height, such as when notifications arrive or are cleared, no longer fills the desktop's log with errors.
 - Electron apps that start as you log in, such as Slack and Element, find their saved data even before the desktop has finished loading.

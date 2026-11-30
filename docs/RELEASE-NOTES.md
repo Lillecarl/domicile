@@ -76,6 +76,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - A window that draws in shared memory before the engine falls back to the CPU shows once it does, instead of staying blank until it draws again. [Software output](architecture/A-DESKTOP-ON-A-TTY.md#software-output)
 - The SDK's `logger` writes an object as its JSON and an error as its stack, so the journal no longer shows `[object Object]`.
 - `Popover`, `ModalDialog` and `Autocomplete` ease their height without a ResizeObserver loop, which the engine logged as the shell's error each time.
+- An Electron app's `webContents.focus()` on a view fires `WEBVIEW_FOCUS_REQUEST_EVENT` on that view's `<webview>`, and manganese gives a window's keyboard back to the page or view that had it. Do the same in your shell. [Views](SHELL-BROWSER-WINDOWS.md#views)
 - An Electron app follows logind's sleep and shutdown signals on the system bus, whose policy refused the call it waited on.
 - A window that draws in shared memory no longer tears or shows its popups a frame apart from its content after the engine stalls for half a second. The desktop reused a copy of the window's frame that the engine was still drawing.
 - A keybinding fires from every key that types its keysym, not only the lowest one, so `XF86AudioPlay` also answers a headset's play button, such as AirPods'. [Keybindings](architecture/KEYBINDINGS.md)

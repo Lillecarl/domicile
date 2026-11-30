@@ -685,6 +685,8 @@ fullscreen at once:
 - Escape in the page ends it, before the page sees the key.
 - `view.exitPageFullscreen()` ends it, such as when the user takes the window
   out of fullscreen.
+- Only the window with the shell's keyboard focus may go fullscreen. An
+  agent's press in a window the user is not in is refused.
 
 Manganese fills the screen with the window while its page is fullscreen
 (`usePageFullscreen`).

@@ -1182,6 +1182,13 @@ class WebViewGuest : public mojom::WebViewGuest,
   // //extensions' WebViewGuest, but with no permission prompt: the page needs
   // a user gesture, as in Chrome, and the shell can leave with
   // ExitPageFullscreen.
+  //
+  // Only the guest with the shell's focus may: content CHECKs that the page
+  // is in the focused WebContents, and every browser window shares the
+  // shell's one focused frame tree. An agent's click activates a page but
+  // does not move that focus.
+  bool CanEnterFullscreenModeForTab(
+      content::RenderFrameHost* requesting_frame) override;
   void EnterFullscreenModeForTab(
       content::RenderFrameHost* requesting_frame,
       const blink::mojom::FullscreenOptions& options) override;

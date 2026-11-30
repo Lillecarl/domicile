@@ -508,7 +508,10 @@ screen-record`, the Screen Record launcher entry and the SDK's
   the compositor, is a GStreamer pipeline: the cast's PipeWire node, and its
   sound node (`domicile-sound-desk`, or the window's), to video and Opus in a
   WebM under `$XDG_VIDEOS_DIR/Screen recordings/`, named for when it started.
-  It takes `pause`, `resume` and `stop` on stdin.
+  It takes `pause`, `resume` and `stop` on stdin. A pause keeps the pipeline
+  playing and leaves what is captured until the resume out of the file:
+  PipeWire's frames keep their producer's timestamps, so a paused pipeline
+  would hold every frame after the resume for as long as it was paused.
 - **The GPU encodes the video when it can.** The recorder takes the first
   VA-API encoder GStreamer has: AV1, then VP9. Without one, the CPU encodes
   VP8, which falls behind on a stream near 4K (about 15 frames a second on a

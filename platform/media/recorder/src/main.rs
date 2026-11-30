@@ -48,17 +48,13 @@ fn main() -> ExitCode {
             eprintln!("domicile-recorder: the recording failed: {why}");
             return ExitCode::FAILURE;
         }
-        let done = match commands.recv_timeout(POLL) {
-            Ok(Command::Pause) => recording.pause().map(|()| false),
-            Ok(Command::Resume) => recording.resume().map(|()| false),
+        match commands.recv_timeout(POLL) {
+            Ok(Command::Pause) => recording.pause(),
+            Ok(Command::Resume) => recording.resume(),
             // A closed stdin means the compositor is gone: keep what was
             // recorded.
             Ok(Command::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            Err(mpsc::RecvTimeoutError::Timeout) => Ok(false),
-        };
-        if let Err(why) = done {
-            eprintln!("domicile-recorder: the recording failed: {why}");
-            return ExitCode::FAILURE;
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     }
     match recording.stop() {

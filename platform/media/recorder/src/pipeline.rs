@@ -16,10 +16,9 @@ impl Sources {
     /// A cast's PipeWire video node, by id, and its sound node, by name.
     pub fn pipewire(video_node: u32, sound_node: Option<&str>) -> Sources {
         Sources {
-            // `do-timestamp` stamps each frame with the pipeline's running
-            // time, which stops while it is paused. `path` takes the node's
-            // id, which is what the cast reports; `target-object` takes a
-            // serial or a name.
+            // `do-timestamp` stamps what the producer left unstamped with the
+            // pipeline's running time. `path` takes the node's id, which is
+            // what the cast reports; `target-object` takes a serial or a name.
             video: format!("pipewiresrc path={video_node} do-timestamp=true always-copy=true"),
             sound: sound_node.map(|node| {
                 format!(
@@ -33,6 +32,9 @@ impl Sources {
 
 /// The element each video frame passes on its way to the encoder.
 pub const FRAMES: &str = "frames";
+
+/// The element the sound passes on its way to the encoder.
+pub const SOUND: &str = "sound";
 
 /// What encodes a recording's video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +117,10 @@ impl Encoder {
 /// The pipeline that records `sources` into `file`, its video encoded by
 /// `encoder`.
 pub fn description(sources: &Sources, encoder: Encoder, file: &Path) -> String {
-    // `frames` is where `Recording` keeps the timestamps increasing.
+    // `frames` and `sound` are where `Recording` leaves the pauses out and
+    // keeps the timestamps increasing. The file does not hold the pipeline
+    // back from playing: its sources are live, so there is nothing to wait
+    // for.
     let video = format!(
         "{} ! identity name={FRAMES} ! {} ! queue ! mux.",
         sources.video,
@@ -123,12 +128,12 @@ pub fn description(sources: &Sources, encoder: Encoder, file: &Path) -> String {
     );
     let sound = sources.sound.as_ref().map(|sound| {
         format!(
-            " {sound} ! queue ! audioconvert ! audioresample ! \
+            " {sound} ! identity name={SOUND} ! queue ! audioconvert ! audioresample ! \
              audio/x-raw,channels=2,rate=48000 ! opusenc ! queue ! mux."
         )
     });
     format!(
-        "{video}{} webmmux name=mux ! filesink location={}",
+        "{video}{} webmmux name=mux ! filesink async=false location={}",
         sound.unwrap_or_default(),
         quoted(&file.to_string_lossy()),
     )
@@ -197,7 +202,7 @@ mod tests {
         assert!(described.starts_with("pipewiresrc path=42 "));
         assert!(described.contains(" ! identity name=frames ! "));
         assert!(!described.contains("opusenc"));
-        assert!(described.ends_with("filesink location=\"/tmp/a.webm\""));
+        assert!(described.ends_with("filesink async=false location=\"/tmp/a.webm\""));
     }
 
     #[test]
@@ -206,6 +211,7 @@ mod tests {
         let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
 
         assert!(described.contains("pipewiresrc target-object=\"domicile-sound-desk\""));
+        assert!(described.contains(" ! identity name=sound ! "));
         assert!(described.contains("opusenc ! queue ! mux."));
     }
 

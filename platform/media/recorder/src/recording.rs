@@ -1,13 +1,14 @@
 //! A running recording pipeline.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
 
-use crate::pipeline::{Encoder, FRAMES};
+use crate::pipeline::{Encoder, FRAMES, SOUND};
 use crate::stamps::Stamps;
+use crate::timeline::Timeline;
 
 /// How long a pipeline may take to start, or to finish its file.
 const WITHIN: Duration = Duration::from_secs(10);
@@ -16,6 +17,7 @@ const WITHIN: Duration = Duration::from_secs(10);
 /// [`Recording::stop`] leaves the file unfinished.
 pub struct Recording {
     pipeline: gst::Element,
+    timeline: Arc<Mutex<Timeline>>,
 }
 
 /// Why a recording failed.
@@ -34,12 +36,29 @@ pub enum Failed {
 }
 
 impl Recording {
-    /// Runs the pipeline `description` until it plays.
+    /// Runs the pipeline `description` until it plays, on the clock it
+    /// picks.
     pub fn start(description: &str) -> Result<Recording, Failed> {
         gst::init().map_err(Failed::Init)?;
+        Recording::launched(gst::parse::launch(description).map_err(Failed::Pipeline)?)
+    }
+
+    /// [`Recording::start`] on `clock`.
+    pub fn start_on(description: &str, clock: &gst::Clock) -> Result<Recording, Failed> {
+        gst::init().map_err(Failed::Init)?;
         let pipeline = gst::parse::launch(description).map_err(Failed::Pipeline)?;
-        keep_stamps_increasing(&pipeline);
-        let recording = Recording { pipeline };
+        pipeline
+            .downcast_ref::<gst::Pipeline>()
+            .expect("a launched description is a pipeline")
+            .use_clock(Some(clock));
+        Recording::launched(pipeline)
+    }
+
+    fn launched(pipeline: gst::Element) -> Result<Recording, Failed> {
+        let timeline = Arc::new(Mutex::new(Timeline::default()));
+        place_frames(&pipeline, Arc::clone(&timeline));
+        place_sound(&pipeline, Arc::clone(&timeline));
+        let recording = Recording { pipeline, timeline };
         recording.pipeline.set_state(gst::State::Playing)?;
         recording.until("start", |message| match message.view() {
             gst::MessageView::StateChanged(changed) => {
@@ -51,17 +70,28 @@ impl Recording {
         Ok(recording)
     }
 
-    /// Stops taking frames and sound. The pipeline's running time stops
-    /// with it, so the file has no gap.
-    pub fn pause(&self) -> Result<(), Failed> {
-        self.pipeline.set_state(gst::State::Paused)?;
-        Ok(())
+    /// Leaves the frames and sound from now on out of the file. See
+    /// [`crate::timeline`].
+    pub fn pause(&self) {
+        self.timeline().pause(self.running_time());
     }
 
-    /// Takes frames and sound again.
-    pub fn resume(&self) -> Result<(), Failed> {
-        self.pipeline.set_state(gst::State::Playing)?;
-        Ok(())
+    /// Records frames and sound again, right after those before the pause.
+    pub fn resume(&self) {
+        self.timeline().resume(self.running_time());
+    }
+
+    fn timeline(&self) -> std::sync::MutexGuard<'_, Timeline> {
+        self.timeline
+            .lock()
+            .expect("a probe does not panic holding the timeline")
+    }
+
+    fn running_time(&self) -> u64 {
+        self.pipeline
+            .current_running_time()
+            .expect("a playing pipeline has a running time")
+            .nseconds()
     }
 
     /// The error the pipeline posted since it was last asked, if any: a
@@ -74,9 +104,6 @@ impl Recording {
 
     /// Finishes the file and stops the pipeline.
     pub fn stop(self) -> Result<(), Failed> {
-        // A paused live pipeline passes nothing on, the end of stream
-        // included.
-        self.pipeline.set_state(gst::State::Playing)?;
         self.pipeline.send_event(gst::event::Eos::new());
         let ended = self.until("finish its file", |message| {
             matches!(message.view(), gst::MessageView::Eos(_))
@@ -113,41 +140,99 @@ impl Recording {
     }
 }
 
-/// Moves each video frame's timestamp after the last one's, on the way out
-/// of [`FRAMES`]. See [`crate::stamps`].
+/// Places each video frame on `timeline` on the way out of [`FRAMES`], and
+/// moves its timestamp after the last one's. See [`crate::stamps`].
 #[expect(
     clippy::print_stderr,
     reason = "domicile-recorder has no log levels; a frame out of order is a pipeline error"
 )]
-fn keep_stamps_increasing(pipeline: &gst::Element) {
-    let frames = pipeline
-        .downcast_ref::<gst::Bin>()
-        .and_then(|bin| bin.by_name(FRAMES))
-        .expect("the pipeline has its frames element");
-    let pad = frames.static_pad("src").expect("an identity has a src pad");
+fn place_frames(pipeline: &gst::Element, timeline: Arc<Mutex<Timeline>>) {
     let stamps = Mutex::new(Stamps::default());
-    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-        let Some(gst::PadProbeData::Buffer(buffer)) = info.data.as_mut() else {
-            unreachable!("a buffer probe sees buffers");
-        };
+    on_each_buffer(pipeline, FRAMES, move |buffer| {
         // An unstamped frame takes its place by the muxer's rules.
         let Some(pts) = buffer.pts() else {
             return gst::PadProbeReturn::Ok;
         };
+        let Some(placed) = place(&timeline, pts) else {
+            return gst::PadProbeReturn::Drop;
+        };
         let next = stamps
             .lock()
             .expect("a probe does not panic holding the stamps")
-            .next(pts.nseconds());
-        if next != pts.nseconds() {
+            .next(placed);
+        if next != placed {
             eprintln!(
                 "domicile-recorder: a frame was stamped {pts}, no later than the last; moved to {next} ns"
             );
-            let buffer = buffer.make_mut();
-            buffer.set_pts(gst::ClockTime::from_nseconds(next));
-            buffer.set_dts(gst::ClockTime::from_nseconds(next));
+        }
+        if next != pts.nseconds() {
+            restamp(buffer, next);
         }
         gst::PadProbeReturn::Ok
     });
+}
+
+/// Places the sound, when there is any, on `timeline` on the way out of
+/// [`SOUND`].
+fn place_sound(pipeline: &gst::Element, timeline: Arc<Mutex<Timeline>>) {
+    if pipeline
+        .downcast_ref::<gst::Bin>()
+        .expect("a pipeline is a bin")
+        .by_name(SOUND)
+        .is_none()
+    {
+        return;
+    }
+    on_each_buffer(pipeline, SOUND, move |buffer| {
+        let Some(pts) = buffer.pts() else {
+            return gst::PadProbeReturn::Ok;
+        };
+        match place(&timeline, pts) {
+            None => gst::PadProbeReturn::Drop,
+            Some(placed) => {
+                if placed != pts.nseconds() {
+                    restamp(buffer, placed);
+                }
+                gst::PadProbeReturn::Ok
+            }
+        }
+    });
+}
+
+/// Where `pts` goes on `timeline`.
+fn place(timeline: &Mutex<Timeline>, pts: gst::ClockTime) -> Option<u64> {
+    timeline
+        .lock()
+        .expect("a probe does not panic holding the timeline")
+        .place(pts.nseconds())
+}
+
+/// Runs `each` on each buffer that leaves the element `name`.
+fn on_each_buffer(
+    pipeline: &gst::Element,
+    name: &str,
+    each: impl Fn(&mut gst::Buffer) -> gst::PadProbeReturn + Send + Sync + 'static,
+) {
+    let element = pipeline
+        .downcast_ref::<gst::Bin>()
+        .and_then(|bin| bin.by_name(name))
+        .unwrap_or_else(|| panic!("the pipeline has its {name} element"));
+    let pad = element
+        .static_pad("src")
+        .expect("an identity has a src pad");
+    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+        let Some(gst::PadProbeData::Buffer(buffer)) = info.data.as_mut() else {
+            unreachable!("a buffer probe sees buffers");
+        };
+        each(buffer)
+    });
+}
+
+/// Moves `buffer` to `at` nanoseconds.
+fn restamp(buffer: &mut gst::Buffer, at: u64) {
+    let buffer = buffer.make_mut();
+    buffer.set_pts(gst::ClockTime::from_nseconds(at));
+    buffer.set_dts(gst::ClockTime::from_nseconds(at));
 }
 
 /// The best encoder this machine has.

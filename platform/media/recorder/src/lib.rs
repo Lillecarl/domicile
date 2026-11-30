@@ -2,8 +2,9 @@
 //! has one, its sound node, from PipeWire.
 //!
 //! The compositor starts `domicile-recorder` for each screen recording and
-//! controls it over stdin, one [`Command`] a line. A pause stops the
-//! pipeline's clock, so the file has no gap where the recording was paused.
+//! controls it over stdin, one [`Command`] a line. A pause leaves what
+//! is captured until the resume out of the file, with no gap
+//! ([`timeline`]).
 //! See `docs/PORTALS.md`.
 
 pub mod args;
@@ -11,3 +12,4 @@ pub mod command;
 pub mod pipeline;
 pub mod recording;
 pub mod stamps;
+pub mod timeline;

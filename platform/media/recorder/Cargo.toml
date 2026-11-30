@@ -13,6 +13,8 @@ gstreamer = "0.25"
 thiserror.workspace = true
 
 [dev-dependencies]
+# `TestClock`: the tests move the pipeline's clock on themselves.
+gstreamer-check = { version = "0.25", features = ["v1_16"] }
 tempfile.workspace = true
 
 [lints]

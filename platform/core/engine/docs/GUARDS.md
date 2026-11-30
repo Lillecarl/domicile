@@ -118,6 +118,7 @@ Headless.
 | Guard | Checks |
 |---|---|
 | `guard-shell-shortcuts.sh` | Chrome's reload, back, fullscreen, zoom, close and quit keys do nothing to the shell (patch 0047) |
+| `guard-shell-fullscreen-escape.sh` | Escape takes the shell's page out of a fullscreen its own button entered, before the page sees the key, and a later Escape is the page's (patch 0305). Control: A leaves it fullscreen |
 | `guard-shell-local-network.sh` | the shell loads an image from loopback with no Local Network Access prompt (patch 0066) |
 | `guard-shell-web-apis.sh` | the shell may show notifications and read cross-origin responses (patches 0066, 0105), and is cross-origin isolated with memory shared with a worker (patch 0225) |
 | `guard-notification-server-late.sh` | the browser connects to a notification server that takes its name after the browser looked, on a private bus (patch 0134) |

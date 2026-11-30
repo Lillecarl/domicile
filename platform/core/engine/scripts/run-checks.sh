@@ -138,6 +138,7 @@ TOGETHER=(
   guard-webview-untrusted-cert
   guard-webview-tabs
   guard-app-routes-input
+  guard-shell-fullscreen-escape
   guard-electron-menu-bar
   guard-electron-spellcheck
   guard-webview-will-navigate

@@ -7,6 +7,18 @@ building shells is in [Domicile's release notes](../RELEASE-NOTES.md).
 
 _Unreleased_
 
+### Before you update from the apt, dnf, zypper or pacman repositories
+
+The repositories are signed with a new key. Download it again before updating, or your package manager refuses the update:
+
+- Debian and Ubuntu: `sudo curl -fsSL -o /etc/apt/keyrings/domicile.asc https://packages.domicile-desktop.com/domicile.asc`
+- Fedora and openSUSE: `sudo rpm --import https://packages.domicile-desktop.com/domicile.asc`
+- Arch: `curl -fsSL -o domicile.asc https://packages.domicile-desktop.com/domicile.asc`, then `sudo pacman-key --add domicile.asc` and `sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons domicile.asc | awk -F: '/^fpr/ {print $10; exit}')"`
+
+Installs through Nix need nothing.
+
+[Install](INSTALL.md)
+
 ### Ads and trackers blocked
 
 Browser windows now block ads and the trackers that follow you from site to site, with the same lists uBlock Origin uses, built into the browser, so pages load faster and nothing has to be installed. The empty boxes ads leave, and the ads a site serves itself that the lists name, are hidden too, and so are the pop-ups asking you to accept cookies, without accepting anything. The fixes uBlock Origin runs in a page come too, so a site that won't show itself or scroll until its ads or cookie banner ran works anyway. Ads the lists can only find by their text are hidden too. Trackers a site hides behind an address of its own are found and blocked too, and so are the tracking parameters the lists name. Links from one site to another lose the click ids that tell the next site where you came from, and sites read your graphics, audio and processor details slightly off, so they can't recognize you by them. Standard blocks what other sites put on a page; Strict also blocks a site's own, and private windows use it. Each profile also blocks cookies from other sites, asks sites not to sell or share your data, and hides your local network address from video calls. All of it is on by default. When a site doesn't work, the shield at the end of the address field shows what was blocked and turns protections off for this window only, or always on that site, all of them or just the one in the way. Choose how much each profile blocks, and undo what you changed for a site, in Settings, under Privacy, which the shield's Privacy settings opens.

@@ -49,6 +49,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Breaking changes
 
+- The apt, rpm and pacman repositories are signed with a new key, and every package they keep is signed again with it. Anyone installing from them downloads `domicile.asc` again, as [Install](use/INSTALL.md) does. [Releasing](contributing/RELEASING.md#secrets)
 - `domicile.extensions.setEnabled` is gone: an extension is switched in one profile, with `domicile.browser.setExtensionEnabled(profile, id, on)`, which switches one the profile's config list sets by a temporary change of that list. `browser.changedExtensions(profile)` and `browser.resetExtension(profile, id)` show and end those changes. [Settings](SETTINGS.md#temporary-changes)
 - `domicile.pointer.warp(x, y, onlyOver, unlessOver)` takes a required list of boxes, `onlyOver`: the pointer moves only while it is over one of them. Pass the other windows' frames so a focus change leaves a pointer over your bar where it is. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - **The engine runs extensions' keys.** A page does not get the keys of its profile's extensions, except those `extensions.reserveKeys()` names for your shell. Listen for `extensions.on("commandPressed")` to run the commands yourself. [Commands](SHELL-EXTENSIONS.md#commands)

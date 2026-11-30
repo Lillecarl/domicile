@@ -19,7 +19,8 @@
 #
 # The repositories keep the three newest versions, so a release downloads and
 # uploads a bounded amount. A version they already hold is kept as published,
-# so a rerun of a release changes nothing it already published.
+# so a rerun of a release changes nothing it already published. A new signing
+# key is the exception: every kept package is signed again with it.
 set -euo pipefail
 
 [ "$#" -eq 2 ] || {
@@ -41,6 +42,16 @@ mapfile -t KEYS < <(gpg --batch --with-colons --list-secret-keys | awk -F: '/^se
   exit 1
 }
 KEY="${KEYS[0]}"
+# A new key re-signs every package the repositories keep, so users who
+# import the new `domicile.asc` can install any of them.
+ROTATED=""
+if [ -f "$REPO/domicile.asc" ]; then
+  was="$(gpg --batch --show-keys --with-colons "$REPO/domicile.asc" | awk -F: '/^fpr/ {print $10; exit}')"
+  if [ "$was" != "$KEY" ]; then
+    echo "repo.sh: the signing key changes from $was to $KEY; re-signing every kept package" >&2
+    ROTATED=1
+  fi
+fi
 gpg --batch --armor --export "$KEY" >"$REPO/domicile.asc"
 
 # The one file in <packages> matching <glob>.
@@ -105,17 +116,30 @@ for suite in current legacy; do
     --output "$REPO/apt/dists/$suite/Release.gpg" "$REPO/apt/dists/$suite/Release"
 done
 
+# Signs <rpm> with KEY, replacing any signature it has.
+rpm_sign() { # rpm
+  rpmsign --delsign "$1" >/dev/null
+  rpmsign --addsign \
+    --define "_gpg_name $KEY" \
+    --define "_gpg_path $GNUPGHOME" \
+    --define "__gpg $(command -v gpg)" \
+    "$1" >/dev/null
+}
+
 echo "== rpm =="
 for distro in fedora opensuse; do
   rpm="$REPO/rpm/$distro/domicile-$VERSION-1.x86_64.rpm"
+  signed=""
   if add "$(built "domicile-$VERSION-1.$distro.x86_64.rpm")" "$rpm"; then
-    rpmsign --addsign \
-      --define "_gpg_name $KEY" \
-      --define "_gpg_path $GNUPGHOME" \
-      --define "__gpg $(command -v gpg)" \
-      "$rpm" >/dev/null
+    rpm_sign "$rpm"
+    signed="$rpm"
   fi
   prune "$REPO/rpm/$distro" 'domicile-*-1.x86_64.rpm'
+  if [ -n "$ROTATED" ]; then
+    for kept in "$REPO/rpm/$distro"/domicile-*-1.x86_64.rpm; do
+      [ "$kept" = "$signed" ] || rpm_sign "$kept"
+    done
+  fi
   createrepo_c --quiet --update "$REPO/rpm/$distro"
   gpg --batch --yes --local-user "$KEY" --armor --detach-sign \
     --output "$REPO/rpm/$distro/repodata/repomd.xml.asc" "$REPO/rpm/$distro/repodata/repomd.xml"
@@ -127,7 +151,20 @@ package="$arch/domicile-$ARCH_VERSION-1-x86_64.pkg.tar.zst"
 if add "$(built "domicile-$ARCH_VERSION-1-x86_64.pkg.tar.zst")" "$package"; then
   gpg --batch --yes --local-user "$KEY" --detach-sign --output "$package.sig" "$package"
   repo-add --quiet --sign --key "$KEY" "$arch/domicile.db.tar.gz" "$package"
-  # Object storage has no symlinks: `domicile.db` and the rest become copies.
   prune "$arch" 'domicile-*-x86_64.pkg.tar.zst'
+  CHANGED=1
+fi
+if [ -n "$ROTATED" ]; then
+  for kept in "$arch"/domicile-*-x86_64.pkg.tar.zst; do
+    gpg --batch --yes --local-user "$KEY" --detach-sign --output "$kept.sig" "$kept"
+  done
+  # The database lists one version, with its signature: that one goes in
+  # again, which signs the database with the new key too.
+  listed="$(tar -tzf "$arch/domicile.db.tar.gz" | sed -n 's|^\(domicile-[^/]*\)/$|\1|p')"
+  repo-add --quiet --sign --key "$KEY" "$arch/domicile.db.tar.gz" "$arch/$listed-x86_64.pkg.tar.zst"
+  CHANGED=1
+fi
+if [ -n "${CHANGED:-}" ]; then
+  # Object storage has no symlinks: `domicile.db` and the rest become copies.
   find "$arch" -maxdepth 1 -type l -exec sh -c 'cp --remove-destination "$(readlink -f "$1")" "$1"' sh {} \;
 fi

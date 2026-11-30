@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use domicile_atspi::MOST;
-use domicile_mcp::{serve, Grant, Ran, LET_GO_AFTER};
+use domicile_mcp::{serve, serve_following, Desktops, Grant, Ran, LET_GO_AFTER};
 use domicile_protocol::{AgentReach, AgentWindow, WindowKind};
 use serde_json::{json, Value};
 
@@ -2645,4 +2645,158 @@ fn key_and_type_text_take_a_window_they_name_with_the_agents_keyboard() {
         ran_for("key", json!({"chord": "Return"})),
         ["key", "--agent", "7", "Return"]
     );
+}
+
+/// Desktops that answer each check from `checks`, in order, and each choice
+/// with a sentence naming it, noting what was asked of them.
+struct Scripted {
+    checks: std::collections::VecDeque<Result<Option<String>, String>>,
+    asked: Rc<RefCell<Vec<String>>>,
+}
+
+impl Desktops for Scripted {
+    fn check(&mut self) -> Result<Option<String>, String> {
+        self.asked.borrow_mut().push("check".to_string());
+        self.checks.pop_front().unwrap_or(Ok(None))
+    }
+
+    fn choose(&mut self, socket: &str) -> Result<Option<String>, String> {
+        self.asked.borrow_mut().push(format!("choose {socket}"));
+        Ok(Some(format!("Now at {socket}.")))
+    }
+}
+
+/// [`served`] with `desktops` picking the desktop, counting each time the
+/// user is asked to let the agent in.
+fn served_following(
+    requests: &[Value],
+    domicile: impl FnMut(&[String]) -> io::Result<Ran>,
+    desktops: Scripted,
+) -> (Vec<Value>, usize) {
+    let input: String = requests
+        .iter()
+        .map(|request| format!("{request}\n"))
+        .collect();
+    let mut output = Vec::new();
+    let admitted = Cell::new(0);
+    serve_following(
+        Cursor::new(input.into_bytes()),
+        &mut output,
+        domicile,
+        |_| {
+            admitted.set(admitted.get() + 1);
+            Ok(reaching(AgentReach::Desk).0)
+        },
+        desktops,
+        LET_GO_AFTER,
+    )
+    .unwrap();
+    let replies = String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    (replies, admitted.get())
+}
+
+fn parts(reply: &Value) -> Vec<String> {
+    reply["result"]["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|part| part["text"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+#[test]
+fn a_desktop_that_went_away_is_followed_and_its_user_asked_again() {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let desktops = Scripted {
+        checks: [
+            Ok(None),
+            Ok(Some("The desktop moved.".to_string())),
+            Ok(None),
+        ]
+        .into(),
+        asked: Rc::clone(&asked),
+    };
+    let (replies, admitted) = served_following(
+        &[
+            call("theme", json!({})),
+            call("theme", json!({})),
+            call("theme", json!({})),
+        ],
+        |_| printed("light\n"),
+        desktops,
+    );
+    assert_eq!(replies[0]["result"]["isError"], false);
+    // Said once, first, on the call that found the desktop gone.
+    assert_eq!(parts(&replies[1])[0], "The desktop moved.");
+    assert_eq!(parts(&replies[2]), ["light\n"]);
+    // The grant was the old desktop's: the new one asks for its own.
+    assert_eq!(admitted, 2);
+    assert_eq!(*asked.borrow(), ["check", "check", "check"]);
+}
+
+#[test]
+fn no_tool_runs_while_no_desktop_is_found() {
+    let desktops = Scripted {
+        checks: [Err("Several desktops are running: a, b.".to_string())].into(),
+        asked: Rc::new(RefCell::new(Vec::new())),
+    };
+    let (replies, admitted) = served_following(&[call("theme", json!({}))], never_run, desktops);
+    assert_eq!(replies[0]["result"]["isError"], true);
+    assert_eq!(parts(&replies[0]), ["Several desktops are running: a, b."]);
+    assert_eq!(admitted, 0);
+}
+
+#[test]
+fn ask_to_use_desktop_moves_to_the_desktop_it_names() {
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let desktops = Scripted {
+        checks: [].into(),
+        asked: Rc::clone(&asked),
+    };
+    let (replies, admitted) = served_following(
+        &[
+            call("theme", json!({})),
+            call("ask_to_use_desktop", json!({"desktop": "/run/b.sock"})),
+            call("ask_to_use_desktop", json!({"desktop": 7})),
+        ],
+        |_| printed("light\n"),
+        desktops,
+    );
+    let moved = parts(&replies[1]);
+    assert_eq!(moved[0], "Now at /run/b.sock.");
+    assert!(moved[1].contains("let"), "{moved:?}");
+    assert_eq!(replies[1]["result"]["isError"], false);
+    assert_eq!(admitted, 2);
+    assert_eq!(replies[2]["result"]["isError"], true);
+    assert_eq!(*asked.borrow(), ["check", "choose /run/b.sock"]);
+}
+
+#[test]
+fn letting_go_asks_no_desktop() {
+    let desktops = Scripted {
+        checks: [Err("unreachable".to_string())].into(),
+        asked: Rc::new(RefCell::new(Vec::new())),
+    };
+    let (replies, _) = served_following(
+        &[call("stop_using_desktop", json!({}))],
+        never_run,
+        desktops,
+    );
+    assert_eq!(replies[0]["result"]["isError"], false);
+}
+
+#[test]
+fn a_server_in_its_own_desktop_moves_to_no_other() {
+    let replies = served(
+        &[call(
+            "ask_to_use_desktop",
+            json!({"desktop": "/run/b.sock"}),
+        )],
+        never_run,
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
 }

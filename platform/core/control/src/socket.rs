@@ -71,29 +71,7 @@ pub fn advertised(said: Option<&str>, runtime_dir: Option<&str>) -> Result<PathB
     if let Some(said) = said {
         return Ok(PathBuf::from(said));
     }
-    let base = runtime_dir.map_or_else(std::env::temp_dir, PathBuf::from);
-    let unreadable = |why: std::io::Error| NotInADesktop::Unreadable {
-        dir: base.display().to_string(),
-        kind: why.kind(),
-    };
-    let entries = match std::fs::read_dir(&base) {
-        Ok(entries) => entries,
-        // No runtime directory: no desktop made its socket there.
-        Err(why) if why.kind() == std::io::ErrorKind::NotFound => {
-            return Err(NotInADesktop::Nowhere)
-        }
-        Err(why) => return Err(unreadable(why)),
-    };
-    let mut answering = Vec::new();
-    for entry in entries {
-        let path = entry.map_err(unreadable)?.path();
-        if is_control_socket_name(&path)
-            && ask(&path, &Request::WhichShell, Some(FOUND_WITHIN)).is_ok()
-        {
-            answering.push(path);
-        }
-    }
-    answering.sort();
+    let mut answering = running_desktops(runtime_dir)?;
     match answering.len() {
         0 => Err(NotInADesktop::Nowhere),
         1 => Ok(answering.remove(0)),
@@ -104,6 +82,36 @@ pub fn advertised(said: Option<&str>, runtime_dir: Option<&str>) -> Result<PathB
                 .collect(),
         }),
     }
+}
+
+/// The control sockets of the desktops answering in `runtime_dir`, sorted.
+/// A socket a dead desktop left behind is not among them.
+pub fn running_desktops(runtime_dir: Option<&str>) -> Result<Vec<PathBuf>, NotInADesktop> {
+    let base = runtime_dir.map_or_else(std::env::temp_dir, PathBuf::from);
+    let unreadable = |why: std::io::Error| NotInADesktop::Unreadable {
+        dir: base.display().to_string(),
+        kind: why.kind(),
+    };
+    let entries = match std::fs::read_dir(&base) {
+        Ok(entries) => entries,
+        // No runtime directory: no desktop made its socket there.
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(why) => return Err(unreadable(why)),
+    };
+    let mut answering = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(unreadable)?.path();
+        if is_control_socket_name(&path) && answers(&path) {
+            answering.push(path);
+        }
+    }
+    answering.sort();
+    Ok(answering)
+}
+
+/// Whether a desktop answers at `path`, within [`FOUND_WITHIN`].
+pub fn answers(path: &Path) -> bool {
+    ask(path, &Request::WhichShell, Some(FOUND_WITHIN)).is_ok()
 }
 
 /// Whether `path` is named as [`address`] names a control socket.

@@ -28,7 +28,8 @@ use domicile_atspi::{self as accessibility, AtSpi, Element};
 use domicile_config::is_module;
 use domicile_control::history::CLEAR_WITHIN;
 use domicile_control::socket::{
-    address, advertised, ask, hold, listen, NotInADesktop, PATIENCE as ANSWER_WITHIN, VARIABLE,
+    address, advertised, answers, ask, hold, listen, running_desktops, NotInADesktop,
+    PATIENCE as ANSWER_WITHIN, VARIABLE,
 };
 use domicile_control::{ExportTo, Request, Response, SettingsFiles, EXPORT_WITHIN};
 use domicile_launch::agent_lending::{admit, forward_actions, DECIDING_WITHIN};
@@ -1347,22 +1348,121 @@ fn native_window(id: Option<&str>, agent: Option<u32>) -> Result<(u32, String), 
 
 fn agents_served() -> Result<ExitCode, String> {
     let binary = myself()?;
-    mcp::serve(
+    let following = Following {
+        socket: Arc::new(Mutex::new(std::env::var_os(VARIABLE).map(PathBuf::from))),
+        runtime_dir: std::env::var("XDG_RUNTIME_DIR").ok(),
+    };
+    let socket = Arc::clone(&following.socket);
+    let admitting = Arc::clone(&following.socket);
+    mcp::serve_following(
         std::io::BufReader::new(std::io::stdin()),
         std::io::stdout().lock(),
         |args| {
-            let output = Command::new(&binary).args(args).output()?;
+            let mut command = Command::new(&binary);
+            if let Some(socket) = socket.lock().unwrap().as_ref() {
+                command.env(VARIABLE, socket);
+            }
+            let output = command.args(args).output()?;
             Ok(mcp::Ran {
                 success: output.status.success(),
                 stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
                 stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
             })
         },
-        |name| let_in(&binary, name),
+        |name| let_in(&binary, name, admitting.lock().unwrap().as_deref()),
+        following,
         mcp::LET_GO_AFTER,
     )
     .map_err(|why| format!("mcp: {why}"))?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// The desktop `domicile mcp` on stdio drives. It starts as [`VARIABLE`] says,
+/// and outlives that desktop as an agent's app does: when its socket stops
+/// answering, the tools drive the one desktop that answers instead. Among
+/// several it picks none, for the agent to name one; a desktop the agent
+/// moves to asks the user to let it in, as any does.
+struct Following {
+    /// What the tools' verbs get as [`VARIABLE`]; `None` until found.
+    socket: Arc<Mutex<Option<PathBuf>>>,
+    runtime_dir: Option<String>,
+}
+
+impl Following {
+    fn running(&self) -> Result<Vec<PathBuf>, String> {
+        running_desktops(self.runtime_dir.as_deref()).map_err(|why| why.to_string())
+    }
+
+    fn several(sockets: &[PathBuf]) -> String {
+        let listed: Vec<String> = sockets
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
+        format!(
+            "Several desktops are running: {}. Call ask_to_use_desktop with desktop set to the \
+             one the user means, and ask them if you cannot tell.",
+            listed.join(", ")
+        )
+    }
+}
+
+impl mcp::Desktops for Following {
+    fn check(&mut self) -> Result<Option<String>, String> {
+        let mut socket = self.socket.lock().unwrap();
+        let was = socket.clone();
+        if let Some(was) = &was {
+            if answers(was) {
+                return Ok(None);
+            }
+        }
+        match self.running()?.as_slice() {
+            [] => Err(match &was {
+                Some(was) => format!(
+                    "No desktop is running: nothing answers at {}, and no other desktop runs.",
+                    was.display()
+                ),
+                None => NotInADesktop::Nowhere.to_string(),
+            }),
+            // It answered the search after all: a slow answer, not a restart.
+            [only] if was.as_ref() == Some(only) => Ok(None),
+            [only] => {
+                *socket = Some(only.clone());
+                Ok(was.map(|was| {
+                    format!(
+                        "The desktop at {} is gone, so your tools now drive the one running, at \
+                         {}. The user is asked to let you in there.",
+                        was.display(),
+                        only.display()
+                    )
+                }))
+            }
+            several => Err(Self::several(several)),
+        }
+    }
+
+    fn choose(&mut self, socket: &str) -> Result<Option<String>, String> {
+        let chosen = PathBuf::from(socket);
+        if !answers(&chosen) {
+            let running = self.running()?;
+            return Err(match running.as_slice() {
+                [] => format!("No desktop answers at {socket}, and none other runs."),
+                [only] => format!(
+                    "No desktop answers at {socket}. The one running is at {}.",
+                    only.display()
+                ),
+                running => format!("No desktop answers at {socket}. {}", Self::several(running)),
+            });
+        }
+        let mut socket = self.socket.lock().unwrap();
+        if socket.as_ref() == Some(&chosen) {
+            return Ok(None);
+        }
+        *socket = Some(chosen.clone());
+        Ok(Some(format!(
+            "Your tools now drive the desktop at {}.",
+            chosen.display()
+        )))
+    }
 }
 
 /// Serves the Model Context Protocol over HTTP at `http`, each session's
@@ -1462,7 +1562,7 @@ fn agents_served_at(listener: std::net::TcpListener, base: String) -> Result<Exi
                     stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
                 })
             },
-            move |name| let_in(&admitting, name),
+            move |name| let_in(&admitting, name, None),
         )
     })
     .map_err(|why| format!("mcp: {why}"))?;
@@ -1566,9 +1666,14 @@ fn sign_in_dialog(
 }
 
 /// Runs `domicile agent name`, which asks the user to let it in, and holds
-/// the agent in for as long as this process runs.
-fn let_in(binary: &Path, name: &str) -> Result<mcp::Grant, String> {
-    let mut agent = Command::new(binary)
+/// the agent in for as long as this process runs. On the desktop at `socket`,
+/// or else the one [`VARIABLE`] names.
+fn let_in(binary: &Path, name: &str, socket: Option<&Path>) -> Result<mcp::Grant, String> {
+    let mut command = Command::new(binary);
+    if let Some(socket) = socket {
+        command.env(VARIABLE, socket);
+    }
+    let mut agent = command
         .args(["agent", name])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

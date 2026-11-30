@@ -735,6 +735,15 @@ without asking until you forget it in Settings › Agents or with
 `forget-agent`. **Change** in the bar asks again; what you pick applies from
 the agent's next call. See [AGENTS.md](AGENTS.md).
 
+An agent's app usually outlives the desktop: restart Domicile and the server
+still has the old desktop's `DOMICILE_SOCK`. Before each tool, it checks that
+desktop still answers. When it does not, the tools drive the one desktop that
+answers in `$XDG_RUNTIME_DIR` instead, and the agent is told so in that tool's
+answer. You are asked to let it in there, as on any desktop. With several
+desktops running it picks none: the tool's error lists their sockets, and the
+agent names one with `ask_to_use_desktop`'s `desktop`. `domicile mcp --http`
+runs in the desktop it drives and never moves.
+
 Each tool runs a verb and answers what it printed, or its error:
 
 | Tool | Runs |

@@ -1701,7 +1701,7 @@
             environment.loginShellInit = ''
               if [ "$(tty)" = /dev/tty1 ]; then
                 # What the engine does on the way to the desk, for a failure.
-                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*ozone*=1,*domicile*=1,*viz*=1"
+                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*frame_sink_broker*=3,*ozone*=1,*domicile*=1,*viz*=1"
                 export RUST_LOG=domicile_compositor=debug
                 exec ${self.packages.${system}.simple}/bin/simple >/tmp/domicile.log 2>&1
               fi
@@ -1764,11 +1764,21 @@
                 seccomp = machine.succeed(f"grep -E '^Seccomp:' /proc/{first}/status").split()
                 assert seccomp == ["Seccomp:", "2"], f"the GPU process is not under seccomp: {seccomp}"
 
+            # When the engine imported foot's frame against the embed and the
+            # fallback, for a miss: viz once found no image for it.
+            def print_the_timeline():
+                command = ("grep -nE 'imported buffer|embedding \"app|ProduceMemory|brokered|kept frame|composites on the CPU|"
+                           "fell back|Switching to software|Exiting GPU|toplevel drew|first frame|took this app|mailbox|frame sink' "
+                           "/tmp/domicile.log | head -60 | cut -c1-230 || true")
+                print(f"$ {command}")
+                print(machine.execute(f"{command} 2>&1")[1])
+
             machine.wait_for_unit("multi-user.target")
             try:
                 the_desktop_shows_a_window()
                 the_gpu_process_stays_up_in_its_sandbox()
             except Exception:
+                print_the_timeline()
                 # What the screen showed instead: its biggest colors.
                 shares = colors_on_the_screen("failed")
                 screen = sorted(shares.items(), key=lambda share: -share[1])[:4]
@@ -1834,7 +1844,7 @@
             environment.loginShellInit = ''
               if [ "$(tty)" = /dev/tty1 ]; then
                 export DOMICILE_SOFTWARE_COMPOSITING=no
-                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*ozone*=1,*domicile*=1,*viz*=1"
+                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*frame_sink_broker*=3,*ozone*=1,*domicile*=1,*viz*=1"
                 export RUST_LOG=domicile_compositor=debug
                 exec ${self.packages.${system}.simple}/bin/simple >/tmp/domicile.log 2>&1
               fi
@@ -1879,10 +1889,20 @@
                 # Falling back is a bug, so it is loud.
                 machine.succeed("grep -qE 'ERROR.*fell back to software compositing' /tmp/domicile.log")
 
+            # When the engine imported foot's frame against the embed and the
+            # fallback, for a miss: viz once found no image for it.
+            def print_the_timeline():
+                command = ("grep -nE 'imported buffer|embedding \"app|ProduceMemory|brokered|kept frame|composites on the CPU|"
+                           "fell back|Switching to software|Exiting GPU|toplevel drew|first frame|took this app|mailbox|frame sink' "
+                           "/tmp/domicile.log | head -60 | cut -c1-230 || true")
+                print(f"$ {command}")
+                print(machine.execute(f"{command} 2>&1")[1])
+
             machine.wait_for_unit("multi-user.target")
             try:
                 the_desktop_shows_a_window()
             except Exception:
+                print_the_timeline()
                 shares = colors_on_the_screen("failed")
                 screen = sorted(shares.items(), key=lambda share: -share[1])[:4]
                 machine.execute("systemctl stop getty@tty1.service; pkill -u alice; sleep 3")

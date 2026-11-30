@@ -5,6 +5,10 @@
       "cache": false,
       "passThroughEnv": ["*"]
     },
+    "test:nix": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
     "test:shell": {
       "inputs": [
         "$TURBO_DEFAULT$",

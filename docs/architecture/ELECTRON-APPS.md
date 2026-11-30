@@ -938,8 +938,8 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
 - [x] an app's own schemes kept for the next engine start
 - [x] the quirks table: known phase-2 apps go straight to their own Electron
 - [x] known apps' schemes (Element, Claude, Slack, ChatGPT, from their own runs) register from the first engine start (`KNOWN` in `platform/core/launch/src/electron_schemes.rs`)
-- [x] VM test with a fixture app, and memory against the same app on its own Electron (`electron-app-on-a-tty` in `flake.nix`)
-- [x] every Electron API an app can call: what the host lacks hands the app back with a reason, never a `TypeError` (`electron-apps-start-on-a-tty` in `flake.nix`)
+- [x] VM test with a fixture app, and memory against the same app on its own Electron (`electron-app-on-a-tty` in `platform/app-runtimes/electron/tests/vm/`)
+- [x] every Electron API an app can call: what the host lacks hands the app back with a reason, never a `TypeError` (`electron-apps-start-on-a-tty` in `platform/app-runtimes/electron/tests/vm/`)
 - [x] engine: a window's own title (`set_title`), hidden windows (`set_hidden`), and the user's close asking the app (`close_asked`); `ipcRenderer` is an EventEmitter (`emit` reaches the preload's own listeners, which Element's preload relies on)
 - [x] `electron-host`: `setTitle`, `hide`, `show`, `showInactive`, `show: false`, and the `close` event for the user's close
 - [x] engine, Manganese and `electron-host`: window state (`set_window_state`, `window_state`): `maximize`, `minimize`, `restore`, `setFullScreen` and the `is*` calls and events, from what the shell makes the window (`guard-electron-window-state.sh`)

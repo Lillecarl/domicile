@@ -12,6 +12,7 @@ scripts report failures.
 | `src/protocol.ts`, `src/chrome-message.ts`, `src/newline-frames.ts`, `src/host-stream.ts` | Parsing host lines over `src/wire.ts`, and writing the chrome's. |
 | `tests/*.sh` | The end-to-end checks, run by `test:e2e`. |
 | `lib/harness.sh`, `lib/test-client.sh` | Sourced by the checks: the compositor-liveness bail and the Wayland test client build. |
+| `lib/vm-test.sh`, `lib/vm-test.nix` | Run a package's NixOS VM test. See [VM tests](#vm-tests). |
 | `src/verdicts.ts` | Checks that shell checks report failures through `lib/harness.sh`. See [Script verdicts](docs/SCRIPT-VERDICTS.md). |
 
 ## Mock chrome
@@ -28,6 +29,23 @@ DOMICILE_CHROME_SOCK=/tmp/domicile-rt/domicile-chrome.sock \
 - `DOMICILE_CHROME_LISTEN_MS`: how long to listen. Default 6000. The process
   exits on its own after this, so it can run unattended.
 - `DOMICILE_CHROME_DPR`: device pixel ratio to report. Unset sends none.
+
+## VM tests
+
+A NixOS VM test lives in the package it tests, as `tests/vm/<name>.nix` with a
+`tests/vm/<name>.sh` that runs it. The package's `test:nix` task runs them;
+`nix-build.yml` runs `test:nix`.
+
+- `<name>.nix` is a function of `{ pkgs, nixpkgs, self, system }` returning a
+  `pkgs.testers.runNixOSTest`. `self` is this checkout's flake.
+- `<name>.sh` sources `lib/vm-test.sh` and calls `run_vm_test` with the
+  `.nix` file's absolute path.
+- It skips without nix or `/dev/kvm`.
+- The flake is read from git, so a new file must be `git add`ed.
+
+```sh
+bun run turbo run test:nix --filter @domicile-desktop/engine
+```
 
 ## Test
 

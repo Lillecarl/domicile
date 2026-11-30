@@ -10,6 +10,10 @@
         "$TURBO_ROOT$/shells/manganese/*/src/**/*.{ts,tsx}",
         "$TURBO_ROOT$/shells/manganese/*/*/src/**/*.{ts,tsx}"
       ]
+    },
+    "test:nix": {
+      "cache": false,
+      "passThroughEnv": ["*"]
     }
   }
 }

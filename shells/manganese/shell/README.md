@@ -104,7 +104,11 @@ packages.
 
 ```sh
 bun run turbo test --filter @domicile-desktop/manganese
+bun run turbo run test:nix --filter @domicile-desktop/manganese   # VM tests, needs nix and KVM
 ```
+
+`tests/vm/` runs manganese on two monitors in a NixOS VM. See
+[the e2e harness](../../../test/harnesses/e2e/README.md#vm-tests).
 
 Runs the type check, the unit tests and the Vite build. Components render
 against happy-dom via [`@domicile-desktop/test-support`](../../../test/support/README.md).

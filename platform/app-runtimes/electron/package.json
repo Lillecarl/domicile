@@ -10,6 +10,7 @@
   "description": "Runs an installed Electron app's main process on Domicile: mirrors its resources, answers require(\"electron\") with a stand-in, and runs the app's main.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-runner": "workspace:*",
     "@types/bun": "catalog:",
     "typescript": "catalog:"
   },
@@ -24,6 +25,7 @@
   "name": "@domicile-desktop/app-host-electron",
   "private": true,
   "scripts": {
+    "test:nix": "test-runner tests/vm/*.sh",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

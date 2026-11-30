@@ -14,7 +14,7 @@
 #   it destroys, at VLOG 1, and says why it refuses a buffer or format when
 #   it closes the channel (`shared_image_stub.cc`).
 #
-# The tty VM checks in flake.nix turn the stub's VLOG on and print these
+# The tty VM tests in `tests/vm/` turn the stub's VLOG on and print these
 # lines when they miss.
 #
 # Reads the patches, not a Chromium tree, so it runs in the shell group.
@@ -60,10 +60,7 @@ expect "the stub says why it refuses a format or usage" "$stub" 'has a format or
 
 # The checks that miss must turn the stub's VLOG on, or its lines never show.
 for check in tty-on-a-card-with-no-3d tty-with-an-engine-that-fell-back-to-the-cpu; do
-  args="$(awk -v name="$check" '
-    $0 ~ "^        " name " = " { inside = 1 }
-    inside && /DOMICILE_ENGINE_ARGS=/ { print; exit }
-  ' "$ROOT/flake.nix")"
+  args="$(grep -m1 'DOMICILE_ENGINE_ARGS=' "$ROOT/platform/core/engine/tests/vm/$check.nix")"
   case "$args" in
     (*'*shared_image_stub*=1'*) echo "  ok    $check logs the stub's images" ;;
     (*)

@@ -81,7 +81,12 @@ The engine builds only on `crux`, at `/build/chromium/src`.
 ```sh
 bun run turbo test --filter @domicile-desktop/engine   # tests/, anywhere
 bun run turbo run test:engine --filter @domicile-desktop/engine   # on crux
+bun run turbo run test:nix --filter @domicile-desktop/engine      # VM tests, needs nix and KVM
 ```
+
+`tests/vm/` holds NixOS VM tests of a tty desktop on the pinned engine: software
+output, the CPU fallback, touchpad and touchscreen input. See
+[the e2e harness](../../../test/harnesses/e2e/README.md#vm-tests).
 
 ## More
 

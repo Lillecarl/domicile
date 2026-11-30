@@ -120,6 +120,7 @@
       },
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
+        "@domicile-desktop/test-runner": "workspace:*",
         "@types/bun": "catalog:",
         "typescript": "catalog:",
       },
@@ -1516,6 +1517,7 @@
         "@cprussin/tsconfig": "catalog:",
         "@domicile-desktop/dev-shell": "workspace:*",
         "@domicile-desktop/sdk-vite": "workspace:*",
+        "@domicile-desktop/test-runner": "workspace:*",
         "@domicile-desktop/test-support": "workspace:*",
         "@pandacss/preset-panda": "catalog:",
         "@testing-library/react": "catalog:",

@@ -48,6 +48,7 @@
     "@cprussin/tsconfig": "catalog:",
     "@domicile-desktop/dev-shell": "workspace:*",
     "@domicile-desktop/sdk-vite": "workspace:*",
+    "@domicile-desktop/test-runner": "workspace:*",
     "@domicile-desktop/test-support": "workspace:*",
     "@pandacss/preset-panda": "catalog:",
     "@testing-library/react": "catalog:",
@@ -105,6 +106,7 @@
     "build:vite": "vite build",
     "prepare": "panda codegen --log-level silent && panda cssgen --log-level silent",
     "start:dev": "dev-shell manganese",
+    "test:nix": "test-runner tests/vm/*.sh",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test",
     "watch:css": "panda cssgen --watch --log-level silent"

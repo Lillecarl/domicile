@@ -30,6 +30,10 @@ Anything else is missing, so an app that uses it fails loudly.
 
 ```sh
 bun run turbo test --filter=@domicile-desktop/app-host-electron
+bun run turbo run test:nix --filter=@domicile-desktop/app-host-electron   # VM tests, needs nix and KVM
 ```
+
+`tests/vm/` runs Electron apps on a tty desktop's pinned engine in NixOS VMs.
+See [the e2e harness](../../../test/harnesses/e2e/README.md#vm-tests).
 
 `src/__integration__/` runs the host on a fixture app in a child process.

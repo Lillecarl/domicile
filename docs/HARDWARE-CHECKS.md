@@ -297,7 +297,7 @@ nix develop .#full --command env OUT=. PLATFORM=drm \
 
 ## Several monitors
 
-`two-monitors-on-a-tty` in `flake.nix` checks the bars, wallpapers, focus,
+`two-monitors-on-a-tty` in `shells/manganese/shell/tests/vm/` checks the bars, wallpapers, focus,
 `mod+2` and `exec` items below on two QEMU heads, started cold. Hotplug,
 different refresh rates and MST hubs still need real monitors.
 

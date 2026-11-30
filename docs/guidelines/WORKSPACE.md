@@ -202,7 +202,7 @@ Checks that need more than bun are tasks outside `test`, never cached:
 `test:engine` (a built Chromium tree, on `crux`), `test:rust` (cargo),
 `test:e2e` (cargo and the Wayland tools), `test:nix` and `test:distro`.
 `bun run check` runs all but `test:engine`. Every check lives in the package it
-checks; there is no top-level `scripts/`.
+checks; see [Where a test lives](/docs/guidelines/TESTING.md#where-a-test-lives).
 
 A package's own tasks are reached the same way:
 `bun run turbo test --filter @domicile-desktop/sdk`. Note that

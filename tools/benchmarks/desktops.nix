@@ -477,7 +477,7 @@ let
       memorySize = 8192;
       cores = 4;
       diskSize = 8192;
-      # See `tty-on-a-card-with-no-3d` in flake.nix.
+      # See platform/core/engine/tests/vm/tty-on-a-card-with-no-3d.nix.
       useNixStoreImage = true;
       # With `gpu`, a 3D card that virgl draws on the host's GPU. The host
       # picks that GPU's render node at run time (bin/run.sh).

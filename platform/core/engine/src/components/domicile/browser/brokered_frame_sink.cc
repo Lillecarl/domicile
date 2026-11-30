@@ -249,6 +249,13 @@ uint64_t BrokeredFrameSink::ImportBuffer(
   buffer.shared_image = std::move(shared_image);
 
   const uint64_t buffer_id = next_buffer_id_++;
+  // Names the image the GPU process logs making ("made image") and viz may
+  // log missing ("viz found no image"), so a blank window can be traced.
+  VLOG(1) << "domicile: buffer " << buffer_id << " of app " << app_id_
+          << " is image " << buffer.shared_image->mailbox().ToDebugString()
+          << (handle_was_dmabuf ? " on the GPU" : " in memory")
+          << ", made by "
+          << buffer.shared_image->creation_sync_token().ToDebugString();
   resource_to_buffer_[buffer.resource.id] = buffer_id;
   buffers_[buffer_id] = std::move(buffer);
   return buffer_id;

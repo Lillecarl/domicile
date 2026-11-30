@@ -89,6 +89,7 @@
     "gpu/command_buffer/client",
     "gpu/config",
     "gpu/ipc/client",
+    "gpu/ipc/service",
     "ipc",
     "mojo/public/cpp/bindings/lib",
     "out",

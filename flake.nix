@@ -1701,7 +1701,7 @@
             environment.loginShellInit = ''
               if [ "$(tty)" = /dev/tty1 ]; then
                 # What the engine does on the way to the desk, for a failure.
-                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*frame_sink_broker*=3,*ozone*=1,*domicile*=1,*viz*=1"
+                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*frame_sink_broker*=3,*shared_image_stub*=1,*ozone*=1,*domicile*=1,*viz*=1"
                 export RUST_LOG=domicile_compositor=debug
                 exec ${self.packages.${system}.simple}/bin/simple >/tmp/domicile.log 2>&1
               fi
@@ -1768,8 +1768,8 @@
             # fallback, for a miss: viz once found no image for it.
             def print_the_timeline():
                 command = ("grep -nE 'imported buffer|embedding \"app|ProduceMemory|brokered|kept frame|composites on the CPU|"
-                           "fell back|Switching to software|Exiting GPU|toplevel drew|first frame|took this app|mailbox|frame sink' "
-                           "/tmp/domicile.log | head -60 | cut -c1-230 || true")
+                           "fell back|Switching to software|Exiting GPU|toplevel drew|first frame|took this app|mailbox|frame sink|viz found no image|made image|destroying image|is image' "
+                           "/tmp/domicile.log | head -120 | cut -c1-230 || true")
                 print(f"$ {command}")
                 print(machine.execute(f"{command} 2>&1")[1])
 
@@ -1844,7 +1844,7 @@
             environment.loginShellInit = ''
               if [ "$(tty)" = /dev/tty1 ]; then
                 export DOMICILE_SOFTWARE_COMPOSITING=no
-                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*frame_sink_broker*=3,*ozone*=1,*domicile*=1,*viz*=1"
+                export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*frame_sink_broker*=3,*shared_image_stub*=1,*ozone*=1,*domicile*=1,*viz*=1"
                 export RUST_LOG=domicile_compositor=debug
                 exec ${self.packages.${system}.simple}/bin/simple >/tmp/domicile.log 2>&1
               fi
@@ -1893,8 +1893,8 @@
             # fallback, for a miss: viz once found no image for it.
             def print_the_timeline():
                 command = ("grep -nE 'imported buffer|embedding \"app|ProduceMemory|brokered|kept frame|composites on the CPU|"
-                           "fell back|Switching to software|Exiting GPU|toplevel drew|first frame|took this app|mailbox|frame sink' "
-                           "/tmp/domicile.log | head -60 | cut -c1-230 || true")
+                           "fell back|Switching to software|Exiting GPU|toplevel drew|first frame|took this app|mailbox|frame sink|viz found no image|made image|destroying image|is image' "
+                           "/tmp/domicile.log | head -120 | cut -c1-230 || true")
                 print(f"$ {command}")
                 print(machine.execute(f"{command} 2>&1")[1])
 

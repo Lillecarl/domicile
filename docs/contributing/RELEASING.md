@@ -118,20 +118,27 @@ Pick only commits that describe what is released.
 
 ## Protection
 
-Two repository rulesets keep what a release published from moving:
+Repository rulesets keep what a release published from moving. Only the
+`domicile-publish` GitHub App may bypass them, and only workflows on main
+hold its key:
 
-- **`release` branch:** restrict deletions, block force pushes. The release
-  only fast-forwards it.
-- **Release tags** (`release-*`, `*@*`): restrict updates and deletions. The
-  release only creates them.
+- **`stable`, `site` and `release` branches:** restrict updates and
+  deletions, block force pushes. The release fast-forwards them with the
+  app's token.
+- **Release tags** (`release-*`, `*@*`): restrict creations, updates and
+  deletions. The release creates them with the app's token.
 
 ## Secrets
+
+Every secret below lives in the `publish` environment, which only main may
+use, so no branch's workflow can read one.
 
 | Name | Kind | What |
 |---|---|---|
 | `DOMICILE_SIGNING_KEY` | secret | The armored GPG key that signs the repositories, RSA so older rpm can read it, with no passphrase. Back it up with its revocation certificate. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | secret | An R2 token that reads and writes the bucket. |
 | `AUR_SSH_KEY` | secret | The AUR account's SSH key. |
+| `PUBLISH_APP_PRIVATE_KEY`, `PUBLISH_APP_CLIENT_ID` | secret, variable | The `domicile-publish` app, which pushes `stable`, `site`, `release` and the release tags. |
 | `R2_ACCOUNT_ID` | optional variable | Overrides the Cloudflare account. |
 | `DOMICILE_R2_BUCKET` | optional variable | Overrides the bucket, `domicile-packages`. |
 | `DOMICILE_REPO_URL` | optional variable | Overrides the bucket's public address, https://packages.domicile-desktop.com. |

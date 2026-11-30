@@ -43,6 +43,7 @@ case "$1 $2" in
   ("key convert-secret-to-public")
     case "$(cat)" in
       (cache-1:secret) echo cache-1:public ;;
+      (cache-2:secret) echo cache-2:public ;;
       (*) echo other-1:public ;;
     esac ;;
   ("eval --raw") printf 'a\nb' ;;
@@ -134,6 +135,27 @@ if out="$(run NIX_CACHE_SIGNING_KEY=other-1:secret)"; then
   FAILED=$((FAILED + 1))
 else
   expect "is refused before anything is built" "" "$(cat "$WORK/log")"
+fi
+
+echo "== the new key while the flake trusts both =="
+sed -i 's/\[ "cache-1:public" \]/[ "cache-2:public" "cache-1:public" ]/' "$WORK/checkout/flake.nix"
+if out="$(run NIX_CACHE_SIGNING_KEY=cache-2:secret)"; then
+  expect "signs with it" "nix build --no-link --print-out-paths .#a .#b" "$(head -1 "$WORK/log")"
+else
+  printf '  FAIL  the push succeeds\n    %s\n' "$out"
+  FAILED=$((FAILED + 1))
+fi
+if out="$(run NIX_CACHE_SIGNING_KEY=cache-1:secret)"; then
+  expect "still signs with the old one" "nix build --no-link --print-out-paths .#a .#b" "$(head -1 "$WORK/log")"
+else
+  printf '  FAIL  the push succeeds\n    %s\n' "$out"
+  FAILED=$((FAILED + 1))
+fi
+if out="$(run NIX_CACHE_SIGNING_KEY=other-1:secret)"; then
+  printf '  FAIL  refuses a third key\n    it succeeded\n'
+  FAILED=$((FAILED + 1))
+else
+  expect "refuses a third key" "" "$(cat "$WORK/log")"
 fi
 
 echo "== no signing key =="

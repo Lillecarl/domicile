@@ -6,7 +6,7 @@
   # `stable` substitute Domicile instead of building it.
   nixConfig = {
     extra-substituters = [ "https://packages.domicile-desktop.com/nix" ];
-    extra-trusted-public-keys = [ "packages.domicile-desktop.com-1:iAulr298MtC52WMi2GPI8bqPEvOXHoQtSRAGOo0ny90=" ];
+    extra-trusted-public-keys = [ "packages.domicile-desktop.com-2:+TorPPTN/N/cgo1D2/+67rXvOw9VcJXx0Uw3kWaIAqo=" "packages.domicile-desktop.com-1:iAulr298MtC52WMi2GPI8bqPEvOXHoQtSRAGOo0ny90=" ];
   };
 
   inputs = {

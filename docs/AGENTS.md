@@ -240,8 +240,8 @@ claude.ai ── TLS for <label>.<zone> ──▶ relay :443 ──── splice
 - **Domicile's own relay is `mcp.domicile-desktop.com`,** on fly.io
   (`platform/agents/relay/fly.toml`), deployed by `.github/workflows/relay.yml`
   each time main changes it. Set up once: `fly apps create domicile-relay`,
-  `fly ips allocate-v4`, and the repository secret `FLY_API_TOKEN` from `fly
-  tokens create deploy -a domicile-relay`. Anyone can run another: it needs
+  `fly ips allocate-v4`, and the `publish` environment's secret
+  `FLY_API_TOKEN` from `fly tokens create deploy -a domicile-relay`. Anyone can run another: it needs
   two plain TCP ports, a wildcard DNS name for the zone, and one process,
   since a desk and the agents reaching it must meet on the same relay.
 - **`--timings` says where an agent's call waits.** As each client's

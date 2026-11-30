@@ -32,7 +32,7 @@ nix run github:cprussin/domicile/release#simple
   ```nix
   nix.settings = {
     substituters = [ "https://packages.domicile-desktop.com/nix" ];
-    trusted-public-keys = [ "packages.domicile-desktop.com-1:iAulr298MtC52WMi2GPI8bqPEvOXHoQtSRAGOo0ny90=" ];
+    trusted-public-keys = [ "packages.domicile-desktop.com-2:+TorPPTN/N/cgo1D2/+67rXvOw9VcJXx0Uw3kWaIAqo=" "packages.domicile-desktop.com-1:iAulr298MtC52WMi2GPI8bqPEvOXHoQtSRAGOo0ny90=" ];
   };
   ```
 - In a Wayland session the desktop opens in a window. On a console login it

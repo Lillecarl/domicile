@@ -6,7 +6,7 @@ set -euo pipefail
 fork="$1" src="$2" tools="$3" targets=("${@:4}")
 export PATH="$tools:$PATH" DEPOT_TOOLS_UPDATE=0 DEPOT_TOOLS_METRICS=0
 chromium="$(dirname "$src")"
-pin="$(grep -v '^#' "$fork/packages/domicile-engine/CHROMIUM_PIN" | tr -d '[:space:]')"
+pin="$(grep -v '^#' "$fork/platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
 cd "$fork"
 
 # Git knows a file by its inode, ctime and owner too, all new in a tree that

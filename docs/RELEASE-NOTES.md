@@ -54,6 +54,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - The simple shell asks for the passphrase on a locked desktop, and a conformance test names what it answers of each ask the SDK lists (`PortalKind`, `WindowRequestKind`, the host's events, `PointerConstraint` from `@domicile-desktop/sdk/pointer-constraint`, and a `<webview>`'s asks). [`shell-simple`](/shells/simple)
 - `@domicile-desktop/sdk-react` has `useShellOptions` for your shell's options, `useRequests` for requests to a system service, `useNamedIcons` and `sharedIconTheme` for icons by name, `watchHost` to follow an attribute outside React, `useProvided` for a context that must be set, and `superseded` for a `searchFiles` call a newer one replaced. [With React](WRITING-A-SHELL.md#with-react)
 - Extensions can group tabs: `tabs.group`, `tabs.ungroup`, `tabGroups.get`, `query` and `update`, and `tabs.query({groupId})`, so Claude in Chrome runs on a desk. Your shell is not told of groups yet. [Extensions](SHELL-EXTENSIONS.md)
+- A shell that grabs its own chords binds gestures with the grammar `bindKeys` uses: `@domicile-desktop/sdk/gesture-binding` parses `swipe:4:left` or `edge:bottom`, says what to grab, follows a gesture's phases and picks the binding it fits, and `@domicile-desktop/sdk/desktop/gestures` has the types. [Gestures](architecture/GESTURES.md#bindings)
 
 ### Breaking changes
 

@@ -53,9 +53,17 @@ are not read for the line rules.
 nix run github:cprussin/domicile#approve -- <pull request>
 ```
 
-- Shows, in order: the pull request's title, author and description; why it
-  needs approval, as the gate's findings at that head grouped by rule, each
-  rule with what to check (`src/rules.ts`); the files changed; and the diff.
+- Shows, in order (`src/approve-view.ts`): the pull request's title, author
+  and description; a list of what needs approval; each package's policy
+  changes, read as sentences (`src/policy-changes.ts`): what it may now do,
+  no longer does, or does for a new reason, with the why, what to check and
+  the lines that use it; the new dependencies, with their versions; each
+  other file with a finding, with what to check (`src/rules.ts`) and its diff;
+  and last everything else, including the policy files' raw diffs, so nothing
+  the sentences leave out goes unseen. Every policy key has a describer or is
+  marked as no security matter, which the types require, and a key the schema
+  doesn't know stops the report rather than go unshown. Text from the pull
+  request is shown with its control, bidi and zero-width characters as text.
   Then it signs `domicile-gate approve`, the repository, the pull request and
   the findings' fingerprint with your GPG key, and posts the signature as a
   comment.
@@ -64,7 +72,7 @@ nix run github:cprussin/domicile#approve -- <pull request>
   (commits and trees, and only the file contents the checks read) and runs
   `src/findings.ts`, the gate's own checks, against them with the policy of
   the flake it was run from: main, for `github:cprussin/domicile#approve`. If
-  it can't, it says why and shows the diff alone.
+  it can't, it says why and shows GitHub's diff alone.
 - It lasts as long as what the findings judged (`src/held-fingerprint.ts`):
   each finding's rule and path, and its subject, which is exactly what it
   judged, such as the new dependency names or a package's policy keys before

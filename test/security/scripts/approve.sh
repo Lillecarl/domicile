@@ -61,7 +61,7 @@ report() {
     echo "The pull request moved while it was read: run approve again."
     return 1
   }
-  out="$(GIT_DIR="$cache" "$DOMICILE_GATE_FINDINGS" --base refs/gate/base --head "$head" 2>&1)" || {
+  out="$(GIT_DIR="$cache" "$DOMICILE_GATE_FINDINGS" --base refs/gate/base --head "$head" --view 2>&1)" || {
     echo "The gate's checks failed: $(tail -n 3 <<< "$out")"
     return 1
   }
@@ -99,34 +99,28 @@ set +e
   section "What it says it does"
   jq -r '.body // ""' <<< "$pr_json" | plain | sed 's/^/  /'
   if [ "$reported" = yes ]; then
-    section "Why it needs your approval ($(jq '.findings | length' <<< "$found") findings)"
-    jq -r --arg rule "${esc}[1;33m" --arg check "${esc}[36m" --arg off "${esc}[0m" \
-      '.findings | group_by(.rule) | to_entries[] |
-      (if .key > 0 then "" else empty end),
-      "\($rule)\(.value[0].rule | gsub("\u001b"; "^["))\($off)",
-      "  \($check)Check:\($off) \(.value[0].verify | gsub("\u001b"; "^["))",
-      (.value[] | "  • \(.path | gsub("\u001b"; "^[")): \(.why | gsub("\u001b"; "^["))")' <<< "$found" \
-      | sed 's/\r/^M/g'
+    # Policy changes as sentences, then each file with a finding and its diff,
+    # then everything else: escaped and colored by src/approve-view.ts.
+    jq -r .view <<< "$found"
   else
     section "Why it needs your approval"
     printf '  %s[1;31mThe gate'"'"'s report for this head is not available.%s[0m\n' "$esc" "$esc"
     printf '  %s\n' "$found" | plain
     echo "  See the security-gate check on the pull request for its findings."
+    echo
+    printf '%s[33m  Approving says you checked the diff below, and that the change does what\n' "$esc"
+    printf '  its description says and nothing else.%s[0m\n' "$esc"
+    section "Files changed ($(grep -c . <<< "$files" || true))"
+    plain <<< "$files" | sed 's/^/  /'
+    section "The diff"
+    # In color for less -R.
+    printf '%s\n' "$diff" \
+      | plain \
+      | sed -e "s/^\(diff --git \|index \|--- \|+++ \).*/${esc}[1m&${esc}[0m/" \
+        -e "s/^@@.*/${esc}[36m&${esc}[0m/" \
+        -e "s/^+.*/${esc}[32m&${esc}[0m/" \
+        -e "s/^-.*/${esc}[31m&${esc}[0m/"
   fi
-  echo
-  printf '%s[33m  Approving says you checked each of these in the diff below, and that the\n' "$esc"
-  printf '  change does what its description says and nothing else. It lasts while what\n'
-  printf '  these findings judged stays as it is: a merge or a change elsewhere keeps it.%s[0m\n' "$esc"
-  section "Files changed ($(grep -c . <<< "$files" || true))"
-  plain <<< "$files" | sed 's/^/  /'
-  section "The diff"
-  # In color for less -R.
-  printf '%s\n' "$diff" \
-    | plain \
-    | sed -e "s/^\(diff --git \|index \|--- \|+++ \).*/${esc}[1m&${esc}[0m/" \
-      -e "s/^@@.*/${esc}[36m&${esc}[0m/" \
-      -e "s/^+.*/${esc}[32m&${esc}[0m/" \
-      -e "s/^-.*/${esc}[31m&${esc}[0m/"
 # Through the shell, as git runs it, so PAGER may carry arguments.
 } | LESS="-R ${LESS:-}" sh -c "${PAGER:-less}"
 shown=("${PIPESTATUS[@]}")

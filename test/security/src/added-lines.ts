@@ -62,6 +62,7 @@ const parseAdded = (diff: string): AddedLine[] => {
   const added: AddedLine[] = [];
   let path: string | undefined;
   let inHunk = false;
+  let number = 0;
   for (const line of diff.split("\n")) {
     if (line.startsWith("diff --git ")) {
       path = undefined;
@@ -71,8 +72,11 @@ const parseAdded = (diff: string): AddedLine[] => {
       path = name === "/dev/null" ? undefined : unquote(name);
     } else if (line.startsWith("@@ ")) {
       inHunk = true;
+      // `@@ -a,b +c,d @@`: with -U0, every line of the hunk is added from c on.
+      number = Number(/ \+(\d+)/u.exec(line)?.[1] ?? 0);
     } else if (inHunk && path !== undefined && line.startsWith("+")) {
-      added.push({ line: line.slice(1), path });
+      added.push({ line: line.slice(1), number, path });
+      number += 1;
     }
   }
   return added;

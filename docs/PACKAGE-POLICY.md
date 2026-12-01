@@ -38,6 +38,11 @@ problem. The rest of `package.json`, such as a version bump, is not policy: the
 gate's other rules read it, as they always have. See
 [test/security](/test/security/README.md).
 
+`approve` reads a policy change as sentences, one for each entry added, removed
+or given a new why (`test/security/src/policy-changes.ts`). A new policy key
+needs a describer there, or a note that it is no security matter: the types
+won't build without one.
+
 ## Layers and clusters
 
 Written by hand and checked by [test/architecture](/test/architecture/README.md)

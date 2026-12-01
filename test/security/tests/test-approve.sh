@@ -25,7 +25,8 @@ gpg --batch --quiet --passphrase "" --quick-gen-key approver@t ed25519 sign neve
 
 mkdir "$WORK/bin"
 # The pull request, in a repository `approve` fetches from: main, and a head
-# that adds two workflows and a binary.
+# that adds two workflows, a binary, a package whose policy lets it run
+# programs, and a note with an escape sequence in it.
 REMOTE="$WORK/remote.git"
 git init -q -b main "$WORK/src"
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
@@ -33,6 +34,10 @@ mkdir -p "$WORK/src/.github"
 echo 'on: push' > "$WORK/src/.github/x.yml"
 echo 'on: pull_request' > "$WORK/src/.github/y.yml"
 printf '\0\1\2' > "$WORK/src/blob.bin"
+mkdir "$WORK/src/pkg"
+printf '{"name":"pkg","policy":{"capabilities":{"process":"Runs git to read the merge base."}}}\n' > "$WORK/src/pkg/package.json"
+printf 'Bun.spawn(["git"]);\n' > "$WORK/src/pkg/a.ts"
+printf 'plain\n\033[8mhidden\r\n' > "$WORK/src/notes.txt"
 git -C "$WORK/src" add -A
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q -m change
 HEAD_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
@@ -68,36 +73,50 @@ printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2
 expect "declining posts nothing" "no" "$([ -e "$WORK/comment" ] && echo yes || echo no)"
 expect "it shows the diff from the merge base to exactly the signed head" "yes" \
   "$(grep -qx "api -H Accept: application/vnd.github.diff repos/cprussin/domicile/compare/main...$HEAD_SHA" "$WORK/diffs" && echo yes || echo no)"
-expect "it pages the diff and links it on GitHub" "yes" \
+expect "it links the diff on GitHub" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null \
-    | grep -c -e '^the diff$' -e "^This diff on GitHub: https://github.com/cprussin/domicile/compare/main...$HEAD_SHA\$" \
-    | grep -qx 2 && echo yes || echo no)"
+    | grep -qx "This diff on GitHub: https://github.com/cprussin/domicile/compare/main...$HEAD_SHA" && echo yes || echo no)"
 
 shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
 # What it shows, without its own colors.
 uncolored() { sed -e 's/\x1b\[[0-9;]*m//g' <<< "$1"; }
 text="$(uncolored "$shown")"
+# The line a line of text is first on.
+line_of() { grep -n -m1 -F -e "$1" <<< "$text" | cut -d: -f1; }
 expect "it colors added lines" "yes" \
-  "$(grep -q $'\e\\[32m+added' <<< "$shown" && echo yes || echo no)"
+  "$(grep -q $'\e\\[32m+on: push' <<< "$shown" && echo yes || echo no)"
 expect "the diff's own escapes and carriage returns show as text" "yes" \
-  "$(grep -qF '+added ^[[8mhidden^M' <<< "$shown" && echo yes || echo no)"
+  "$(grep -qxF '+^[[8mhidden^M' <<< "$text" && echo yes || echo no)"
 
 expect "it shows the title, author and description, with their escapes as text" "yes" \
   "$(grep -qxF ' #7 Add a ^[[8mthing ' <<< "$text" && grep -qx "by someone, at $HEAD_SHA" <<< "$text" \
     && grep -qxF '  It adds the thing.^M' <<< "$text" && echo yes || echo no)"
-findings="$(sed -n '/^── Why it needs/,/^── Files changed/p' <<< "$text")"
-expect "it runs the gate's checks on the pull request and lists the findings by rule" "yes" \
-  "$(grep -q '^── Why it needs your approval (3 findings) ─' <<< "$findings" \
-    && grep -qx 'binary-file' <<< "$findings" && grep -qx 'sensitive-path' <<< "$findings" \
-    && [ "$(grep -c '^  Check: ' <<< "$findings")" = 2 ] \
-    && grep -q '^  • .github/x.yml: ' <<< "$findings" && grep -q '^  • .github/y.yml: ' <<< "$findings" \
-    && grep -q '^  • blob.bin: ' <<< "$findings" && echo yes || echo no)"
+index="$(sed -n '/^── Why it needs/,/^  Approving says/p' <<< "$text")"
+expect "it lists the findings, a policy change by what it allows" "yes" \
+  "$(grep -q '^── Why it needs your approval (1 policy change, 4 other findings) ─' <<< "$index" \
+    && grep -qx '  capability      pkg: may run programs (process)' <<< "$index" \
+    && grep -qx '  sensitive-path  .github/x.yml' <<< "$index" && grep -qx '  sensitive-path  .github/y.yml' <<< "$index" \
+    && grep -qx '  binary-file     blob.bin' <<< "$index" && grep -qx '  new-capability  pkg/a.ts' <<< "$index" \
+    && echo yes || echo no)"
+policy="$(sed -n '/^── Policy · pkg /,/^── /p' <<< "$text")"
+expect "it reads the policy change as a sentence, with its why and where it is used" "yes" \
+  "$(grep -qx '  + May run programs (process)' <<< "$policy" \
+    && grep -qx '      Why: "Runs git to read the merge base."' <<< "$policy" \
+    && grep -qx '      Where: pkg/a.ts:1  Bun.spawn(\["git"\]);' <<< "$policy" && echo yes || echo no)"
+expect "each other finding comes with what to check and its file's diff" "yes" \
+  "$(sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -q '^  Check: Read every changed line' \
+    && sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -qx '  +on: push' && echo yes || echo no)"
+expect "everything else comes last, with the policy file's raw diff" "yes" \
+  "$(sed -n '/^── Everything else (2 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
+    && [ "$(line_of '── Everything else')" -lt "$(line_of '+{"name":"pkg"')" ] && echo yes || echo no)"
 expect "it keeps its clone, holding no file contents but those the checks read" "yes" \
   "$(git -C "$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" config remote.origin.partialclonefilter | grep -qx blob:none && echo yes || echo no)"
-expect "it colors each section's heading and each rule" "yes" \
-  "$(grep -q $'^\e\\[1;36m── Why it needs' <<< "$shown" && grep -qx $'\e\\[1;33msensitive-path\e\\[0m' <<< "$shown" && echo yes || echo no)"
-expect "the findings come before the diff" "yes" \
-  "$([ "$(grep -n '^sensitive-path$' <<< "$text" | cut -d: -f1)" -lt "$(grep -n '^the diff$' <<< "$text" | cut -d: -f1)" ] && echo yes || echo no)"
+expect "it colors each section's heading, each rule and each added policy entry" "yes" \
+  "$(grep -q $'^\e\\[1;36m── Why it needs' <<< "$shown" && grep -q $'\e\\[1;33msensitive-path\e\\[0m' <<< "$shown" \
+    && grep -q $'\e\\[1;32m+\e\\[0m \e\\[1mMay run programs' <<< "$shown" && echo yes || echo no)"
+expect "the policy and the findings come before the rest of the diff" "yes" \
+  "$([ "$(line_of '── Policy · pkg')" -lt "$(line_of '── .github/x.yml')" ] \
+    && [ "$(line_of '── blob.bin')" -lt "$(line_of '── Everything else')" ] && echo yes || echo no)"
 
 not_available() {
   shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$@" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"

@@ -33,9 +33,9 @@ describe("addedLines", () => {
       );
     };
     expect(await addedLines("base", "head", run)).toEqual([
-      { line: "new one", path: "a.ts" },
-      { line: "+plus", path: "a.ts" },
-      { line: "x", path: "odd\tname.ts" },
+      { line: "new one", number: 1, path: "a.ts" },
+      { line: "+plus", number: 2, path: "a.ts" },
+      { line: "x", number: 1, path: "odd\tname.ts" },
     ]);
   });
 });

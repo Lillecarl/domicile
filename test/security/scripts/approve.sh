@@ -3,6 +3,7 @@
 # your GPG key and posts the signature as a comment, which reruns the gate.
 #
 #   nix run github:cprussin/domicile#approve -- <pull request>
+#   test/security/scripts/approve.sh <pull request>   # from a checkout
 #
 # Before asking, shows the pull request's description, what the gate found and
 # what to check for each finding, then the diff being signed, with a link to
@@ -27,8 +28,9 @@ diff="$(gh api -H "Accept: application/vnd.github.diff" "$compare")"
 files="$(gh api --paginate "$compare" --jq '.files[].filename')"
 
 # What the gate finds at this head, and what to check for each: the flake's
-# gate checks (DOMICILE_GATE_FINDINGS), run on the pull request's commits in a
-# clone kept under ~/.cache. It fetches commits and trees, and only the
+# gate checks (DOMICILE_GATE_FINDINGS), or without it the checks of the
+# checkout this script is in (after `bun install`), run on the pull request's
+# commits in a clone kept under ~/.cache. It fetches commits and trees, and only the
 # contents the checks read. DOMICILE_GATE_REMOTE overrides where it fetches
 # from. Prints the report, or why there is none, and fails without one: a
 # missing report leaves the diff to judge alone.
@@ -36,10 +38,16 @@ report() {
   local cache remote out
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/domicile-approve/${repo//\//-}.git"
   remote="${DOMICILE_GATE_REMOTE:-https://github.com/$repo}"
-  [ -n "${DOMICILE_GATE_FINDINGS:-}" ] || {
-    echo "This approve has no gate checks to run: run it with nix run."
-    return 1
-  }
+  local findings=("${DOMICILE_GATE_FINDINGS:-}")
+  if [ -z "${findings[0]}" ]; then
+    local checkout
+    checkout="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+    if [ ! -f "$checkout/test/security/src/findings.ts" ] || ! command -v bun >/dev/null; then
+      echo "This approve has no gate checks to run: run it with nix run, or from a checkout with bun."
+      return 1
+    fi
+    findings=(bun "$checkout/test/security/src/findings.ts" --checkout "$checkout")
+  fi
   if [ ! -d "$cache" ]; then
     out="$(git init -q --bare "$cache" 2>&1 &&
       git -C "$cache" remote add origin "$remote" 2>&1 &&
@@ -61,7 +69,7 @@ report() {
     echo "The pull request moved while it was read: run approve again."
     return 1
   }
-  out="$(GIT_DIR="$cache" "$DOMICILE_GATE_FINDINGS" --base refs/gate/base --head "$head" --view 2>&1)" || {
+  out="$(GIT_DIR="$cache" "${findings[@]}" --base refs/gate/base --head "$head" --view 2>&1)" || {
     echo "The gate's checks failed: $(tail -n 3 <<< "$out")"
     return 1
   }

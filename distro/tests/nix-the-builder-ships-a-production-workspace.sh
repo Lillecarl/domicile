@@ -2,7 +2,7 @@
 # Checks the flake's shell builder ships only its production workspace, and
 # still builds a shell from an entry.
 #
-# `shellWorkspace` is in every desktop's closure, so a development dependency,
+# The builder's workspace is in every desktop's closure, so a development dependency,
 # test or source map in it costs each install. `distro/shell-workspace.sh`
 # prunes it; `distro/tests/test-distro-stage.sh` covers the pruning in detail.
 set -euo pipefail
@@ -13,7 +13,8 @@ require_nix
 cd "$ROOT"
 
 builder="$(nix build --no-link --print-out-paths .#builder)"
-workspace="$(sed -n 's/.*--domicile \([^ ]*\).*/\1/p' "$builder")"
+# `.#builder` runs `.#domicile`'s, which runs the workspace beside it.
+workspace="$(sed -n 's|.*exec \(/nix/store/[^ ]*\)/builder .*|\1|p' "$builder")/workspace"
 [ -d "$workspace/tools/builder" ] || {
   echo "the builder names no workspace: $(cat "$builder")" >&2
   exit 1

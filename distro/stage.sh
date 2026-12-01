@@ -3,20 +3,31 @@
 #
 #   distro/stage.sh <binaries> <engine> <bun> <workspace> <rev> <stage>
 #
-# - <binaries>: the Rust binaries `flake.nix` installs, built by
-#   `distro/binaries.sh`.
+# - <binaries>: the Rust binaries `distro/binaries.sh` builds.
 # - <engine>: the engine release, unpacked: the directory holding `chrome`.
 # - <bun>: the bun binary the shell builder runs with. It also installs the
-#   builder's modules.
+# - <workspace>: a checkout after `distro/build-workspace.sh`.
 # - <workspace>: a checkout after `distro/build.sh`'s workspace build.
 # - <rev>: <workspace>'s commit, whose version the shipped packages carry,
 #   unless `DOMICILE_RELEASE=1`, when they carry their own.
 # - <stage>: created; `<stage>/usr` is the tree.
 #
-# The layout is `domicilePackage`'s in `flake.nix` with `/usr` as the prefix,
-# so `domicile` finds every part beside itself
-# (docs/architecture/THE-DOMICILE-BINARY.md). Machine configuration (PAM,
-# limits, AppArmor) differs by distribution and is in `distro/nfpm.yaml`.
+# `domicile` finds every part beside itself in this layout
+# (docs/architecture/THE-DOMICILE-BINARY.md). The distribution packages and
+# the flake's `.#domicile` (`distro/nix/package.nix`) are both this tree.
+# Machine configuration (PAM, limits, AppArmor) differs by distribution and is
+# in `distro/nfpm.yaml`.
+#
+# What the flake sets, and the default without it:
+#
+# - `DOMICILE_PREFIX`: where the tree is installed, so the paths written into
+#   it are right. `/usr`; the flake's is its store path. The tree is
+#   `<stage><prefix>`.
+# - `DOMICILE_LINK_ENGINE=1`: links <engine> instead of copying it. The flake's
+#   engine is its own store path.
+# - `DOMICILE_WORKSPACE_MODULES`: the builder's production modules, installed
+#   already. Without it they are installed here, which needs the network the
+#   flake's build has not got.
 set -euo pipefail
 
 [ "$#" -eq 6 ] || {
@@ -44,7 +55,7 @@ shell_dir() { # name
 APP_MODULES=(settings history)
 
 # What `domicile` resolves at run time, and where `PREFIX` puts it.
-PREFIX=/usr
+PREFIX="${DOMICILE_PREFIX:-/usr}"
 USR="$STAGE$PREFIX"
 LIBEXEC="$USR/libexec/domicile"
 ICONS="$PREFIX/share/domicile/icons"
@@ -60,7 +71,7 @@ need() { # path, what
 for program in "${PROGRAMS[@]}"; do
   need "$BINARIES/$program" "binary $program"
 done
-# The files `domicileEngine`'s install check requires.
+# The files the flake's engine (`distro/nix/engine.nix`) checks for.
 for file in chrome libdomicile_engine.so; do
   need "$ENGINE/$file" "engine file $file"
 done
@@ -81,26 +92,35 @@ for program in "${PROGRAMS[@]}"; do
   install -m 755 "$BINARIES/$program" "$USR/bin/$program"
 done
 
-# `man domicile` and `man domicile-<command>`, as in `flake.nix`.
+# `man domicile` and `man domicile-<command>`.
 "$USR/bin/domicile" help --man "$USR/share/man/man1"
 
-# Tab completion for each shell, as in `flake.nix`.
+# Tab completion for each shell.
 "$ROOT/distro/install-completions.sh" "$USR/bin/domicile" "$USR/share"
 
 # Unmodified. On a distribution, `libEGL.so.1` and the GSettings schemas are on
-# the default paths, so the engine needs no wrapper, unlike in `flake.nix`.
-cp -a "$ENGINE" "$LIBEXEC/engine"
+# the default paths, so the engine needs no wrapper. The flake's engine has one
+# (`distro/nix/engine.nix`).
+if [ "${DOMICILE_LINK_ENGINE:-}" = 1 ]; then
+  ln -s "$ENGINE" "$LIBEXEC/engine"
+else
+  cp -a "$ENGINE" "$LIBEXEC/engine"
+fi
 
-# What `domicile --version` prints first, as `domicilePackage` in `flake.nix`.
+# What `domicile --version` prints first.
 "$ROOT/distro/version-file.sh" "$WORKSPACE" "$REV" >"$LIBEXEC/version"
 
 install -m 755 "$BUN" "$LIBEXEC/bun"
 install -m 755 "$ROOT/distro/builder" "$LIBEXEC/builder"
 install -m 755 "$ROOT/distro/electron-host" "$LIBEXEC/electron-host"
 
-# What the builder and `electron-host` need, as in `shellWorkspace` in
-# `flake.nix`.
-"$ROOT/distro/shell-workspace.sh" modules "$BUN" "$WORKSPACE" "$LIBEXEC/workspace"
+# What the builder and `electron-host` need.
+if [ -n "${DOMICILE_WORKSPACE_MODULES:-}" ]; then
+  cp -a "$DOMICILE_WORKSPACE_MODULES" "$LIBEXEC/workspace"
+  chmod -R u+w "$LIBEXEC/workspace"
+else
+  "$ROOT/distro/shell-workspace.sh" modules "$BUN" "$WORKSPACE" "$LIBEXEC/workspace"
+fi
 "$ROOT/distro/shell-workspace.sh" files "$BUN" "$WORKSPACE" "$LIBEXEC/workspace"
 # A release ships the versions changesets gave the packages.
 if [ "${DOMICILE_RELEASE:-}" != 1 ]; then
@@ -116,8 +136,7 @@ for module in "${APP_MODULES[@]}"; do
   cp -a "$WORKSPACE/apps/$module/.vite/app" "$LIBEXEC/app-modules/$module"
 done
 
-# Fills `@bin@`, `@icon@` and `@preview@` in a template from `distro/nix/`, as
-# `substitute` does in `flake.nix`.
+# Fills `@bin@`, `@icon@` and `@preview@` in a template from `distro/share/`.
 fill() { # template, destination, icon name
   local icon="${3:-}"
   mkdir -p "$(dirname "$2")"

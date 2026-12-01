@@ -45,14 +45,14 @@ setup() {
   git -C "$WORK/repo" config user.email renovate@example.invalid
   git -C "$WORK/repo" config user.name renovate
   mkdir -p "$WORK/repo/.github/scripts" "$WORK/repo/.changeset" \
-    "$WORK/repo/platform/sdk/core"
+    "$WORK/repo/platform/sdk/core" "$WORK/repo/distro/nix"
   echo layer-4.5.4 >"$WORK/repo/layer.js"
   cp "$FIXUP" "$ROOT/.github/scripts/writeback-push.sh" "$WORK/repo/.github/scripts/"
   echo '{"catalog":{"zod":"^4.5.4"}}' >"$WORK/repo/package.json"
   echo lock-4.5.4 >"$WORK/repo/bun.lock"
   echo "# changesets" >"$WORK/repo/.changeset/README.md"
   printf '  outputHash = "%s";\n  outputHash = "%s";\n' "$OLD_NM" "$OLD_SM" \
-    >"$WORK/repo/flake.nix"
+    >"$WORK/repo/distro/nix/workspace.nix"
   git -C "$WORK/repo" add -A
   git -C "$WORK/repo" commit -qm main
   git -C "$WORK/repo" remote add origin "$WORK/remote"
@@ -113,7 +113,7 @@ expect "the generated files bundle the new version" layer-4.6.7 \
   "$(remote_file layer.js)"
 expect "the node-modules hash is refreshed" \
   "$(printf '  outputHash = "%s";\n  outputHash = "%s";' "$NEW_NM" "$OLD_SM")" \
-  "$(remote_file flake.nix)"
+  "$(remote_file distro/nix/workspace.nix)"
 expect "an empty changeset is added" "$(printf -- '---\n---')" \
   "$(remote_file .changeset/renovate-all.md)"
 expect "domicile CI authors the commit" ci@domicile.invalid \

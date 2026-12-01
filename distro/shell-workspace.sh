@@ -2,7 +2,7 @@
 # Lays out the workspace the shell builder and `electron-host` run from: the
 # builder, manganese and `electron-host`, the workspace packages they link,
 # and their production modules.
-# `distro/stage.sh` and `shellWorkspace` in `flake.nix` both run it.
+# `distro/stage.sh` and the flake's `distro/nix/workspace.nix` both run it.
 #
 #   distro/shell-workspace.sh modules <bun> <workspace> <out>
 #   distro/shell-workspace.sh files <bun> <workspace> <out>
@@ -28,7 +28,7 @@ ROOTS=(tools/builder shells/manganese/shell platform/app-runtimes/electron)
 # Every manifest is copied because the frozen install checks the lockfile
 # against all of them. Each workspace package's version is set to 0.0.0, in its
 # manifest and in `bun.lock`, so the tree, a fixed-output derivation in
-# `flake.nix`, does not change with a version bump. `files` copies the real
+# `distro/nix/workspace.nix`, does not change with a version bump. `files` copies the real
 # manifests over these.
 modules() {
   mkdir -p "$OUT"

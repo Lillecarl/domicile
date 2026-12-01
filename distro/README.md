@@ -7,8 +7,10 @@ How Domicile is packaged, and the tests of it.
   (`aur.sh`).
 - `share/`: files every distribution installs, the Nix packages included:
   the login session, launchers, portal, systemd targets and D-Bus service.
-- `nix/`: the NixOS and Home Manager modules.
-- `tests/`, `lib/`: checks of the above and of `flake.nix`.
+- `nix/`: the flake's `.#domicile`, which is `stage.sh`'s tree built with
+  `binaries.sh` and `build-workspace.sh`, and the NixOS and Home Manager
+  modules.
+- `tests/`, `lib/`: checks of the above and of the flake.
 
 ## Test
 

@@ -43,7 +43,7 @@ for attr in node-modules shell-modules; do
     echo "nix build .#$attr failed for a reason other than a stale hash" >&2
     exit 1
   fi
-  sed -i "s|$specified|$got|" flake.nix
+  sed -i "s|$specified|$got|" distro/nix/workspace.nix
 done
 
 # `renovate/all` gets `.changeset/renovate-all.md`.

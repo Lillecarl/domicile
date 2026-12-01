@@ -39,8 +39,9 @@ grep -qE '^domicile [^|]+\|commit +[0-9a-f]{40}(-dirty)?\|engine +s[0-9a-f]{12},
   echo "domicile --version does not name the version, commit and engine: $version" >&2
   exit 1
 }
+# `electron-host` runs `main.ts` from the workspace beside it.
 [ -x "$out/libexec/domicile/electron-host" ] &&
-  [ -f "$(sed -n 's/^exec [^ ]* \([^ ]*\) .*/\1/p' "$out/libexec/domicile/electron-host")" ] || {
+  [ -f "$out/libexec/domicile/workspace/platform/app-runtimes/electron/src/main.ts" ] || {
   echo "libexec/domicile/electron-host is missing or runs no main.ts, so" >&2
   echo "  domicile open --electron has nothing to run apps with" >&2
   exit 1

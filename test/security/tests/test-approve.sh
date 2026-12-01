@@ -125,7 +125,13 @@ expect "the policy and the findings come before the rest of the diff" "yes" \
     && [ "$(line_of '── e.ts')" -lt "$(line_of '── Everything else')" ] && echo yes || echo no)"
 
 not_available() {
-  shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$@" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
+  not_available_from "$ROOT/scripts/approve.sh" "$@"
+}
+# As `not_available`, running the approve.sh at <script>.
+not_available_from() { # script, command and arguments to run it under...
+  local script="$1"
+  shift
+  shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$@" "$script" 7 2>/dev/null)"
   text="$(uncolored "$shown")"
   grep -q "report for this head is not available" <<< "$text" && grep -qx 'the diff' <<< "$text" \
     && ! grep -q '^sensitive-path$' <<< "$text" && printf '%s\n' "$text"
@@ -136,8 +142,15 @@ expect "a pull request that moved while it was read is not checked, and it says 
     git -C "$REMOTE" update-ref refs/pull/7/head "$HEAD_SHA")"
 expect "a fetch that fails says what git answered, and it still shows the diff" "yes" \
   "$(not_available env DOMICILE_GATE_REMOTE="file://$WORK/nowhere.git" | grep -q "Couldn't fetch the pull request from file://$WORK/nowhere.git" && echo yes || echo no)"
-expect "run without the flake's gate checks, it says how to get them" "yes" \
-  "$(not_available env -u DOMICILE_GATE_FINDINGS | grep -q 'run it with nix run' && echo yes || echo no)"
+expect "run from a checkout without the flake's gate checks, it runs the checkout's" "yes" \
+  "$(printf 'n\n' | PATH="$WORK/bin:$PATH" env -u DOMICILE_GATE_FINDINGS "$ROOT/scripts/approve.sh" 7 2>/dev/null |
+    sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
+# The script alone, outside a checkout.
+mkdir -p "$WORK/lone/test/security/scripts"
+cp "$ROOT/scripts/approve.sh" "$WORK/lone/test/security/scripts/"
+expect "run outside a checkout without the flake's gate checks, it says how to get them" "yes" \
+  "$(not_available_from "$WORK/lone/test/security/scripts/approve.sh" env -u DOMICILE_GATE_FINDINGS |
+    grep -q 'run it with nix run, or from a checkout with bun' && echo yes || echo no)"
 
 # Quitting the pager before the end of a long diff still asks to sign.
 printf '#!/usr/bin/env bash\nread -r line\n' > "$WORK/bin/quitter"

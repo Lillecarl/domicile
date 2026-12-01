@@ -75,6 +75,8 @@ are not read for the line rules.
 
 ```sh
 nix run github:cprussin/domicile#approve -- <pull request>
+# or, from a checkout after `bun install`:
+test/security/scripts/approve.sh <pull request>
 ```
 
 - Shows, in order (`src/approve-view.ts`): the pull request's title, author
@@ -98,7 +100,8 @@ nix run github:cprussin/domicile#approve -- <pull request>
   request's commits into a partial clone under `~/.cache/domicile-approve`
   (commits and trees, and only the file contents the checks read) and runs
   `src/findings.ts`, the gate's own checks, against them with the policy of
-  the flake it was run from: main, for `github:cprussin/domicile#approve`. If
+  the flake it was run from: main, for `github:cprussin/domicile#approve`, or
+  of the checkout `scripts/approve.sh` is in. If
   it can't, it says why and shows GitHub's diff alone.
 - It lasts as long as what the findings judged (`src/held-fingerprint.ts`):
   each finding's rule and path, and its subject, which is exactly what it

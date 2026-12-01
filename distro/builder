@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds a shell from an entry or a package: `domicileBuilder` in `flake.nix`,
-# with the bun and workspace this package installs beside it.
+# Builds a shell from an entry or a package, with the bun and workspace this
+# package installs beside it. The flake's `.#domicile` installs it too.
 here="$(dirname "$(readlink -f "$0")")"
 exec "$here/bun" "$here/workspace/tools/builder/src/main.ts" \
   --domicile "$here/workspace" "$@"

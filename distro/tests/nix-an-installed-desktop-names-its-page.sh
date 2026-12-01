@@ -4,7 +4,8 @@
 #
 # A wrapper can reference a store path its derivation does not depend on.
 # `nix build` succeeds, and the desktop fails on the machine that installs it.
-# A wrapper without `domicile-page-<name>` starts `domicile` with no shell.
+# A wrapper without its shell's `libexec/domicile/shells/<name>/shell.js`
+# starts `domicile` with no shell.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -35,12 +36,10 @@ for name in manganese simple; do
 
   # Match the string instead of piping into `grep -q`: under `pipefail`, the
   # writer can get SIGPIPE when grep exits early.
-  case "$paths" in
-    (*"domicile-page-$name"*) ;;
-    (*)
-      echo "$name: names no page of its own, so it is not a desktop" >&2
-      exit 1
-      ;;
-  esac
+  page="$(printf '%s\n' "$paths" | grep -m1 "/libexec/domicile/shells/$name/shell.js$" || true)"
+  [ -n "$page" ] && [ -f "$page" ] || {
+    echo "$name: names no page of its own, so it is not a desktop" >&2
+    exit 1
+  }
   echo "$name names a page and every path it names is in the store"
 done

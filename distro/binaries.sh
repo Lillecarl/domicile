@@ -25,7 +25,7 @@ mapfile -t PROGRAMS < <(grep -v '^#' distro/programs)
 
 # `domicile-compositor` and `domicile-recorder` are named because
 # `default-members` omits them. Each binary is named so the test-only ones are
-# not built, as in `flake.nix`.
+# not built.
 args=(-p domicile-compositor -p domicile-launch -p domicile-app-host -p domicile-miracast -p domicile-recorder)
 for program in "${PROGRAMS[@]}"; do
   args+=(--bin "$program")

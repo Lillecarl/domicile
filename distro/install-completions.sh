@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes `domicile`'s tab completion where each shell looks for it, under
-# <share>: install-completions.sh <domicile> <share>. `flake.nix` and
-# `stage.sh` run it.
+# <share>: install-completions.sh <domicile> <share>. `stage.sh` runs it, for
+# the flake's package too.
 set -euo pipefail
 domicile="$1"
 share="$2"

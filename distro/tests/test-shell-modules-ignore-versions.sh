@@ -2,7 +2,7 @@
 # Tests that `distro/shell-workspace.sh modules` lays out the same tree
 # whatever the workspace packages' versions are.
 #
-# `flake.nix` builds that tree as a fixed-output derivation, so a version in it
+# The flake builds that tree as a fixed-output derivation, so a version in it
 # would change its hash on every "Version packages" pull request.
 set -u
 
@@ -20,8 +20,8 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 
-# The manifests and lockfile `modules` reads, as `workspaceManifests` in
-# `flake.nix` holds them.
+# The manifests and lockfile `modules` reads, as `manifests` in
+# `distro/nix/workspace.nix` holds them.
 manifests() { # out
   mkdir -p "$1"
   cp "$ROOT/package.json" "$ROOT/bun.lock" "$ROOT/bunfig.toml" "$1/"
@@ -35,7 +35,7 @@ manifests() { # out
 modules() { # workspace, out
   HOME="$WORK/home" bash "$SHELL_WORKSPACE" modules "$BUN" "$1" "$2" >"$WORK/log" 2>&1 ||
     { fail "modules runs" "$(tail -20 "$WORK/log")"; return 1; }
-  # As `shellModules` in `flake.nix`: bun links these at random.
+  # As `shellModules` in `distro/nix/workspace.nix`: bun links these at random.
   find "$2/node_modules/.bun" -mindepth 3 -maxdepth 3 \
     -type d -path '*/node_modules/.bin' -exec rm -rf {} +
 }

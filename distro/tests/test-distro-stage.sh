@@ -36,16 +36,14 @@ holds_line() { # what, file, line
   fi
 }
 
-# The binaries `flake.nix` copies into `bin/`, so the two packagings cannot
-# drift apart.
-FLAKE_BINARIES="$(grep -o 'cp ${domicileBinaries}/bin/[a-z-]*' "$ROOT/flake.nix" |
-  sed 's|.*/bin/||' | sort -u)"
+# The binaries `distro/binaries.sh` builds and `bin/` holds.
+PROGRAMS="$(grep -v '^#' "$ROOT/distro/programs" | sort -u)"
 
 # ---- stand-in inputs -------------------------------------------------------
 
 BINARIES="$WORK/binaries"
 mkdir -p "$BINARIES"
-for binary in $FLAKE_BINARIES; do
+for binary in $PROGRAMS; do
   printf '#!/bin/sh\necho %s\n' "$binary" >"$BINARIES/$binary"
   chmod +x "$BINARIES/$binary"
 done
@@ -155,15 +153,15 @@ USR="$STAGE/usr"
 LIBEXEC="$USR/libexec/domicile"
 
 echo "domicile finds its parts beside itself"
-for binary in $FLAKE_BINARIES; do
+for binary in $PROGRAMS; do
   if [ -x "$USR/bin/$binary" ] && [ ! -L "$USR/bin/$binary" ]; then
-    ok "bin/$binary is a copy, as in the flake"
+    ok "bin/$binary is a copy"
   else
-    fail "bin/$binary is a copy, as in the flake" \
+    fail "bin/$binary is a copy" \
       "missing or a symlink; \`current_exe\` would not find libexec beside it"
   fi
 done
-expect "bin holds only what the flake installs" "$FLAKE_BINARIES" \
+expect "bin holds only what distro/programs lists" "$PROGRAMS" \
   "$(ls "$USR/bin" | sort)"
 [ -x "$LIBEXEC/engine/chrome" ] && [ -f "$LIBEXEC/engine/locales/en-US.pak" ] &&
   ok "the engine is libexec/domicile/engine, as unpacked" ||
@@ -249,15 +247,15 @@ holds_line "the Miracast unit runs domicile-miracast" "$MIRACAST" "ExecStart=/us
 holds_line "the Miracast unit ends with the desk" "$MIRACAST" "PartOf=graphical-session.target"
 for unit in domicile-session.target domicile-session-shutdown.target; do
   cmp -s "$ROOT/distro/share/$unit" "$USR/lib/systemd/user/$unit" &&
-    ok "$unit is the flake's" ||
-    fail "$unit is the flake's" "missing or different"
+    ok "$unit is distro/share's" ||
+    fail "$unit is distro/share's" "missing or different"
 done
 cmp -s "$ROOT/distro/share/domicile.portal" "$USR/share/xdg-desktop-portal/portals/domicile.portal" &&
-  ok "domicile.portal is the flake's" ||
-  fail "domicile.portal is the flake's" "missing or different"
+  ok "domicile.portal is distro/share's" ||
+  fail "domicile.portal is distro/share's" "missing or different"
 cmp -s "$ROOT/distro/share/domicile-portals.conf" "$USR/share/xdg-desktop-portal/domicile-portals.conf" &&
-  ok "domicile-portals.conf is the flake's" ||
-  fail "domicile-portals.conf is the flake's" "missing or different"
+  ok "domicile-portals.conf is distro/share's" ||
+  fail "domicile-portals.conf is distro/share's" "missing or different"
 holds_line "the domicile group is declared" "$USR/lib/sysusers.d/domicile.conf" \
   "g domicile -"
 
@@ -296,6 +294,41 @@ holds_line "Logout runs domicile log-out" \
 
 left="$(grep -rlE '@[a-z]+@' "$USR/share" 2>/dev/null)"
 expect "no placeholder is left unfilled" "" "$left"
+
+# ---- the flake's tree ------------------------------------------------------
+
+echo "the flake's tree: its store path as the prefix, its engine linked"
+FLAKE_OUT=/nix/store/00000000000000000000000000000000-domicile
+MODULES="$WORK/modules"
+"$ROOT/distro/shell-workspace.sh" modules "$BUN" "$WORKSPACE" "$MODULES" >/dev/null 2>&1 ||
+  fail "the stand-in modules install" "shell-workspace.sh modules failed"
+# Marks these modules, which a second install would not have.
+put "$MODULES/given" given
+if out="$(DOMICILE_PREFIX="$FLAKE_OUT" DOMICILE_LINK_ENGINE=1 DOMICILE_WORKSPACE_MODULES="$MODULES" \
+  "$STAGE_SH" "$BINARIES" "$ENGINE" "$BUN" "$WORKSPACE" "$REV" "$WORK/flake" 2>&1)"; then
+  FLAKE_TREE="$WORK/flake$FLAKE_OUT"
+  [ -x "$FLAKE_TREE/bin/domicile" ] &&
+    ok "the tree is under the prefix" ||
+    fail "the tree is under the prefix" "$(ls -R "$WORK/flake" 2>&1 | head)"
+  expect "the engine is a link to the one given" "$ENGINE" \
+    "$(readlink "$FLAKE_TREE/libexec/domicile/engine")"
+  [ -f "$FLAKE_TREE/libexec/domicile/workspace/given" ] &&
+    [ -f "$FLAKE_TREE/libexec/domicile/workspace/tools/builder/src/main.ts" ] &&
+    ok "the workspace is the modules given, with the packages' files" ||
+    fail "the workspace is the modules given, with the packages' files" \
+      "$(ls "$FLAKE_TREE/libexec/domicile/workspace" 2>&1)"
+  [ -f "$MODULES/tools/builder/node_modules/vite/index.js" ] && [ ! -e "$MODULES/tools/builder/src" ] &&
+    ok "the modules given are left as they were" ||
+    fail "the modules given are left as they were" "$(ls -R "$MODULES/tools/builder" 2>&1 | head)"
+  holds_line "the session runs the prefix's domicile" \
+    "$FLAKE_TREE/share/wayland-sessions/domicile.desktop" "Exec=$FLAKE_OUT/bin/domicile"
+  icon="$(sed -n 's/^Icon=//p' "$FLAKE_TREE/share/applications/domicile-history.desktop" 2>/dev/null)"
+  [ "${icon#"$FLAKE_OUT"/}" != "$icon" ] && [ -f "$WORK/flake$icon" ] &&
+    ok "launcher icons are under the prefix" ||
+    fail "launcher icons are under the prefix" "Icon=$icon"
+else
+  fail "stage.sh succeeds for the flake" "$out"
+fi
 
 # ---- incomplete inputs -----------------------------------------------------
 

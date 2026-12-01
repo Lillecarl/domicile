@@ -212,7 +212,7 @@ pub fn open_own_app(command: &str, name: &str, page: Option<OsString>) -> ExitCo
 }
 
 /// The file naming the installed version and commit: `libexec/domicile/version`.
-/// `flake.nix` and `distro/stage.sh` write it.
+/// `distro/stage.sh` writes it, for the flake's package too.
 pub fn version_file(binary: &Path) -> PathBuf {
     libexec(binary).join("version")
 }

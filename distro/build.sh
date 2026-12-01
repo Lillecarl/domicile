@@ -21,8 +21,8 @@
 # packages ship upstream's bun binary, the source of `.#bun`. `bun run turbo`
 # runs the tools under it on bun (`bunfig.toml`'s `[run] bun`).
 #
-# Builds the workspace in this checkout, as `shellPage`, `appModule` and
-# `shellWorkspace` do in `flake.nix`.
+# Builds the workspace in this checkout with `distro/build-workspace.sh`, as
+# the flake's `.#domicile` does.
 set -euo pipefail
 
 [ "$#" -eq 2 ] || {
@@ -66,18 +66,10 @@ ENGINE_TARBALL="$(store_path .#engine.src)"
 BUN_ZIP="$(store_path .#bun.src)"
 
 echo "== the workspace =="
-# As `nodeModules` and `sharedShellConfigure`: no install scripts, and `CI`
-# stops turbo's `//#build:install-modules` from installing again.
+# No install scripts, as in the flake's `nodeModules`.
 export CI=1 TURBO_TELEMETRY_DISABLED=1
 bun install --frozen-lockfile --ignore-scripts --no-progress
-bun run turbo run prepare build \
-  --filter "@domicile-desktop/manganese..." --no-daemon
-bun run turbo build:vite --no-daemon \
-  --filter ./shells/manganese/shell \
-  --filter ./shells/simple \
-  --filter ./shells/splash \
-  --filter ./apps/history \
-  --filter ./apps/settings
+distro/build-workspace.sh
 
 echo "== the engine and bun =="
 mkdir -p "$WORK/engine" "$WORK/bun"

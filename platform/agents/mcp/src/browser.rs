@@ -18,6 +18,7 @@ use domicile_atspi::MOST;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Browser {
     Snapshot,
+    Text,
     Click,
     Drag,
     Scroll,
@@ -34,6 +35,11 @@ pub(super) const SHELL: &str = domicile_protocol::SHELL_WINDOW;
 
 /// The longest name or value a snapshot shows of one element, in characters.
 const LONGEST: usize = 200;
+
+/// The most a snapshot answers in bytes, or `browser_text` in characters,
+/// before it is cut: about 12,000 tokens, which a client reads in one go
+/// rather than spilling it into a file the agent then has to search.
+const MOST_ANSWER: usize = 50_000;
 
 /// How long a read waits for a page to stop loading, and `open` for its
 /// window to be listed.
@@ -65,6 +71,15 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
                 "ref": {"type": "string", "description": "Read only this element and what it holds."},
                 "view": view.clone(),
                 "from": {"type": "integer", "minimum": 0, "description": "Skip this many elements, to read on where a snapshot was cut."},
+            }),
+            vec![],
+        ),
+        Browser::Text => (
+            "Read a browser window's page, or one of its views, as plain text once it stops loading: a line for each paragraph, list item and table row, headings marked with #, and no refs. A fraction of browser_snapshot's size: use it to read an article or a result, and browser_snapshot to find what to act on. An Electron app such as Claude or Slack draws its page in views: name one with `view`. A long page is cut at a line: read on with `from`.",
+            json!({
+                "window": window,
+                "view": view.clone(),
+                "from": {"type": "integer", "minimum": 0, "description": "Skip this many characters, to read on where the text was cut."},
             }),
             vec![],
         ),
@@ -199,7 +214,7 @@ fn whole(arguments: &Map<String, Value>) -> bool {
 /// Whether `tool` acts on a window, rather than reading it.
 pub(super) fn acts(tool: Browser) -> bool {
     match tool {
-        Browser::Snapshot | Browser::Screenshot => false,
+        Browser::Snapshot | Browser::Text | Browser::Screenshot => false,
         Browser::Click
         | Browser::Drag
         | Browser::Scroll
@@ -715,6 +730,20 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
             };
             Ok(part_of(page, element, from)?.map(|lines| said(true, lines)))
         }
+        Browser::Text if page.window == SHELL => Ok(Err(
+            "browser_text reads a page, not the shell's own: read it with browser_snapshot"
+                .to_string(),
+        )),
+        Browser::Text => {
+            let from = match arguments.get("from") {
+                None => 0,
+                Some(from) => match from.as_u64() {
+                    Some(from) => from as usize,
+                    None => return Ok(Err(format!("from is a count of characters, not {from}"))),
+                },
+            };
+            Ok(text_of(page, from)?.map(|text| said(true, text)))
+        }
         Browser::Click if element.is_none() => {
             let Some(at) = arguments.get("at") else {
                 return Ok(Err(
@@ -1070,8 +1099,8 @@ const GROUPING: [&str; 4] = ["generic", "none", "presentation", "LineBreak"];
 /// one element a line: its role, name, ref after `prefix`, value and states.
 /// Ignored and unnamed grouping nodes give their place to their children, and
 /// text that repeats its parent's name is left out, as are the text boxes
-/// that split a text's name into lines. At most [`MOST`] elements, then a
-/// line saying it was cut.
+/// that split a text's name into lines. At most [`MOST`] elements, or
+/// [`MOST_ANSWER`] bytes, then a line saying it was cut.
 ///
 /// What `marks` holds is left out: one line for each element marked, and
 /// [`HIDDEN`] for any name or value that says what one holds.
@@ -1120,8 +1149,9 @@ fn outline_from(
             None => String::new(),
         };
         outline.lines.push_str(&format!(
-            "… cut at {MOST} elements: read on with browser_snapshot's from {}{view}\n",
-            from + MOST
+            "… cut after {} elements: read on with browser_snapshot's from {}{view}\n",
+            outline.listed - from,
+            outline.listed
         ));
     } else if from > 0 && outline.listed <= from {
         outline.lines.push_str(&format!(
@@ -1139,7 +1169,8 @@ struct Outline {
     from: usize,
     /// How many elements it came to, those left out included.
     listed: usize,
-    /// Whether it stopped at [`MOST`] with elements left.
+    /// Whether it stopped at [`MOST`] elements or [`MOST_ANSWER`] bytes with
+    /// elements left.
     cut: bool,
 }
 
@@ -1168,7 +1199,7 @@ fn write_node(
         && role != "InlineTextBox"
         && !(name.is_empty() && GROUPING.contains(&role))
         && !(role == "StaticText" && (name.is_empty() || name == parent_name));
-    if shown && outline.listed >= outline.from + MOST {
+    if shown && (outline.listed >= outline.from + MOST || outline.lines.len() >= MOST_ANSWER) {
         outline.cut = true;
         return;
     }
@@ -1202,6 +1233,10 @@ fn write_node(
                 "focused" | "disabled" | "required" | "readonly" | "modal" if value == true => {
                     lines.push(' ');
                     lines.push_str(state);
+                }
+                // A token: "true", or what is wrong, such as "spelling".
+                "invalid" if value.as_str().is_some_and(|value| value != "false") => {
+                    lines.push_str(" invalid");
                 }
                 "checked" | "pressed" | "expanded" | "selected" => {
                     lines.push_str(&format!(" {state}={value}"));
@@ -1326,5 +1361,189 @@ fn shortened(text: &str) -> String {
     match text.char_indices().nth(LONGEST) {
         Some((cut, _)) => format!("{}…", &text[..cut]),
         None => text.to_string(),
+    }
+}
+
+/// Roles that run on within a line of text rather than start one.
+const INLINE: [&str; 12] = [
+    "StaticText",
+    "link",
+    "emphasis",
+    "strong",
+    "code",
+    "mark",
+    "superscript",
+    "subscript",
+    "time",
+    "insertion",
+    "deletion",
+    "image",
+];
+
+/// Roles of a table's cells, which share their row's line.
+const CELLS: [&str; 4] = ["cell", "gridcell", "columnheader", "rowheader"];
+
+/// Once it loads, the page or view as plain text from character `from`, cut
+/// at a line before [`MOST_ANSWER`] characters, or why it can't be read.
+fn text_of<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    from: usize,
+) -> io::Result<Result<String, String>> {
+    let note = match loaded(page)? {
+        Ok(note) => note,
+        Err(why) => return Ok(Err(why)),
+    };
+    let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
+    page.title = tree["nodes"][0]["name"]["value"]
+        .as_str()
+        .map(str::to_string);
+    Ok(Ok(noted(note, paged(&lines_of(&tree), from))))
+}
+
+/// `lines` from character `from`, each with its line break, up to the last
+/// whole line within [`MOST_ANSWER`] characters, then a line saying where it
+/// was cut. A first line longer than that is cut within it.
+fn paged(lines: &[String], from: usize) -> String {
+    let total: usize = lines.iter().map(|line| line.chars().count() + 1).sum();
+    if from > 0 && from >= total {
+        return format!("… it holds {total} characters, so none from {from}\n");
+    }
+    let mut text = String::new();
+    let mut at = 0;
+    let mut taken = 0;
+    for line in lines {
+        let length = line.chars().count() + 1;
+        if at + length <= from {
+            at += length;
+            continue;
+        }
+        // Where `from` falls within the line.
+        let within = from.saturating_sub(at);
+        let rest: String = line.chars().skip(within).collect();
+        let length = length - within;
+        if taken + length > MOST_ANSWER {
+            if taken == 0 {
+                text.extend(rest.chars().take(MOST_ANSWER));
+                text.push('\n');
+                taken = MOST_ANSWER;
+            }
+            let end = from + taken;
+            text.push_str(&format!(
+                "… cut at character {end} of {total}: read on with browser_text's from {end}\n"
+            ));
+            return text;
+        }
+        text.push_str(&rest);
+        text.push('\n');
+        taken += length;
+        at += within + length;
+    }
+    text
+}
+
+/// Accessibility.getFullAXTree's nodes as lines of plain text: the text of
+/// each block, such as a paragraph or a list item, on a line of its own, its
+/// spaces run together. A heading starts with a # for each level, a list item
+/// with "- ", and a table's cells share their row's line, split by " | ".
+fn lines_of(tree: &Value) -> Vec<String> {
+    let nodes: Vec<&Value> = tree["nodes"]
+        .as_array()
+        .map_or(Vec::new(), |nodes| nodes.iter().collect());
+    let by_id: HashMap<&str, &Value> = nodes
+        .iter()
+        .filter_map(|node| Some((node["nodeId"].as_str()?, *node)))
+        .collect();
+    let mut text = Text::default();
+    if let Some(root) = nodes.first() {
+        write_text(root, &by_id, &mut text);
+    }
+    text.end_line();
+    text.lines
+}
+
+/// Plain text as it is written.
+#[derive(Default)]
+struct Text {
+    lines: Vec<String>,
+    /// The line being written.
+    line: String,
+    /// What the line starts with once it holds text, such as a heading's #.
+    mark: String,
+}
+
+impl Text {
+    /// Adds `words` to the line.
+    fn push(&mut self, words: &str) {
+        if self.line.is_empty() {
+            self.line.push_str(&self.mark);
+        }
+        self.line.push_str(words);
+    }
+
+    /// Ends the line, keeping it if it holds more than its mark.
+    fn end_line(&mut self) {
+        let words = self.line.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.line.clear();
+        if words.is_empty() || words == self.mark.trim_end() {
+            return;
+        }
+        self.lines.push(words);
+        self.mark.clear();
+    }
+}
+
+fn write_text(node: &Value, by_id: &HashMap<&str, &Value>, text: &mut Text) {
+    let role = node["role"]["value"].as_str().unwrap_or("");
+    // A list item's marker repeats its "- "; a text's boxes repeat it.
+    if role == "ListMarker" || role == "InlineTextBox" {
+        return;
+    }
+    let ignored = node["ignored"].as_bool().unwrap_or(false);
+    if ignored {
+        // Hidden itself, but what it holds may show.
+        if role != "StaticText" {
+            write_children(node, by_id, text);
+        }
+        return;
+    }
+    if role == "StaticText" {
+        text.push(node["name"]["value"].as_str().unwrap_or(""));
+        return;
+    }
+    if INLINE.contains(&role) {
+        write_children(node, by_id, text);
+        return;
+    }
+    if CELLS.contains(&role) {
+        if !text.line.trim().is_empty() {
+            text.line.push_str(" | ");
+        }
+        write_children(node, by_id, text);
+        return;
+    }
+    text.end_line();
+    match role {
+        "heading" => {
+            let level = node["properties"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|property| property["name"] == "level")
+                .and_then(|property| property["value"]["value"].as_u64())
+                .unwrap_or(1);
+            text.mark = format!("{} ", "#".repeat(level as usize));
+        }
+        "listitem" => text.mark = "- ".to_string(),
+        _ => {}
+    }
+    write_children(node, by_id, text);
+    text.end_line();
+}
+
+fn write_children(node: &Value, by_id: &HashMap<&str, &Value>, text: &mut Text) {
+    for child in node["childIds"].as_array().into_iter().flatten() {
+        if let Some(child) = child.as_str().and_then(|id| by_id.get(id)) {
+            write_text(child, by_id, text);
+        }
     }
 }

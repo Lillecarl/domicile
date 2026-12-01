@@ -362,7 +362,10 @@ const INSTRUCTIONS: &str = concat!(
     " They keep working there while unseen. When what the user asked clearly belongs \
     in front of them, such as showing them something, stay on their workspace instead. \
     Read and act on windows as text first: list_windows, then \
-    browser_snapshot or app_snapshot, then the browser_ and app_ tools by ref. The \
+    browser_snapshot or app_snapshot, then the browser_ and app_ tools by ref. To read \
+    a page's words, such as an article or results, take browser_text: a fraction of a \
+    snapshot's size. To search a site, load its search address with browser_navigate \
+    when you know it, rather than typing into its search box. The \
     browser_ tools reach the shell's own bars, panels and dialogs as window \"shell\". \
     Each act answers what it changed in the window, so there is no need to look again. \
     Each call costs a round trip, so when you know several steps ahead, such as click a \
@@ -449,7 +452,7 @@ struct View {
 const FIT: u32 = 1280;
 
 /// Each tool, by name, in the order `tools/list` gives them.
-const TOOLS: [(&str, Tool); 35] = [
+const TOOLS: [(&str, Tool); 36] = [
     ("list_windows", Tool::Listing("list-windows")),
     ("list_displays", Tool::Listing("list-displays")),
     ("list_inputs", Tool::Listing("list-inputs")),
@@ -470,6 +473,7 @@ const TOOLS: [(&str, Tool); 35] = [
     ("key", Tool::Key),
     ("type_text", Tool::TypeText),
     ("browser_snapshot", Tool::Browser(Browser::Snapshot)),
+    ("browser_text", Tool::Browser(Browser::Text)),
     ("browser_click", Tool::Browser(Browser::Click)),
     ("browser_drag", Tool::Browser(Browser::Drag)),
     ("browser_scroll", Tool::Browser(Browser::Scroll)),
@@ -1124,7 +1128,7 @@ fn what_it_did(
         Tool::Scroll => "Scrolled".to_string(),
         Tool::Key => "Pressed a key".to_string(),
         Tool::TypeText => "Typed".to_string(),
-        Tool::Browser(Browser::Snapshot) | Tool::AppSnapshot => {
+        Tool::Browser(Browser::Snapshot | Browser::Text) | Tool::AppSnapshot => {
             format!("Read {}", window("window"))
         }
         Tool::Browser(Browser::Click) | Tool::AppAct("click") => {

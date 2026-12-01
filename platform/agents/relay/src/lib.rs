@@ -280,21 +280,6 @@ impl Relay {
         };
         let hello = accepted.elapsed();
         let token = self.secret();
-        let asked = {
-            let mut desks = self.desks.lock().unwrap();
-            let Some(desk) = desks.get_mut(label) else {
-                return;
-            };
-            said(
-                &mut desk.control,
-                &RelaySays::Open {
-                    token: token.clone(),
-                },
-            )
-        };
-        if asked.is_err() {
-            return;
-        }
         let timing = self.timings.as_ref().map(|_| Timing {
             number: self.connections.fetch_add(1, Ordering::SeqCst),
             desk: label.chars().take(4).collect(),
@@ -303,6 +288,8 @@ impl Relay {
             asked: accepted.elapsed(),
         });
         let _ = client.set_read_timeout(None);
+        // The client waits before its desk is asked: a desk can accept as soon
+        // as it hears, and one that found no client would be hung up on.
         self.waiting.lock().unwrap().insert(
             token.clone(),
             Waiting {
@@ -311,6 +298,22 @@ impl Relay {
                 timing,
             },
         );
+        let asked = {
+            let mut desks = self.desks.lock().unwrap();
+            desks.get_mut(label).map(|desk| {
+                said(
+                    &mut desk.control,
+                    &RelaySays::Open {
+                        token: token.clone(),
+                    },
+                )
+            })
+        };
+        if !matches!(asked, Some(Ok(()))) {
+            // Dropping the client hangs up on it.
+            self.waiting.lock().unwrap().remove(&token);
+            return;
+        }
         // A desk that doesn't open it in time leaves the client hung up on.
         thread::sleep(PATIENCE);
         if let Some(waiting) = self.waiting.lock().unwrap().remove(&token) {

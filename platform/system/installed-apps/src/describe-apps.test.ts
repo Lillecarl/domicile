@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { describeApps } from "./describe-apps";
-import { fakeDesktop } from "./fake-desktop";
+import { fakeDesktop, installedApp } from "./fake-desktop";
 
 const ENVIRONMENT = () => ({
   code: 0,
@@ -9,22 +9,19 @@ const ENVIRONMENT = () => ({
   stdout: "XDG_DATA_HOME=/data\0XDG_DATA_DIRS=/share\0",
 });
 
-const entry = (name: string, icon?: string): string =>
-  `[Desktop Entry]\nType=Application\nName=${name}\nExec=app\n${
-    icon === undefined ? "" : `Icon=${icon}\n`
-  }`;
+const EVINCE = installedApp("org.gnome.Evince.desktop", "Document Viewer", {
+  icon: "evince",
+});
 
 describe("describeApps", () => {
   it("names each id by its desktop entry, with its icon", async () => {
     const system = fakeDesktop(
       {
-        "/share/applications/org.gnome.Evince.desktop": entry(
-          "Document Viewer",
-          "evince",
-        ),
         "/share/icons/hicolor/scalable/apps/evince.svg": "svg",
       },
       ENVIRONMENT,
+      undefined,
+      { installed: [EVINCE] },
     );
 
     const described = await describeApps(system, ["org.gnome.Evince"]);
@@ -41,10 +38,6 @@ describe("describeApps", () => {
   it("draws icons from the config's icon theme before hicolor", async () => {
     const system = fakeDesktop(
       {
-        "/share/applications/org.gnome.Evince.desktop": entry(
-          "Document Viewer",
-          "evince",
-        ),
         "/share/icons/hicolor/scalable/apps/evince.svg": "svg",
         "/share/icons/Papirus/48x48/apps/evince.svg": "papirus",
         "/share/icons/Papirus/index.theme":
@@ -52,6 +45,7 @@ describe("describeApps", () => {
       },
       ENVIRONMENT,
       "Papirus",
+      { installed: [EVINCE] },
     );
 
     const described = await describeApps(system, ["org.gnome.Evince"]);
@@ -66,13 +60,12 @@ describe("describeApps", () => {
   });
 
   it("names an id with no entry, or an entry with no icon found, as it can", async () => {
-    const system = fakeDesktop(
-      {
-        "/share/applications/editor.desktop": entry("Editor", "missing"),
-        "/share/applications/notes.desktop": entry("Notes"),
-      },
-      ENVIRONMENT,
-    );
+    const system = fakeDesktop({}, ENVIRONMENT, undefined, {
+      installed: [
+        installedApp("editor.desktop", "Editor", { icon: "missing" }),
+        installedApp("notes.desktop", "Notes"),
+      ],
+    });
 
     const described = await describeApps(system, [
       "editor",
@@ -89,16 +82,20 @@ describe("describeApps", () => {
 
   it("matches an id to an entry named differently", async () => {
     const system = fakeDesktop(
-      {
-        "/share/applications/chromium-browser.desktop": entry(
-          "Chromium",
-          "chromium",
-        ),
-        "/share/applications/editor.desktop": `${entry("Editor")}StartupWMClass=org.example.TextEditor\n`,
-        "/share/applications/org.example.Viewer.desktop": entry("Viewer"),
-        "/share/icons/hicolor/scalable/apps/chromium.svg": "svg",
-      },
+      { "/share/icons/hicolor/scalable/apps/chromium.svg": "svg" },
       ENVIRONMENT,
+      undefined,
+      {
+        installed: [
+          installedApp("chromium-browser.desktop", "Chromium", {
+            icon: "chromium",
+          }),
+          installedApp("editor.desktop", "Editor", {
+            windowClass: "org.example.TextEditor",
+          }),
+          installedApp("org.example.Viewer.desktop", "Viewer"),
+        ],
+      },
     );
 
     const described = await describeApps(system, [

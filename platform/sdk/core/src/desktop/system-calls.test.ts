@@ -49,6 +49,21 @@ describe("files", () => {
   });
 });
 
+describe("apps", () => {
+  it("asks the compositor for the desk's applications", async () => {
+    const fake = new FakeDomicileHost();
+    const { apps } = desktop(fake.host);
+    apps.installed().catch(never);
+    apps.openers("a").catch(never);
+    apps.defaults("text/plain").catch(never);
+    await Promise.resolve();
+
+    expect(requests(fake).map((request) => Object(request).call)).toStrictEqual(
+      ["apps", "openers", "default_apps"],
+    );
+  });
+});
+
 describe("processes", () => {
   it("spawns and runs through the compositor", async () => {
     const fake = new FakeDomicileHost();

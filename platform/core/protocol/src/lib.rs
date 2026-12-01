@@ -2676,6 +2676,15 @@ pub enum SystemRequest {
     /// Describe a path, following symlinks. Answered with
     /// [`SystemReply::Stat`].
     Stat { path: String },
+    /// List the applications installed on the desk, from the desktop entries
+    /// in the XDG data directories. Answered with [`SystemReply::Apps`].
+    Apps,
+    /// Name the applications that open the file or folder at `path`.
+    /// Answered with [`SystemReply::Openers`].
+    Openers { path: String },
+    /// Name the applications `mimeapps.list` sets as `content_type`'s
+    /// default. Answered with [`SystemReply::DefaultApps`].
+    DefaultApps { content_type: String },
     /// Report changes to a file or to a directory's entries. Answered with
     /// [`SystemReply::Started`], then a [`SystemEvent::Changed`] per change.
     Watch { path: String },
@@ -3127,8 +3136,66 @@ pub enum SystemReply {
     Agent { reach: AgentReach, session: u32 },
     /// The agents the desk knows.
     Agents(KnownAgents),
+    /// The applications installed on the desk, by desktop file id, an id in
+    /// an earlier data directory hiding the same id in later ones. Entries
+    /// with an unreadable `Exec`, and `Terminal` ones on a desk whose config
+    /// names no terminal, are left out.
+    Apps { apps: Vec<InstalledApp> },
+    /// What opens a file: its content type, and the applications for it, the
+    /// one `domicile open` runs first, then each type's defaults and the rest
+    /// that declare it, nearest type first. `NoDisplay` applications are
+    /// offered only when `domicile open` runs one. A text file nothing opens
+    /// by its type offers `text/plain`'s.
+    Openers {
+        content_type: String,
+        openers: Vec<Opener>,
+    },
+    /// The desktop file ids `mimeapps.list` sets as a type's default, most
+    /// preferred first, whether or not they are installed.
+    DefaultApps { ids: Vec<String> },
     /// The call failed. Nothing else follows under this id.
     Failed { error: SystemError },
+}
+
+/// An application installed on the desk, from its desktop entry's
+/// unlocalized keys. See
+/// <https://specifications.freedesktop.org/desktop-entry-spec/latest/>.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct InstalledApp {
+    /// The desktop file id: its path under `applications/`, `/` read as `-`,
+    /// `.desktop` included.
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generic_name: Option<String>,
+    /// `Keywords`, in order.
+    pub keywords: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// `Icon`: an icon theme's name for it, or an absolute path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// `X-Domicile-Preview`, in the same form as `icon`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    /// `StartupWMClass`: the app id of the window it opens, if not its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_class: Option<String>,
+    /// `MimeType`: the content types it opens.
+    pub mime_types: Vec<String>,
+    /// It runs in the desk's terminal, as htop and vim do.
+    pub terminal: bool,
+    /// `NoDisplay`: not for a launcher to list, though it opens files.
+    pub no_display: bool,
+    /// The argv that starts it, in the desk's terminal for a `terminal` one.
+    pub command: Vec<String>,
+}
+
+/// An application that opens a file, and the argv it opens the file with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Opener {
+    pub app: InstalledApp,
+    pub command: Vec<String>,
 }
 
 /// One entry of a directory.

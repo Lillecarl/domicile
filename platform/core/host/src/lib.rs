@@ -24,6 +24,7 @@ pub mod cast_grants;
 pub mod clipboard;
 pub mod data_url;
 pub mod dbus_json;
+mod desk_apps;
 pub mod electron_entries;
 pub mod fanout;
 pub mod file_changes;

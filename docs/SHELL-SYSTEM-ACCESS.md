@@ -46,6 +46,12 @@ export const Shell = async (root, domicile) => {
 - `dbus.call()` and `dbus.match()` reach the session and system buses. A body is
   JSON read against its D-Bus signature; `domicile_host::dbus_json` documents
   the mapping.
+- `apps.installed()` lists the applications installed on the desk, from the
+  desktop entries in its XDG data directories, each with the argv that starts
+  it (in the desk's terminal for a `Terminal` one). `apps.openers(path)` names
+  what opens a file, the application `domicile open` runs first, with the argv
+  each opens it with; `apps.defaults(type)` names `mimeapps.list`'s defaults
+  for a type. The compositor reads them anew on each call.
 - `capture.screenshot()` takes an interactive Screenshot portal screenshot as if the
   shell were the app: `<PortalDialogs />` draws the dialog, and the call
   resolves with `ScreenshotKept.Saved(path)`, `ScreenshotKept.Copied()` when
@@ -139,7 +145,7 @@ const inbox = await domicile.browser.fetch(
 | `@domicile-desktop/system-audio` | `pactl` and `parec` |
 | `@domicile-desktop/system-network` | NetworkManager, iwd or wpa_supplicant over D-Bus; `iwctl` to join a new network on iwd |
 | `@domicile-desktop/system-bluetooth` | BlueZ over D-Bus |
-| `@domicile-desktop/system-apps` | desktop entries, icons and bookmarks |
+| `@domicile-desktop/system-apps` | the launcher's search over `apps`, icon themes and bookmarks |
 | `@domicile-desktop/sdk/file-preview` | a launcher's file preview: directory entries, text, audio tags and cover |
 | `@domicile-desktop/sdk/dbusmenu` | a tray item's `com.canonical.dbusmenu` menu, on the item's own bus name |
 | `@domicile-desktop/sdk/sysfs` | `/sys` through `files`: `sysfsEntries` and `sysfsLine` read a missing directory or file as none, not an error, and `anyOf` tests names one at a time |
@@ -157,6 +163,7 @@ recorded output.
 | The lock and PAM | must outlive the page ([LOCK.md](LOCK.md)) |
 | Notifications, tray, portals | D-Bus servers that own a bus name |
 | The home file index and `searchFiles` | speed: only the matches cross to the page |
+| Desktop entries, `mimeapps.list` and shared MIME info (`apps`, `openers`, `default_apps`) | one reader, `domicile_xdg`'s, so what a shell lists and offers agrees with what `domicile open` runs |
 | Launching apps (`spawn`) | a client outlives a shell reload and runs on the compositor's Wayland display |
 | Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../shells/manganese/clipboard/docs/CLIPBOARD.md)) |
 | The screen's color temperature (`set_color_temperature`) | only the engine reaches the display's gamma ramp ([Night light](DISPLAYS.md#night-light-and-gamma-control)) |
@@ -165,7 +172,7 @@ recorded output.
 ## Wire
 
 - Page to compositor: `system_request { id, request }`. `request` starts a
-  call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `watch`, `spawn`,
+  call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `watch`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `shell_commands`, `answer_shell_command`, `send_shell`,
   `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`,
   `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `set_color_temperature`)

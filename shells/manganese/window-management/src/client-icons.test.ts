@@ -1,7 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
-import type { SystemError } from "@domicile-desktop/sdk/system";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import type { InstalledApp, SystemError } from "@domicile-desktop/sdk/system";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 
 import { clientIcons } from "./client-icons";
 
@@ -11,20 +14,25 @@ const ENVIRONMENT = () => ({
   stdout: "XDG_DATA_HOME=/data\0XDG_DATA_DIRS=/share\0",
 });
 
-const entry = (icon: string): string =>
-  `[Desktop Entry]\nType=Application\nName=App\nExec=app\nIcon=${icon}\n`;
+const entry = (id: string, icon: string, windowClass?: string) =>
+  installedApp(`${id}.desktop`, "App", { icon, windowClass });
 
 const SVG = "data:image/svg+xml;base64,c3Zn";
 
-/** The icon `clientIcons` finds for `desktopId` among `tree`'s files. */
+/**
+ * The icon `clientIcons` finds for `desktopId` among `tree`'s files, with
+ * `installed` installed.
+ */
 const iconFor = async (
   tree: Record<string, string>,
   desktopId: string,
   theme?: string,
+  installed: InstalledApp[] = [],
 ): Promise<string | undefined> => {
   const lookup = succeeded(
-    await clientIcons(fakeDesktop(tree, ENVIRONMENT), () =>
-      Promise.resolve(theme),
+    await clientIcons(
+      fakeDesktop(tree, ENVIRONMENT, undefined, { installed }),
+      () => Promise.resolve(theme),
     ),
   );
   return succeeded(await lookup(desktopId)).match({
@@ -47,11 +55,10 @@ describe("clientIcons", () => {
   it("draws a client with its desktop entry's icon", async () => {
     expect(
       await iconFor(
-        {
-          "/share/applications/org.gnome.Nautilus.desktop": entry("files"),
-          "/share/icons/hicolor/scalable/apps/files.svg": "svg",
-        },
+        { "/share/icons/hicolor/scalable/apps/files.svg": "svg" },
         "org.gnome.Nautilus",
+        undefined,
+        [entry("org.gnome.Nautilus", "files")],
       ),
     ).toStrictEqual(SVG);
   });
@@ -60,11 +67,10 @@ describe("clientIcons", () => {
   it("finds an entry whatever its case", async () => {
     expect(
       await iconFor(
-        {
-          "/share/applications/firefox.desktop": entry("firefox-browser"),
-          "/share/icons/hicolor/scalable/apps/firefox-browser.svg": "svg",
-        },
+        { "/share/icons/hicolor/scalable/apps/firefox-browser.svg": "svg" },
         "Firefox",
+        undefined,
+        [entry("firefox", "firefox-browser")],
       ),
     ).toStrictEqual(SVG);
   });
@@ -73,11 +79,10 @@ describe("clientIcons", () => {
   it("finds an entry by its window class", async () => {
     expect(
       await iconFor(
-        {
-          "/share/applications/launch-slack.desktop": `${entry("chat")}StartupWMClass=Slack\n`,
-          "/share/icons/hicolor/scalable/apps/chat.svg": "svg",
-        },
+        { "/share/icons/hicolor/scalable/apps/chat.svg": "svg" },
         "slack",
+        undefined,
+        [entry("launch-slack", "chat", "Slack")],
       ),
     ).toStrictEqual(SVG);
   });
@@ -86,12 +91,12 @@ describe("clientIcons", () => {
     expect(
       await iconFor(
         {
-          "/share/applications/agenda.desktop": `${entry("agenda")}StartupWMClass=emacs\n`,
-          "/share/applications/emacs.desktop": entry("emacs"),
           "/share/icons/hicolor/scalable/apps/agenda.svg": "agenda",
           "/share/icons/hicolor/scalable/apps/emacs.svg": "svg",
         },
         "emacs",
+        undefined,
+        [entry("agenda", "agenda", "emacs"), entry("emacs", "emacs")],
       ),
     ).toStrictEqual(SVG);
   });
@@ -100,12 +105,10 @@ describe("clientIcons", () => {
   it("passes over an entry whose icon is not found", async () => {
     expect(
       await iconFor(
-        {
-          "/data/applications/chat.desktop": entry("missing"),
-          "/share/applications/launch-chat.desktop": `${entry("chat-icon")}StartupWMClass=chat\n`,
-          "/share/icons/hicolor/scalable/apps/chat-icon.svg": "svg",
-        },
+        { "/share/icons/hicolor/scalable/apps/chat-icon.svg": "svg" },
         "chat",
+        undefined,
+        [entry("chat", "missing"), entry("launch-chat", "chat-icon", "chat")],
       ),
     ).toStrictEqual(SVG);
   });

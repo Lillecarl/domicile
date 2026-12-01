@@ -1,7 +1,6 @@
+import type { Openers } from "@domicile-desktop/sdk/system";
 import { AppChooser } from "@domicile-desktop/sdk-component-library/AppChooser";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
-import type { Openers } from "@domicile-desktop/system-apps/openers";
-import { openers } from "@domicile-desktop/system-apps/openers";
 import { useEffect, useState } from "react";
 
 type Props = {
@@ -15,8 +14,8 @@ type Props = {
 };
 
 /**
- * Pick the application to open a file with, from those `openers` offers. The
- * one Enter opens it with starts picked.
+ * Pick the application to open a file with, from those the desk offers (see
+ * `domicile.apps.openers`). The one Enter opens it with starts picked.
  */
 export const OpenWith = ({
   onClose,
@@ -26,22 +25,19 @@ export const OpenWith = ({
   domicile,
 }: Props) => {
   const found = useOpeners(domicile, path);
-  const apps = found?.apps ?? [];
+  const offered = found?.openers ?? [];
   return (
     <AppChooser
-      choices={apps.map(({ id }) => withoutSuffix(id))}
-      contentType={found?.contentType.match({
-        None: () => undefined,
-        Some: (type) => type,
-      })}
+      choices={offered.map(({ app }) => withoutSuffix(app.id))}
+      contentType={found?.contentType}
       domicile={domicile}
       onCancel={onClose}
       onChoose={(id) => {
-        const app = apps.find((each) => withoutSuffix(each.id) === id);
-        if (found === undefined || app === undefined) {
+        const opener = offered.find(({ app }) => withoutSuffix(app.id) === id);
+        if (opener === undefined) {
           throw new Error(`${id} was not offered to open ${path} with`);
         } else {
-          onOpen(found.command(app));
+          onOpen(opener.command);
         }
       }}
       opened={path.slice(path.lastIndexOf("/") + 1)}
@@ -59,7 +55,8 @@ const useOpeners = (
 
   useEffect(() => {
     let current = true;
-    openers(domicile, path)
+    domicile.apps
+      .openers(path)
       .then((result) => {
         result.match({
           Err: (error) => {

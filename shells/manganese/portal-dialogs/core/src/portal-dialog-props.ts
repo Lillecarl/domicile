@@ -2,6 +2,7 @@
 // some kinds itself and leave the rest to manganese. See docs/PORTALS.md.
 
 import type { CastClaim } from "@domicile-desktop/sdk/cast";
+import type { Apps } from "@domicile-desktop/sdk/desktop/apps";
 import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type { Capture } from "@domicile-desktop/sdk/desktop/capture";
 import type { Dbus } from "@domicile-desktop/sdk/desktop/dbus";
@@ -20,6 +21,7 @@ import type { ShownWindow } from "./shown-windows";
 
 /** What the dialogs read and draw through. */
 export type DialogDesktop = {
+  readonly apps: Pick<Apps, "defaults" | "installed" | "openers">;
   readonly capture: Pick<Capture, "preview">;
   readonly dbus: Pick<Dbus, "call">;
   readonly files: Omit<Files, "search">;

@@ -6,15 +6,11 @@
 //! notification starts its application with it. Read on each call, so a
 //! changed default takes effect without a watch.
 
-use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::base_dirs::{home, search_path, BaseDir};
-use crate::desk_terminal::wrapped;
-
-/// The group keys are read from in a desktop entry.
-const GROUP: &str = "[Desktop Entry]";
+use crate::desktop_entry::{installed, DesktopEntry};
 
 /// The spec's default for an unset or empty `XDG_CONFIG_DIRS`.
 const DEFAULT_CONFIG_DIRS: &str = "/etc/xdg";
@@ -24,43 +20,29 @@ const DEFAULT_CONFIG_DIRS: &str = "/etc/xdg";
 pub struct Handler {
     /// Its desktop file id.
     pub id: String,
-    exec: String,
-    /// The desk's terminal, for a `Terminal=true` entry, which runs in it.
+    entry: DesktopEntry,
+    /// The desk's terminal, which a `Terminal=true` entry runs in.
     terminal: Option<Vec<String>>,
 }
 
 impl Handler {
-    /// The argv that opens `url`, or `None` if its `Exec` is malformed.
-    ///
-    /// `url` takes the place of the first `%u` or `%U`; other field codes
-    /// are dropped. Without either code, `url` goes last, as GIO does.
+    /// The argv that opens `url`, or `None` if its `Exec` is malformed. See
+    /// [`DesktopEntry::url_command`].
     pub fn command(&self, url: &str) -> Option<Vec<String>> {
-        self.in_terminal(placed(&self.exec, url, URL_CODES))
+        self.entry.url_command(url, self.terminal.as_deref())
     }
 
     /// The argv that opens the local file `path`, or `None` if its `Exec` is
-    /// malformed.
-    ///
-    /// As [`Handler::command`], but `%f` and `%F` take `path` too: a local
-    /// path is a URL to `%u` as well.
+    /// malformed. See [`DesktopEntry::file_command`].
     pub fn file_command(&self, path: &str) -> Option<Vec<String>> {
-        self.in_terminal(placed(&self.exec, path, FILE_CODES))
+        self.entry.file_command(path, self.terminal.as_deref())
     }
 
-    /// `argv`, in the desk's terminal for a `Terminal=true` entry.
-    fn in_terminal(&self, argv: Option<Vec<String>>) -> Option<Vec<String>> {
-        match &self.terminal {
-            Some(terminal) => argv.map(|argv| wrapped(terminal, argv)),
-            None => argv,
-        }
+    /// Its entry.
+    pub fn entry(&self) -> &DesktopEntry {
+        &self.entry
     }
 }
-
-/// The field codes a URL takes the place of.
-const URL_CODES: &[char] = &['u', 'U'];
-
-/// The field codes a local file takes the place of.
-const FILE_CODES: &[char] = &['f', 'F', 'u', 'U'];
 
 /// The `mimeapps.list` files, highest priority first: under the config
 /// home, then `XDG_CONFIG_DIRS`, from the environment `env` gives, then
@@ -114,7 +96,7 @@ pub fn default_handler(
             .flat_map(|list| listed(list, group, mime))
             .collect()
     };
-    let installed: Vec<Installed> = installed(application_dirs, terminal)
+    let installed: Vec<DesktopEntry> = installed(application_dirs)
         .into_iter()
         .filter(|found| !found.terminal || terminal.is_some())
         .collect();
@@ -132,16 +114,31 @@ pub fn default_handler(
         ids.extend(
             installed
                 .iter()
-                .filter(|found| found.declares(mime) && !removed.contains(&found.handler.id))
-                .map(|found| found.handler.id.clone()),
+                .filter(|found| found.declares(mime) && !removed.contains(&found.id))
+                .map(|found| found.id.clone()),
         );
     }
     ids.iter().find_map(|id| {
         installed
             .iter()
-            .find(|found| found.handler.id == *id)
-            .map(|found| found.handler.clone())
+            .find(|found| found.id == *id)
+            .map(|found| Handler {
+                id: found.id.clone(),
+                entry: found.clone(),
+                terminal: terminal.map(<[String]>::to_vec),
+            })
     })
+}
+
+/// The desktop file ids `lists` set as `mime`'s default under
+/// `[Default Applications]`, most preferred first. Unreadable lists are
+/// skipped, as the spec says.
+pub fn defaults(mime: &str, lists: &[PathBuf]) -> Vec<String> {
+    lists
+        .iter()
+        .filter_map(|list| fs::read_to_string(list).ok())
+        .flat_map(|list| listed(&list, "[Default Applications]", mime))
+        .collect()
 }
 
 /// The argv that starts the application whose desktop file id is `name` plus
@@ -156,63 +153,10 @@ pub fn launch_command(
     terminal: Option<&[String]>,
 ) -> Option<Vec<String>> {
     let id = format!("{name}.desktop");
-    installed(application_dirs, terminal)
+    installed(application_dirs)
         .into_iter()
-        .find(|found| found.handler.id == id)
-        .and_then(|found| {
-            found
-                .handler
-                .in_terminal(expanded(&found.handler.exec, "", &[]).map(|(words, _)| words))
-        })
-}
-
-/// An installed handler and the types it declares.
-struct Installed {
-    handler: Handler,
-    mime_types: String,
-    terminal: bool,
-}
-
-impl Installed {
-    fn declares(&self, mime: &str) -> bool {
-        self.mime_types.split(';').any(|declared| declared == mime)
-    }
-}
-
-/// Every usable application under `dirs`, sorted by id. `Terminal` entries
-/// run in `terminal`.
-///
-/// An id in an earlier directory hides the same id in later ones. Keeps
-/// `NoDisplay` entries: they still open files.
-fn installed(dirs: &[PathBuf], terminal: Option<&[String]>) -> Vec<Installed> {
-    let mut found: Vec<(String, PathBuf)> = Vec::new();
-    for (id, path) in dirs.iter().flat_map(|dir| entry_files(dir, dir)) {
-        if !found.iter().any(|(seen, _)| *seen == id) {
-            found.push((id, path));
-        }
-    }
-    found.sort();
-    found
-        .into_iter()
-        .filter_map(|(id, path)| {
-            // The spec says to ignore unreadable files.
-            let text = fs::read_to_string(path).ok()?;
-            let keys = keys(&text);
-            let exec = keys.get("Exec")?;
-            let usable =
-                keys.get("Type") == Some(&"Application") && keys.get("Hidden") != Some(&"true");
-            let in_terminal = keys.get("Terminal") == Some(&"true");
-            usable.then(|| Installed {
-                handler: Handler {
-                    id,
-                    exec: exec.to_string(),
-                    terminal: terminal.filter(|_| in_terminal).map(<[String]>::to_vec),
-                },
-                mime_types: keys.get("MimeType").unwrap_or(&"").to_string(),
-                terminal: in_terminal,
-            })
-        })
-        .collect()
+        .find(|found| found.id == id)
+        .and_then(|found| found.command(terminal))
 }
 
 /// The ids `list` gives `mime` under `group`, in order.
@@ -237,123 +181,4 @@ fn listed(list: &str, group: &str, mime: &str) -> Vec<String> {
         .filter(|id| !id.is_empty())
         .map(String::from)
         .collect()
-}
-
-/// The unlocalized keys in `text`'s `[Desktop Entry]` group. The first of a
-/// repeated key wins.
-pub(crate) fn keys(text: &str) -> HashMap<&str, &str> {
-    let mut group = "";
-    let mut keys = HashMap::new();
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            group = line;
-        } else if group == GROUP && !line.starts_with('#') {
-            if let Some((key, value)) = line.split_once('=') {
-                keys.entry(key.trim()).or_insert(value.trim());
-            }
-        }
-    }
-    keys
-}
-
-/// Every `.desktop` file under `dir`, with its id relative to `root`.
-pub(crate) fn entry_files(root: &Path, dir: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(listed) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    listed
-        .flatten()
-        .flat_map(|found| {
-            let path = found.path();
-            if path.is_dir() {
-                entry_files(root, &path)
-            } else if path.extension().is_some_and(|ext| ext == "desktop") {
-                let id = path
-                    .strip_prefix(root)
-                    .expect("a file under the directory it was listed in")
-                    .to_string_lossy()
-                    .replace('/', "-");
-                vec![(id, path)]
-            } else {
-                Vec::new()
-            }
-        })
-        .collect()
-}
-
-/// Argv for `exec` with `arg` in place of the first of `codes`, or after the
-/// last word when there is none, as GIO does. Other field codes are dropped.
-fn placed(exec: &str, arg: &str, codes: &[char]) -> Option<Vec<String>> {
-    expanded(exec, arg, codes).map(|(mut words, placed)| {
-        if !placed {
-            words.push(arg.to_string());
-        }
-        words
-    })
-}
-
-/// Argv for `exec` with `arg` in place of the first of `codes`, and whether it
-/// was placed. `None` if `exec` is malformed or empty.
-///
-/// Unescapes strings, then quoting, in the spec's order.
-fn expanded(exec: &str, arg: &str, codes: &[char]) -> Option<(Vec<String>, bool)> {
-    let exec = unescaped(exec);
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let mut quoted = false;
-    let mut placed = false;
-    let mut chars = exec.chars();
-    while let Some(c) = chars.next() {
-        match (c, quoted) {
-            ('"', _) => quoted = !quoted,
-            ('\\', true) => word.push(chars.next()?),
-            ('%', _) => match chars.next()? {
-                '%' => word.push('%'),
-                code if codes.contains(&code) && !placed => {
-                    word.push_str(arg);
-                    placed = true;
-                }
-                _ => {}
-            },
-            (' ', false) => finish(&mut words, &mut word),
-            _ => word.push(c),
-        }
-    }
-    if quoted {
-        return None;
-    }
-    finish(&mut words, &mut word);
-    (!words.is_empty()).then_some((words, placed))
-}
-
-/// Ends the current word, dropping it if empty (a lone field code or repeated
-/// spaces).
-fn finish(words: &mut Vec<String>, word: &mut String) {
-    if !word.is_empty() {
-        words.push(std::mem::take(word));
-    }
-}
-
-/// Resolves the desktop entry spec's string escapes.
-pub(crate) fn unescaped(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    let mut chars = value.chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.next() {
-                Some('s') => out.push(' '),
-                Some('n') => out.push('\n'),
-                Some('t') => out.push('\t'),
-                Some('r') => out.push('\r'),
-                Some('\\') => out.push('\\'),
-                Some(other) => {
-                    out.push('\\');
-                    out.push(other);
-                }
-                None => out.push('\\'),
-            },
-            _ => out.push(c),
-        }
-    }
-    out
 }

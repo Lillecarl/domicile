@@ -1,23 +1,29 @@
 import { describe, expect, it } from "bun:test";
 import { None, Some } from "@cprussin/option-result";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useLinkOpener } from "./useLinkOpener";
 
-const ZOOM_ENTRY = `[Desktop Entry]
-Type=Application
-Name=Zoom
-Exec=zoom %u
-MimeType=x-scheme-handler/zoommtg;
-`;
-
 /** A desktop with Zoom installed, whose `domicile open --which` prints `id`. */
 const desktop = (id: string) =>
-  fakeDesktop({ "/apps/applications/zoom.desktop": ZOOM_ENTRY }, (argv) =>
-    argv[0] === "env"
-      ? { code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/apps\0" }
-      : { code: id === "" ? 1 : 0, stderr: "", stdout: id },
+  fakeDesktop(
+    {},
+    (argv) =>
+      argv[0] === "env"
+        ? { code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/apps\0" }
+        : { code: id === "" ? 1 : 0, stderr: "", stdout: id },
+    undefined,
+    {
+      installed: [
+        installedApp("zoom.desktop", "Zoom", {
+          mimeTypes: ["x-scheme-handler/zoommtg"],
+        }),
+      ],
+    },
   );
 
 describe("useLinkOpener", () => {

@@ -27,7 +27,10 @@ import {
   WEBVIEW_ZOOM_CHANGE_EVENT,
   WEBVIEW_ZOOM_OUT_REQUEST_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import {
   act,
@@ -2155,14 +2158,13 @@ describe("BrowserWindow", () => {
     it("asks over the page, naming the application, and opens it", async () => {
       const answers: string[] = [];
       const apps = fakeDesktop(
-        {
-          "/apps/applications/zoom.desktop":
-            "[Desktop Entry]\nType=Application\nName=Zoom\nExec=zoom %u\n",
-        },
+        {},
         (argv) =>
           argv[0] === "env"
             ? { code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/apps\0" }
             : { code: 0, stderr: "", stdout: "zoom.desktop\n" },
+        undefined,
+        { installed: [installedApp("zoom.desktop", "Zoom")] },
       );
       const { container } = render(
         <BrowserWindow
@@ -2172,6 +2174,7 @@ describe("BrowserWindow", () => {
           depth={0}
           domicile={{
             ...silentDomicile,
+            apps: apps.apps,
             dbus: apps.dbus,
             files: { ...silentDomicile.files, ...apps.files },
             processes: { ...silentDomicile.processes, ...apps.processes },

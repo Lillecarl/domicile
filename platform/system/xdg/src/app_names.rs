@@ -4,10 +4,10 @@
 //! `Claude`, never `com.anthropic.Claude`. Shell pages name applications with
 //! the component library's `useApps`, which follows the same rules.
 
-use std::fs;
 use std::path::PathBuf;
 
-use crate::mime_apps::{entry_files, keys, unescaped};
+pub use crate::desktop_entry::application_dirs;
+use crate::desktop_entry::installed;
 
 /// An application as a notification names and draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,15 +54,6 @@ pub fn app(app_id: &str, application_dirs: &[PathBuf]) -> App {
         )
 }
 
-/// The `applications/` directory under each of `data_dirs`, where desktop
-/// entries are installed.
-pub fn application_dirs(data_dirs: &[PathBuf]) -> Vec<PathBuf> {
-    data_dirs
-        .iter()
-        .map(|dir| dir.join("applications"))
-        .collect()
-}
-
 /// A desktop entry's keys that name and draw its application.
 struct Entry {
     /// Its desktop file id without `.desktop`.
@@ -72,31 +63,20 @@ struct Entry {
     icon: Option<String>,
 }
 
-/// Every application under `dirs` that has a `Name`, sorted by id. An id in an
-/// earlier directory hides the same id in later ones.
+/// Every application under `dirs`, sorted by id. An id in an earlier
+/// directory hides the same id in later ones.
 fn entries(dirs: &[PathBuf]) -> Vec<Entry> {
-    let mut found: Vec<(String, PathBuf)> = Vec::new();
-    for (id, path) in dirs.iter().flat_map(|dir| entry_files(dir, dir)) {
-        if !found.iter().any(|(seen, _)| *seen == id) {
-            found.push((id, path));
-        }
-    }
-    found.sort();
-    found
+    installed(dirs)
         .into_iter()
-        .filter_map(|(id, path)| {
-            // The spec says to ignore unreadable files.
-            let text = fs::read_to_string(path).ok()?;
-            let keys = keys(&text);
-            let usable =
-                keys.get("Type") == Some(&"Application") && keys.get("Hidden") != Some(&"true");
-            let name = keys.get("Name").filter(|_| usable)?;
-            Some(Entry {
-                id: id.strip_suffix(".desktop").unwrap_or(&id).to_string(),
-                name: unescaped(name),
-                window_class: keys.get("StartupWMClass").map(|class| class.to_string()),
-                icon: keys.get("Icon").map(|icon| icon.to_string()),
-            })
+        .map(|entry| Entry {
+            id: entry
+                .id
+                .strip_suffix(".desktop")
+                .unwrap_or(&entry.id)
+                .to_string(),
+            name: entry.name,
+            window_class: entry.window_class,
+            icon: entry.icon,
         })
         .collect()
 }

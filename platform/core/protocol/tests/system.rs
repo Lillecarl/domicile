@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 
 use domicile_protocol::{
     named_window, Bus, ChromeMessage, DirEntry, FileType, HostMessage, InhibitorAction,
-    KeymapChoice, ListedKeymap, PreviewedWindow, ResizeEdges, Scale, ShellBinding,
-    ShellCommandHelp, Signal, Stream, SystemEnd, SystemError, SystemErrorKind, SystemEvent,
-    SystemReply, SystemRequest, UnlockRefusal, WindowRequest, WindowState,
+    InstalledApp, KeymapChoice, ListedKeymap, Opener, PreviewedWindow, ResizeEdges, Scale,
+    ShellBinding, ShellCommandHelp, Signal, Stream, SystemEnd, SystemError, SystemErrorKind,
+    SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest, WindowState,
 };
 
 fn chrome(json: &str) -> ChromeMessage {
@@ -81,6 +81,90 @@ fn file_calls_name_a_path() {
             id: 5,
             request: SystemRequest::CreateDir { path: "new".into() },
         }
+    );
+}
+
+/// An editor that opens text, as the desk lists it.
+fn editor() -> InstalledApp {
+    InstalledApp {
+        id: "editor.desktop".into(),
+        name: "Editor".into(),
+        generic_name: Some("Text Editor".into()),
+        keywords: vec!["text".into()],
+        comment: None,
+        icon: Some("editor".into()),
+        preview: None,
+        window_class: None,
+        mime_types: vec!["text/plain".into()],
+        terminal: false,
+        no_display: false,
+        command: vec!["editor".into()],
+    }
+}
+
+const EDITOR: &str = r#"{"id":"editor.desktop","name":"Editor","generic_name":"Text Editor","keywords":["text"],"icon":"editor","mime_types":["text/plain"],"terminal":false,"no_display":false,"command":["editor"]}"#;
+
+#[test]
+fn the_desk_lists_its_applications_and_what_opens_a_file() {
+    assert_eq!(
+        chrome(r#"{"type":"system_request","id":1,"request":{"call":"apps"}}"#),
+        ChromeMessage::SystemRequest {
+            id: 1,
+            request: SystemRequest::Apps,
+        }
+    );
+    assert_eq!(
+        chrome(r#"{"type":"system_request","id":2,"request":{"call":"openers","path":"a.txt"}}"#),
+        ChromeMessage::SystemRequest {
+            id: 2,
+            request: SystemRequest::Openers {
+                path: "a.txt".into()
+            },
+        }
+    );
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":3,"request":{"call":"default_apps","content_type":"text/plain"}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 3,
+            request: SystemRequest::DefaultApps {
+                content_type: "text/plain".into()
+            },
+        }
+    );
+    assert_eq!(
+        host(&HostMessage::SystemReply {
+            id: 1,
+            reply: SystemReply::Apps {
+                apps: vec![editor()]
+            },
+        }),
+        format!(r#"{{"type":"system_reply","id":1,"reply":{{"kind":"apps","apps":[{EDITOR}]}}}}"#)
+    );
+    assert_eq!(
+        host(&HostMessage::SystemReply {
+            id: 2,
+            reply: SystemReply::Openers {
+                content_type: "text/plain".into(),
+                openers: vec![Opener {
+                    app: editor(),
+                    command: vec!["editor".into(), "/home/me/a.txt".into()],
+                }],
+            },
+        }),
+        format!(
+            r#"{{"type":"system_reply","id":2,"reply":{{"kind":"openers","content_type":"text/plain","openers":[{{"app":{EDITOR},"command":["editor","/home/me/a.txt"]}}]}}}}"#
+        )
+    );
+    assert_eq!(
+        host(&HostMessage::SystemReply {
+            id: 3,
+            reply: SystemReply::DefaultApps {
+                ids: vec!["editor.desktop".into()]
+            },
+        }),
+        r#"{"type":"system_reply","id":3,"reply":{"kind":"default_apps","ids":["editor.desktop"]}}"#
     );
 }
 

@@ -4,9 +4,12 @@
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import type { AppDomicile } from "@domicile-desktop/sdk/desktop/app-desktop";
+import type { Apps } from "@domicile-desktop/sdk/desktop/apps";
 import type {
   DbusBody,
   DirEntry,
+  InstalledApp,
+  Openers,
   Ran,
   Stat,
   Subprocess,
@@ -32,9 +35,45 @@ export type Spawned = {
 };
 
 export type FakeDesktop = AppDomicile & {
+  readonly apps: Apps;
   /** Every path read, listed or statted, in order. */
   touched: string[];
 };
+
+/**
+ * What the desk's applications are: what `apps.installed` lists, what
+ * `apps.openers` answers for a path, and the IDs `apps.defaults` names for a
+ * content type. A path with no openers is not found.
+ */
+export type FakeApps = {
+  installed?: readonly InstalledApp[];
+  openers?: Readonly<Record<string, Openers>>;
+  defaults?: Readonly<Record<string, readonly string[]>>;
+};
+
+/**
+ * Application `id` named `name`, which runs its name in lower case, with
+ * nothing else set but `more`.
+ */
+export const installedApp = (
+  id: string,
+  name: string,
+  more: Partial<InstalledApp> = {},
+): InstalledApp => ({
+  command: [name.toLowerCase()],
+  comment: undefined,
+  genericName: undefined,
+  icon: undefined,
+  id,
+  keywords: [],
+  mimeTypes: [],
+  name,
+  noDisplay: false,
+  preview: undefined,
+  terminal: false,
+  windowClass: undefined,
+  ...more,
+});
 
 type Tree = Readonly<Record<string, Node>>;
 
@@ -44,12 +83,14 @@ const SETTINGS = "org.freedesktop.impl.portal.Settings";
 /**
  * A desktop whose files are `tree`, keyed by path, with the directories
  * between them implied. `spawned` answers `spawn` and `run`. Its Settings
- * portal serves `iconTheme`, or no icon theme when `undefined`.
+ * portal serves `iconTheme`, or no icon theme when `undefined`. Its
+ * applications are `apps`.
  */
 export const fakeDesktop = (
   tree: Tree,
   spawned: (argv: readonly string[]) => Spawned = unexpected,
   iconTheme: string | undefined = undefined,
+  apps: FakeApps = {},
 ): FakeDesktop => {
   const touched: string[] = [];
   const at = (path: string): Result<Found, SystemError> => {
@@ -63,6 +104,19 @@ export const fakeDesktop = (
         : Err({ kind: SystemErrorKind.IsADirectory, message: path }),
     );
   return {
+    apps: {
+      defaults: (contentType) =>
+        Promise.resolve(Ok([...(apps.defaults?.[contentType] ?? [])])),
+      installed: () => Promise.resolve(Ok([...(apps.installed ?? [])])),
+      openers: (path) => {
+        const found = apps.openers?.[path];
+        return Promise.resolve(
+          found === undefined
+            ? Err({ kind: SystemErrorKind.NotFound, message: path })
+            : Ok(found),
+        );
+      },
+    },
     dbus: {
       call: (call) =>
         call.interface === SETTINGS && call.member === "ReadAll"

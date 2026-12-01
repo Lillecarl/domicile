@@ -909,6 +909,7 @@ dependencies = [
  "globset",
  "serde_json",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]

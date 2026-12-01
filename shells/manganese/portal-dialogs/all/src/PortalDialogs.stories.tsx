@@ -9,7 +9,10 @@ import type {
 } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { FakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { PortalDialogsDesktop } from "./PortalDialogs";
 import { PortalDialogs } from "./PortalDialogs";
@@ -217,25 +220,24 @@ const print = (printers: readonly object[]) => ({
   kind: "print",
 });
 
-const entry = (name: string): string =>
-  `[Desktop Entry]\nType=Application\nName=${name}\nExec=true\n`;
-
 /** Two installed applications; the browser is the default for PDFs. */
 const installed = () =>
   dialogDesktop(
     fakeDesktop(
-      {
-        "/config/mimeapps.list":
-          "[Default Applications]\napplication/pdf=firefox.desktop\n",
-        "/share/applications/firefox.desktop": entry("Firefox"),
-        "/share/applications/org.gnome.Evince.desktop":
-          entry("Document Viewer"),
-      },
+      {},
       () => ({
         code: 0,
         stderr: "",
         stdout: "XDG_CONFIG_HOME=/config\0XDG_DATA_DIRS=/share\0",
       }),
+      undefined,
+      {
+        defaults: { "application/pdf": ["firefox.desktop"] },
+        installed: [
+          installedApp("firefox.desktop", "Firefox"),
+          installedApp("org.gnome.Evince.desktop", "Document Viewer"),
+        ],
+      },
     ),
   );
 

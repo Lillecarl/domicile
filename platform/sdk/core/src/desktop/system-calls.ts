@@ -33,7 +33,9 @@ import type {
   DbusSignal,
   DirEntry,
   Exit,
+  InstalledApp,
   Listening,
+  Openers,
   Ran,
   SpawnOptions,
   Stat,
@@ -86,6 +88,24 @@ export type System = {
   readDir: (path: string) => Promise<Result<DirEntry[], SystemError>>;
   stat: (path: string) => Promise<Result<Stat, SystemError>>;
   watch: (path: string) => Promise<Result<Watch, SystemError>>;
+  /**
+   * The applications installed on the desk, by desktop file ID, from the
+   * desktop entries in the XDG data directories: an ID in an earlier
+   * directory hides the same ID in later ones. Read anew on each call.
+   */
+  apps: () => Promise<Result<InstalledApp[], SystemError>>;
+  /**
+   * What opens the file or folder at `path`: the application `domicile open`
+   * runs first, then each type's `mimeapps.list` defaults and the rest that
+   * declare it, nearest type first. A text file nothing opens by its type
+   * offers text/plain's.
+   */
+  openers: (path: string) => Promise<Result<Openers, SystemError>>;
+  /**
+   * The desktop file IDs `mimeapps.list` sets as `contentType`'s default,
+   * most preferred first, installed or not.
+   */
+  defaultApps: (contentType: string) => Promise<Result<string[], SystemError>>;
   /** Run `argv` directly, with no shell; `argv[0]` is looked up on `PATH`. */
   spawn: (
     argv: readonly string[],
@@ -322,6 +342,12 @@ export const system = (host: SystemHost): System => {
         },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
+    apps: () =>
+      oneShot(calls, { call: "apps" }, (reply) =>
+        reply.kind === "apps"
+          ? reply.apps.map(installedApp)
+          : unexpected(reply),
+      ),
     bells: () =>
       listening(calls, { call: "bells" }, (event) =>
         event.kind === "bell"
@@ -380,6 +406,13 @@ export const system = (host: SystemHost): System => {
             : unexpected(event),
         Listened.Missed(),
       ),
+    defaultApps: (contentType) =>
+      oneShot(
+        calls,
+        { call: "default_apps", content_type: contentType },
+        (reply) =>
+          reply.kind === "default_apps" ? reply.ids : unexpected(reply),
+      ),
     forgetAgent: (agent) =>
       oneShot(calls, { agent, call: "forget_agent" }, (reply) =>
         reply.kind === "set" ? "set" : unexpected(reply),
@@ -414,6 +447,18 @@ export const system = (host: SystemHost): System => {
               })),
             }
           : unexpected(event),
+      ),
+    openers: (path) =>
+      oneShot(calls, { call: "openers", path }, (reply) =>
+        reply.kind === "openers"
+          ? {
+              contentType: reply.content_type,
+              openers: reply.openers.map(({ app, command }) => ({
+                app: installedApp(app),
+                command,
+              })),
+            }
+          : unexpected(reply),
       ),
     previewWindow: (window) =>
       oneShot(
@@ -1057,6 +1102,24 @@ const readShellCommand = (event: Event): ShellCommand => {
 /** Whether an idle watch's event says nobody is at the desk. */
 const idleOf = (event: Event): boolean =>
   event.kind === "idle" ? event.idle : unexpected(event);
+
+/** An application as the wire says it. */
+type WireApp = Extract<Reply, { kind: "apps" }>["apps"][number];
+
+const installedApp = (app: WireApp): InstalledApp => ({
+  command: app.command,
+  comment: app.comment ?? undefined,
+  genericName: app.generic_name ?? undefined,
+  icon: app.icon ?? undefined,
+  id: app.id,
+  keywords: app.keywords,
+  mimeTypes: app.mime_types,
+  name: app.name,
+  noDisplay: app.no_display,
+  preview: app.preview ?? undefined,
+  terminal: app.terminal,
+  windowClass: app.window_class ?? undefined,
+});
 
 const unexpected = (answer: unknown): never => {
   throw new Error(`an unexpected system answer: ${JSON.stringify(answer)}`);

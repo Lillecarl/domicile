@@ -6,7 +6,6 @@ import type { SystemError } from "@domicile-desktop/sdk/system";
 import type { AppsDesktop } from "./apps-desktop";
 
 import { desktopEnvironment, setVariable } from "./environment";
-import { terminalOf } from "./terminal";
 
 /** The spec's default for an unset or empty `XDG_DATA_DIRS`. */
 const DEFAULT_DATA_DIRS = "/usr/local/share:/usr/share";
@@ -23,23 +22,6 @@ export const dataDirs = async (
   domicile: AppsDesktop,
 ): Promise<Result<string[], SystemError>> =>
   (await desktopEnvironment(domicile)).map(dataDirsOf);
-
-/**
- * {@link dataDirs} and the desk's terminal (see `./terminal`), from one read
- * of the environment: what listing the applications takes.
- */
-export const appPlaces = async (
-  domicile: AppsDesktop,
-): Promise<
-  Result<
-    { dirs: string[]; terminal: readonly string[] | undefined },
-    SystemError
-  >
-> =>
-  (await desktopEnvironment(domicile)).map((variables) => ({
-    dirs: dataDirsOf(variables),
-    terminal: terminalOf(variables),
-  }));
 
 /** The data directories `variables` name. */
 const dataDirsOf = (variables: ReadonlyMap<string, string>): string[] => [

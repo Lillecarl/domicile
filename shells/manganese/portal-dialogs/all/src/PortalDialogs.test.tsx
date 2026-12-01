@@ -34,7 +34,10 @@ import type {
   FakeDesktop,
   Node,
 } from "@domicile-desktop/system-apps/fake-desktop";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import { choose } from "@domicile-desktop/test-support/choose";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import {
@@ -145,9 +148,9 @@ const access = (id: number, body: object = {}) => ({
   kind: "access",
 });
 
-/** An application's desktop entry. */
-const entry = (name: string, icon: string): string =>
-  `[Desktop Entry]\nType=Application\nName=${name}\nExec=${icon}\nIcon=${icon}\n`;
+/** An application that runs and is drawn by `icon`. */
+const entry = (id: string, name: string, icon: string) =>
+  installedApp(`${id}.desktop`, name, { command: [icon], icon });
 
 /**
  * A desktop with a document viewer and a browser installed, the browser the
@@ -159,13 +162,6 @@ const desktop =
     dialogDesktop(
       fakeDesktop(
         {
-          "/config/mimeapps.list":
-            "[Default Applications]\napplication/pdf=firefox.desktop\n",
-          "/share/applications/firefox.desktop": entry("Firefox", "firefox"),
-          "/share/applications/org.gnome.Evince.desktop": entry(
-            "Document Viewer",
-            "evince",
-          ),
           "/share/icons/hicolor/48x48/apps/firefox.svg": "<svg/>",
           ...tree,
         },
@@ -175,6 +171,14 @@ const desktop =
           stdout:
             "XDG_CONFIG_HOME=/config\0XDG_DATA_HOME=/data\0XDG_DATA_DIRS=/share\0",
         }),
+        undefined,
+        {
+          defaults: { "application/pdf": ["firefox.desktop"] },
+          installed: [
+            entry("firefox", "Firefox", "firefox"),
+            entry("org.gnome.Evince", "Document Viewer", "evince"),
+          ],
+        },
       ),
     );
 

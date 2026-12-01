@@ -5654,6 +5654,90 @@
         }
       ]
     },
+    "InstalledApp": {
+      "description": "An application installed on the desk, from its desktop entry's\nunlocalized keys. See\n<https://specifications.freedesktop.org/desktop-entry-spec/latest/>.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "The argv that starts it, in the desk's terminal for a `terminal` one.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "generic_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "description": "`Icon`: an icon theme's name for it, or an absolute path.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The desktop file id: its path under `applications/`, `/` read as `-`,\n`.desktop` included.",
+          "type": "string"
+        },
+        "keywords": {
+          "description": "`Keywords`, in order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mime_types": {
+          "description": "`MimeType`: the content types it opens.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "no_display": {
+          "description": "`NoDisplay`: not for a launcher to list, though it opens files.",
+          "type": "boolean"
+        },
+        "preview": {
+          "description": "`X-Domicile-Preview`, in the same form as `icon`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "terminal": {
+          "description": "It runs in the desk's terminal, as htop and vim do.",
+          "type": "boolean"
+        },
+        "window_class": {
+          "description": "`StartupWMClass`: the app id of the window it opens, if not its own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "keywords",
+        "mime_types",
+        "terminal",
+        "no_display",
+        "command"
+      ]
+    },
     "KeymapChoice": {
       "description": "Which keymap [`SystemRequest::SelectKeymap`] switches to.",
       "oneOf": [
@@ -6274,6 +6358,25 @@
       "required": [
         "key",
         "label"
+      ]
+    },
+    "Opener": {
+      "description": "An application that opens a file, and the argv it opens the file with.",
+      "type": "object",
+      "properties": {
+        "app": {
+          "$ref": "#/$defs/InstalledApp"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "app",
+        "command"
       ]
     },
     "Orientation": {
@@ -8547,6 +8650,70 @@
           ]
         },
         {
+          "description": "The applications installed on the desk, by desktop file id, an id in\nan earlier data directory hiding the same id in later ones. Entries\nwith an unreadable `Exec`, and `Terminal` ones on a desk whose config\nnames no terminal, are left out.",
+          "type": "object",
+          "properties": {
+            "apps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InstalledApp"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "apps"
+            }
+          },
+          "required": [
+            "kind",
+            "apps"
+          ]
+        },
+        {
+          "description": "What opens a file: its content type, and the applications for it, the\none `domicile open` runs first, then each type's defaults and the rest\nthat declare it, nearest type first. `NoDisplay` applications are\noffered only when `domicile open` runs one. A text file nothing opens\nby its type offers `text/plain`'s.",
+          "type": "object",
+          "properties": {
+            "content_type": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "openers"
+            },
+            "openers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Opener"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "content_type",
+            "openers"
+          ]
+        },
+        {
+          "description": "The desktop file ids `mimeapps.list` sets as a type's default, most\npreferred first, whether or not they are installed.",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "default_apps"
+            }
+          },
+          "required": [
+            "kind",
+            "ids"
+          ]
+        },
+        {
           "description": "The call failed. Nothing else follows under this id.",
           "type": "object",
           "properties": {
@@ -8674,6 +8841,53 @@
           "required": [
             "call",
             "path"
+          ]
+        },
+        {
+          "description": "List the applications installed on the desk, from the desktop entries\nin the XDG data directories. Answered with [`SystemReply::Apps`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "apps"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Name the applications that open the file or folder at `path`.\nAnswered with [`SystemReply::Openers`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "openers"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "path"
+          ]
+        },
+        {
+          "description": "Name the applications `mimeapps.list` sets as `content_type`'s\ndefault. Answered with [`SystemReply::DefaultApps`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "default_apps"
+            },
+            "content_type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "content_type"
           ]
         },
         {

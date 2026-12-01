@@ -1,29 +1,44 @@
 import { describe, expect, it } from "bun:test";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { OpenWith } from "./OpenWith";
 
-const app = (name: string, exec: string): string =>
-  `[Desktop Entry]\nType=Application\nName=${name}\nExec=${exec}\nMimeType=text/plain;\n`;
+const FILE = "/home/me/Notes/today.txt";
+
+const app = (name: string) =>
+  installedApp(`${name.toLowerCase()}.desktop`, name, {
+    mimeTypes: ["text/plain"],
+  });
 
 /** A desktop with two text applications, the pager the default. */
 const desktop = () =>
   fakeDesktop(
-    {
-      "/config/mimeapps.list":
-        "[Default Applications]\ntext/plain=pager.desktop\n",
-      "/share/applications/editor.desktop": app("Editor", "editor %f"),
-      "/share/applications/pager.desktop": app("Pager", "pager %u"),
-      "/share/mime/globs2": "50:text/plain:*.txt\n",
-      "Notes/today.txt": "",
-    },
+    {},
+    // The icons its choices are drawn with come from the data directories.
     () => ({
       code: 0,
       stderr: "",
-      stdout: "HOME=/home/me\0XDG_CONFIG_HOME=/config\0XDG_DATA_DIRS=/share\0",
+      stdout: "HOME=/home/me\0XDG_DATA_DIRS=/share\0",
     }),
+    undefined,
+    {
+      defaults: { "text/plain": ["pager.desktop"] },
+      installed: [app("Editor"), app("Pager")],
+      openers: {
+        "Notes/today.txt": {
+          contentType: "text/plain",
+          openers: [
+            { app: app("Pager"), command: ["pager", FILE] },
+            { app: app("Editor"), command: ["editor", FILE] },
+          ],
+        },
+      },
+    },
   );
 
 /** What the dialog answered: an argv, or `undefined` when closed. */

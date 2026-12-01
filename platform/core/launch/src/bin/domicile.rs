@@ -84,9 +84,7 @@ use domicile_launch::man;
 use domicile_launch::milestones::{reach, Milestone, Stalled};
 use domicile_launch::monitor_lending::{forward_sizes, lend};
 use domicile_launch::notification;
-use domicile_launch::open::{
-    app_opening, claimable, opener, opening, AppOpening, Opening, Places, DESKTOP,
-};
+use domicile_launch::open::{app_opening, claimable, opener, opening, AppOpening, Opening, Places};
 use domicile_launch::paint::{Paint, Style};
 use domicile_launch::platform::platform;
 use domicile_launch::power::{confirmed, Power};
@@ -118,9 +116,6 @@ use domicile_log::journal::{self, stderr_is_the_journal};
 use domicile_mcp as mcp;
 use domicile_protocol::{focused_window, LogLevels, Theme, WatchTopic, WindowKind};
 use domicile_xdg::base_dirs::domicile_state;
-use domicile_xdg::data_dirs::data_dirs;
-use domicile_xdg::desk_terminal;
-use domicile_xdg::mime_apps::lists;
 
 /// How long each startup milestone may take. A debug build on a loaded
 /// machine takes seconds.
@@ -246,7 +241,8 @@ fn run() -> Result<ExitCode, String> {
             agent,
         } => opened(&target, profile, agent),
         Invocation::Opener { target } => {
-            let id = opener(&target, &typed_in()?, &places()).map_err(|why| why.to_string())?;
+            let id = opener(&target, &typed_in()?, &Places::of_this_process())
+                .map_err(|why| why.to_string())?;
             if let Some(id) = id {
                 println!("{id}");
             }
@@ -540,7 +536,9 @@ fn opened(target: &str, profile: Option<String>, agent: Option<u32>) -> Result<E
     if claimable(target) && profile.is_none() && link_taken(target)? {
         return Ok(ExitCode::SUCCESS);
     }
-    match opening(target, &typed_in()?, &places()).map_err(|why| why.to_string())? {
+    match opening(target, &typed_in()?, &Places::of_this_process())
+        .map_err(|why| why.to_string())?
+    {
         Opening::Browse(url) => asked(&Request::OpenUrl {
             url,
             profile,
@@ -580,7 +578,7 @@ fn link_taken(url: &str) -> Result<bool, String> {
 const WRAPPERS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String> {
-    let applications: Vec<PathBuf> = places()
+    let applications: Vec<PathBuf> = Places::of_this_process()
         .data_dirs
         .iter()
         .map(|dir| dir.join("applications"))
@@ -665,27 +663,6 @@ fn own_stream(run: &mut Command, name: &str) {
     }
     if let Err(why) = journal::give_stream(run, Path::new(journal::STREAM_SOCKET), name) {
         eprintln!("domicile: {name} writes where this command does: no journal stream: {why}");
-    }
-}
-
-/// Where this desk's types and defaults are, from the XDG environment.
-fn places() -> Places {
-    let data_dirs = data_dirs(&domicile_xdg::base_dirs::process_env);
-    let applications: Vec<PathBuf> = data_dirs
-        .iter()
-        .map(|dir| dir.join("applications"))
-        .collect();
-    Places {
-        lists: lists(
-            &domicile_xdg::base_dirs::process_env,
-            &applications,
-            DESKTOP,
-        ),
-        data_dirs,
-        // Set by the compositor from its config; see `desk_terminal`.
-        terminal: desk_terminal::from_variable(
-            std::env::var(desk_terminal::VARIABLE).ok().as_deref(),
-        ),
     }
 }
 

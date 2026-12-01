@@ -38,12 +38,15 @@ use domicile_protocol::{
     KnownAgents, PreviewedWindow, Scale, Signal, Stream, SystemEnd, SystemError, SystemErrorKind,
     SystemEvent, SystemReply, SystemRequest, WindowState,
 };
+use domicile_xdg::base_dirs::process_env;
+use domicile_xdg::opening::Places;
 use notify::{EventKindMask, RecursiveMode, Watcher};
 use zbus::export::ordered_stream::OrderedStreamExt;
 use zbus::{Connection, DBusError, MessageStream, Signature, Structure};
 
 use crate::bells::Bells;
 use crate::dbus_json::{self, NotABody};
+use crate::desk_apps;
 use crate::fanout::Listener;
 use crate::idle_holds::{self, IdleHolds};
 use crate::idle_watches::{IdleWatches, Mark};
@@ -72,15 +75,30 @@ pub type Environment = Vec<(OsString, Option<OsString>)>;
 /// setting a config reload can change.
 type LiveEnvironment = Arc<dyn Fn() -> Environment + Send + Sync>;
 
+/// The environment the desk's processes start in: this process's, changed by
+/// a fixed [`Environment`] and then a [`LiveEnvironment`].
+struct StartEnvironment {
+    fixed: Environment,
+    live: Option<LiveEnvironment>,
+}
+
+impl StartEnvironment {
+    /// The changes to this process's environment, in order: the fixed ones,
+    /// then the live ones as they are now.
+    fn changes(&self) -> Environment {
+        let live = self.live.as_ref().map(|live| live()).unwrap_or_default();
+        self.fixed.iter().cloned().chain(live).collect()
+    }
+}
+
 /// The calls one chrome connection has running.
 ///
 /// Dropping it kills its processes and ends its watches, so a page that goes
 /// away leaves nothing behind.
 pub struct System {
     home: PathBuf,
-    environment: Environment,
     /// See [`System::with_live_environment`].
-    live_environment: Option<LiveEnvironment>,
+    environment: StartEnvironment,
     /// What processes start at, rather than the spawning thread's nice
     /// value; see [`crate::priority::starting_at`].
     nice: i32,
@@ -348,6 +366,10 @@ pub fn reach(request: &SystemRequest) -> Reach {
                 false => Reach::Acts,
             }
         }
+        // They read files anywhere the data directories say.
+        SystemRequest::Apps | SystemRequest::Openers { .. } | SystemRequest::DefaultApps { .. } => {
+            Reach::Acts
+        }
         SystemRequest::Spawn { .. }
         | SystemRequest::DbusCall { .. }
         | SystemRequest::DbusMatch { .. } => match is_a_readout(request) {
@@ -403,6 +425,9 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::CreateDir { .. }
         | SystemRequest::ReadDir { .. }
         | SystemRequest::Stat { .. }
+        | SystemRequest::Apps
+        | SystemRequest::Openers { .. }
+        | SystemRequest::DefaultApps { .. }
         | SystemRequest::Watch { .. }
         | SystemRequest::Spawn { .. }
         | SystemRequest::DbusCall { .. }
@@ -471,7 +496,11 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::Kill { .. }
         | SystemRequest::DbusCall { .. }
         | SystemRequest::DbusMatch { .. } => None,
-        SystemRequest::Screenshot { .. }
+        // The desk's applications are the launcher's, which an app is not.
+        SystemRequest::Apps
+        | SystemRequest::Openers { .. }
+        | SystemRequest::DefaultApps { .. }
+        | SystemRequest::Screenshot { .. }
         | SystemRequest::ScreenRecord
         | SystemRequest::PreviewWindow { .. }
         | SystemRequest::ShellCommands { .. }
@@ -524,8 +553,10 @@ impl System {
     ) -> System {
         System {
             home,
-            environment,
-            live_environment: None,
+            environment: StartEnvironment {
+                fixed: environment,
+                live: None,
+            },
             nice,
             tell: Arc::new(tell),
             running: Arc::new(Mutex::new(HashMap::new())),
@@ -599,7 +630,7 @@ impl System {
         mut self,
         live: impl Fn() -> Environment + Send + Sync + 'static,
     ) -> System {
-        self.live_environment = Some(Arc::new(live));
+        self.environment.live = Some(Arc::new(live));
         self
     }
 
@@ -790,6 +821,22 @@ impl System {
                         .map(|real| real.to_string_lossy().into_owned()),
                 })
             }),
+            SystemRequest::Apps => {
+                let places = self.places();
+                self.on_a_thread(id, move |_| Ok::<_, io::Error>(desk_apps::apps(&places)))
+            }
+            SystemRequest::Openers { path } => {
+                let places = self.places();
+                self.on_a_thread(id, move |home| {
+                    desk_apps::opening(&home.join(path), &places)
+                })
+            }
+            SystemRequest::DefaultApps { content_type } => {
+                let places = self.places();
+                self.on_a_thread(id, move |_| {
+                    Ok::<_, io::Error>(desk_apps::default_apps(&content_type, &places))
+                })
+            }
             SystemRequest::Watch { path } => {
                 self.starting(id, |system| Ok(system.watched(id, &path)?))
             }
@@ -803,12 +850,7 @@ impl System {
                     .split_first()
                     .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "an empty argv"))?;
                 let mut command = Command::new(program);
-                let live = system
-                    .live_environment
-                    .as_ref()
-                    .map(|live| live())
-                    .unwrap_or_default();
-                for (name, value) in system.environment.iter().chain(&live) {
+                for (name, value) in system.environment.changes() {
                     match value {
                         Some(value) => command.env(name, value),
                         None => command.env_remove(name),
@@ -1431,6 +1473,21 @@ impl System {
                 Handled::Done
             }
         }
+    }
+
+    /// Where the desk's applications, types and defaults are, from the
+    /// environment its processes start in: this process's, changed by the
+    /// fixed and then the live [`Environment`], as a spawn's is.
+    fn places(&self) -> Places {
+        let changed = self.environment.changes();
+        Places::from_env(
+            &|name| match changed.iter().rev().find(|(changed, _)| changed == name) {
+                Some((_, value)) => value
+                    .as_ref()
+                    .map(|value| value.to_string_lossy().into_owned()),
+                None => process_env(name),
+            },
+        )
     }
 
     /// Answer a one-shot call from its own thread, so a slow disk does not hold

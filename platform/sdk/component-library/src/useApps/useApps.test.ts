@@ -1,17 +1,20 @@
 import { describe, expect, it } from "bun:test";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import { useApps } from "./useApps";
 
 // Created outside render, since a new system reads again.
 const system = fakeDesktop(
-  {
-    "/share/applications/us.zoom.Zoom.desktop":
-      "[Desktop Entry]\nType=Application\nName=Zoom\nExec=zoom\nIcon=zoom\n",
-    "/share/icons/hicolor/scalable/apps/zoom.svg": "svg",
-  },
+  { "/share/icons/hicolor/scalable/apps/zoom.svg": "svg" },
   () => ({ code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/share\0" }),
+  undefined,
+  {
+    installed: [installedApp("us.zoom.Zoom.desktop", "Zoom", { icon: "zoom" })],
+  },
 );
 
 describe("useApps", () => {

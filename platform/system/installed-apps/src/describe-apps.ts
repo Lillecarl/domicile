@@ -4,13 +4,12 @@
 import type { Option } from "@cprussin/option-result";
 import { None, Ok, Result } from "@cprussin/option-result";
 import { readIconTheme } from "@domicile-desktop/sdk/icon-theme";
-import type { SystemError } from "@domicile-desktop/sdk/system";
+import type { InstalledApp, SystemError } from "@domicile-desktop/sdk/system";
 import type { IconLookup } from "./app-icons";
 import { appIcons } from "./app-icons";
 import { appIdName } from "./app-id-name";
 import type { AppsDesktop } from "./apps-desktop";
 import { dataDirs } from "./data-dirs";
-import type { DesktopEntry } from "./desktop-entry";
 import { installedApps } from "./installed";
 
 /** An application, as its desktop entry describes it. */
@@ -40,7 +39,6 @@ export const describeApps = async (
     theme.andThenAsync((named) =>
       describedIn(
         domicile,
-        found,
         appIcons(domicile, found, ["apps"], {
           theme: named.match({ None: () => undefined, Some: (name) => name }),
         }),
@@ -50,14 +48,13 @@ export const describeApps = async (
   );
 };
 
-/** Each of `ids` described by its entry under `dirs`, drawn by `icons`. */
+/** Each of `ids` described by its entry, drawn by `icons`. */
 const describedIn = async (
   domicile: AppsDesktop,
-  dirs: readonly string[],
   icons: IconLookup,
   ids: readonly string[],
 ): Promise<Result<DescribedApp[], SystemError>> =>
-  (await installedApps(domicile, dirs)).andThenAsync(async (installed) => {
+  (await installedApps(domicile)).andThenAsync(async (installed) => {
     return Result.collect(
       await Promise.all(
         ids.map((id) => described(icons, id, entryFor(installed, id))),
@@ -72,9 +69,9 @@ const describedIn = async (
  * as `com.chromium.Chromium` for `chromium-browser.desktop`.
  */
 const entryFor = (
-  installed: readonly DesktopEntry[],
+  installed: readonly InstalledApp[],
   id: string,
-): DesktopEntry | undefined => {
+): InstalledApp | undefined => {
   const wanted = new Set([
     id.toLowerCase(),
     (id.split(".").at(-1) ?? id).toLowerCase(),
@@ -89,14 +86,14 @@ const entryFor = (
   );
 };
 
-const desktopIdOf = (entry: DesktopEntry): string =>
+const desktopIdOf = (entry: InstalledApp): string =>
   entry.id.replace(/\.desktop$/, "");
 
 /** App `id`, named and drawn by its `entry` when it has one. */
 const described = async (
   icons: IconLookup,
   id: string,
-  entry: DesktopEntry | undefined,
+  entry: InstalledApp | undefined,
 ): Promise<Result<DescribedApp, SystemError>> =>
   entry === undefined
     ? Ok({ icon: undefined, id, name: appIdName(id) })

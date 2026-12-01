@@ -1,10 +1,10 @@
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { AppChooser as AppChooserComponent } from "./AppChooser";
-
-const entry = (name: string, icon = ""): string =>
-  `[Desktop Entry]\nType=Application\nName=${name}\nExec=true\nIcon=${icon}\n`;
 
 /** An orange circle, as an application's icon. */
 const ICON =
@@ -15,18 +15,20 @@ const ICON =
  * default for PDFs.
  */
 const installed = fakeDesktop(
-  {
-    "/config/mimeapps.list":
-      "[Default Applications]\napplication/pdf=firefox.desktop\n",
-    "/share/applications/firefox.desktop": entry("Firefox", "firefox"),
-    "/share/applications/org.gnome.Evince.desktop": entry("Document Viewer"),
-    "/share/icons/hicolor/48x48/apps/firefox.svg": ICON,
-  },
+  { "/share/icons/hicolor/48x48/apps/firefox.svg": ICON },
   () => ({
     code: 0,
     stderr: "",
     stdout: "XDG_CONFIG_HOME=/config\0XDG_DATA_DIRS=/share\0",
   }),
+  undefined,
+  {
+    defaults: { "application/pdf": ["firefox.desktop"] },
+    installed: [
+      installedApp("firefox.desktop", "Firefox", { icon: "firefox" }),
+      installedApp("org.gnome.Evince.desktop", "Document Viewer"),
+    ],
+  },
 );
 
 const meta = {
@@ -55,7 +57,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A dialog that picks an application to open a file or URI with, read from the desktop entries `domicile` reaches. With one application and an asker, it asks whether to open that one.",
+          "A dialog that picks an application to open a file or URI with, read from the applications installed on the desk `domicile` reaches. With one application and an asker, it asks whether to open that one.",
       },
     },
   },

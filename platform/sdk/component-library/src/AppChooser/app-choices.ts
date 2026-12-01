@@ -7,7 +7,6 @@ import type { SystemError } from "@domicile-desktop/sdk/system";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import type { DescribedApp } from "@domicile-desktop/system-apps/describe-apps";
 import { describeApps } from "@domicile-desktop/system-apps/describe-apps";
-import { defaultApps } from "@domicile-desktop/system-apps/mime-apps";
 
 /** The offered applications, described, and the defaults for the type. */
 export type DescribedChoices = {
@@ -29,7 +28,7 @@ export const describeChoices = async (
     describeApps(domicile, choices),
     contentType === undefined
       ? Ok<string[], SystemError>([])
-      : defaultApps(domicile, contentType),
+      : domicile.apps.defaults(contentType),
   ]);
   return apps.andThen((found) =>
     defaults.map((ids) => ({

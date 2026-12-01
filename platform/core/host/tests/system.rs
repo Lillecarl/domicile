@@ -3219,3 +3219,215 @@ mod agents {
         );
     }
 }
+
+/// The applications the desk lists, and which open a file, from the XDG
+/// directories of the environment its processes start in.
+mod desk_apps {
+    use super::*;
+
+    use domicile_protocol::{InstalledApp, Opener};
+
+    fn entry(name: &str, exec: &str, extra: &str) -> String {
+        format!("[Desktop Entry]\nType=Application\nName={name}\nExec={exec}\n{extra}")
+    }
+
+    /// A desk whose data home holds `files`, its system data directory
+    /// nothing, and whose config names `terminal`.
+    fn desk(
+        files: &[(&str, &str)],
+        terminal: Option<&str>,
+    ) -> (tempfile::TempDir, System, Receiver<HostMessage>) {
+        let home = tempfile::tempdir().unwrap();
+        for (path, text) in files {
+            let at = home.path().join(path);
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::fs::write(at, text).unwrap();
+        }
+        let under = |dir: &str| Some(home.path().join(dir).into_os_string());
+        let (told, heard) = channel();
+        let system = System::new(
+            home.path().to_path_buf(),
+            vec![
+                ("XDG_DATA_HOME".into(), under("data")),
+                ("XDG_DATA_DIRS".into(), under("system")),
+                ("XDG_CONFIG_HOME".into(), under("config")),
+                ("XDG_CONFIG_DIRS".into(), under("system-config")),
+                ("DOMICILE_TERMINAL".into(), terminal.map(Into::into)),
+            ],
+            ours(),
+            move |message| {
+                let _ = told.send(message);
+            },
+        );
+        (home, system, heard)
+    }
+
+    fn words(argv: &[&str]) -> Vec<String> {
+        argv.iter().map(|word| word.to_string()).collect()
+    }
+
+    #[test]
+    fn the_desk_lists_each_application_with_its_command() {
+        let (_home, system, heard) = desk(
+            &[
+                (
+                    "data/applications/editor.desktop",
+                    &entry("Editor", "editor %F", "GenericName=Text Editor\nKeywords=text;notes;\nMimeType=text/plain;\nIcon=editor\n"),
+                ),
+                ("data/applications/vim.desktop", &entry("Vim", "vim %F", "Terminal=true\n")),
+                ("data/applications/broken.desktop", &entry("Broken", "\"broken", "")),
+            ],
+            Some(r#"["kitty","--"]"#),
+        );
+
+        system.handle(1, SystemRequest::Apps);
+
+        assert_eq!(
+            reply(&heard, 1),
+            SystemReply::Apps {
+                apps: vec![
+                    InstalledApp {
+                        id: "editor.desktop".into(),
+                        name: "Editor".into(),
+                        generic_name: Some("Text Editor".into()),
+                        keywords: words(&["text", "notes"]),
+                        comment: None,
+                        icon: Some("editor".into()),
+                        preview: None,
+                        window_class: None,
+                        mime_types: words(&["text/plain"]),
+                        terminal: false,
+                        no_display: false,
+                        command: words(&["editor"]),
+                    },
+                    InstalledApp {
+                        id: "vim.desktop".into(),
+                        name: "Vim".into(),
+                        generic_name: None,
+                        keywords: Vec::new(),
+                        comment: None,
+                        icon: None,
+                        preview: None,
+                        window_class: None,
+                        mime_types: Vec::new(),
+                        terminal: true,
+                        no_display: false,
+                        command: words(&["kitty", "--", "vim"]),
+                    },
+                ]
+            }
+        );
+    }
+
+    #[test]
+    fn a_terminal_application_is_not_listed_on_a_desk_with_no_terminal() {
+        let (_home, system, heard) = desk(
+            &[(
+                "data/applications/vim.desktop",
+                &entry("Vim", "vim", "Terminal=true\n"),
+            )],
+            None,
+        );
+
+        system.handle(1, SystemRequest::Apps);
+
+        assert_eq!(reply(&heard, 1), SystemReply::Apps { apps: Vec::new() });
+    }
+
+    #[test]
+    fn a_file_is_opened_by_its_default_then_the_rest() {
+        let (home, system, heard) = desk(
+            &[
+                (
+                    "data/applications/editor.desktop",
+                    &entry("Editor", "editor %f", "MimeType=text/plain;\n"),
+                ),
+                (
+                    "data/applications/notes.desktop",
+                    &entry("Notes", "notes", "MimeType=text/plain;\n"),
+                ),
+                ("data/mime/globs2", "50:text/plain:*.txt\n"),
+                (
+                    "config/mimeapps.list",
+                    "[Default Applications]\ntext/plain=notes.desktop\n",
+                ),
+                ("a.txt", ""),
+            ],
+            None,
+        );
+        let file = home.path().join("a.txt").to_string_lossy().into_owned();
+
+        system.handle(
+            1,
+            SystemRequest::Openers {
+                path: "a.txt".into(),
+            },
+        );
+
+        let SystemReply::Openers {
+            content_type,
+            openers,
+        } = reply(&heard, 1)
+        else {
+            panic!("expected openers");
+        };
+        assert_eq!(content_type, "text/plain");
+        assert_eq!(
+            openers
+                .into_iter()
+                .map(|Opener { app, command }| (app.id, command))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "notes.desktop".to_string(),
+                    vec!["notes".to_string(), file.clone()]
+                ),
+                (
+                    "editor.desktop".to_string(),
+                    vec!["editor".to_string(), file]
+                ),
+            ]
+        );
+        system.handle(
+            2,
+            SystemRequest::DefaultApps {
+                content_type: "text/plain".into(),
+            },
+        );
+        assert_eq!(
+            reply(&heard, 2),
+            SystemReply::DefaultApps {
+                ids: words(&["notes.desktop"])
+            }
+        );
+    }
+
+    #[test]
+    fn a_missing_file_has_no_openers() {
+        let (_home, system, heard) = desk(&[], None);
+
+        system.handle(
+            1,
+            SystemRequest::Openers {
+                path: "missing.txt".into(),
+            },
+        );
+
+        assert_eq!(failure(reply(&heard, 1)), SystemErrorKind::NotFound);
+    }
+
+    #[test]
+    fn the_desks_applications_are_closed_to_a_locked_desk_and_to_an_app() {
+        for request in [
+            SystemRequest::Apps,
+            SystemRequest::Openers { path: "a".into() },
+            SystemRequest::DefaultApps {
+                content_type: "text/plain".into(),
+            },
+        ] {
+            assert!(locked_out(1, &request).is_some(), "{request:?}");
+            assert!(refused_to_an_app(1, &request).is_some(), "{request:?}");
+            assert_eq!(reach(&request), Reach::Acts, "{request:?}");
+        }
+    }
+}

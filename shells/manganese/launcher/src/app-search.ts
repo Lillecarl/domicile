@@ -3,14 +3,13 @@
 
 import type { Option, Result } from "@cprussin/option-result";
 import type { IconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
-import type { SystemError } from "@domicile-desktop/sdk/system";
+import type { InstalledApp, SystemError } from "@domicile-desktop/sdk/system";
 import type { IconLookup } from "@domicile-desktop/system-apps/app-icons";
 import { appIcons } from "@domicile-desktop/system-apps/app-icons";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import { findBookmarks } from "@domicile-desktop/system-apps/bookmark";
 import { curlFetch } from "@domicile-desktop/system-apps/curl";
-import { appPlaces } from "@domicile-desktop/system-apps/data-dirs";
-import type { DesktopEntry as InstalledEntry } from "@domicile-desktop/system-apps/desktop-entry";
+import { dataDirs } from "@domicile-desktop/system-apps/data-dirs";
 import { favicon } from "@domicile-desktop/system-apps/favicon";
 import type { Favicons } from "@domicile-desktop/system-apps/favicons";
 import { favicons } from "@domicile-desktop/system-apps/favicons";
@@ -47,16 +46,16 @@ export type WebApp = {
 };
 
 /** What is installed, as read on an opening. */
-type Installed = { entries: InstalledEntry[]; icon: IconLookup };
+type Installed = { entries: InstalledApp[]; icon: IconLookup };
 
 /**
  * Searches the applications installed on the desktop `domicile` reaches, less
  * those `config` omits, and `config`'s bookmarks. Application icons come from
  * the config's icon theme. `webApps` are offered as applications too.
  *
- * Reads desktop entries on {@link AppSearch.opening} only: a read is a system
- * call per file, too slow for every keystroke. Bookmark icons are fetched in
- * the background, so a later search has them.
+ * Lists the applications on {@link AppSearch.opening} only, so a keystroke
+ * makes no system call. Bookmark icons are fetched in the background, so a
+ * later search has them.
  */
 export const appSearch = (
   domicile: AppsDesktop,
@@ -89,7 +88,7 @@ export const appSearch = (
               ? drawn(entry, icon)
               : {
                   command: entry.command,
-                  comment: entry.comment,
+                  comment: entry.comment ?? "",
                   icon: orUndefined(icons.icon(site)),
                   id: entry.id,
                   name: entry.name,
@@ -120,7 +119,7 @@ export const webAppId = ({ appId }: Pick<WebApp, "appId">): string =>
   `web-app:${appId}`;
 
 /** `app` as a desktop entry would offer it. */
-const webAppEntry = (app: WebApp): InstalledEntry => ({
+const webAppEntry = (app: WebApp): InstalledApp => ({
   command: [
     "domicile",
     "open",
@@ -132,16 +131,17 @@ const webAppEntry = (app: WebApp): InstalledEntry => ({
     ...(app.profile === undefined ? [] : ["--profile", app.profile]),
     app.url,
   ],
-  comment: "",
-  exec: "",
+  comment: undefined,
+  genericName: undefined,
   icon: undefined,
   id: webAppId(app),
+  keywords: [],
   mimeTypes: [],
   name: app.name,
+  noDisplay: false,
   preview: undefined,
-  terminal: undefined,
+  terminal: false,
   windowClass: undefined,
-  words: app.name.toLowerCase(),
 });
 
 const read = async (
@@ -149,11 +149,11 @@ const read = async (
   omits: (id: string) => boolean,
   iconTheme: IconTheme,
 ): Promise<Installed> => {
-  const { dirs, terminal } = succeeded(await appPlaces(domicile));
+  const dirs = succeeded(await dataDirs(domicile));
   const theme = await iconTheme();
   return {
-    // htop and vim, in the desk's terminal when the config names one.
-    entries: succeeded(await installedApps(domicile, dirs, terminal)).filter(
+    // htop and vim run in the desk's terminal when the config names one.
+    entries: succeeded(await installedApps(domicile)).filter(
       ({ id }) => !omits(id),
     ),
     icon: appIcons(domicile, dirs, ["apps"], { theme }),
@@ -169,14 +169,14 @@ const drawn = async (
     id,
     name,
     preview: previewName,
-  }: InstalledEntry,
+  }: InstalledApp,
   icon: IconLookup,
 ): Promise<DesktopEntry> => {
   const picture = async (named: string | undefined) =>
     named === undefined ? undefined : orUndefined(succeeded(await icon(named)));
   return {
     command,
-    comment,
+    comment: comment ?? "",
     icon: await picture(iconName),
     id,
     name,

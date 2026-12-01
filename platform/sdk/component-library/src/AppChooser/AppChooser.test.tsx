@@ -1,27 +1,30 @@
 import { describe, expect, it } from "bun:test";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AppChooser } from "./AppChooser";
 
-const entry = (name: string): string =>
-  `[Desktop Entry]\nType=Application\nName=${name}\nExec=app\n`;
-
 /** A desktop with an editor and a viewer installed, the viewer the default. */
 const desktop = () =>
   fakeDesktop(
-    {
-      "/config/mimeapps.list":
-        "[Default Applications]\ntext/plain=viewer.desktop\n",
-      "/share/applications/editor.desktop": entry("Editor"),
-      "/share/applications/viewer.desktop": entry("Viewer"),
-    },
+    {},
     () => ({
       code: 0,
       stderr: "",
       stdout: "XDG_CONFIG_HOME=/config\0XDG_DATA_DIRS=/share\0",
     }),
+    undefined,
+    {
+      defaults: { "text/plain": ["viewer.desktop"] },
+      installed: [
+        installedApp("editor.desktop", "Editor"),
+        installedApp("viewer.desktop", "Viewer"),
+      ],
+    },
   );
 
 /** What the chooser answered: an application, or `undefined` on cancel. */

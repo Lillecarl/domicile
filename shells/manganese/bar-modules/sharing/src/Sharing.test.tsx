@@ -4,7 +4,10 @@ import type { PortalsHost } from "@domicile-desktop/sdk/desktop/portals";
 import { portals } from "@domicile-desktop/sdk/desktop/portals";
 import type { DomicileSeat } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -13,14 +16,15 @@ import { Sharing } from "./Sharing";
 
 // Created outside render, since a new domicile reads again.
 const DOMICILE = fakeDesktop(
-  {
-    "/share/applications/org.gnome.TextEditor.desktop":
-      "[Desktop Entry]\nType=Application\nName=Text Editor\nExec=te\n",
-    "/share/applications/us.zoom.Zoom.desktop":
-      "[Desktop Entry]\nType=Application\nName=Zoom\nExec=zoom\nIcon=zoom\n",
-    "/share/icons/hicolor/scalable/apps/zoom.svg": "<svg/>",
-  },
+  { "/share/icons/hicolor/scalable/apps/zoom.svg": "<svg/>" },
   () => ({ code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/share\0" }),
+  undefined,
+  {
+    installed: [
+      installedApp("org.gnome.TextEditor.desktop", "Text Editor"),
+      installedApp("us.zoom.Zoom.desktop", "Zoom", { icon: "zoom" }),
+    ],
+  },
 );
 
 /** A desktop that pushes `portal_requests` lines and records answers. */

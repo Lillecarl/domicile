@@ -62,6 +62,10 @@
       "types": "./dist/desktop/appearance.d.ts",
       "default": "./dist/desktop/appearance.js"
     },
+    "./desktop/apps": {
+      "types": "./dist/desktop/apps.d.ts",
+      "default": "./dist/desktop/apps.js"
+    },
     "./desktop/browser": {
       "types": "./dist/desktop/browser.d.ts",
       "default": "./dist/desktop/browser.js"

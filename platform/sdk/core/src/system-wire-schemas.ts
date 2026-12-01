@@ -64,6 +64,47 @@ export const knownAgentsSchema = z.object({
   remembered: z.array(rememberedAgentSchema),
 });
 
+/**
+ * An application installed on the desk, from its desktop entry's
+ * unlocalized keys. See
+ * <https://specifications.freedesktop.org/desktop-entry-spec/latest/>.
+ */
+export const installedAppSchema = z.object({
+  command: z.array(z.string()),
+  comment: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  generic_name: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  icon: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  id: z.string(),
+  keywords: z.array(z.string()),
+  mime_types: z.array(z.string()),
+  name: z.string(),
+  no_display: z.boolean(),
+  preview: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  terminal: z.boolean(),
+  window_class: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+});
+
+/** An application that opens a file, and the argv it opens the file with. */
+export const openerSchema = z.object({
+  app: installedAppSchema,
+  command: z.array(z.string()),
+});
+
 /** The kinds of [`SystemError`] a shell can act on. */
 export const systemErrorKindSchema = z.enum([
   "not_found",
@@ -159,6 +200,19 @@ export const systemReplySchema = z.union([
       kind: z.literal("agents"),
     }).shape,
   ),
+  z.object({
+    apps: z.array(installedAppSchema),
+    kind: z.literal("apps"),
+  }),
+  z.object({
+    content_type: z.string(),
+    kind: z.literal("openers"),
+    openers: z.array(openerSchema),
+  }),
+  z.object({
+    ids: z.array(z.string()),
+    kind: z.literal("default_apps"),
+  }),
   z.object({
     error: systemErrorSchema,
     kind: z.literal("failed"),

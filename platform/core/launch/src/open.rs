@@ -12,31 +12,11 @@ use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
 use domicile_host::uri::percent_decoded;
-use domicile_xdg::mime_apps::{default_handler, Handler};
-use domicile_xdg::shared_mime_info::{aliases, content_type, reads_as_text, supertypes};
+use domicile_xdg::mime_apps::Handler;
+use domicile_xdg::opening::{file_handler, handler, hands_back, NoOpener};
+pub use domicile_xdg::opening::{Places, DESKTOP};
 
 use crate::address::{has_scheme, url_for};
-
-/// The type a file that reads as text opens as when nothing opens its own.
-const TEXT: &str = "text/plain";
-
-/// The desktop whose own `<desktop>-mimeapps.list` is read first. Matches the
-/// compositor's `XDG_CURRENT_DESKTOP`.
-pub const DESKTOP: &str = "domicile";
-
-/// Where the desk's types and defaults are.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Places {
-    /// The XDG data directories, highest priority first. Types come from
-    /// their `mime/` and applications from their `applications/`.
-    pub data_dirs: Vec<PathBuf>,
-    /// The `mimeapps.list` files, highest priority first; see
-    /// `domicile_xdg::mime_apps::lists`.
-    pub lists: Vec<PathBuf>,
-    /// The desk's terminal, which `Terminal=true` applications run in, or
-    /// none to skip them. See `domicile_xdg::desk_terminal`.
-    pub terminal: Option<Vec<String>>,
-}
 
 /// What opening a target does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,46 +176,17 @@ fn resolved(target: &str, here: &Path, places: &Places) -> Result<Resolved, Open
         Some("file") => file_opening(target, &here.join(file_path(target)), places),
         Some(scheme) => {
             let mime = format!("x-scheme-handler/{scheme}");
-            let handler = handler(target, &[&mime], places)?;
+            let handler = handler(&[&mime], places).map_err(|why| named(target, why))?;
             run(target, &handler, handler.command(target))
         }
         None => file_opening(target, &here.join(target), places),
     }
 }
 
-/// Opening the file or folder at `path`, which the user named `target`.
+/// Opening the file or folder at `path`, which the user named `target`. See
+/// `domicile_xdg::opening::file_handler`.
 fn file_opening(target: &str, path: &Path, places: &Places) -> Result<Resolved, OpenError> {
-    let mime = content_type(path, &places.data_dirs).map_err(|why| OpenError::Unreadable {
-        path: target.to_string(),
-        why: why.to_string(),
-    })?;
-    let unreadable = |why: std::io::Error| OpenError::Unreadable {
-        path: target.to_string(),
-        why: why.to_string(),
-    };
-    // Each type, then the other names it goes by, which `mimeapps.list` may
-    // use instead.
-    let mut mimes = Vec::new();
-    for mime in std::iter::once(mime.clone())
-        .chain(supertypes(&mime, &places.data_dirs).map_err(unreadable)?)
-    {
-        let other_names = aliases(&mime, &places.data_dirs).map_err(unreadable)?;
-        mimes.push(mime);
-        mimes.extend(other_names);
-    }
-    let mimes: Vec<&str> = mimes.iter().map(String::as_str).collect();
-    let handler = match handler(target, &mimes, places) {
-        // A text file of a type nothing opens, such as a PEM key's
-        // `application/x-x509-ca-cert`, opens in a text editor. Only then,
-        // so an app for the type still wins over the `text/plain` default.
-        Err(nothing) if !mimes.contains(&TEXT) && path.is_file() => {
-            match reads_as_text(path).map_err(unreadable)? {
-                true => handler(target, &[TEXT], places).map_err(|_| nothing)?,
-                false => return Err(nothing),
-            }
-        }
-        found => found?,
-    };
+    let handler = file_handler(path, places).map_err(|why| named(target, why))?;
     run(
         target,
         &handler,
@@ -254,26 +205,14 @@ fn run(
         id: handler.id.clone(),
         target: target.to_string(),
     })?;
-    let program = Path::new(&argv[0])
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let again = matches!(
-        program.as_str(),
-        "xdg-open" | "domicile-xdg-open" | "xdg-email" | "domicile-xdg-email"
-    )
-        // `open --app` opens an app window, and `open --electron` runs an
-        // Electron app, not the type's default.
-        || (program == "domicile"
-            && argv.get(1).is_some_and(|verb| verb == "open")
-            && argv
-                .get(2)
-                .is_none_or(|flag| flag != "--app" && flag != "--electron"));
-    match again {
+    match hands_back(&argv) {
         true => Err(OpenError::Loop {
             id: handler.id.clone(),
             target: target.to_string(),
-            program,
+            program: Path::new(&argv[0])
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
         }),
         false => Ok(Resolved::Run {
             id: handler.id.clone(),
@@ -282,27 +221,18 @@ fn run(
     }
 }
 
-/// The application for `mimes`, the first of which is `target`'s type.
-fn handler(
-    target: &str,
-    mimes: &[&str],
-    places: &Places,
-) -> Result<domicile_xdg::mime_apps::Handler, OpenError> {
-    let applications: Vec<PathBuf> = places
-        .data_dirs
-        .iter()
-        .map(|dir| dir.join("applications"))
-        .collect();
-    default_handler(
-        mimes,
-        &places.lists,
-        &applications,
-        places.terminal.as_deref(),
-    )
-    .ok_or_else(|| OpenError::NoApplication {
-        target: target.to_string(),
-        mime: mimes[0].to_string(),
-    })
+/// Why nothing opens `target`.
+fn named(target: &str, why: NoOpener) -> OpenError {
+    match why {
+        NoOpener::Unreadable(why) => OpenError::Unreadable {
+            path: target.to_string(),
+            why: why.to_string(),
+        },
+        NoOpener::NoApplication { mime } => OpenError::NoApplication {
+            target: target.to_string(),
+            mime,
+        },
+    }
 }
 
 /// The path a `file:` address names, percent-decoded. A host, query and

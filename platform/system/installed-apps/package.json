@@ -22,16 +22,13 @@
     "./curl": "./src/curl.ts",
     "./data-dirs": "./src/data-dirs.ts",
     "./describe-apps": "./src/describe-apps.ts",
-    "./desktop-entry": "./src/desktop-entry.ts",
     "./fake-desktop": "./src/fake-desktop.ts",
     "./favicon": "./src/favicon.ts",
     "./favicons": "./src/favicons.ts",
     "./find-apps": "./src/find-apps.ts",
     "./installed": "./src/installed.ts",
-    "./mime-apps": "./src/mime-apps.ts",
     "./omit": "./src/omit.ts",
     "./opener": "./src/opener.ts",
-    "./openers": "./src/openers.ts",
     "./opens": "./src/opens.ts",
     "./terminal": "./src/terminal.ts"
   },
@@ -47,6 +44,7 @@
       "network": "Fetches a web app's page with curl to find its icon.",
       "process": "Runs curl for web app icons, env for the session's environment, and domicile open --which and a shell query to find what opens a file."
     },
+    "clusterReason": "What a launcher knows of the desk's applications: which are installed and how each is drawn, how one is found by a query, and which the launcher leaves out.",
     "layer": "system"
   },
   "private": false,

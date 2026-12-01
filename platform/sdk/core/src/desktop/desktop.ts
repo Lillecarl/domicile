@@ -4,6 +4,8 @@
 import type { DomicileHost } from "../domicile-host";
 import type { AppearanceNamespace } from "./appearance";
 import { appearance } from "./appearance";
+import type { Apps } from "./apps";
+import { apps } from "./apps";
 import type { Browser } from "./browser";
 import { browser } from "./browser";
 import type { Capture } from "./capture";
@@ -70,6 +72,8 @@ export type DomicileListeners = {
  */
 export type Domicile = {
   readonly appearance: AppearanceNamespace;
+  /** The applications installed on the desk, and which open a file. */
+  readonly apps: Apps;
   readonly browser: Browser;
   readonly capture: Capture;
   readonly clipboard: Clipboard;
@@ -119,6 +123,7 @@ const build = (host: DomicileHost): Domicile => {
   const changes = config(host);
   return {
     appearance: appearance(host),
+    apps: apps(calls),
     browser: browser(host, changes),
     capture: capture(calls),
     clipboard: clipboard(host),

@@ -51,14 +51,17 @@ Browser address bars use the same rule.
   app would: see [docs/LAUNCHER.md](../../../../docs/LAUNCHER.md#opening-files).
 - **Shift+Enter** asks which to open it with, in the AppChooser portal's dialog
   (`launcher/OpenWith.tsx`). Shift+Enter on any other row acts as Enter.
-- The dialog lists what `@domicile-desktop/system-apps/openers` offers. First
-  is the app Enter would open it with, as `domicile open --which` says, even
-  a `NoDisplay` one, so the dialog and Enter always agree. Then every type's
-  defaults from `mimeapps.list`, `domicile-mimeapps.list` first, the type's
-  own before its supertypes' (`mime/subclasses`, and `text/plain` for every
-  `text/*`); then installed entries whose `MimeType` lists one. The type
-  comes from shared-mime-info's `mime/globs2`, by name; a directory is
-  `inode/directory`. `NoDisplay` entries are not offered otherwise.
+- The dialog lists what `domicile.apps.openers(path)` offers, which the
+  compositor reads with `domicile_xdg::opening`, as `domicile open` does.
+  First is the app Enter would open it with, even a `NoDisplay` one, so the
+  dialog and Enter always agree. Then every type's defaults from
+  `mimeapps.list`, `domicile-mimeapps.list` first, the type's own before its
+  supertypes' (`mime/subclasses`, and `text/plain` for every `text/*`); then
+  installed entries whose `MimeType` lists one, by name. The type comes from
+  shared-mime-info's `mime/globs2`, by name; a directory is
+  `inode/directory`, and a file no glob matches is `text/plain` when it reads
+  as text. A text file nothing opens by its type, such as a PEM key, offers
+  `text/plain`'s apps. `NoDisplay` entries are not offered otherwise.
   `Terminal` entries are offered, and run in the config's `terminal`, only
   when it names one ([SHELL-CONFIG.md](/docs/SHELL-CONFIG.md#terminal)).
 - URLs and searches open as a page.

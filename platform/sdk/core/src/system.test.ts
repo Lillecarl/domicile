@@ -202,6 +202,73 @@ describe("files", () => {
   });
 });
 
+describe("apps", () => {
+  const EDITOR = {
+    command: ["editor"],
+    generic_name: "Text Editor",
+    icon: "editor",
+    id: "editor.desktop",
+    keywords: ["text"],
+    mime_types: ["text/plain"],
+    name: "Editor",
+    no_display: false,
+    terminal: false,
+  };
+
+  const editor = {
+    command: ["editor"],
+    comment: undefined,
+    genericName: "Text Editor",
+    icon: "editor",
+    id: "editor.desktop",
+    keywords: ["text"],
+    mimeTypes: ["text/plain"],
+    name: "Editor",
+    noDisplay: false,
+    preview: undefined,
+    terminal: false,
+    windowClass: undefined,
+  };
+
+  it("lists the desk's applications", async () => {
+    const host = new FakeHost();
+    const listing = system(host).apps();
+    host.reply(1, { apps: [EDITOR], kind: "apps" });
+
+    expect(host.calls).toStrictEqual([[1, { call: "apps" }]]);
+    expect(await listing).toStrictEqual(Ok([editor]));
+  });
+
+  it("names what opens a file and the command each opens it with", async () => {
+    const host = new FakeHost();
+    const naming = system(host).openers("a.txt");
+    host.reply(1, {
+      content_type: "text/plain",
+      kind: "openers",
+      openers: [{ app: EDITOR, command: ["editor", "/home/me/a.txt"] }],
+    });
+
+    expect(host.calls).toStrictEqual([[1, { call: "openers", path: "a.txt" }]]);
+    expect(await naming).toStrictEqual(
+      Ok({
+        contentType: "text/plain",
+        openers: [{ app: editor, command: ["editor", "/home/me/a.txt"] }],
+      }),
+    );
+  });
+
+  it("names a type's defaults", async () => {
+    const host = new FakeHost();
+    const naming = system(host).defaultApps("text/plain");
+    host.reply(1, { ids: ["editor.desktop"], kind: "default_apps" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "default_apps", content_type: "text/plain" }],
+    ]);
+    expect(await naming).toStrictEqual(Ok(["editor.desktop"]));
+  });
+});
+
 describe("processes", () => {
   it("streams a process's output and says how it exited", async () => {
     const host = new FakeHost();

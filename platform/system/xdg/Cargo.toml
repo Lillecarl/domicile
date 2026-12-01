@@ -11,6 +11,8 @@ rust-version.workspace = true
 globset.workspace = true
 # The terminal's command line, kept as JSON (see `src/desk_terminal.rs`).
 serde_json.workspace = true
+# Why no application opens a file (see `src/opening.rs`).
+thiserror.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

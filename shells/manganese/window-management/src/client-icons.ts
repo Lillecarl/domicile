@@ -6,12 +6,11 @@ import { None, Ok } from "@cprussin/option-result";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { IconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
 import { sharedIconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
-import type { SystemError } from "@domicile-desktop/sdk/system";
+import type { InstalledApp, SystemError } from "@domicile-desktop/sdk/system";
 import type { IconLookup } from "@domicile-desktop/system-apps/app-icons";
 import { appIcons } from "@domicile-desktop/system-apps/app-icons";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import { dataDirs } from "@domicile-desktop/system-apps/data-dirs";
-import type { DesktopEntry } from "@domicile-desktop/system-apps/desktop-entry";
 import { installedApps } from "@domicile-desktop/system-apps/installed";
 
 /** A title bar's icon slot, in CSS pixels. */
@@ -44,7 +43,7 @@ export const clientIcons = async (
   const theme = await iconTheme();
   return (await dataDirs(host)).andThenAsync(async (dirs) => {
     const icons = appIcons(host, dirs, ["apps"], { size: SIZE, theme });
-    return (await installedApps(host, dirs)).map((installed) => {
+    return (await installedApps(host)).map((installed) => {
       return (desktopId) => {
         const id = desktopId.toLowerCase();
         return firstFound(icons, [
@@ -78,5 +77,5 @@ const firstFound = async (
 };
 
 /** An entry's desktop id, lower cased for matching. */
-const desktopIdOf = (entry: DesktopEntry): string =>
+const desktopIdOf = (entry: InstalledApp): string =>
   entry.id.replace(/\.desktop$/, "").toLowerCase();

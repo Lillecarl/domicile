@@ -1,27 +1,20 @@
 import { describe, expect, it } from "bun:test";
 
-import type { DesktopEntry } from "./desktop-entry";
-import { parseDesktopEntry } from "./desktop-entry";
+import type { InstalledApp } from "@domicile-desktop/sdk/system";
+import { installedApp } from "./fake-desktop";
 import { findApps } from "./find-apps";
 
-const OFFERED: readonly DesktopEntry[] = [
-  ["Text Editor", ""],
-  ["Firefox", "GenericName=Web Browser\nKeywords=internet;www;\n"],
-  ["Files", ""],
-  ["Terminal Fire Drill", ""],
-].map(([name, more], n) =>
-  parseDesktopEntry(
-    `${n.toString()}.desktop`,
-    `[Desktop Entry]\nType=Application\nName=${name ?? ""}\nExec=run\n${more ?? ""}`,
-  ).match({
-    None: () => {
-      throw new Error(`${name ?? ""} is not an application`);
-    },
-    Some: (entry) => entry,
+const OFFERED: readonly InstalledApp[] = [
+  installedApp("0.desktop", "Text Editor"),
+  installedApp("1.desktop", "Firefox", {
+    genericName: "Web Browser",
+    keywords: ["internet", "www"],
   }),
-);
+  installedApp("2.desktop", "Files"),
+  installedApp("3.desktop", "Terminal Fire Drill"),
+];
 
-const names = (found: readonly DesktopEntry[]): string[] =>
+const names = (found: readonly InstalledApp[]): string[] =>
   found.map(({ name }) => name);
 
 describe("findApps", () => {

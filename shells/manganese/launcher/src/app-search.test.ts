@@ -1,13 +1,23 @@
 import { describe, expect, it } from "bun:test";
-import { None, Some } from "@cprussin/option-result";
+import { Err, None, Some } from "@cprussin/option-result";
+import type { InstalledApp } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import type { Spawned } from "@domicile-desktop/system-apps/fake-desktop";
-import { fakeDesktop } from "@domicile-desktop/system-apps/fake-desktop";
+import {
+  fakeDesktop,
+  installedApp,
+} from "@domicile-desktop/system-apps/fake-desktop";
 
 import { appSearch } from "./app-search";
 
-const entry = (name: string, more = ""): string =>
-  `[Desktop Entry]\nType=Application\nName=${name}\nExec=${name.toLowerCase()} %F\n${more}`;
+const entry = (name: string, more: Partial<InstalledApp> = {}) =>
+  installedApp(`${name.toLowerCase()}.desktop`, name, more);
+
+/** A desktop with `installed` and the files `tree`. */
+const installing = (
+  installed: InstalledApp[],
+  tree: Parameters<typeof fakeDesktop>[0] = {},
+) => fakeDesktop(tree, desktop, undefined, { installed });
 
 /** A desktop whose data home is `/home`, with nothing else installed. */
 const desktop = (argv: readonly string[]): Spawned => {
@@ -42,17 +52,18 @@ const configured = (theme?: string) => () => Promise.resolve(theme);
 
 describe("appSearch", () => {
   it("offers what is installed and not omitted, with its pictures", async () => {
-    const system = fakeDesktop(
+    const system = installing(
+      [
+        entry("Browser"),
+        entry("Editor", {
+          icon: "editor",
+          preview: "/home/editor-preview.svg",
+        }),
+      ],
       {
-        "/home/applications/browser.desktop": entry("Browser"),
-        "/home/applications/editor.desktop": entry(
-          "Editor",
-          "Icon=editor\nX-Domicile-Preview=/home/editor-preview.svg\n",
-        ),
         "/home/editor-preview.svg": "svg",
         "/home/icons/hicolor/48x48/apps/editor.png": "png",
       },
-      desktop,
     );
     const apps = appSearch(
       system,
@@ -77,16 +88,12 @@ describe("appSearch", () => {
   });
 
   it("draws icons from the config's icon theme", async () => {
-    const system = fakeDesktop(
-      {
-        "/home/applications/editor.desktop": entry("Editor", "Icon=editor\n"),
-        "/home/icons/hicolor/48x48/apps/editor.png": "png",
-        "/home/icons/Papirus/48x48/apps/editor.svg": "papirus",
-        "/home/icons/Papirus/index.theme":
-          "[Icon Theme]\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nContext=Applications\n",
-      },
-      desktop,
-    );
+    const system = installing([entry("Editor", { icon: "editor" })], {
+      "/home/icons/hicolor/48x48/apps/editor.png": "png",
+      "/home/icons/Papirus/48x48/apps/editor.svg": "papirus",
+      "/home/icons/Papirus/index.theme":
+        "[Icon Theme]\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nContext=Applications\n",
+    });
     const apps = appSearch(
       system,
       { bookmarks: [], omit: [] },
@@ -100,13 +107,7 @@ describe("appSearch", () => {
   });
 
   it("matches the query against applications and bookmarks", async () => {
-    const system = fakeDesktop(
-      {
-        "/home/applications/calculator.desktop": entry("Calculator"),
-        "/home/applications/editor.desktop": entry("Editor"),
-      },
-      desktop,
-    );
+    const system = installing([entry("Calculator"), entry("Editor")]);
     const apps = appSearch(
       system,
       {
@@ -152,10 +153,7 @@ describe("appSearch", () => {
   it("offers a web app as an application that opens its one window, drawn with its site's icon", async () => {
     const lookup = knownIcons({ "https://sms.example/": "data:sms" });
     const apps = appSearch(
-      fakeDesktop(
-        { "/home/applications/editor.desktop": entry("Editor") },
-        desktop,
-      ),
+      installing([entry("Editor")]),
       { bookmarks: [], omit: [] },
       configured(),
       lookup.icons,
@@ -221,10 +219,8 @@ describe("appSearch", () => {
   });
 
   it("reads what is installed again on opening, and only then", async () => {
-    const files: Record<string, string> = {
-      "/home/applications/editor.desktop": entry("Editor"),
-    };
-    const system = fakeDesktop(files, desktop);
+    const installed = [entry("Editor")];
+    const system = installing(installed);
     const apps = appSearch(
       system,
       { bookmarks: [], omit: [] },
@@ -233,7 +229,7 @@ describe("appSearch", () => {
     );
     await apps.opening();
 
-    files["/home/applications/paint.desktop"] = entry("Paint");
+    installed.push(entry("Paint"));
     const typed = await apps.search("");
     const reopened = await apps.opening();
 
@@ -244,19 +240,26 @@ describe("appSearch", () => {
     ]);
   });
 
-  it("fails when the desktop refuses to read", async () => {
+  it("fails when the desktop refuses to list them", async () => {
+    const system = installing([]);
     const apps = appSearch(
-      fakeDesktop(
-        { "/home/applications": { fails: SystemErrorKind.Locked } },
-        desktop,
-      ),
+      {
+        ...system,
+        apps: {
+          ...system.apps,
+          installed: () =>
+            Promise.resolve(
+              Err({ kind: SystemErrorKind.Locked, message: "locked" }),
+            ),
+        },
+      },
       { bookmarks: [], omit: [] },
       configured(),
       knownIcons({}).icons,
     );
 
     await expect(apps.opening()).rejects.toThrow(
-      "could not read the installed applications: /home/applications",
+      "could not read the installed applications: locked",
     );
   });
 });

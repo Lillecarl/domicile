@@ -61,6 +61,47 @@ export enum FileType {
   Other,
 }
 
+/**
+ * An application installed on the desk, from its desktop entry's
+ * unlocalized keys. See
+ * https://specifications.freedesktop.org/desktop-entry-spec/latest/.
+ */
+export type InstalledApp = {
+  /** The desktop file ID: its path under `applications/`, `/` read as `-`, `.desktop` included. */
+  id: string;
+  name: string;
+  genericName: string | undefined;
+  keywords: string[];
+  comment: string | undefined;
+  /** `Icon`: an icon theme's name for it, or an absolute path. */
+  icon: string | undefined;
+  /** `X-Domicile-Preview`, in the same form as `icon`. */
+  preview: string | undefined;
+  /** `StartupWMClass`: the app id of the window it opens, if not its own. */
+  windowClass: string | undefined;
+  /** `MimeType`: the content types it opens. */
+  mimeTypes: string[];
+  /** It runs in the desk's terminal, as htop and vim do. */
+  terminal: boolean;
+  /** `NoDisplay`: not for a launcher to list, though it opens files. */
+  noDisplay: boolean;
+  /** The argv that starts it, in the desk's terminal for a `terminal` one. */
+  command: string[];
+};
+
+/** An application that opens a file, and the argv it opens the file with. */
+export type Opener = { app: InstalledApp; command: string[] };
+
+/** What opens a file. */
+export type Openers = {
+  contentType: string;
+  /**
+   * The one `domicile open` runs first, then each type's defaults and the
+   * rest that declare it, nearest type first.
+   */
+  openers: Opener[];
+};
+
 export type DirEntry = {
   name: string;
   /** The entry's own type: a symlink is not followed. */

@@ -12,7 +12,7 @@
     "endpoints": {
       "https://{}/mcp": {
         "files": {
-          "platform/agents/mcp/src/web.rs": 1
+          "src/web.rs": 1
         },
         "kind": "not-fetched",
         "why": "The agent server's address on the user's relay host, given to agents to connect to. Domicile never fetches it."

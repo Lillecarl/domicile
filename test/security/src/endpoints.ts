@@ -80,7 +80,8 @@ export type Endpoint = {
   readonly why: string;
   /**
    * For an endpoint whose host is built at run time (`anyHost`), each file of
-   * the package that names it and how many lines there do. Generated.
+   * the package that names it, by its path from the package's root, and how
+   * many lines there do. Generated.
    */
   readonly files?: Readonly<Record<string, number>> | undefined;
 };
@@ -89,6 +90,10 @@ export type Endpoint = {
 export type EndpointMap = Readonly<
   Record<string, Readonly<Record<string, Endpoint>>>
 >;
+
+/** `path`'s path from the root of its package, `root`. */
+const inPackage = (path: string, root: string): string =>
+  root === "." ? path : path.slice(root.length + 1);
 
 const byKey = <T>([a]: [string, T], [b]: [string, T]): number =>
   a < b ? -1 : 1;
@@ -110,7 +115,8 @@ export const endpointMap = (
       const root = packageOf(path, roots);
       const endpoints = named.get(root) ?? new Map();
       const files = endpoints.get(endpoint) ?? new Map<string, number>();
-      files.set(path, (files.get(path) ?? 0) + 1);
+      const file = inPackage(path, root);
+      files.set(file, (files.get(file) ?? 0) + 1);
       named.set(root, endpoints.set(endpoint, files));
     }
   }
@@ -154,7 +160,7 @@ export const endpointFindings = (
       .filter((endpoint) => {
         const entry = listed[root]?.[endpoint];
         return anyHost(endpoint)
-          ? entry?.files?.[path] === undefined
+          ? entry?.files?.[inPackage(path, root)] === undefined
           : entry === undefined;
       })
       .filter((endpoint) => {

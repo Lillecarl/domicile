@@ -14,14 +14,14 @@
     "endpoints": {
       "http://{}": {
         "files": {
-          "platform/core/launch/src/bin/domicile.rs": 1
+          "src/bin/domicile.rs": 1
         },
         "kind": "not-fetched",
         "why": "`domicile mcp --listen <address>`: the agent server's own local address, printed for the user. Never fetched."
       },
       "https://{}": {
         "files": {
-          "platform/core/launch/src/bin/domicile.rs": 1
+          "src/bin/domicile.rs": 1
         },
         "kind": "not-fetched",
         "why": "`domicile mcp`: the base address of the agent server on the user's relay host, handed to the server to give to agents. Domicile never fetches or opens it."

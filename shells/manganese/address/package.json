@@ -39,7 +39,7 @@
     "endpoints": {
       "https://{}": {
         "files": {
-          "shells/manganese/address/src/typed-address.ts": 1
+          "src/typed-address.ts": 1
         },
         "kind": "opened",
         "why": "The address bar: a host the user typed, opened as a page."

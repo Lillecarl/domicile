@@ -40,7 +40,7 @@
     "endpoints": {
       "https://{}": {
         "files": {
-          "apps/settings/src/pages/PermissionsPage.tsx": 1
+          "src/pages/PermissionsPage.tsx": 1
         },
         "kind": "not-fetched",
         "why": "Settings' permissions page: turns a site the user typed into its origin by parsing it as a URL. Never fetched or opened."

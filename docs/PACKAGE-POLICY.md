@@ -99,10 +99,10 @@ loopback, are left out, as are tests, the website and comments.
 
 An endpoint whose host is built at run time, such as `https://{}` for an
 address the user typed, stands for any host. It also carries a generated
-`files`: each file of the package that names it, and how many lines there do.
-A use in any other file is a `new-endpoint` finding, and one more in a listed
-file changes its count there, which is a `sensitive-path` finding. It may never
-be `fetched`.
+`files`: each file of the package that names it, by its path from the package's
+root, and how many lines there do. A use in any other file is a `new-endpoint`
+finding, and one more in a listed file changes its count there, which is a
+`sensitive-path` finding. It may never be `fetched`.
 
 Addresses built entirely at run time, from a variable with no literal (a site's
 favicon), can't be listed here; the choke point is what sees those.

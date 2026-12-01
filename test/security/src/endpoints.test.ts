@@ -118,7 +118,7 @@ describe("endpointFindings", () => {
 describe("endpointFindings for a host built at run time", () => {
   const listed: EndpointMap = {
     pkg: {
-      "https://{}": { files: { "pkg/a.ts": 1 }, kind: "opened", why: "w" },
+      "https://{}": { files: { "a.ts": 1 }, kind: "opened", why: "w" },
     },
   };
 
@@ -188,7 +188,7 @@ describe("endpointMap", () => {
     ).toEqual({
       pkg: {
         "https://{}/mcp": {
-          files: { "pkg/a.ts": 2, "pkg/b.ts": 1 },
+          files: { "a.ts": 2, "b.ts": 1 },
           kind: "not-fetched",
           why: "A.",
         },

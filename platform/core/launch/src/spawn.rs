@@ -131,12 +131,22 @@ pub fn engine(
         //
         // `EnablePerfettoSystemTracing` reports trace events to
         // `domicile trace`; see `crate::trace`.
-        ["--enable-features=LibinputHandleTouchpad,LibinputHandleMouse,EnablePerfettoSystemTracing"]
-            .into_iter()
-            .chain(extra.enabled)
-            .collect::<Vec<_>>()
-            .join(",")
-            .into(),
+        //
+        // `DrawQuadSplitLimit` lets viz cut the shell's background tiles
+        // around the windows over them. A full-width tile minus the windows
+        // and the gaps between them takes more than the default 5 rects, and
+        // a tile that cannot be split is drawn whole under every window:
+        // measured on an Arc A380, a terminal's update cost a fifth more GPU
+        // time. 15 is Chromium's maximum.
+        [concat!(
+            "--enable-features=LibinputHandleTouchpad,LibinputHandleMouse,",
+            "EnablePerfettoSystemTracing,DrawQuadSplitLimit:num_of_splits/15"
+        )]
+        .into_iter()
+        .chain(extra.enabled)
+        .collect::<Vec<_>>()
+        .join(",")
+        .into(),
         "--password-store=basic".into(),
         "--no-first-run".into(),
         format!("--user-data-dir={}", runtime.profile.display()).into(),

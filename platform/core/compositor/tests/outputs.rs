@@ -235,6 +235,36 @@ fn a_window_takes_the_scale_of_the_screen_the_page_put_it_on() {
     assert_eq!(client.on_screens(), vec!["right".to_string()]);
 }
 
+/// A window the page moves to another screen enters it before leaving the
+/// last, so its client never sees it on no screen and never draws for none.
+#[test]
+fn a_moved_window_enters_its_new_screen_before_leaving_the_old_one() {
+    let compositor = Compositor::started_with(TWO_DISPLAYS);
+    let mut chrome = compositor.chrome();
+    let mut client = compositor.client("app");
+    let app_id = appeared(&mut chrome);
+
+    placed(&mut chrome, &app_id, [100.0, 100.0], [800.0, 600.0]);
+    placed(&mut chrome, &app_id, [2000.0, 100.0], [800.0, 600.0]);
+
+    // It entered both screens on opening and the right one again on the move,
+    // and left the right one on placement and the left one on the move.
+    assert!(
+        client.wait_for_trace(".enter(wl_output", 3) && client.wait_for_trace(".leave(", 2),
+        "a window moved to the right screen never entered it and left the \
+         left one; it traced:\n{}",
+        client.trace()
+    );
+    let trace = client.trace();
+    let entered = trace.rfind(".enter(wl_output");
+    let left = trace.rfind(".leave(");
+    assert!(
+        entered < left,
+        "a window moved to the right screen left the left one before entering \
+         the right one; it traced:\n{trace}"
+    );
+}
+
 /// A menu is on the screen its window is on, at that screen's scale, and
 /// follows the window to the next screen. A window the page hides keeps its
 /// menu where it was.
@@ -261,7 +291,8 @@ fn a_popup_takes_the_screen_and_scale_of_its_window() {
 
     let rescaled = format!("{popup}.preferred_scale(240)");
     assert!(
-        client.wait_for_trace(&rescaled, 1),
+        // Its first was the densest screen's, before its window was placed.
+        client.wait_for_trace(&rescaled, 2),
         "a menu over a window moved to the 2x screen kept scale 1; it \
          traced:\n{}",
         client.trace()
@@ -278,7 +309,7 @@ fn a_popup_takes_the_screen_and_scale_of_its_window() {
     placed(&mut chrome, &app_id, [0.0, 0.0], [0.0, 0.0]);
     placed(&mut chrome, &app_id, [2100.0, 100.0], [800.0, 600.0]);
     assert!(
-        client.wait_for_trace(&rescaled, 1),
+        client.wait_for_trace(&rescaled, 2),
         "the window came back; it traced:\n{}",
         client.trace()
     );

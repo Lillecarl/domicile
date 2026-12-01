@@ -469,16 +469,22 @@ impl DomicileCompositor {
 
     /// Enter `surface` on the displays `bounds` reaches and leave the rest.
     ///
+    /// Sends every `enter` before any `leave`, so a client never reads its
+    /// surface as on no display and draws for none between the two.
+    ///
     /// Zips outputs positionally with [`Screens::entered_by`]; see the
     /// `outputs` field for why that is safe.
     fn enter_only(&self, surface: &WlSurface, bounds: Option<domicile_scene::Bounds>) {
-        for (live, entered) in self.outputs.iter().zip(self.screens.entered_by(bounds)) {
-            let output = &live.output;
-            if entered {
-                output.enter(surface);
-            } else {
-                output.leave(surface);
-            }
+        let (entered, left): (Vec<_>, Vec<_>) = self
+            .outputs
+            .iter()
+            .zip(self.screens.entered_by(bounds))
+            .partition(|(_, entered)| *entered);
+        for (live, _) in entered {
+            live.output.enter(surface);
+        }
+        for (live, _) in left {
+            live.output.leave(surface);
         }
     }
 }

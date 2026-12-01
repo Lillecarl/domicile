@@ -85,6 +85,9 @@ plain() { sed -e "s/$esc/^[/g" -e 's/\r/^M/g'; }
 
 echo "Pull request: https://github.com/$repo/pull/$pr"
 echo "This diff on GitHub: https://github.com/$repo/compare/$base_ref...$head"
+# The pager may quit before the end of a long diff, which ends what writes to it
+# with SIGPIPE: that is reading, not a failure, and still leads to the prompt.
+set +e
 {
   printf '%s[1;7m #%s %s %s[0m\n' "$esc" "$pr" "$(jq -r .title <<< "$pr_json" | plain)" "$esc"
   printf '%s[2mby %s, at %s%s[0m\n' "$esc" "$(jq -r .author.login <<< "$pr_json" | plain)" "$head" "$esc"
@@ -118,7 +121,14 @@ echo "This diff on GitHub: https://github.com/$repo/compare/$base_ref...$head"
       -e "s/^@@.*/${esc}[36m&${esc}[0m/" \
       -e "s/^+.*/${esc}[32m&${esc}[0m/" \
       -e "s/^-.*/${esc}[31m&${esc}[0m/"
-} | LESS="-R ${LESS:-}" "${PAGER:-less}"
+# Through the shell, as git runs it, so PAGER may carry arguments.
+} | LESS="-R ${LESS:-}" sh -c "${PAGER:-less}"
+shown=("${PIPESTATUS[@]}")
+set -e
+if [ "${shown[1]}" -ne 0 ] || { [ "${shown[0]}" -ne 0 ] && [ "${shown[0]}" -ne 141 ]; }; then
+  echo "Couldn't show the pull request (exit ${shown[*]}), so there is nothing to sign." >&2
+  exit 1
+fi
 read -r -p "Sign an approval of $head? [y/N] " answer
 [ "$answer" = y ] || {
   echo "not approved"

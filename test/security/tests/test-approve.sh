@@ -30,7 +30,9 @@ cat > "$WORK/bin/gh" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
   ("pr view") printf '{"headRefOid":"abc123","baseRefName":"main","title":"Add a \\\\u001b[8mthing","body":"It adds the thing.\\\\r","author":{"login":"someone"}}\n' ;;
-  ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n' ;;
+  ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n'
+    # A diff longer than a pipe holds, for a pager quit before its end.
+    [ ! -e "$WORK/long" ] || seq 200000 ;;
   ("api --paginate") printf 'a.ts\n' ;;
   ("api repos/cprussin/domicile/commits/abc123/statuses")
     [ -e "$WORK/no-status" ] || echo https://github.com/cprussin/domicile/actions/runs/42 ;;
@@ -110,6 +112,18 @@ shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/d
 expect "a log GitHub refuses says what GitHub answered" "yes" \
   "$(uncolored "$shown" | grep -q "didn't send the log of gate job 9: gh: Resource not accessible by personal access token" && echo yes || echo no)"
 rm "$WORK/no-logs"
+
+# Quitting the pager before the end of a long diff still asks to sign.
+printf '#!/usr/bin/env bash\nread -r line\n' > "$WORK/bin/quitter"
+chmod +x "$WORK/bin/quitter"
+touch "$WORK/long"
+printf 'y\n' | PAGER=quitter PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
+rm "$WORK/long"
+expect "quitting the pager early still asks to sign" "yes" "$([ -e "$WORK/comment" ] && echo yes || echo no)"
+rm -f "$WORK/comment"
+expect "a PAGER with arguments works, as in git" "yes" \
+  "$(printf 'n\n' | PAGER="sed -n 1p" PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null \
+    | grep -q '^Sign an approval\|#7' && echo yes || echo no)"
 
 printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
 sed -n '/BEGIN PGP SIGNATURE/,/END PGP SIGNATURE/p' "$WORK/comment" > "$WORK/sig.asc"

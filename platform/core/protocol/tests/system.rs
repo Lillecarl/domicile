@@ -6,10 +6,11 @@
 use std::collections::BTreeMap;
 
 use domicile_protocol::{
-    named_window, Bus, ChromeMessage, DirEntry, FileType, HostMessage, InhibitorAction,
-    InstalledApp, KeymapChoice, ListedKeymap, Opener, PreviewedWindow, ResizeEdges, Scale,
-    ShellBinding, ShellCommandHelp, Signal, Stream, SystemEnd, SystemError, SystemErrorKind,
-    SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest, WindowState,
+    named_window, AppName, Bus, ChromeMessage, DirEntry, FileType, FoundIcon, HostMessage,
+    InhibitorAction, InstalledApp, KeymapChoice, ListedKeymap, Opener, PreviewedWindow,
+    ResizeEdges, Scale, ShellBinding, ShellCommandHelp, Signal, Stream, SystemEnd, SystemError,
+    SystemErrorKind, SystemEvent, SystemReply, SystemRequest, UnlockRefusal, WindowRequest,
+    WindowState,
 };
 
 fn chrome(json: &str) -> ChromeMessage {
@@ -165,6 +166,98 @@ fn the_desk_lists_its_applications_and_what_opens_a_file() {
             },
         }),
         r#"{"type":"system_reply","id":3,"reply":{"kind":"default_apps","ids":["editor.desktop"]}}"#
+    );
+}
+
+#[test]
+fn the_desk_names_and_draws_applications_and_names_its_terminal() {
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":1,"request":{"call":"app_names","ids":["org.gnome.Nautilus"]}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 1,
+            request: SystemRequest::AppNames {
+                ids: vec!["org.gnome.Nautilus".into()]
+            },
+        }
+    );
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":2,"request":{"call":"icons","names":["files"],"contexts":["apps"],"size":48,"theme":"Papirus"}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 2,
+            request: SystemRequest::Icons {
+                names: vec!["files".into()],
+                contexts: vec!["apps".into()],
+                size: 48,
+                theme: Some("Papirus".into()),
+            },
+        }
+    );
+    assert_eq!(
+        chrome(
+            r#"{"type":"system_request","id":3,"request":{"call":"icons","names":[],"contexts":[],"size":16}}"#
+        ),
+        ChromeMessage::SystemRequest {
+            id: 3,
+            request: SystemRequest::Icons {
+                names: vec![],
+                contexts: vec![],
+                size: 16,
+                theme: None,
+            },
+        }
+    );
+    assert_eq!(
+        chrome(r#"{"type":"system_request","id":4,"request":{"call":"desk_terminal"}}"#),
+        ChromeMessage::SystemRequest {
+            id: 4,
+            request: SystemRequest::DeskTerminal,
+        }
+    );
+    assert_eq!(
+        host(&HostMessage::SystemReply {
+            id: 1,
+            reply: SystemReply::AppNames {
+                apps: vec![AppName {
+                    id: "org.gnome.Nautilus".into(),
+                    name: "Files".into(),
+                    icon: "org.gnome.Nautilus".into(),
+                }],
+            },
+        }),
+        r#"{"type":"system_reply","id":1,"reply":{"kind":"app_names","apps":[{"id":"org.gnome.Nautilus","name":"Files","icon":"org.gnome.Nautilus"}]}}"#
+    );
+    assert_eq!(
+        host(&HostMessage::SystemReply {
+            id: 2,
+            reply: SystemReply::Icons {
+                icons: vec![FoundIcon {
+                    name: "files".into(),
+                    url: "data:image/png;base64,eA==".into(),
+                    symbolic: false,
+                }],
+            },
+        }),
+        r#"{"type":"system_reply","id":2,"reply":{"kind":"icons","icons":[{"name":"files","url":"data:image/png;base64,eA==","symbolic":false}]}}"#
+    );
+    assert_eq!(
+        host(&HostMessage::SystemReply {
+            id: 4,
+            reply: SystemReply::DeskTerminal {
+                argv: Some(vec!["kitty".into()]),
+            },
+        }),
+        r#"{"type":"system_reply","id":4,"reply":{"kind":"desk_terminal","argv":["kitty"]}}"#
+    );
+    assert_eq!(
+        host(&HostMessage::SystemReply {
+            id: 4,
+            reply: SystemReply::DeskTerminal { argv: None },
+        }),
+        r#"{"type":"system_reply","id":4,"reply":{"kind":"desk_terminal"}}"#
     );
 }
 

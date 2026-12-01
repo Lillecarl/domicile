@@ -89,6 +89,38 @@ export type InstalledApp = {
   command: string[];
 };
 
+/** An application as its desktop entry names and draws it. */
+export type AppName = {
+  /** The ID asked for. */
+  id: string;
+  name: string;
+  /** An icon theme's name or an absolute path, to find with `icons`. */
+  icon: string;
+};
+
+/** Where to find icons by name. */
+export type IconQuery = {
+  /** The contexts searched: `apps`, `status`, `actions` and so on. */
+  contexts: readonly string[];
+  /** The size drawn at, in CSS pixels. */
+  size: number;
+  /** The icon theme searched before `hicolor`, or none for `hicolor` alone. */
+  theme?: string | undefined;
+};
+
+/** An icon found by name. */
+export type FoundIcon = {
+  /** The name asked for. */
+  name: string;
+  /** A `data:` URL. */
+  url: string;
+  /**
+   * Drawn in one color, to be tinted to the text around it, such as a CSS
+   * mask over `currentColor`.
+   */
+  symbolic: boolean;
+};
+
 /** An application that opens a file, and the argv it opens the file with. */
 export type Opener = { app: InstalledApp; command: string[] };
 

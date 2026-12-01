@@ -367,9 +367,12 @@ pub fn reach(request: &SystemRequest) -> Reach {
             }
         }
         // They read files anywhere the data directories say.
-        SystemRequest::Apps | SystemRequest::Openers { .. } | SystemRequest::DefaultApps { .. } => {
-            Reach::Acts
-        }
+        SystemRequest::Apps
+        | SystemRequest::Openers { .. }
+        | SystemRequest::DefaultApps { .. }
+        | SystemRequest::AppNames { .. }
+        | SystemRequest::Icons { .. }
+        | SystemRequest::DeskTerminal => Reach::Acts,
         SystemRequest::Spawn { .. }
         | SystemRequest::DbusCall { .. }
         | SystemRequest::DbusMatch { .. } => match is_a_readout(request) {
@@ -428,6 +431,9 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::Apps
         | SystemRequest::Openers { .. }
         | SystemRequest::DefaultApps { .. }
+        | SystemRequest::AppNames { .. }
+        | SystemRequest::Icons { .. }
+        | SystemRequest::DeskTerminal
         | SystemRequest::Watch { .. }
         | SystemRequest::Spawn { .. }
         | SystemRequest::DbusCall { .. }
@@ -500,6 +506,9 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         SystemRequest::Apps
         | SystemRequest::Openers { .. }
         | SystemRequest::DefaultApps { .. }
+        | SystemRequest::AppNames { .. }
+        | SystemRequest::Icons { .. }
+        | SystemRequest::DeskTerminal
         | SystemRequest::Screenshot { .. }
         | SystemRequest::ScreenRecord
         | SystemRequest::PreviewWindow { .. }
@@ -835,6 +844,29 @@ impl System {
                 let places = self.places();
                 self.on_a_thread(id, move |_| {
                     Ok::<_, io::Error>(desk_apps::default_apps(&content_type, &places))
+                })
+            }
+            SystemRequest::AppNames { ids } => {
+                let places = self.places();
+                self.on_a_thread(id, move |_| {
+                    Ok::<_, io::Error>(desk_apps::app_names(&ids, &places))
+                })
+            }
+            SystemRequest::Icons {
+                names,
+                contexts,
+                size,
+                theme,
+            } => {
+                let places = self.places();
+                self.on_a_thread(id, move |_| {
+                    Ok::<_, io::Error>(desk_apps::icons(&names, contexts, size, theme, &places))
+                })
+            }
+            SystemRequest::DeskTerminal => {
+                let places = self.places();
+                self.on_a_thread(id, move |_| {
+                    Ok::<_, io::Error>(desk_apps::desk_terminal(&places))
                 })
             }
             SystemRequest::Watch { path } => {

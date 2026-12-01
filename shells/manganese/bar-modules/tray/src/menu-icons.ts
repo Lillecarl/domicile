@@ -1,6 +1,7 @@
 // Tray menu entries' `icon-name`s, resolved in the config's icon theme.
 
 import type { Result } from "@cprussin/option-result";
+import { Ok } from "@cprussin/option-result";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import type { IconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
 import { sharedIconTheme } from "@domicile-desktop/sdk/followed-icon-theme";
@@ -8,7 +9,6 @@ import type { SystemError } from "@domicile-desktop/sdk/system";
 import type { ThemedIconLookup } from "@domicile-desktop/system-apps/app-icons";
 import { themedIcons } from "@domicile-desktop/system-apps/app-icons";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
-import { dataDirs } from "@domicile-desktop/system-apps/data-dirs";
 
 /** The contexts menu icons are installed in. */
 const CONTEXTS = ["actions", "status", "devices", "apps"];
@@ -25,13 +25,11 @@ export type MenuIcons = (
 export const desktopMenuIcons: MenuIcons = (domicile) =>
   menuIcons(domicile, sharedIconTheme(domicile));
 
-/** A lookup of menu icons in the desktop's data directories, in `iconTheme`. */
+/** A lookup of menu icons, in `iconTheme`. */
 export const menuIcons = async (
   host: AppsDesktop,
   iconTheme: IconTheme,
 ): Promise<Result<ThemedIconLookup, SystemError>> => {
   const theme = await iconTheme();
-  return (await dataDirs(host)).map((dirs) =>
-    themedIcons(host, dirs, CONTEXTS, { size: SIZE, theme }),
-  );
+  return Ok(themedIcons(host, CONTEXTS, { size: SIZE, theme }));
 };

@@ -17,29 +17,19 @@ const app = (name: string) =>
 
 /** A desktop with two text applications, the pager the default. */
 const desktop = () =>
-  fakeDesktop(
-    {},
-    // The icons its choices are drawn with come from the data directories.
-    () => ({
-      code: 0,
-      stderr: "",
-      stdout: "HOME=/home/me\0XDG_DATA_DIRS=/share\0",
-    }),
-    undefined,
-    {
-      defaults: { "text/plain": ["pager.desktop"] },
-      installed: [app("Editor"), app("Pager")],
-      openers: {
-        "Notes/today.txt": {
-          contentType: "text/plain",
-          openers: [
-            { app: app("Pager"), command: ["pager", FILE] },
-            { app: app("Editor"), command: ["editor", FILE] },
-          ],
-        },
+  fakeDesktop({}, undefined, undefined, {
+    defaults: { "text/plain": ["pager.desktop"] },
+    installed: [app("Editor"), app("Pager")],
+    openers: {
+      "Notes/today.txt": {
+        contentType: "text/plain",
+        openers: [
+          { app: app("Pager"), command: ["pager", FILE] },
+          { app: app("Editor"), command: ["editor", FILE] },
+        ],
       },
     },
-  );
+  });
 
 /** What the dialog answered: an argv, or `undefined` when closed. */
 const answered = (): Promise<readonly string[] | undefined> =>

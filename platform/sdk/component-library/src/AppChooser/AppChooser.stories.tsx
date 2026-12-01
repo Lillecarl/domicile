@@ -14,22 +14,14 @@ const ICON =
  * Two installed applications, the browser with an icon; the browser is the
  * default for PDFs.
  */
-const installed = fakeDesktop(
-  { "/share/icons/hicolor/48x48/apps/firefox.svg": ICON },
-  () => ({
-    code: 0,
-    stderr: "",
-    stdout: "XDG_CONFIG_HOME=/config\0XDG_DATA_DIRS=/share\0",
-  }),
-  undefined,
-  {
-    defaults: { "application/pdf": ["firefox.desktop"] },
-    installed: [
-      installedApp("firefox.desktop", "Firefox", { icon: "firefox" }),
-      installedApp("org.gnome.Evince.desktop", "Document Viewer"),
-    ],
-  },
-);
+const installed = fakeDesktop({}, undefined, undefined, {
+  defaults: { "application/pdf": ["firefox.desktop"] },
+  icons: { firefox: `data:image/svg+xml;base64,${btoa(ICON)}` },
+  installed: [
+    installedApp("firefox.desktop", "Firefox", { icon: "firefox" }),
+    installedApp("org.gnome.Evince.desktop", "Document Viewer"),
+  ],
+});
 
 const meta = {
   args: {

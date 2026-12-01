@@ -223,22 +223,13 @@ const print = (printers: readonly object[]) => ({
 /** Two installed applications; the browser is the default for PDFs. */
 const installed = () =>
   dialogDesktop(
-    fakeDesktop(
-      {},
-      () => ({
-        code: 0,
-        stderr: "",
-        stdout: "XDG_CONFIG_HOME=/config\0XDG_DATA_DIRS=/share\0",
-      }),
-      undefined,
-      {
-        defaults: { "application/pdf": ["firefox.desktop"] },
-        installed: [
-          installedApp("firefox.desktop", "Firefox"),
-          installedApp("org.gnome.Evince.desktop", "Document Viewer"),
-        ],
-      },
-    ),
+    fakeDesktop({}, undefined, undefined, {
+      defaults: { "application/pdf": ["firefox.desktop"] },
+      installed: [
+        installedApp("firefox.desktop", "Firefox"),
+        installedApp("org.gnome.Evince.desktop", "Document Viewer"),
+      ],
+    }),
   );
 
 const fileChooser = {

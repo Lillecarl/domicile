@@ -20,7 +20,6 @@
     "./apps-desktop": "./src/apps-desktop.ts",
     "./bookmark": "./src/bookmark.ts",
     "./curl": "./src/curl.ts",
-    "./data-dirs": "./src/data-dirs.ts",
     "./describe-apps": "./src/describe-apps.ts",
     "./fake-desktop": "./src/fake-desktop.ts",
     "./favicon": "./src/favicon.ts",
@@ -29,8 +28,7 @@
     "./installed": "./src/installed.ts",
     "./omit": "./src/omit.ts",
     "./opener": "./src/opener.ts",
-    "./opens": "./src/opens.ts",
-    "./terminal": "./src/terminal.ts"
+    "./opens": "./src/opens.ts"
   },
   "files": [
     "src/**",

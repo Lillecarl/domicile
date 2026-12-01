@@ -6,7 +6,6 @@ import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import type { WindowRequest } from "@domicile-desktop/sdk/window-state";
 import { WindowRequestKind } from "@domicile-desktop/sdk/window-state";
 import type { Display } from "@domicile-desktop/sdk-component-library/display-source";
-import { deskTerminal } from "@domicile-desktop/system-apps/terminal";
 import {
   useCallback,
   useEffect,
@@ -332,7 +331,8 @@ const placedOf = (displays: readonly Display[]): readonly PlacedScreen[] =>
  * no terminal to open: Domicile has no default.
  */
 const openTerminal = (domicile: Domicile) => {
-  deskTerminal(domicile)
+  domicile.apps
+    .terminal()
     .then((found) => {
       found.match({
         Err: (error) => {

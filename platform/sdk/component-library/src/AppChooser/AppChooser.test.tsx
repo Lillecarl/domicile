@@ -10,22 +10,13 @@ import { AppChooser } from "./AppChooser";
 
 /** A desktop with an editor and a viewer installed, the viewer the default. */
 const desktop = () =>
-  fakeDesktop(
-    {},
-    () => ({
-      code: 0,
-      stderr: "",
-      stdout: "XDG_CONFIG_HOME=/config\0XDG_DATA_DIRS=/share\0",
-    }),
-    undefined,
-    {
-      defaults: { "text/plain": ["viewer.desktop"] },
-      installed: [
-        installedApp("editor.desktop", "Editor"),
-        installedApp("viewer.desktop", "Viewer"),
-      ],
-    },
-  );
+  fakeDesktop({}, undefined, undefined, {
+    defaults: { "text/plain": ["viewer.desktop"] },
+    installed: [
+      installedApp("editor.desktop", "Editor"),
+      installedApp("viewer.desktop", "Viewer"),
+    ],
+  });
 
 /** What the chooser answered: an application, or `undefined` on cancel. */
 const chosen = (

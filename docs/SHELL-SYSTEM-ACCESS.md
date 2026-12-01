@@ -51,7 +51,12 @@ export const Shell = async (root, domicile) => {
   it (in the desk's terminal for a `Terminal` one). `apps.openers(path)` names
   what opens a file, the application `domicile open` runs first, with the argv
   each opens it with; `apps.defaults(type)` names `mimeapps.list`'s defaults
-  for a type. The compositor reads them anew on each call.
+  for a type. `apps.names(ids)` names and draws app IDs, as a window, portal
+  or notification names an application, by their desktop entries;
+  `apps.icons(names, { contexts, size, theme })` finds icons by name as
+  `data:` URLs, with the lookup the tray and notifications use; and
+  `apps.terminal()` names the terminal the desk's config sets. The compositor
+  reads them anew on each call.
 - `capture.screenshot()` takes an interactive Screenshot portal screenshot as if the
   shell were the app: `<PortalDialogs />` draws the dialog, and the call
   resolves with `ScreenshotKept.Saved(path)`, `ScreenshotKept.Copied()` when
@@ -163,7 +168,7 @@ recorded output.
 | The lock and PAM | must outlive the page ([LOCK.md](LOCK.md)) |
 | Notifications, tray, portals | D-Bus servers that own a bus name |
 | The home file index and `searchFiles` | speed: only the matches cross to the page |
-| Desktop entries, `mimeapps.list` and shared MIME info (`apps`, `openers`, `default_apps`) | one reader, `domicile_xdg`'s, so what a shell lists and offers agrees with what `domicile open` runs |
+| Desktop entries, `mimeapps.list`, shared MIME info and icon themes (`apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`) | one reader, `domicile_xdg`'s, so what a shell lists, offers and draws agrees with what `domicile open`, the tray and notifications do |
 | Launching apps (`spawn`) | a client outlives a shell reload and runs on the compositor's Wayland display |
 | Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../shells/manganese/clipboard/docs/CLIPBOARD.md)) |
 | The screen's color temperature (`set_color_temperature`) | only the engine reaches the display's gamma ramp ([Night light](DISPLAYS.md#night-light-and-gamma-control)) |
@@ -172,7 +177,7 @@ recorded output.
 ## Wire
 
 - Page to compositor: `system_request { id, request }`. `request` starts a
-  call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `watch`, `spawn`,
+  call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`, `watch`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `shell_commands`, `answer_shell_command`, `send_shell`,
   `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`,
   `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `set_color_temperature`)

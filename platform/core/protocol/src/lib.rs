@@ -2685,6 +2685,24 @@ pub enum SystemRequest {
     /// Name the applications `mimeapps.list` sets as `content_type`'s
     /// default. Answered with [`SystemReply::DefaultApps`].
     DefaultApps { content_type: String },
+    /// Name and draw each of `ids`, an app id as a window, a portal or a
+    /// notification names an application, by its desktop entry. Answered
+    /// with [`SystemReply::AppNames`].
+    AppNames { ids: Vec<String> },
+    /// Find each of `names`, an icon theme's names or absolute paths, drawn
+    /// at `size` CSS pixels, in `contexts` (`apps`, `status`, `actions` and
+    /// so on) of the icon theme `theme`, or `hicolor` alone. Answered with
+    /// [`SystemReply::Icons`].
+    Icons {
+        names: Vec<String>,
+        contexts: Vec<String>,
+        size: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        theme: Option<String>,
+    },
+    /// Name the terminal the desk's config sets. Answered with
+    /// [`SystemReply::DeskTerminal`].
+    DeskTerminal,
     /// Report changes to a file or to a directory's entries. Answered with
     /// [`SystemReply::Started`], then a [`SystemEvent::Changed`] per change.
     Watch { path: String },
@@ -3153,6 +3171,22 @@ pub enum SystemReply {
     /// The desktop file ids `mimeapps.list` sets as a type's default, most
     /// preferred first, whether or not they are installed.
     DefaultApps { ids: Vec<String> },
+    /// Each id asked for, in order, named and drawn by its desktop entry:
+    /// the one whose desktop file id it is, else the first whose id,
+    /// `StartupWMClass` or `Name` is it or its last reverse-DNS part. With
+    /// none, it is named by that part and drawn by the icon it names.
+    AppNames { apps: Vec<AppName> },
+    /// The icons found, each once. A name with no drawable icon, or only one
+    /// too large to send, is left out. A name with none falls back to its
+    /// `-symbolic` one.
+    Icons { icons: Vec<FoundIcon> },
+    /// The desk's terminal: an argv that opens one, and runs an argv put
+    /// after it. None when the config names none, since Domicile has no
+    /// default.
+    DeskTerminal {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        argv: Option<Vec<String>>,
+    },
     /// The call failed. Nothing else follows under this id.
     Failed { error: SystemError },
 }
@@ -3189,6 +3223,29 @@ pub struct InstalledApp {
     pub no_display: bool,
     /// The argv that starts it, in the desk's terminal for a `terminal` one.
     pub command: Vec<String>,
+}
+
+/// An application as its desktop entry names and draws it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AppName {
+    /// The id asked for.
+    pub id: String,
+    pub name: String,
+    /// An icon theme's name or an absolute path, for
+    /// [`SystemRequest::Icons`].
+    pub icon: String,
+}
+
+/// An icon found by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FoundIcon {
+    /// The name asked for.
+    pub name: String,
+    /// A `data:` URL.
+    pub url: String,
+    /// Drawn in one color, to be tinted to the text around it, such as a CSS
+    /// mask over `currentColor`.
+    pub symbolic: bool,
 }
 
 /// An application that opens a file, and the argv it opens the file with.

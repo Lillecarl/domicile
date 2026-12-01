@@ -6,14 +6,13 @@
 //! `docs/architecture/SYSTEM-TRAY.md`.
 
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use domicile_protocol::{Bus, SystemRequest, TrayAction, TrayItem};
 
 use crate::data_url::data_url;
+use crate::named_icons::IconSearch;
 use crate::png::png;
-use domicile_xdg::icon_theme;
 
 /// The object path of an item registered by bus name alone.
 const ITEM_PATH: &str = "/StatusNotifierItem";
@@ -378,19 +377,18 @@ fn pixmap(pixmaps: &[Pixmap]) -> Option<String> {
 /// Tray icon lookup by name in the XDG data directories.
 ///
 /// Searches an item's own directory, then the icon theme, its parents and
-/// `hicolor` (see [`icon_theme`]), then `pixmaps`. Results, including misses,
+/// `hicolor`, then `pixmaps` (see [`IconSearch`]). Results, including misses,
 /// are cached until the theme changes: an item that changes its icon uses a
 /// new name. The cache keeps the `CACHED` lookups used last. A name that is
 /// a path is read each time, since applications rewrite one file in place.
 pub struct TrayIcons {
-    data_dirs: Vec<PathBuf>,
-    theme: Option<String>,
+    search: IconSearch,
     /// Least recently used first.
     found: Vec<((String, String), Option<String>)>,
 }
 
-/// The most lookups [`TrayIcons`] keeps. Each holds up to [`LARGEST`] bytes,
-/// and a tray shows a few icons.
+/// The most lookups [`TrayIcons`] keeps. Each holds an icon file, and a tray
+/// shows a few icons.
 const CACHED: usize = 32;
 
 impl TrayIcons {
@@ -398,25 +396,28 @@ impl TrayIcons {
     /// theme `theme`, or `hicolor` alone for `None`.
     pub fn new(data_dirs: Vec<PathBuf>, theme: Option<String>) -> Self {
         TrayIcons {
-            data_dirs,
-            theme,
+            search: IconSearch {
+                data_dirs,
+                theme,
+                contexts: CONTEXTS.iter().map(|context| context.to_string()).collect(),
+                size: LOOKED_UP_AT.0,
+                scale: LOOKED_UP_AT.1,
+            },
             found: Vec::new(),
         }
     }
 
     /// Look up icons in the icon theme `theme` from now on.
     pub fn retheme(&mut self, theme: Option<String>) {
-        self.theme = theme;
+        self.search.theme = theme;
         self.found.clear();
     }
 
     /// Icon `name` as a `data:` URL, searching `theme_path` first. `None` for
     /// an empty name or no drawable icon.
     pub fn icon(&mut self, name: &str, theme_path: &str) -> Option<String> {
-        if name.is_empty() {
-            None
-        } else if Path::new(name).is_absolute() {
-            read(Path::new(name))
+        if name.is_empty() || Path::new(name).is_absolute() {
+            self.look_for(name, theme_path)
         } else {
             let key = (name.to_string(), theme_path.to_string());
             let found = match self.found.iter().position(|(cached, _)| *cached == key) {
@@ -433,56 +434,10 @@ impl TrayIcons {
 
     fn look_for(&self, name: &str, theme_path: &str) -> Option<String> {
         // Applications use their own directory as either a theme base or a
-        // flat pixmap directory, so search it as both.
-        let own: Vec<PathBuf> = (!theme_path.is_empty())
-            .then(|| PathBuf::from(theme_path))
-            .into_iter()
-            .collect();
-        let bases: Vec<PathBuf> = own
-            .iter()
-            .cloned()
-            .chain(self.data_dirs.iter().map(|dir| dir.join("icons")))
-            .collect();
-        let flat = |dirs: Vec<PathBuf>| {
-            dirs.into_iter().flat_map(|dir| {
-                KINDS
-                    .iter()
-                    .map(move |(ext, _)| dir.join(format!("{name}.{ext}")))
-            })
-        };
-        flat(own)
-            .chain(flat(icon_theme::directories(
-                &bases,
-                self.theme.as_deref(),
-                CONTEXTS,
-                LOOKED_UP_AT,
-            )))
-            .chain(flat(
-                self.data_dirs
-                    .iter()
-                    .map(|dir| dir.join("pixmaps"))
-                    .collect(),
-            ))
-            .find_map(|path| read(&path))
+        // flat pixmap directory, which the search looks in both ways.
+        let own = (!theme_path.is_empty()).then(|| Path::new(theme_path));
+        self.search.find(name, own).map(|icon| icon.url)
     }
-}
-
-/// Supported extensions and their MIME types.
-const KINDS: &[(&str, &str)] = &[("png", "image/png"), ("svg", "image/svg+xml")];
-
-/// Largest icon file sent.
-const LARGEST: u64 = 128 * 1024;
-
-/// Reads `path` as a `data:` URL. Returns `None` for a missing, oversized or
-/// unsupported file.
-fn read(path: &Path) -> Option<String> {
-    let ext = path.extension()?.to_str()?;
-    let (_, mime) = KINDS.iter().find(|(kind, _)| *kind == ext)?;
-    let metadata = fs::metadata(path).ok()?;
-    if metadata.len() > LARGEST {
-        return None;
-    }
-    Some(data_url(mime, &fs::read(path).ok()?))
 }
 
 /// The item reads in flight, at most one per item.

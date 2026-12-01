@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import { Err, None, Some } from "@cprussin/option-result";
 import type { InstalledApp } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
-import type { Spawned } from "@domicile-desktop/system-apps/fake-desktop";
 import {
   fakeDesktop,
   installedApp,
@@ -13,21 +12,11 @@ import { appSearch } from "./app-search";
 const entry = (name: string, more: Partial<InstalledApp> = {}) =>
   installedApp(`${name.toLowerCase()}.desktop`, name, more);
 
-/** A desktop with `installed` and the files `tree`. */
+/** A desktop with `installed`, whose icons by name are `icons`. */
 const installing = (
   installed: InstalledApp[],
-  tree: Parameters<typeof fakeDesktop>[0] = {},
-) => fakeDesktop(tree, desktop, undefined, { installed });
-
-/** A desktop whose data home is `/home`, with nothing else installed. */
-const desktop = (argv: readonly string[]): Spawned => {
-  expect(argv).toStrictEqual(["env", "-0"]);
-  return {
-    code: 0,
-    stderr: "",
-    stdout: "XDG_DATA_HOME=/home\0XDG_DATA_DIRS=/nowhere\0",
-  };
-};
+  icons: Readonly<Record<string, string>> = {},
+) => fakeDesktop({}, undefined, undefined, { icons, installed });
 
 /** Bookmark icons a test says are already found. */
 const knownIcons = (icons: Readonly<Record<string, string>>) => {
@@ -61,8 +50,8 @@ describe("appSearch", () => {
         }),
       ],
       {
-        "/home/editor-preview.svg": "svg",
-        "/home/icons/hicolor/48x48/apps/editor.png": "png",
+        "/home/editor-preview.svg": "data:image/svg+xml;base64,c3Zn",
+        editor: "data:image/png;base64,cG5n",
       },
     );
     const apps = appSearch(
@@ -88,21 +77,17 @@ describe("appSearch", () => {
   });
 
   it("draws icons from the config's icon theme", async () => {
-    const system = installing([entry("Editor", { icon: "editor" })], {
-      "/home/icons/hicolor/48x48/apps/editor.png": "png",
-      "/home/icons/Papirus/48x48/apps/editor.svg": "papirus",
-      "/home/icons/Papirus/index.theme":
-        "[Icon Theme]\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nContext=Applications\n",
-    });
+    const system = installing([entry("Editor", { icon: "editor" })]);
     const apps = appSearch(
       system,
       { bookmarks: [], omit: [] },
       configured("Papirus"),
       knownIcons({}).icons,
     );
+    await apps.opening();
 
-    expect((await apps.opening()).apps.map(({ icon }) => icon)).toStrictEqual([
-      "data:image/svg+xml;base64,cGFwaXJ1cw==",
+    expect(system.iconQueries.map(({ query }) => query)).toStrictEqual([
+      { contexts: ["apps"], size: 48, theme: "Papirus" },
     ]);
   });
 
@@ -136,7 +121,7 @@ describe("appSearch", () => {
   it("looks for every bookmark's icon on each search", async () => {
     const lookup = knownIcons({});
     const apps = appSearch(
-      fakeDesktop({}, desktop),
+      fakeDesktop({}),
       {
         bookmarks: [{ name: "Mail", url: "https://mail.example" }],
         omit: [],
@@ -186,7 +171,7 @@ describe("appSearch", () => {
 
   it("opens a web app in the browser profile it names", async () => {
     const apps = appSearch(
-      fakeDesktop({}, desktop),
+      fakeDesktop({}),
       { bookmarks: [], omit: [] },
       configured(),
       knownIcons({}).icons,

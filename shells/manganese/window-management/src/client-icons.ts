@@ -10,7 +10,6 @@ import type { InstalledApp, SystemError } from "@domicile-desktop/sdk/system";
 import type { IconLookup } from "@domicile-desktop/system-apps/app-icons";
 import { appIcons } from "@domicile-desktop/system-apps/app-icons";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
-import { dataDirs } from "@domicile-desktop/system-apps/data-dirs";
 import { installedApps } from "@domicile-desktop/system-apps/installed";
 
 /** A title bar's icon slot, in CSS pixels. */
@@ -29,7 +28,7 @@ export const desktopClientIcons: ClientIcons = (domicile) =>
   clientIcons(domicile, sharedIconTheme(domicile));
 
 /**
- * A lookup of client icons in the desktop's data directories, in `iconTheme`.
+ * A lookup of client icons, in `iconTheme`.
  *
  * Draws the first icon found of: the entry the desktop id names, the entries
  * whose `StartupWMClass` is the desktop id, and the icon named after the
@@ -41,22 +40,20 @@ export const clientIcons = async (
   iconTheme: IconTheme,
 ): Promise<Result<IconLookup, SystemError>> => {
   const theme = await iconTheme();
-  return (await dataDirs(host)).andThenAsync(async (dirs) => {
-    const icons = appIcons(host, dirs, ["apps"], { size: SIZE, theme });
-    return (await installedApps(host)).map((installed) => {
-      return (desktopId) => {
-        const id = desktopId.toLowerCase();
-        return firstFound(icons, [
-          ...installed
-            .filter((entry) => desktopIdOf(entry) === id)
-            .map(({ icon }) => icon),
-          ...installed
-            .filter((entry) => entry.windowClass?.toLowerCase() === id)
-            .map(({ icon }) => icon),
-          desktopId,
-        ]);
-      };
-    });
+  const icons = appIcons(host, ["apps"], { size: SIZE, theme });
+  return (await installedApps(host)).map((installed) => {
+    return (desktopId) => {
+      const id = desktopId.toLowerCase();
+      return firstFound(icons, [
+        ...installed
+          .filter((entry) => desktopIdOf(entry) === id)
+          .map(({ icon }) => icon),
+        ...installed
+          .filter((entry) => entry.windowClass?.toLowerCase() === id)
+          .map(({ icon }) => icon),
+        desktopId,
+      ]);
+    };
   });
 };
 

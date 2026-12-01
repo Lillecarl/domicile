@@ -9,7 +9,6 @@ import { appIcons } from "@domicile-desktop/system-apps/app-icons";
 import type { AppsDesktop } from "@domicile-desktop/system-apps/apps-desktop";
 import { findBookmarks } from "@domicile-desktop/system-apps/bookmark";
 import { curlFetch } from "@domicile-desktop/system-apps/curl";
-import { dataDirs } from "@domicile-desktop/system-apps/data-dirs";
 import { favicon } from "@domicile-desktop/system-apps/favicon";
 import type { Favicons } from "@domicile-desktop/system-apps/favicons";
 import { favicons } from "@domicile-desktop/system-apps/favicons";
@@ -149,14 +148,15 @@ const read = async (
   omits: (id: string) => boolean,
   iconTheme: IconTheme,
 ): Promise<Installed> => {
-  const dirs = succeeded(await dataDirs(domicile));
-  const theme = await iconTheme();
+  // Both asked at once, so the list is not held up by the theme.
+  const [installed, theme] = await Promise.all([
+    installedApps(domicile),
+    iconTheme(),
+  ]);
   return {
     // htop and vim run in the desk's terminal when the config names one.
-    entries: succeeded(await installedApps(domicile)).filter(
-      ({ id }) => !omits(id),
-    ),
-    icon: appIcons(domicile, dirs, ["apps"], { theme }),
+    entries: succeeded(installed).filter(({ id }) => !omits(id)),
+    icon: appIcons(domicile, ["apps"], { theme }),
   };
 };
 

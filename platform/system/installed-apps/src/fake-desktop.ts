@@ -2,12 +2,14 @@
 // shell's tests.
 
 import type { Result } from "@cprussin/option-result";
-import { Err, Ok } from "@cprussin/option-result";
+import { Err, None, Ok, Some } from "@cprussin/option-result";
 import type { AppDomicile } from "@domicile-desktop/sdk/desktop/app-desktop";
 import type { Apps } from "@domicile-desktop/sdk/desktop/apps";
 import type {
+  AppName,
   DbusBody,
   DirEntry,
+  IconQuery,
   InstalledApp,
   Openers,
   Ran,
@@ -16,6 +18,7 @@ import type {
   SystemError,
 } from "@domicile-desktop/sdk/system";
 import { FileType, SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { appIdName } from "./app-id-name";
 
 /**
  * A file's contents, a symlink to another path in the tree, or a path every
@@ -38,17 +41,25 @@ export type FakeDesktop = AppDomicile & {
   readonly apps: Apps;
   /** Every path read, listed or statted, in order. */
   touched: string[];
+  /** Each call to `apps.icons`, in order. */
+  iconQueries: { names: readonly string[]; query: IconQuery }[];
 };
 
 /**
  * What the desk's applications are: what `apps.installed` lists, what
- * `apps.openers` answers for a path, and the IDs `apps.defaults` names for a
- * content type. A path with no openers is not found.
+ * `apps.openers` answers for a path, the IDs `apps.defaults` names for a
+ * content type, what `apps.names` names an app ID (by default, the installed
+ * entry whose ID it is, else the ID made readable), the icons `apps.icons` finds by name, whatever
+ * the query, and the desk's terminal. A path with no openers is not found.
  */
 export type FakeApps = {
   installed?: readonly InstalledApp[];
   openers?: Readonly<Record<string, Openers>>;
   defaults?: Readonly<Record<string, readonly string[]>>;
+  names?: Readonly<Record<string, Omit<AppName, "id">>>;
+  /** A `data:` URL, or one with `symbolic` set. */
+  icons?: Readonly<Record<string, string | { url: string; symbolic: boolean }>>;
+  terminal?: readonly string[];
 };
 
 /**
@@ -77,6 +88,20 @@ export const installedApp = (
 
 type Tree = Readonly<Record<string, Node>>;
 
+/**
+ * What `apps.names` names `id`: as `apps.names` says, else by the installed
+ * entry whose desktop file ID it is, else by the ID made readable.
+ */
+const nameOf = (apps: FakeApps, id: string): Omit<AppName, "id"> => {
+  const entry = apps.installed?.find((app) => app.id === `${id}.desktop`);
+  return (
+    apps.names?.[id] ??
+    (entry === undefined
+      ? { icon: id, name: appIdName(id) }
+      : { icon: entry.icon ?? id, name: entry.name })
+  );
+};
+
 /** The Settings portal interface `readIconTheme` reads. */
 const SETTINGS = "org.freedesktop.impl.portal.Settings";
 
@@ -93,6 +118,7 @@ export const fakeDesktop = (
   apps: FakeApps = {},
 ): FakeDesktop => {
   const touched: string[] = [];
+  const iconQueries: FakeDesktop["iconQueries"] = [];
   const at = (path: string): Result<Found, SystemError> => {
     touched.push(path);
     return found(tree, path);
@@ -107,7 +133,26 @@ export const fakeDesktop = (
     apps: {
       defaults: (contentType) =>
         Promise.resolve(Ok([...(apps.defaults?.[contentType] ?? [])])),
+      icons: (names, query) => {
+        iconQueries.push({ names: [...names], query });
+        return Promise.resolve(
+          Ok(
+            [...new Set(names)].flatMap((name) => {
+              const icon = apps.icons?.[name];
+              return icon === undefined
+                ? []
+                : [
+                    typeof icon === "string"
+                      ? { name, symbolic: false, url: icon }
+                      : { name, ...icon },
+                  ];
+            }),
+          ),
+        );
+      },
       installed: () => Promise.resolve(Ok([...(apps.installed ?? [])])),
+      names: (ids) =>
+        Promise.resolve(Ok(ids.map((id) => ({ id, ...nameOf(apps, id) })))),
       openers: (path) => {
         const found = apps.openers?.[path];
         return Promise.resolve(
@@ -116,6 +161,10 @@ export const fakeDesktop = (
             : Ok(found),
         );
       },
+      terminal: () =>
+        Promise.resolve(
+          Ok(apps.terminal === undefined ? None() : Some([...apps.terminal])),
+        ),
     },
     dbus: {
       call: (call) =>
@@ -161,6 +210,7 @@ export const fakeDesktop = (
       watch: unexpected,
       write: unexpected,
     },
+    iconQueries,
     processes: {
       run: (argv) => {
         const { code, stderr, stdout } = spawned(argv);

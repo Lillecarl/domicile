@@ -458,7 +458,8 @@ Applications read the rest through the settings portal
 - Install the theme so it is under a data directory's `icons`, such as
   `~/.local/share/icons`.
 - Shells read it with `watchIconTheme` from `@domicile-desktop/sdk/icon-theme`
-  and look icons up with `@domicile-desktop/system-apps/app-icons`.
+  and look icons up in it with `domicile.apps.icons`, or
+  `@domicile-desktop/system-apps/app-icons` over it.
 - Portal dialogs draw applications in it: `describeApps` reads it each time
   a dialog's applications change.
 

@@ -4566,15 +4566,14 @@ describe("the launcher", () => {
 
   it("reads the installed applications before it is opened", async () => {
     // Unlike files, read before opening so late results do not push rows
-    // down. See `launcher/useOpeningApps.ts`. A read starts by asking the
-    // desktop's environment where applications are installed.
+    // down. See `launcher/useOpeningApps.ts`.
     await renderCountedShell();
     const reads = () =>
       domicile.calls.filter(
         ([call, , request]) =>
           call === "callSystem" &&
           typeof request === "string" &&
-          request.includes('"argv":["env","-0"]'),
+          request.includes('"call":"apps"'),
       );
 
     expect(reads()).toHaveLength(1);

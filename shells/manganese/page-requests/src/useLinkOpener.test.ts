@@ -12,10 +12,7 @@ import { useLinkOpener } from "./useLinkOpener";
 const desktop = (id: string) =>
   fakeDesktop(
     {},
-    (argv) =>
-      argv[0] === "env"
-        ? { code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/apps\0" }
-        : { code: id === "" ? 1 : 0, stderr: "", stdout: id },
+    () => ({ code: id === "" ? 1 : 0, stderr: "", stdout: id }),
     undefined,
     {
       installed: [

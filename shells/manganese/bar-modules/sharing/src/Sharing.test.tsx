@@ -15,17 +15,13 @@ import { Agents } from "./Agents";
 import { Sharing } from "./Sharing";
 
 // Created outside render, since a new domicile reads again.
-const DOMICILE = fakeDesktop(
-  { "/share/icons/hicolor/scalable/apps/zoom.svg": "<svg/>" },
-  () => ({ code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/share\0" }),
-  undefined,
-  {
-    installed: [
-      installedApp("org.gnome.TextEditor.desktop", "Text Editor"),
-      installedApp("us.zoom.Zoom.desktop", "Zoom", { icon: "zoom" }),
-    ],
-  },
-);
+const DOMICILE = fakeDesktop({}, undefined, undefined, {
+  icons: { zoom: "data:image/svg+xml;base64,PHN2Zy8+" },
+  installed: [
+    installedApp("org.gnome.TextEditor.desktop", "Text Editor"),
+    installedApp("us.zoom.Zoom.desktop", "Zoom", { icon: "zoom" }),
+  ],
+});
 
 /** A desktop that pushes `portal_requests` lines and records answers. */
 class FakeHost {

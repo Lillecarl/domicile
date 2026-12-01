@@ -612,6 +612,28 @@
         "frame"
       ]
     },
+    "AppName": {
+      "description": "An application as its desktop entry names and draws it.",
+      "type": "object",
+      "properties": {
+        "icon": {
+          "description": "An icon theme's name or an absolute path, for\n[`SystemRequest::Icons`].",
+          "type": "string"
+        },
+        "id": {
+          "description": "The id asked for.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "icon"
+      ]
+    },
     "Appearance": {
       "description": "The config's `theme` keys besides `mode`, which the Settings portal also\nserves applications in `org.freedesktop.appearance`.",
       "type": "object",
@@ -3970,6 +3992,29 @@
           "type": "string",
           "const": "other"
         }
+      ]
+    },
+    "FoundIcon": {
+      "description": "An icon found by name.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The name asked for.",
+          "type": "string"
+        },
+        "symbolic": {
+          "description": "Drawn in one color, to be tinted to the text around it, such as a CSS\nmask over `currentColor`.",
+          "type": "boolean"
+        },
+        "url": {
+          "description": "A `data:` URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "symbolic"
       ]
     },
     "FrozenDesk": {
@@ -8714,6 +8759,68 @@
           ]
         },
         {
+          "description": "Each id asked for, in order, named and drawn by its desktop entry:\nthe one whose desktop file id it is, else the first whose id,\n`StartupWMClass` or `Name` is it or its last reverse-DNS part. With\nnone, it is named by that part and drawn by the icon it names.",
+          "type": "object",
+          "properties": {
+            "apps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AppName"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "app_names"
+            }
+          },
+          "required": [
+            "kind",
+            "apps"
+          ]
+        },
+        {
+          "description": "The icons found, each once. A name with no drawable icon, or only one\ntoo large to send, is left out. A name with none falls back to its\n`-symbolic` one.",
+          "type": "object",
+          "properties": {
+            "icons": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FoundIcon"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "icons"
+            }
+          },
+          "required": [
+            "kind",
+            "icons"
+          ]
+        },
+        {
+          "description": "The desk's terminal: an argv that opens one, and runs an argv put\nafter it. None when the config names none, since Domicile has no\ndefault.",
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "desk_terminal"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
           "description": "The call failed. Nothing else follows under this id.",
           "type": "object",
           "properties": {
@@ -8888,6 +8995,78 @@
           "required": [
             "call",
             "content_type"
+          ]
+        },
+        {
+          "description": "Name and draw each of `ids`, an app id as a window, a portal or a\nnotification names an application, by its desktop entry. Answered\nwith [`SystemReply::AppNames`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "app_names"
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "call",
+            "ids"
+          ]
+        },
+        {
+          "description": "Find each of `names`, an icon theme's names or absolute paths, drawn\nat `size` CSS pixels, in `contexts` (`apps`, `status`, `actions` and\nso on) of the icon theme `theme`, or `hicolor` alone. Answered with\n[`SystemReply::Icons`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "icons"
+            },
+            "contexts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "size": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "theme": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "call",
+            "names",
+            "contexts",
+            "size"
+          ]
+        },
+        {
+          "description": "Name the terminal the desk's config sets. Answered with\n[`SystemReply::DeskTerminal`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "desk_terminal"
+            }
+          },
+          "required": [
+            "call"
           ]
         },
         {

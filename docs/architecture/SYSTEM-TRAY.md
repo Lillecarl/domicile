@@ -26,7 +26,7 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
 | `tray` attribute, `activateTrayItem()` | `components/domicile/mojom/control_channel.mojom`, `modules/domicile/domicile_tray_*`, patch 0063 |
 | SDK: `DomicileTrayItem`, `tray`, `activateTrayItem`; `TrayItem`, `TrayAction` | `@domicile-desktop/sdk/domicile-host`, `@domicile-desktop/sdk/tray` |
 | Menus: `watchMenu` reads, follows and clicks an item's dbusmenu | `@domicile-desktop/sdk/dbusmenu` |
-| Manganese tray: one reorderable row shared with extension actions, with a menu of every icon to pin or unpin it; menus drawn with `ContextMenu`, entry icons looked up with `@domicile-desktop/system-apps/app-icons` | `shells/manganese/bar-modules/tray/src/` |
+| Manganese tray: one reorderable row shared with extension actions, with a menu of every icon to pin or unpin it; menus drawn with `ContextMenu`, entry icons looked up with `@domicile-desktop/system-apps/app-icons` (`domicile.apps.icons`) | `shells/manganese/bar-modules/tray/src/` |
 
 ## Key decisions
 
@@ -40,10 +40,11 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
 - **Icons are sent as `data:` URLs.**
   - Named icons are looked up at 16 pixels, scale 2, in the item's
     `IconThemePath`, then in the config's `theme.icon_theme`, its parents and
-    `hicolor` (`status`, `apps`, `devices`, `panel`), as
-    `domicile_xdg::icon_theme` reads their `index.theme`. A reload that
-    changes the theme redraws every icon. Notification icons use the same
-    lookup.
+    `hicolor` (`status`, `apps`, `devices`, `panel`), then as
+    `<name>-symbolic`, as `domicile_xdg::icon_theme` reads their
+    `index.theme`. A reload that changes the theme redraws every icon.
+    Notification icons and a shell's `domicile.apps.icons` use the same
+    lookup, `domicile_host::named_icons`.
   - Pixmaps are encoded as uncompressed (stored-deflate) PNGs, with no new
     dependency.
 - **Items are keyed by their `Id`.** The bus name changes every run; the `Id`

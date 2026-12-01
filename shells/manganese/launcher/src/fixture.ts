@@ -1,13 +1,9 @@
 // A desktop for tests that answers the system calls opening a file makes on a
-// `FakeDomicileHost`, as the compositor would: a home of `/home/me` with no
-// applications, MIME globs or `mimeapps.list`, whose `domicile open` opens
-// every file with `xdg-open`.
+// `FakeDomicileHost`, as the compositor would: a desk with no applications
+// or icons installed, whose `domicile open` opens every file with `xdg-open`.
 
 import type { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { z } from "zod";
-
-/** What `env -0` prints. */
-const ENVIRONMENT = "HOME=/home/me\0";
 
 /** What `domicile open --which` prints. */
 const OPENER = "xdg-open.desktop\n";
@@ -51,7 +47,7 @@ const answerOne = (
       say({ reply: { kind: "started" }, type: "system_reply" });
       say({
         event: {
-          data: btoa(asked.argv[0] === "env" ? ENVIRONMENT : OPENER),
+          data: btoa(OPENER),
           kind: "output",
           stream: "stdout",
         },
@@ -70,15 +66,19 @@ const answerOne = (
       });
       break;
     }
-    case "read_dir":
-    case "read_file": {
+    case "app_names": {
+      // Each named by its id, as the compositor names one with no entry.
       say({
         reply: {
-          error: { kind: "not_found", message: asked.path },
-          kind: "failed",
+          apps: asked.ids.map((id) => ({ icon: id, id, name: id })),
+          kind: "app_names",
         },
         type: "system_reply",
       });
+      break;
+    }
+    case "icons": {
+      say({ reply: { icons: [], kind: "icons" }, type: "system_reply" });
       break;
     }
   }
@@ -86,20 +86,17 @@ const answerOne = (
 
 const requestSchema = z.discriminatedUnion("call", [
   z.looseObject({
-    argv: z.union([
-      z.tuple([z.literal("env"), z.literal("-0")]),
-      // `opens` asking `domicile open --which`.
-      z.tuple([
-        z.literal("sh"),
-        z.literal("-c"),
-        z.string(),
-        z.literal("domicile-opens"),
-        z.string(),
-      ]),
+    // `opens` asking `domicile open --which`.
+    argv: z.tuple([
+      z.literal("sh"),
+      z.literal("-c"),
+      z.string(),
+      z.literal("domicile-opens"),
+      z.string(),
     ]),
     call: z.literal("spawn"),
   }),
   z.looseObject({ call: z.literal("stat"), path: z.string() }),
-  z.looseObject({ call: z.literal("read_dir"), path: z.string() }),
-  z.looseObject({ call: z.literal("read_file"), path: z.string() }),
+  z.looseObject({ call: z.literal("app_names"), ids: z.array(z.string()) }),
+  z.looseObject({ call: z.literal("icons") }),
 ]);

@@ -8,14 +8,10 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { useApps } from "./useApps";
 
 // Created outside render, since a new system reads again.
-const system = fakeDesktop(
-  { "/share/icons/hicolor/scalable/apps/zoom.svg": "svg" },
-  () => ({ code: 0, stderr: "", stdout: "XDG_DATA_DIRS=/share\0" }),
-  undefined,
-  {
-    installed: [installedApp("us.zoom.Zoom.desktop", "Zoom", { icon: "zoom" })],
-  },
-);
+const system = fakeDesktop({}, undefined, undefined, {
+  icons: { zoom: "data:image/svg+xml;base64,c3Zn" },
+  installed: [installedApp("us.zoom.Zoom.desktop", "Zoom", { icon: "zoom" })],
+});
 
 describe("useApps", () => {
   it("names an application by its desktop entry, with its icon", async () => {

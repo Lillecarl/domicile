@@ -3,7 +3,8 @@
 //! Follows the icon theme spec: the theme, its `Inherits` and then `hicolor`.
 //! A theme's `index.theme` says which directory suits a size. `hicolor`
 //! without one is read as `<size>/<context>`, the layout applications install
-//! into. `@domicile-desktop/system-apps/app-icons` does the same for shells.
+//! into. `domicile_host::named_icons` finds icons in them, for the tray,
+//! notifications and shells.
 //! See https://specifications.freedesktop.org/icon-theme-spec/latest/.
 
 use std::fs;

@@ -25,7 +25,19 @@ pub struct App {
 /// does not use, as `com.chromium.Chromium` for `chromium-browser.desktop`.
 /// With none, the last part is the name, capitalized, `-` and `_` as spaces.
 pub fn app(app_id: &str, application_dirs: &[PathBuf]) -> App {
+    named(app_id, &entries(application_dirs))
+}
+
+/// Each of `app_ids`, in order, as [`app`] names it, reading the entries
+/// once.
+pub fn apps(app_ids: &[String], application_dirs: &[PathBuf]) -> Vec<App> {
     let entries = entries(application_dirs);
+    app_ids.iter().map(|id| named(id, &entries)).collect()
+}
+
+/// `app_id` named and drawn by the first of `entries` that is its, as
+/// [`app`] finds it.
+fn named(app_id: &str, entries: &[Entry]) -> App {
     let last = app_id.rsplit_once('.').map_or(app_id, |(_, last)| last);
     let wanted = [app_id.to_lowercase(), last.to_lowercase()];
     let matches = |entry: &&Entry| {
@@ -110,7 +122,7 @@ mod tests {
     }
 
     fn named(app_id: &str, dir: &tempfile::TempDir) -> App {
-        app(app_id, &[dir.path().to_path_buf()])
+        super::app(app_id, &[dir.path().to_path_buf()])
     }
 
     #[test]
@@ -154,6 +166,23 @@ mod tests {
             [
                 PathBuf::from("/home/me/.local/share/applications"),
                 PathBuf::from("/usr/share/applications"),
+            ]
+        );
+    }
+
+    #[test]
+    fn several_ids_are_each_named_as_one_is() {
+        let dir = applications(&[(
+            "org.gnome.Evince.desktop",
+            &entry("Document\\sViewer", "Icon=evince\n"),
+        )]);
+        let ids = ["org.gnome.Evince".to_string(), "org.example.my-app".into()];
+
+        assert_eq!(
+            apps(&ids, &[dir.path().to_path_buf()]),
+            [
+                named("org.gnome.Evince", &dir),
+                named("org.example.my-app", &dir)
             ]
         );
     }

@@ -33,6 +33,13 @@ export const agentReachSchema = z.union([
   }),
 ]);
 
+/** An application as its desktop entry names and draws it. */
+export const appNameSchema = z.object({
+  icon: z.string(),
+  id: z.string(),
+  name: z.string(),
+});
+
 /** An agent let in now. */
 export const connectedAgentSchema = z.object({
   agent: z.string(),
@@ -47,6 +54,13 @@ export const fileTypeSchema = z.enum(["file", "directory", "symlink", "other"]);
 export const dirEntrySchema = z.object({
   file_type: fileTypeSchema,
   name: z.string(),
+});
+
+/** An icon found by name. */
+export const foundIconSchema = z.object({
+  name: z.string(),
+  symbolic: z.boolean(),
+  url: z.string(),
 });
 
 /**
@@ -212,6 +226,21 @@ export const systemReplySchema = z.union([
   z.object({
     ids: z.array(z.string()),
     kind: z.literal("default_apps"),
+  }),
+  z.object({
+    apps: z.array(appNameSchema),
+    kind: z.literal("app_names"),
+  }),
+  z.object({
+    icons: z.array(foundIconSchema),
+    kind: z.literal("icons"),
+  }),
+  z.object({
+    argv: z
+      .array(z.string())
+      .nullish()
+      .transform((value) => value ?? undefined),
+    kind: z.literal("desk_terminal"),
   }),
   z.object({
     error: systemErrorSchema,

@@ -205,6 +205,13 @@ export const appFrameSchema = z.object({
   frame: z.number().int().min(0).max(4_294_967_295),
 });
 
+/** An application as its desktop entry names and draws it. */
+export const appNameSchema = z.object({
+  icon: z.string(),
+  id: z.string(),
+  name: z.string(),
+});
+
 /** An XCursor theme at a size. */
 export const cursorThemeSchema = z.object({
   name: z.string(),
@@ -816,6 +823,23 @@ export const systemRequestSchema = z.union([
   z.object({
     call: z.literal("default_apps"),
     content_type: z.string(),
+  }),
+  z.object({
+    call: z.literal("app_names"),
+    ids: z.array(z.string()),
+  }),
+  z.object({
+    call: z.literal("icons"),
+    contexts: z.array(z.string()),
+    names: z.array(z.string()),
+    size: z.number().int().min(0).max(4_294_967_295),
+    theme: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
+  }),
+  z.object({
+    call: z.literal("desk_terminal"),
   }),
   z.object({
     call: z.literal("watch"),
@@ -1801,6 +1825,13 @@ export const fileChooserDialogSchema = z.object({
   title: z.string(),
 });
 
+/** An icon found by name. */
+export const foundIconSchema = z.object({
+  name: z.string(),
+  symbolic: z.boolean(),
+  url: z.string(),
+});
+
 /** A monitor of a [`FrozenDesk`]. */
 export const shotAreaSchema = z.object({
   area: shotRectSchema,
@@ -2239,6 +2270,21 @@ export const systemReplySchema = z.union([
   z.object({
     ids: z.array(z.string()),
     kind: z.literal("default_apps"),
+  }),
+  z.object({
+    apps: z.array(appNameSchema),
+    kind: z.literal("app_names"),
+  }),
+  z.object({
+    icons: z.array(foundIconSchema),
+    kind: z.literal("icons"),
+  }),
+  z.object({
+    argv: z
+      .array(z.string())
+      .nullish()
+      .transform((value) => value ?? undefined),
+    kind: z.literal("desk_terminal"),
   }),
   z.object({
     error: systemErrorSchema,

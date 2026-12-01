@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
-import { Err, Ok } from "@cprussin/option-result";
+import { Err, None, Ok, Some } from "@cprussin/option-result";
 import type { SystemHost } from "./desktop/system-calls";
 import { system } from "./desktop/system-calls";
 import { InhibitorAction } from "./inhibitor-action";
@@ -266,6 +266,76 @@ describe("apps", () => {
       [1, { call: "default_apps", content_type: "text/plain" }],
     ]);
     expect(await naming).toStrictEqual(Ok(["editor.desktop"]));
+  });
+
+  it("names and draws applications by their ids", async () => {
+    const host = new FakeHost();
+    const naming = system(host).appNames(["org.gnome.Nautilus"]);
+    const app = {
+      icon: "org.gnome.Nautilus",
+      id: "org.gnome.Nautilus",
+      name: "Files",
+    };
+    host.reply(1, { apps: [app], kind: "app_names" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "app_names", ids: ["org.gnome.Nautilus"] }],
+    ]);
+    expect(await naming).toStrictEqual(Ok([app]));
+  });
+
+  it("finds icons by name in a theme", async () => {
+    const host = new FakeHost();
+    const finding = system(host).icons(["files", "edit-copy"], {
+      contexts: ["apps", "actions"],
+      size: 48,
+      theme: "Papirus",
+    });
+    const icon = {
+      name: "files",
+      symbolic: false,
+      url: "data:image/png;base64,eA==",
+    };
+    host.reply(1, { icons: [icon], kind: "icons" });
+
+    expect(host.calls).toStrictEqual([
+      [
+        1,
+        {
+          call: "icons",
+          contexts: ["apps", "actions"],
+          names: ["files", "edit-copy"],
+          size: 48,
+          theme: "Papirus",
+        },
+      ],
+    ]);
+    expect(await finding).toStrictEqual(Ok([icon]));
+  });
+
+  it("finds icons in hicolor alone when no theme is named", async () => {
+    const host = new FakeHost();
+    const finding = system(host).icons(["files"], {
+      contexts: ["apps"],
+      size: 16,
+    });
+    host.reply(1, { icons: [], kind: "icons" });
+
+    expect(host.calls).toStrictEqual([
+      [1, { call: "icons", contexts: ["apps"], names: ["files"], size: 16 }],
+    ]);
+    expect(await finding).toStrictEqual(Ok([]));
+  });
+
+  it("names the desk's terminal, or none", async () => {
+    const host = new FakeHost();
+    const named = system(host).deskTerminal();
+    const none = system(host).deskTerminal();
+    host.reply(1, { argv: ["kitty", "--"], kind: "desk_terminal" });
+    host.reply(2, { kind: "desk_terminal" });
+
+    expect(await named).toStrictEqual(Ok(Some(["kitty", "--"])));
+    expect(await none).toStrictEqual(Ok(None()));
   });
 });
 

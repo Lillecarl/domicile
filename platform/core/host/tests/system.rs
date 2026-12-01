@@ -3225,7 +3225,8 @@ mod agents {
 mod desk_apps {
     use super::*;
 
-    use domicile_protocol::{InstalledApp, Opener};
+    use domicile_host::data_url::data_url;
+    use domicile_protocol::{AppName, FoundIcon, InstalledApp, Opener};
 
     fn entry(name: &str, exec: &str, extra: &str) -> String {
         format!("[Desktop Entry]\nType=Application\nName={name}\nExec={exec}\n{extra}")
@@ -3424,10 +3425,103 @@ mod desk_apps {
             SystemRequest::DefaultApps {
                 content_type: "text/plain".into(),
             },
+            SystemRequest::AppNames { ids: Vec::new() },
+            SystemRequest::Icons {
+                names: Vec::new(),
+                contexts: Vec::new(),
+                size: 48,
+                theme: None,
+            },
+            SystemRequest::DeskTerminal,
         ] {
             assert!(locked_out(1, &request).is_some(), "{request:?}");
             assert!(refused_to_an_app(1, &request).is_some(), "{request:?}");
             assert_eq!(reach(&request), Reach::Acts, "{request:?}");
+        }
+    }
+    #[test]
+    fn an_application_is_named_by_its_entry_or_by_its_id() {
+        let (_home, system, heard) = desk(
+            &[(
+                "data/applications/org.gnome.Nautilus.desktop",
+                &entry("Files", "nautilus", "Icon=org.gnome.Nautilus\n"),
+            )],
+            None,
+        );
+
+        system.handle(
+            1,
+            SystemRequest::AppNames {
+                ids: words(&["org.gnome.Nautilus", "com.example.my-tool"]),
+            },
+        );
+
+        assert_eq!(
+            reply(&heard, 1),
+            SystemReply::AppNames {
+                apps: vec![
+                    AppName {
+                        id: "org.gnome.Nautilus".into(),
+                        name: "Files".into(),
+                        icon: "org.gnome.Nautilus".into(),
+                    },
+                    AppName {
+                        id: "com.example.my-tool".into(),
+                        name: "My tool".into(),
+                        icon: "com.example.my-tool".into(),
+                    },
+                ]
+            }
+        );
+    }
+
+    #[test]
+    fn icons_are_found_in_the_theme_asked_for_and_the_missing_left_out() {
+        let (_home, system, heard) = desk(
+            &[
+                (
+                    "data/icons/Papirus/index.theme",
+                    "[Icon Theme]\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nContext=Applications\n",
+                ),
+                ("data/icons/Papirus/48x48/apps/editor.png", "themed"),
+                ("system/icons/hicolor/48x48/apps/editor.png", "hicolor"),
+            ],
+            None,
+        );
+
+        system.handle(
+            1,
+            SystemRequest::Icons {
+                names: words(&["editor", "missing", "editor"]),
+                contexts: words(&["apps"]),
+                size: 48,
+                theme: Some("Papirus".into()),
+            },
+        );
+
+        assert_eq!(
+            reply(&heard, 1),
+            SystemReply::Icons {
+                icons: vec![FoundIcon {
+                    name: "editor".into(),
+                    url: data_url("image/png", b"themed"),
+                    symbolic: false,
+                }]
+            }
+        );
+    }
+
+    #[test]
+    fn the_desks_terminal_is_the_one_its_config_names() {
+        for (terminal, argv) in [
+            (Some(r#"["kitty","--"]"#), Some(words(&["kitty", "--"]))),
+            (None, None),
+        ] {
+            let (_home, system, heard) = desk(&[], terminal);
+
+            system.handle(1, SystemRequest::DeskTerminal);
+
+            assert_eq!(reply(&heard, 1), SystemReply::DeskTerminal { argv });
         }
     }
 }

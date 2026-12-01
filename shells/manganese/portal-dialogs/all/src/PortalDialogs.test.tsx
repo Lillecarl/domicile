@@ -160,26 +160,14 @@ const desktop =
   (tree: Readonly<Record<string, Node>> = {}) =>
   () =>
     dialogDesktop(
-      fakeDesktop(
-        {
-          "/share/icons/hicolor/48x48/apps/firefox.svg": "<svg/>",
-          ...tree,
-        },
-        () => ({
-          code: 0,
-          stderr: "",
-          stdout:
-            "XDG_CONFIG_HOME=/config\0XDG_DATA_HOME=/data\0XDG_DATA_DIRS=/share\0",
-        }),
-        undefined,
-        {
-          defaults: { "application/pdf": ["firefox.desktop"] },
-          installed: [
-            entry("firefox", "Firefox", "firefox"),
-            entry("org.gnome.Evince", "Document Viewer", "evince"),
-          ],
-        },
-      ),
+      fakeDesktop(tree, undefined, undefined, {
+        defaults: { "application/pdf": ["firefox.desktop"] },
+        icons: { firefox: "data:image/svg+xml;base64,PHN2Zy8+" },
+        installed: [
+          entry("firefox", "Firefox", "firefox"),
+          entry("org.gnome.Evince", "Document Viewer", "evince"),
+        ],
+      }),
     );
 
 /**

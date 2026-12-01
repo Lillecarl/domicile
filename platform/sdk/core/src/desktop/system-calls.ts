@@ -6,8 +6,8 @@
 // back as `system` events carrying that id. A call that can fail resolves a
 // `Result`; a bug in the protocol throws.
 
-import type { Result } from "@cprussin/option-result";
-import { Err, Ok } from "@cprussin/option-result";
+import type { Option, Result } from "@cprussin/option-result";
+import { Err, None, Ok, Some } from "@cprussin/option-result";
 import { z } from "zod";
 
 import type { DomicileHost } from "../domicile-host";
@@ -26,6 +26,7 @@ import type {
   ShellCommandHelp,
 } from "../shell-command";
 import type {
+  AppName,
   ByteRange,
   DbusBody,
   DbusCall,
@@ -33,6 +34,8 @@ import type {
   DbusSignal,
   DirEntry,
   Exit,
+  FoundIcon,
+  IconQuery,
   InstalledApp,
   Listening,
   Openers,
@@ -106,6 +109,27 @@ export type System = {
    * most preferred first, installed or not.
    */
   defaultApps: (contentType: string) => Promise<Result<string[], SystemError>>;
+  /**
+   * Each of `ids`, an app ID as a window, a portal or a notification names an
+   * application, named and drawn by its desktop entry: the one whose desktop
+   * file ID it is, else the first whose ID, `StartupWMClass` or `Name` is it
+   * or its last reverse-DNS part. With none, it is named by that part.
+   */
+  appNames: (ids: readonly string[]) => Promise<Result<AppName[], SystemError>>;
+  /**
+   * The icons found for `names`, each an icon theme's name or an absolute
+   * path, each found once. A name with none falls back to its `-symbolic`
+   * one; one with no drawable icon is left out.
+   */
+  icons: (
+    names: readonly string[],
+    query: IconQuery,
+  ) => Promise<Result<FoundIcon[], SystemError>>;
+  /**
+   * The terminal the desk's config names: an argv that opens one, and runs
+   * an argv put after it. None when it names none.
+   */
+  deskTerminal: () => Promise<Result<Option<string[]>, SystemError>>;
   /** Run `argv` directly, with no shell; `argv[0]` is looked up on `PATH`. */
   spawn: (
     argv: readonly string[],
@@ -342,6 +366,10 @@ export const system = (host: SystemHost): System => {
         },
         (reply) => (reply.kind === "set" ? "set" : unexpected(reply)),
       ),
+    appNames: (ids) =>
+      oneShot(calls, { call: "app_names", ids: [...ids] }, (reply) =>
+        reply.kind === "app_names" ? reply.apps : unexpected(reply),
+      ),
     apps: () =>
       oneShot(calls, { call: "apps" }, (reply) =>
         reply.kind === "apps"
@@ -413,9 +441,27 @@ export const system = (host: SystemHost): System => {
         (reply) =>
           reply.kind === "default_apps" ? reply.ids : unexpected(reply),
       ),
+    deskTerminal: () =>
+      oneShot(calls, { call: "desk_terminal" }, (reply) =>
+        reply.kind === "desk_terminal"
+          ? someIfSet(reply.argv)
+          : unexpected(reply),
+      ),
     forgetAgent: (agent) =>
       oneShot(calls, { agent, call: "forget_agent" }, (reply) =>
         reply.kind === "set" ? "set" : unexpected(reply),
+      ),
+    icons: (names, { contexts, size, theme }) =>
+      oneShot(
+        calls,
+        {
+          call: "icons",
+          contexts: [...contexts],
+          names: [...names],
+          size,
+          ...(theme === undefined ? {} : { theme }),
+        },
+        (reply) => (reply.kind === "icons" ? reply.icons : unexpected(reply)),
       ),
     idleAfter: (seconds) =>
       listening(
@@ -1104,6 +1150,11 @@ const idleOf = (event: Event): boolean =>
   event.kind === "idle" ? event.idle : unexpected(event);
 
 /** An application as the wire says it. */
+/** `value` as an `Option`: none for `undefined`. */
+const someIfSet = <T extends NonNullable<unknown>>(
+  value: T | undefined,
+): Option<T> => (value === undefined ? None() : Some(value));
+
 type WireApp = Extract<Reply, { kind: "apps" }>["apps"][number];
 
 const installedApp = (app: WireApp): InstalledApp => ({

@@ -1106,6 +1106,24 @@ impl Engine {
         unsafe { f(self.handle, surface) };
     }
 
+    /// Says whether `surface`'s client declared its whole crop opaque, which
+    /// its frames go with from its next submit (`domicile_surface_set_opaque`).
+    /// An older engine lacks it and blends every buffer with alpha.
+    pub fn set_opaque(&self, surface: SurfaceId, opaque: bool) {
+        let f = match self.function(
+            |library| &library.domicile_surface_set_opaque,
+            "domicile_surface_set_opaque",
+        ) {
+            Ok(symbol) => symbol,
+            Err(err) => {
+                tracing::error!(%err, "windows with alpha are blended even when opaque");
+                return;
+            }
+        };
+        // SAFETY: the handle is live for the life of self.
+        unsafe { f(self.handle, surface, u8::from(opaque)) };
+    }
+
     /// Whether the engine has `domicile_surface_submit_fenced`. An older one
     /// reads a buffer as soon as it is submitted, so the compositor must wait
     /// for its own draw into one first.

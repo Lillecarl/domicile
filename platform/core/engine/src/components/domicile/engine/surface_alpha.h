@@ -14,6 +14,10 @@ namespace domicile {
 // can skip drawing what they cover.
 bool FourccHasAlpha(uint32_t fourcc);
 
+// Whether a frame is drawn opaque: its buffer has no alpha, or its client
+// declared the whole window opaque (`domicile_surface_set_opaque`).
+bool DrawnOpaque(bool has_alpha, bool declared_opaque);
+
 }  // namespace domicile
 
 #endif  // COMPONENTS_DOMICILE_ENGINE_SURFACE_ALPHA_H_

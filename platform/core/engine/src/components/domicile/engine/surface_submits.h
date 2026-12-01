@@ -55,6 +55,10 @@ struct SurfaceSubmit {
   // these, not any set while it waited for its fence or for viz: those go
   // with a later commit's frame.
   std::vector<Subsurface> children;
+  // The client declared its whole crop opaque when it was submitted
+  // (domicile_surface_set_opaque), so its frame is drawn opaque even from a
+  // buffer with alpha.
+  bool opaque = false;
 };
 
 // A surface's submits, held in order behind any whose acquire fence the

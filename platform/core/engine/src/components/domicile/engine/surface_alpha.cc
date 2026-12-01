@@ -18,4 +18,8 @@ bool FourccHasAlpha(uint32_t fourcc) {
   }
 }
 
+bool DrawnOpaque(bool has_alpha, bool declared_opaque) {
+  return !has_alpha || declared_opaque;
+}
+
 }  // namespace domicile

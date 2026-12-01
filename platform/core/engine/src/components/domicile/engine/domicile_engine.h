@@ -992,6 +992,15 @@ DOMICILE_ENGINE_EXPORT void domicile_surface_set_children(
 DOMICILE_ENGINE_EXPORT void domicile_surface_redraw(DomicileEngine* engine,
                                                     DomicileSurfaceId surface);
 
+// Says whether `surface`'s client declared every pixel of its crop opaque
+// (wl_surface.set_opaque_region), from its next submit on. Viz then skips
+// what is under the window, as it does for a buffer without alpha. A submit
+// already made keeps the answer set before it.
+DOMICILE_ENGINE_EXPORT void domicile_surface_set_opaque(
+    DomicileEngine* engine,
+    DomicileSurfaceId surface,
+    uint8_t opaque);
+
 // Tells the browser which connectors to light and where, in answer to the
 // `displays` callback.
 //

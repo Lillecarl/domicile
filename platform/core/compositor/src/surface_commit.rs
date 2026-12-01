@@ -38,6 +38,7 @@ use crate::engine::NEWEST_BOX;
 use crate::engine_damage;
 use crate::frame_pacing::Paced;
 use crate::frame_publishing::{Commit, Published};
+use crate::opaque_region::declared_opaque;
 use crate::scale::logical_size;
 use crate::viewport::{source_pixels, surface_size, Viewport};
 use crate::window_geometry::window_size;
@@ -457,6 +458,21 @@ impl DomicileCompositor {
                         box_size,
                         damage: exact_damage(damage, buffer_transform),
                     };
+                    // Before the submit, which draws by it.
+                    let opaque = buffer_size.is_some_and(|size| {
+                        declared_opaque(
+                            surface,
+                            geometry,
+                            surface_size(
+                                upright_size(size, buffer_transform),
+                                buffer_scale,
+                                viewport.size,
+                            ),
+                        )
+                    });
+                    if let Some(session) = self.engine.as_mut() {
+                        session.set_opaque(app_id, opaque);
+                    }
                     // Before the submit, which numbers this commit's frame.
                     let last = self
                         .engine

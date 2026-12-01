@@ -3,7 +3,7 @@
 //!
 //! [`crate::engine`] is the ABI; this module uses it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::Path;
 use std::time::Instant;
@@ -218,6 +218,9 @@ pub struct EngineSession {
     /// Each surface's subsurfaces as last set, by app id, so a restarted
     /// engine gets them again.
     children: HashMap<String, Vec<Child>>,
+    /// The apps whose client declared its whole window opaque, so a restarted
+    /// engine hears it again. See [`EngineSession::set_opaque`].
+    opaque: HashSet<String>,
     /// Each app's color, for apps that described one. See
     /// [`EngineSession::describe`].
     colors: HashMap<String, Colored>,
@@ -269,6 +272,7 @@ impl EngineSession {
             lingering: Lingering::default(),
             retired: Retired::default(),
             children: HashMap::new(),
+            opaque: HashSet::new(),
             colors: HashMap::new(),
             last_color: 0,
         })
@@ -874,6 +878,7 @@ impl EngineSession {
     pub fn window_gone(&mut self, app_id: &str) -> WindowGone {
         self.mapped.remove(app_id);
         self.children.remove(app_id);
+        self.opaque.remove(app_id);
         self.colors.remove(app_id);
         let Some(surface) = self.surfaces.forget(app_id) else {
             return WindowGone::default();
@@ -1045,6 +1050,23 @@ impl EngineSession {
         true
     }
 
+    /// Says whether `app_id`'s client declared its whole window opaque, which
+    /// its frames go with from its next one. See
+    /// [`crate::engine::Engine::set_opaque`]. Tells the engine only a change.
+    pub fn set_opaque(&mut self, app_id: &str, opaque: bool) {
+        let changed = if opaque {
+            self.opaque.insert(app_id.to_owned())
+        } else {
+            self.opaque.remove(app_id)
+        };
+        if !changed {
+            return;
+        }
+        if let Some(surface) = self.surface_for(app_id) {
+            self.engine.set_opaque(surface, opaque);
+        }
+    }
+
     /// Shows `app_id`'s last frame again with its subsurfaces as last set.
     /// See [`crate::engine::Engine::redraw`].
     pub fn redraw(&self, app_id: &str) {
@@ -1096,6 +1118,10 @@ impl EngineSession {
                 // A surface starts in sRGB, as on a reconnect.
                 if let Some(color) = self.colors.get(app_id).and_then(|colored| colored.color) {
                     self.engine.set_surface_color(surface, Some(&color));
+                }
+                // A surface starts blended, as on a reconnect.
+                if self.opaque.contains(app_id) {
+                    self.engine.set_opaque(surface, true);
                 }
                 Some(surface)
             }

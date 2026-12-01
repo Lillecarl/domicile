@@ -108,6 +108,7 @@ impl DomicileCompositor {
     /// none does. See [`crate::held_frames`].
     fn follow_the_casts(&mut self) {
         let recast = self.held_frames.cast(self.casting.windows());
+        self.send_frames(recast.drawn);
         for (app_id, held) in recast.released {
             debug!(%app_id, held = held.len(), "hidden but cast: frames released");
             self.suspend(&app_id, &self.hidden_toplevel(&app_id), false);

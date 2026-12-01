@@ -236,17 +236,18 @@ impl DomicileCompositor {
     /// [`crate::display_sleep`]: every reported connector, turned off. An
     /// empty list would light everything, so an empty
     /// [`crate::idle::darkened`] is not sent.
-    pub fn state_the_connectors(&self) {
+    pub fn state_the_connectors(&mut self) {
         // Every blanking edge passes here.
+        self.hold_frames_in_the_dark();
         self.tell_the_portal_about_the_screensaver();
         self.hub.host.lock().unwrap().desktop.describe_darkness(
-            self.the_screens_are_dark() || self.blanking.display_sleep.asleep(),
+            self.every_screen_is_dark(),
             self.blanking.display_sleep.sleeping().to_vec(),
         );
         let Some(session) = self.engine.as_ref() else {
             return;
         };
-        if self.the_screens_are_dark() || self.blanking.display_sleep.asleep() {
+        if self.every_screen_is_dark() {
             let dark = darkened(&self.engine_displays, self.screens.scanout());
             if !dark.is_empty() {
                 session.configure_displays(&dark);
@@ -269,9 +270,27 @@ impl DomicileCompositor {
         }
     }
 
+    /// While every screen is dark, windows draw for nobody, so their frame
+    /// callbacks wait as a hidden window's do (`crate::held_frames`), and go
+    /// out when a screen lights. Measured: a kitty's blinking cursor kept an
+    /// Arc A380 drawing with every screen asleep.
+    fn hold_frames_in_the_dark(&mut self) {
+        let dark = self.every_screen_is_dark();
+        let released = self.held_frames.set_dark(dark);
+        self.send_frames(released);
+        if dark && self.held_frames.start_trickling() {
+            self.start_trickling();
+        }
+    }
+
     /// Whether this desktop's screens are off because nobody is here.
     pub fn the_screens_are_dark(&self) -> bool {
         self.blanking.idle.dark()
+    }
+
+    /// Whether every screen is off: blanked for idle, or slept on demand.
+    fn every_screen_is_dark(&self) -> bool {
+        self.the_screens_are_dark() || self.blanking.display_sleep.asleep()
     }
 
     /// Keep a blanked or sleeping desktop dark after a hotplug.
@@ -279,7 +298,7 @@ impl DomicileCompositor {
     /// A hotplugged monitor arrives lit, and on a described desktop (or an
     /// unappliable profile) nothing else sets the connectors. Only acts when
     /// dark, to avoid a needless modeset.
-    pub fn keep_the_screens_dark(&self) {
+    pub fn keep_the_screens_dark(&mut self) {
         if self.the_screens_are_dark()
             || self.blanking.display_sleep.asleep()
             || !self.blanking.display_sleep.sleeping().is_empty()

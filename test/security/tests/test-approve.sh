@@ -36,8 +36,10 @@ echo 'on: push' > "$WORK/src/.github/x.yml"
 echo 'on: pull_request' > "$WORK/src/.github/y.yml"
 echo 'eval(x);' > "$WORK/src/e.ts"
 mkdir "$WORK/src/pkg"
-printf '{"name":"pkg","policy":{"capabilities":{"process":"Runs git to read the merge base."}}}\n' > "$WORK/src/pkg/package.json"
+printf '{"name":"pkg","policy":{"capabilities":{"process":"Runs git to read the merge base."},"programs":{"git":{"why":"Reads the merge base."}}}}\n' > "$WORK/src/pkg/package.json"
 printf 'Bun.spawn(["git"]);\n' > "$WORK/src/pkg/a.ts"
+# Code the change doesn't touch, which approve still shows beside the entry.
+printf 'export const log = () =>\n  Bun.spawn([\n    "git",\n    "log",\n  ]);\n' > "$WORK/src/pkg/b.ts"
 printf 'plain\n\033[8mhidden\r\n' > "$WORK/src/notes.txt"
 git -C "$WORK/src" add -A
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q -m change
@@ -99,8 +101,9 @@ expect "it shows the title, author and description, with their escapes as text" 
     && grep -qxF '  It adds the thing.^M' <<< "$text" && echo yes || echo no)"
 index="$(sed -n '/^── Why it needs/,/^  Approving says/p' <<< "$text")"
 expect "it lists the findings, a policy change by what it allows" "yes" \
-  "$(grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' <<< "$index" \
+  "$(grep -q '^── Why it needs your approval (2 policy changes, 3 other findings) ─' <<< "$index" \
     && grep -qx '  capability      pkg: may run programs (process)' <<< "$index" \
+    && grep -qx '  program         pkg: may start the program git' <<< "$index" \
     && grep -qx '  sensitive-path  .github/x.yml' <<< "$index" && grep -qx '  sensitive-path  .github/y.yml' <<< "$index" \
     && grep -qx '  dynamic-code    e.ts' <<< "$index" && ! grep -q '^── What fails' <<< "$text" \
     && echo yes || echo no)"
@@ -109,11 +112,16 @@ expect "it reads the policy change as a sentence, with its why and where it is u
   "$(grep -qx '  + May run programs (process)' <<< "$policy" \
     && grep -qx '      Why: "Runs git to read the merge base."' <<< "$policy" \
     && grep -qx '      Where: pkg/a.ts:1  Bun.spawn(\["git"\]);' <<< "$policy" && echo yes || echo no)"
+expect "it reads a list entry by name, with every place the package's code uses it" "yes" \
+  "$(program="$(sed -n '/^  + May start the program git$/,/^$/p' <<< "$policy")"
+    grep -qx '      Why: "Reads the merge base."' <<< "$program" \
+    && grep -qx '      Where: pkg/a.ts:1  Bun.spawn(\["git"\]);' <<< "$program" \
+    && grep -qx '      Where: pkg/b.ts:2  Bun.spawn(\[' <<< "$program" && echo yes || echo no)"
 expect "each other finding comes with what to check and its file's diff" "yes" \
   "$(sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -q '^  Check: Read every changed line' \
     && sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -qx '  +on: push' && echo yes || echo no)"
 expect "everything else comes last, with the policy file's raw diff" "yes" \
-  "$(sed -n '/^── Everything else (3 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
+  "$(sed -n '/^── Everything else (4 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
     && [ "$(line_of '── Everything else')" -lt "$(line_of '+{"name":"pkg"')" ] && echo yes || echo no)"
 expect "it keeps its clone, holding no file contents but those the checks read" "yes" \
   "$(git -C "$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" config remote.origin.partialclonefilter | grep -qx blob:none && echo yes || echo no)"
@@ -144,7 +152,7 @@ expect "a fetch that fails says what git answered, and it still shows the diff" 
   "$(not_available env DOMICILE_GATE_REMOTE="file://$WORK/nowhere.git" | grep -q "Couldn't fetch the pull request from file://$WORK/nowhere.git" && echo yes || echo no)"
 expect "run from a checkout without the flake's gate checks, it runs the checkout's" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" env -u DOMICILE_GATE_FINDINGS "$ROOT/scripts/approve.sh" 7 2>/dev/null |
-    sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
+    sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── Why it needs your approval (2 policy changes, 3 other findings) ─' && echo yes || echo no)"
 # The script alone, outside a checkout.
 mkdir -p "$WORK/lone/test/security/scripts"
 cp "$ROOT/scripts/approve.sh" "$WORK/lone/test/security/scripts/"

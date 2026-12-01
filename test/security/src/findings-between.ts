@@ -20,11 +20,11 @@ import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
 import type { Finding, Findings } from "./finding";
 import { hiddenTextFindings } from "./hidden-text";
+import { packageRoots } from "./package-uses";
 import type { Policy } from "./policy";
 import { capabilitiesIn, endpointsIn } from "./policy";
 import { readPolicyAt } from "./policy-file";
 import { fixFor, verifyFor } from "./rules";
-import { runCommand } from "./run-command";
 import {
   isPolicyFile,
   policyFindings,
@@ -205,25 +205,3 @@ export const reportOf = (head: string, { held, refused }: Findings) => ({
     fix: fixFor(finding.rule),
   })),
 });
-
-/**
- * The directories holding a package.json or Cargo.toml in any of `commits`.
- * Both sides count, so neither adding nor removing a manifest moves code into
- * a package with more capabilities: a new package starts with none.
- */
-const packageRoots = async (commits: readonly string[]): Promise<string[]> => {
-  const lists = await Promise.all(
-    commits.map((commit) =>
-      runCommand(["git", "ls-tree", "-r", "-z", "--name-only", commit]),
-    ),
-  );
-  return [
-    ...new Set(
-      lists
-        .flatMap((list) => list.split("\0"))
-        .filter((file) => /(?:^|\/)(?:package\.json|Cargo\.toml)$/u.test(file))
-        .filter((file) => file.includes("/"))
-        .map((file) => file.slice(0, file.lastIndexOf("/"))),
-    ),
-  ];
-};

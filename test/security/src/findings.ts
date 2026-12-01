@@ -19,6 +19,7 @@ import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
 import { findingsBetween, reportOf } from "./findings-between";
 import { heldFingerprint } from "./held-fingerprint";
+import { packageUses } from "./package-uses";
 import { policyChanges } from "./policy-changes";
 import { runCommand } from "./run-command";
 
@@ -38,6 +39,9 @@ if (base === undefined || checkout === undefined || head === undefined) {
 const findings = await findingsBetween(base, head, { checkout });
 const report = reportOf(head, findings);
 const files = await changedFiles(base, head);
+const manifests = files.filter(({ path }) =>
+  /(?:^|\/)package\.json$/u.test(path),
+);
 process.stdout.write(
   `${JSON.stringify({
     ...report,
@@ -47,14 +51,18 @@ process.stdout.write(
           view: await approveView({
             base,
             changes: policyChanges(
-              await changedContents(
-                base,
+              await changedContents(base, head, manifests),
+              await addedLines(base, head),
+              // What each changed package's code uses, to show beside each
+              // entry its policy adds.
+              await packageUses(
                 head,
-                files.filter(({ path }) =>
-                  /(?:^|\/)package\.json$/u.test(path),
+                manifests.map(({ path }) =>
+                  path.includes("/")
+                    ? path.slice(0, path.lastIndexOf("/"))
+                    : ".",
                 ),
               ),
-              await addedLines(base, head),
             ),
             files,
             findings: report.held,

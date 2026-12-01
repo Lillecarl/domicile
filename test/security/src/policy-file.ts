@@ -24,6 +24,22 @@ export const KINDS = [
   "build-only",
 ] as const;
 
+/** How many uses of an entry listed by file each file has. */
+const FILES = z.record(z.string(), z.number().int().positive());
+
+/**
+ * One of the lists of what a package's code uses (`env`, `programs`, `eval`,
+ * `globals`; see ./uses): each entry with why. A name built at run time is
+ * `{}`, and it, an `eval` and a `globals` entry list each file using them.
+ * Read and shown by approve; not yet enforced, which `capabilities` still is.
+ */
+const LIST = z
+  .record(
+    z.string(),
+    z.strictObject({ files: FILES.optional(), why: z.string() }),
+  )
+  .optional();
+
 /** One package's policy. See `PackagePolicy` in ./policy. */
 export const PACKAGE_POLICY = z.strictObject({
   // Each capability with why the package needs it: empty only for one the
@@ -35,7 +51,7 @@ export const PACKAGE_POLICY = z.strictObject({
     .record(
       z.string(),
       z.strictObject({
-        files: z.record(z.string(), z.number().int().positive()).optional(),
+        files: FILES.optional(),
         // Empty only for a new endpoint the generator added: the tree test
         // refuses it until someone picks one.
         kind: z.enum(KINDS).or(z.literal("")),
@@ -43,6 +59,8 @@ export const PACKAGE_POLICY = z.strictObject({
       }),
     )
     .optional(),
+  env: LIST,
+  eval: LIST,
   // A file the gate would refuse to read (a binary, an encoded blob, a
   // minified or escaped line, a symlink), by its path in the package, pinned
   // to its contents, with why it has to be that way.
@@ -55,8 +73,12 @@ export const PACKAGE_POLICY = z.strictObject({
       }),
     )
     .optional(),
+  globals: LIST,
   layer: z.string().optional(),
   layerExceptions: z.record(z.string(), z.string()).optional(),
+  // Why the package uses the network at all; where to is `endpoints`.
+  network: z.string().optional(),
+  programs: LIST,
   typeClusterReasons: z.record(z.string(), z.string()).optional(),
 });
 

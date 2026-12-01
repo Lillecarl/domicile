@@ -2,11 +2,135 @@ import { describe, expect, it } from "bun:test";
 
 import { shown } from "./approve-view";
 import { describePolicyChange, policyChanges } from "./policy-changes";
+import type { PlacedUse } from "./uses";
 
 const manifest = (policy: unknown): string =>
   JSON.stringify({ name: "pkg", policy });
 
+/** A use in `path` at `line`, as the package's code has it. */
+const placed = (
+  use: PlacedUse["key"],
+  entry: string | undefined,
+  path: string,
+  line: number,
+  text: string,
+): PlacedUse =>
+  use === "network" || entry === undefined
+    ? { at: 0, key: "network", line, path, text }
+    : { at: 0, entry, key: use, line, path, text };
+
 describe("describePolicyChange", () => {
+  it("reads each list entry added with its why, and every place the package uses it", () => {
+    expect(
+      describePolicyChange(
+        "pkg",
+        {
+          after: manifest({
+            env: { HOME: { why: "Finds the config." } },
+            programs: {
+              "{}": {
+                files: { "src/b.ts": 1 },
+                why: "Runs what the user binds.",
+              },
+            },
+          }),
+          before: manifest({}),
+          path: "pkg/package.json",
+        },
+        [],
+        [
+          placed("env", "HOME", "pkg/src/a.ts", 3, "process.env.HOME;"),
+          placed(
+            "env",
+            "HOME",
+            "pkg/src/c.ts",
+            9,
+            "const { HOME } = process.env;",
+          ),
+          placed("env", "TERM", "pkg/src/a.ts", 4, "process.env.TERM;"),
+          placed(
+            "programs",
+            "{}",
+            "pkg/src/b.ts",
+            7,
+            "processes.launch(argv);",
+          ),
+        ],
+      ),
+    ).toEqual([
+      {
+        check:
+          "Is the why true, and does the package need this variable? A secret in it must go nowhere it doesn't have to.",
+        key: "env",
+        op: "added",
+        title: "May read the environment variable HOME",
+        where: [
+          "pkg/src/a.ts:3  process.env.HOME;",
+          "pkg/src/c.ts:9  const { HOME } = process.env;",
+        ],
+        why: "Finds the config.",
+      },
+      {
+        check:
+          "Is the why true, and does the package need to start it? Check what it is given: nothing a page or the network controls may reach its arguments unchecked. It names what it uses at run time, so read each use: what can the name be, and who picks it?",
+        key: "programs",
+        op: "added",
+        title: "May start programs it names at run time, in src/b.ts (1)",
+        where: ["pkg/src/b.ts:7  processes.launch(argv);"],
+        why: "Runs what the user binds.",
+      },
+    ]);
+  });
+
+  it("reads an eval entry by its code, a list's new files, and the network", () => {
+    expect(
+      describePolicyChange(
+        "pkg",
+        {
+          after: manifest({
+            eval: { 'eval("1")': { files: { "a.ts": 2 }, why: "w" } },
+            network: "Fetches the feed.",
+          }),
+          before: manifest({
+            eval: { 'eval("1")': { files: { "a.ts": 1 }, why: "w" } },
+          }),
+          path: "pkg/package.json",
+        },
+        [],
+        [
+          placed("eval", 'eval("1")', "pkg/a.ts", 1, 'eval("1");'),
+          placed("eval", 'eval("1")', "pkg/a.ts", 5, 'eval("1");'),
+          placed("network", undefined, "pkg/b.ts", 2, "fetch(url);"),
+        ],
+      ).map(({ entry, op, title, was, where, why }) => ({
+        entry,
+        op,
+        title,
+        was,
+        where,
+        why,
+      })),
+    ).toEqual([
+      {
+        entry: 'eval("1")',
+        op: "changed",
+        title:
+          "May run code from a string: which files, and how often, changed",
+        was: "a.ts (1)",
+        where: ['pkg/a.ts:1  eval("1");', 'pkg/a.ts:5  eval("1");'],
+        why: "a.ts (2)",
+      },
+      {
+        entry: undefined,
+        op: "added",
+        title: "May use the network",
+        was: undefined,
+        where: ["pkg/b.ts:2  fetch(url);"],
+        why: "Fetches the feed.",
+      },
+    ]);
+  });
+
   it("reads an added capability with its why, and where the change uses it", () => {
     expect(
       describePolicyChange(

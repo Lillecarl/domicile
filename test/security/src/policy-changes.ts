@@ -9,10 +9,18 @@ import { z } from "zod";
 
 import type { AddedLine } from "./added-line";
 import type { Capability } from "./capabilities";
-import { CAPABILITIES, capabilitiesOf, packageOf } from "./capabilities";
+import {
+  CAPABILITIES,
+  capabilitiesOf,
+  inPackage,
+  packageOf,
+} from "./capabilities";
 import type { ChangedContent } from "./changed-content";
 import { endpointsIn as endpointsOnLine } from "./endpoints";
 import { PACKAGE_POLICY } from "./policy-file";
+import type { List } from "./use";
+import { COMPUTED } from "./use";
+import type { PlacedUse } from "./uses";
 
 type PackagePolicy = z.infer<typeof PACKAGE_POLICY>;
 
@@ -46,7 +54,12 @@ export type PackagePolicyChanges = {
   readonly changes: readonly PolicyChange[];
 };
 
-type Context = { readonly root: string; readonly added: readonly AddedLine[] };
+type Context = {
+  readonly root: string;
+  readonly added: readonly AddedLine[];
+  /** Each use the package's code has at the change's head. */
+  readonly uses: readonly PlacedUse[];
+};
 
 /** Reads one key's changes between a package's policy before and after. */
 type Describer = (
@@ -167,6 +180,187 @@ const capabilities: Describer = (before, after, context) =>
       ];
     }
   });
+
+/** Where the package's code uses what `wanted` picks, as `path:line  text`. */
+const using = (
+  { uses }: Context,
+  wanted: (use: PlacedUse) => boolean,
+): string[] =>
+  uses
+    .filter(wanted)
+    .map((use) => `${use.path}:${use.line}  ${use.text}`)
+    .filter((line, index, lines) => lines.indexOf(line) === index);
+
+/** How a list's entries read: named, and named at run time. */
+const LIST_TITLES: Readonly<
+  Record<
+    List,
+    {
+      readonly may: (entry: string) => string;
+      readonly not: (entry: string) => string;
+      readonly check: string;
+    }
+  >
+> = {
+  env: {
+    check:
+      "Is the why true, and does the package need this variable? A secret in it must go nowhere it doesn't have to.",
+    may: (entry) =>
+      entry === COMPUTED
+        ? "May read environment variables it names at run time"
+        : `May read the environment variable ${entry}`,
+    not: (entry) =>
+      entry === COMPUTED
+        ? "No longer reads environment variables it names at run time"
+        : `No longer reads the environment variable ${entry}`,
+  },
+  eval: {
+    check:
+      "Find what string it runs and where it comes from. It must never come from the network, a page, a file or user input.",
+    may: () => "May run code from a string",
+    not: () => "No longer runs this code from a string",
+  },
+  globals: {
+    check:
+      "Which globals can the computed name be? None of them may reach the network, programs or the environment.",
+    may: () => "May reach a global by a computed name",
+    not: () => "No longer reaches this global by a computed name",
+  },
+  programs: {
+    check:
+      "Is the why true, and does the package need to start it? Check what it is given: nothing a page or the network controls may reach its arguments unchecked.",
+    may: (entry) =>
+      entry === COMPUTED
+        ? "May start programs it names at run time"
+        : `May start the program ${entry}`,
+    not: (entry) =>
+      entry === COMPUTED
+        ? "No longer starts programs it names at run time"
+        : `No longer starts the program ${entry}`,
+  },
+};
+
+/** The extra check for a name built at run time: it could be anything. */
+const COMPUTED_CHECK =
+  " It names what it uses at run time, so read each use: what can the name be, and who picks it?";
+
+/** Whether `use` is a use of `entry` in `key`. */
+const isUseOf = (key: List, entry: string) => (use: PlacedUse) =>
+  use.key === key && use.entry === entry;
+
+/** A list's changes: each entry added, removed, or given a new why or files. */
+const list =
+  (key: List): Describer =>
+  (before, after, context) =>
+    keyed(before[key], after[key]).flatMap(
+      ({ is, key: entry, was }): PolicyChange[] => {
+        const titles = LIST_TITLES[key];
+        // An eval or globals entry is its code, which the title can't hold.
+        const shown = key === "eval" || key === "globals" ? { entry } : {};
+        const check = `${titles.check}${entry === COMPUTED ? COMPUTED_CHECK : ""}`;
+        if (was === undefined && is !== undefined) {
+          return [
+            {
+              ...shown,
+              check,
+              key,
+              op: "added",
+              title: `${titles.may(entry)}${is.files === undefined ? "" : `, in ${filesText(is.files)}`}`,
+              where: using(context, isUseOf(key, entry)),
+              why: is.why,
+            },
+          ];
+        } else if (is === undefined && was !== undefined) {
+          return [
+            {
+              ...shown,
+              key,
+              op: "removed",
+              title: titles.not(entry),
+              was: was.why,
+            },
+          ];
+        } else if (was !== undefined && is !== undefined) {
+          return [
+            ...(was.why === is.why
+              ? []
+              : [
+                  {
+                    ...shown,
+                    check: "Is the new why true?",
+                    key,
+                    op: "changed" as const,
+                    title: `${titles.may(entry)}, for a new reason`,
+                    was: was.why,
+                    why: is.why,
+                  },
+                ]),
+            ...(JSON.stringify(was.files) === JSON.stringify(is.files)
+              ? []
+              : [
+                  {
+                    ...shown,
+                    check: `Read each use in these files. ${check}`,
+                    key,
+                    op: "changed" as const,
+                    title: `${titles.may(entry)}: which files, and how often, changed`,
+                    was: filesText(was.files),
+                    where: using(
+                      context,
+                      (use) =>
+                        isUseOf(key, entry)(use) &&
+                        is.files?.[inPackage(use.path, context.root)] !==
+                          undefined,
+                    ),
+                    why: filesText(is.files),
+                  },
+                ]),
+          ];
+        } else {
+          return [];
+        }
+      },
+    );
+
+const network: Describer = (before, after, context) => {
+  const was = before.network;
+  const is = after.network;
+  if (was === is) {
+    return [];
+  } else if (was === undefined) {
+    return [
+      {
+        check:
+          "Is the why true, and does the package need the network? Each address it names is listed under endpoints.",
+        key: "network",
+        op: "added",
+        title: "May use the network",
+        where: using(context, (use) => use.key === "network"),
+        why: is ?? "",
+      },
+    ];
+  } else if (is === undefined) {
+    return [
+      {
+        key: "network",
+        op: "removed",
+        title: "No longer uses the network",
+        was,
+      },
+    ];
+  } else {
+    return [
+      {
+        check: "Is the new why true?",
+        key: "network",
+        op: "changed",
+        title: "May use the network, for a new reason",
+        was,
+        why: is,
+      },
+    ];
+  }
+};
 
 const filesText = (files: Readonly<Record<string, number>> | undefined) =>
   Object.entries(files ?? {})
@@ -300,9 +494,14 @@ const DESCRIBERS: {
   capabilities,
   clusterReason: undefined,
   endpoints,
+  env: list("env"),
+  eval: list("eval"),
   files,
+  globals: list("globals"),
   layer: undefined,
   layerExceptions: undefined,
+  network,
+  programs: list("programs"),
   typeClusterReasons: undefined,
 };
 
@@ -333,6 +532,7 @@ export const readPolicyChange = (
   root: string,
   content: ChangedContent,
   added: readonly AddedLine[],
+  uses: readonly PlacedUse[] = [],
 ): { changes: PolicyChange[] } | { error: string } => {
   const before = readPolicyOf(content.before);
   if ("error" in before) {
@@ -342,7 +542,7 @@ export const readPolicyChange = (
   if ("error" in after) {
     return after;
   }
-  const context = { added, root };
+  const context = { added, root, uses };
   return {
     changes: Object.values(DESCRIBERS).flatMap((describe) =>
       describe === undefined
@@ -361,8 +561,9 @@ export const describePolicyChange = (
   root: string,
   content: ChangedContent,
   added: readonly AddedLine[],
+  uses: readonly PlacedUse[] = [],
 ): PolicyChange[] => {
-  const read = readPolicyChange(root, content, added);
+  const read = readPolicyChange(root, content, added, uses);
   if ("error" in read) {
     throw new Error(`${content.path}'s policy doesn't read: ${read.error}`);
   }
@@ -379,12 +580,18 @@ export const rootOfManifest = (path: string): string => {
 export const policyChanges = (
   contents: readonly ChangedContent[],
   added: readonly AddedLine[],
+  uses: ReadonlyMap<string, readonly PlacedUse[]> = new Map(),
 ): PackagePolicyChanges[] =>
   contents
     .filter(({ path }) => /(?:^|\/)package\.json$/u.test(path))
     .flatMap((content) => {
       const root = rootOfManifest(content.path);
-      const changes = describePolicyChange(root, content, added);
+      const changes = describePolicyChange(
+        root,
+        content,
+        added,
+        uses.get(root),
+      );
       return changes.length === 0
         ? []
         : [{ changes, path: content.path, root }];

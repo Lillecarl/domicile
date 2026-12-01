@@ -124,6 +124,24 @@ describe("policyFindings", () => {
     expect(subject({})).toBe(subject({ capabilities: { process: "w" } }));
   });
 
+  it("holds a change to what a package's code uses, by name", () => {
+    expect(flagged({}, { env: { HOME: { why: "w" } } })).toBe(1);
+    expect(
+      flagged(
+        { programs: { git: { why: "w" } } },
+        { programs: { git: { why: "w2" } } },
+      ),
+    ).toBe(1);
+    expect(
+      flagged(
+        { eval: { "eval(x)": { files: { "a.ts": 1 }, why: "w" } } },
+        { eval: { "eval(x)": { files: { "a.ts": 2 }, why: "w" } } },
+      ),
+    ).toBe(1);
+    expect(flagged({}, { globals: { "globalThis[x]": { why: "w" } } })).toBe(1);
+    expect(flagged({}, { network: "w" })).toBe(1);
+  });
+
   it("lets a change to layout alone, or to key order, through", () => {
     expect(flagged({ layer: "app" }, { layer: "platform" })).toBe(0);
     expect(flagged({}, { layerExceptions: { x: "why" } })).toBe(0);

@@ -85,7 +85,12 @@ const OPS: Readonly<Record<PolicyChange["op"], string>> = {
 const LABELS: Readonly<Record<string, string>> = {
   capabilities: "capability",
   endpoints: "endpoint",
+  env: "environment variable",
+  eval: "code run from a string",
   files: "pinned file",
+  globals: "global by a computed name",
+  network: "network",
+  programs: "program",
 };
 
 const describeChange = (change: PolicyChange): string => {
@@ -115,12 +120,9 @@ const describeChange = (change: PolicyChange): string => {
   if (change.check !== undefined && change.check !== "") {
     lines.push(`      ${cyan("Check:")} ${wrapped(change.check, 13)}`);
   }
-  const where = change.where ?? [];
-  for (const place of where.slice(0, 3)) {
+  // Every place, so what is approved is all on the page.
+  for (const place of change.where ?? []) {
     lines.push(`      ${dim(`Where: ${shown(place)}`)}`);
-  }
-  if (where.length > 3) {
-    lines.push(`      ${dim(`and ${where.length - 3} more`)}`);
   }
   return `${lines.join("\n")}\n`;
 };

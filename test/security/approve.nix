@@ -6,15 +6,34 @@
 { pkgs, self }:
 let
   root = ../..;
-  # zod, the gate's one dependency, as bun.lock pins it: the rest of the
-  # workspace's modules would make approve install them all.
-  zodPin = builtins.head (builtins.filter builtins.isList (builtins.split
-    "\"zod\": \\[\"zod@([^\"]+)\", \"\", \\{}, \"([^\"]+)\"]"
-    (builtins.readFile (root + "/bun.lock"))));
-  zod = pkgs.fetchurl {
-    url = "https://registry.npmjs.org/zod/-/zod-${builtins.elemAt zodPin 0}.tgz";
-    hash = builtins.elemAt zodPin 1;
-  };
+  # The gate's dependencies, as bun.lock pins them: the rest of the
+  # workspace's modules would make approve install them all. oxc's parser comes
+  # with only its binding for this system, and the grammars without their
+  # install scripts, as the gate loads only their .wasm files.
+  gateModules = [
+    "zod"
+    "oxc-parser"
+    "@oxc-project/types"
+    "@oxc-parser/binding-linux-x64-gnu"
+    "web-tree-sitter"
+    "tree-sitter-rust"
+    "tree-sitter-cpp"
+  ];
+  fetchModule = name:
+    let
+      pin = builtins.head (builtins.filter builtins.isList (builtins.split
+        "\"${name}\": \\[\"${name}@([^\"]+)\", \"\", [^\n]*\"(sha512-[^\"]+)\"]"
+        (builtins.readFile (root + "/bun.lock"))));
+      version = builtins.elemAt pin 0;
+      file = builtins.baseNameOf name;
+    in
+    {
+      inherit name;
+      tarball = pkgs.fetchurl {
+        url = "https://registry.npmjs.org/${name}/-/${file}-${version}.tgz";
+        hash = builtins.elemAt pin 1;
+      };
+    };
   findings = pkgs.stdenv.mkDerivation {
     pname = "domicile-gate-findings";
     version = "0.0.0";
@@ -22,23 +41,21 @@ let
       inherit root;
       fileset = ./src;
     };
-    nativeBuildInputs = [ pkgs.bun pkgs.makeWrapper ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
     dontConfigure = true;
-    # The gate's checks and zod in one file.
-    buildPhase = ''
-      runHook preBuild
-      export HOME="$TMPDIR"
-      chmod -R u+w .
-      mkdir -p node_modules/zod
-      tar -xzf ${zod} -C node_modules/zod --strip-components=1
-      bun build test/security/src/findings.ts --target bun --outfile findings.js
-      runHook postBuild
-    '';
+    dontBuild = true;
+    # The gate's checks as they are, beside their modules: the grammars and
+    # oxc's binding load at run time, so nothing is bundled.
     installPhase = ''
       runHook preInstall
-      install -D findings.js "$out/lib/findings.js"
+      mkdir -p "$out/lib"
+      cp -r test "$out/lib/test"
+      ${pkgs.lib.concatMapStrings (module: ''
+        mkdir -p "$out/lib/node_modules/${module.name}"
+        tar -xzf ${module.tarball} -C "$out/lib/node_modules/${module.name}" --strip-components=1
+      '') (map fetchModule gateModules)}
       makeWrapper ${pkgs.bun}/bin/bun "$out/bin/gate-findings" \
-        --add-flags "$out/lib/findings.js --checkout ${self}"
+        --add-flags "$out/lib/test/security/src/findings.ts --checkout ${self}"
       runHook postInstall
     '';
   };

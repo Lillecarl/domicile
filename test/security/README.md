@@ -36,7 +36,7 @@ bun run turbo test --filter=@domicile-desktop/test-security
 
 | Rule | Flags |
 |---|---|
-| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), an entry added to, or changed in, a package's `package.json` `policy`'s `capabilities`, `endpoints` or `files` (what a package may use, name or hold unreadable; an entry only removed goes through), to what configures what CI runs, installs or updates (`turbo.json`, `bunfig.toml`, `renovate.json`, `.gitattributes`, `.gitmodules`, `.npmrc`), or to the check that proves a generated file. Code-quality settings, such as lint rules, layers, cluster reasons or the clone baseline, are not security policy and change freely. |
+| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), an entry added to, or changed in, a package's `package.json` `policy`'s `capabilities`, `endpoints`, `files`, `env`, `programs`, `eval`, `globals` or `network` (what a package may use, name or hold unreadable; an entry only removed goes through), to what configures what CI runs, installs or updates (`turbo.json`, `bunfig.toml`, `renovate.json`, `.gitattributes`, `.gitmodules`, `.npmrc`), or to the check that proves a generated file. Code-quality settings, such as lint rules, layers, cluster reasons or the clone baseline, are not security policy and change freely. |
 | `engine-footprint` | An engine patch that edits a Chromium directory not in `engine-footprint.json`. |
 | `engine-network` | An engine patch that edits Chromium's network, sync, crash, metrics, update or sign-in code. |
 | `dynamic-code` | An added `eval(` or `new Function(`. |
@@ -84,7 +84,9 @@ test/security/scripts/approve.sh <pull request>
   and file; a list of what needs approval; each package's policy
   changes, read as sentences (`src/policy-changes.ts`): what it may now do,
   no longer does, or does for a new reason, with the why, what to check and
-  the lines that use it; the new dependencies, with their versions; each
+  the lines that use it (for an entry of `env`, `programs`, `eval`, `globals`
+  or `network`, every place the package's code uses it at the head, read from
+  its syntax tree by `src/uses.ts`); the new dependencies, with their versions; each
   other file with a finding, refused ones first in red with how to fix them,
   held ones with what to check (`src/rules.ts`), and its diff;
   and last everything else, including the policy files' raw diffs, so nothing

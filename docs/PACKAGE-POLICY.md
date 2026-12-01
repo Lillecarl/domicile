@@ -31,11 +31,13 @@ can read what a package may do. The policy in
 
 The security gate checks a pull request's code against the policy at its head.
 Code that does what its package's policy does not allow fails the gate, and no
-signature passes it. An entry added to a policy's `capabilities`, `endpoints` or
-`files`, or one whose terms or why changed, is a `sensitive-path` finding, so it
-merges only with a signed approval of its short diff: those say what a package
-may use, name and hold unreadable. An entry only removed narrows what the
-package may do, so it needs no signature. So a pull request that adds a call and the entry allowing it asks only for the
+signature passes it. An entry added to a policy's `capabilities`, `endpoints`,
+`files`, or any of the lists below (`env`, `programs`, `eval`, `globals`,
+`network`), or one whose terms or why changed, is a `sensitive-path` finding,
+so it merges only with a signed approval of its short diff: those say what a
+package may use, name and hold unreadable. An entry only removed narrows what
+the package may do, so it needs no signature. So a pull request that adds a
+call and the entry allowing it asks only for the
 entry to be signed. Its layer, layer exceptions and cluster reasons only say how
 code is laid out, which the checks enforce but the gate leaves alone, since it
 holds only what could be a security problem. The rest of `package.json`, such as
@@ -86,6 +88,49 @@ left out, as it never runs on a desktop.
 Each capability says what the package uses it for. A capability new to a
 package comes out of `--write` with an empty reason, and the tree test fails
 until it is written.
+
+### What code uses, by name (coming)
+
+`capabilities` says only that a package reads the environment or starts
+programs. Its replacement names each: these lists are read and held now, and
+`approve` shows each entry with every place the package's code uses it, but the
+gate doesn't yet check code against them; until it does, `capabilities` is what
+it enforces.
+
+| Key | Entry |
+|---|---|
+| `env` | An environment variable it reads: `process.env.HOME`, `std::env::var("HOME")`, `getenv("HOME")`. |
+| `programs` | A program it starts, first in its argv: `Bun.spawn(["git", …])`, a desktop's `processes.run(["pactl", …])`, `Command::new("curl")`. |
+| `eval` | Code it runs from a string, by the call itself: `eval(…)`, `Function(…)`, `executeJavaScript(…)`, a string to `setTimeout`, `import()` of a computed path. |
+| `globals` | A global it reaches by a computed name, by the access itself: `globalThis[name]`. |
+| `network` | Why it uses the network at all, one sentence; where to is `endpoints`. |
+
+Each entry is `{ "why": … }`. The code is read from its syntax tree
+([test/security/src/uses.ts](/test/security/src/uses.ts): oxc for TS and JS,
+tree-sitter for Rust and C++), so a name is found through a constant holding
+it, an alias it was imported under or a line break, and quoted text, comments,
+types and tests are not uses. A name the reader can't pin to a literal, one
+built at run time or a desktop's `processes` handed on, is the entry `{}`. It
+and `eval` and `globals` entries also carry `files`: each file using them, by
+its path from the package's root, and how many uses there are. Keep `{}` for
+what is really chosen at run time, such as a program the user picks: write the
+name where the program starts rather than in a constant another file holds.
+
+```json
+{
+  "policy": {
+    "env": { "HOME": { "why": "Finds the user's config file." } },
+    "programs": {
+      "udevadm": { "why": "Hears brightness changes." },
+      "{}": {
+        "files": { "src/bind-keys.ts": 1 },
+        "why": "Launches the program the user's key binding names."
+      }
+    },
+    "network": "Fetches a web app's page to find its icon."
+  }
+}
+```
 
 ### Endpoints
 

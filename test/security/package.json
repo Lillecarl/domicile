@@ -1,5 +1,9 @@
 {
   "dependencies": {
+    "oxc-parser": "catalog:",
+    "tree-sitter-cpp": "catalog:",
+    "tree-sitter-rust": "catalog:",
+    "web-tree-sitter": "catalog:",
     "zod": "catalog:"
   },
   "description": "The security gate: flags changes a person must approve before they merge, and checks their signed approvals.",

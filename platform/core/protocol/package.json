@@ -1,0 +1,19 @@
+{
+  "description": "Message types shared between the Domicile host and the in-page bridge client",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/protocol",
+  "policy": {
+    "endpoints": {
+      "https://json-schema.org/draft/2020-12/schema": {
+        "kind": "not-fetched",
+        "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
+      }
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

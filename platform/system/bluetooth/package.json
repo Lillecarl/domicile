@@ -39,6 +39,9 @@
   "peerDependencies": {
     "react": "catalog:"
   },
+  "policy": {
+    "layer": "system"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

@@ -38,6 +38,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/site",
+  "policy": {
+    "layer": "app"
+  },
   "private": true,
   "scripts": {
     "build:next": "next build",

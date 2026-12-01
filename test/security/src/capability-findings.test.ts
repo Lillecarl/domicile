@@ -48,8 +48,8 @@ describe("capabilityFindings", () => {
         { "platform/agents/mcp": ["network"] },
       ).map((f) => `${f.rule} ${f.path} ${f.why}`),
     ).toEqual([
-      "new-capability shells/manganese/clock/src/a.ts shells/manganese/clock gains network, which capabilities.json does not give it.",
-      "new-capability platform/agents/mcp/src/c.rs platform/agents/mcp gains process, which capabilities.json does not give it.",
+      "new-capability shells/manganese/clock/src/a.ts shells/manganese/clock gains network, which the capability policy does not give it.",
+      "new-capability platform/agents/mcp/src/c.rs platform/agents/mcp gains process, which the capability policy does not give it.",
     ]);
   });
 });

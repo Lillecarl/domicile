@@ -1,0 +1,38 @@
+{
+  "description": "The boundary between a shell and the compositor it runs: the command line the compositor is started with, and the session document it publishes once it is up",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/launch",
+  "policy": {
+    "capabilities": {
+      "environment": "Reads XDG_RUNTIME_DIR, XDG_SESSION_ID and PATH to find the desktop and the programs it starts.",
+      "network": "domicile serves its agents' MCP endpoint on a local port, or the address the user configures.",
+      "process": "Starts the compositor and its services, and runs journalctl, curl and the desktop's own commands for domicile's subcommands; xdg-open and xdg-email hand off to domicile open."
+    },
+    "endpoints": {
+      "http://{}": {
+        "files": {
+          "platform/core/launch/src/bin/domicile.rs": 1
+        },
+        "kind": "not-fetched",
+        "why": "`domicile mcp --listen <address>`: the agent server's own local address, printed for the user. Never fetched."
+      },
+      "https://{}": {
+        "files": {
+          "platform/core/launch/src/bin/domicile.rs": 1
+        },
+        "kind": "not-fetched",
+        "why": "`domicile mcp`: the base address of the agent server on the user's relay host, handed to the server to give to agents. Domicile never fetches or opens it."
+      },
+      "https://ui.perfetto.dev": {
+        "kind": "not-fetched",
+        "why": "Help text telling the user where to open a trace file. Never fetched."
+      }
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

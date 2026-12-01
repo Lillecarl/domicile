@@ -75,6 +75,12 @@
   "peerDependencies": {
     "react": "catalog:"
   },
+  "policy": {
+    "layer": "system",
+    "capabilities": {
+      "process": "Runs udevadm monitor to hear brightness changes."
+    }
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

@@ -1,0 +1,13 @@
+{
+  "description": "A native window read as its AT-SPI accessibility tree, and its elements acted on, for `domicile accessibility` and agents.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/atspi",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

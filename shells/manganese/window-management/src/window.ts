@@ -13,12 +13,6 @@ const BROWSER_PREFIX = "browser:";
 /** The name of a browser window with no address yet. */
 const BLANK_PAGE = "about:blank";
 
-/**
- * Where a new browser window opens, from the bar's `+` or the sway launcher
- * key.
- */
-export const HOME_PAGE = "https://www.google.com";
-
 /** Which kind of window a {@link ShellWindow} is. */
 export enum WindowKind {
   App,

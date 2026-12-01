@@ -8,6 +8,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-ci-workflows",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:shell": "test-runner --jobs 4 tests/*.sh"

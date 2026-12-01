@@ -1,8 +1,9 @@
 /**
  * What a package's shipped code can do beyond computing: reach the network,
  * start processes, read the environment, or reach a global by a computed name
- * (which hides the other three). capabilities.json gives each package the ones
- * it may use; the gate holds a change that uses one its package lacks.
+ * (which hides the other three). Each package's package.json policy gives it
+ * the ones it may use; the gate holds a change that uses one its package
+ * lacks.
  */
 export const CAPABILITIES = [
   "network",
@@ -19,11 +20,14 @@ const CPP = /\.(?:cc|cpp|h|mm)$/u;
 const GN = /(?:^|\/)BUILD\.gn$|\.gni$/u;
 
 /** Tests, stories, fixtures and benchmarks: run by CI, not shipped. */
-const NOT_SHIPPED =
+export const NOT_SHIPPED =
   /(?:\.(?:test|spec|stories|fixture|bench)\.[a-z]+$|(?:^|\/)(?:tests?|__tests__|benches|fixtures|examples)\/|(?:^|\/)[a-z_]*unittest[a-z_]*\.cc$|_browsertest\.cc$)/u;
 
+/** The website: it runs on visitors' browsers and Vercel, never on a desktop. */
+export const NOT_DESKTOP = /^site\//u;
+
 /** A line that is only a comment: `//`, `#` in GN, or a block comment's `/*` or `*`. */
-const COMMENT = /^\s*(?:\/\/|\/\*|\*|#(?!include))/u;
+export const COMMENT = /^\s*(?:\/\/|\/\*|\*|#(?!include))/u;
 
 const PATTERNS: Readonly<
   Record<"cpp" | "gn" | "rust" | "script", Readonly<Record<Capability, RegExp>>>
@@ -54,17 +58,26 @@ const PATTERNS: Readonly<
       /\b(?:globalThis|window|self|global)\s*\[|Reflect\.get\s*\(\s*(?:globalThis|window|self)/u,
     environment:
       /\bprocess\.env\b|\bBun\.env\b|\bimport\.meta\.env\b|["']node:process["']/u,
+    // A module is counted where it is imported, not wherever its name is a
+    // string. The global `fetch` counts called or passed on, not as a quoted
+    // name, a key being declared or another object's method; the SDK's
+    // `browser.fetch` counts too, also as a chained call on a line of its own.
     network:
-      /(?<![\w$.])fetch\b|\b(?:globalThis|window|self)\.fetch\b|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b|\bsendBeacon\b|\bRTCPeerConnection\b|["'](?:node:)?(?:net|http|https|http2|dgram|tls|undici|ws)["']|\bBun\.(?:connect|listen|serve|udpSocket)\b/u,
+      /(?<![\w$.'"])fetch\b(?!\s*\??\s*:)|\bbrowser\s*\.\s*fetch\b|^\s*\.fetch\s*\(|\b(?:globalThis|window|self)\.fetch\b|(?<!["'])\b(?:WebSocket|XMLHttpRequest|EventSource|RTCPeerConnection)\b(?!["'])|\bsendBeacon\b|(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)["'](?:node:)?(?:net|http|https|http2|dgram|tls|undici|ws)["']|\bBun\.(?:connect|listen|serve|udpSocket)\b/u,
+    // Also the SDK's: a desktop's `processes`, which starts programs on the
+    // machine as the compositor, used or handed on.
     process:
-      /["'](?:node:)?child_process["']|\bBun\.spawn(?:Sync)?\b|\bBun\.\$|import\s*\{[^}]*\$[^}]*\}\s*from\s*["']bun["']|["'](?:node:)?worker_threads["']/u,
+      /["'](?:node:)?child_process["']|\bBun\.spawn(?:Sync)?\b|\bBun\.\$|import\s*\{[^}]*\$[^}]*\}\s*from\s*["']bun["']|["'](?:node:)?worker_threads["']|\.processes\b|\bprocesses\s*\.\s*(?:run|spawn|launch)\b|\{[^}]*\bprocesses\b[^}]*\}\s*=/u,
   },
 };
 
 /** The capabilities a line of a shipped file uses, in `CAPABILITIES` order. */
 export const capabilitiesOf = (path: string, line: string): Capability[] => {
   const patterns = patternsFor(path);
-  return patterns === undefined || NOT_SHIPPED.test(path) || COMMENT.test(line)
+  return patterns === undefined ||
+    NOT_DESKTOP.test(path) ||
+    NOT_SHIPPED.test(path) ||
+    COMMENT.test(line)
     ? []
     : CAPABILITIES.filter((capability) => patterns[capability].test(line));
 };

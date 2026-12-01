@@ -32,6 +32,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-theme-switch",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

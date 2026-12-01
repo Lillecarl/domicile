@@ -8,6 +8,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/distro",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:distro": "test-runner tests/distro-*.sh",

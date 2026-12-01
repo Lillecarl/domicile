@@ -33,6 +33,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-workspace-switcher",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

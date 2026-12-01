@@ -1,0 +1,13 @@
+{
+  "description": "The engine's C ABI as Rust, generated from domicile_engine.h, and the check that it only grows",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/engine-abi",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

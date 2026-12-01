@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { sensitivePathFindings } from "./sensitive-paths";
+import { policyFindings, sensitivePathFindings } from "./sensitive-paths";
 
 describe("sensitivePathFindings", () => {
   it("flags a change to CI, to the gate, and to a generated file's check", () => {
@@ -23,7 +23,6 @@ describe("sensitivePathFindings", () => {
       sensitivePathFindings([
         { path: "biome.json" },
         { path: "test/architecture/layers.json" },
-        { path: "test/duplication/clones-baseline.json" },
         { path: "bunfig.toml" },
         { path: "renovate.json" },
         { path: "platform/sdk/core/biome.json" },
@@ -31,7 +30,6 @@ describe("sensitivePathFindings", () => {
     ).toEqual([
       "biome.json",
       "test/architecture/layers.json",
-      "test/duplication/clones-baseline.json",
       "bunfig.toml",
       "renovate.json",
     ]);
@@ -43,5 +41,77 @@ describe("sensitivePathFindings", () => {
         { oldPath: ".github/scripts/npm-otp.sh", path: "tools/npm-otp.sh" },
       ]).map((finding) => finding.path),
     ).toEqual([".github/scripts/npm-otp.sh"]);
+  });
+});
+
+describe("policyFindings", () => {
+  const policy = (value: object) =>
+    JSON.stringify({ name: "@domicile-desktop/app-history", policy: value });
+  const flagged = (before?: object, after?: object) =>
+    policyFindings([
+      {
+        path: "apps/history/package.json",
+        ...(after === undefined ? {} : { after: policy(after) }),
+        ...(before === undefined ? {} : { before: policy(before) }),
+      },
+    ]).length;
+
+  it("holds a change to what a package may use, name or depend on", () => {
+    expect(flagged({}, { capabilities: { network: "w" } })).toBe(1);
+    expect(
+      flagged(
+        { endpoints: { "https://a.test": { kind: "fetched", why: "a" } } },
+        { endpoints: { "https://a.test": { kind: "opened", why: "a" } } },
+      ),
+    ).toBe(1);
+    expect(flagged({ layer: "app" }, { layer: "platform" })).toBe(1);
+    expect(flagged({}, { layerExceptions: { x: "why" } })).toBe(1);
+    expect(flagged(undefined, { capabilities: { process: "w" } })).toBe(1);
+    expect(flagged({ layer: "app" }, undefined)).toBe(1);
+  });
+
+  it("lets a change to cluster reasons alone, or to key order, through", () => {
+    expect(
+      flagged({ layer: "app" }, { clusterReason: "one app", layer: "app" }),
+    ).toBe(0);
+    expect(
+      flagged({ typeClusterReasons: { A: "x" } }, { typeClusterReasons: {} }),
+    ).toBe(0);
+    expect(
+      flagged(
+        { capabilities: { network: "w" }, layer: "app" },
+        { capabilities: { network: "w" }, layer: "app" },
+      ),
+    ).toBe(0);
+    expect(flagged(undefined, { clusterReason: "one app" })).toBe(0);
+  });
+
+  it("lets a change to the rest of the package.json through", () => {
+    expect(
+      policyFindings([
+        {
+          after: JSON.stringify({ policy: { layer: "app" }, version: "2.0.0" }),
+          before: JSON.stringify({
+            policy: { layer: "app" },
+            version: "1.0.0",
+          }),
+          path: "apps/history/package.json",
+        },
+        { after: JSON.stringify({ name: "root" }), path: "package.json" },
+      ]).length,
+    ).toBe(0);
+  });
+
+  it("holds a package.json, or a policy, that does not parse", () => {
+    expect(
+      policyFindings([
+        { after: "{", before: "{}", path: "apps/history/package.json" },
+        {
+          after: JSON.stringify({ policy: [] }),
+          before: "{}",
+          path: "apps/settings/package.json",
+        },
+      ]).length,
+    ).toBe(2);
   });
 });

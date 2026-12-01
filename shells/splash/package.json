@@ -28,6 +28,19 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/shell-splash",
+  "policy": {
+    "capabilities": {
+      "network": "Reads progress.json from its own page to show how far startup is.",
+      "process": "Stops the desktop's supervisor when the user cancels a startup that failed."
+    },
+    "endpoints": {
+      "http://www.w3.org/2000/svg": {
+        "kind": "not-fetched",
+        "why": "The SVG namespace of the splash screen's logo. Never fetched."
+      }
+    },
+    "layer": "app"
+  },
   "private": true,
   "productName": "domicile-shell-splash",
   "scripts": {

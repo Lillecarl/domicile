@@ -155,6 +155,9 @@
     "react": "catalog:",
     "react-dom": "catalog:"
   },
+  "policy": {
+    "layer": "ui-kit"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

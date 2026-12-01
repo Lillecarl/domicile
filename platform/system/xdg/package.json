@@ -1,0 +1,16 @@
+{
+  "description": "The freedesktop.org specifications the desk reads: desktop entries, MIME apps, icon themes, autostart and XDG directories.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/xdg",
+  "policy": {
+    "capabilities": {
+      "environment": "Reads the XDG base directory variables."
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

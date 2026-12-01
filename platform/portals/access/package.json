@@ -1,0 +1,13 @@
+{
+  "description": "The Access portal: asks the user whether an application may do something.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-access",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

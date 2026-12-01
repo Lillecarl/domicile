@@ -8,6 +8,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-spelling",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:shell": "test-runner tests/*.sh"

@@ -1,0 +1,97 @@
+/**
+ * The capability half of each package's package.json policy: for each
+ * package, the capabilities its shipped code uses (./capabilities) and the
+ * network addresses it names (./endpoints). Both halves are generated from the
+ * tree; why each capability is needed, and an endpoint's `kind` and `why`, are
+ * written by hand.
+ */
+import type { AddedLine } from "./added-line";
+import type { Capability } from "./capabilities";
+import type { CapabilityMap } from "./capability-findings";
+import { capabilityMap } from "./capability-findings";
+import type { Endpoint, EndpointMap } from "./endpoints";
+import { endpointMap } from "./endpoints";
+
+/**
+ * One package's policy. The capability half is left out when it
+ * is empty; test/architecture's keys are carried through untouched.
+ */
+export type PackagePolicy = {
+  readonly clusterReason?: string | undefined;
+  readonly layer?: string | undefined;
+  readonly layerExceptions?: Readonly<Record<string, string>> | undefined;
+  readonly typeClusterReasons?: Readonly<Record<string, string>> | undefined;
+  readonly capabilities?:
+    | Readonly<Partial<Record<Capability, string>>>
+    | undefined;
+  readonly endpoints?: Readonly<Record<string, Endpoint>> | undefined;
+};
+
+/** Every package's policy, by package root. */
+export type Policy = Readonly<Record<string, PackagePolicy>>;
+
+/** Each package's capabilities in `policy`. */
+export const capabilitiesIn = (policy: Policy): CapabilityMap =>
+  Object.fromEntries(
+    Object.entries(policy).flatMap(([root, { capabilities }]) =>
+      capabilities === undefined
+        ? []
+        : [[root, Object.keys(capabilities) as Capability[]]],
+    ),
+  );
+
+/** Each package's endpoints in `policy`. */
+export const endpointsIn = (policy: Policy): EndpointMap =>
+  Object.fromEntries(
+    Object.entries(policy).flatMap(([root, { endpoints }]) =>
+      endpoints === undefined ? [] : [[root, endpoints]],
+    ),
+  );
+
+/**
+ * The policy `lines` (every line of the tree) call for: `listed`'s, with its
+ * capabilities and endpoints regenerated, keeping each capability's `why` and
+ * each endpoint's `kind` and `why`. A package left with nothing is left out.
+ */
+export const policyMap = (
+  lines: readonly AddedLine[],
+  roots: readonly string[],
+  listed: Policy = {},
+): Record<string, PackagePolicy> => {
+  const capabilities = capabilityMap(lines, roots);
+  const endpoints = endpointMap(lines, roots, endpointsIn(listed));
+  return Object.fromEntries(
+    [
+      ...new Set([
+        ...Object.keys(listed),
+        ...Object.keys(capabilities),
+        ...Object.keys(endpoints),
+      ]),
+    ]
+      .sort()
+      .flatMap((root) => {
+        const {
+          capabilities: _capabilities,
+          endpoints: _endpoints,
+          ...kept
+        } = listed[root] ?? {};
+        const policy: PackagePolicy = {
+          ...kept,
+          ...(capabilities[root] === undefined
+            ? {}
+            : {
+                capabilities: Object.fromEntries(
+                  capabilities[root].map((capability) => [
+                    capability,
+                    listed[root]?.capabilities?.[capability] ?? "",
+                  ]),
+                ),
+              }),
+          ...(endpoints[root] === undefined
+            ? {}
+            : { endpoints: endpoints[root] }),
+        };
+        return Object.keys(policy).length === 0 ? [] : [[root, policy]];
+      }),
+  );
+};

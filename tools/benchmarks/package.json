@@ -13,6 +13,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/benchmarks",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:types": "tsc --noEmit",

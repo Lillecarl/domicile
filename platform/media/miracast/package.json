@@ -1,0 +1,17 @@
+{
+  "description": "Casts the desktop to Miracast TVs: finds them over Wi-Fi Direct and the LAN, and runs the Wi-Fi Display source side of each cast",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/miracast",
+  "policy": {
+    "capabilities": {
+      "network": "Miracast: dials a TV's MICE port and serves the RTSP stream it plays.",
+      "process": "Runs GStreamer's gst-launch and gst-inspect to encode the screen for a TV."
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

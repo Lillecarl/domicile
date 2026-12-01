@@ -1,0 +1,42 @@
+{
+  "description": "The compositor's configuration: the JSON schema a shell generates, parsing, validation, and safe hot-reload",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/config",
+  "policy": {
+    "capabilities": {
+      "environment": "Reads HOME to find the user's config file."
+    },
+    "endpoints": {
+      "https://easylist.to/easylist/easylist.txt": {
+        "kind": "fetched",
+        "why": "Default ad-blocking list, downloaded by the engine again when the list's Expires says, or daily."
+      },
+      "https://easylist.to/easylist/easyprivacy.txt": {
+        "kind": "fetched",
+        "why": "Default tracker-blocking list, downloaded by the engine again when the list's Expires says, or daily."
+      },
+      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json": {
+        "kind": "fetched",
+        "why": "Default scriptlet resources for ad blocking, pinned by version and sha256 in the URL's fragment."
+      },
+      "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt": {
+        "kind": "fetched",
+        "why": "Default cookie-notice blocking list, downloaded by the engine again when the list's Expires says, or daily."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt": {
+        "kind": "fetched",
+        "why": "Default cookie-notice blocking list, downloaded by the engine again when the list's Expires says, or daily."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/filters.txt": {
+        "kind": "fetched",
+        "why": "Default ad-blocking list, downloaded by the engine again when the list's Expires says, or daily."
+      }
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

@@ -39,8 +39,8 @@ export const workspacesOf = (root: string): string[] =>
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Every Bun package of the repository at `root`, from the files git
- * tracks. */
+/** Every Bun package of the repository at `root` but the Rust crates, from
+ * the files git tracks. */
 export const bunPackages = (root: string): BunPackage[] => {
   const tracked = execFileSync("git", ["ls-files"], {
     cwd: root,
@@ -54,7 +54,16 @@ export const bunPackages = (root: string): BunPackage[] => {
       return text.includes("\0") ? [] : [[file, text]];
     }),
   );
-  const directories = bunPackageDirectories(workspacesOf(root), tracked);
+  // A crate's package.json only holds its policy and dependencies: its code is
+  // Rust, which the Rust checks read.
+  const crates = new Set(
+    tracked
+      .filter((file) => path.basename(file) === "Cargo.toml")
+      .map((file) => path.dirname(file)),
+  );
+  const directories = bunPackageDirectories(workspacesOf(root), tracked).filter(
+    (directory) => !crates.has(directory),
+  );
   // Longest first, so a nested package wins over one around it.
   const byLength = [...directories].sort((a, b) => b.length - a.length);
   const packageOf = (file: string) =>

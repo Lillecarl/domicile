@@ -40,6 +40,12 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-quick-settings",
+  "policy": {
+    "capabilities": {
+      "process": "Opens Settings from quick settings."
+    },
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

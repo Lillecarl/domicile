@@ -39,6 +39,9 @@
   "peerDependencies": {
     "react": "catalog:"
   },
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:types": "tsc --noEmit",

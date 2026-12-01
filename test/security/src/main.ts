@@ -24,25 +24,29 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { addedLines, binaryFiles } from "./added-lines";
 import { isApproved, signaturesIn } from "./approval";
-import { CAPABILITIES } from "./capabilities";
 import { capabilityFindings } from "./capability-findings";
 import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
+import { endpointFindings } from "./endpoints";
 import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
 import type { Finding } from "./finding";
 import { hiddenTextFindings } from "./hidden-text";
+import { capabilitiesIn, endpointsIn } from "./policy";
+import { readPolicy } from "./policy-file";
 import { verifyFor } from "./rules";
 import { runCommand } from "./run-command";
-import { sensitivePathFindings } from "./sensitive-paths";
+import {
+  isPolicyFile,
+  policyFindings,
+  sensitivePathFindings,
+} from "./sensitive-paths";
 import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
 import { verdict } from "./verdict";
 import { coveringCommits } from "./writeback-chain";
 
 const footprint = z.object({ directories: z.array(z.string()) });
-
-const capabilityMap = z.record(z.string(), z.array(z.enum(CAPABILITIES)));
 
 // The security gate workflow's list of the head's stamped write-backs.
 const writebackStamps = z.array(z.string().regex(/^[0-9a-f]{40}$/u));
@@ -154,8 +158,29 @@ process.stdout.write(
 async function findingsBetween(from: string, to: string): Promise<Finding[]> {
   const files = await changedFiles(from, to);
   const added = await addedLines(from, to);
+  const roots = await packageRoots([from, to]);
+  // The checkout the gate runs from: the base's policy, not the change's.
+  const policy = await readPolicy(
+    join(import.meta.dir, "..", "..", ".."),
+    roots,
+  );
   return [
     ...sensitivePathFindings(files),
+    ...policyFindings(
+      await changedContents(
+        from,
+        to,
+        files.flatMap((file) => {
+          if (isPolicyFile(file.path)) {
+            return [file];
+          }
+          // A policy file renamed away is checked at its old path, as removed.
+          return file.oldPath !== undefined && isPolicyFile(file.oldPath)
+            ? [{ path: file.oldPath }]
+            : [];
+        }),
+      ),
+    ),
     ...hiddenTextFindings({ added, modes: await fileModes(from, to) }),
     ...unreadableCodeFindings({
       added,
@@ -168,18 +193,8 @@ async function findingsBetween(from: string, to: string): Promise<Finding[]> {
         files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
       ),
     ),
-    ...capabilityFindings(
-      added,
-      await packageRoots([from, to]),
-      capabilityMap.parse(
-        JSON.parse(
-          await readFile(
-            join(import.meta.dir, "..", "capabilities.json"),
-            "utf8",
-          ),
-        ),
-      ),
-    ),
+    ...capabilityFindings(added, roots, capabilitiesIn(policy)),
+    ...endpointFindings(added, roots, endpointsIn(policy)),
     ...engineFootprintFindings(
       await changedContents(
         from,

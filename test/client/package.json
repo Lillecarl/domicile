@@ -1,0 +1,13 @@
+{
+  "description": "A stand-in Wayland client: what a test opens a window with, in place of weston's demos",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/test-client",
+  "policy": {
+    "layer": "tool"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

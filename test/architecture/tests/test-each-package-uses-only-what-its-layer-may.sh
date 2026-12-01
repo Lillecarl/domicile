@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails when a package is in no layer, uses a package its layer may not, or
-# imports a workspace package its package.json does not list. The layers and
-# each package's are in `layers.json`; see the README's "Layers".
+# imports a workspace package its package.json does not list. The layers are
+# in `layers.json` and each package's is in its package.json policy; see the
+# README's "Layers".
 #
 # Reads tracked files only, so untracked files cannot fail the run.
 set -u

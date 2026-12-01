@@ -32,6 +32,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-portal-dialog-screen-cast",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

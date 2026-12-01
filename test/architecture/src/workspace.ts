@@ -170,17 +170,41 @@ export const readWorkspace = (
     directory,
     manifest: Bun.TOML.parse(read(`${directory}/Cargo.toml`)) as CargoManifest,
   }));
-  const packages: Package[] = [
-    ...bun.map(({ directory, manifest }) => ({
+  // A crate's package.json, which holds its policy and dependencies on Bun
+  // packages, makes it a Bun package too: one package, by its crate's name.
+  const crateAt = new Map(
+    crates.map(({ directory, manifest }) => [
       directory,
-      name: manifest.name ?? directory,
-    })),
+      manifest.package?.name ?? directory,
+    ]),
+  );
+  const nameOf = new Map(
+    bun.map(({ directory, manifest }) => [
+      manifest.name ?? directory,
+      crateAt.get(directory) ?? manifest.name ?? directory,
+    ]),
+  );
+  const renamed = (edge: Edge): Edge => ({
+    ...edge,
+    from: nameOf.get(edge.from) ?? edge.from,
+    to: nameOf.get(edge.to) ?? edge.to,
+  });
+  const packages: Package[] = [
+    ...bun
+      .filter(({ directory }) => !crateAt.has(directory))
+      .map(({ directory, manifest }) => ({
+        directory,
+        name: manifest.name ?? directory,
+      })),
     ...crates.map(({ directory, manifest }) => ({
       directory,
       name: manifest.package?.name ?? directory,
     })),
   ];
-  const names = new Set(packages.map((pkg) => pkg.name));
+  const names = new Set([
+    ...packages.map((pkg) => pkg.name),
+    ...bun.map(({ directory, manifest }) => manifest.name ?? directory),
+  ]);
   const sources = /\.(?:[cm]?[jt]sx?)$/;
   const fromBun = bun.map(({ directory, manifest }) => {
     const prefix = `${directory}/`;
@@ -197,7 +221,7 @@ export const readWorkspace = (
   });
   return {
     edges: [
-      ...fromBun.flatMap((result) => result.edges),
+      ...fromBun.flatMap((result) => result.edges.map(renamed)),
       ...crates.flatMap(({ directory, manifest }) =>
         cargoEdges(manifest.package?.name ?? directory, manifest, names).map(
           (edge) => ({ ...edge, where: `${directory}/${edge.where}` }),

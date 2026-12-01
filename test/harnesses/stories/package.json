@@ -18,6 +18,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-harness-stories",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:types": "tsc --noEmit",

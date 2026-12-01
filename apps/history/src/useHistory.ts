@@ -77,18 +77,18 @@ export const useHistory = ({
   const generation = useRef(0);
 
   /**
-   * Loads with `fetch` and puts its rows in place with `merge`, which sees
+   * Loads with `loadPage` and puts its rows in place with `merge`, which sees
    * the rows as they are when the answer comes.
    */
   const load = useCallback(
     (
-      fetch: (query: PageQuery) => Promise<Page>,
+      loadPage: (query: PageQuery) => Promise<Page>,
       endTime: number,
       merge: (current: State, page: Entry[]) => Merged,
       failed: (error: unknown) => Failure,
     ) => {
       const started = ++generation.current;
-      fetch({
+      loadPage({
         endTime,
         maxResults: pageSize,
         text,

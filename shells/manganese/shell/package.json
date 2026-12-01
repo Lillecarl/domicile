@@ -92,6 +92,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese",
+  "policy": {
+    "layer": "app"
+  },
   "private": false,
   "productName": "domicile-shell-manganese",
   "publishConfig": {

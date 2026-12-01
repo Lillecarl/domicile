@@ -8,6 +8,6 @@ cargo test -p domicile-test-architecture
 ```
 
 It reads every workspace crate's `src/`. A type that is split but listed in
-`test/architecture/clusters.json`'s `types`, with why, passes; one
+its crate's `package.json` policy `typeClusterReasons`, with why, passes; one
 listed that is one group now fails, so the list only shrinks. See
 `test/architecture`'s README, "Clusters".

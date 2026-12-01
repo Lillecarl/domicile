@@ -122,9 +122,17 @@
     "react": "catalog:",
     "react-dom": "catalog:"
   },
+  "policy": {
+    "layer": "sdk"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git",
+    "directory": "platform/sdk/react"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -132,10 +140,5 @@
     "test:unit": "bun test"
   },
   "type": "module",
-  "version": "0.2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/cprussin/domicile.git",
-    "directory": "platform/sdk/react"
-  }
+  "version": "0.2.0"
 }

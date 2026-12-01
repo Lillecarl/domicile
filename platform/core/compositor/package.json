@@ -1,0 +1,31 @@
+{
+  "description": "Domicile Smithay backend: a Wayland protocol frontend that drives the host brain",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/compositor",
+  "policy": {
+    "capabilities": {
+      "environment": "Reads XDG and session variables, its own DOMICILE_* debugging switches and RUST_LOG, and passes LD_LIBRARY_PATH on to the engine; its build script reads Cargo's variables.",
+      "process": "Starts the engine, the apps the shell launches, screen recording's encoder and agents' helpers, and runs id to learn the user for the lock screen."
+    },
+    "endpoints": {
+      "https://domicile-desktop.com/docs/install": {
+        "kind": "opened",
+        "why": "A link in the notification that a new Domicile version is out, opened only when the user presses it."
+      },
+      "https://github.com/cprussin/domicile/issues": {
+        "kind": "opened",
+        "why": "A link in the notifications that report an engine or desktop crash, opened only when the user presses it."
+      }
+    },
+    "layer": "platform",
+    "layerExceptions": {
+      "test-chrome": "The ScreenCast check's binary, a [[bin]] of the compositor for the same reason, answers its source picker as the shell.",
+      "test-client": "The integration tests' Wayland client is a [[bin]] of the compositor, since cargo cannot depend on another package's binary without -Z bindeps, and a [[bin]] cannot use dev-dependencies."
+    }
+  },
+  "private": true,
+  "version": "0.0.0"
+}

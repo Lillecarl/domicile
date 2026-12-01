@@ -43,6 +43,54 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-gmail",
+  "policy": {
+    "capabilities": {
+      "network": "Calls Gmail's API and Google's token endpoint through the browser for the unread count and replies."
+    },
+    "endpoints": {
+      "https://accounts.google.com/o/oauth2/v2/auth": {
+        "kind": "opened",
+        "why": "The Gmail bar item's sign-in page, opened in a window when the user signs in to Google."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/drafts": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: saves a reply the user wrote as a draft."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: the unread count."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: lists and reads the headers of unread mail."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/settings/sendAs": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: the user's From addresses for a reply."
+      },
+      "https://mail.google.com": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: the origin its signed-in requests and the Gmail window use."
+      },
+      "https://oauth2.googleapis.com/token": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: trades the sign-in code, and later the refresh token, for an access token."
+      },
+      "https://www.googleapis.com/auth/gmail.compose": {
+        "kind": "not-fetched",
+        "why": "An OAuth scope name the Gmail bar item asks for. Never fetched."
+      },
+      "https://www.googleapis.com/auth/gmail.metadata": {
+        "kind": "not-fetched",
+        "why": "An OAuth scope name the Gmail bar item asks for. Never fetched."
+      },
+      "https://www.googleapis.com/auth/gmail.settings.basic": {
+        "kind": "not-fetched",
+        "why": "An OAuth scope name the Gmail bar item asks for. Never fetched."
+      }
+    },
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

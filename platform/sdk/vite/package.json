@@ -24,6 +24,9 @@
   "peerDependencies": {
     "vite": "catalog:"
   },
+  "policy": {
+    "layer": "sdk"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

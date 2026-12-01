@@ -24,11 +24,12 @@ bun run turbo test --filter=@domicile-desktop/test-security
 
 | Rule | Flags |
 |---|---|
-| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), to what configures the other checks, installs or updates (`biome.json`, `turbo.json`, `bunfig.toml`, `renovate.json`, `.npmrc`, `test/architecture/*.json`, `test/duplication/*.json`), or to the check that proves a generated file. |
+| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), to a package's `package.json` `policy`'s `capabilities`, `endpoints`, `layer` or `layerExceptions` (what a package may use, name or depend on; its cluster reasons are free), to what configures the other checks, installs or updates (`biome.json`, `turbo.json`, `bunfig.toml`, `renovate.json`, `.npmrc`, `test/architecture/*.json`), or to the check that proves a generated file. |
 | `hidden-text` | A bidi control or an invisible character. |
 | `lookalike-url` | A URL whose host holds a character outside ASCII. |
 | `link-or-submodule` | A symlink or a submodule. |
-| `new-capability` | Shipped code that uses network, process, environment or dynamic-global access its package lacks in `capabilities.json`. |
+| `new-capability` | Shipped code that uses network, process, environment or dynamic-global access its package lacks in its `package.json` policy ([docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md)). |
+| `new-endpoint` | Shipped desktop code that names a URL its package lacks in the capability policy, where each endpoint also says its kind and why it is reached (a test fails on one that doesn't). Query and fragment are dropped and interpolations read `{}`; reserved test hosts and loopback are not endpoints. |
 | `engine-footprint` | An engine patch that edits a Chromium directory not in `engine-footprint.json`. |
 | `engine-network` | An engine patch that edits Chromium's network, sync, crash, metrics, update or sign-in code. |
 | `binary-file` | A binary file, other than an image, video or font. |

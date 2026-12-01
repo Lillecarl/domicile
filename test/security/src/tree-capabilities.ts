@@ -1,37 +1,115 @@
 /**
- * Prints the capability map of the checkout this runs in: what
- * capabilities.json holds.
+ * Checks every package's policy, the `policy` key of its package.json, against
+ * the checkout this runs in: every package has one, which holds exactly the capabilities its shipped code
+ * uses, each with why, and the network addresses it names, each with a kind and
+ * a reason, and no address whose host is built at run time may be `fetched`.
+ * With `--write`, rewrites them instead, keeping what was written by hand; a
+ * new capability's or address's is empty, to fill in.
  *
- *   bun test/security/src/tree-capabilities.ts > test/security/capabilities.json
+ *   bun test/security/src/tree-capabilities.ts --write
  */
-import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
-import { capabilityMap } from "./capability-findings";
+import { anyHost, READ } from "./endpoints";
+import type { PackagePolicy } from "./policy";
+import { policyMap } from "./policy";
+import { POLICY_FILE, readPolicy } from "./policy-file";
 import { runCommand } from "./run-command";
+import { sortedKeys } from "./sorted-keys";
+import { treeLines } from "./tree-lines";
 
-const root = (await runCommand(["git", "rev-parse", "--show-toplevel"])).trim();
-const files = (await runCommand(["git", "-C", root, "ls-files", "-z"]))
-  .split("\0")
-  .filter((f) => f !== "");
-const roots = files
-  .filter(
-    (file) => file.endsWith("/package.json") || file.endsWith("/Cargo.toml"),
-  )
-  .map((file) => dirname(file));
-const lines = await Promise.all(
-  files
-    .filter((file) =>
-      /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|gni)$|(?:^|\/)BUILD\.gn$/u.test(
-        file,
-      ),
-    )
-    .map(async (path) =>
-      (await readFile(join(root, path), "utf8"))
-        .split("\n")
-        .map((line) => ({ line, path })),
+const CODE =
+  /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|gni)$|(?:^|\/)BUILD\.gn$/u;
+
+const repository = (
+  await runCommand(["git", "rev-parse", "--show-toplevel"])
+).trim();
+const { lines, roots } = await treeLines(
+  new RegExp(`${CODE.source}|${READ.source}`, "u"),
+);
+const listed = await readPolicy(repository, roots);
+const wanted = policyMap(lines, roots, listed);
+// A package.json with `policy` set to `policy`, its keys in biome's order.
+const withPolicy = (manifest: string, policy: PackagePolicy): string => {
+  const keys: Record<string, unknown> = {
+    ...JSON.parse(manifest),
+    policy,
+  };
+  return `${JSON.stringify(
+    Object.fromEntries(
+      Object.keys(keys)
+        .sort()
+        .map((key) => [key, keys[key]]),
     ),
-);
-process.stdout.write(
-  `${JSON.stringify(capabilityMap(lines.flat(), roots), undefined, 2)}\n`,
-);
+    undefined,
+    2,
+  )}\n`;
+};
+
+if (process.argv.includes("--write")) {
+  for (const root of roots) {
+    const file = join(repository, root, POLICY_FILE);
+    // Every package has a policy, even one that may use nothing.
+    await writeFile(
+      file,
+      withPolicy(await readFile(file, "utf8"), wanted[root] ?? {}),
+    );
+  }
+  process.stdout.write(
+    `wrote the policy in ${roots.length} packages' ${POLICY_FILE}; run biome check --write on them\n`,
+  );
+} else {
+  const problems: string[] = [];
+  for (const root of [
+    ...new Set([...Object.keys(wanted), ...Object.keys(listed)]),
+  ].sort()) {
+    if (listed[root] === undefined) {
+      problems.push(
+        `${root}/${POLICY_FILE} has no policy: every package has one, even if it is {}`,
+      );
+    }
+    const want = JSON.stringify(sortedKeys(wanted[root] ?? {}));
+    const have = JSON.stringify(sortedKeys(listed[root] ?? {}));
+    if (want !== have) {
+      problems.push(
+        `the policy in ${root}/${POLICY_FILE} differs from the code:\n  code: ${want}\n  file: ${have}`,
+      );
+    }
+    for (const [capability, why] of Object.entries(
+      listed[root]?.capabilities ?? {},
+    )) {
+      if (why.trim() === "") {
+        problems.push(
+          `${capability} in ${root}: say what the package uses it for`,
+        );
+      }
+    }
+    for (const [endpoint, { kind, why }] of Object.entries(
+      listed[root]?.endpoints ?? {},
+    )) {
+      if (kind === "" || why.trim() === "") {
+        problems.push(
+          `${endpoint} in ${root}: give it a kind (fetched, opened, not-fetched or build-only) and say why it is reached and what it carries`,
+        );
+      }
+      // The run-time choke point allows `fetched` addresses, so one has to
+      // name its host: one built at run time would let the desktop reach
+      // anywhere.
+      if (kind === "fetched" && anyHost(endpoint)) {
+        problems.push(
+          `${endpoint} in ${root}: a fetched address must name its host, and this one builds it at run time`,
+        );
+      }
+    }
+  }
+  if (problems.length > 0) {
+    process.stdout.write(
+      `FAIL:\n${problems.map((problem) => `- ${problem}`).join("\n")}\nRegenerate: bun test/security/src/tree-capabilities.ts --write\n`,
+    );
+    process.exit(1);
+  }
+  process.stdout.write(
+    `ok: ${Object.keys(listed).length} packages' policies match and explain their code\n`,
+  );
+}

@@ -23,6 +23,28 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/app-host-electron",
+  "policy": {
+    "capabilities": {
+      "environment": "Electron apps read process.env, so the runtime hands them the desktop's environment and sets the variables they expect.",
+      "network": "Electron's net, session.fetch and WebSocket, which apps call to reach their servers; and a maintenance script that reads Electron's release list from npm.",
+      "process": "Electron's utilityProcess, relaunch and child processes that apps start, the desktop's helpers it runs (session bus, inhibitor, domicile subscribe), and a maintenance script's tar."
+    },
+    "endpoints": {
+      "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd": {
+        "kind": "not-fetched",
+        "why": "The DOCTYPE of a D-Bus config the Electron runtime's desktop bus writes. dbus-daemon never fetches it."
+      },
+      "https://registry.npmjs.org/electron": {
+        "kind": "build-only",
+        "why": "Build-time only: the Electron surface refresh script reads the latest Electron version. Not in the desktop."
+      },
+      "https://registry.npmjs.org/electron/-/electron-{}.tgz": {
+        "kind": "build-only",
+        "why": "Build-time only: the Electron surface refresh script downloads that version's typings. Not in the desktop."
+      }
+    },
+    "layer": "platform"
+  },
   "private": true,
   "scripts": {
     "test:nix": "test-runner tests/vm/*.sh",

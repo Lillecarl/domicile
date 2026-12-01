@@ -12,6 +12,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-architecture",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:shell": "test-runner tests/*.sh",

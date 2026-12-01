@@ -30,6 +30,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-harness-motion",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "build:storybook": "storybook build",

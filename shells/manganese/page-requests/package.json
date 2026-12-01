@@ -56,6 +56,10 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-page-requests",
+  "policy": {
+    "clusterReason": "Each ask a page can make of the user, each placed by the shell on its own.",
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

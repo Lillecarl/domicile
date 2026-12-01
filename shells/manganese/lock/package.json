@@ -40,6 +40,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-lock",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

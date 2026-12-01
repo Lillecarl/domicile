@@ -3,10 +3,10 @@ import type { Capability } from "./capabilities";
 import { capabilitiesOf, packageOf } from "./capabilities";
 import type { Finding } from "./finding";
 
-/** capabilities.json: each package root's capabilities. */
+/** Each package root's capabilities, from the capability policy. */
 export type CapabilityMap = Readonly<Record<string, readonly Capability[]>>;
 
-/** Each package's capabilities in `lines` (every line of the tree), as capabilities.json holds them. */
+/** Each package's capabilities in `lines` (every line of the tree), as the capability policy holds them. */
 export const capabilityMap = (
   lines: readonly AddedLine[],
   roots: readonly string[],
@@ -45,7 +45,7 @@ export const capabilityFindings = (
       .map((capability) => ({
         path,
         rule: "new-capability",
-        why: `${root} gains ${capability}, which capabilities.json does not give it.`,
+        why: `${root} gains ${capability}, which the capability policy does not give it.`,
       }));
   });
 };

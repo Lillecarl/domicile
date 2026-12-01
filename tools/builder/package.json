@@ -25,6 +25,19 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/builder",
+  "policy": {
+    "capabilities": {
+      "network": "The shell dev server: serves the shell and passes Vite's hot updates to it over HTTP.",
+      "process": "Runs Bun again to build in a child process."
+    },
+    "endpoints": {
+      "http://shell": {
+        "kind": "not-fetched",
+        "why": "The builder's dev server parses each request's path against this placeholder base. Never fetched."
+      }
+    },
+    "layer": "sdk"
+  },
   "private": true,
   "scripts": {
     "test:types": "tsc --noEmit",

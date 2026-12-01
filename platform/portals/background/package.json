@@ -1,0 +1,13 @@
+{
+  "description": "The Background portal: lets an application run in the background or start with the desk, and tells the frontend which applications are running.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-background",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

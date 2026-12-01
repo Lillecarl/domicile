@@ -79,10 +79,12 @@ Each package has its own version, bumped by changesets. A change adds a
 changeset naming the packages it changes: `bun changeset`. See
 [/.changeset/README.md](/.changeset/README.md).
 
-Every package, Bun or Cargo, is in a layer, which says what it may use:
-`test/architecture/layers.json`. A new package fails the check until
-it is listed there. See
-[its README](/test/architecture/README.md#layers).
+Every package, Bun or Cargo, is in a layer, which says what it may use: its
+`package.json` policy's `layer`, one of `test/architecture/layers.json`'s. A
+new package fails the check until it has one. The same file holds what its
+code may use and the network addresses it names; see
+[PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md) and
+[test/architecture](/test/architecture/README.md#layers).
 
 A new public package goes in `.github/scripts/published-packages`, after what
 it depends on. npm gives a trusted publisher only to a package it has, so

@@ -22,6 +22,12 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/app-host-client",
+  "policy": {
+    "capabilities": {
+      "process": "Starts the app host an app module runs in."
+    },
+    "layer": "sdk"
+  },
   "private": true,
   "scripts": {
     "test:types": "tsc --noEmit",

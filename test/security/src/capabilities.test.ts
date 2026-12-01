@@ -32,6 +32,38 @@ describe("capabilitiesOf", () => {
         "const prefetchAll = refetch(x) || query.fetch();",
       ),
     ).toEqual([]);
+    // The SDK's fetch and processes are the same powers.
+    expect(capabilitiesOf("a.ts", "await desktop.browser.fetch(url);")).toEqual(
+      ["network"],
+    );
+    expect(capabilitiesOf("a.ts", "    .fetch(TOKEN, {")).toEqual(["network"]);
+    expect(
+      capabilitiesOf("a.ts", 'domicile.processes.launch(["kitty"]);'),
+    ).toEqual(["process"]);
+    expect(
+      capabilitiesOf("a.ts", "const { keyboard, processes } = useDomicile();"),
+    ).toEqual(["process"]);
+    expect(capabilitiesOf("a.ts", "spawnedHost(domicile.processes)")).toEqual([
+      "process",
+    ]);
+    // Names that are only text, keys or types are not a use.
+    expect(
+      capabilitiesOf(
+        "a.ts",
+        'const BUILT_IN = new Set(["http", "ws", "net"]);',
+      ),
+    ).toEqual([]);
+    expect(
+      capabilitiesOf("a.ts", 'type F = { browser: Pick<Browser, "fetch"> };'),
+    ).toEqual([]);
+    expect(capabilitiesOf("a.ts", "  fetch: Fetch,")).toEqual([]);
+    expect(capabilitiesOf("a.ts", 'properties: ["WebSocket"],')).toEqual([]);
+  });
+
+  it("reads nothing on the website, which never runs on a desktop", () => {
+    expect(capabilitiesOf("site/src/a.ts", "processes.launch(argv);")).toEqual(
+      [],
+    );
   });
 
   it("reads them in Rust and in the engine's C++ and GN", () => {

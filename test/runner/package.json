@@ -13,6 +13,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-runner",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:shell": "./bin/test-runner.sh tests/*.sh",

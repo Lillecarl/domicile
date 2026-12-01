@@ -39,6 +39,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-battery",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

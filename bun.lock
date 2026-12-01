@@ -93,6 +93,18 @@
         "typescript": "catalog:",
       },
     },
+    "platform/agents/core": {
+      "name": "@domicile-desktop/agents",
+      "version": "0.0.0",
+    },
+    "platform/agents/mcp": {
+      "name": "@domicile-desktop/mcp",
+      "version": "0.0.0",
+    },
+    "platform/agents/relay": {
+      "name": "@domicile-desktop/relay",
+      "version": "0.0.0",
+    },
     "platform/app-runtimes/client": {
       "name": "@domicile-desktop/app-host-client",
       "version": "0.0.1",
@@ -125,6 +137,22 @@
         "typescript": "catalog:",
       },
     },
+    "platform/app-runtimes/host": {
+      "name": "@domicile-desktop/app-host",
+      "version": "0.0.0",
+    },
+    "platform/core/compositor": {
+      "name": "@domicile-desktop/compositor",
+      "version": "0.0.0",
+    },
+    "platform/core/config": {
+      "name": "@domicile-desktop/config",
+      "version": "0.0.0",
+    },
+    "platform/core/control": {
+      "name": "@domicile-desktop/control",
+      "version": "0.0.0",
+    },
     "platform/core/domicile": {
       "name": "domicile",
       "version": "1.3.1",
@@ -143,6 +171,98 @@
       "devDependencies": {
         "@domicile-desktop/test-runner": "workspace:*",
       },
+    },
+    "platform/core/engine-abi": {
+      "name": "@domicile-desktop/engine-abi",
+      "version": "0.0.0",
+    },
+    "platform/core/host": {
+      "name": "@domicile-desktop/host",
+      "version": "0.0.0",
+    },
+    "platform/core/launch": {
+      "name": "@domicile-desktop/launch",
+      "version": "0.0.0",
+    },
+    "platform/core/log": {
+      "name": "@domicile-desktop/log",
+      "version": "0.0.0",
+    },
+    "platform/core/protocol": {
+      "name": "@domicile-desktop/protocol",
+      "version": "0.0.0",
+    },
+    "platform/core/scene": {
+      "name": "@domicile-desktop/scene",
+      "version": "0.0.0",
+    },
+    "platform/media/miracast": {
+      "name": "@domicile-desktop/miracast",
+      "version": "0.0.0",
+    },
+    "platform/media/recorder": {
+      "name": "@domicile-desktop/recorder",
+      "version": "0.0.0",
+    },
+    "platform/portals/access": {
+      "name": "@domicile-desktop/portal-access",
+      "version": "0.0.0",
+    },
+    "platform/portals/account": {
+      "name": "@domicile-desktop/portal-account",
+      "version": "0.0.0",
+    },
+    "platform/portals/app-chooser": {
+      "name": "@domicile-desktop/portal-app-chooser",
+      "version": "0.0.0",
+    },
+    "platform/portals/background": {
+      "name": "@domicile-desktop/portal-background",
+      "version": "0.0.0",
+    },
+    "platform/portals/core": {
+      "name": "@domicile-desktop/portal",
+      "version": "0.0.0",
+    },
+    "platform/portals/dynamic-launcher": {
+      "name": "@domicile-desktop/portal-dynamic-launcher",
+      "version": "0.0.0",
+    },
+    "platform/portals/email": {
+      "name": "@domicile-desktop/portal-email",
+      "version": "0.0.0",
+    },
+    "platform/portals/file-chooser": {
+      "name": "@domicile-desktop/portal-file-chooser",
+      "version": "0.0.0",
+    },
+    "platform/portals/inhibit": {
+      "name": "@domicile-desktop/portal-inhibit",
+      "version": "0.0.0",
+    },
+    "platform/portals/lockdown": {
+      "name": "@domicile-desktop/portal-lockdown",
+      "version": "0.0.0",
+    },
+    "platform/portals/notification": {
+      "name": "@domicile-desktop/portal-notification",
+      "version": "0.0.0",
+    },
+    "platform/portals/print": {
+      "name": "@domicile-desktop/portal-print",
+      "version": "0.0.0",
+    },
+    "platform/portals/settings": {
+      "name": "@domicile-desktop/portal-settings",
+      "version": "0.0.0",
+    },
+    "platform/portals/usb": {
+      "name": "@domicile-desktop/portal-usb",
+      "version": "0.0.0",
+    },
+    "platform/portals/wallpaper": {
+      "name": "@domicile-desktop/portal-wallpaper",
+      "version": "0.0.0",
     },
     "platform/sdk/component-library": {
       "name": "@domicile-desktop/sdk-component-library",
@@ -236,6 +356,10 @@
       "peerDependencies": {
         "vite": "catalog:",
       },
+    },
+    "platform/system/atspi": {
+      "name": "@domicile-desktop/atspi",
+      "version": "0.0.0",
     },
     "platform/system/audio": {
       "name": "@domicile-desktop/system-audio",
@@ -355,6 +479,10 @@
       "peerDependencies": {
         "react": "catalog:",
       },
+    },
+    "platform/system/xdg": {
+      "name": "@domicile-desktop/xdg",
+      "version": "0.0.0",
     },
     "shells/manganese/address": {
       "name": "@domicile-desktop/manganese-address",
@@ -1702,6 +1830,10 @@
         "typescript": "catalog:",
       },
     },
+    "test/architecture-types": {
+      "name": "@domicile-desktop/test-architecture-types",
+      "version": "0.0.0",
+    },
     "test/cargo": {
       "name": "@domicile-desktop/test-cargo",
       "version": "0.0.1",
@@ -1709,12 +1841,20 @@
         "@domicile-desktop/test-runner": "workspace:*",
       },
     },
+    "test/chrome": {
+      "name": "@domicile-desktop/test-chrome",
+      "version": "0.0.0",
+    },
     "test/ci-workflows": {
       "name": "@domicile-desktop/test-ci-workflows",
       "version": "0.0.3",
       "devDependencies": {
         "@domicile-desktop/test-runner": "workspace:*",
       },
+    },
+    "test/client": {
+      "name": "@domicile-desktop/test-client",
+      "version": "0.0.0",
     },
     "test/duplication": {
       "name": "@domicile-desktop/test-duplication",
@@ -2069,7 +2209,11 @@
 
     "@cprussin/tsconfig": ["@cprussin/tsconfig@5.0.0", "", { "peerDependencies": { "typescript": "^6.0.3" } }, "sha512-2n2pUP9oIilDUqD0jN/SfINzIMd1Kdnb97aWakPunJXlf3oKrzufl6c7gglHxF1gSJHV9XdWAELwqN9JAJLlIw=="],
 
+    "@domicile-desktop/agents": ["@domicile-desktop/agents@workspace:platform/agents/core"],
+
     "@domicile-desktop/app-history": ["@domicile-desktop/app-history@workspace:apps/history"],
+
+    "@domicile-desktop/app-host": ["@domicile-desktop/app-host@workspace:platform/app-runtimes/host"],
 
     "@domicile-desktop/app-host-client": ["@domicile-desktop/app-host-client@workspace:platform/app-runtimes/client"],
 
@@ -2077,9 +2221,17 @@
 
     "@domicile-desktop/app-settings": ["@domicile-desktop/app-settings@workspace:apps/settings"],
 
+    "@domicile-desktop/atspi": ["@domicile-desktop/atspi@workspace:platform/system/atspi"],
+
     "@domicile-desktop/benchmarks": ["@domicile-desktop/benchmarks@workspace:tools/benchmarks"],
 
     "@domicile-desktop/builder": ["@domicile-desktop/builder@workspace:tools/builder"],
+
+    "@domicile-desktop/compositor": ["@domicile-desktop/compositor@workspace:platform/core/compositor"],
+
+    "@domicile-desktop/config": ["@domicile-desktop/config@workspace:platform/core/config"],
+
+    "@domicile-desktop/control": ["@domicile-desktop/control@workspace:platform/core/control"],
 
     "@domicile-desktop/dev-shell": ["@domicile-desktop/dev-shell@workspace:tools/dev-shell"],
 
@@ -2087,7 +2239,15 @@
 
     "@domicile-desktop/engine": ["@domicile-desktop/engine@workspace:platform/core/engine"],
 
+    "@domicile-desktop/engine-abi": ["@domicile-desktop/engine-abi@workspace:platform/core/engine-abi"],
+
     "@domicile-desktop/example-shell-effects": ["@domicile-desktop/example-shell-effects@workspace:examples/shells/effects"],
+
+    "@domicile-desktop/host": ["@domicile-desktop/host@workspace:platform/core/host"],
+
+    "@domicile-desktop/launch": ["@domicile-desktop/launch@workspace:platform/core/launch"],
+
+    "@domicile-desktop/log": ["@domicile-desktop/log@workspace:platform/core/log"],
 
     "@domicile-desktop/manganese": ["@domicile-desktop/manganese@workspace:shells/manganese/shell"],
 
@@ -2187,7 +2347,49 @@
 
     "@domicile-desktop/manganese-window-management": ["@domicile-desktop/manganese-window-management@workspace:shells/manganese/window-management"],
 
+    "@domicile-desktop/mcp": ["@domicile-desktop/mcp@workspace:platform/agents/mcp"],
+
+    "@domicile-desktop/miracast": ["@domicile-desktop/miracast@workspace:platform/media/miracast"],
+
     "@domicile-desktop/npm-claim": ["@domicile-desktop/npm-claim@workspace:tools/npm-claim"],
+
+    "@domicile-desktop/portal": ["@domicile-desktop/portal@workspace:platform/portals/core"],
+
+    "@domicile-desktop/portal-access": ["@domicile-desktop/portal-access@workspace:platform/portals/access"],
+
+    "@domicile-desktop/portal-account": ["@domicile-desktop/portal-account@workspace:platform/portals/account"],
+
+    "@domicile-desktop/portal-app-chooser": ["@domicile-desktop/portal-app-chooser@workspace:platform/portals/app-chooser"],
+
+    "@domicile-desktop/portal-background": ["@domicile-desktop/portal-background@workspace:platform/portals/background"],
+
+    "@domicile-desktop/portal-dynamic-launcher": ["@domicile-desktop/portal-dynamic-launcher@workspace:platform/portals/dynamic-launcher"],
+
+    "@domicile-desktop/portal-email": ["@domicile-desktop/portal-email@workspace:platform/portals/email"],
+
+    "@domicile-desktop/portal-file-chooser": ["@domicile-desktop/portal-file-chooser@workspace:platform/portals/file-chooser"],
+
+    "@domicile-desktop/portal-inhibit": ["@domicile-desktop/portal-inhibit@workspace:platform/portals/inhibit"],
+
+    "@domicile-desktop/portal-lockdown": ["@domicile-desktop/portal-lockdown@workspace:platform/portals/lockdown"],
+
+    "@domicile-desktop/portal-notification": ["@domicile-desktop/portal-notification@workspace:platform/portals/notification"],
+
+    "@domicile-desktop/portal-print": ["@domicile-desktop/portal-print@workspace:platform/portals/print"],
+
+    "@domicile-desktop/portal-settings": ["@domicile-desktop/portal-settings@workspace:platform/portals/settings"],
+
+    "@domicile-desktop/portal-usb": ["@domicile-desktop/portal-usb@workspace:platform/portals/usb"],
+
+    "@domicile-desktop/portal-wallpaper": ["@domicile-desktop/portal-wallpaper@workspace:platform/portals/wallpaper"],
+
+    "@domicile-desktop/protocol": ["@domicile-desktop/protocol@workspace:platform/core/protocol"],
+
+    "@domicile-desktop/recorder": ["@domicile-desktop/recorder@workspace:platform/media/recorder"],
+
+    "@domicile-desktop/relay": ["@domicile-desktop/relay@workspace:platform/agents/relay"],
+
+    "@domicile-desktop/scene": ["@domicile-desktop/scene@workspace:platform/core/scene"],
 
     "@domicile-desktop/sdk": ["@domicile-desktop/sdk@workspace:platform/sdk/core"],
 
@@ -2219,9 +2421,15 @@
 
     "@domicile-desktop/test-architecture": ["@domicile-desktop/test-architecture@workspace:test/architecture"],
 
+    "@domicile-desktop/test-architecture-types": ["@domicile-desktop/test-architecture-types@workspace:test/architecture-types"],
+
     "@domicile-desktop/test-cargo": ["@domicile-desktop/test-cargo@workspace:test/cargo"],
 
+    "@domicile-desktop/test-chrome": ["@domicile-desktop/test-chrome@workspace:test/chrome"],
+
     "@domicile-desktop/test-ci-workflows": ["@domicile-desktop/test-ci-workflows@workspace:test/ci-workflows"],
+
+    "@domicile-desktop/test-client": ["@domicile-desktop/test-client@workspace:test/client"],
 
     "@domicile-desktop/test-duplication": ["@domicile-desktop/test-duplication@workspace:test/duplication"],
 
@@ -2240,6 +2448,8 @@
     "@domicile-desktop/test-spelling": ["@domicile-desktop/test-spelling@workspace:test/spelling"],
 
     "@domicile-desktop/test-support": ["@domicile-desktop/test-support@workspace:test/support"],
+
+    "@domicile-desktop/xdg": ["@domicile-desktop/xdg@workspace:platform/system/xdg"],
 
     "@emnapi/core": ["@emnapi/core@2.0.0-beta.2", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A=="],
 

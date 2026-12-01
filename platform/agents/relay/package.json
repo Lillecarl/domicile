@@ -1,0 +1,16 @@
+{
+  "description": "Forwards connections for a desk's own address to the desk, without decrypting them, so agents on the web can reach it",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/relay",
+  "policy": {
+    "capabilities": {
+      "network": "The relay server: listens for desks and agents, and passes each agent's connection through to its desk."
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

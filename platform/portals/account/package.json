@@ -1,0 +1,16 @@
+{
+  "description": "The Account portal: tells an application who the user is, if they agree.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-account",
+  "policy": {
+    "capabilities": {
+      "process": "Runs id to learn the user's name for an app that asks who is signed in."
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

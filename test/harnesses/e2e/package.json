@@ -22,6 +22,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/test-harness-e2e",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:e2e": "test-runner tests/*.sh",

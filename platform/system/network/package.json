@@ -58,6 +58,18 @@
   "peerDependencies": {
     "react": "catalog:"
   },
+  "policy": {
+    "layer": "system",
+    "capabilities": {
+      "process": "Runs ip, iwctl and the captive portal check to read and change network connections."
+    },
+    "endpoints": {
+      "http://www.gstatic.com/generate_204": {
+        "kind": "fetched",
+        "why": "The captive portal check: a plain-http GET that answers 204 off a portal. It carries nothing about the user."
+      }
+    }
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

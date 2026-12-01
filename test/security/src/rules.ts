@@ -30,9 +30,11 @@ export const VERIFY: Readonly<Record<string, string>> = {
   minified:
     "Check the long line is data, not code you can't read. A generated file belongs in GENERATED, with the command that makes it.",
   "new-capability":
-    "Check the package should have this access, and that each new call reaches only what the description says. The capabilities.json change is the policy you approve.",
+    "Check the package should have this access, and that each new call reaches only what the description says. The package.json policy change is what you approve.",
   "new-dependency":
     "Check it is the package meant (exact name, publisher, repository), that it is maintained, and that the pull request needs it.",
+  "new-endpoint":
+    "Check the address is exactly the one the description needs, owned by who you expect, and that it accepts no content a user or page controls (a search, an upload, a paste, a relay). Its `kind` and `why` in the package's package.json policy must say truthfully what the desktop does with it and what it carries. A `fetched` address is one the desktop sends requests to on its own; an `opened` one is only ever handed to Domicile's open path. That change is the policy you approve.",
   "nix-fetch":
     "Check the URL's owner is the one meant, and that the hash pins what the description says.",
   "sensitive-path":

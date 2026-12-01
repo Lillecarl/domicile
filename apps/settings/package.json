@@ -33,6 +33,21 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/app-settings",
+  "policy": {
+    "capabilities": {
+      "process": "Starts its host, the helper the Settings app reads and writes the desktop's settings through."
+    },
+    "endpoints": {
+      "https://{}": {
+        "files": {
+          "apps/settings/src/pages/PermissionsPage.tsx": 1
+        },
+        "kind": "not-fetched",
+        "why": "Settings' permissions page: turns a site the user typed into its origin by parsing it as a URL. Never fetched or opened."
+      }
+    },
+    "layer": "app"
+  },
   "private": true,
   "scripts": {
     "build:vite": "vite build",

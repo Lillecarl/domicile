@@ -30,6 +30,12 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/shell-simple",
+  "policy": {
+    "capabilities": {
+      "process": "Opens a terminal on Meta+Enter."
+    },
+    "layer": "app"
+  },
   "private": true,
   "productName": "domicile-shell-simple",
   "scripts": {

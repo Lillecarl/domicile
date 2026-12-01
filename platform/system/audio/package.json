@@ -51,9 +51,20 @@
   "peerDependencies": {
     "react": "catalog:"
   },
+  "policy": {
+    "layer": "system",
+    "capabilities": {
+      "process": "Runs pactl and its meters to read and change sound devices and levels."
+    }
+  },
   "private": false,
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git",
+    "directory": "platform/system/audio"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -61,10 +72,5 @@
     "test:unit": "bun test"
   },
   "type": "module",
-  "version": "1.2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/cprussin/domicile.git",
-    "directory": "platform/system/audio"
-  }
+  "version": "1.2.0"
 }

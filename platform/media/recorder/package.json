@@ -1,0 +1,13 @@
+{
+  "description": "Records a screen cast's PipeWire nodes to a WebM file, for the compositor's screen recordings",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/recorder",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

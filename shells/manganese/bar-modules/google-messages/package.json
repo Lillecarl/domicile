@@ -36,6 +36,15 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-google-messages",
+  "policy": {
+    "endpoints": {
+      "https://messages.google.com/web": {
+        "kind": "opened",
+        "why": "Google Messages for Web, opened as an app by its bar item and inbox."
+      }
+    },
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

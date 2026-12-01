@@ -43,6 +43,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-brightness",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

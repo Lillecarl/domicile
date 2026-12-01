@@ -35,6 +35,46 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-address",
+  "policy": {
+    "endpoints": {
+      "https://{}": {
+        "files": {
+          "shells/manganese/address/src/typed-address.ts": 1
+        },
+        "kind": "opened",
+        "why": "The address bar: a host the user typed, opened as a page."
+      },
+      "https://en.wikipedia.org/wiki/Special:Search": {
+        "kind": "opened",
+        "why": "The Wikipedia search engine in the address bar: the user's typed query goes in it when they pick Wikipedia."
+      },
+      "https://github.com/{}": {
+        "kind": "opened",
+        "why": "The address bar's `owner/repo` shortcut: the typed path opens on GitHub."
+      },
+      "https://github.com/search": {
+        "kind": "opened",
+        "why": "The GitHub search engine in the address bar: the user's typed query goes in it when they pick GitHub."
+      },
+      "https://google.com/search": {
+        "kind": "opened",
+        "why": "The default search engine in the address bar: the user's typed query goes in it."
+      },
+      "https://www.google.com/maps/search/{}": {
+        "kind": "opened",
+        "why": "The Google Maps search engine in the address bar: the user's typed query goes in it when they pick Maps."
+      },
+      "https://www.google.com/search": {
+        "kind": "opened",
+        "why": "The Google Images search engine in the address bar: the user's typed query goes in it when they pick Images."
+      },
+      "https://www.youtube.com/results": {
+        "kind": "opened",
+        "why": "The YouTube search engine in the address bar: the user's typed query goes in it when they pick YouTube."
+      }
+    },
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

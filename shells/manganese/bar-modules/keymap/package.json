@@ -37,6 +37,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-keymap",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

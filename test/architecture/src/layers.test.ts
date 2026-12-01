@@ -50,8 +50,8 @@ describe("problems", () => {
 
   test("a package in no layer, and one declared that is gone, fail", () => {
     expect(problems(declared, ["kit", "desk", "new"], [])).toEqual([
-      "new is in no layer: add it to layers.json",
-      "check is in layers.json but is no package here",
+      "new is in no layer: give it a `layer` in its package.json policy",
+      "check has a layer but is no package here",
     ]);
   });
 
@@ -66,7 +66,7 @@ describe("problems", () => {
     expect(
       problems(excepted, ["kit", "desk", "check"], [edge("kit", "desk")]),
     ).toEqual([
-      "the exception for kit using check is no longer needed: remove it from layers.json",
+      "the exception for kit using check is no longer needed: remove it from kit's package.json policy",
     ]);
   });
 

@@ -30,6 +30,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-portal-dialog-usb",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

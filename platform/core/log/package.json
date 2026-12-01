@@ -1,0 +1,17 @@
+{
+  "description": "How a desk's processes say a line: to stderr with the priority journald reads, or to the journal, at the levels the desktop is set to",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/log",
+  "policy": {
+    "capabilities": {
+      "environment": "Reads XDG_RUNTIME_DIR to find the desk's log, and JOURNAL_STREAM to tell whether its stderr is the journal.",
+      "process": "Points a child process's output at the journal before its caller starts it; it starts nothing itself."
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

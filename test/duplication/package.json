@@ -9,6 +9,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-duplication",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "clones:baseline": "cd ../.. && jscpd --config test/duplication/jscpd.json --baseline test/duplication/clones-baseline.json --update-baseline --reporters silent . && biome check --write test/duplication/clones-baseline.json",

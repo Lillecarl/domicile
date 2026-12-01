@@ -8,6 +8,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/test-cargo",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:rust": "test-runner tests/rust-*.sh",

@@ -1,0 +1,13 @@
+{
+  "description": "The Inhibit portal: applications holding off idle, logout and suspend, and hearing when the screensaver starts.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-inhibit",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

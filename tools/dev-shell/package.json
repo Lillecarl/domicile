@@ -11,6 +11,9 @@
   },
   "license": "MIT",
   "name": "@domicile-desktop/dev-shell",
+  "policy": {
+    "layer": "tool"
+  },
   "private": true,
   "scripts": {
     "test:shell": "test-runner tests/*.sh"

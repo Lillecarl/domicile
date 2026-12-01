@@ -27,6 +27,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-inbox-gmail",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

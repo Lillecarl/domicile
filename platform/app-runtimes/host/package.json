@@ -1,0 +1,17 @@
+{
+  "description": "The host Domicile's apps spawn: it answers Settings and History from the running desktop, the desktop's files and the portal",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/app-host",
+  "policy": {
+    "capabilities": {
+      "environment": "Finds the desktop's runtime directory and the user's home and session to reach the desktop.",
+      "process": "Runs domicile to start the app it hosts."
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

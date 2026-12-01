@@ -14,7 +14,8 @@ export type Exception = {
   readonly why: string;
 };
 
-/** `layers.json`. */
+/** `layers.json`'s layers, with each package's layer and exceptions from its
+ * package.json policy. */
 export type Declared = {
   readonly layers: Readonly<Record<string, Layer>>;
   readonly packages: Readonly<Record<string, string>>;
@@ -75,10 +76,13 @@ export const problems = (
   const present = new Set(packages);
   const undeclared = packages
     .filter((pkg) => !(pkg in declared.packages))
-    .map((pkg) => `${pkg} is in no layer: add it to layers.json`);
+    .map(
+      (pkg) =>
+        `${pkg} is in no layer: give it a \`layer\` in its package.json policy`,
+    );
   const gone = Object.keys(declared.packages)
     .filter((pkg) => !present.has(pkg))
-    .map((pkg) => `${pkg} is in layers.json but is no package here`);
+    .map((pkg) => `${pkg} has a layer but is no package here`);
   const excepted = (edge: Edge) =>
     declared.exceptions.some(
       (exception) => exception.from === edge.from && exception.to === edge.to,
@@ -108,7 +112,7 @@ export const problems = (
     )
     .map(
       (exception) =>
-        `the exception for ${exception.from} using ${exception.to} is no longer needed: remove it from layers.json`,
+        `the exception for ${exception.from} using ${exception.to} is no longer needed: remove it from ${exception.from}'s package.json policy`,
     );
   return [
     ...problemsOfTheDeclaration(declared),

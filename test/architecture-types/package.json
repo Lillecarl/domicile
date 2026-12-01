@@ -1,0 +1,13 @@
+{
+  "description": "Checks that each Rust state type is one cluster: its fields are not two subsystems that no method joins",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/test-architecture-types",
+  "policy": {
+    "layer": "tool"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

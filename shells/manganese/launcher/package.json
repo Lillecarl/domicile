@@ -51,6 +51,9 @@
   ],
   "license": "MIT",
   "name": "@domicile-desktop/manganese-launcher",
+  "policy": {
+    "layer": "manganese"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"

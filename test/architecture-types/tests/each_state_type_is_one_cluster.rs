@@ -1,6 +1,6 @@
 //! Fails when a workspace crate's struct has fields that no method joins,
-//! unless `test/architecture/clusters.json` says why it is one type
-//! anyway, and when that lists a type that is one group now.
+//! unless the crate's `package.json` policy says why it is one type anyway
+//! in `typeClusterReasons`, and when that lists a type that is one group now.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -48,20 +48,27 @@ fn sources(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The types the `typeClusterReasons` of the policy in the crate at
+/// `member`'s `package.json` allows to split, as `crate::Type`.
+fn allowed_in(member: &Path, crate_name: &str) -> BTreeSet<String> {
+    let Ok(text) = std::fs::read_to_string(member.join("package.json")) else {
+        return BTreeSet::new();
+    };
+    let manifest: serde_json::Value = serde_json::from_str(&text).expect("package.json is JSON");
+    manifest["policy"]["typeClusterReasons"]
+        .as_object()
+        .map(|reasons| {
+            reasons
+                .keys()
+                .map(|name| format!("{crate_name}::{name}"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[test]
 fn each_state_type_is_one_cluster() {
     let root = root();
-    let allowed: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(root.join("test/architecture/clusters.json"))
-            .expect("clusters.json"),
-    )
-    .expect("clusters.json is JSON");
-    let allowed: BTreeSet<String> = allowed["types"]
-        .as_object()
-        .expect("clusters.json has types")
-        .keys()
-        .cloned()
-        .collect();
     let members = members(&root);
     assert!(!members.is_empty(), "found no workspace members");
     let mut problems = Vec::new();
@@ -76,12 +83,14 @@ fn each_state_type_is_one_cluster() {
             })
             .collect();
         let crate_name = member.rsplit('/').next().unwrap_or(member);
+        let allowed = allowed_in(&root.join(member), crate_name);
         for found in splits(&files) {
             let name = format!("{crate_name}::{}", found.name);
             if !allowed.contains(&name) {
                 problems.push(format!(
                     "{name}'s fields fall into groups no method joins: give each its own type, \
-                     or say why it is one type in clusters.json\n{}",
+                     or say why it is one type in its crate's package.json policy \
+                     (`typeClusterReasons`)\n{}",
                     found
                         .groups
                         .iter()
@@ -92,11 +101,11 @@ fn each_state_type_is_one_cluster() {
             }
             split.insert(name);
         }
-    }
-    for name in allowed.difference(&split) {
-        problems.push(format!(
-            "{name} is one group now: remove it from clusters.json"
-        ));
+        for name in allowed.difference(&split) {
+            problems.push(format!(
+                "{name} is one group now: remove it from its crate's package.json policy"
+            ));
+        }
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }

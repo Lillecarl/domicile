@@ -1,7 +1,7 @@
 // The agents panel with 12 Claude Code sessions in control, each holding a
 // window whose title is too long for its row.
 
-import { Agents } from "@domicile-desktop/manganese-bar-module-sharing/agents";
+import { Agents } from "@domicile-desktop/manganese-bar-module-agents";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { desktop } from "@domicile-desktop/sdk/desktop/desktop";
 import type { PortalsHost } from "@domicile-desktop/sdk/desktop/portals";

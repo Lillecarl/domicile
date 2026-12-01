@@ -1,6 +1,7 @@
 // Manganese's bars.
 
 import type { BarLayout } from "@domicile-desktop/manganese-bar/bar-layout";
+import { Agents } from "@domicile-desktop/manganese-bar-module-agents";
 import { Cast } from "@domicile-desktop/manganese-bar-module-cast";
 import { Clock } from "@domicile-desktop/manganese-bar-module-clock";
 import { Downloads } from "@domicile-desktop/manganese-bar-module-downloads";
@@ -9,7 +10,6 @@ import { Keymap } from "@domicile-desktop/manganese-bar-module-keymap";
 import { LauncherButton } from "@domicile-desktop/manganese-bar-module-launcher-button";
 import { Notifications } from "@domicile-desktop/manganese-bar-module-notifications";
 import { Sharing } from "@domicile-desktop/manganese-bar-module-sharing";
-import { Agents } from "@domicile-desktop/manganese-bar-module-sharing/agents";
 import { Tray } from "@domicile-desktop/manganese-bar-module-tray";
 import { WorkspaceSwitcher } from "@domicile-desktop/manganese-bar-module-workspace-switcher";
 import { QuickSettings } from "@domicile-desktop/manganese-quick-settings";

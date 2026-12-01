@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { Agents } from "@domicile-desktop/manganese-bar-module-agents";
 import { Cast } from "@domicile-desktop/manganese-bar-module-cast";
 import { Downloads } from "@domicile-desktop/manganese-bar-module-downloads";
 import { KeptAwake } from "@domicile-desktop/manganese-bar-module-idle-inhibitor/kept-awake";
@@ -6,7 +7,6 @@ import { Keymap } from "@domicile-desktop/manganese-bar-module-keymap";
 import { LauncherButton } from "@domicile-desktop/manganese-bar-module-launcher-button";
 import { Notifications } from "@domicile-desktop/manganese-bar-module-notifications";
 import { Sharing } from "@domicile-desktop/manganese-bar-module-sharing";
-import { Agents } from "@domicile-desktop/manganese-bar-module-sharing/agents";
 import { Tray } from "@domicile-desktop/manganese-bar-module-tray";
 import { WorkspaceSwitcher } from "@domicile-desktop/manganese-bar-module-workspace-switcher";
 import { QuickSettings } from "@domicile-desktop/manganese-quick-settings";

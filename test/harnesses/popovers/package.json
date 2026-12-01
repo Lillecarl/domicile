@@ -1,10 +1,10 @@
 {
   "dependencies": {
     "@domicile-desktop/manganese-bar": "workspace:*",
+    "@domicile-desktop/manganese-bar-module-agents": "workspace:*",
     "@domicile-desktop/manganese-bar-module-battery": "workspace:*",
     "@domicile-desktop/manganese-bar-module-downloads": "workspace:*",
     "@domicile-desktop/manganese-bar-module-notifications": "workspace:*",
-    "@domicile-desktop/manganese-bar-module-sharing": "workspace:*",
     "@domicile-desktop/manganese-bar-module-tray": "workspace:*",
     "@domicile-desktop/manganese-notifications": "workspace:*",
     "@domicile-desktop/manganese-quick-settings": "workspace:*",

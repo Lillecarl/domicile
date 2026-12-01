@@ -26,8 +26,7 @@
     "bun": ">=1.4.2"
   },
   "exports": {
-    ".": "./src/bar-item.tsx",
-    "./agents": "./src/agents-bar-item.tsx"
+    ".": "./src/bar-item.tsx"
   },
   "files": [
     "src/**",
@@ -38,7 +37,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-sharing",
   "policy": {
-    "clusterReason": "What the desk shares: the screen-cast item and the agents in control are both 'someone is seeing this desk'.",
     "layer": "manganese"
   },
   "private": false,

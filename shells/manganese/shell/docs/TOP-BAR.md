@@ -27,7 +27,7 @@ package's default export path:
 | `Battery` | `@domicile-desktop/manganese-bar-module-battery` |
 | `Notifications` | `@domicile-desktop/manganese-bar-module-notifications` |
 | `Sharing` | `@domicile-desktop/manganese-bar-module-sharing` |
-| `Agents` | `@domicile-desktop/manganese-bar-module-sharing/agents` |
+| `Agents` | `@domicile-desktop/manganese-bar-module-agents` |
 | `KeptAwake` | `@domicile-desktop/manganese-bar-module-idle-inhibitor/kept-awake` |
 | `Cast` | `@domicile-desktop/manganese-bar-module-cast` |
 | `Downloads` | `@domicile-desktop/manganese-bar-module-downloads` |

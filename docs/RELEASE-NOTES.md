@@ -57,6 +57,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Breaking changes
 
+- Manganese's agents bar item is its own package: import `Agents` from `@domicile-desktop/manganese-bar-module-agents`. `@domicile-desktop/manganese-bar-module-sharing/agents` is gone, and the sharing package is the screen-sharing indicator alone. [Top bar](/shells/manganese/shell/docs/TOP-BAR.md)
 - The apt, rpm and pacman repositories are signed with a new key, and every package they keep is signed again with it. Anyone installing from them downloads `domicile.asc` again, as [Install](use/INSTALL.md) does. [Releasing](contributing/RELEASING.md#secrets)
 - `domicile.extensions.setEnabled` is gone: an extension is switched in one profile, with `domicile.browser.setExtensionEnabled(profile, id, on)`, which switches one the profile's config list sets by a temporary change of that list. `browser.changedExtensions(profile)` and `browser.resetExtension(profile, id)` show and end those changes. [Settings](SETTINGS.md#temporary-changes)
 - `domicile.pointer.warp(x, y, onlyOver, unlessOver)` takes a required list of boxes, `onlyOver`: the pointer moves only while it is over one of them. Pass the other windows' frames so a focus change leaves a pointer over your bar where it is. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)

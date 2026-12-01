@@ -53,6 +53,7 @@ shells/manganese/bar-modules/launcher-button
 shells/manganese/bar-modules/mode
 shells/manganese/bar-modules/network
 shells/manganese/bar-modules/notifications
+shells/manganese/bar-modules/agents
 shells/manganese/bar-modules/sharing
 shells/manganese/bar-modules/theme-switch
 shells/manganese/bar-modules/tray

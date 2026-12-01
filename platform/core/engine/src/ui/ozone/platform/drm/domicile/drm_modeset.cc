@@ -421,7 +421,13 @@ void DrmModeset::TakeReading(
             }
           },
           weak_factory_.GetWeakPtr(), std::move(params), std::move(requested)),
-      {display::ModesetFlag::kCommitModeset});
+      // The test before the commit is what picks the scanout buffers'
+      // modifier (`ScreenManager::TestAndSetPreferredModifiers`). Committed
+      // alone, the GPU process allocates them with no modifier list, which
+      // gave linear buffers on an Arc A380: compositing a 1268x1392 window
+      // into one took 1.36 ms of GPU time per frame.
+      {display::ModesetFlag::kTestModeset,
+       display::ModesetFlag::kCommitModeset});
   inside_configure_ = false;
 }
 

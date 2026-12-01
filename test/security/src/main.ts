@@ -4,8 +4,7 @@
  * between two commits and the text of its comments.
  *
  *   bun src/main.ts --repository o/r --pull-request 1 --base <sha> --head <sha> \
- *     --comments comments.json --keys-url <url> --summary summary.md \
- *     [--report report.json]
+ *     --comments comments.json --keys-url <url> --summary summary.md
  *
  * Each `--keys-url` serves the approvers' armored public keys. They can be
  * anywhere: only a subkey of a primary key in `approvers.txt` counts. They are
@@ -13,8 +12,7 @@
  * and the gate needs one of them to answer.
  *
  * Prints the commit status to post as JSON: `{"state", "description"}`.
- * `--report` also writes the findings, each with what an approver checks, for
- * `approve` to show (`{"head", "findings": [{rule, path, why, verify}]}`).
+ * `approve` finds the same findings itself, with ./findings.
  */
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -22,31 +20,11 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { z } from "zod";
-import { addedLines, binaryFiles } from "./added-lines";
 import { isApproved, signaturesIn } from "./approval";
-import { capabilityFindings } from "./capability-findings";
-import { changedContents } from "./changed-contents";
-import { changedFiles } from "./changed-files";
-import { endpointFindings } from "./endpoints";
-import { engineFootprintFindings } from "./engine-footprint";
-import { fileModes } from "./file-modes";
-import type { Finding } from "./finding";
-import { hiddenTextFindings } from "./hidden-text";
-import { capabilitiesIn, endpointsIn } from "./policy";
-import { readPolicy } from "./policy-file";
-import { verifyFor } from "./rules";
+import { findingsBetween, OWN_CHECKOUT } from "./findings-between";
 import { runCommand } from "./run-command";
-import {
-  isPolicyFile,
-  policyFindings,
-  sensitivePathFindings,
-} from "./sensitive-paths";
-import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
-import { unreadableCodeFindings } from "./unreadable-code";
 import { verdict } from "./verdict";
 import { coveringCommits } from "./writeback-chain";
-
-const footprint = z.object({ directories: z.array(z.string()) });
 
 // The security gate workflow's list of the head's stamped write-backs.
 const writebackStamps = z.array(z.string().regex(/^[0-9a-f]{40}$/u));
@@ -66,7 +44,6 @@ const { values } = parseArgs({
     head: { type: "string" },
     "keys-url": { multiple: true, type: "string" },
     "pull-request": { type: "string" },
-    report: { type: "string" },
     repository: { type: "string" },
     summary: { type: "string" },
     // writebackStamps: the commits Write back pushed, by their stamps.
@@ -92,7 +69,7 @@ const subject = {
   repository: required("repository"),
 };
 const base = required("base");
-const findings = await findingsBetween(base, subject.head);
+const findings = await findingsBetween(base, subject.head, OWN_CHECKOUT);
 const comments = commentPages
   .parse(JSON.parse(await readFile(required("comments"), "utf8")))
   .flat()
@@ -115,7 +92,7 @@ const approved =
     // The head, then each write-back's parent its approval carries over from.
     for (const head of await coveringCommits(subject.head, stamped, {
       findingsBetween: async (from, to) =>
-        (await findingsBetween(from, to)).length,
+        (await findingsBetween(from, to, OWN_CHECKOUT)).length,
       parentsOf: async (commit) =>
         (await runCommand(["git", "rev-list", "--parents", "-n", "1", commit]))
           .trim()
@@ -135,83 +112,9 @@ const approved =
   }));
 const result = verdict(findings, approved);
 await writeFile(required("summary"), result.summary);
-if (values.report !== undefined) {
-  await writeFile(
-    values.report,
-    `${JSON.stringify({
-      findings: findings.map((finding) => ({
-        ...finding,
-        verify: verifyFor(finding.rule),
-      })),
-      head: subject.head,
-    })}\n`,
-  );
-}
 process.stdout.write(
   `${JSON.stringify({ description: result.description, state: result.state })}\n`,
 );
-
-/**
- * Every finding in the change from commit `from` to commit `to`. A `function`
- * so the top-level code above can call it.
- */
-async function findingsBetween(from: string, to: string): Promise<Finding[]> {
-  const files = await changedFiles(from, to);
-  const added = await addedLines(from, to);
-  const roots = await packageRoots([from, to]);
-  // The checkout the gate runs from: the base's policy, not the change's.
-  const policy = await readPolicy(
-    join(import.meta.dir, "..", "..", ".."),
-    roots,
-  );
-  return [
-    ...sensitivePathFindings(files),
-    ...policyFindings(
-      await changedContents(
-        from,
-        to,
-        files.flatMap((file) => {
-          if (isPolicyFile(file.path)) {
-            return [file];
-          }
-          // A policy file renamed away is checked at its old path, as removed.
-          return file.oldPath !== undefined && isPolicyFile(file.oldPath)
-            ? [{ path: file.oldPath }]
-            : [];
-        }),
-      ),
-    ),
-    ...hiddenTextFindings({ added, modes: await fileModes(from, to) }),
-    ...unreadableCodeFindings({
-      added,
-      binaries: await binaryFiles(from, to),
-    }),
-    ...supplyChainFindings(
-      await changedContents(
-        from,
-        to,
-        files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
-      ),
-    ),
-    ...capabilityFindings(added, roots, capabilitiesIn(policy)),
-    ...endpointFindings(added, roots, endpointsIn(policy)),
-    ...engineFootprintFindings(
-      await changedContents(
-        from,
-        to,
-        files.filter((file) => file.path.endsWith(".patch")),
-      ),
-      footprint.parse(
-        JSON.parse(
-          await readFile(
-            join(import.meta.dir, "..", "engine-footprint.json"),
-            "utf8",
-          ),
-        ),
-      ).directories,
-    ),
-  ];
-}
 
 /**
  * Downloads the approvers' keys from every source that answers, to files for
@@ -252,28 +155,6 @@ async function withKeys<T>(
       `none of the approvers' key sources answered: ${urls.join(", ")}`,
     );
   }
-}
-
-/**
- * The directories holding a package.json or Cargo.toml in any of `commits`.
- * Both sides count, so neither adding nor removing a manifest moves code into
- * a package with more capabilities: a new package starts with none.
- */
-async function packageRoots(commits: readonly string[]): Promise<string[]> {
-  const lists = await Promise.all(
-    commits.map((commit) =>
-      runCommand(["git", "ls-tree", "-r", "-z", "--name-only", commit]),
-    ),
-  );
-  return [
-    ...new Set(
-      lists
-        .flatMap((list) => list.split("\0"))
-        .filter((file) => /(?:^|\/)(?:package\.json|Cargo\.toml)$/u.test(file))
-        .filter((file) => file.includes("/"))
-        .map((file) => file.slice(0, file.lastIndexOf("/"))),
-    ),
-  ];
 }
 
 async function download(url: string): Promise<string> {

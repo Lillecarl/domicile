@@ -26,49 +26,46 @@ compare="repos/$repo/compare/$base_ref...$head"
 diff="$(gh api -H "Accept: application/vnd.github.diff" "$compare")"
 files="$(gh api --paginate "$compare" --jq '.files[].filename')"
 
-# What the gate found at this head, and what to check for each, from the log
-# of the run behind its status. Only the domicile-gate app posts that status.
-# Prints the report, or why there is none, and fails without one: a missing or
-# stale report leaves the diff to judge alone.
+# What the gate finds at this head, and what to check for each: the flake's
+# gate checks (DOMICILE_GATE_FINDINGS), run on the pull request's commits in a
+# clone kept under ~/.cache. It fetches commits and trees, and only the
+# contents the checks read. DOMICILE_GATE_REMOTE overrides where it fetches
+# from. Prints the report, or why there is none, and fails without one: a
+# missing report leaves the diff to judge alone.
 report() {
-  local run job logs line
-  run="$(gh api "repos/$repo/commits/$head/statuses" \
-    --jq '[.[] | select(.context == "security-gate" and .creator.login == "domicile-gate[bot]")][0].target_url // empty' 2>&1)" || {
-    echo "GitHub didn't list this head's statuses: $run"
+  local cache remote out
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/domicile-approve/${repo//\//-}.git"
+  remote="${DOMICILE_GATE_REMOTE:-https://github.com/$repo}"
+  [ -n "${DOMICILE_GATE_FINDINGS:-}" ] || {
+    echo "This approve has no gate checks to run: run it with nix run."
     return 1
   }
-  run="${run##*/runs/}"
-  [ -n "$run" ] || {
-    echo "The gate hasn't posted a status for this head yet."
+  if [ ! -d "$cache" ]; then
+    out="$(git init -q --bare "$cache" 2>&1 &&
+      git -C "$cache" remote add origin "$remote" 2>&1 &&
+      git -C "$cache" config remote.origin.promisor true 2>&1 &&
+      git -C "$cache" config remote.origin.partialclonefilter blob:none 2>&1)" || {
+      rm -rf "$cache"
+      echo "Couldn't set up a clone in $cache: $out"
+      return 1
+    }
+    echo "Fetching $repo's history once, into $cache..." >&2
+  fi
+  git -C "$cache" remote set-url origin "$remote"
+  out="$(git -C "$cache" fetch -q --no-tags --filter=blob:none origin \
+    "+refs/pull/$pr/head:refs/gate/head" "+refs/heads/$base_ref:refs/gate/base" 2>&1)" || {
+    echo "Couldn't fetch the pull request from $remote: $out"
     return 1
   }
-  job="$(gh api "repos/$repo/actions/runs/$run/jobs" \
-    --jq '.jobs[] | select(.name == "Run the security gate") | .id' 2>&1)" || {
-    echo "GitHub didn't list the jobs of gate run $run: $job"
+  [ "$(git -C "$cache" rev-parse refs/gate/head)" = "$head" ] || {
+    echo "The pull request moved while it was read: run approve again."
     return 1
   }
-  [ -n "$job" ] || {
-    echo "Gate run $run has no job named \"Run the security gate\"."
+  out="$(GIT_DIR="$cache" "$DOMICILE_GATE_FINDINGS" --base refs/gate/base --head "$head" 2>&1)" || {
+    echo "The gate's checks failed: $(tail -n 3 <<< "$out")"
     return 1
   }
-  # The log holds the job's colors, which gh refuses to print without
-  # --allow-escape-sequences; it is only searched here, never shown.
-  logs="$(gh api --allow-escape-sequences "repos/$repo/actions/jobs/$job/logs" 2>&1)" || {
-    echo "GitHub didn't send the log of gate job $job: $(sed -n 1p <<< "$logs")"
-    return 1
-  }
-  [ -n "$logs" ] || {
-    echo "GitHub sent an empty log for gate job $job."
-    return 1
-  }
-  line="$(grep -o 'domicile-gate-report [A-Za-z0-9+/=]*$' <<< "$logs" | tail -n 1)" || {
-    echo "The log of gate job $job holds no report; the run may still be going."
-    return 1
-  }
-  base64 -d <<< "${line#* }" | jq -e --arg head "$head" 'select(.head == $head)' 2>/dev/null || {
-    echo "Gate job $job reported on another head, not this one."
-    return 1
-  }
+  printf '%s\n' "$out"
 }
 
 esc=$'\e'

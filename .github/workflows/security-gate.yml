@@ -102,11 +102,8 @@ jobs:
             --keys-url "https://keys.openpgp.org/vks/v1/by-fingerprint/$KEY" \
             --keys-url "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$KEY" \
             --keys-url "https://pgp.mit.edu/pks/lookup?op=get&options=mr&search=0x$KEY" \
-            --summary "$GITHUB_STEP_SUMMARY" --report report.json)"
+            --summary "$GITHUB_STEP_SUMMARY")"
           echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
-          # For `approve`, which reads this job's log: the findings and what
-          # to check for each, as one line no file name can break.
-          echo "domicile-gate-report $(base64 -w0 report.json)"
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app
         with:

@@ -58,10 +58,12 @@ nix run github:cprussin/domicile#approve -- <pull request>
   rule with what to check (`src/rules.ts`); the files changed; and the diff.
   Then it signs `domicile-gate approve`, the repository, the pull request and
   its head with your GPG key, and posts the signature as a comment.
-- The findings come from the log of the gate run behind the `security-gate`
-  status, which only `domicile-gate` posts: the gate prints them there as one
-  `domicile-gate-report <base64 JSON>` line (`--report`). A report of another
-  head is ignored, and without one the diff is shown alone.
+- It finds them itself, without waiting on the gate's run: it fetches the pull
+  request's commits into a partial clone under `~/.cache/domicile-approve`
+  (commits and trees, and only the file contents the checks read) and runs
+  `src/findings.ts`, the gate's own checks, against them with the policy of
+  the flake it was run from: main, for `github:cprussin/domicile#approve`. If
+  it can't, it says why and shows the diff alone.
 - A push voids it: the signature names the head. Except a write-back: see
   below.
 - `approvers.txt` lists the primary key fingerprints that may approve. Their

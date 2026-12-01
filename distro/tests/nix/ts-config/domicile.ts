@@ -1,4 +1,4 @@
-// The TS config `flake.nix`'s `home-manager-module` check builds. `ms` comes
+// The TS config `../home-manager-module.nix` builds. `ms` comes
 // from npm, through `bun.nix`.
 import ms from "ms";
 

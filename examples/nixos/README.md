@@ -9,5 +9,5 @@ for one user, with home-manager.
 - `hardware-configuration.nix` is your machine's, from `nixos-generate-config`.
 - `home.nix` writes the user's config file and picks the shell.
 
-`nix flake check` in this repository evaluates `configuration.nix` and
-`home.nix` (the `nixos-example` check).
+`distro/tests/nix-nixos-example.sh` in this repository evaluates
+`configuration.nix` and `home.nix`.

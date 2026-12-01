@@ -152,8 +152,9 @@ Checks:
 - `distro/tests/test-a-dropped-config-field-is-removed-here.sh` fails when a
   config field at any depth is gone since the base commit and
   `removedSettings` lists neither it nor an ancestor.
-- `nix flake check` evaluates the module, reads back the file it writes,
-  checks that a refused config fails to build, and tests
+- `distro/tests/nix-home-manager-module.sh` evaluates the module, reads back
+  the file it writes, and checks that a refused config fails to build.
+  `distro/tests/nix-removed-settings.sh` tests
   `distro/nix/removed-settings.nix` at the top, in a section and in a list.
 
 ## Key decisions

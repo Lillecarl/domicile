@@ -3,5 +3,5 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-. "$HERE/../../../../../test/harnesses/e2e/lib/vm-test.sh"
+. "$HERE/../../../../../test/harnesses/e2e/lib/nix-test.sh"
 run_vm_test "$HERE/touchpad-gestures-on-a-tty.nix"

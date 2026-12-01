@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds both desktops the flake ships.
+# Builds both desktops the flake ships, and the Rust example shell
+# (examples/shells/dioxus) its `dioxus-shell-example` runs.
 #
 # This covers every vite config, panda codegen step and `^build` dependency of
 # the shells.
@@ -16,4 +17,4 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 require_nix
 cd "$ROOT"
 
-nix build --print-build-logs .#manganese .#simple
+nix build --print-build-logs .#manganese .#simple .#dioxus-shell-example

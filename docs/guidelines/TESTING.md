@@ -93,7 +93,7 @@ kind takes, and runs from that package's turbo task:
 | Rust test | the crate's `#[cfg(test)]` modules or `tests/` | `test:rust` |
 | Shell check, bun only | `tests/test-*.sh` | `test:shell` |
 | Shell check against a running compositor | `tests/e2e-*.sh` | `test:e2e` |
-| Check that builds with nix | `tests/nix-*.sh` | `test:nix` |
+| Check that builds with nix | `tests/nix-*.sh`, its derivation in `tests/nix/<name>.nix` | `test:nix` |
 | NixOS VM test | `tests/vm/<name>.nix` and `<name>.sh` | `test:nix` |
 | Engine guard, needing a Chromium build | `platform/core/engine/scripts/guard-*.sh` | `test:engine` |
 
@@ -109,7 +109,7 @@ kind takes, and runs from that package's turbo task:
   `test/ci-workflows`.
 - See [Script verdicts](/test/harnesses/e2e/docs/SCRIPT-VERDICTS.md) for how a
   shell check reports, and
-  [VM tests](/test/harnesses/e2e/README.md#vm-tests) for writing one.
+  [Nix and VM tests](/test/harnesses/e2e/README.md#nix-and-vm-tests) for writing one.
 
 ## Selectors
 

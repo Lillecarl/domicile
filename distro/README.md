@@ -22,7 +22,7 @@ DOMICILE_DISTRO_REPO=$PWD/distro-repo \
 | Task | Checks | Needs | Run by |
 |---|---|---|---|
 | `test:shell` | `tests/test-*.sh`: the packaging scripts, against stand-ins | bun | `turbo test` |
-| `test:nix` | `tests/nix-*.sh`: the flake's packages, shells and checks | nix | `bun run check`, `nix-build.yml` |
+| `test:nix` | `tests/nix-*.sh`: the flake's packages and shells, and the modules' checks in `tests/nix/` | nix | `bun run check`, `nix-build.yml` |
 | `test:distro` | `tests/distro-*.sh`: each package installed in its distribution's container | docker and `distro/build.sh`'s output | `bun run check`, `distro-packages.yml` |
 
 - `test:nix` and `test:distro` are never cached: they build outside turbo's

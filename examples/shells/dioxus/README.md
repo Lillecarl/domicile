@@ -44,4 +44,4 @@ nix run github:cprussin/domicile#dioxus-shell-example
 - Desktop events arrive outside Dioxus. `use_windows` sends them through a
   channel to a future that updates a signal.
 - It is its own cargo workspace, so Dioxus stays out of Domicile's
-  `Cargo.lock`. The flake's `dioxus-shell-example` check builds it.
+  `Cargo.lock`. `distro/tests/nix-the-shells-build.sh` builds it.

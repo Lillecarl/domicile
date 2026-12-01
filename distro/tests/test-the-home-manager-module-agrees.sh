@@ -11,8 +11,8 @@
 #   starts on defaults.
 #
 # Needs no Nix, like the cursor shape and display transform checks, so it runs
-# where `nix` is unavailable. It compares names only; `nix flake check` catches
-# type changes.
+# where `nix` is unavailable. It compares names only;
+# `nix-home-manager-module.sh` catches type changes.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

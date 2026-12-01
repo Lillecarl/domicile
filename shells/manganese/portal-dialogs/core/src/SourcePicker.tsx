@@ -395,6 +395,9 @@ const Dragged = ({
       className={deskStyles}
       data-draggable=""
       onPointerDown={(event) => {
+        // Keeps the pointer off the box too, so its release ends the drag
+        // and moves past the edge drag to that edge.
+        event.currentTarget.setPointerCapture(event.pointerId);
         const from = pointAt(event);
         setDragFrom(from);
         onDrag(draggedArea(from, from));

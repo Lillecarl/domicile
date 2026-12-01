@@ -86,6 +86,7 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 - Each extension on the Extensions page in Settings has room between its profiles, site access and file access, with no lines between them.
 - An app's popups and other parts drawn over its window, such as a video's controls, no longer show a frame ahead of the window while the computer is busy.
 - A window no longer briefly shows parts of two frames at once while the computer is busy.
+- Dragging an area on the preview when sharing your screen or taking a screenshot ends when you let go, even past the preview's edge. Before, the drag kept going after you let go.
 
 ## 1.3.0
 

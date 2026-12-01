@@ -3,8 +3,8 @@
 // The protocol is `domicile_app_host`'s, which the client is
 // generated from.
 
+import type { StartHost } from "@domicile-desktop/app-host-client";
 import { spawnedAppHost } from "@domicile-desktop/app-host-client";
-import type { Processes } from "@domicile-desktop/sdk/desktop/processes";
 
 import type { HistoryItem, PageQuery } from "./history-page";
 
@@ -38,10 +38,8 @@ export type HistoryHost = {
  * The host as a process the app spawns, speaking framed JSON on its stdin and
  * stdout. It starts on the first request, and again after it ends.
  */
-export const spawnedHost = (
-  processes: Pick<Processes, "spawn">,
-): HistoryHost => {
-  const { ask } = spawnedAppHost({ processes });
+export const spawnedHost = (spawn: StartHost): HistoryHost => {
+  const { ask } = spawnedAppHost({ spawn });
 
   return {
     clearBrowsingData: async (request) => {

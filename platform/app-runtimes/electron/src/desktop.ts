@@ -6,6 +6,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { BunFile } from "bun";
 import type { MessageBus } from "dbus-next";
 import { Message, MessageType, sessionBus, Variant } from "dbus-next";
 
@@ -20,9 +21,21 @@ import type { NotificationsBus } from "./electron/notification";
 import type { SafeStoragePassword } from "./electron/safe-storage";
 import type { Run } from "./electron/shell";
 
-/** Runs `command`, answering its exit code and its output, both streams. */
-export const runCommand: Run = async (command) => {
-  const child = Bun.spawn([...command], {
+/** A program the runtime runs that it has no reason to run. */
+const refused = (program: string | undefined) =>
+  new Error(
+    `the Electron runtime runs only the programs it names, not ${program ?? "an empty command"}`,
+  );
+
+/**
+ * Runs `command`, answering its exit code and its output, both streams. Only
+ * `domicile`, which Electron's `shell` opens things with; any other throws.
+ */
+export const runCommand: Run = async ([program, ...args]) => {
+  if (program !== "domicile") {
+    throw refused(program);
+  }
+  const child = Bun.spawn(["domicile", ...args], {
     stderr: "pipe",
     stdin: "ignore",
     stdout: "pipe",
@@ -276,13 +289,26 @@ export const safeStoragePasswordSync = (
   return { password: password ?? undefined };
 };
 
+/** How {@link ranSync} wires a command's streams. */
+export type SyncStreams = {
+  readonly stderr: BunFile;
+  readonly stdin: Uint8Array | "ignore";
+  readonly stdout: "pipe" | "ignore";
+};
+
+/** A finished command, as {@link ranSync} reads it. */
+export type Finished = {
+  readonly exitCode: number | null;
+  readonly stdout?: Buffer | undefined;
+};
+
 /**
- * Runs `command` and waits for it. Its stderr goes through a file, not a
+ * What `start` ran, waiting for it. Its stderr goes through a file, not a
  * pipe: a command that leaves a child running, as `wl-copy` does, would hold
  * a pipe open and this waiting.
  */
-export const runCommandSync = (
-  command: readonly string[],
+export const ranSync = (
+  start: (streams: SyncStreams) => Finished,
   { input, output }: RunOptions,
 ): Ran => {
   const errors = join(
@@ -290,7 +316,7 @@ export const runCommandSync = (
     `electron-host-${process.pid}-${randomUUID()}.stderr`,
   );
   try {
-    const child = Bun.spawnSync([...command], {
+    const child = start({
       stderr: Bun.file(errors),
       stdin: input ?? "ignore",
       stdout: output ? "pipe" : "ignore",
@@ -304,3 +330,30 @@ export const runCommandSync = (
     rmSync(errors, { force: true });
   }
 };
+
+/**
+ * Runs `command` and waits for it, as {@link ranSync}. Only the programs
+ * Electron's APIs need, each named here: `domicile` for the displays and idle
+ * time, `wl-copy` and `wl-paste` for the clipboard, and `xdg-mime` and
+ * `xdg-settings` for the default protocol handler. Any other throws.
+ */
+export const runCommandSync = (
+  [program, ...args]: readonly string[],
+  options: RunOptions,
+): Ran =>
+  ranSync((streams) => {
+    switch (program) {
+      case "domicile":
+        return Bun.spawnSync(["domicile", ...args], streams);
+      case "wl-copy":
+        return Bun.spawnSync(["wl-copy", ...args], streams);
+      case "wl-paste":
+        return Bun.spawnSync(["wl-paste", ...args], streams);
+      case "xdg-mime":
+        return Bun.spawnSync(["xdg-mime", ...args], streams);
+      case "xdg-settings":
+        return Bun.spawnSync(["xdg-settings", ...args], streams);
+      default:
+        throw refused(program);
+    }
+  }, options);

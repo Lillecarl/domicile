@@ -54,9 +54,9 @@ export const DESK_PARTS: QuickSettingsParts = {
   useGestures: useDeskSoundGestures,
   // As the launcher runs it.
   useOpenSettings: () => {
-    const { processes } = useDomicile();
+    const domicile = useDomicile();
     return () => {
-      processes.launch(["domicile-settings"]);
+      domicile.processes.launch(["domicile-settings"]);
     };
   },
 };

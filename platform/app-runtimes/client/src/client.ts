@@ -20,8 +20,13 @@ import type { AppRequest } from "./wire-types";
 
 export type { AppRequest } from "./wire-types";
 
-/** The command that starts the host. */
-export const HOST = ["domicile-app-host"];
+/**
+ * Starts the host: an app passes
+ * `() => domicile.processes.spawn(["domicile-app-host"], { stdin: true })`,
+ * so the program it starts is written where its package's policy is checked,
+ * and this client can start nothing else.
+ */
+export type StartHost = () => ReturnType<Processes["spawn"]>;
 
 /** A reply the host gives to one request, without its `id`. */
 export type AppReply = z.output<typeof appReplySchema>;
@@ -52,7 +57,7 @@ export type AppHost = {
 
 /** What `spawnedAppHost` needs. */
 export type Options = {
-  processes: Pick<Processes, "spawn">;
+  spawn: StartHost;
   /**
    * Hears each event: a message without an `id`. Without it an event is a
    * bad message.
@@ -65,7 +70,7 @@ export type Options = {
  * again after it ends. A message the app cannot read, or a reply to nothing it
  * asked, stops the host.
  */
-export const spawnedAppHost = ({ onEvent, processes }: Options): AppHost => {
+export const spawnedAppHost = ({ onEvent, spawn }: Options): AppHost => {
   const pending = new Map<number, Pending>();
   let running: Promise<Subprocess> | undefined;
   let lastId = 0;
@@ -109,7 +114,7 @@ export const spawnedAppHost = ({ onEvent, processes }: Options): AppHost => {
 
   const connected = (): Promise<Subprocess> => {
     if (running === undefined) {
-      const starting = processes.spawn(HOST, { stdin: true }).then((spawned) =>
+      const starting = spawn().then((spawned) =>
         spawned.match({
           Err: (error) => {
             running = undefined;

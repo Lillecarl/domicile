@@ -11,8 +11,6 @@ import { reading } from "./reading";
 import type { AudioDesktop, Report, Timing } from "./sound-server";
 import { announcesAChange } from "./subscription";
 
-const SUBSCRIBE = ["pactl", "-f", "json", "subscribe"];
-
 /** See `SoundServer.watch`. */
 export const watchAudio = (
   domicile: AudioDesktop,
@@ -81,7 +79,12 @@ const subscribe = async (
   report: Report,
   signal: AbortSignal,
 ): Promise<Result<"ended", AudioError>> =>
-  (await domicile.processes.spawn(SUBSCRIBE, C_LOCALE))
+  (
+    await domicile.processes.spawn(
+      ["pactl", "-f", "json", "subscribe"],
+      C_LOCALE,
+    )
+  )
     .mapErr((error): AudioError => AudioError.Refused(error.message))
     .andThenAsync(async (subscription) => {
       const kill = () => {

@@ -40,8 +40,6 @@ const MINIMUM_SIZE = 32;
 /** The pointer button that resizes rather than moves. */
 const SECONDARY_BUTTON = 2;
 
-const TERMINAL_COMMAND = ["kitty"] as const;
-
 /** Prefix for errors about unknown commands. */
 const SHELL = "simple";
 
@@ -132,7 +130,7 @@ export const Shell = ({
   const onCommand = useEffectEvent(
     (args: readonly string[]): Result<"ran", string> => {
       if (args.join(" ") === "terminal") {
-        domicile.processes.launch(TERMINAL_COMMAND);
+        domicile.processes.launch(["kitty"]);
         return Ok("ran");
       } else {
         return Err(`${SHELL}: no command \`${args.join(" ")}\``);

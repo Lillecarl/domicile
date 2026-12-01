@@ -29,7 +29,11 @@ export const main: AppMain = (root, domicile) => {
   link.rel = "icon";
   link.href = icon;
   document.head.append(link);
-  const browser = hostBrowser(spawnedHost(domicile.processes));
+  const browser = hostBrowser(
+    spawnedHost(() =>
+      domicile.processes.spawn(["domicile-app-host"], { stdin: true }),
+    ),
+  );
   mount(() => (
     <ThemeProvider source={themes}>
       <App browser={browser} />

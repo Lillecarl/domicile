@@ -4,7 +4,6 @@
 
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
-import type { Processes } from "@domicile-desktop/sdk/desktop/processes";
 import type {
   Exit,
   Subprocess,
@@ -12,7 +11,7 @@ import type {
 } from "@domicile-desktop/sdk/system";
 import { Signal } from "@domicile-desktop/sdk/system";
 
-import { HOST } from "./client";
+import type { StartHost } from "./client";
 import { encodeFrame, frameDecoder } from "./frames";
 
 /** A started host process, as a test drives it. */
@@ -28,27 +27,22 @@ export type FakeProcess = {
 };
 
 /**
- * A `spawn` that starts fake processes, or fails with each of `failures`
+ * A `StartHost` that starts fake processes, or fails with each of `failures`
  * first.
  */
 export const fakeDesktop = (failures: SystemError[] = []) => {
-  const processes: FakeProcess[] = [];
-  const system: Pick<Processes, "spawn"> = {
-    spawn: (argv, options) => {
-      if (JSON.stringify(argv) !== JSON.stringify(HOST) || !options?.stdin) {
-        throw new Error(`Spawned ${argv.join(" ")}, not the app host`);
-      }
-      const failure = failures.shift();
-      return Promise.resolve(
-        failure === undefined ? Ok(fakeProcess(processes)) : Err(failure),
-      );
-    },
+  const hosts: FakeProcess[] = [];
+  const system: StartHost = () => {
+    const failure = failures.shift();
+    return Promise.resolve(
+      failure === undefined ? Ok(fakeProcess(hosts)) : Err(failure),
+    );
   };
-  return { processes, system };
+  return { hosts, system };
 };
 
-/** A process whose controls go in `processes`. */
-const fakeProcess = (processes: FakeProcess[]): Subprocess => {
+/** A process whose controls go in `hosts`. */
+const fakeProcess = (hosts: FakeProcess[]): Subprocess => {
   const stdout = pushed();
   const stderr = pushed();
   const { promise: exited, resolve: settle } =
@@ -62,7 +56,7 @@ const fakeProcess = (processes: FakeProcess[]): Subprocess => {
     stderr.close();
     settle(exit);
   };
-  processes.push({
+  hosts.push({
     answer: (message, split = 0) => {
       const frame = encodeFrame(message);
       stdout.push(frame.slice(0, split));
@@ -123,7 +117,7 @@ export const settled = () =>
  * of it.
  */
 export const started = async <Host, T>(
-  spawn: (processes: Pick<Processes, "spawn">) => Host,
+  spawn: (system: StartHost) => Host,
   ask: (host: Host) => T,
 ) => {
   const fake = fakeDesktop();

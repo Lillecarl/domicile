@@ -3,7 +3,7 @@
 // extensions it loads, configures and uninstalls, and its cameras and microphones. Every reply is
 // parsed. The protocol is `domicile_app_host`'s.
 
-import type { AppReply } from "@domicile-desktop/app-host-client";
+import type { AppReply, StartHost } from "@domicile-desktop/app-host-client";
 import { spawnedAppHost } from "@domicile-desktop/app-host-client";
 import type {
   MediaKind,
@@ -13,7 +13,6 @@ import type {
   SitePrivacyChange,
   Target,
 } from "@domicile-desktop/app-host-client/wire-types";
-import type { Processes } from "@domicile-desktop/sdk/desktop/processes";
 
 import type { ConfigPath } from "./config-document";
 
@@ -297,9 +296,7 @@ export type SettingsHost = {
  * The host as a process the app spawns, speaking framed JSON on its stdin and
  * stdout. It starts on the first request, and again after it ends.
  */
-export const spawnedHost = (
-  processes: Pick<Processes, "spawn">,
-): SettingsHost => {
+export const spawnedHost = (spawn: StartHost): SettingsHost => {
   const changes = new Set<() => void>();
   const { ask, start } = spawnedAppHost({
     onEvent: () => {
@@ -307,7 +304,7 @@ export const spawnedHost = (
         listener();
       }
     },
-    processes,
+    spawn,
   });
 
   return {

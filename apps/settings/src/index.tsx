@@ -29,7 +29,9 @@ export const main: AppMain = (root, domicile) => {
   link.rel = "icon";
   link.href = icon;
   document.head.append(link);
-  const settings = spawnedHost(domicile.processes);
+  const settings = spawnedHost(() =>
+    domicile.processes.spawn(["domicile-app-host"], { stdin: true }),
+  );
   const extensions = hostExtensions(settings);
   mount(() => (
     <ThemeProvider source={themes}>

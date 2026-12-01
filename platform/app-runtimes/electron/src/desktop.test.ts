@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 
 import type { MessageBus } from "dbus-next";
 import { sessionBus } from "dbus-next";
-import { chooseFile, chooseFileCommand, runCommandSync } from "./desktop";
+import {
+  chooseFile,
+  chooseFileCommand,
+  ranSync,
+  runCommandSync,
+} from "./desktop";
 import { startFakeDesktopBus } from "./desktop-bus-fixture";
 
 describe("the file chooser", () => {
@@ -69,25 +74,39 @@ describe("the file chooser", () => {
   });
 });
 
-describe("runCommandSync", () => {
+describe(ranSync, () => {
   it("gives a command's output, errors and exit code", () => {
     expect(
-      runCommandSync(["sh", "-c", "cat; echo oops >&2; exit 3"], {
-        input: Buffer.from("hi"),
-        output: true,
-      }),
+      ranSync(
+        (streams) =>
+          Bun.spawnSync(["sh", "-c", "cat; echo oops >&2; exit 3"], streams),
+        {
+          input: Buffer.from("hi"),
+          output: true,
+        },
+      ),
     ).toEqual({ code: 3, stderr: "oops\n", stdout: Buffer.from("hi") });
   });
 
   it("doesn't wait on a child the command leaves running", () => {
     const started = performance.now();
 
-    const ran = runCommandSync(["sh", "-c", "sleep 5 & echo served >&2"], {
-      output: false,
-    });
+    const ran = ranSync(
+      (streams) =>
+        Bun.spawnSync(["sh", "-c", "sleep 5 & echo served >&2"], streams),
+      { output: false },
+    );
 
     expect(ran.code).toBe(0);
     expect(ran.stderr).toBe("served\n");
     expect(performance.now() - started).toBeLessThan(4000);
+  });
+});
+
+describe(runCommandSync, () => {
+  it("refuses a program it doesn't name", () => {
+    expect(() =>
+      runCommandSync(["sh", "-c", "true"], { output: true }),
+    ).toThrow("the Electron runtime runs only the programs it names, not sh");
   });
 });

@@ -16,13 +16,14 @@ import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import type { SysfsHost } from "./read-backlight";
 import { levelOf, readBacklight } from "./read-backlight";
 
-/** Prints a line for each backlight uevent. */
-const UDEVADM = [
-  "udevadm",
-  "monitor",
-  "--kernel",
-  "--subsystem-match=backlight",
-];
+/** Starts a udevadm that prints a line for each backlight uevent. */
+const monitor = (host: WatchHost) =>
+  host.processes.spawn([
+    "udevadm",
+    "monitor",
+    "--kernel",
+    "--subsystem-match=backlight",
+  ]);
 
 /** How often to read again without a uevent: firmware keys may send none. */
 const BACKSTOP_MS = 120_000;
@@ -56,7 +57,7 @@ export const watchBrightness = async (
   onLevel: (level: number) => void,
   every: typeof everyInterval = everyInterval,
 ): Promise<Result<BrightnessWatch, SystemError>> =>
-  (await host.processes.spawn(UDEVADM)).map((udevadm) => {
+  (await monitor(host)).map((udevadm) => {
     const watch: Watching = {
       failure: undefined,
       reading: Promise.resolve(),
@@ -205,7 +206,7 @@ const respawn = async (
   host: WatchHost,
 ): Promise<Result<Subprocess, SystemError>> => {
   for (;;) {
-    const next = await host.processes.spawn(UDEVADM);
+    const next = await monitor(host);
     if (!isGone(next)) {
       return next;
     }

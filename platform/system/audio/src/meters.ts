@@ -67,9 +67,8 @@ export const meters = (
   };
 };
 
-/** `parec` arguments to record `meter` as mono floats, named as a meter. */
-const argv = (meter: Meter): string[] => [
-  "parec",
+/** `parec`'s arguments to record `meter` as mono floats, named as a meter. */
+const parecArguments = (meter: Meter): string[] => [
   meter.kind === MeterKind.Source
     ? `--device=${meter.name}`
     : `--monitor-stream=${meter.index.toString()}`,
@@ -94,8 +93,11 @@ const record = (
     process: undefined,
     stopped: false,
   };
-  domicile.processes
-    .spawn(argv(meter), C_LOCALE)
+  const starting = domicile.processes.spawn(
+    ["parec", ...parecArguments(meter)],
+    C_LOCALE,
+  );
+  starting
     .then(async (started) => {
       await started.match({
         Err: (error) => {

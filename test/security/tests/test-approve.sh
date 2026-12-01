@@ -128,8 +128,11 @@ expect "a PAGER with arguments works, as in git" "yes" \
 
 printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
 sed -n '/BEGIN PGP SIGNATURE/,/END PGP SIGNATURE/p' "$WORK/comment" > "$WORK/sig.asc"
-printf 'domicile-gate approve\nrepository cprussin/domicile\npull-request 7\nhead %s\n' "$HEAD_SHA" > "$WORK/message"
-expect "the comment holds a signature of the head" "0" \
+# The fingerprint of the findings, as the gate finds it at this head.
+held="$(GIT_DIR="$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" "$DOMICILE_GATE_FINDINGS" \
+  --base refs/gate/base --head "$HEAD_SHA" | jq -r .fingerprint)"
+printf 'domicile-gate approve\nrepository cprussin/domicile\npull-request 7\nheld %s\n' "$held" > "$WORK/message"
+expect "the comment holds a signature of the findings' fingerprint" "0" \
   "$(gpg --batch --verify "$WORK/sig.asc" "$WORK/message" 2>/dev/null; echo $?)"
 
 exit "$FAILED"

@@ -22,6 +22,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { isApproved, signaturesIn } from "./approval";
 import { findingsBetween, OWN_CHECKOUT } from "./findings-between";
+import { heldFingerprint } from "./held-fingerprint";
 import { runCommand } from "./run-command";
 import { verdict } from "./verdict";
 import { coveringCommits } from "./writeback-chain";
@@ -63,13 +64,13 @@ const required = <K extends keyof typeof values>(
   }
 };
 
-const subject = {
-  head: required("head"),
+const head = required("head");
+const pullRequest = {
   pullRequest: Number.parseInt(required("pull-request"), 10),
   repository: required("repository"),
 };
 const base = required("base");
-const findings = await findingsBetween(base, subject.head, OWN_CHECKOUT);
+const findings = await findingsBetween(base, head, OWN_CHECKOUT);
 const comments = commentPages
   .parse(JSON.parse(await readFile(required("comments"), "utf8")))
   .flat()
@@ -89,8 +90,10 @@ const approved =
   findings.length > 0 &&
   signatures.length > 0 &&
   (await withKeys(required("keys-url"), async (keys) => {
-    // The head, then each write-back's parent its approval carries over from.
-    for (const head of await coveringCommits(subject.head, stamped, {
+    // What it needs signed, by fingerprint, for as long as that stays the
+    // same; or, as approvals were signed before, the head or a write-back's
+    // parent the approval carries over from.
+    const heads = await coveringCommits(head, stamped, {
       findingsBetween: async (from, to) =>
         (await findingsBetween(from, to, OWN_CHECKOUT)).length,
       parentsOf: async (commit) =>
@@ -98,17 +101,18 @@ const approved =
           .trim()
           .split(" ")
           .slice(1),
-    })) {
-      if (
-        await isApproved({ ...subject, head }, signatures, {
-          fingerprints,
-          keys,
-        })
-      ) {
-        return true;
-      }
-    }
-    return false;
+    });
+    return isApproved(
+      [
+        {
+          ...pullRequest,
+          held: await heldFingerprint(findings, base, head),
+        },
+        ...heads.map((covering) => ({ ...pullRequest, head: covering })),
+      ],
+      signatures,
+      { fingerprints, keys },
+    );
   }));
 const result = verdict(findings, approved);
 await writeFile(required("summary"), result.summary);

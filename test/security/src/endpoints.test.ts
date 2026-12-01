@@ -98,6 +98,7 @@ describe("endpointFindings", () => {
       {
         path: "pkg/a.ts",
         rule: "new-endpoint",
+        subject: "pkg https://a.org/x",
         why: "pkg names https://a.org/x, which the capability policy does not list for it.",
       },
     ]);
@@ -142,6 +143,7 @@ describe("endpointFindings for a host built at run time", () => {
       {
         path: "pkg/b.ts",
         rule: "new-endpoint",
+        subject: "pkg/b.ts https://{}",
         why: "pkg/b.ts names https://{}, which can reach any host, and the capability policy does not list that file for it.",
       },
     ]);

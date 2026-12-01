@@ -69,6 +69,9 @@ export const supplyChainFindings = (
                   file.path,
                   "build-script",
                   "A new build script, which runs at build time.",
+                  new Bun.CryptoHasher("sha256")
+                    .update(file.after ?? "")
+                    .digest("hex"),
                 ),
               ]
             : [];
@@ -86,8 +89,11 @@ const newNames = (
   why: string,
 ): Finding[] => {
   const before = names(file.before ?? "");
-  return [...names(file.after ?? "")].some((name) => !before.has(name))
-    ? [finding(file.path, "new-dependency", why)]
+  const added = [...names(file.after ?? "")]
+    .filter((name) => !before.has(name))
+    .sort();
+  return added.length > 0
+    ? [finding(file.path, "new-dependency", why, JSON.stringify(added))]
     : [];
 };
 
@@ -124,6 +130,10 @@ const packageJsonFindings = (file: ChangedContent): Finding[] => {
           file.path,
           "install-script",
           "It changes which dependencies may run scripts when installed.",
+          JSON.stringify([
+            before.trustedDependencies,
+            after.trustedDependencies,
+          ]),
         ),
       ]
     : [];
@@ -144,6 +154,7 @@ const cargoTomlFindings = (file: ChangedContent): Finding[] => {
           file.path,
           "build-script",
           "It changes what runs at build time.",
+          JSON.stringify([build(file.before), build(file.after)]),
         ),
       ];
 };
@@ -156,14 +167,16 @@ const flakeLockFindings = (file: ChangedContent): Finding[] => {
       ).map(([name, node]) => [name, JSON.stringify(node.original)]),
     );
   const before = origins(file.before);
-  return [...origins(file.after)].some(
-    ([name, origin]) => before.get(name) !== origin,
-  )
+  const moved = [...origins(file.after)]
+    .filter(([name, origin]) => before.get(name) !== origin)
+    .sort();
+  return moved.length > 0
     ? [
         finding(
           file.path,
           "flake-input",
           "A flake input that is new or comes from somewhere else.",
+          JSON.stringify(moved),
         ),
       ]
     : [];
@@ -176,21 +189,23 @@ const nixFindings = (file: ChangedContent): Finding[] => {
   const places = (text: string) =>
     new Set([...text.matchAll(NIX_URL)].map(([, place]) => `${place}`));
   const known = places(before);
-  const fetches = (text: string) => text.match(NIX_FETCHES)?.length ?? 0;
-  return [...places(after)].some((place) => !known.has(place)) ||
-    fetches(after) > fetches(before)
+  const fetches = (text: string) => (text.match(NIX_FETCHES) ?? []).toSorted();
+  const fresh = [...places(after)].filter((place) => !known.has(place)).sort();
+  return fresh.length > 0 || fetches(after).length > fetches(before).length
     ? [
         finding(
           file.path,
           "nix-fetch",
           "It downloads from a new place at build time.",
+          JSON.stringify([fresh, fetches(before), fetches(after)]),
         ),
       ]
     : [];
 };
 
-const finding = (path: string, rule: string, why: string): Finding => ({
-  path,
-  rule,
-  why,
-});
+const finding = (
+  path: string,
+  rule: string,
+  why: string,
+  subject: string,
+): Finding => ({ path, rule, subject, why });

@@ -6,11 +6,18 @@ import { join } from "node:path";
 import { approvalMessage, isApproved, signaturesIn } from "./approval";
 
 const SUBJECT = { head: "abc123", pullRequest: 42, repository: "o/r" };
+const HELD = { held: "f00d", pullRequest: 42, repository: "o/r" };
 
 describe("approvalMessage", () => {
   it("names the repository, the pull request and the head", () => {
     expect(approvalMessage(SUBJECT)).toBe(
       "domicile-gate approve\nrepository o/r\npull-request 42\nhead abc123\n",
+    );
+  });
+
+  it("or the findings' fingerprint", () => {
+    expect(approvalMessage(HELD)).toBe(
+      "domicile-gate approve\nrepository o/r\npull-request 42\nheld f00d\n",
     );
   });
 });
@@ -63,11 +70,38 @@ describe("isApproved", () => {
   it("accepts an approver's signature of this head", async () => {
     const signature = await sign("approver@t", approvalMessage(SUBJECT));
     expect(
-      await isApproved(SUBJECT, [signature], {
+      await isApproved([HELD, SUBJECT], [signature], {
         fingerprints: [approver],
         keys: [keys],
       }),
     ).toBe(true);
+  });
+
+  it("accepts an approver's signature of the findings' fingerprint", async () => {
+    const signature = await sign("approver@t", approvalMessage(HELD));
+    expect(
+      await isApproved([HELD, SUBJECT], [signature], {
+        fingerprints: [approver],
+        keys: [keys],
+      }),
+    ).toBe(true);
+  });
+
+  it("refuses a signature of another fingerprint, as a head or for another pull request", async () => {
+    const signatures = await Promise.all([
+      sign("approver@t", approvalMessage({ ...HELD, held: "beef" })),
+      sign(
+        "approver@t",
+        approvalMessage({ head: "f00d", pullRequest: 42, repository: "o/r" }),
+      ),
+      sign("approver@t", approvalMessage({ ...HELD, pullRequest: 43 })),
+    ]);
+    expect(
+      await isApproved([HELD], signatures, {
+        fingerprints: [approver],
+        keys: [keys],
+      }),
+    ).toBe(false);
   });
 
   it("refuses a signature of another head, or by someone else", async () => {
@@ -77,7 +111,7 @@ describe("isApproved", () => {
     );
     const stranger = await sign("stranger@t", approvalMessage(SUBJECT));
     expect(
-      await isApproved(SUBJECT, [otherHead, stranger], {
+      await isApproved([HELD, SUBJECT], [otherHead, stranger], {
         fingerprints: [approver],
         keys: [keys],
       }),

@@ -30,6 +30,22 @@ describe("supplyChainFindings", () => {
       ).toEqual(["new-dependency bun.lock"]);
     });
 
+    it("names the new packages as what an approval covers, not the rest of the lockfile", () => {
+      const subject = (zodVersion: string) =>
+        supplyChainFindings([
+          {
+            after: lock([
+              zod(zodVersion),
+              '"@evil/pkg": ["@evil/pkg@1.0.0", "", {}, "sha512-y"]',
+            ]),
+            before: lock([zod("4.0.0")]),
+            path: "bun.lock",
+          },
+        ])[0]?.subject;
+      expect(subject("4.0.0")).toBe('["@evil/pkg"]');
+      expect(subject("4.1.0")).toBe(subject("4.0.0"));
+    });
+
     it("passes a new version, and a new workspace package", () => {
       expect(
         flagged([

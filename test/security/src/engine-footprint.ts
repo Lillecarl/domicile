@@ -23,12 +23,20 @@ export const engineFootprintFindings = (
       const edited = [
         ...(after ?? "").matchAll(/^diff --git a\/(\S+) /gmu),
       ].map(([, file]) => `${file}`);
+      const outside = [
+        ...new Set(
+          edited.map(dirname).filter((directory) => !allowed.has(directory)),
+        ),
+      ].sort();
       return [
-        ...(edited.some((file) => !allowed.has(dirname(file)))
+        ...(outside.length > 0
           ? [
               {
                 path,
                 rule: "engine-footprint",
+                // The directories, not the patch: the patch's code is not
+                // what this finding holds.
+                subject: JSON.stringify(outside),
                 why: "It edits a Chromium directory the series has not edited.",
               },
             ]

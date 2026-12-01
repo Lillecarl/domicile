@@ -45,6 +45,7 @@ export const capabilityFindings = (
       .map((capability) => ({
         path,
         rule: "new-capability",
+        subject: `${root} ${capability}`,
         why: `${root} gains ${capability}, which the capability policy does not give it.`,
       }));
   });

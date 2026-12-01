@@ -164,6 +164,9 @@ export const endpointFindings = (
       .map((endpoint) => ({
         path,
         rule: "new-endpoint",
+        subject: anyHost(endpoint)
+          ? `${path} ${endpoint}`
+          : `${root} ${endpoint}`,
         why: anyHost(endpoint)
           ? `${path} names ${endpoint}, which can reach any host, and the capability policy does not list that file for it.`
           : `${root} names ${endpoint}, which the capability policy does not list for it.`,

@@ -80,6 +80,14 @@ section() {
 # returns shown as ^[ and ^M, so it can't color, move or hide what is around it.
 plain() { sed -e "s/$esc/^[/g" -e 's/\r/^M/g'; }
 
+# Found before the pager, which runs in a subshell: the report's fingerprint
+# is what gets signed.
+if found="$(report)"; then
+  reported=yes
+else
+  reported=no
+fi
+
 echo "Pull request: https://github.com/$repo/pull/$pr"
 echo "This diff on GitHub: https://github.com/$repo/compare/$base_ref...$head"
 # The pager may quit before the end of a long diff, which ends what writes to it
@@ -90,7 +98,7 @@ set +e
   printf '%s[2mby %s, at %s%s[0m\n' "$esc" "$(jq -r .author.login <<< "$pr_json" | plain)" "$head" "$esc"
   section "What it says it does"
   jq -r '.body // ""' <<< "$pr_json" | plain | sed 's/^/  /'
-  if found="$(report)"; then
+  if [ "$reported" = yes ]; then
     section "Why it needs your approval ($(jq '.findings | length' <<< "$found") findings)"
     jq -r --arg rule "${esc}[1;33m" --arg check "${esc}[36m" --arg off "${esc}[0m" \
       '.findings | group_by(.rule) | to_entries[] |
@@ -107,7 +115,8 @@ set +e
   fi
   echo
   printf '%s[33m  Approving says you checked each of these in the diff below, and that the\n' "$esc"
-  printf '  change does what its description says and nothing else.%s[0m\n' "$esc"
+  printf '  change does what its description says and nothing else. It lasts while what\n'
+  printf '  these findings judged stays as it is: a merge or a change elsewhere keeps it.%s[0m\n' "$esc"
   section "Files changed ($(grep -c . <<< "$files" || true))"
   plain <<< "$files" | sed 's/^/  /'
   section "The diff"
@@ -126,17 +135,24 @@ if [ "${shown[1]}" -ne 0 ] || { [ "${shown[0]}" -ne 0 ] && [ "${shown[0]}" -ne 1
   echo "Couldn't show the pull request (exit ${shown[*]}), so there is nothing to sign." >&2
   exit 1
 fi
-read -r -p "Sign an approval of $head? [y/N] " answer
+read -r -p "Sign an approval of these findings, at $head? [y/N] " answer
 [ "$answer" = y ] || {
   echo "not approved"
   exit 1
 }
 
+# What the findings judged, by fingerprint, so a new head that leaves them as
+# they are keeps this approval. Without a report, only this head.
+if [ "$reported" = yes ]; then
+  subject="held $(jq -r .fingerprint <<< "$found")"
+else
+  subject="head $head"
+fi
 signature="$(
-  printf 'domicile-gate approve\nrepository %s\npull-request %s\nhead %s\n' "$repo" "$pr" "$head" \
+  printf 'domicile-gate approve\nrepository %s\npull-request %s\n%s\n' "$repo" "$pr" "$subject" \
     | gpg --armor --detach-sign ${DOMICILE_GATE_KEY:+--local-user "$DOMICILE_GATE_KEY"}
 )"
-gh pr comment "$pr" --repo "$repo" --body "Security gate approval of \`$head\`.
+gh pr comment "$pr" --repo "$repo" --body "Security gate approval of \`$head\`'s findings (\`$subject\`).
 
 \`\`\`
 $signature

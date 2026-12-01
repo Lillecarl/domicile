@@ -4,12 +4,15 @@ import { join } from "node:path";
 
 import { runCommand } from "./run-command";
 
-/** What an approval signs: one pull request at one head, in one repository. */
+/**
+ * What an approval signs, in one pull request of one repository: either the
+ * findings that need it, by their fingerprint (./held-fingerprint), which
+ * outlasts a new head that leaves them as they were, or one head.
+ */
 export type ApprovalSubject = {
-  readonly head: string;
   readonly pullRequest: number;
   readonly repository: string;
-};
+} & ({ readonly held: string } | { readonly head: string });
 
 const SIGNATURE =
   /-----BEGIN PGP SIGNATURE-----\n[\s\S]+?-----END PGP SIGNATURE-----/g;
@@ -20,7 +23,7 @@ export const approvalMessage = (subject: ApprovalSubject): string =>
     "domicile-gate approve",
     `repository ${subject.repository}`,
     `pull-request ${subject.pullRequest}`,
-    `head ${subject.head}`,
+    "held" in subject ? `held ${subject.held}` : `head ${subject.head}`,
     "",
   ].join("\n");
 
@@ -34,28 +37,38 @@ export type Approvers = {
 };
 
 /**
- * Whether any signature is a good signature of the subject by a subkey of an
- * approver's primary key. The keys files can come from anywhere: GnuPG takes a
+ * Whether any signature is a good signature of any of the subjects by a subkey
+ * of an approver's primary key. The keys files can come from anywhere: GnuPG takes a
  * subkey only with its primary key's binding signature, so whoever serves it
  * cannot add a key that passes for an approver's.
  */
 export const isApproved = async (
-  subject: ApprovalSubject,
+  subjects: readonly ApprovalSubject[],
   signatures: readonly string[],
   approvers: Approvers,
 ): Promise<boolean> => {
   const home = await mkdtemp(join(tmpdir(), "domicile-gate-"));
   try {
-    const message = join(home, "message");
     // GnuPG merges the copies, so the newest expiry of each subkey wins.
     await gpg(home, ["--import", ...approvers.keys]);
-    await writeFile(message, approvalMessage(subject));
-    const signers = await Promise.all(
+    const messages = await Promise.all(
+      subjects.map(async (subject, index) => {
+        const file = join(home, `message-${index}`);
+        await writeFile(file, approvalMessage(subject));
+        return file;
+      }),
+    );
+    const files = await Promise.all(
       signatures.map(async (signature, index) => {
         const file = join(home, `signature-${index}.asc`);
         await writeFile(file, `${signature}\n`);
-        return goodSigner(home, file, message);
+        return file;
       }),
+    );
+    const signers = await Promise.all(
+      files.flatMap((signature) =>
+        messages.map((message) => goodSigner(home, signature, message)),
+      ),
     );
     return signers.some(
       (signer) =>

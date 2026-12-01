@@ -5,11 +5,13 @@
  *
  *   bun src/findings.ts --checkout <main> --base <commit> --head <commit>
  *
- * Prints `{"head", "findings": [{rule, path, why, verify}]}`.
+ * Prints `{"head", "fingerprint", "findings": [{rule, path, why, verify}]}`, where
+ * `fingerprint` is what an approval signs (./held-fingerprint).
  */
 import { parseArgs } from "node:util";
 
 import { findingsBetween, reportOf } from "./findings-between";
+import { heldFingerprint } from "./held-fingerprint";
 
 const { values } = parseArgs({
   options: {
@@ -23,6 +25,10 @@ const { base, checkout, head } = values;
 if (base === undefined || checkout === undefined || head === undefined) {
   throw new Error("--checkout, --base and --head are required");
 }
+const findings = await findingsBetween(base, head, { checkout });
 process.stdout.write(
-  `${JSON.stringify(reportOf(head, await findingsBetween(base, head, { checkout })))}\n`,
+  `${JSON.stringify({
+    ...reportOf(head, findings),
+    fingerprint: await heldFingerprint(findings, base, head),
+  })}\n`,
 );

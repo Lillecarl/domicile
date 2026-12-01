@@ -84,6 +84,50 @@ expect "nor to a stamped write-back that needs approval itself" \
   '{"description":"1 finding needs a signed approval","state":"failure"}' \
   "$(gate "$writeback_ci" "$comments" "$writeback_ci" "$writeback" 2>/dev/null)"
 
+# An approval of what the findings judged, by fingerprint, rather than a head.
+held_of() { # head
+  bun "$ROOT/src/findings.ts" --checkout "$ROOT/../.." --base "$base" --head "$1" | jq -r .fingerprint
+}
+signed_held() { # fingerprint [pull request]
+  printf 'domicile-gate approve\nrepository o/r\npull-request %s\nheld %s\n' "${2:-7}" "$1" \
+    | gpg --batch --armor --detach-sign > "$WORK/held.asc"
+  jq -n --rawfile sig "$WORK/held.asc" '[[{body: $sig}]]'
+}
+git checkout -q -B held "$ci"
+held="$(signed_held "$(held_of "$ci")")"
+expect "a signature of the findings approves the head it was made at" \
+  '{"description":"Approved: 1 finding","state":"success"}' "$(gate "$ci" "$held" 2>/dev/null)"
+echo z > src/c.ts
+git add . && git commit -q -m "more code"
+expect "and a later head whose findings judged the same" \
+  '{"description":"Approved: 1 finding","state":"success"}' "$(gate "$(git rev-parse HEAD)" "$held" 2>/dev/null)"
+git checkout -q -B moved-base "$base"
+mkdir -p src && echo w > src/main-moved.ts
+git add . && git commit -q -m "main moves on"
+moved="$(git rev-parse HEAD)"
+git checkout -q held
+git merge -q --no-edit "$moved"
+expect "and a merge of the base branch, once it moved on" \
+  '{"description":"Approved: 1 finding","state":"success"}' \
+  "$(base="$moved" gate "$(git rev-parse HEAD)" "$held" 2>/dev/null)"
+echo z > .github/workflows/ci.yml
+git add . && git commit -q -m "change the workflow"
+expect "but not one that changes what a finding judged" \
+  '{"description":"1 finding needs a signed approval","state":"failure"}' "$(gate "$(git rev-parse HEAD)" "$held" 2>/dev/null)"
+expect "nor another pull request with the same findings" \
+  '{"description":"1 finding needs a signed approval","state":"failure"}' \
+  "$(gate "$ci" "$(signed_held "$(held_of "$ci")" 8)" 2>/dev/null)"
+git checkout -q -B other-base "$base"
+mkdir -p .github/workflows && echo v > .github/workflows/ci.yml
+git add . && git commit -q -m "the base has the workflow already"
+other_base="$(git rev-parse HEAD)"
+git checkout -q -B carried "$other_base"
+echo x > .github/workflows/ci.yml
+git add . && git commit -q -m "the same workflow, onto another base"
+expect "nor the same file carried onto a base where it changes something else" \
+  '{"description":"1 finding needs a signed approval","state":"failure"}' \
+  "$(base="$other_base" gate "$(git rev-parse HEAD)" "$held" 2>/dev/null)"
+
 mv "$WORK/keys.asc" "$WORK/gone.asc"
 gate "$ci" "$comments" > /dev/null 2>&1
 expect "every key source down fails the gate" "1" "$?"

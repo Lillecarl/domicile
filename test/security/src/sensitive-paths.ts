@@ -74,16 +74,25 @@ export const policyFindings = (
 ): Finding[] =>
   contents
     .filter(({ path }) => isPolicyFile(path))
-    .filter(({ after, before }) => {
+    .flatMap(({ after, before, path }) => {
       const was = policyKeysOf(before);
       const is = policyKeysOf(after);
-      return was === undefined || is === undefined || was !== is;
-    })
-    .map(({ path }) => ({
-      path,
-      rule: "sensitive-path",
-      why: "It changes what a package may use or the addresses it may name, which the checks and the engine enforce.",
-    }));
+      if (was !== undefined && is !== undefined && was === is) {
+        return [];
+      }
+      // The policy keys, so an approval of them outlasts edits to the rest of
+      // the file; the whole file when either side does not parse.
+      return [
+        {
+          path,
+          ...(was === undefined || is === undefined
+            ? {}
+            : { subject: JSON.stringify([was, is]) }),
+          rule: "sensitive-path",
+          why: "It changes what a package may use or the addresses it may name, which the checks and the engine enforce.",
+        },
+      ];
+    });
 
 /** Flags every changed file, at its old or new path, that CI or the gate is built from. */
 export const sensitivePathFindings = (

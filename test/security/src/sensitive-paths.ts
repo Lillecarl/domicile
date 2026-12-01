@@ -1,7 +1,7 @@
 import type { ChangedContent } from "./changed-content";
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
-import { sortedKeys } from "./sorted-keys";
+import { readPolicyChange, rootOfManifest } from "./policy-changes";
 import { GENERATED } from "./unreadable-code";
 
 const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
@@ -26,73 +26,57 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
     })),
   ];
 
-/**
- * The keys of a package's policy that grant what a package may do: what it may
- * use, the addresses it may name and the unreadable files it may hold. The
- * gate holds only what could be a security problem, so its layer, layer
- * exceptions and cluster reasons, which only say how code is laid out, change
- * freely.
- */
-const POLICY_KEYS = ["capabilities", "endpoints", "files"] as const;
-
 // A package's policy is the `policy` key of its package.json.
 const POLICY = new Bun.Glob("{package.json,**/package.json}");
-
-/**
- * The policy keys of a package.json's text, as one comparable string, or
- * `undefined` if it or its policy is not a JSON object.
- */
-const policyKeysOf = (text: string | undefined): string | undefined => {
-  let parsed: unknown;
-  try {
-    // A file added or removed: its policy against none.
-    parsed = JSON.parse(text ?? "{}");
-  } catch {
-    return undefined;
-  }
-  const isObject = (value: unknown): value is Record<string, unknown> =>
-    value !== null && typeof value === "object" && !Array.isArray(value);
-  if (!isObject(parsed)) {
-    return undefined;
-  }
-  const policy = parsed.policy ?? {};
-  if (!isObject(policy)) {
-    return undefined;
-  }
-  return JSON.stringify(POLICY_KEYS.map((key) => sortedKeys(policy[key])));
-};
 
 /** Whether `path` is a package.json, whose policy {@link policyFindings} reads. */
 export const isPolicyFile = (path: string): boolean => POLICY.match(path);
 
 /**
- * Flags each changed package.json whose policy's keys changed, or that does
- * not parse, at its old and new text: its other keys are left to the other
- * rules.
+ * Flags each changed package.json whose policy grants something new: an entry
+ * added, or one whose terms or why changed. An entry only removed narrows
+ * what the package may do, so it goes through. Its other keys are left to the
+ * other rules, and its layout keys are no security matter. One whose policy
+ * doesn't read is held whole.
  */
 export const policyFindings = (
   contents: readonly ChangedContent[],
 ): Finding[] =>
   contents
     .filter(({ path }) => isPolicyFile(path))
-    .flatMap(({ after, before, path }) => {
-      const was = policyKeysOf(before);
-      const is = policyKeysOf(after);
-      if (was !== undefined && is !== undefined && was === is) {
-        return [];
+    .flatMap((content): Finding[] => {
+      const read = readPolicyChange(rootOfManifest(content.path), content, []);
+      if ("error" in read) {
+        return [
+          {
+            path: content.path,
+            rule: "sensitive-path",
+            why: "Its policy doesn't read, so the gate can't tell what it grants.",
+          },
+        ];
       }
-      // The policy keys, so an approval of them outlasts edits to the rest of
-      // the file; the whole file when either side does not parse.
-      return [
-        {
-          path,
-          ...(was === undefined || is === undefined
-            ? {}
-            : { subject: JSON.stringify([was, is]) }),
-          rule: "sensitive-path",
-          why: "It changes what a package may use, the addresses it may name or the unreadable files it may hold, which the checks and the engine enforce.",
-        },
-      ];
+      // What each grant says, without where it's used or what to check, so an
+      // approval of it outlasts edits to the code and to the rest of the file.
+      const grants = read.changes
+        .filter(({ op }) => op !== "removed")
+        .map(({ entry, key, op, title, was, why }) => ({
+          entry,
+          key,
+          op,
+          title,
+          was,
+          why,
+        }));
+      return grants.length === 0
+        ? []
+        : [
+            {
+              path: content.path,
+              rule: "sensitive-path",
+              subject: JSON.stringify(grants),
+              why: "It lets a package use, name or hold something new, which the checks and the engine enforce.",
+            },
+          ];
     });
 
 /** Flags every changed file, at its old or new path, that CI or the gate is built from. */

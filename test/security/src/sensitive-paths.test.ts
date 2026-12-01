@@ -75,7 +75,53 @@ describe("policyFindings", () => {
       ),
     ).toBe(1);
     expect(flagged(undefined, { capabilities: { process: "w" } })).toBe(1);
-    expect(flagged({ capabilities: { process: "w" } }, undefined)).toBe(1);
+    expect(
+      flagged(
+        { capabilities: { process: "w" } },
+        { capabilities: { process: "x" } },
+      ),
+    ).toBe(1);
+    expect(
+      flagged(
+        { files: { "a.wasm": { sha256: "a".repeat(64), why: "w" } } },
+        { files: { "a.wasm": { sha256: "b".repeat(64), why: "w" } } },
+      ),
+    ).toBe(1);
+  });
+
+  it("lets a removal through, and holds what comes with it", () => {
+    expect(flagged({ capabilities: { process: "w" } }, undefined)).toBe(0);
+    expect(flagged({ capabilities: { process: "w" } }, {})).toBe(0);
+    expect(
+      flagged(
+        { endpoints: { "https://a.test": { kind: "fetched", why: "a" } } },
+        {},
+      ),
+    ).toBe(0);
+    expect(
+      flagged(
+        { files: { "a.wasm": { sha256: "a".repeat(64), why: "w" } } },
+        { layer: "app" },
+      ),
+    ).toBe(0);
+    expect(
+      flagged(
+        { capabilities: { network: "w", process: "w" } },
+        { capabilities: { environment: "w", network: "w" } },
+      ),
+    ).toBe(1);
+  });
+
+  it("keeps an approval of a grant through later removals", () => {
+    const subject = (before: object) =>
+      policyFindings([
+        {
+          after: policy({ capabilities: { network: "w" } }),
+          before: policy(before),
+          path: "apps/history/package.json",
+        },
+      ])[0]?.subject;
+    expect(subject({})).toBe(subject({ capabilities: { process: "w" } }));
   });
 
   it("lets a change to layout alone, or to key order, through", () => {

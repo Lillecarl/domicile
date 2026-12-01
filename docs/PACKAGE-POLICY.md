@@ -31,10 +31,11 @@ can read what a package may do. The policy in
 
 The security gate checks a pull request's code against the policy at its head.
 Code that does what its package's policy does not allow fails the gate, and no
-signature passes it. A change to a policy's `capabilities`, `endpoints` or
-`files` is a `sensitive-path` finding, so it merges only with a signed approval
-of its short diff: those say what a package may use, name and hold unreadable.
-So a pull request that adds a call and the entry allowing it asks only for the
+signature passes it. An entry added to a policy's `capabilities`, `endpoints` or
+`files`, or one whose terms or why changed, is a `sensitive-path` finding, so it
+merges only with a signed approval of its short diff: those say what a package
+may use, name and hold unreadable. An entry only removed narrows what the
+package may do, so it needs no signature. So a pull request that adds a call and the entry allowing it asks only for the
 entry to be signed. Its layer, layer exceptions and cluster reasons only say how
 code is laid out, which the checks enforce but the gate leaves alone, since it
 holds only what could be a security problem. The rest of `package.json`, such as

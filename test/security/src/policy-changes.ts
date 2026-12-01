@@ -307,30 +307,72 @@ const DESCRIBERS: {
 };
 
 /**
- * The policy a package.json's text holds, or `{}` for none. One that doesn't
- * parse, or has a key nobody describes, throws: approve shows no report rather
- * than leave a change out.
+ * The policy a package.json's text holds, `{}` for none, or why it doesn't
+ * read: the text doesn't parse, or its policy has a key nobody describes.
  */
-const policyOf = (path: string, text: string | undefined): PackagePolicy => {
-  const parsed = MANIFEST.safeParse(JSON.parse(text ?? "{}"));
-  if (!parsed.success) {
-    throw new Error(`${path}'s policy doesn't read: ${parsed.error.message}`);
+const readPolicyOf = (
+  text: string | undefined,
+): { policy: PackagePolicy } | { error: string } => {
+  let json: unknown;
+  try {
+    json = JSON.parse(text ?? "{}");
+  } catch (error) {
+    return { error: String(error) };
   }
-  return parsed.data.policy ?? {};
+  const parsed = MANIFEST.safeParse(json);
+  return parsed.success
+    ? { policy: parsed.data.policy ?? {} }
+    : { error: parsed.error.message };
 };
 
-/** The changes to the policy of one package.json, as an approver reads them. */
+/**
+ * The changes to the policy of one package.json, or why either side doesn't
+ * read.
+ */
+export const readPolicyChange = (
+  root: string,
+  content: ChangedContent,
+  added: readonly AddedLine[],
+): { changes: PolicyChange[] } | { error: string } => {
+  const before = readPolicyOf(content.before);
+  if ("error" in before) {
+    return before;
+  }
+  const after = readPolicyOf(content.after);
+  if ("error" in after) {
+    return after;
+  }
+  const context = { added, root };
+  return {
+    changes: Object.values(DESCRIBERS).flatMap((describe) =>
+      describe === undefined
+        ? []
+        : describe(before.policy, after.policy, context),
+    ),
+  };
+};
+
+/**
+ * The changes to the policy of one package.json, as an approver reads them.
+ * One that doesn't read throws: approve shows no report rather than leave a
+ * change out.
+ */
 export const describePolicyChange = (
   root: string,
   content: ChangedContent,
   added: readonly AddedLine[],
 ): PolicyChange[] => {
-  const before = policyOf(content.path, content.before);
-  const after = policyOf(content.path, content.after);
-  const context = { added, root };
-  return Object.values(DESCRIBERS).flatMap((describe) =>
-    describe === undefined ? [] : describe(before, after, context),
-  );
+  const read = readPolicyChange(root, content, added);
+  if ("error" in read) {
+    throw new Error(`${content.path}'s policy doesn't read: ${read.error}`);
+  }
+  return read.changes;
+};
+
+/** The package a package.json at `path` is the manifest of, `.` for the repository's. */
+export const rootOfManifest = (path: string): string => {
+  const slash = path.lastIndexOf("/");
+  return slash === -1 ? "." : path.slice(0, slash);
 };
 
 /** Each changed package.json's policy changes, leaving out those with none. */
@@ -341,8 +383,7 @@ export const policyChanges = (
   contents
     .filter(({ path }) => /(?:^|\/)package\.json$/u.test(path))
     .flatMap((content) => {
-      const slash = content.path.lastIndexOf("/");
-      const root = slash === -1 ? "." : content.path.slice(0, slash);
+      const root = rootOfManifest(content.path);
       const changes = describePolicyChange(root, content, added);
       return changes.length === 0
         ? []

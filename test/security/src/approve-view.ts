@@ -1,6 +1,6 @@
 /**
  * What `approve` shows of a pull request's findings, in color for `less -R`:
- * first what changed in each package's policy, read as sentences; then the
+ * first what fails whatever is signed, if anything; then what changed in each package's policy, read as sentences; then the
  * new dependencies; then each other file with a finding, with what to check
  * and its diff; and last everything else, with the raw diffs of the policy
  * files too, so nothing the sentences leave out goes unseen.
@@ -15,6 +15,9 @@ import type { runCommand } from "./run-command";
 /** A finding as `approve` shows it, with what to check. */
 export type ShownFinding = Finding & { readonly verify: string };
 
+/** A refused finding as `approve` shows it, with how to fix it. */
+export type RefusedFinding = Finding & { readonly fix: string };
+
 const ESC = "\x1b";
 const paint = (codes: string, text: string): string =>
   `${ESC}[${codes}m${text}${ESC}[0m`;
@@ -22,6 +25,7 @@ const bold = (text: string) => paint("1", text);
 const dim = (text: string) => paint("2", text);
 const cyan = (text: string) => paint("36", text);
 const rule = (text: string) => paint("1;33", text);
+const refusal = (text: string) => paint("1;31", text);
 
 /**
  * Text from the pull request with its control characters shown as `^[`, `^M`
@@ -81,6 +85,7 @@ const OPS: Readonly<Record<PolicyChange["op"], string>> = {
 const LABELS: Readonly<Record<string, string>> = {
   capabilities: "capability",
   endpoints: "endpoint",
+  files: "pinned file",
 };
 
 const describeChange = (change: PolicyChange): string => {
@@ -200,6 +205,7 @@ export const approveView = async ({
   files,
   findings,
   head,
+  refused,
   run,
 }: {
   readonly base: string;
@@ -207,6 +213,7 @@ export const approveView = async ({
   readonly files: readonly ChangedFile[];
   readonly findings: readonly ShownFinding[];
   readonly head: string;
+  readonly refused: readonly RefusedFinding[];
   readonly run: typeof runCommand;
 }): Promise<string> => {
   const diffs = diffsByPath(
@@ -259,7 +266,24 @@ export const approveView = async ({
       ? [plural(otherCount, policyCount > 0 ? "other finding" : "finding")]
       : []),
   ];
-  let view = section(`Why it needs your approval (${counts.join(", ")})`);
+  let view = "";
+  if (refused.length > 0) {
+    const refusedWidth = Math.max(...refused.map(({ rule }) => rule.length));
+    view += section(
+      `What fails whatever you sign (${plural(refused.length, "problem")})`,
+    );
+    view += refused
+      .map(
+        (finding) =>
+          `  ${refusal(shown(finding.rule).padEnd(refusedWidth))}  ${shown(finding.path)}\n`,
+      )
+      .join("");
+    view += `\n${paint(
+      "31",
+      "  No signature passes these: fix them, then approve the new head. Each\n  is shown with its file below.",
+    )}\n`;
+  }
+  view += section(`Why it needs your approval (${counts.join(", ")})`);
   view += index
     .map(
       ([label, text]) =>
@@ -294,13 +318,25 @@ export const approveView = async ({
     view += `      ${cyan("Check:")} ${wrapped(found[0]?.verify ?? "", 13)}\n`;
   }
 
-  const byPath = Map.groupBy(others, ({ path }) => path);
+  // Each file with a refused or held finding, refused ones first.
+  const byPath = Map.groupBy<string, RefusedFinding | ShownFinding>(
+    [...refused, ...others],
+    ({ path }) => path,
+  );
   for (const [path, found] of byPath) {
     view += section(shown(path));
     for (const finding of found) {
-      view += `  ${rule(shown(finding.rule))}  ${wrapped(shown(finding.why), finding.rule.length + 4)}\n`;
+      const label = "fix" in finding ? refusal : rule;
+      view += `  ${label(shown(finding.rule))}  ${wrapped(shown(finding.why), finding.rule.length + 4)}\n`;
     }
-    for (const verify of new Set(found.map(({ verify }) => verify))) {
+    for (const fix of new Set(
+      found.flatMap((finding) => ("fix" in finding ? [finding.fix] : [])),
+    )) {
+      view += `  ${paint("31", "Fix:")} ${wrapped(fix, 7)}\n`;
+    }
+    for (const verify of new Set(
+      found.flatMap((finding) => ("verify" in finding ? [finding.verify] : [])),
+    )) {
       view += `  ${cyan("Check:")} ${wrapped(verify, 9)}\n`;
     }
     const diff = diffs.get(path);

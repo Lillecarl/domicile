@@ -81,9 +81,12 @@ section() {
 plain() { sed -e "s/$esc/^[/g" -e 's/\r/^M/g'; }
 
 # Found before the pager, which runs in a subshell: the report's fingerprint
-# is what gets signed.
+# is what gets signed, and whether anything is refused decides whether there
+# is anything to sign.
+refused=0
 if found="$(report)"; then
   reported=yes
+  refused="$(jq '.refused | length' <<< "$found")"
 else
   reported=no
 fi
@@ -99,8 +102,9 @@ set +e
   section "What it says it does"
   jq -r '.body // ""' <<< "$pr_json" | plain | sed 's/^/  /'
   if [ "$reported" = yes ]; then
-    # Policy changes as sentences, then each file with a finding and its diff,
-    # then everything else: escaped and colored by src/approve-view.ts.
+    # What fails whatever is signed, then policy changes as sentences, then
+    # each file with a finding and its diff, then everything else: escaped
+    # and colored by src/approve-view.ts.
     jq -r .view <<< "$found"
   else
     section "Why it needs your approval"
@@ -127,6 +131,11 @@ shown=("${PIPESTATUS[@]}")
 set -e
 if [ "${shown[1]}" -ne 0 ] || { [ "${shown[0]}" -ne 0 ] && [ "${shown[0]}" -ne 141 ]; }; then
   echo "Couldn't show the pull request (exit ${shown[*]}), so there is nothing to sign." >&2
+  exit 1
+fi
+# A signature can't pass a refused finding, so there is nothing to sign yet.
+if [ "$refused" -gt 0 ]; then
+  echo "Not signing: $refused problem(s) fail the gate whatever is signed. Fix them, then approve the new head." >&2
   exit 1
 fi
 read -r -p "Sign an approval of these findings, at $head? [y/N] " answer

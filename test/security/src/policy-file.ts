@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { CAPABILITIES } from "./capabilities";
-import type { Policy } from "./policy";
+import type { PackagePolicy, Policy } from "./policy";
+import { runCommand } from "./run-command";
 
 /**
  * Each package's policy is the `policy` key of the manifest of this name at the
@@ -38,6 +39,18 @@ export const PACKAGE_POLICY = z.strictObject({
         // Empty only for a new endpoint the generator added: the tree test
         // refuses it until someone picks one.
         kind: z.enum(KINDS).or(z.literal("")),
+        why: z.string(),
+      }),
+    )
+    .optional(),
+  // A file the gate would refuse to read (a binary, an encoded blob, a
+  // minified or escaped line, a symlink), by its path in the package, pinned
+  // to its contents, with why it has to be that way.
+  files: z
+    .record(
+      z.string(),
+      z.strictObject({
+        sha256: z.string().regex(/^[0-9a-f]{64}$/u),
         why: z.string(),
       }),
     )
@@ -77,3 +90,42 @@ export const readPolicy = async (
       )
     ).flat(),
   );
+
+/**
+ * Every package's policy at `commit`, in the repository git runs in: each of
+ * `roots` whose package.json there has a policy that parses. A package
+ * without one may use nothing; one whose policy does not parse is held by the
+ * gate's policy rule.
+ */
+export const readPolicyAt = async (
+  commit: string,
+  roots: readonly string[],
+): Promise<Policy> => {
+  const files = new Set(
+    (await runCommand(["git", "ls-tree", "-r", "-z", "--name-only", commit]))
+      .split("\0")
+      .filter((path) => path.endsWith(POLICY_FILE)),
+  );
+  const policies = await Promise.all(
+    roots
+      .filter((root) => files.has(`${root}/${POLICY_FILE}`))
+      .map(async (root): Promise<[string, PackagePolicy][]> => {
+        const text = await runCommand([
+          "git",
+          "show",
+          `${commit}:${root}/${POLICY_FILE}`,
+        ]);
+        let json: unknown;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          return [];
+        }
+        const parsed = MANIFEST.safeParse(json);
+        return parsed.success && parsed.data.policy !== undefined
+          ? [[root, parsed.data.policy]]
+          : [];
+      }),
+  );
+  return Object.fromEntries(policies.flat());
+};

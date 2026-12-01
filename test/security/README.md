@@ -1,7 +1,17 @@
 # @domicile-desktop/test-security
 
-The security gate. It fails a pull request whose changes need a person's
-approval until that person signs an approval of its head.
+The security gate. Security, like code quality, is enforced by checks; the
+security checks are backed by a policy, and only a change to that policy needs a
+person's approval. So the gate does two things:
+
+- It **refuses** code that does what its package's policy does not allow, or
+  what no policy may. No signature passes it: fix the code, or change the policy.
+- It **holds** a change to the policy, or to what enforces it, until a person
+  signs an approval of the pull request's head.
+
+Code is checked against the policy at the pull request's head, so a pull request
+that adds a call and the policy entry allowing it asks only for a signature of
+the policy change.
 
 ```sh
 bun run turbo test --filter=@domicile-desktop/test-security
@@ -22,27 +32,41 @@ bun run turbo test --filter=@domicile-desktop/test-security
 
 ## Findings
 
+### Held for a signature
+
 | Rule | Flags |
 |---|---|
-| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), to a package's `package.json` `policy`'s `capabilities` or `endpoints` (what a package may use or name), to what configures what CI runs, installs or updates (`turbo.json`, `bunfig.toml`, `renovate.json`, `.gitattributes`, `.gitmodules`, `.npmrc`), or to the check that proves a generated file. The gate holds only what could be a security problem: code-quality settings, such as lint rules, layers, cluster reasons or the clone baseline, change freely. |
-| `hidden-text` | A bidi control or an invisible character. |
-| `lookalike-url` | A URL whose host holds a character outside ASCII. |
-| `link-or-submodule` | A symlink or a submodule. |
-| `new-capability` | Shipped code that uses network, process, environment or dynamic-global access its package lacks in its `package.json` policy ([docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md)). |
-| `new-endpoint` | Shipped desktop code that names a URL its package lacks in the capability policy, where each endpoint also says its kind and why it is reached (a test fails on one that doesn't). Query and fragment are dropped and interpolations read `{}`; reserved test hosts and loopback are not endpoints. |
+| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), to a package's `package.json` `policy`'s `capabilities`, `endpoints` or `files` (what a package may use, name or hold unreadable), to what configures what CI runs, installs or updates (`turbo.json`, `bunfig.toml`, `renovate.json`, `.gitattributes`, `.gitmodules`, `.npmrc`), or to the check that proves a generated file. Code-quality settings, such as lint rules, layers, cluster reasons or the clone baseline, are not security policy and change freely. |
 | `engine-footprint` | An engine patch that edits a Chromium directory not in `engine-footprint.json`. |
 | `engine-network` | An engine patch that edits Chromium's network, sync, crash, metrics, update or sign-in code. |
-| `binary-file` | A binary file, other than an image, video or font. |
-| `unusual-name` | A file name with a control character in it. |
 | `dynamic-code` | An added `eval(` or `new Function(`. |
-| `encoded-text` | In JS or TS: `String.fromCharCode`, `atob(` or a `\x` escape. |
-| `encoded-blob` | A base64 run of 200 characters or a hex run of 128. |
-| `minified` | In JS or TS: an added line over 1000 characters. |
 | `new-dependency` | A package new to `bun.lock`, or a crate from crates.io or git new to `Cargo.lock`. A new version passes. |
 | `install-script` | A change to `trustedDependencies`, which lets a dependency run scripts on install. |
 | `build-script` | A new `build.rs`, or a change to a crate's `build` or `proc-macro`. |
 | `flake-input` | A `flake.lock` input that is new or whose origin changed. A new revision passes. |
 | `nix-fetch` | In a `.nix` file: a URL to a new place (host and first two path segments), another fetcher, or a new fixed-output derivation. |
+
+### Refused
+
+| Rule | Flags |
+|---|---|
+| `new-capability` | Shipped code that uses network, process, environment or dynamic-global access its package lacks in its `package.json` policy ([docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md)). |
+| `new-endpoint` | Shipped desktop code that names a URL its package lacks in its policy, where each endpoint also says its kind and why it is reached (a test fails on one that doesn't). Query and fragment are dropped and interpolations read `{}`; reserved test hosts and loopback are not endpoints. |
+| `binary-file` | A binary file, other than an image, video or font, that its package's policy does not pin in `files`. |
+| `encoded-text` | In JS or TS: `String.fromCharCode`, `atob(` or a `\x` escape, in a file its package's policy does not pin. |
+| `encoded-blob` | A base64 run of 200 characters or a hex run of 128, in a file its package's policy does not pin. |
+| `minified` | In JS or TS: an added line over 1000 characters, in a file its package's policy does not pin. |
+| `symlink` | A symlink its package's policy does not pin. |
+| `submodule` | A submodule. |
+| `hidden-text` | A bidi control or an invisible character. |
+| `lookalike-url` | A URL whose host holds a character outside ASCII. |
+| `unusual-name` | A file name with a control character in it. |
+
+A file pinned in its package's policy `files` is pinned by the sha256 of its
+contents (of its target, for a symlink), by its path in the package, with why it
+has to be that way. Changing the file changes its hash, so a new version is a
+policy change too. The tree test fails on a pin that names no file, the wrong
+hash or no reason.
 
 Generated files (`GENERATED` in `src/unreadable-code.ts`) and docs (`*.md`)
 are not read for the line rules.
@@ -54,17 +78,20 @@ nix run github:cprussin/domicile#approve -- <pull request>
 ```
 
 - Shows, in order (`src/approve-view.ts`): the pull request's title, author
-  and description; a list of what needs approval; each package's policy
+  and description; first, what fails whatever is signed, if anything, by rule
+  and file; a list of what needs approval; each package's policy
   changes, read as sentences (`src/policy-changes.ts`): what it may now do,
   no longer does, or does for a new reason, with the why, what to check and
   the lines that use it; the new dependencies, with their versions; each
-  other file with a finding, with what to check (`src/rules.ts`) and its diff;
+  other file with a finding, refused ones first in red with how to fix them,
+  held ones with what to check (`src/rules.ts`), and its diff;
   and last everything else, including the policy files' raw diffs, so nothing
   the sentences leave out goes unseen. Every policy key has a describer or is
   marked as no security matter, which the types require, and a key the schema
   doesn't know stops the report rather than go unshown. Text from the pull
   request is shown with its control, bidi and zero-width characters as text.
-  Then it signs `domicile-gate approve`, the repository, the pull request and
+  While anything is refused it offers nothing to sign, since no signature
+  passes it. Otherwise it signs `domicile-gate approve`, the repository, the pull request and
   the findings' fingerprint with your GPG key, and posts the signature as a
   comment.
 - It finds them itself, without waiting on the gate's run: it fetches the pull

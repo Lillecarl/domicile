@@ -29,13 +29,17 @@ can read what a package may do. The policy in
 }
 ```
 
-A change to a policy's `capabilities` or `endpoints` is a `sensitive-path`
-finding for the security gate, so it merges only with a signed approval of its
-short diff: those say what a package may use and name. Its layer, layer
-exceptions and cluster reasons only say how code is laid out, which the checks
-enforce but the gate leaves alone, since it holds only what could be a security
-problem. The rest of `package.json`, such as a version bump, is not policy: the
-gate's other rules read it, as they always have. See
+The security gate checks a pull request's code against the policy at its head.
+Code that does what its package's policy does not allow fails the gate, and no
+signature passes it. A change to a policy's `capabilities`, `endpoints` or
+`files` is a `sensitive-path` finding, so it merges only with a signed approval
+of its short diff: those say what a package may use, name and hold unreadable.
+So a pull request that adds a call and the entry allowing it asks only for the
+entry to be signed. Its layer, layer exceptions and cluster reasons only say how
+code is laid out, which the checks enforce but the gate leaves alone, since it
+holds only what could be a security problem. The rest of `package.json`, such as
+a version bump, is not policy: the gate's other rules read it, as they always
+have. See
 [test/security](/test/security/README.md).
 
 `approve` reads a policy change as sentences, one for each entry added, removed
@@ -118,3 +122,27 @@ bun test/security/src/tree-capabilities.ts --write
 A new endpoint comes out with an empty `kind` and `why`, and
 `test/security/tests/test-capabilities-match-the-tree.sh` fails until both are
 filled in.
+
+## Unreadable files
+
+Written by hand. The gate refuses a file nobody can read in review: a binary
+other than an image, video or font, a long base64 or hex run, a minified line,
+`atob` or `\x` escapes, or a symlink. A package that really needs one pins it in
+`files`, by its path in the package, with the sha256 of its contents (of its
+target, for a symlink) and why it has to be that way:
+
+```json
+{
+  "policy": {
+    "files": {
+      "tests/fixtures/icon.ico": {
+        "sha256": "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+        "why": "A real Windows icon, to test the icon decoder against."
+      }
+    }
+  }
+}
+```
+
+A new version of the file has a new hash, so it is a policy change too. The tree
+test fails on a pin that names no file, the wrong hash or no reason.

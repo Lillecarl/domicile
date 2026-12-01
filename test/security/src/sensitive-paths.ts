@@ -28,11 +28,12 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
 
 /**
  * The keys of a package's policy that grant what a package may do: what it may
- * use and the addresses it may name. The gate holds only what could be a
- * security problem, so its layer, layer exceptions and cluster reasons, which
- * only say how code is laid out, change freely.
+ * use, the addresses it may name and the unreadable files it may hold. The
+ * gate holds only what could be a security problem, so its layer, layer
+ * exceptions and cluster reasons, which only say how code is laid out, change
+ * freely.
  */
-const POLICY_KEYS = ["capabilities", "endpoints"] as const;
+const POLICY_KEYS = ["capabilities", "endpoints", "files"] as const;
 
 // A package's policy is the `policy` key of its package.json.
 const POLICY = new Bun.Glob("{package.json,**/package.json}");
@@ -89,7 +90,7 @@ export const policyFindings = (
             ? {}
             : { subject: JSON.stringify([was, is]) }),
           rule: "sensitive-path",
-          why: "It changes what a package may use or the addresses it may name, which the checks and the engine enforce.",
+          why: "It changes what a package may use, the addresses it may name or the unreadable files it may hold, which the checks and the engine enforce.",
         },
       ];
     });

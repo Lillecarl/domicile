@@ -39,6 +39,6 @@ describe("hiddenTextFindings", () => {
           { mode: "100755", path: "script.sh" },
         ],
       ),
-    ).toEqual(["link-or-submodule link", "link-or-submodule vendor/thing"]);
+    ).toEqual(["symlink link", "submodule vendor/thing"]);
   });
 });

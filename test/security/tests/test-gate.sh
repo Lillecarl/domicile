@@ -64,9 +64,9 @@ expect "a clean change passes" \
   '{"description":"Nothing needs approval","state":"success"}' "$(gate "$clean" '[[]]')"
 expect "a change to CI needs approval" \
   '{"description":"1 finding needs a signed approval","state":"failure"}' "$(gate "$ci" '[[]]')"
-expect "findings names the head, the finding and what to check" "$ci sensitive-path .github/workflows/ci.yml yes" \
+expect "findings names the head, the finding and what to check" "$ci sensitive-path .github/workflows/ci.yml yes 0" \
   "$(bun "$ROOT/src/findings.ts" --checkout "$ROOT/../.." --base "$base" --head "$ci" \
-    | jq -r '"\(.head) \(.findings[0].rule) \(.findings[0].path) \(.findings[0].verify | test("Read every changed line") | if . then "yes" else "no" end)"')"
+    | jq -r '"\(.head) \(.held[0].rule) \(.held[0].path) \(.held[0].verify | test("Read every changed line") | if . then "yes" else "no" end) \(.refused | length)"')"
 
 printf 'domicile-gate approve\nrepository o/r\npull-request 7\nhead %s\n' "$ci" \
   | gpg --batch --armor --detach-sign > "$WORK/sig.asc"
@@ -127,6 +127,66 @@ git add . && git commit -q -m "the same workflow, onto another base"
 expect "nor the same file carried onto a base where it changes something else" \
   '{"description":"1 finding needs a signed approval","state":"failure"}' \
   "$(base="$other_base" gate "$(git rev-parse HEAD)" "$held" 2>/dev/null)"
+
+# Branches off base, each with one kind of change, and a signature of each head.
+branch() { # name
+  git checkout -q -B "$1" "$base"
+}
+commit() { # message
+  git add . && git commit -q -m "$1"
+  git rev-parse HEAD
+}
+signed() { # head
+  printf 'domicile-gate approve\nrepository o/r\npull-request 7\nhead %s\n' "$1" \
+    | gpg --batch --armor --detach-sign > "$WORK/sig-$1.asc"
+  jq -n --rawfile sig "$WORK/sig-$1.asc" '[[{body: $sig}]]'
+}
+policy() { # policy-json
+  jq -n --argjson policy "$1" '{name: "pkg", policy: $policy}' > pkg/package.json
+}
+
+branch hidden
+mkdir -p pkg && policy '{}'
+printf 'const a = "\xe2\x80\xae";\n' > pkg/a.ts
+hidden="$(commit hidden)"
+expect "hidden text fails, even signed" \
+  '{"description":"1 problem to fix: no signature passes it","state":"failure"}' \
+  "$(gate "$hidden" "$(signed "$hidden")" 2>/dev/null)"
+
+branch fetch
+mkdir -p pkg && policy '{}'
+echo 'await fetch(url);' > pkg/a.ts
+unallowed="$(commit "fetch, not in the policy")"
+expect "code its package's policy does not allow fails, even signed" \
+  '{"description":"1 problem to fix: no signature passes it","state":"failure"}' \
+  "$(gate "$unallowed" "$(signed "$unallowed")" 2>/dev/null)"
+policy '{"capabilities": {"network": "It fetches."}}'
+allowed="$(commit "fetch, in the policy")"
+expect "the same code with its policy entry needs only the policy signed" \
+  '{"description":"1 finding needs a signed approval","state":"failure"}' \
+  "$(gate "$allowed" '[[]]')"
+expect "and passes once it is" \
+  '{"description":"Approved: 1 finding","state":"success"}' \
+  "$(gate "$allowed" "$(signed "$allowed")" 2>/dev/null)"
+
+branch binary
+mkdir -p pkg && policy '{}'
+printf '\0\1\2\3' > pkg/blob.bin
+unpinned="$(commit "a binary, not pinned")"
+expect "an unpinned binary fails" \
+  '{"description":"1 problem to fix: no signature passes it","state":"failure"}' \
+  "$(gate "$unpinned" '[[]]')"
+policy "$(jq -n --arg sha "$(sha256sum pkg/blob.bin | cut -d' ' -f1)" \
+  '{files: {"blob.bin": {sha256: $sha, why: "A fixture."}}}')"
+pinned="$(commit "the binary, pinned")"
+expect "a binary pinned by its hash needs only the pin signed" \
+  '{"description":"1 finding needs a signed approval","state":"failure"}' \
+  "$(gate "$pinned" '[[]]')"
+printf '\0\1\2\4' > pkg/blob.bin
+changed="$(commit "the binary, changed")"
+expect "a pinned binary that changed fails" \
+  '{"description":"1 problem to fix: no signature passes it","state":"failure"}' \
+  "$(gate "$changed" "$(signed "$changed")" 2>/dev/null)"
 
 mv "$WORK/keys.asc" "$WORK/gone.asc"
 gate "$ci" "$comments" > /dev/null 2>&1

@@ -87,15 +87,18 @@ const stamped = new Set(
       ),
 );
 const approved =
-  findings.length > 0 &&
+  findings.refused.length === 0 &&
+  findings.held.length > 0 &&
   signatures.length > 0 &&
   (await withKeys(required("keys-url"), async (keys) => {
     // What it needs signed, by fingerprint, for as long as that stays the
     // same; or, as approvals were signed before, the head or a write-back's
     // parent the approval carries over from.
     const heads = await coveringCommits(head, stamped, {
-      findingsBetween: async (from, to) =>
-        (await findingsBetween(from, to, OWN_CHECKOUT)).length,
+      findingsBetween: async (from, to) => {
+        const { held, refused } = await findingsBetween(from, to, OWN_CHECKOUT);
+        return held.length + refused.length;
+      },
       parentsOf: async (commit) =>
         (await runCommand(["git", "rev-list", "--parents", "-n", "1", commit]))
           .trim()
@@ -106,7 +109,7 @@ const approved =
       [
         {
           ...pullRequest,
-          held: await heldFingerprint(findings, base, head),
+          held: await heldFingerprint(findings.held, base, head),
         },
         ...heads.map((covering) => ({ ...pullRequest, head: covering })),
       ],

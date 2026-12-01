@@ -25,6 +25,13 @@ export type PackagePolicy = {
     | Readonly<Partial<Record<Capability, string>>>
     | undefined;
   readonly endpoints?: Readonly<Record<string, Endpoint>> | undefined;
+  readonly files?: Readonly<Record<string, PinnedFile>> | undefined;
+};
+
+/** A file the gate reads only by its hash, with why it has to be that way. */
+export type PinnedFile = {
+  readonly sha256: string;
+  readonly why: string;
 };
 
 /** Every package's policy, by package root. */

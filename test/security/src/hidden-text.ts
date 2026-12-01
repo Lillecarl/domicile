@@ -10,7 +10,8 @@ const LOOKALIKE_URL =
   /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/"'`]*\P{ASCII}[^\s/"'`]*/u;
 
 /** Git's modes for a symlink and a submodule. */
-const LINK_MODES = new Set(["120000", "160000"]);
+const SYMLINK = "120000";
+const SUBMODULE = "160000";
 
 /** Flags text that reads differently than it runs, and links or submodules that point outside what the diff shows. */
 export const hiddenTextFindings = ({
@@ -33,11 +34,18 @@ export const hiddenTextFindings = ({
     "A URL's host holds a character outside ASCII.",
   ),
   ...modes
-    .filter(({ mode }) => LINK_MODES.has(mode))
+    .filter(({ mode }) => mode === SYMLINK)
     .map(({ path }) => ({
       path,
-      rule: "link-or-submodule",
-      why: "A symlink or submodule, whose target the diff does not show.",
+      rule: "symlink",
+      why: "A symlink, whose target the checks do not follow.",
+    })),
+  ...modes
+    .filter(({ mode }) => mode === SUBMODULE)
+    .map(({ path }) => ({
+      path,
+      rule: "submodule",
+      why: "A submodule pins another repository's code, which no check reads.",
     })),
 ];
 

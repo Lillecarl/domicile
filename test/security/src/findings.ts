@@ -1,12 +1,14 @@
 /**
  * Prints what the gate finds in a change, for `approve` to show before you
  * sign, so it never waits on the gate's run. Run in a repository holding both
- * commits; the policy is the one in `--checkout`, a checkout of main.
+ * commits; the engine footprint is the one in `--checkout`, a checkout of
+ * main, and the package policy is the head's.
  *
  *   bun src/findings.ts --checkout <main> --base <commit> --head <commit> [--view]
  *
- * Prints `{"head", "fingerprint", "findings": [{rule, path, why, verify}]}`, where
- * `fingerprint` is what an approval signs (./held-fingerprint). With `--view`,
+ * Prints `{"head", "fingerprint", "held": [{rule, path, why, verify}],
+ * "refused": [{rule, path, why, fix}]}`, where `fingerprint` is what an
+ * approval of the held findings signs (./held-fingerprint). With `--view`,
  * also `view`: what approve pages through (./approve-view).
  */
 import { parseArgs } from "node:util";
@@ -39,7 +41,7 @@ const files = await changedFiles(base, head);
 process.stdout.write(
   `${JSON.stringify({
     ...report,
-    fingerprint: await heldFingerprint(findings, base, head),
+    fingerprint: await heldFingerprint(findings.held, base, head),
     ...(view === true
       ? {
           view: await approveView({
@@ -55,8 +57,9 @@ process.stdout.write(
               await addedLines(base, head),
             ),
             files,
-            findings: report.findings,
+            findings: report.held,
             head,
+            refused: report.refused,
             run: runCommand,
           }),
         }

@@ -95,6 +95,10 @@ export const packageOf = (path: string, roots: readonly string[]): string =>
       ".",
     );
 
+/** `path`'s path from the root of its package, `root`. */
+export const inPackage = (path: string, root: string): string =>
+  root === "." ? path : path.slice(root.length + 1);
+
 const patternsFor = (
   path: string,
 ): Readonly<Record<Capability, RegExp>> | undefined => {

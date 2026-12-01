@@ -11,7 +11,13 @@
  * endpoints: nothing leaves the machine for them.
  */
 import type { AddedLine } from "./added-line";
-import { COMMENT, NOT_DESKTOP, NOT_SHIPPED, packageOf } from "./capabilities";
+import {
+  COMMENT,
+  inPackage,
+  NOT_DESKTOP,
+  NOT_SHIPPED,
+  packageOf,
+} from "./capabilities";
 import type { Finding } from "./finding";
 import type { KINDS } from "./policy-file";
 import { isGenerated } from "./unreadable-code";
@@ -90,10 +96,6 @@ export type Endpoint = {
 export type EndpointMap = Readonly<
   Record<string, Readonly<Record<string, Endpoint>>>
 >;
-
-/** `path`'s path from the root of its package, `root`. */
-const inPackage = (path: string, root: string): string =>
-  root === "." ? path : path.slice(root.length + 1);
 
 const byKey = <T>([a]: [string, T], [b]: [string, T]): number =>
   a < b ? -1 : 1;

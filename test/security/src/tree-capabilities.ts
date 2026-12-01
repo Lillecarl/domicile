@@ -3,12 +3,13 @@
  * the checkout this runs in: every package has one, which holds exactly the capabilities its shipped code
  * uses, each with why, and the network addresses it names, each with a kind and
  * a reason, and no address whose host is built at run time may be `fetched`.
+ * Each file it pins exists, has the pinned sha256 and says why.
  * With `--write`, rewrites them instead, keeping what was written by hand; a
  * new capability's or address's is empty, to fill in.
  *
  *   bun test/security/src/tree-capabilities.ts --write
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile, readlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { anyHost, READ } from "./endpoints";
@@ -18,6 +19,20 @@ import { POLICY_FILE, readPolicy } from "./policy-file";
 import { runCommand } from "./run-command";
 import { sortedKeys } from "./sorted-keys";
 import { treeLines } from "./tree-lines";
+
+/** What git hashes for a pinned file: its bytes, or a symlink's target. */
+async function pinnedContents(file: string): Promise<Uint8Array | undefined> {
+  try {
+    return (await lstat(file)).isSymbolicLink()
+      ? new TextEncoder().encode(await readlink(file))
+      : new Uint8Array(await readFile(file));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  }
+}
 
 const CODE =
   /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|gni)$|(?:^|\/)BUILD\.gn$/u;
@@ -82,6 +97,26 @@ if (process.argv.includes("--write")) {
       if (why.trim() === "") {
         problems.push(
           `${capability} in ${root}: say what the package uses it for`,
+        );
+      }
+    }
+    for (const [path, { sha256, why }] of Object.entries(
+      listed[root]?.files ?? {},
+    )) {
+      const file = join(repository, root, path);
+      const contents = await pinnedContents(file);
+      if (contents === undefined) {
+        problems.push(`${path} in ${root}'s files: there is no such file`);
+      } else if (
+        new Bun.CryptoHasher("sha256").update(contents).digest("hex") !== sha256
+      ) {
+        problems.push(
+          `${path} in ${root}'s files: its sha256 is not the file's; pin the file as it is, and say why it has to be that way`,
+        );
+      }
+      if (why.trim() === "") {
+        problems.push(
+          `${path} in ${root}'s files: say why it has to be unreadable`,
         );
       }
     }

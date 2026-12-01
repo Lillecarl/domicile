@@ -238,6 +238,57 @@ const endpoints: Describer = (before, after, context) =>
     },
   );
 
+const files: Describer = (before, after) =>
+  keyed(before.files, after.files).flatMap(
+    ({ is, key, was }): PolicyChange[] => {
+      const base = { entry: key, key: "files" };
+      if (was === undefined && is !== undefined) {
+        return [
+          {
+            ...base,
+            check:
+              "The gate can't read this file, only its hash: is it what the why says, from where it says?",
+            op: "added",
+            title: `May hold an unreadable file, sha256 ${is.sha256}`,
+            why: is.why,
+          },
+        ];
+      } else if (is === undefined && was !== undefined) {
+        return [
+          {
+            ...base,
+            op: "removed",
+            title: "No longer holds this unreadable file",
+            was: was.why,
+          },
+        ];
+      } else if (was !== undefined && is !== undefined) {
+        return [
+          was.sha256 === is.sha256
+            ? {
+                ...base,
+                check: "Is the new why true?",
+                op: "changed",
+                title: "Holds this unreadable file for a new reason",
+                was: was.why,
+                why: is.why,
+              }
+            : {
+                ...base,
+                check:
+                  "The file itself changed: is the new one what the why says, from where it says?",
+                op: "changed",
+                title: `Holds a new version of this unreadable file, sha256 ${is.sha256}`,
+                was: was.why,
+                why: is.why,
+              },
+        ];
+      } else {
+        return [];
+      }
+    },
+  );
+
 /**
  * How each policy key reads, or `undefined` for one that only explains code
  * layout and is no security matter. The type requires every key, so adding one
@@ -249,6 +300,7 @@ const DESCRIBERS: {
   capabilities,
   clusterReason: undefined,
   endpoints,
+  files,
   layer: undefined,
   layerExceptions: undefined,
   typeClusterReasons: undefined,

@@ -25,15 +25,16 @@ gpg --batch --quiet --passphrase "" --quick-gen-key approver@t ed25519 sign neve
 
 mkdir "$WORK/bin"
 # The pull request, in a repository `approve` fetches from: main, and a head
-# that adds two workflows, a binary, a package whose policy lets it run
-# programs, and a note with an escape sequence in it.
+# that adds two workflows, an eval, a package whose policy lets it run
+# programs, and a note with an escape sequence in it, which are held for a
+# signature. A later head adds a binary nothing pins, which no signature passes.
 REMOTE="$WORK/remote.git"
 git init -q -b main "$WORK/src"
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
 mkdir -p "$WORK/src/.github"
 echo 'on: push' > "$WORK/src/.github/x.yml"
 echo 'on: pull_request' > "$WORK/src/.github/y.yml"
-printf '\0\1\2' > "$WORK/src/blob.bin"
+echo 'eval(x);' > "$WORK/src/e.ts"
 mkdir "$WORK/src/pkg"
 printf '{"name":"pkg","policy":{"capabilities":{"process":"Runs git to read the merge base."}}}\n' > "$WORK/src/pkg/package.json"
 printf 'Bun.spawn(["git"]);\n' > "$WORK/src/pkg/a.ts"
@@ -41,7 +42,12 @@ printf 'plain\n\033[8mhidden\r\n' > "$WORK/src/notes.txt"
 git -C "$WORK/src" add -A
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q -m change
 HEAD_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
+printf '\0\1\2' > "$WORK/src/blob.bin"
+git -C "$WORK/src" add -A
+git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q -m binary
+BINARY_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
 git clone -q --bare "$WORK/src" "$REMOTE"
+echo "$HEAD_SHA" > "$WORK/head"
 git -C "$REMOTE" config uploadpack.allowFilter true
 git -C "$REMOTE" update-ref refs/heads/main "$HEAD_SHA~1"
 git -C "$REMOTE" update-ref refs/pull/7/head "$HEAD_SHA"
@@ -57,7 +63,7 @@ export DOMICILE_GATE_FINDINGS="$WORK/bin/gate-findings"
 cat > "$WORK/bin/gh" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  ("pr view") printf '{"headRefOid":"$HEAD_SHA","baseRefName":"main","title":"Add a \\\\u001b[8mthing","body":"It adds the thing.\\\\r","author":{"login":"someone"}}\n' ;;
+  ("pr view") printf '{"headRefOid":"%s","baseRefName":"main","title":"Add a \\\\u001b[8mthing","body":"It adds the thing.\\\\r","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" ;;
   ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n'
     # A diff longer than a pipe holds, for a pager quit before its end.
     [ ! -e "$WORK/long" ] || seq 200000 ;;
@@ -93,10 +99,10 @@ expect "it shows the title, author and description, with their escapes as text" 
     && grep -qxF '  It adds the thing.^M' <<< "$text" && echo yes || echo no)"
 index="$(sed -n '/^── Why it needs/,/^  Approving says/p' <<< "$text")"
 expect "it lists the findings, a policy change by what it allows" "yes" \
-  "$(grep -q '^── Why it needs your approval (1 policy change, 4 other findings) ─' <<< "$index" \
+  "$(grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' <<< "$index" \
     && grep -qx '  capability      pkg: may run programs (process)' <<< "$index" \
     && grep -qx '  sensitive-path  .github/x.yml' <<< "$index" && grep -qx '  sensitive-path  .github/y.yml' <<< "$index" \
-    && grep -qx '  binary-file     blob.bin' <<< "$index" && grep -qx '  new-capability  pkg/a.ts' <<< "$index" \
+    && grep -qx '  dynamic-code    e.ts' <<< "$index" && ! grep -q '^── What fails' <<< "$text" \
     && echo yes || echo no)"
 policy="$(sed -n '/^── Policy · pkg /,/^── /p' <<< "$text")"
 expect "it reads the policy change as a sentence, with its why and where it is used" "yes" \
@@ -107,7 +113,7 @@ expect "each other finding comes with what to check and its file's diff" "yes" \
   "$(sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -q '^  Check: Read every changed line' \
     && sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -qx '  +on: push' && echo yes || echo no)"
 expect "everything else comes last, with the policy file's raw diff" "yes" \
-  "$(sed -n '/^── Everything else (2 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
+  "$(sed -n '/^── Everything else (3 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
     && [ "$(line_of '── Everything else')" -lt "$(line_of '+{"name":"pkg"')" ] && echo yes || echo no)"
 expect "it keeps its clone, holding no file contents but those the checks read" "yes" \
   "$(git -C "$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" config remote.origin.partialclonefilter | grep -qx blob:none && echo yes || echo no)"
@@ -116,7 +122,7 @@ expect "it colors each section's heading, each rule and each added policy entry"
     && grep -q $'\e\\[1;32m+\e\\[0m \e\\[1mMay run programs' <<< "$shown" && echo yes || echo no)"
 expect "the policy and the findings come before the rest of the diff" "yes" \
   "$([ "$(line_of '── Policy · pkg')" -lt "$(line_of '── .github/x.yml')" ] \
-    && [ "$(line_of '── blob.bin')" -lt "$(line_of '── Everything else')" ] && echo yes || echo no)"
+    && [ "$(line_of '── e.ts')" -lt "$(line_of '── Everything else')" ] && echo yes || echo no)"
 
 not_available() {
   shown="$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$@" "$ROOT/scripts/approve.sh" 7 2>/dev/null)"
@@ -153,5 +159,21 @@ held="$(GIT_DIR="$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" "$DOMIC
 printf 'domicile-gate approve\nrepository cprussin/domicile\npull-request 7\nheld %s\n' "$held" > "$WORK/message"
 expect "the comment holds a signature of the findings' fingerprint" "0" \
   "$(gpg --batch --verify "$WORK/sig.asc" "$WORK/message" 2>/dev/null; echo $?)"
+
+# A head with a finding no signature passes: it shows how to fix it, and
+# doesn't offer to sign.
+rm "$WORK/comment"
+echo "$BINARY_SHA" > "$WORK/head"
+git -C "$REMOTE" update-ref refs/pull/7/head "$BINARY_SHA"
+out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
+text="$(uncolored "$out")"
+expect "a refused finding is shown with its fix, before what needs a signature" "yes" \
+  "$(grep -q '^── What fails whatever you sign (1 problem) ─' <<< "$text" \
+    && grep -qx '  binary-file  blob.bin' <<< "$text" \
+    && sed -n '/^── blob.bin /,/^── /p' <<< "$text" | grep -q '^  Fix: ' \
+    && [ "$(grep -n '^── What fails' <<< "$text" | cut -d: -f1)" -lt "$(grep -n '^── Why it needs' <<< "$text" | cut -d: -f1)" ] \
+    && echo yes || echo no)"
+expect "and it signs nothing, saying why" "no yes" \
+  "$([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q '^Not signing: 1 problem' <<< "$text" && echo yes || echo no)"
 
 exit "$FAILED"

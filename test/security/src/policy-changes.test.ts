@@ -122,6 +122,52 @@ describe("describePolicyChange", () => {
     ]);
   });
 
+  it("reads a pinned file by its hash, and says when the file itself changes", () => {
+    const AA = "a".repeat(64);
+    const CC = "c".repeat(64);
+    const pinned = (sha256: string, why: string) =>
+      manifest({ files: { "blob.bin": { sha256, why } } });
+    const read = (before: string, after: string) =>
+      describePolicyChange(
+        "pkg",
+        { after, before, path: "pkg/package.json" },
+        [],
+      ).map(({ entry, op, title, was, why }) => ({
+        entry,
+        op,
+        title,
+        was,
+        why,
+      }));
+    expect(read(manifest({}), pinned(AA, "A fixture."))).toEqual([
+      {
+        entry: "blob.bin",
+        op: "added",
+        title: `May hold an unreadable file, sha256 ${AA}`,
+        was: undefined,
+        why: "A fixture.",
+      },
+    ]);
+    expect(read(pinned(AA, "A fixture."), pinned(CC, "A fixture."))).toEqual([
+      {
+        entry: "blob.bin",
+        op: "changed",
+        title: `Holds a new version of this unreadable file, sha256 ${CC}`,
+        was: "A fixture.",
+        why: "A fixture.",
+      },
+    ]);
+    expect(read(pinned(AA, "A fixture."), manifest({}))).toEqual([
+      {
+        entry: "blob.bin",
+        op: "removed",
+        title: "No longer holds this unreadable file",
+        was: "A fixture.",
+        why: undefined,
+      },
+    ]);
+  });
+
   it("leaves out what only explains code layout", () => {
     expect(
       policyChanges(

@@ -1,4 +1,5 @@
-import type { Finding } from "./finding";
+import type { Finding, Findings } from "./finding";
+import { fixFor } from "./rules";
 
 /** The commit status the gate posts, and the job summary that explains it. */
 export type Verdict = {
@@ -7,38 +8,76 @@ export type Verdict = {
   readonly summary: string;
 };
 
+/**
+ * The gate's verdict: a refused finding fails it whatever is signed; held ones
+ * pass with a signed approval.
+ */
 export const verdict = (
-  findings: readonly Finding[],
+  { held, refused }: Findings,
   approved: boolean,
 ): Verdict => ({
-  description: describeFindings(findings.length, approved),
-  state: findings.length === 0 || approved ? "success" : "failure",
-  summary: summarize(findings, approved),
+  description: describe(held.length, refused.length, approved),
+  state:
+    refused.length === 0 && (held.length === 0 || approved)
+      ? "success"
+      : "failure",
+  summary: summarize({ held, refused }, approved),
 });
 
-const describeFindings = (count: number, approved: boolean): string => {
-  const findings = `${count} finding${count === 1 ? "" : "s"}`;
-  if (count === 0) {
+const plural = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+const describe = (held: number, refused: number, approved: boolean): string => {
+  if (refused > 0) {
+    return `${plural(refused, "problem")} to fix: no signature passes ${refused === 1 ? "it" : "them"}`;
+  } else if (held === 0) {
     return "Nothing needs approval";
   } else {
     return approved
-      ? `Approved: ${findings}`
-      : `${findings} need${count === 1 ? "s" : ""} a signed approval`;
+      ? `Approved: ${plural(held, "finding")}`
+      : `${plural(held, "finding")} need${held === 1 ? "s" : ""} a signed approval`;
   }
 };
 
-const summarize = (findings: readonly Finding[], approved: boolean): string =>
-  findings.length === 0
+// A finding's rule, path and why, as table cells.
+const cells = (f: Finding): string[] => [
+  `\`${f.rule}\``,
+  `\`${f.path}\``,
+  f.why,
+];
+
+const row = (values: readonly string[]): string => `| ${values.join(" | ")} |`;
+
+const summarize = ({ held, refused }: Findings, approved: boolean): string =>
+  held.length === 0 && refused.length === 0
     ? "## Security gate\n\nNothing needs approval.\n"
     : [
         "## Security gate",
         "",
-        approved
-          ? "Approved by a signature of this head."
-          : "Needs a signed approval of this head: `nix run github:cprussin/domicile#approve -- <pull request>`.",
-        "",
-        "| Rule | Path | Why |",
-        "|---|---|---|",
-        ...findings.map((f) => `| \`${f.rule}\` | \`${f.path}\` | ${f.why} |`),
-        "",
+        ...(refused.length === 0
+          ? []
+          : [
+              "### To fix",
+              "",
+              "The code does what its package's policy does not allow, or what no policy may. A signature does not pass these.",
+              "",
+              row(["Rule", "Path", "Why", "Fix"]),
+              "|---|---|---|---|",
+              ...refused.map((f) => row([...cells(f), fixFor(f.rule)])),
+              "",
+            ]),
+        ...(held.length === 0
+          ? []
+          : [
+              "### Needs a signature",
+              "",
+              approved
+                ? "Approved by a signature of this head."
+                : "Needs a signed approval of this head: `nix run github:cprussin/domicile#approve -- <pull request>`.",
+              "",
+              row(["Rule", "Path", "Why"]),
+              "|---|---|---|",
+              ...held.map((f) => row(cells(f))),
+              "",
+            ]),
       ].join("\n");

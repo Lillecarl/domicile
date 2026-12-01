@@ -87,6 +87,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 - A window that draws in shared memory before the engine falls back to the CPU shows once it does, instead of staying blank until it draws again. [Software output](architecture/A-DESKTOP-ON-A-TTY.md#software-output)
 - The engine no longer begins a frame for a vsync up to half a millisecond before that vsync happens, which it did when a monitor's vblank timing moved, and logged as `Frame latency is negative`.
 - Escape takes the shell's page out of fullscreen before the page sees the key. A video in the shell's page that its fullscreen button made fullscreen kept the focus on that button, where Chromium sends no key to the page, so Escape did nothing. [Keys, clicks and gestures](architecture/ENGINE-BROWSER-BEHAVIOR.md#keys-clicks-and-gestures)
+- A window that draws in shared memory, such as foot, is copied to the GPU only where it changed, not whole on every frame. [Window compositing](architecture/WINDOW-COMPOSITING.md#wl_shm-clients-on-a-gpu)
 - The SDK's `logger` writes an object as its JSON and an error as its stack, so the journal no longer shows `[object Object]`.
 - `Popover`, `ModalDialog` and `Autocomplete` ease their height without a ResizeObserver loop, which the engine logged as the shell's error each time.
 - The page's background is cut out from under windows, not drawn whole beneath them, so a window that changes costs less GPU time.

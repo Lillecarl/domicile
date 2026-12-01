@@ -408,7 +408,9 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   source type, the browser window, and its sound node. The page's
   `displaySurface` is the source's, and asking for audio gets the sound
   node. A browser window is captured as a tab instead, with the tab's sound,
-  `cropTo()` and capture handle. See
+  `cropTo()` and capture handle, unless it shows views: a tab is its page
+  alone, so an Electron app's window with `WebContentsView`s (Claude's chat)
+  gets the compositor's cast, which draws them. See
   [SHELL-BROWSER-WINDOWS.md](SHELL-BROWSER-WINDOWS.md#permissions).
 - **A cast carries its source's sound.** A window's cast holds a PipeWire
   `Audio/Source/Virtual` node, `domicile-sound-window-<stream id>`, into

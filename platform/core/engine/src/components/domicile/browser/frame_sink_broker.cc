@@ -34,9 +34,7 @@ std::vector<mojom::ListedBrowserWindowPtr> ForCaptureTools(
     }
     std::vector<const ListedBrowserWindow*> held;
     for (const ListedBrowserWindow& view : listing) {
-      // A view placed with no area draws nothing, and can't be captured.
-      if (view.view && view.parent == window.id && view.width > 0 &&
-          view.height > 0) {
+      if (IsShownViewOf(view, window.id)) {
         held.push_back(&view);
       }
     }

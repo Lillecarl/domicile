@@ -59,6 +59,10 @@ nix develop .#full -c bun run turbo test:e2e \
 - Unit tests cover the pure parts. `test:e2e` covers socket behavior against
   a live compositor. It needs cargo, the Wayland client tools and PipeWire, so
   it is not part of `test`. `e2e.yml` runs it.
+- `e2e-a-shared-electron-window-shows-its-views.sh` runs the real desk:
+  `.#manganese` on the pinned engine, headless, with its own bus, PipeWire,
+  WirePlumber and xdg-desktop-portal. It needs Nix, and drives the shell
+  through `domicile devtools --window shell`.
 - `test:e2e` is never cached: it builds and runs binaries outside turbo's
   view.
 - `verdicts.test.ts` reads every package's `tests/` from disk

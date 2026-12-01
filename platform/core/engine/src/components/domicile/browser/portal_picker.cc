@@ -3,10 +3,13 @@
 
 #include "components/domicile/browser/portal_picker.h"
 
+#include <gio/gio.h>
+
 #include <string>
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/logging.h"
 #include "components/dbus/thread_linux/dbus_thread_linux.h"
 #include "content/public/browser/desktop_capture.h"
 #include "dbus/bus.h"
@@ -57,9 +60,41 @@ class PipeWirePicker final : public webrtc::BaseCapturerPipeWire,
   uint32_t node_ = 0;
 };
 
+// The portal keeps a pick's transient restore token for the D-Bus connection
+// it was given on, and forgets it when that connection closes. webrtc's
+// capturers talk to the portal over GLib's shared session bus connection,
+// which closes with the last capturer holding it; Chrome itself speaks libdbus.
+// So the picker's capturer, gone once the page is answered, took the
+// connection with it, and the capture that restores the pick came on a new
+// connection the token was not for: the shell asked again. The engine keeps
+// the shared connection open for as long as it runs.
+void KeepTheSharedSessionBus() {
+  static bool kept = false;
+  if (kept) {
+    return;
+  }
+  kept = true;
+  g_bus_get(
+      G_BUS_TYPE_SESSION, /*cancellable=*/nullptr,
+      [](GObject*, GAsyncResult* result, gpointer) {
+        GError* error = nullptr;
+        // Held, never released.
+        GDBusConnection* const bus = g_bus_get_finish(result, &error);
+        if (!bus) {
+          LOG(ERROR) << "domicile: no session bus to keep for the portal's "
+                        "restore tokens, so a page's share may be asked "
+                        "twice: "
+                     << (error ? error->message : "no error given");
+          g_clear_error(&error);
+        }
+      },
+      /*user_data=*/nullptr);
+}
+
 }  // namespace
 
 std::unique_ptr<PortalPicker> MakePortalPicker() {
+  KeepTheSharedSessionBus();
   webrtc::DesktopCaptureOptions options =
       content::desktop_capture::CreateDesktopCaptureOptions();
   // As content::desktop_capture::CreateScreenCapturer, whose capture restores

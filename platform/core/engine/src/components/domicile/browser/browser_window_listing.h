@@ -63,6 +63,16 @@ void ListBrowserWindows(const void* source,
 // each source's in its own order.
 std::vector<ListedBrowserWindow> ListedBrowserWindows();
 
+// Whether `view` is a view window `window` holds and shows. A view placed
+// with no area draws nothing, and can't be captured.
+bool IsShownViewOf(const ListedBrowserWindow& view, const std::string& window);
+
+// Whether window `window` of `listing` holds a view it shows: an Electron
+// app's `WebContentsView`, drawn over its page. A capture of the page alone,
+// as a tab, leaves the view out.
+bool ShowsViews(const std::vector<ListedBrowserWindow>& listing,
+                const std::string& window);
+
 // Runs `changed` after each ListBrowserWindows that changes
 // ListedBrowserWindows(), until the subscription goes. UI thread only.
 base::CallbackListSubscription WatchBrowserWindowListing(

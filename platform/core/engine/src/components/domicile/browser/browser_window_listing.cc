@@ -56,6 +56,19 @@ std::vector<ListedBrowserWindow> ListedBrowserWindows() {
   return all;
 }
 
+bool IsShownViewOf(const ListedBrowserWindow& view, const std::string& window) {
+  return view.view && view.parent == window && view.width > 0 &&
+         view.height > 0;
+}
+
+bool ShowsViews(const std::vector<ListedBrowserWindow>& listing,
+                const std::string& window) {
+  return std::ranges::any_of(listing,
+                             [&window](const ListedBrowserWindow& view) {
+                               return IsShownViewOf(view, window);
+                             });
+}
+
 base::CallbackListSubscription WatchBrowserWindowListing(
     base::RepeatingClosure changed) {
   return TheListing().watchers.Add(std::move(changed));

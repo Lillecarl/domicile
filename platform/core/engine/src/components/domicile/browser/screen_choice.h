@@ -31,7 +31,8 @@ namespace domicile {
 //
 // The answer is the surface the user picked, with its sound when the page
 // asks for audio, as the compositor tells of the pick's node. A browser
-// window is captured as a tab instead.
+// window is captured as a tab instead, unless `capture_browser_window` gives
+// none.
 class ScreenChoice : public webrtc::DesktopCapturer::Callback,
                      public webrtc::DelegatedSourceListController::Observer {
  public:
@@ -46,7 +47,8 @@ class ScreenChoice : public webrtc::DesktopCapturer::Callback,
       base::OnceCallback<void(uint32_t node, ToldWhatThePortalPicked told)>;
 
   // The answer for browser window `window`'s page as a tab (see TabCapture),
-  // or null once it has closed.
+  // or null to share the desktop's cast of the window instead: once it has
+  // closed, or when a tab would leave part of it out.
   using CaptureBrowserWindow =
       base::OnceCallback<blink::mojom::StreamDevicesSetPtr(
           const std::string& window)>;

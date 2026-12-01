@@ -26,12 +26,20 @@ jobs:
   # stack, and a real Wayland client through the compositor to the chrome.
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The real-desk check builds `.#manganese` with Nix.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
+      # `e2e-a-shared-electron-window-shows-its-views` builds the desk on the
+      # pinned engine, and the session's daemons, with Nix.
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
 
       # The runner's graphics stack, not the flake's: under `nix develop .#full`
       # the compositor finds no EGL renderer and the pixel checks fail. A likely

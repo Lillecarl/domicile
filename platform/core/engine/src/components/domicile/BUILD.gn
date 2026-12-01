@@ -807,6 +807,8 @@ source_set("web_view_guest") {
   ]
 
   public_deps = [
+    # Whether a picked browser window shows views (ShowsViews).
+    ":browser_window_listing",
     ":context_menu",
     ":desk_downloads",
     ":desk_faults",

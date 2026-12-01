@@ -37,6 +37,7 @@
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "base/types/expected.h"
+#include "components/domicile/browser/browser_window_listing.h"
 #include "components/domicile/browser/context_menu.h"
 #include "components/domicile/browser/desk_downloads.h"
 #include "components/domicile/browser/desk_faults.h"
@@ -205,6 +206,26 @@ blink::mojom::StreamDevicesSetPtr BrowserWindowTab(
       page.GetProcess()->GetDeprecatedID(), page.GetRoutingID(),
       /*disable_local_echo=*/mute);
   return TabCapture(tab, CaptureHandleFor(*capturer, origin, captured), audio);
+}
+
+// The answer for `capturer`'s `getDisplayMedia()` of browser window `window`
+// picked in the desktop's picker: its page as a tab (BrowserWindowTab), or
+// null for a window that shows views, or once either has closed. A tab is the
+// page alone, so an Electron app's views (Claude's chat) would be left out;
+// null has ScreenChoice take the desktop's own cast of the window, which draws
+// them.
+blink::mojom::StreamDevicesSetPtr PickedBrowserWindowTab(
+    base::WeakPtr<content::WebContents> capturer,
+    const url::Origin& origin,
+    bool audio,
+    bool mute,
+    const std::string& window) {
+  if (ShowsViews(ListedBrowserWindows(), window)) {
+    VLOG(1) << "domicile: a picked browser window shows views, so it is "
+               "shared as the desktop casts it rather than as a tab.";
+    return nullptr;
+  }
+  return BrowserWindowTab(std::move(capturer), origin, audio, mute, window);
 }
 
 // The context a guest's page is made in: `owner`, or BrowserWindowHost's
@@ -3243,7 +3264,7 @@ void WebViewGuest::RequestMediaAccessPermission(
     // Unretained: the guest owns the choice, which answers only while alive.
     screen_choices_[choice] = std::make_unique<ScreenChoice>(
         MakePortalPicker(), audio, base::BindOnce(&AskWhatThePortalPicked),
-        base::BindOnce(&BrowserWindowTab, web_contents->GetWeakPtr(),
+        base::BindOnce(&PickedBrowserWindowTab, web_contents->GetWeakPtr(),
                        request.url_origin, audio,
                        request.suppress_local_audio_playback),
         base::BindOnce(

@@ -64,5 +64,39 @@ TEST_F(BrowserWindowListingTest, OnlyAChangeToTheListIsNews) {
   EXPECT_EQ(changes, 2);
 }
 
+// A view `parent` holds, placed at 0,0 at `width` by `height`.
+ListedBrowserWindow View(std::string id,
+                         std::string parent,
+                         int width,
+                         int height) {
+  return ListedBrowserWindow{.id = std::move(id),
+                             .view = true,
+                             .parent = std::move(parent),
+                             .width = width,
+                             .height = height};
+}
+
+TEST(ShowsViewsTest, AWindowHoldingAPlacedViewShowsViews) {
+  // Claude's window: its chat is a view over its page.
+  EXPECT_TRUE(
+      ShowsViews({Window("1", "Claude"), View("2", "1", 800, 600)}, "1"));
+}
+
+TEST(ShowsViewsTest, AWindowWithNoViewsShowsNone) {
+  EXPECT_FALSE(ShowsViews({Window("1", "Mail"), Window("2", "News")}, "1"));
+}
+
+TEST(ShowsViewsTest, AnotherWindowsViewIsNotThisWindows) {
+  EXPECT_FALSE(ShowsViews(
+      {Window("1", "Mail"), Window("2", "Claude"), View("3", "2", 800, 600)},
+      "1"));
+}
+
+TEST(ShowsViewsTest, AViewPlacedWithNoAreaShowsNothing) {
+  EXPECT_FALSE(ShowsViews(
+      {Window("1", "Claude"), View("2", "1", 0, 600), View("3", "1", 800, 0)},
+      "1"));
+}
+
 }  // namespace
 }  // namespace domicile

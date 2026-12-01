@@ -18,21 +18,31 @@ describe("sensitivePathFindings", () => {
     ]);
   });
 
-  it("flags a change to what configures the other checks", () => {
+  it("flags a change to what configures CI, installs or updates", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "turbo.json" },
+        { path: "bunfig.toml" },
+        { path: "renovate.json" },
+        { path: "apps/history/.npmrc" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "turbo.json",
+      "bunfig.toml",
+      "renovate.json",
+      "apps/history/.npmrc",
+    ]);
+  });
+
+  it("lets a change to code-quality configuration through", () => {
     expect(
       sensitivePathFindings([
         { path: "biome.json" },
-        { path: "test/architecture/layers.json" },
-        { path: "bunfig.toml" },
-        { path: "renovate.json" },
         { path: "platform/sdk/core/biome.json" },
-      ]).map((finding) => finding.path),
-    ).toEqual([
-      "biome.json",
-      "test/architecture/layers.json",
-      "bunfig.toml",
-      "renovate.json",
-    ]);
+        { path: "test/architecture/layers.json" },
+        { path: "test/duplication/clones-baseline.json" },
+      ]),
+    ).toEqual([]);
   });
 
   it("flags a file renamed out of a sensitive path", () => {
@@ -56,7 +66,7 @@ describe("policyFindings", () => {
       },
     ]).length;
 
-  it("holds a change to what a package may use, name or depend on", () => {
+  it("holds a change to what a package may use or name", () => {
     expect(flagged({}, { capabilities: { network: "w" } })).toBe(1);
     expect(
       flagged(
@@ -64,13 +74,14 @@ describe("policyFindings", () => {
         { endpoints: { "https://a.test": { kind: "opened", why: "a" } } },
       ),
     ).toBe(1);
-    expect(flagged({ layer: "app" }, { layer: "platform" })).toBe(1);
-    expect(flagged({}, { layerExceptions: { x: "why" } })).toBe(1);
     expect(flagged(undefined, { capabilities: { process: "w" } })).toBe(1);
-    expect(flagged({ layer: "app" }, undefined)).toBe(1);
+    expect(flagged({ capabilities: { process: "w" } }, undefined)).toBe(1);
   });
 
-  it("lets a change to cluster reasons alone, or to key order, through", () => {
+  it("lets a change to layout alone, or to key order, through", () => {
+    expect(flagged({ layer: "app" }, { layer: "platform" })).toBe(0);
+    expect(flagged({}, { layerExceptions: { x: "why" } })).toBe(0);
+    expect(flagged({ layer: "app" }, undefined)).toBe(0);
     expect(
       flagged({ layer: "app" }, { clusterReason: "one app", layer: "app" }),
     ).toBe(0);

@@ -24,7 +24,7 @@ bun run turbo test --filter=@domicile-desktop/test-security
 
 | Rule | Flags |
 |---|---|
-| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), to a package's `package.json` `policy`'s `capabilities`, `endpoints`, `layer` or `layerExceptions` (what a package may use, name or depend on; its cluster reasons are free), to what configures the other checks, installs or updates (`biome.json`, `turbo.json`, `bunfig.toml`, `renovate.json`, `.npmrc`, `test/architecture/*.json`), or to the check that proves a generated file. |
+| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `test/security/` (the gate), to a package's `package.json` `policy`'s `capabilities` or `endpoints` (what a package may use or name), to what configures what CI runs, installs or updates (`turbo.json`, `bunfig.toml`, `renovate.json`, `.gitattributes`, `.gitmodules`, `.npmrc`), or to the check that proves a generated file. The gate holds only what could be a security problem: code-quality settings, such as lint rules, layers, cluster reasons or the clone baseline, change freely. |
 | `hidden-text` | A bidi control or an invisible character. |
 | `lookalike-url` | A URL whose host holds a character outside ASCII. |
 | `link-or-submodule` | A symlink or a submodule. |

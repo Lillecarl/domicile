@@ -29,12 +29,13 @@ can read what a package may do. The policy in
 }
 ```
 
-A change to a policy's `capabilities`, `endpoints`, `layer` or
-`layerExceptions` is a `sensitive-path` finding for the security gate, so it
-merges only with a signed approval of its short diff: those say what a package
-may use, name and depend on. Its cluster reasons only explain how code is laid
-out, and change freely. The rest of `package.json`, such as a version bump, is
-not policy: the gate's other rules read it, as they always have. See
+A change to a policy's `capabilities` or `endpoints` is a `sensitive-path`
+finding for the security gate, so it merges only with a signed approval of its
+short diff: those say what a package may use and name. Its layer, layer
+exceptions and cluster reasons only say how code is laid out, which the checks
+enforce but the gate leaves alone, since it holds only what could be a security
+problem. The rest of `package.json`, such as a version bump, is not policy: the
+gate's other rules read it, as they always have. See
 [test/security](/test/security/README.md).
 
 ## Layers and clusters

@@ -5,6 +5,9 @@
  * the ones it may use; the gate holds a change that uses one its package
  * lacks.
  */
+
+import { isGenerated } from "./unreadable-code";
+
 export const CAPABILITIES = [
   "network",
   "process",
@@ -77,6 +80,7 @@ export const capabilitiesOf = (path: string, line: string): Capability[] => {
   return patterns === undefined ||
     NOT_DESKTOP.test(path) ||
     NOT_SHIPPED.test(path) ||
+    isGenerated(path) ||
     COMMENT.test(line)
     ? []
     : CAPABILITIES.filter((capability) => patterns[capability].test(line));

@@ -8,7 +8,9 @@ const MEDIA = new Bun.Glob(
 
 /**
  * Generated files, unreadable by design. Each one's check, which proves it is
- * what its source generates, is a sensitive path (`sensitive-paths.ts`).
+ * what its source generates, is a sensitive path (`sensitive-paths.ts`). The
+ * capability and endpoint checks read the source instead, in the package it
+ * belongs to.
  */
 export const GENERATED: readonly {
   readonly check: string;
@@ -18,7 +20,21 @@ export const GENERATED: readonly {
     check: "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh",
     file: "platform/core/engine/src/third_party/blink/renderer/modules/domicile/domicile_layer.js",
   },
+  // The SDK's config types, from platform/core/config's schema: their
+  // defaults name the config's addresses, such as the block lists.
+  {
+    check: "platform/sdk/core/tests/test-config-types-match-the-schema.sh",
+    file: "platform/sdk/core/src/config.ts",
+  },
+  {
+    check: "platform/sdk/core/tests/test-config-types-match-the-schema.sh",
+    file: "platform/sdk/core/src/config-schema.ts",
+  },
 ];
+
+/** Whether `path` is one of the {@link GENERATED} files. */
+export const isGenerated = (path: string): boolean =>
+  GENERATED.some(({ file }) => file === path);
 
 const DOCS = new Bun.Glob("**/*.md");
 

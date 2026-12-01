@@ -14,6 +14,7 @@ import type { AddedLine } from "./added-line";
 import { COMMENT, NOT_DESKTOP, NOT_SHIPPED, packageOf } from "./capabilities";
 import type { Finding } from "./finding";
 import type { KINDS } from "./policy-file";
+import { isGenerated } from "./unreadable-code";
 
 /** The files read: code, and the markup and styles a page loads. */
 export const READ = /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|css|html)$/u;
@@ -58,6 +59,7 @@ export const endpointsIn = (path: string, line: string): string[] =>
   !READ.test(path) ||
   NOT_DESKTOP.test(path) ||
   NOT_SHIPPED.test(path) ||
+  isGenerated(path) ||
   COMMENT.test(line)
     ? []
     : [

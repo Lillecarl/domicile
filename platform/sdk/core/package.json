@@ -316,33 +316,9 @@
       "process": "Launches the program a key binding names; its codegen scripts run biome and cargo at build time."
     },
     "endpoints": {
-      "https://easylist.to/easylist/easylist.txt": {
-        "kind": "fetched",
-        "why": "Default ad-blocking list, downloaded by the engine again when the list's Expires says, or daily."
-      },
-      "https://easylist.to/easylist/easyprivacy.txt": {
-        "kind": "fetched",
-        "why": "Default tracker-blocking list, downloaded by the engine again when the list's Expires says, or daily."
-      },
-      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json": {
-        "kind": "fetched",
-        "why": "Default scriptlet resources for ad blocking, pinned by version and sha256 in the URL's fragment."
-      },
       "https://json-schema.org/draft/2020-12/schema": {
         "kind": "not-fetched",
         "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
-      },
-      "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt": {
-        "kind": "fetched",
-        "why": "Default cookie-notice blocking list, downloaded by the engine again when the list's Expires says, or daily."
-      },
-      "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt": {
-        "kind": "fetched",
-        "why": "Default cookie-notice blocking list, downloaded by the engine again when the list's Expires says, or daily."
-      },
-      "https://ublockorigin.github.io/uAssets/filters/filters.txt": {
-        "kind": "fetched",
-        "why": "Default ad-blocking list, downloaded by the engine again when the list's Expires says, or daily."
       }
     }
   },

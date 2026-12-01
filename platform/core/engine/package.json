@@ -14,28 +14,9 @@
       "network": "The engine is Chromium: it loads the pages, apps and shell the desktop shows, and its own code makes the requests the network policy lists."
     },
     "endpoints": {
-      "http://[{}]": {
-        "files": {
-          "platform/core/engine/src/third_party/blink/renderer/modules/domicile/domicile_layer.js": 1
-        },
-        "kind": "not-fetched",
-        "why": "Inside zod, bundled into the engine's Domicile layer: it checks an IPv6 address by parsing it into this URL. Never fetched."
-      },
-      "http://json-schema.org/draft-04/schema": {
-        "kind": "not-fetched",
-        "why": "Inside zod, bundled into the engine's Domicile layer: the $schema id its JSON Schema export writes. Never fetched."
-      },
-      "http://json-schema.org/draft-07/schema": {
-        "kind": "not-fetched",
-        "why": "Inside zod, bundled into the engine's Domicile layer: the $schema id its JSON Schema export writes. Never fetched."
-      },
       "https://github.com/cprussin/domicile/issues": {
         "kind": "opened",
         "why": "A link in the notifications that report an engine or desktop crash, opened only when the user presses it."
-      },
-      "https://json-schema.org/draft/2020-12/schema": {
-        "kind": "not-fetched",
-        "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
       }
     },
     "layer": "platform"

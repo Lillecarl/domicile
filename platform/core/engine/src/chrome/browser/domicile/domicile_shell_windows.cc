@@ -44,6 +44,7 @@
 #include "ui/base/base_window.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/compositor/compositor.h"
 #include "ui/display/display.h"
 #include "ui/display/display_observer.h"
 #include "ui/display/screen.h"
@@ -347,7 +348,8 @@ class ShellWindows : public display::DisplayObserver {
     // Until the compositor sends a layout, the primary display hosts. An empty
     // layout lays the desk out where the hardware put each display, and a
     // blank keeps the desk it turned off; see `DeskPlacesKept`.
-    places_kept_ = DeskPlacesKept(LitPlacesOf(all), places_kept_, all);
+    const std::optional<std::vector<DeskPlace>> lit = LitPlacesOf(all);
+    places_kept_ = DeskPlacesKept(lit, places_kept_, all);
     const std::optional<Desk> desk = DeskOf(places_kept_);
     std::vector<display::Display> displays = all;
     if (!all.empty()) {
@@ -378,11 +380,41 @@ class ShellWindows : public display::DisplayObserver {
       Close(id, held, placed_now);
     }
     FitMisplaced(held, all);
+    Sleep(held, IsBlank(lit));
     Watch();
     Present(desk, all);
     // See `Move`.
     ui::OzonePlatform::GetInstance()->SetDomicilePointerStays(
         gfx::kNullAcceleratedWidget);
+  }
+
+  // Hides the shell's pages and stops their compositors while a blank lights
+  // no display, and shows them when one lights again (`ShellSleepFor`). A
+  // sleeping CRTC sends no vblanks, but viz keeps a timer of BeginFrames
+  // (DelayBasedBeginFrameSource). Without this the page draws and flips for
+  // nobody: 28 frames a second with every screen off on an Arc A380.
+  void Sleep(const std::vector<ShellWindow>& held, bool blank) {
+    const ShellSleep step = ShellSleepFor(blank, asleep_);
+    asleep_ = blank;
+    if (step == ShellSleep::kNothing) {
+      return;
+    }
+    const bool visible = step == ShellSleep::kShow;
+    for (const ShellWindow& one : held) {
+      one.window->GetWindow()
+          ->GetNativeWindow()
+          ->GetHost()
+          ->compositor()
+          ->SetVisible(visible);
+      // A held window shows a shell page (`ShowsAShell`), so it has a tab.
+      content::WebContents* page =
+          one.window->GetActiveTabInterface()->GetContents();
+      if (visible) {
+        page->WasShown();
+      } else {
+        page->WasHidden();
+      }
+    }
   }
 
   // Fits each of `held` that is on one of `all` to that display's rectangle.
@@ -656,6 +688,8 @@ class ShellWindows : public display::DisplayObserver {
   ShellWindowPlaces places_;
   // The places the desk was last laid out on.
   std::vector<DeskPlace> places_kept_;
+  // Whether a blank hid the shell's pages. See `Sleep`.
+  bool asleep_ = false;
   DeskPresenters presenters_;
   std::vector<std::unique_ptr<ShellPageWatch>> watches_;
   base::CallbackListSubscription desk_laid_out_;

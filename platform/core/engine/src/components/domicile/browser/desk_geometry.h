@@ -62,6 +62,19 @@ std::vector<DeskPlace> DeskPlacesKept(
     const std::vector<DeskPlace>& before,
     const std::vector<display::Display>& displays);
 
+// Whether `lit`, as `DeskPlacesKept` takes it, is a blank: a layout that
+// lights no display.
+bool IsBlank(const std::optional<std::vector<DeskPlace>>& lit);
+
+// What a reconcile does to the shell's pages.
+enum class ShellSleep { kNothing, kHide, kShow };
+
+// What a reconcile does to the shell's pages, by whether the layout is a
+// `blank` and whether they are `asleep` already. A blank hides them at every
+// reconcile, so a shell window opened during it sleeps too. The first lit
+// layout after it shows them.
+ShellSleep ShellSleepFor(bool blank, bool asleep);
+
 // The desk page's geometry, or `std::nullopt` if no display is lit.
 std::optional<DeskGeometry> DeskGeometryOf(const std::vector<DeskPlace>& lit);
 

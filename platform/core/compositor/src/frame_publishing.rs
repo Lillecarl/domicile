@@ -8,7 +8,7 @@ use std::time::Instant;
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer as _;
 use smithay::reexports::wayland_server::protocol::{wl_buffer, wl_surface::WlSurface};
-use smithay::utils::Transform;
+use smithay::utils::{Rectangle, Transform};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::shm::with_buffer_contents;
@@ -22,7 +22,7 @@ use crate::frame_pacing::Paced;
 use crate::memory_frames::{MemoryError, MemoryFrame};
 use crate::shm_upload::{render_modifiers, shm_shape, upload_fourcc, CopyError};
 use crate::surface_commit::{committed_buffer, CommittedBuffer, Mapping};
-use crate::uploads::{Shape, UploadId, Uploads};
+use crate::uploads::{Shape, Stale, UploadId, Uploads};
 use crate::DomicileCompositor;
 use crate::{casting, engine_damage, gbm, shm_upload};
 
@@ -601,28 +601,45 @@ impl DomicileCompositor {
             |shape| gbm.allocate(shape, &modifiers).map(Upload::Gpu),
         )?;
         they_were_dropped(self.engine.as_mut(), &taken.dropped);
+        let size = (shape.width as i32, shape.height as i32).into();
+        let current = self.shown.texture_is_current(app_id, shape.fourcc);
+        let damage = shm_upload::uploaded(commit.damage, current, (shape.width, shape.height));
+        // What changed since the frame before, if the texture held it; the
+        // buffer then needs only that and what it missed since it was drawn.
+        let changed = commit.damage.filter(|_| current);
+        let area = match self.uploads.to_draw(taken.id, changed) {
+            Stale::Whole => None,
+            Stale::Nothing => Some(Rectangle::default()),
+            Stale::Area((x, y, width, height)) => {
+                Some(Rectangle::new((x, y).into(), (width, height).into()))
+            }
+        };
         let Some(Upload::Gpu(target)) = self.uploads.get_mut(taken.id) else {
             unreachable!("an engine on the GPU has only GPU buffers")
         };
-        let size = (shape.width as i32, shape.height as i32).into();
-        let damage = shm_upload::uploaded(
-            commit.damage,
-            self.shown.texture_is_current(app_id, shape.fourcc),
-            (shape.width, shape.height),
-        );
         let copied = with_states(commit.surface, |states| {
             shm_upload::import(&mut gpu.renderer, commit.buffer, states, shape, &damage)
         })
         .map_err(CopyError::from)
-        .and_then(|texture| shm_upload::copy(&mut gpu.renderer, &texture, target, size, fenced));
+        .and_then(|texture| {
+            shm_upload::copy(&mut gpu.renderer, &texture, target, size, area, fenced)
+        });
         match copied {
-            Ok(fence) => Ok(CopiedFrame {
-                id: taken.id,
-                descriptor: FrameDescriptor::Dmabuf(descriptor_from(target)),
-                fourcc: shape.fourcc,
-                fence,
-            }),
+            Ok(fence) => {
+                self.uploads.drew(taken.id, changed);
+                let Some(Upload::Gpu(target)) = self.uploads.get(taken.id) else {
+                    unreachable!("an engine on the GPU has only GPU buffers")
+                };
+                Ok(CopiedFrame {
+                    id: taken.id,
+                    descriptor: FrameDescriptor::Dmabuf(descriptor_from(target)),
+                    fourcc: shape.fourcc,
+                    fence,
+                })
+            }
             Err(err) => {
+                // A draw that failed may have cleared part of it.
+                self.uploads.spoil(taken.id);
                 self.uploads.give_back(taken.id);
                 Err(ShmRefused::Copy(err))
             }

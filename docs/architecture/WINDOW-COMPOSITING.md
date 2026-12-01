@@ -358,6 +358,12 @@ GBM buffer and submits that (`uploads.rs`, `shm_upload.rs`).
   previous commit in the same format, only the client's damage is uploaded.
   Smithay keeps a cached texture's format, so a new format at the same size
   skips the cache.
+- **Only what a GBM buffer misses is copied into it.** Each of a window's
+  buffers keeps the box that changed since it was last drawn (`Stale` in
+  `uploads.rs`), and a commit draws its damage plus that box. A new buffer,
+  unknown damage or a failed copy draws it whole. Copying the whole buffer
+  for a one-cell change cost 0.44 % of an Arc A380's render engine for foot at
+  10 Hz (2026-12-01).
 - **The copy is fenced, not waited for.** The compositor submits with the
   draw's sync_file (`domicile_surface_submit_fenced`). The browser gives the
   fence to the SharedImage (`FenceBuffer`, `UpdateSharedImage`) and returns a

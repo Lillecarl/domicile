@@ -101,6 +101,7 @@ TOGETHER=(
   guard-popup-blocking
   guard-webview-framing
   guard-agent-input-keeps-focus
+  guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script
   guard-webview-target-url
@@ -138,6 +139,7 @@ TOGETHER=(
   guard-webview-untrusted-cert
   guard-webview-tabs
   guard-app-routes-input
+  guard-shell-fullscreen-escape
   guard-electron-menu-bar
   guard-electron-spellcheck
   guard-webview-will-navigate

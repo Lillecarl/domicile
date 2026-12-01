@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Mon, 30 Nov 2026 00:00:00 +0000
+Subject: [PATCH] domicile: Esc leaves the shell page's fullscreen
+
+`0047` gave every key to the shell's page, Esc included, so that page has
+to leave its own fullscreen. It cannot always do so. Chromium dispatches no
+key to a page while focus is on a media control, and a video's fullscreen
+button keeps the focus after a click. A file browser's video then stayed
+fullscreen, and Esc did nothing until a click inside the video.
+
+Measured with real input on a DRM desk: no keydown reaches a capture
+listener on the window. Stock Chromium 157 does the same in a native
+window, and there its exclusive-access manager leaves fullscreen on Esc
+before the page sees the key.
+
+The shell's delegate now does that for Esc alone, and only while the
+page has an element fullscreen. WebViewGuest does the same for a browser
+window's page.
+---
+ .../browser_web_contents_delegate.cc                   | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index 12d30ea13a..eb3a7ee893 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -109,6 +109,7 @@
+ #include "ui/base/base_window.h"
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/page_transition_types.h"
++#include "ui/events/keycodes/keyboard_codes.h"
+ #include "url/origin.h"
+ 
+ #if defined(USE_AURA)
+@@ -389,6 +390,16 @@
+   // Domicile: every key is the desktop's. This window is a shell, not a
+   // browser, and Esc leaving fullscreen or a reserved accelerator firing before
+   // the page sees the key is the browser taking a key the shell binds.
++  //
++  // Except Esc while the shell's page has an element fullscreen, as a video's
++  // fullscreen button makes it. Chromium dispatches no key to the page while
++  // focus is on a media control, so the page cannot leave by itself, and
++  // WebViewGuest does the same for a browser window's page.
++  if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown &&
++      event.windows_key_code == ui::VKEY_ESCAPE && source->IsFullscreen()) {
++    source->ExitFullscreen(/*will_cause_resize=*/true);
++    return content::KeyboardEventProcessingResult::HANDLED;
++  }
+   return content::KeyboardEventProcessingResult::NOT_HANDLED;
+ }
+ 
+-- 
+2.49.0
+

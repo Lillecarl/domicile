@@ -114,6 +114,10 @@
       "types": "./dist/desktop/files.d.ts",
       "default": "./dist/desktop/files.js"
     },
+    "./desktop/gestures": {
+      "types": "./dist/desktop/gestures.d.ts",
+      "default": "./dist/desktop/gestures.js"
+    },
     "./desktop/google-cast": {
       "types": "./dist/desktop/google-cast.d.ts",
       "default": "./dist/desktop/google-cast.js"
@@ -193,6 +197,10 @@
     "./followed-icon-theme": {
       "types": "./dist/followed-icon-theme.d.ts",
       "default": "./dist/followed-icon-theme.js"
+    },
+    "./gesture-binding": {
+      "types": "./dist/gesture-binding.d.ts",
+      "default": "./dist/gesture-binding.js"
     },
     "./global-shortcuts": {
       "types": "./dist/global-shortcuts.d.ts",

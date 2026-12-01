@@ -118,6 +118,7 @@ Headless.
 | Guard | Checks |
 |---|---|
 | `guard-shell-shortcuts.sh` | Chrome's reload, back, fullscreen, zoom, close and quit keys do nothing to the shell (patch 0047) |
+| `guard-shell-fullscreen-escape.sh` | Escape takes the shell's page out of a fullscreen its own button entered, before the page sees the key, and a later Escape is the page's (patch 0306). Control: A leaves it fullscreen |
 | `guard-shell-local-network.sh` | the shell loads an image from loopback with no Local Network Access prompt (patch 0066) |
 | `guard-shell-web-apis.sh` | the shell may show notifications and read cross-origin responses (patches 0066, 0105), and is cross-origin isolated with memory shared with a worker (patch 0225) |
 | `guard-notification-server-late.sh` | the browser connects to a notification server that takes its name after the browser looked, on a private bus (patch 0134) |
@@ -159,6 +160,7 @@ Headless.
 | `guard-webview-escape.sh` | Escape with an unfocused browser window does not crash the browser (patch 0037) |
 | `guard-webview-browser-page.sh` | `chrome://history` in a browser window is refused by `BrowserPageThrottle` (patch 0083) |
 | `guard-agent-input-keeps-focus.sh` | an agent's press, text and key sent to a browser window with `devtools <window>` reach that window's page, and the user's focused field in the shell keeps the focus and gets nothing. Control: the same press sent to window `shell`, a person's path, moves the focus to the window |
+| `guard-agent-fullscreen.sh` | an agent's press with `devtools <window>` on a fullscreen button in a browser window, the user's focus in the shell, is refused (`WebViewGuest::CanEnterFullscreenModeForTab`), and the browser lives. Control: the same press sent to window `shell`, a person's path, makes the page fullscreen |
 | `guard-agent-file-chooser.sh` | an agent's press on a browser window's `<input type="file">` holds the chooser for the agent and never asks the shell; `Domicile.fileChooser` describes it, `Domicile.chooseFiles` refuses a missing file and gives the page the agent's file, which it reads. Control: the same press through window `shell`, no agent's, asks the shell and holds nothing |
 | `guard-agent-load-and-close.sh` | an agent's `Domicile.loading` on a browser window answers true while its page's server holds it half sent and false once it finishes, and `Domicile.close` closes the window, which is then refused as not open. Control: `Domicile.close` on window `shell` is refused |
 | `guard-agent-clipboard.sh` | an agent's copy in a browser window, sent with `devtools <window>` for its seat, goes to that seat's own clipboard: its paste in the page gets it, and the user's paste in the shell gets the user's copy. Control: the same methods for no seat copy to the desktop's clipboard, which the user pastes |

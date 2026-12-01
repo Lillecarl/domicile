@@ -78,6 +78,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 ### Fixes
 
 - `chrome.debugger` attaches to a desk tab as to a Chrome tab. It refused every one with `Cannot access contents of url "domicile://shell/"`, so Claude in Chrome could not take screenshots, click, type or run script. [Extensions](architecture/EXTENSIONS.md#the-debugger)
+- The shell's page stops while every screen is off: its `requestAnimationFrame` callbacks wait, and the engine flips no frames to dark monitors. [Idle](IDLE.md#blanking)
 - `tabs.group` on a desk answers group ids from 1, as Chrome does: Claude in Chrome took the first group's id, 0, as a failure ("Failed to create Chrome tab group"). [Extensions](architecture/EXTENSIONS.md#tab-groups)
 - The MCP server's `open`, `exec`, `send_shell` and `batch` descriptions say to make a workspace the user isn't on the agent's own first, and its instructions lead with it, for clients that load tools before, or without, the instructions. They name a workspace the shell takes, such as manganese's `9`. [Agents](AGENTS.md)
 - An agent's `list_windows` no longer shows a private window's title or address. [Agents](AGENTS.md)

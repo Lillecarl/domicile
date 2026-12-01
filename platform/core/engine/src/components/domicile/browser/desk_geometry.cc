@@ -26,7 +26,7 @@ std::vector<DeskPlace> DeskPlacesKept(
     }
     return placed;
   }
-  if (std::ranges::any_of(*lit, &DeskPlace::lit)) {
+  if (!IsBlank(lit)) {
     return *lit;
   }
   std::vector<DeskPlace> kept = before;
@@ -34,6 +34,17 @@ std::vector<DeskPlace> DeskPlacesKept(
     return !std::ranges::contains(displays, place.id, &display::Display::id);
   });
   return kept;
+}
+
+bool IsBlank(const std::optional<std::vector<DeskPlace>>& lit) {
+  return lit.has_value() && !std::ranges::any_of(*lit, &DeskPlace::lit);
+}
+
+ShellSleep ShellSleepFor(bool blank, bool asleep) {
+  if (blank) {
+    return ShellSleep::kHide;
+  }
+  return asleep ? ShellSleep::kShow : ShellSleep::kNothing;
 }
 
 std::optional<DeskGeometry> DeskGeometryOf(const std::vector<DeskPlace>& lit) {

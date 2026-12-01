@@ -79,6 +79,11 @@ Blanking uses the same path as any layout change,
 - **The engine keeps the desk through a blank** (`DeskPlacesKept`). A layout
   that lights nothing leaves the shell's window and every presenter in place,
   so each monitor shows the page's current frame when it lights again.
+- **The shell's page sleeps through a blank** (`ShellWindows::Sleep`). Its
+  compositor stops and its tab is hidden, so `requestAnimationFrame` stops,
+  until a monitor lights. A sleeping CRTC sends no vblanks, but viz keeps a
+  timer of BeginFrames: without this the page drew and flipped for nobody,
+  28 frames a second on an Arc A380 with every screen off (2026-12-01).
 - The engine lights a new monitor on its own, so the hotplug path also calls
   `keep_the_screens_dark`. A monitor plugged in while blanked stays off.
 - `crate::idle` holds the clock and is unit-tested. The compositor sends a

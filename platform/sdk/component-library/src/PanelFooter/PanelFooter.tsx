@@ -19,8 +19,9 @@ export const PanelFooter = ({ action, children }: Props) => (
 );
 
 // The action's own padding hangs past the panel's edge, so its label lines
-// up with the controls above. The gap under the rule matches the panel's
-// padding below, so the line sits centered between the rule and the edge.
+// up with the controls above. The gap under the rule matches the popover's
+// padding below, tighter over the wallpaper, so the line sits centered
+// between the rule and the edge.
 const footerStyles = hstack({
   "& > button:last-child": { marginInlineEnd: -1.5 },
   borderBlockStart: "1px solid {colors.divider}",
@@ -28,6 +29,6 @@ const footerStyles = hstack({
   gap: 2,
   justify: "space-between",
   minBlockSize: 7,
-  paddingBlockStart: 3,
+  paddingBlockStart: { _onPhoto: 1.5, base: 3 },
   textStyle: "panelDetail",
 });

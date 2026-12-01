@@ -1,3 +1,4 @@
+import { ProfileChip } from "@domicile-desktop/manganese-browser/ProfileChip";
 import type { watchMenu } from "@domicile-desktop/sdk/dbusmenu";
 import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
@@ -8,17 +9,21 @@ import type {
   InstalledExtension,
 } from "@domicile-desktop/sdk/extension";
 import type { TrayItem } from "@domicile-desktop/sdk/tray";
+import { Accordion } from "@domicile-desktop/sdk-component-library/Accordion";
+import { AnimatedGearIcon } from "@domicile-desktop/sdk-component-library/AnimatedGearIcon";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { EmptyState } from "@domicile-desktop/sdk-component-library/EmptyState";
 import { IconButton } from "@domicile-desktop/sdk-component-library/IconButton";
 import { List, ListRow } from "@domicile-desktop/sdk-component-library/ListRow";
 import { Menu } from "@domicile-desktop/sdk-component-library/Menu";
-import { Panel } from "@domicile-desktop/sdk-component-library/Panel";
+import {
+  Panel,
+  PanelAction,
+} from "@domicile-desktop/sdk-component-library/Panel";
 import { PanelFooter } from "@domicile-desktop/sdk-component-library/PanelFooter";
 import { PanelNote } from "@domicile-desktop/sdk-component-library/PanelNote";
 import { PanelSection } from "@domicile-desktop/sdk-component-library/PanelSection";
 import { Popover } from "@domicile-desktop/sdk-component-library/Popover";
-import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
 import { DotsThreeIcon } from "@phosphor-icons/react/dist/ssr/DotsThree";
 import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";
@@ -31,11 +36,37 @@ import { css } from "../styled-system/css";
 import { center } from "../styled-system/patterns";
 import { useActionMenu } from "./extensions/useActionMenu";
 import type { MenuIcons } from "./menu-icons";
-import { extensionKey, statusNotifierKey } from "./tray-entry";
+import {
+  extensionKey,
+  statusNotifierKey,
+  TrayEntryKind,
+  trayEntries,
+} from "./tray-entry";
 import { useItemMenu } from "./useItemMenu";
 
 /** What a locked setting says while the pointer rests on it. */
 const SET_IN_CONFIG = "Set in your config";
+
+/** A row of the menu: an application's icon or an installed extension. */
+enum TrayIconKind {
+  App,
+  Extension,
+}
+
+const TrayIcon = {
+  App: (item: TrayItem) => ({
+    item,
+    key: statusNotifierKey(item.id),
+    kind: TrayIconKind.App as const,
+  }),
+  Extension: (extension: InstalledExtension) => ({
+    extension,
+    key: extensionKey(extension.id),
+    kind: TrayIconKind.Extension as const,
+  }),
+};
+
+type TrayIcon = ReturnType<(typeof TrayIcon)[keyof typeof TrayIcon]>;
 
 type Props = {
   /** Where clicks and changes are sent. */
@@ -56,6 +87,8 @@ type Props = {
   onSettings: () => void;
   /** Keep icon `key` out of the tray. */
   onUnpin: (key: string) => void;
+  /** The tray's order of icon keys; see `useTrayOrder`. */
+  order: readonly string[];
   /**
    * The last focused page's browser profile, whose switches the menu shows;
    * `undefined` before the engine lists profiles.
@@ -70,14 +103,15 @@ type Props = {
 };
 
 /**
- * The button at the end of the tray, and its menu of every tray icon:
- * applications' and every installed extension, each pinned to the tray or
- * not. Extensions also switch on and off in the last focused page's browser
- * profile, and their `⋯` menu holds their options, what they can read, and
- * uninstalling.
+ * The button at the end of the tray, and its menu of every tray icon,
+ * applications' and every installed extension's, grouped by where it is: in
+ * the tray in the tray's order, hidden from it, or switched off, folded away.
+ * A row shows its pin and `⋯` menu only under the pointer. An extension's `⋯`
+ * menu turns it on or off in the last focused page's browser profile, named
+ * in the header, and holds its options, what it can read, and uninstalling.
  *
- * Clicking a row does what clicking its icon does. An unpinned extension's
- * popup opens from the tray, where its icon shows while it is open.
+ * Clicking a row does what clicking its icon does. A hidden extension's popup
+ * opens from the tray, where its icon shows while it is open.
  */
 export const TrayIconsMenu = ({
   domicile,
@@ -90,6 +124,7 @@ export const TrayIconsMenu = ({
   onPin,
   onSettings,
   onUnpin,
+  order,
   profile,
   unpinned,
   watch,
@@ -98,6 +133,7 @@ export const TrayIconsMenu = ({
   const [failure, setFailure] = useState<Failure | undefined>(undefined);
   const changed = useChangedExtensions(domicile, open ? profile : undefined);
   const actions = new Map(extensions.map((action) => [action.id, action]));
+  const groups = groupIcons(items, extensions, installed, order, profile);
   /** Runs `request`, saying `what` failed if it is refused. */
   const ask = (what: string, request: Promise<void>) => {
     request.then(
@@ -137,6 +173,76 @@ export const TrayIconsMenu = ({
         <PushPinIcon weight="fill" />
       </IconButton>
     );
+  const row = (icon: TrayIcon) => {
+    switch (icon.kind) {
+      case TrayIconKind.App: {
+        const { item } = icon;
+        return (
+          <AppRow
+            domicile={domicile}
+            icons={icons}
+            item={item}
+            key={icon.key}
+            onClose={() => {
+              setOpen(false);
+            }}
+            pin={pinOf(icon.key, item.title)}
+            watch={watch}
+          />
+        );
+      }
+      case TrayIconKind.Extension: {
+        const { extension } = icon;
+        const on = isOn(extension, profile);
+        return (
+          <ExtensionRow
+            action={on ? actions.get(extension.id) : undefined}
+            ask={ask}
+            changed={changed.ids.includes(extension.id)}
+            domicile={domicile}
+            extension={extension}
+            key={icon.key}
+            on={on}
+            onActivate={(action) => {
+              setOpen(false);
+              onActivate(action.id);
+              domicile.extensions.activate(action.id);
+              if (action.popup !== undefined) {
+                onOpen({
+                  id: action.id,
+                  popup: action.popup,
+                  profile: action.profile,
+                });
+              }
+            }}
+            onReset={() => {
+              if (profile !== undefined) {
+                ask(
+                  `reset ${extension.name} in ${profile.name}`,
+                  domicile.browser.resetExtension(profile.id, extension.id),
+                );
+              }
+            }}
+            onSettings={onSettings}
+            onSwitch={(to) => {
+              if (profile !== undefined) {
+                ask(
+                  `switch ${extension.name} ${to ? "on" : "off"} in ${profile.name}`,
+                  domicile.browser.setExtensionEnabled(
+                    profile.id,
+                    extension.id,
+                    to,
+                  ),
+                );
+              }
+            }}
+            pin={on ? pinOf(icon.key, extension.name) : undefined}
+            switchable={profile !== undefined}
+          />
+        );
+      }
+    }
+  };
   return (
     <Popover
       align="end"
@@ -165,88 +271,50 @@ export const TrayIconsMenu = ({
             title="Nothing in the tray"
           />
         )}
-        {items.length > 0 && (
-          <PanelSection label="Apps">
-            <List>
-              {items.map((item) => (
-                <AppRow
-                  domicile={domicile}
-                  icons={icons}
-                  item={item}
-                  key={item.id}
-                  onClose={() => {
-                    setOpen(false);
-                  }}
-                  pin={pinOf(statusNotifierKey(item.id), item.title)}
-                  watch={watch}
-                />
-              ))}
-            </List>
-          </PanelSection>
+        {profile !== undefined && (
+          <PanelAction>
+            <ProfileChip profile={profile} />
+          </PanelAction>
         )}
-        {installed.length > 0 && (
-          <PanelSection
-            label={
-              profile === undefined
-                ? "Extensions"
-                : `Extensions in ${profile.name}`
-            }
-          >
-            <List>
-              {installed.map((extension) => (
-                <ExtensionRow
-                  action={actions.get(extension.id)}
-                  ask={ask}
-                  changed={changed.ids.includes(extension.id)}
-                  domicile={domicile}
-                  extension={extension}
-                  key={extension.id}
-                  on={profile?.enabledExtensions.includes(extension.id)}
-                  onActivate={(action) => {
-                    setOpen(false);
-                    onActivate(action.id);
-                    domicile.extensions.activate(action.id);
-                    if (action.popup !== undefined) {
-                      onOpen({
-                        id: action.id,
-                        popup: action.popup,
-                        profile: action.profile,
-                      });
-                    }
-                  }}
-                  onReset={() => {
-                    if (profile !== undefined) {
-                      ask(
-                        `reset ${extension.name} in ${profile.name}`,
-                        domicile.browser.resetExtension(
-                          profile.id,
-                          extension.id,
-                        ),
-                      );
-                    }
-                  }}
-                  onSettings={onSettings}
-                  onSwitch={(on) => {
-                    if (profile !== undefined) {
-                      ask(
-                        `switch ${extension.name} ${on ? "on" : "off"} in ${profile.name}`,
-                        domicile.browser.setExtensionEnabled(
-                          profile.id,
-                          extension.id,
-                          on,
-                        ),
-                      );
-                    }
-                  }}
-                  pin={pinOf(extensionKey(extension.id), extension.name)}
-                />
-              ))}
-            </List>
-          </PanelSection>
+        {[
+          {
+            label: "In the tray",
+            shown: groups.on.filter((icon) => !unpinned.has(icon.key)),
+          },
+          {
+            label: "Hidden",
+            shown: groups.on.filter((icon) => unpinned.has(icon.key)),
+          },
+        ].map(
+          ({ label, shown }) =>
+            shown.length > 0 && (
+              <PanelSection key={label} label={label} quiet>
+                <List>{shown.map((icon) => row(icon))}</List>
+              </PanelSection>
+            ),
+        )}
+        {groups.off.length > 0 && (
+          <Accordion
+            items={[
+              {
+                content: (
+                  <List>
+                    {groups.off.map((extension) =>
+                      row(TrayIcon.Extension(extension)),
+                    )}
+                  </List>
+                ),
+                label: `${String(groups.off.length)} turned off`,
+                value: "off",
+              },
+            ]}
+            size="sm"
+          />
         )}
         <PanelFooter
           action={
             <Button
+              beforeIcon={<AnimatedGearIcon size={14} />}
               onClick={() => {
                 setOpen(false);
                 onSettings();
@@ -303,6 +371,57 @@ const useChangedExtensions = (
 /** A request the engine refused: what it was, and the engine's words. */
 type Failure = { detail: string; what: string };
 
+/**
+ * Whether `extension` is on in `profile`, or, before the engine lists
+ * profiles, wherever the engine says it is.
+ */
+const isOn = (
+  extension: InstalledExtension,
+  profile: BrowserProfile | undefined,
+): boolean =>
+  profile === undefined
+    ? extension.enabled
+    : profile.enabledExtensions.includes(extension.id);
+
+/**
+ * The menu's rows: `on`, every application and every extension switched on,
+ * in the tray's `order`, then those on with no icon in the tray; and `off`,
+ * the extensions switched off, as installed.
+ */
+const groupIcons = (
+  items: readonly TrayItem[],
+  extensions: readonly Extension[],
+  installed: readonly InstalledExtension[],
+  order: readonly string[],
+  profile: BrowserProfile | undefined,
+): { off: readonly InstalledExtension[]; on: readonly TrayIcon[] } => {
+  const on = installed.filter((extension) => isOn(extension, profile));
+  const placed = trayEntries(items, extensions, order).flatMap<TrayIcon>(
+    (entry) => {
+      switch (entry.kind) {
+        case TrayEntryKind.StatusNotifier: {
+          return [TrayIcon.App(entry.item)];
+        }
+        case TrayEntryKind.Extension: {
+          // An action the engine has not yet listed installed waits for it.
+          const extension = on.find(({ id }) => id === entry.extension.id);
+          return extension === undefined ? [] : [TrayIcon.Extension(extension)];
+        }
+      }
+    },
+  );
+  const keys = new Set(placed.map(({ key }) => key));
+  return {
+    off: installed.filter((extension) => !isOn(extension, profile)),
+    on: [
+      ...placed,
+      ...on
+        .map((extension) => TrayIcon.Extension(extension))
+        .filter(({ key }) => !keys.has(key)),
+    ],
+  };
+};
+
 type AppRowProps = Pick<Props, "icons" | "watch"> & {
   domicile: Domicile;
   item: TrayItem;
@@ -334,6 +453,7 @@ const AppRow = ({
           {menu.opened}
         </>
       }
+      endOnHover
       icon={
         item.icon === undefined ? (
           <span className={letterStyles}>{item.title.slice(0, 1)}</span>
@@ -358,11 +478,8 @@ type ExtensionRowProps = {
   ask: (what: string, request: Promise<void>) => void;
   domicile: Domicile;
   extension: InstalledExtension;
-  /**
-   * Whether it is on in the profile the menu shows; `undefined` before the
-   * engine lists profiles, when it cannot switch.
-   */
-  on: boolean | undefined;
+  /** Whether it is on in the profile the menu shows. */
+  on: boolean;
   /** A temporary change switches it apart from the config. */
   changed: boolean;
   /** Its row was clicked: click `action`. */
@@ -373,13 +490,16 @@ type ExtensionRowProps = {
   onSwitch: (on: boolean) => void;
   /** Put it back as the config switches it. */
   onReset: () => void;
-  /** Its pin button. */
+  /** Its pin button, while it is on. */
   pin: ReactNode;
+  /** It can be switched: false before the engine lists profiles. */
+  switchable: boolean;
 };
 
 /**
- * An installed extension's row: its pin while it is on, its switch, and its
- * `⋯` menu. Its icon is its manifest's, so it shows while it is off.
+ * An installed extension's row: its `⋯` menu and its pin while it is on, both
+ * under the pointer. One that is off is dimmed. Its icon is its manifest's,
+ * so it shows while it is off.
  */
 const ExtensionRow = ({
   action,
@@ -393,29 +513,24 @@ const ExtensionRow = ({
   onSettings,
   onSwitch,
   pin,
+  switchable,
 }: ExtensionRowProps) => {
   const [uninstalling, setUninstalling] = useState(false);
   const { id, name } = extension;
-  const enabled = on === true;
   const controls = (
     <>
-      {enabled && pin}
-      <Switch
-        checked={enabled}
-        disabled={on === undefined}
-        hideLabel
-        label={name}
-        onCheckedChange={onSwitch}
-      />
       <ExtensionMore
         ask={ask}
         domicile={domicile}
         extension={extension}
+        on={on}
         onSettings={onSettings}
+        onSwitch={switchable ? onSwitch : undefined}
         onUninstall={() => {
           setUninstalling(true);
         }}
       />
+      {pin}
     </>
   );
   const icon = <img alt="" className={iconStyles} src={extension.icon} />;
@@ -462,12 +577,7 @@ const ExtensionRow = ({
     </span>
   );
   return action === undefined ? (
-    <ListRow
-      detail={enabled ? undefined : "Off"}
-      end={controls}
-      icon={icon}
-      label={name}
-    >
+    <ListRow end={controls} endOnHover icon={icon} label={name} muted={!on}>
       {differs}
       {confirm}
     </ListRow>
@@ -489,7 +599,7 @@ type ActionRowProps = Pick<ExtensionRowProps, "domicile" | "onActivate"> & {
   action: Extension;
   /** What goes below its label. */
   children: ReactNode;
-  /** Its pin, switch and `⋯` menu. */
+  /** Its `⋯` menu and pin. */
   controls: ReactNode;
   icon: ReactNode;
 };
@@ -516,6 +626,7 @@ const ActionRow = ({
           {menu.opened}
         </>
       }
+      endOnHover
       icon={icon}
       label={action.name}
       onPress={() => {
@@ -532,21 +643,27 @@ type ExtensionMoreProps = {
   ask: (what: string, request: Promise<void>) => void;
   domicile: Domicile;
   extension: InstalledExtension;
+  /** Whether it is on in the profile the menu shows. */
+  on: boolean;
   onSettings: () => void;
+  /** Turns it on or off; `undefined` while it can't be. */
+  onSwitch: ((on: boolean) => void) | undefined;
   /** Uninstall… was chosen: ask first. */
   onUninstall: () => void;
 };
 
 /**
- * An extension's `⋯` menu: its options page, what it can read, and the
- * settings it can use. What the desk's config sets is locked, with a lock and
+ * An extension's `⋯` menu: turning it on or off, its options page, what it
+ * can read, and the settings it can use. What the desk's config sets is locked, with a lock and
  * a word on why.
  */
 const ExtensionMore = ({
   ask,
   domicile,
   extension,
+  on,
   onSettings,
+  onSwitch,
   onUninstall,
 }: ExtensionMoreProps) => {
   const {
@@ -576,6 +693,19 @@ const ExtensionMore = ({
         </IconButton>
       }
     >
+      <Menu.Item
+        disabled={onSwitch === undefined}
+        onClick={
+          onSwitch === undefined
+            ? undefined
+            : () => {
+                onSwitch(!on);
+              }
+        }
+      >
+        {on ? "Turn off" : "Turn on"}
+      </Menu.Item>
+      <Menu.Separator />
       {optionsUrl !== undefined && (
         <Menu.Item
           onClick={() => {

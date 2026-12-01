@@ -578,11 +578,14 @@ extension with an action. See
   and shared by every screen. Extensions are keyed by id, apps by title. New
   icons go last, apps first.
 - **The menu of every icon**, under a caret at the row's end. It lists every
-  app and every installed extension, on or off.
+  app and every installed extension in three groups: **In the tray**, in the
+  row's order; **Hidden**, those unpinned; and the extensions switched off,
+  folded under "N turned off". A row's pin and **⋯** show only under the
+  pointer or focus. Its header names the profile in that profile's color.
   - **Pins.** Each icon's pin puts it in the row or keeps it out. New icons
     arrive pinned. Dragging an icon onto the caret unpins it. Unpinned keys
     are saved in `localStorage` (`tray-unpinned:v1`) and shared by every
-    screen. A switched-off extension has no pin.
+    screen. A switched-off extension has no pin, and is dimmed.
   - **Rows** click as their icon does. An unpinned extension's popup opens
     from the row's icon, shown while the popup is open. Right-clicking an
     app's or an extension's row opens its own menu, as right-clicking its
@@ -590,16 +593,16 @@ extension with an action. See
   - **The tray's actions** are the same profile's, so an extension on only in
     another profile, such as a password manager kept to a work profile, shows
     once a page of that profile is focused, and its popup opens there.
-  - **Extensions in <profile>** are the last focused browser page's
-    profile's ([BROWSER-PROFILES.md](/docs/architecture/BROWSER-PROFILES.md)):
-    the tray shows the actions of those switched on there, and each **Switch**
-    turns one on or off in that profile, as Settings' Profiles page does. One
+  - **Extensions** are switched in the last focused browser page's profile
+    ([BROWSER-PROFILES.md](/docs/architecture/BROWSER-PROFILES.md)): the tray
+    shows the actions of those switched on there, and each one's **⋯** turns
+    it on or off in that profile, as Settings' Profiles page does. One
     the config switches there turns until the desktop restarts or the config
     changes it, and says "Changed from your config" with **Reset** while it
     differs ([SETTINGS.md](/docs/SETTINGS.md#temporary-changes)). Focusing an
     app keeps the last page's profile; before any page, it is the default
-    profile's, and the switches wait for the engine to list profiles.
-  - **⋯** holds an extension's options page (in a browser window), what
+    profile's, and Turn on and Turn off wait for the engine to list profiles.
+  - **⋯** holds Turn on or Turn off, an extension's options page (in a browser window), what
     websites it can read, local files and user scripts,
     each where it can use them, and Uninstall…, which asks first. "On sites
     you choose…" opens Settings. A setting the config sets is grayed with a
@@ -607,7 +610,7 @@ extension with an action. See
     no Uninstall.
   - A dot on the caret says an unpinned extension has a badge.
   - A change the engine refuses is said at the top, with its words on hover.
-  - The footer opens Settings.
+  - The footer's Settings, with its gear, opens Settings.
 - **App icons**: click sends `Activate`, middle-click `SecondaryActivate`.
   - Right-click opens the app's dbusmenu under the icon: submenus, check
     boxes and radio items; disabled entries are grayed and hidden ones left

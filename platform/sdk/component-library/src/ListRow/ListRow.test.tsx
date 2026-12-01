@@ -50,6 +50,15 @@ describe(ListRow, () => {
       expect(screen.getByRole("listitem")).toHaveAttribute("data-end-on-hover");
     });
 
+    it("says when it is muted, so the stylesheet can dim it", () => {
+      render(
+        <List>
+          <ListRow label="Switched off" muted />
+        </List>,
+      );
+      expect(screen.getByRole("listitem")).toHaveAttribute("data-muted");
+    });
+
     it("draws what goes under it, such as a field, in the item", () => {
       render(
         <List>

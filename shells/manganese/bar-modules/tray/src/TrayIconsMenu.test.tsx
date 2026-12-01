@@ -14,6 +14,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TrayIconsMenu } from "./TrayIconsMenu";
+import { extensionKey, statusNotifierKey } from "./tray-entry";
 
 const ICON = "data:image/png;base64,iVBORw0KGgo=";
 
@@ -191,6 +192,8 @@ type Options = {
   changed?: readonly string[];
   extensions?: readonly Extension[];
   installed?: readonly InstalledExtension[];
+  /** The tray's order of icon keys. */
+  order?: readonly string[];
   /** `null` for none: the engine has not listed profiles. */
   profile?: BrowserProfile | null;
   refuse?: boolean;
@@ -202,6 +205,7 @@ const renderMenu = ({
   changed = [],
   extensions = [darkAction],
   installed = [darkReader, switchedOff],
+  order = [],
   profile = home,
   refuse = false,
   unpinned = new Set(),
@@ -218,6 +222,7 @@ const renderMenu = ({
       onPin={(key) => calls.push(["onPin", key])}
       onSettings={() => calls.push(["onSettings"])}
       onUnpin={(key) => calls.push(["onUnpin", key])}
+      order={order}
       profile={profile ?? undefined}
       unpinned={unpinned}
       watch={watchingNetwork(calls)}
@@ -229,15 +234,76 @@ const openMenu = async () => {
   return screen.findByRole("heading", { name: "Tray icons" });
 };
 
-describe(TrayIconsMenu, () => {
-  it("lists every app and installed extension", async () => {
-    renderMenu();
+/** Opens the folded list of switched-off extensions. */
+const showOff = async (count = 1) => {
+  await userEvent.click(
+    screen.getByRole("button", { name: `${String(count)} turned off` }),
+  );
+};
 
+/** Chooses `item` in extension `name`'s ⋯ menu. */
+const choose = async (name: string, item: string) => {
+  await userEvent.click(
+    screen.getByRole("button", { name: `More for ${name}` }),
+  );
+  const menu = await screen.findByRole("menu", { name: `More for ${name}` });
+  await userEvent.click(within(menu).getByRole("menuitem", { name: item }));
+};
+
+describe(TrayIconsMenu, () => {
+  it("groups icons by where they are: in the tray, hidden, or off", async () => {
+    renderMenu({ unpinned: new Set([statusNotifierKey("network")]) });
     await openMenu();
 
-    expect(screen.getByRole("button", { name: "Syncthing" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Dark Reader" })).toBeVisible();
+    const tray = screen.getByRole("region", { name: "In the tray" });
+    expect(
+      within(tray).getByRole("button", { name: "Syncthing" }),
+    ).toBeVisible();
+    expect(
+      within(tray).getByRole("button", { name: "Dark Reader" }),
+    ).toBeVisible();
+    const hidden = screen.getByRole("region", { name: "Hidden" });
+    expect(
+      within(hidden).getByRole("button", { name: "Network" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Switched Off")).not.toBeInTheDocument();
+    await showOff();
     expect(screen.getByText("Switched Off")).toBeVisible();
+  });
+
+  it("lists the tray's icons in the tray's order", async () => {
+    renderMenu({
+      order: [extensionKey(DARK), statusNotifierKey("network")],
+    });
+    await openMenu();
+
+    const tray = screen.getByRole("region", { name: "In the tray" });
+    expect(
+      within(tray)
+        .getAllByRole("button", {
+          name: /^(?:Dark Reader|Network|Syncthing)$/u,
+        })
+        .map((button) => button.textContent),
+    ).toStrictEqual(["Dark Reader", "Network", "Syncthing"]);
+  });
+
+  it("leaves out a group with nothing in it", async () => {
+    renderMenu({ installed: [darkReader] });
+    await openMenu();
+
+    expect(
+      screen.queryByRole("region", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /turned off/u }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the profile its extensions are switched in", async () => {
+    renderMenu({ profile: work });
+    await openMenu();
+
+    expect(screen.getByText("Work")).toBeVisible();
   });
 
   it("pins and unpins icons, but not a switched-off extension", async () => {
@@ -256,6 +322,7 @@ describe(TrayIconsMenu, () => {
       ["onPin", "status-notifier:syncthing"],
       ["onUnpin", `extension:${DARK}`],
     ]);
+    await showOff();
     expect(
       screen.queryByRole("button", { name: /Pin Switched Off/u }),
     ).not.toBeInTheDocument();
@@ -316,49 +383,67 @@ describe(TrayIconsMenu, () => {
     expect(calls).toStrictEqual([["extensions.runMenuItem", 4]]);
   });
 
-  it("switches an extension off", async () => {
+  it("turns an extension off from its ⋯ menu", async () => {
     const calls: unknown[][] = [];
     renderMenu({ calls });
     await openMenu();
 
-    await userEvent.click(screen.getByRole("switch", { name: "Dark Reader" }));
+    await choose("Dark Reader", "Turn off");
 
     expect(calls).toStrictEqual([
       ["browser.setExtensionEnabled", "default", DARK, false],
     ]);
   });
 
-  it("can't switch an extension before the engine lists profiles", async () => {
-    renderMenu({ profile: null });
+  it("turns a switched-off extension on from its ⋯ menu", async () => {
+    const calls: unknown[][] = [];
+    renderMenu({ calls });
     await openMenu();
+    await showOff();
 
-    expect(screen.getByRole("switch", { name: "Dark Reader" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    await choose("Switched Off", "Turn on");
+
+    expect(calls).toStrictEqual([
+      ["browser.setExtensionEnabled", "default", OFF, true],
+    ]);
   });
 
-  it("switches the extensions of the last focused page's profile", async () => {
+  it("can't turn an extension off before the engine lists profiles", async () => {
+    renderMenu({ profile: null });
+    await openMenu();
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for Dark Reader" }),
+    );
+    const menu = await screen.findByRole("menu", {
+      name: "More for Dark Reader",
+    });
+
+    expect(
+      within(menu).getByRole("menuitem", { name: "Turn off" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("turns the extensions of the last focused page's profile", async () => {
     const calls: unknown[][] = [];
     renderMenu({ calls, profile: work });
     await openMenu();
 
-    expect(screen.getByText("Extensions in Work")).toBeVisible();
-    const dark = screen.getByRole("switch", { name: "Dark Reader" });
-    expect(dark).not.toBeChecked();
-    const configured = screen.getByRole("switch", { name: "Switched Off" });
-    expect(configured).toBeChecked();
-    expect(configured).not.toHaveAttribute("aria-disabled");
-    await userEvent.click(dark);
-    await userEvent.click(configured);
+    expect(
+      within(screen.getByRole("region", { name: "In the tray" })).getByText(
+        "Switched Off",
+      ),
+    ).toBeVisible();
+    await choose("Switched Off", "Turn off");
+    await showOff();
+    await choose("Dark Reader", "Turn on");
 
     expect(calls).toStrictEqual([
-      ["browser.setExtensionEnabled", "work", DARK, true],
       ["browser.setExtensionEnabled", "work", OFF, false],
+      ["browser.setExtensionEnabled", "work", DARK, true],
     ]);
   });
 
-  it("says which switches differ from the config, and puts one back", async () => {
+  it("says which extensions differ from the config, and puts one back", async () => {
     const calls: unknown[][] = [];
     renderMenu({ calls, changed: [OFF], profile: work });
     await openMenu();
@@ -375,7 +460,7 @@ describe(TrayIconsMenu, () => {
     renderMenu({ refuse: true });
     await openMenu();
 
-    await userEvent.click(screen.getByRole("switch", { name: "Dark Reader" }));
+    await choose("Dark Reader", "Turn off");
 
     expect(
       await screen.findByText("Couldn't switch Dark Reader off in Default"),

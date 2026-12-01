@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useId } from "react";
 
-import { css } from "../../styled-system/css";
+import { cva } from "../../styled-system/css";
 import { flex, hstack } from "../../styled-system/patterns";
 import "../stylesheet";
 
@@ -11,6 +11,12 @@ type Props = {
   children: ReactNode;
   /** Names the section, in small capitals over it. */
   label: string;
+  /**
+   * Draws the label in plain small text instead of small capitals, for the
+   * groups a list is sorted into, such as the tray's "In the tray" and
+   * "Hidden".
+   */
+  quiet?: boolean | undefined;
 };
 
 /**
@@ -18,12 +24,21 @@ type Props = {
  * outputs, Bluetooth's paired devices. Sections sit a step apart in a
  * column, so the labels do the grouping without rules between them.
  */
-export const PanelSection = ({ action, children, label }: Props) => {
+export const PanelSection = ({
+  action,
+  children,
+  label,
+  quiet = false,
+}: Props) => {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={sectionStyles}>
+    <section
+      aria-labelledby={id}
+      className={sectionStyles}
+      data-quiet={quiet ? "" : undefined}
+    >
       <div className={headStyles}>
-        <h3 className={labelStyles} id={id}>
+        <h3 className={labelStyles({ quiet })} id={id}>
           {label}
         </h3>
         {action}
@@ -42,8 +57,12 @@ const headStyles = hstack({
   minBlockSize: 5,
 });
 
-const labelStyles = css({
-  color: "textFaint",
-  margin: 0,
-  textStyle: "panelOverline",
+const labelStyles = cva({
+  base: { color: "textFaint", margin: 0 },
+  variants: {
+    quiet: {
+      false: { textStyle: "panelOverline" },
+      true: { textStyle: "panelDetail" },
+    },
+  },
 });

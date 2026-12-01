@@ -18,6 +18,17 @@ describe(PanelSection, () => {
       expect(section).toContainElement(screen.getByText("Domicile"));
     });
 
+    it("says when its label is quiet, so the stylesheet can draw it so", () => {
+      render(
+        <PanelSection label="Hidden" quiet>
+          <p>Network</p>
+        </PanelSection>,
+      );
+      expect(screen.getByRole("region", { name: "Hidden" })).toHaveAttribute(
+        "data-quiet",
+      );
+    });
+
     it("puts its controls beside its label", () => {
       render(
         <PanelSection

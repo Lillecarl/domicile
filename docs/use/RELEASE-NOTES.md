@@ -50,12 +50,14 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 - Extensions' keyboard shortcuts work in browser windows, such as Bitwarden's Ctrl+Shift+L, including extensions you installed before. The desk's and the browser's own shortcuts come first. [Extensions](BROWSER.md#extensions)
 - Extensions' items show in a page's right-click menu, above Inspect, and right-clicking an extension's icon in the bar, or its row in the tray's menu, shows its own, without a submenu named after it. [Extensions](BROWSER.md#extensions)
 - Bar panels no longer scroll sideways, as the tray's menu did.
+- The tray's menu lists icons by where they are: in the tray, hidden, and turned off, folded away. A row's pin and ⋯ show under the pointer, ⋯ turns an extension on or off, and the profile it switches in shows at the top, in its color.
 - The browser no longer downloads parts of Chrome it doesn't use, such as its on-device AI models, asks Google for the time or about AI Mode, or connects to your search engine before you search. Left alone, it only fetches certificate, video and hyphenation updates.
 - Codex on your desktop can add it as a local server, which answers in about a tenth of a second where a ChatGPT connector takes about 4. [Agents](AGENTS.md#codex)
 - When memory runs low, pages you can't see, like background tabs and windows on other workspaces, unload as in Chrome, and load again where you left off when you switch to them.
 
 ### Fixes
 
+- Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.
 - Sharing an Electron app's window, such as Claude's, from a call in Slack or a browser window shows the whole window. Before, the share showed only its frame, without the chat.
 - An agent opens its windows on a workspace of its own even when its app shows it the desktop's instructions late, instead of on the one you're using. Asking for a workspace manganese doesn't have says they are 1 to 10.
 - An app's tray menu entry that shows its window, such as "Show Slack", always brings the window forward. Before, the app could hear the click before the desktop let it raise a window.

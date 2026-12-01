@@ -13,11 +13,13 @@ const meta = {
       </List>
     ),
     label: "Inboxes",
+    quiet: false,
   },
   argTypes: {
     action: { control: false, table: { category: "Contents" } },
     children: { control: false, table: { category: "Contents" } },
     label: { control: "text", table: { category: "Contents" } },
+    quiet: { control: "boolean", table: { category: "Appearance" } },
   },
   component: PanelSectionComponent,
   decorators: [
@@ -41,5 +43,9 @@ const meta = {
 export default meta;
 
 export const PanelSection: StoryObj<typeof PanelSectionComponent> = {};
+
+export const Quiet: StoryObj<typeof PanelSectionComponent> = {
+  args: { label: "Hidden", quiet: true },
+};
 
 const frameStyles = css({ inlineSize: 88 });

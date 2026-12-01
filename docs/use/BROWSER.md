@@ -118,8 +118,8 @@ Chrome extensions work in every browser window. Their buttons sit in the top
 bar's tray; a click opens the extension's popup under it.
 
 An extension is installed in every profile, with its own data in each, and is
-on only in the profiles you choose. The tray's menu switches it on or off in
-the profile of the page you're on.
+on only in the profiles you choose. Its ⋯ in the tray's menu turns it on or
+off in the profile of the page you're on, named at the menu's top.
 
 <!-- tab: Settings app -->
 

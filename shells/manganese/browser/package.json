@@ -41,6 +41,7 @@
     "./PageProblem": "./src/PageProblem.tsx",
     "./PageTooltip": "./src/PageTooltip.tsx",
     "./PageViews": "./src/PageViews.tsx",
+    "./ProfileChip": "./src/ProfileChip.tsx",
     "./page-history": "./src/page-history.ts",
     "./page-menu": "./src/page-menu.ts",
     "./useAppMenuBar": "./src/useAppMenuBar.ts",

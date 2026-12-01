@@ -28,14 +28,17 @@ type Common = {
   /** At the row's end: a figure, a pill, or, on a row that isn't pressed, buttons. */
   end?: ReactNode | undefined;
   /**
-   * Shows `end` only while the pointer is on the row or focus is in it, for a
-   * list of rows whose buttons would otherwise crowd it, such as downloads.
-   * The label runs into its room while it hides.
+   * Shows `end` and `actions` only while the pointer is on the row, focus is
+   * in it or a menu opened from it is open, for a list of rows whose buttons
+   * would otherwise crowd it, such as downloads. The label runs into their
+   * room while they hide.
    */
   endOnHover?: boolean | undefined;
   /** 16px, before the label. */
   icon?: ReactNode | undefined;
   label: ReactNode;
+  /** Dims its icon and label, for a thing that is switched off. */
+  muted?: boolean | undefined;
   /**
    * Slides it in as it arrives and out as it leaves, for a list whose rows
    * come and go, such as downloads. See `useLeavingRows`.
@@ -103,6 +106,7 @@ export const ListRow = ({
   icon,
   label,
   motion,
+  muted = false,
   name,
   onPress,
   onPressInNew,
@@ -196,6 +200,7 @@ export const ListRow = ({
     <li
       className={itemStyles({ surface })}
       data-end-on-hover={endOnHover ? "" : undefined}
+      data-muted={muted ? "" : undefined}
       data-surface={surface}
     >
       {body}
@@ -205,6 +210,7 @@ export const ListRow = ({
       <div
         className={itemStyles({ surface: "plain" })}
         data-end-on-hover={endOnHover ? "" : undefined}
+        data-muted={muted ? "" : undefined}
       >
         {body}
       </div>
@@ -312,7 +318,11 @@ const pressedStyles = flex({
 });
 
 // Inset as the row's own end is, so its buttons line up with other rows'.
+// Hidden as `end` is, below.
 const actionsStyles = flex({
+  "[data-end-on-hover]:not(:hover, :focus-within, :has([data-popup-open])) &": {
+    srOnly: true,
+  },
   align: "center",
   flexShrink: 0,
   gap: 1,
@@ -355,7 +365,11 @@ const drawerStyles = css({
   transition: "block-size {durations.springs.smooth} {easings.springs.smooth}",
 });
 
-const iconStyles = css({ display: "inline-flex", flexShrink: 0 });
+const iconStyles = css({
+  "[data-muted] &": { opacity: "disabled" },
+  display: "inline-flex",
+  flexShrink: 0,
+});
 
 const textStyles = flex({
   direction: "column",
@@ -365,6 +379,7 @@ const textStyles = flex({
 });
 
 const labelStyles = css({
+  "[data-muted] &": { opacity: "disabled" },
   overflow: "hidden",
   textOverflow: "ellipsis",
   textStyle: "panelLabel",
@@ -381,9 +396,10 @@ const detailStyles = css({
 
 // Hidden out of the layout, so the label takes its room until the pointer
 // comes. Hidden as for a screen reader rather than not displayed, so Tab still
-// reaches its buttons and shows them.
+// reaches its buttons and shows them. Kept while a menu opened from the row
+// is open, so the menu keeps its button to hang from.
 const endStyles = flex({
-  "[data-end-on-hover]:not(:hover, :focus-within) &": {
+  "[data-end-on-hover]:not(:hover, :focus-within, :has([data-popup-open])) &": {
     srOnly: true,
   },
   align: "center",

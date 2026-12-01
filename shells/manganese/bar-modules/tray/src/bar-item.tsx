@@ -43,6 +43,7 @@ export const Tray = () => {
             domicile.processes.launch(["domicile-settings"]);
           }}
           onUnpin={pins.unpin}
+          order={order.order}
           profile={profile}
           unpinned={pins.unpinned}
         />

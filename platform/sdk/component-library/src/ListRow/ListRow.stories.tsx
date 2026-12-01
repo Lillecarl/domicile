@@ -21,6 +21,7 @@ const meta = {
     ),
     icon: <BluetoothIcon size={15} weight="bold" />,
     label: "WH-1000XM4",
+    muted: false,
     surface: "filled",
   },
   argTypes: {
@@ -30,6 +31,7 @@ const meta = {
     end: { control: false, table: { category: "Contents" } },
     icon: { control: false, table: { category: "Contents" } },
     label: { control: "text", table: { category: "Contents" } },
+    muted: { control: "boolean", table: { category: "Appearance" } },
     surface: {
       control: "inline-radio",
       options: SURFACES,
@@ -97,6 +99,16 @@ export const Pressable: StoryObj<typeof ListRowComponent> = {
     label: "Domicile",
     name: "Domicile: 3 unread",
     onPress: () => undefined,
+    surface: "plain",
+  },
+};
+
+export const Muted: StoryObj<typeof ListRowComponent> = {
+  args: {
+    detail: undefined,
+    end: undefined,
+    label: "Switched off",
+    muted: true,
     surface: "plain",
   },
 };

@@ -10,11 +10,10 @@ import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr/Check";
 import { LockIcon } from "@phosphor-icons/react/dist/ssr/Lock";
 import { PushPinIcon } from "@phosphor-icons/react/dist/ssr/PushPin";
-import type { CSSProperties } from "react";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
-import { inkOn } from "./profile-ink";
+import { profileColors } from "./ProfileChip";
 import type { PinnedSite, ProfileExtension } from "./useBrowserProfile";
 
 type Props = {
@@ -71,7 +70,11 @@ export const ProfileMenu = ({
       side="bottom"
       title={
         <span className={headingStyles}>
-          <span aria-hidden className={dotStyles} style={colored(profile)} />
+          <span
+            aria-hidden
+            className={dotStyles}
+            style={profileColors(profile)}
+          />
           {profile.name}
         </span>
       }
@@ -80,7 +83,7 @@ export const ProfileMenu = ({
         <button
           aria-label={`Browser profile: ${profile.name}`}
           className={chipStyles}
-          style={colored(profile)}
+          style={profileColors(profile)}
           type="button"
         >
           {profile.name}
@@ -127,7 +130,11 @@ export const ProfileMenu = ({
                 <CheckIcon aria-label="Current" className={checkStyles} />
               ) : undefined,
               icon: (
-                <span aria-hidden className={dotStyles} style={colored(each)} />
+                <span
+                  aria-hidden
+                  className={dotStyles}
+                  style={profileColors(each)}
+                />
               ),
               label: each.name,
             };
@@ -261,17 +268,6 @@ const hostOf = (url: string): string => {
     return url;
   }
 };
-
-/**
- * Inline style handing the profile's color to the styles below as
- * `--profile-color`, and the text color on it as `--profile-ink`. Inline because the color is the config's, at runtime.
- */
-const colored = (
-  profile: BrowserProfile,
-): CSSProperties & Record<`--${string}`, string> => ({
-  "--profile-color": profile.color,
-  "--profile-ink": inkOn(profile.color),
-});
 
 // A solid capsule in the profile's color before the address, as the private
 // label was, so the page's profile shows on every page.

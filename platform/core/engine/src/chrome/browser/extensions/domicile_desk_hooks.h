@@ -75,6 +75,9 @@ void AmendTab(content::WebContents& contents, api::tabs::Tab& tab);
 // Whether `contents` is a tab to chrome.tabs. On a desk only a desk tab is,
 // so the shell is not; off a desk every WebContents is Chrome's to count.
 bool IsTab(content::WebContents& contents);
+// Whether `contents` is a desk tab: a <webview> that chrome.tabs counts as a
+// tab of a desk's window. Off a desk nothing is.
+bool IsDeskTab(content::WebContents& contents);
 void ForEachTab(
     const base::RepeatingCallback<void(content::WebContents*)>& callback);
 

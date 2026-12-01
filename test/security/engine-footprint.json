@@ -16,6 +16,7 @@
     "chrome/browser/component_updater",
     "chrome/browser/download",
     "chrome/browser/extensions",
+    "chrome/browser/extensions/api/debugger",
     "chrome/browser/extensions/api/mime_handlers",
     "chrome/browser/extensions/commands",
     "chrome/browser/external_protocol",

@@ -44,12 +44,15 @@ void AmendTab(content::WebContents& contents, api::tabs::Tab& tab) {
 }
 
 bool IsTab(content::WebContents& contents) {
+  return WindowFor(contents.GetBrowserContext()) == nullptr ||
+         IsDeskTab(contents);
+}
+
+bool IsDeskTab(content::WebContents& contents) {
   content::BrowserContext* context = contents.GetBrowserContext();
-  if (WindowFor(context) == nullptr) {
-    return true;
-  }
   content::WebContents* found = nullptr;
-  return FindTab(ExtensionTabUtil::GetTabId(&contents), context,
+  return WindowFor(context) != nullptr &&
+         FindTab(ExtensionTabUtil::GetTabId(&contents), context,
                  /*window=*/nullptr, &found, /*index=*/nullptr) &&
          found == &contents;
 }

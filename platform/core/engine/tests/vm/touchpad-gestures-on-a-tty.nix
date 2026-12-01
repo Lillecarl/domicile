@@ -294,10 +294,22 @@ pkgs.testers.runNixOSTest {
         assert leaves() == left, "hiding the pointer took it off the window"
 
 
+    def pinch_trace():
+        """The client's pinch events, for a failure to show."""
+        return machine.succeed(
+            "grep -E 'pinch_(begin|update|end)\\(' /tmp/client.log | head -5 || true")
+
+
     def a_pinch_reaches_the_window():
         say("pinch")
         retry(lambda _: traced(r"pinch_begin\([0-9]+, 2\)"), timeout=dt.timedelta(seconds=30))
-        assert traced(r"pinch_update\("), "the pinch never updated"
+        # The updates follow the begin over the gesture's frames, so the trace
+        # can hold the begin alone for a moment. Wait for an update as for the
+        # begin.
+        try:
+            retry(lambda _: traced(r"pinch_update\("), timeout=dt.timedelta(seconds=10))
+        except Exception:
+            raise AssertionError(f"the pinch never updated:\n{pinch_trace()}")
         retry(lambda _: traced(r"pinch_end\([0-9]+, 0\)"), timeout=dt.timedelta(seconds=10))
 
 

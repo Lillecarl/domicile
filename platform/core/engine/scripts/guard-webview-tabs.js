@@ -17,6 +17,7 @@
 //   GUARD answer language=…    what the popup's tabs.detectLanguage answered
 //   GUARD answer group=…       `ok` when the popup grouped the tab, found it
 //                              by its group and ungrouped it
+//   GUARD answer debugger=…    the tab's address, read through chrome.debugger
 //   GUARD zoom name=… factor=… window `a` or `b`'s element saw its zoom
 //                              change, to two decimal places
 //
@@ -96,6 +97,7 @@ export const HostShell = (_root, desktop) => {
             say(`answer frames=${answered.get("frames")}`);
             say(`answer language=${answered.get("language")}`);
             say(`answer group=${answered.get("group")}`);
+            say(`answer debugger=${answered.get("debugger")}`);
           }
         });
       }, SETTLE_MS);

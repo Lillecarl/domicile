@@ -1,20 +1,28 @@
 // Popup for guard-webview-tabs.sh. It queries the active tab in the current
 // window, zooms that tab, reads the zoom back, lists the tab's frames, and asks
 // for its page's language, which a desk refuses. Then it groups the tab, as
-// Claude in Chrome keeps its tabs, finds it by its group and ungroups it.
+// Claude in Chrome keeps its tabs, finds it by its group and ungroups it, and
+// attaches chrome.debugger to it and reads its address, as Claude in Chrome
+// takes screenshots, clicks and types.
 //
 // The result goes into this page's own address,
-// `?active=<url>&frames=<url>&group=<ok>&language=<error>&zoom=<f>`,
+// `?active=<url>&debugger=<url>&frames=<url>&group=<ok>&language=<error>&zoom=<f>`,
 // because the shell sees each page the <webview> shows via
 // `domicile-page-change`. `active` is the tab's url when exactly one tab
 // matched, else `count-<n>`, so an empty result still reports.
 //
 // The manifest requests the `tabs` permission; without it the url is blank.
 // It requests `webNavigation` for getAllFrames, which password managers such as
-// 1Password fill through, and `tabGroups` to name a group.
+// 1Password fill through, `tabGroups` to name a group, and `debugger` to
+// attach to the tab.
 //
 // Read off `globalThis` because the linter does not know the `chrome` global.
-const { tabGroups, tabs, webNavigation } = globalThis.chrome;
+const {
+  debugger: devtools,
+  tabGroups,
+  tabs,
+  webNavigation,
+} = globalThis.chrome;
 
 // The guard expects this as "1.50".
 const ZOOM = 1.5;
@@ -26,8 +34,15 @@ const answer = (found) =>
 const TITLE = "Guard group";
 const TITLE_PATTERN = "Guard*";
 
-const say = (active, zoom, frames, language, group) => {
-  const query = new URLSearchParams({ active, frames, group, language, zoom });
+const say = (active, zoom, frames, language, group, debugged) => {
+  const query = new URLSearchParams({
+    active,
+    debugger: debugged,
+    frames,
+    group,
+    language,
+    zoom,
+  });
   location.replace(`popup.html?${query}`);
 };
 
@@ -124,6 +139,29 @@ const groupAnswer = (found) =>
     ? grouped(found[0]).catch((error) => `error-${error.message}`)
     : Promise.resolve("no-tab");
 
+/**
+ * Attaches chrome.debugger to `tab`, reads its page's address with
+ * Runtime.evaluate and detaches. Returns the address, or `error-<message>`:
+ * a desk tab's embedder is the shell, which the extension may not attach to.
+ */
+const debugged = async (tab) => {
+  const target = { tabId: tab.id };
+  await devtools.attach(target, "1.3");
+  try {
+    const { result } = await devtools.sendCommand(target, "Runtime.evaluate", {
+      expression: "location.href",
+    });
+    return result.value;
+  } finally {
+    await devtools.detach(target);
+  }
+};
+
+const debuggerAnswer = (found) =>
+  found.length === 1
+    ? debugged(found[0]).catch((error) => `error-${error.message}`)
+    : Promise.resolve("no-tab");
+
 // Run only on first load; the reload from `say` carries `?active=`.
 if (!new URLSearchParams(location.search).has("active")) {
   tabs.query({ active: true, currentWindow: true }).then(
@@ -133,11 +171,19 @@ if (!new URLSearchParams(location.search).has("active")) {
         framesAnswer(found),
         languageAnswer(found),
         groupAnswer(found),
-      ]).then(([zoom, frames, language, group]) => {
-        say(answer(found), zoom, frames, language, group);
+        debuggerAnswer(found),
+      ]).then(([zoom, frames, language, group, debugged]) => {
+        say(answer(found), zoom, frames, language, group, debugged);
       }),
     (error) => {
-      say(`error-${error.message}`, "no-tab", "no-tab", "no-tab", "no-tab");
+      say(
+        `error-${error.message}`,
+        "no-tab",
+        "no-tab",
+        "no-tab",
+        "no-tab",
+        "no-tab",
+      );
     },
   );
 }

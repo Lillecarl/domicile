@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Connor Prussin <connor@prussin.net>
+Date: Mon, 30 Nov 2026 00:00:00 +0000
+Subject: [PATCH] domicile: chrome.debugger attaches to a desk tab as to a
+ Chrome tab
+
+A desk tab is a <webview> in the shell's page, so Chrome's debugger
+checks walked from the tab up into its embedder, domicile://shell, and
+refused every desk tab with "Cannot access contents of url
+domicile://shell/". Claude in Chrome takes screenshots, clicks, types
+and runs script through chrome.debugger, so none of that worked.
+
+To chrome.tabs a desk tab is a tab of its own, so to chrome.debugger its
+main frame is outermost, as a Chrome tab's is. ExtensionMayAttachToWeb-
+Contents and ExtensionMayAttachToRenderFrameHost stop at the desk tab's
+main frame (domicile_desk::IsDeskTab), and the page URL they check inner
+frames against is the tab's. The shell above is no page of the tab's,
+and nothing an extension attaches to through the tab reaches it. Every
+check still applies to the tab and its frames, and off a desk, or for
+any WebContents that is not a desk tab, nothing changes.
+---
+ .../extensions/api/debugger/debugger_api.cc   | 36 +++++++++++++++----
+ 1 file changed, 30 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/extensions/api/debugger/debugger_api.cc b/chrome/browser/extensions/api/debugger/debugger_api.cc
+index e8f6283..e67247f 100644
+--- a/chrome/browser/extensions/api/debugger/debugger_api.cc
++++ b/chrome/browser/extensions/api/debugger/debugger_api.cc
+@@ -30,6 +30,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/types/optional_util.h"
+ #include "base/values.h"
++#include "chrome/browser/extensions/domicile_desk_hooks.h"
+ #include "chrome/browser/extensions/extension_service.h"
+ #include "chrome/browser/extensions/extension_tab_util.h"
+ #include "chrome/browser/lifetime/termination_notification.h"
+@@ -322,16 +323,39 @@ bool ExtensionMayAttachToEmbedderFrame(const Extension& extension,
+                                            &page_url, error);
+ }
+ 
++// Domicile: the outermost frame above `frame` that belongs to its tab. A
++// desk tab is a <webview> in the shell's page, and to chrome.tabs a tab of
++// its own, so its main frame is outermost, as a Chrome tab's is: the shell
++// that embeds it is no page of the tab's, and an extension never reaches it
++// through the tab. Off a desk, or outside a desk tab, this is
++// GetOutermostMainFrameOrEmbedder().
++content::RenderFrameHost* OutermostFrameOfTab(content::RenderFrameHost* frame) {
++  for (;;) {
++    content::WebContents* contents =
++        content::WebContents::FromRenderFrameHost(frame);
++    if (frame == contents->GetPrimaryMainFrame() &&
++        domicile_desk::IsDeskTab(*contents)) {
++      return frame;
++    }
++    content::RenderFrameHost* up = frame->GetParentOrOuterDocumentOrEmbedder();
++    if (up == nullptr) {
++      return frame;
++    }
++    frame = up;
++  }
++}
++
+ bool ExtensionMayAttachToRenderFrameHost(
+     const Extension& extension,
+     Profile* extension_profile,
+     content::RenderFrameHost* render_frame_host,
+     std::string* error) {
+-  const GURL& page_url = render_frame_host->GetOutermostMainFrameOrEmbedder()
+-                             ->GetLastCommittedURL();
+-  for (content::RenderFrameHost* frame =
+-           render_frame_host->GetParentOrOuterDocumentOrEmbedder();
+-       frame; frame = frame->GetParentOrOuterDocumentOrEmbedder()) {
++  content::RenderFrameHost* const outermost =
++      OutermostFrameOfTab(render_frame_host);
++  const GURL& page_url = outermost->GetLastCommittedURL();
++  for (content::RenderFrameHost* frame = render_frame_host;
++       frame != outermost;) {
++    frame = frame->GetParentOrOuterDocumentOrEmbedder();
+     if (!ExtensionMayAttachToEmbedderFrame(extension, extension_profile, frame,
+                                            page_url, error)) {
+       return false;
+@@ -419,7 +443,7 @@ bool ExtensionMayAttachToWebContents(const Extension& extension,
+                                      WebContents& web_contents,
+                                      std::string* error) {
+   content::RenderFrameHost* main = web_contents.GetPrimaryMainFrame();
+-  content::RenderFrameHost* outer = main->GetOutermostMainFrameOrEmbedder();
++  content::RenderFrameHost* outer = OutermostFrameOfTab(main);
+   if (outer != main) {
+     content::WebContents* outer_wc =
+         content::WebContents::FromRenderFrameHost(outer);
+-- 
+2.43.0
+

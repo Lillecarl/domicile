@@ -494,28 +494,13 @@ jobs:
         if: ${{ needs.build.outputs.build == 'true' }}
         run: .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- .github/scripts/engine-release-package.sh "$CHROMIUM" "$OUT_RELEASE" "$STAGE"
 
-      # The checks ran against out/Release, so a file missing from the release
-      # manifest would go unnoticed. This unpacks the tarball and runs the
-      # pixel guard against it.
-      #
-      # It does not hold the render node: only timing needs that.
-      #
-      # It keeps its control, because no step of this workflow may set
-      # `DOMICILE_GUARD_CONTROL`. See
+      # No step of this workflow may set `DOMICILE_GUARD_CONTROL`. See
       # test/ci-workflows/tests/test-the-workflows-delegate-their-checks.sh.
       - name: The packaged release passes the guard
         if: ${{ needs.build.outputs.build == 'true' }}
-        run: |
-          set -euo pipefail
-          rm -rf "$CHROMIUM/out/Release-staged"
-          mkdir -p "$CHROMIUM/out/Release-staged"
-          tar -xf "$STAGE/${{ steps.package.outputs.tarball }}" \
-            -C "$CHROMIUM/out/Release-staged" --strip-components=1
-          .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
-            nix develop .#full --command cargo build -p domicile-compositor
-          DOMICILE_CHROMIUM="$CHROMIUM" DOMICILE_ENGINE_OUT=out/Release-staged \
-            .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
-            nix develop .#full --command platform/core/engine/scripts/run-checks.sh guard-client-window
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
+        run: platform/core/engine/scripts/check-the-packaged-release.sh "$CHROMIUM" "$STAGE/$TARBALL"
 
       - name: Publish the release
         if: ${{ needs.build.outputs.build == 'true' }}

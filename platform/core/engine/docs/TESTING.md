@@ -30,6 +30,10 @@ autoninja -C out/Domicile domicile_unittests ozone_unittests
   a fling after the native axis-stop frame.
 - A filter that matches nothing exits 0, so the minimum count is what catches a
   missing suite. Add a new suite to the filter and raise the count.
+- `scripts/drm-probe.sh` builds `//ui/ozone` and `ozone_unittests` with
+  `ozone_platform_drm = true` in Chromium's shell, and
+  `scripts/drm-probe-verdict.sh` reads how far it got. `engine-drm-probe.yml`
+  runs both, then `drm-unit-tests.sh all`.
 
 ## Native Chrome gestures
 

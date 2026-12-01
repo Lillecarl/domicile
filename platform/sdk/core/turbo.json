@@ -1,6 +1,10 @@
 {
   "extends": ["//"],
   "tasks": {
+    "test:npm": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
     "test:shell": {
       "dependsOn": ["build"],
       "inputs": [

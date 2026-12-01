@@ -113,7 +113,7 @@ else
   fail "and makes sure it still holds the tree before checking it" \
     "holds at line $holds, the checks at line $checks"
 fi
-for what in 'test:engine' 'engine-release-package\.sh' 'run-checks\.sh guard-client-window' \
+for what in 'test:engine' 'engine-release-package\.sh' 'check-the-packaged-release\.sh' \
             'engine-release-publish\.sh' 'engine-release-repin\.sh' 'engine-proof\.sh record'; do
   has "runs $what" "$what" "$engine"
 done

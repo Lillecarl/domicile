@@ -129,7 +129,7 @@ expect_within "and that too is at the top" 25 \
 # A report that prints nothing looks like a passing build. It must say it found
 # nothing and show the last lines.
 #
-# This fixture has no `drm probe:` line. engine-drm-probe.sh prints one before
+# This fixture has no `drm probe:` line. drm-probe.sh prints one before
 # anything can fail, so its absence means the script never ran. The next case
 # covers a probe that ran.
 QUIET="$WORK/quiet.log"

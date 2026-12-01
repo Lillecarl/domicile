@@ -6,7 +6,7 @@
 # The workflow runs `ozone_unittests` in a later step, because it needs
 # Chromium's runtime libraries from Domicile's dev shell.
 #
-#   NIX_SHELL_RUN=".../engine-drm-probe.sh /build/chromium/src /tmp/domicile-drm-probe" \
+#   NIX_SHELL_RUN=".../drm-probe.sh /build/chromium/src /tmp/domicile-drm-probe" \
 #     nix-shell /build/chromium/src/tools/nix/shell.nix
 #
 # A script rather than an inline command, because NIX_SHELL_RUN re-quotes its
@@ -22,18 +22,21 @@
 #   <prefix>-ran      this script started.
 #   <prefix>-built    //ui/ozone compiled and linked.
 #   <prefix>-tested   `ozone_unittests` compiled and linked. This is the last
-#                     stage; engine-drm-probe-report.sh must match it.
+#                     stage; .github/scripts/engine-drm-probe-report.sh must
+#                     match it.
+#
+# `drm-probe-verdict.sh` reads them afterward.
 set -uo pipefail
 
-CHROMIUM="${1:?usage: engine-drm-probe.sh <chromium/src> <sentinel prefix>}"
-PREFIX="${2:?usage: engine-drm-probe.sh <chromium/src> <sentinel prefix>}"
+CHROMIUM="${1:?usage: drm-probe.sh <chromium/src> <sentinel prefix>}"
+PREFIX="${2:?usage: drm-probe.sh <chromium/src> <sentinel prefix>}"
 
 touch "$PREFIX-ran"
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 
 # `gn` and `autoninja` come from depot_tools; engine-depot-tools.sh picks which.
-TOOLS="$("$HERE/engine-depot-tools.sh" "$CHROMIUM")" || exit 127
+TOOLS="$("$ROOT/.github/scripts/engine-depot-tools.sh" "$CHROMIUM")" || exit 127
 echo "depot_tools: $TOOLS"
 export PATH="$TOOLS:$PATH"
 

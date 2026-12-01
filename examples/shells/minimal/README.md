@@ -49,9 +49,9 @@ builds. It runs in `turbo test`. It catches:
 
 Two more checks cover this manifest as written:
 
-- [`/test/ci-workflows/tests/test-the-example-shell-names-one-release.sh`](/test/ci-workflows/tests/test-the-example-shell-names-one-release.sh)
+- [`/platform/sdk/core/tests/test-the-example-shell-names-one-release.sh`](/platform/sdk/core/tests/test-the-example-shell-names-one-release.sh)
   (`turbo test`): the SDK is an exact published version, and the
   commands above name its commit and the built file.
-- [`/.github/scripts/example-shell-from-npm.sh`](/.github/scripts/example-shell-from-npm.sh)
-  (`example-shell.yml`): installs from npm, type-checks and builds a copy
+- [`/platform/sdk/core/tests/npm-the-example-shell-builds-from-npm.sh`](/platform/sdk/core/tests/npm-the-example-shell-builds-from-npm.sh)
+  (`test:npm`, run by `example-shell.yml`): installs from npm, type-checks and builds a copy
   outside the repo, and checks the commit is on `stable`.

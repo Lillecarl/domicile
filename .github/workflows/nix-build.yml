@@ -25,8 +25,7 @@ env:
 jobs:
   packages:
     runs-on: ubuntu-latest
-    # Includes the tty VM tests (`tty-on-a-card-with-no-3d` and
-    # `two-monitors-on-a-tty` in flake.nix).
+    # Includes the VM tests in packages' `tests/vm/`.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -49,7 +48,7 @@ jobs:
             system-features = nixos-test benchmark big-parallel kvm
             accept-flake-config = true
 
-      # The assertions are `distro`' `test:nix`, so they can also be run
+      # The assertions are packages' `test:nix`, so they can also be run
       # from a checkout. Bun is here only to run turbo; a nix build has its own
       # node_modules.
       - uses: oven-sh/setup-bun@v2

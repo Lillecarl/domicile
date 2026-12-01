@@ -312,7 +312,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "generate": "bun codegen/generate-wire.ts && bun codegen/generate-domicile-host.ts && bun codegen/generate-config.ts && bun codegen/generate-engine-layer.ts",
-    "test:shell": "test-runner tests/*.sh",
+    "test:npm": "test-runner tests/npm-*.sh",
+    "test:shell": "test-runner tests/test-*.sh",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

@@ -5,11 +5,11 @@
 #
 # The publisher emits only `0.0.0-alpha-<sha>`, which no range like `^0.1.0`
 # matches. An exact version also says which engine the SDK was built against.
-# `.github/scripts/example-shell-from-npm.sh` installs the version from npm;
+# `npm-the-example-shell-builds-from-npm.sh` installs the version from npm;
 # this checks it offline.
 set -u
 
-ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 EXAMPLE="$ROOT/examples/shells/minimal"
 
 command -v jq >/dev/null 2>&1 || { echo "SKIP: no jq"; exit 77; }

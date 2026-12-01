@@ -49,7 +49,7 @@ jobs:
       OUT: out/DrmProbe
 
       # This run's log and sentinels share this prefix. See
-      # engine-drm-probe.sh for why there are two sentinels.
+      # platform/core/engine/scripts/drm-probe.sh for why there are two sentinels.
       PROBE: /tmp/domicile-drm-probe
 
       # The tree lock holder, named so a person can find the run. Includes the
@@ -149,7 +149,7 @@ jobs:
           export NIX_PATH="nixpkgs=$nixpkgs"
 
           # As noise: a latency guard on the other runner waits it out.
-          if NIX_SHELL_RUN="$GITHUB_WORKSPACE/.github/scripts/engine-drm-probe.sh $CHROMIUM $PROBE" \
+          if NIX_SHELL_RUN="$GITHUB_WORKSPACE/platform/core/engine/scripts/drm-probe.sh $CHROMIUM $PROBE" \
                "$GITHUB_WORKSPACE/.github/scripts/engine-render-node-lock.sh" noisy "$LOCK_OWNER" -- \
                nix-shell "$CHROMIUM/tools/nix/shell.nix" >"$PROBE.log" 2>&1; then
             echo "the shell exited 0"
@@ -164,24 +164,8 @@ jobs:
         if: ${{ always() }}
         run: .github/scripts/engine-drm-probe-report.sh "$PROBE.log"
 
-      # Two sentinels tell "Chromium's shell never ran the probe" apart from
-      # "the tree did not build".
       - name: The verdict
-        run: |
-          set -euo pipefail
-          [ -e "$PROBE-ran" ] || {
-            echo "::error::Chromium's shell did not run the probe; its last words are above" >&2
-            exit 1
-          }
-          [ -e "$PROBE-built" ] || {
-            echo "::error::the probe ran and //ui/ozone did not build with ozone_platform_drm = true; the first failure is above" >&2
-            exit 1
-          }
-          [ -e "$PROBE-tested" ] || {
-            echo "::error::the probe ran, //ui/ozone built, and ozone_unittests did not; the first failure is above" >&2
-            exit 1
-          }
-          echo "ozone_platform_drm = true configures and //ui/ozone compiles at this pin"
+        run: platform/core/engine/scripts/drm-probe-verdict.sh "$PROBE"
 
       # The only run of the DRM platform's tests, including `DrmScreenTest`:
       # engine.yml builds only wayland and headless.

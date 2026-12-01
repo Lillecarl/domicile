@@ -1,19 +1,20 @@
 name: Example shell
 
 # Install `examples/shells/minimal` from npm as committed, type-check and build
-# it. See .github/scripts/example-shell-from-npm.sh. Not in `check.sh`, since
-# it needs npm.
+# it: the SDK's `test:npm`. See
+# platform/sdk/core/tests/npm-the-example-shell-builds-from-npm.sh. Not in
+# `bun run check`, since it needs npm.
 on:
   pull_request:
     paths:
       - examples/shells/minimal/**
-      - .github/scripts/example-shell-from-npm.sh
+      - platform/sdk/core/tests/npm-*.sh
       - .github/workflows/example-shell.yml
   push:
     branches: [main]
     paths:
       - examples/shells/minimal/**
-      - .github/scripts/example-shell-from-npm.sh
+      - platform/sdk/core/tests/npm-*.sh
       - .github/workflows/example-shell.yml
   workflow_dispatch:
 
@@ -33,4 +34,4 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-      - run: .github/scripts/example-shell-from-npm.sh
+      - run: bun run turbo run test:npm --filter @domicile-desktop/sdk

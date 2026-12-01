@@ -103,6 +103,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "memory_frames",
             "buffer_transform",
             "client_damage",
+            "opaque_region",
             "surface_commit",
             "viewport",
             "thread_priority",

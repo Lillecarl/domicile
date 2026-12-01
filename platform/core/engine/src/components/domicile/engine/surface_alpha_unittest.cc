@@ -38,5 +38,13 @@ TEST(SurfaceAlphaTest, ABufferWithoutAlphaIsOpaque) {
   EXPECT_FALSE(FourccHasAlpha(kXbgr16161616f));
 }
 
+// A terminal draws into an ARGB buffer and declares its window opaque
+// (wl_surface.set_opaque_region). Blended, viz draws the page under it too.
+TEST(SurfaceAlphaTest, AWindowItsClientDeclaresOpaqueIsDrawnOpaque) {
+  EXPECT_TRUE(DrawnOpaque(/*has_alpha=*/true, /*declared_opaque=*/true));
+  EXPECT_FALSE(DrawnOpaque(/*has_alpha=*/true, /*declared_opaque=*/false));
+  EXPECT_TRUE(DrawnOpaque(/*has_alpha=*/false, /*declared_opaque=*/false));
+}
+
 }  // namespace
 }  // namespace domicile

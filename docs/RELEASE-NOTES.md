@@ -77,6 +77,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Fixes
 
+- A window whose client declares it opaque, as terminals do, is drawn opaque though its buffer has alpha, so the page under it is not drawn again each time it changes. [Window compositing](architecture/WINDOW-COMPOSITING.md#opaque-windows)
 - `chrome.debugger` attaches to a desk tab as to a Chrome tab. It refused every one with `Cannot access contents of url "domicile://shell/"`, so Claude in Chrome could not take screenshots, click, type or run script. [Extensions](architecture/EXTENSIONS.md#the-debugger)
 - The shell's page stops while every screen is off: its `requestAnimationFrame` callbacks wait, and the engine flips no frames to dark monitors. [Idle](IDLE.md#blanking)
 - `tabs.group` on a desk answers group ids from 1, as Chrome does: Claude in Chrome took the first group's id, 0, as a failure ("Failed to create Chrome tab group"). [Extensions](architecture/EXTENSIONS.md#tab-groups)

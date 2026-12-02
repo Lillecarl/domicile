@@ -13,8 +13,12 @@
 // 8. A Google search for the query, always, as the fallback.
 //
 // The site and the search each have a private row beside them. `!p` anywhere
-// in the query offers only the web rows, all private. `!g` offers only its
-// Google search, so Enter searches without a look at the matches.
+// in the query offers only the web rows, all private, as does its twin, the
+// default private profile's own tag, such as `!private`. Private rows are in
+// that profile, once the desk lists it. Another profile's tag, such as
+// `!work`, offers only the web rows, all in that profile, and wins over `!p`.
+// `!g` offers only its Google search, so Enter searches without a look at the
+// matches.
 //
 // `typedAddress` decides site vs. search, so this box and a browser window's
 // address bar agree.
@@ -34,6 +38,7 @@ import {
   TypedAddressKind,
   typedAddress,
 } from "@domicile-desktop/manganese-address/typed-address";
+import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import { fileRow } from "./file-row";
 import type { Bookmark, DesktopEntry } from "./found-apps";
 import { Launch } from "./launch";
@@ -43,6 +48,7 @@ export enum ChoiceKind {
   App,
   Bookmark,
   File,
+  ProfileTag,
   Site,
   Search,
   Tag,
@@ -67,18 +73,36 @@ export const Choice = {
     row: fileRow(found),
   }),
   /**
-   * A web search. The row shows the words rather than the search URL, which
-   * is harder to read.
+   * A browser profile's tag the word being typed could be. `line` is the
+   * box's text with the tag filled in.
    */
-  Search: (query: string, url: string, isPrivate: boolean) => ({
+  ProfileTag: (tag: string, profile: BrowserProfile, line: string) => ({
+    kind: ChoiceKind.ProfileTag as const,
+    line,
+    profile,
+    tag,
+  }),
+  /**
+   * A web search. The row shows the words rather than the search URL, which
+   * is harder to read. Each web row opens in `profile` when a tag names one,
+   * or else where its site goes.
+   */
+  Search: (
+    query: string,
+    url: string,
+    isPrivate: boolean,
+    profile?: BrowserProfile,
+  ) => ({
     isPrivate,
     kind: ChoiceKind.Search as const,
+    profile,
     query,
     url,
   }),
-  Site: (url: string, isPrivate: boolean) => ({
+  Site: (url: string, isPrivate: boolean, profile?: BrowserProfile) => ({
     isPrivate,
     kind: ChoiceKind.Site as const,
+    profile,
     url,
   }),
   /**
@@ -93,15 +117,25 @@ export const Choice = {
     tag,
   }),
   /** A search on the site a tag names. */
-  TaggedSearch: (search: TaggedSearch, isPrivate: boolean) => ({
+  TaggedSearch: (
+    search: TaggedSearch,
+    isPrivate: boolean,
+    profile?: BrowserProfile,
+  ) => ({
     isPrivate,
     kind: ChoiceKind.TaggedSearch as const,
+    profile,
     ...search,
   }),
   /** The page on a tag's site whose name is the words. */
-  TaggedSite: (site: TaggedSite, isPrivate: boolean) => ({
+  TaggedSite: (
+    site: TaggedSite,
+    isPrivate: boolean,
+    profile?: BrowserProfile,
+  ) => ({
     isPrivate,
     kind: ChoiceKind.TaggedSite as const,
+    profile,
     ...site,
   }),
 };
@@ -109,7 +143,10 @@ export const Choice = {
 export type Choice = ReturnType<(typeof Choice)[keyof typeof Choice]>;
 
 /** A row Enter launches: every row but a tag, which fills in the box. */
-export type Launchable = Exclude<Choice, ReturnType<typeof Choice.Tag>>;
+export type Launchable = Exclude<
+  Choice,
+  ReturnType<typeof Choice.Tag> | ReturnType<typeof Choice.ProfileTag>
+>;
 
 /** The tag that makes every row private. */
 export const PRIVATE_TAG = "!p";
@@ -126,23 +163,58 @@ export const choicesFor = (
   found: readonly string[],
   apps: readonly DesktopEntry[],
   bookmarks: readonly Bookmark[],
+  profiles: readonly BrowserProfile[],
 ): Choice[] => {
+  const tags = profileTagsOf(profiles);
+  const privateProfile = profiles.find((each) => each.isDefaultPrivate);
   const words = query.split(/\s+/).filter((word) => word !== "");
-  const typed = words.filter((word) => word !== PRIVATE_TAG).join(" ");
-  const isPrivate = words.includes(PRIVATE_TAG);
-  const tagged = taggedChoicesFor(isPrivate ? typed : query, isPrivate);
+  const typed = words
+    .filter((word) => word !== PRIVATE_TAG && !tags.has(word))
+    .join(" ");
+  const isPrivateTagged = words.some((word) => isPrivateTag(word, tags));
+  const profile =
+    tags.get(
+      words.find((word) => tags.has(word) && !isPrivateTag(word, tags)) ?? "",
+    ) ?? (isPrivateTagged ? privateProfile : undefined);
+  const isPrivate = profile?.isPrivate ?? isPrivateTagged;
+  const isWebOnly = isPrivateTagged || profile !== undefined;
+  const tagged = taggedChoicesFor(
+    isWebOnly ? typed : query,
+    isPrivate,
+    profile,
+  );
   return [
-    ...tagsFor(query),
+    ...tagsFor(query, tags, privateProfile),
     ...(taggedSearch(query)?.engine === Engine.Google
       ? tagged
       : [
           ...tagged,
-          ...(isPrivate
-            ? webChoicesFor(typed, true)
-            : plainChoicesFor(query, found, apps, bookmarks)),
+          ...(isWebOnly
+            ? webChoicesFor(typed, isPrivate, profile)
+            : plainChoicesFor(query, found, apps, bookmarks, privateProfile)),
         ]),
   ];
 };
+
+/**
+ * Each profile by its tag, `!` and its id. A site tag keeps its name from a
+ * profile with the same id.
+ */
+const profileTagsOf = (
+  profiles: readonly BrowserProfile[],
+): ReadonlyMap<string, BrowserProfile> =>
+  new Map(
+    profiles
+      .map((profile) => [`!${profile.id}`, profile] as const)
+      .filter(([tag]) => !(tag in TAGS) && tag !== PRIVATE_TAG),
+  );
+
+/** Whether `word` is `!p` or the default private profile's tag, its twin. */
+const isPrivateTag = (
+  word: string,
+  profileTags: ReadonlyMap<string, BrowserProfile>,
+): boolean =>
+  word === PRIVATE_TAG || profileTags.get(word)?.isDefaultPrivate === true;
 
 /** The launch for `choice`. */
 export const launchOf = (choice: Launchable): Launch => {
@@ -160,7 +232,7 @@ export const launchOf = (choice: Launchable): Launch => {
     case ChoiceKind.Search:
     case ChoiceKind.TaggedSearch:
     case ChoiceKind.TaggedSite: {
-      return Launch.Browsed(choice.url, choice.isPrivate);
+      return Launch.Browsed(choice.url, choice.isPrivate, choice.profile?.id);
     }
   }
 };
@@ -177,50 +249,67 @@ export const openWithOf = (choice: Launchable): Launch =>
  * tag after words to search: `kate bush !yt` then searches on Enter, as
  * `!yt kate bush` does.
  */
-const tagsFor = (query: string): Choice[] => {
+const tagsFor = (
+  query: string,
+  profileTags: ReadonlyMap<string, BrowserProfile>,
+  privateProfile: BrowserProfile | undefined,
+): Choice[] => {
   const words = query.split(/\s+/);
   const typing = words.at(-1) ?? "";
+  const isTag = (word: string) =>
+    word in TAGS || word === PRIVATE_TAG || profileTags.has(word);
   const isDone =
     isTag(typing) && words.some((word) => word !== "" && !isTag(word));
+  const line = (tag: string) =>
+    `${query.slice(0, query.length - typing.length)}${tag} `;
   return typing.startsWith("!") && !isDone
-    ? [...Object.keys(TAGS), PRIVATE_TAG]
+    ? [...Object.keys(TAGS), PRIVATE_TAG, ...profileTags.keys()]
         .filter(
           (tag) => tag.startsWith(typing) && !words.slice(0, -1).includes(tag),
         )
         .toSorted()
-        .map((tag) =>
-          Choice.Tag(
-            tag,
-            TAGS[tag],
-            `${query.slice(0, query.length - typing.length)}${tag} `,
-          ),
-        )
+        .map((tag) => {
+          const inProfile =
+            tag === PRIVATE_TAG ? privateProfile : profileTags.get(tag);
+          return inProfile === undefined
+            ? Choice.Tag(tag, TAGS[tag], line(tag))
+            : Choice.ProfileTag(tag, inProfile, line(tag));
+        })
     : [];
 };
 
-/** Whether `word` is a tag, `!p` included. */
-const isTag = (word: string): boolean => word in TAGS || word === PRIVATE_TAG;
-
 /** The page and search `query`'s tag names, if any. */
-const taggedChoicesFor = (query: string, isPrivate: boolean): Choice[] => {
+const taggedChoicesFor = (
+  query: string,
+  isPrivate: boolean,
+  profile: BrowserProfile | undefined,
+): Choice[] => {
   const site = taggedSite(query);
   const tagged = taggedSearch(query);
   return [
-    ...(site === undefined ? [] : [Choice.TaggedSite(site, isPrivate)]),
-    ...(tagged === undefined ? [] : [Choice.TaggedSearch(tagged, isPrivate)]),
+    ...(site === undefined
+      ? []
+      : [Choice.TaggedSite(site, isPrivate, profile)]),
+    ...(tagged === undefined
+      ? []
+      : [Choice.TaggedSearch(tagged, isPrivate, profile)]),
   ];
 };
 
 /** The site `typed` names, if it is one, then a search for it. */
-const webChoicesFor = (typed: string, isPrivate: boolean): Choice[] => {
+const webChoicesFor = (
+  typed: string,
+  isPrivate: boolean,
+  profile: BrowserProfile | undefined,
+): Choice[] => {
   const address = typedAddress(typed);
   return address === undefined
     ? []
     : [
         ...(address.kind === TypedAddressKind.Site
-          ? [Choice.Site(address.url, isPrivate)]
+          ? [Choice.Site(address.url, isPrivate, profile)]
           : []),
-        Choice.Search(typed, googleUrl(typed), isPrivate),
+        Choice.Search(typed, googleUrl(typed), isPrivate, profile),
       ];
 };
 
@@ -229,6 +318,7 @@ const plainChoicesFor = (
   found: readonly string[],
   apps: readonly DesktopEntry[],
   bookmarks: readonly Bookmark[],
+  privateProfile: BrowserProfile | undefined,
 ): Choice[] => {
   const typed = query.trim();
   const address = typedAddress(typed);
@@ -241,13 +331,16 @@ const plainChoicesFor = (
     ? [...applications, ...files]
     : [
         ...(address.kind === TypedAddressKind.Site
-          ? [Choice.Site(address.url, false), Choice.Site(address.url, true)]
+          ? [
+              Choice.Site(address.url, false),
+              Choice.Site(address.url, true, privateProfile),
+            ]
           : []),
         ...applications,
         ...typedPath(typed, found),
         ...files,
         Choice.Search(typed, googleUrl(typed), false),
-        Choice.Search(typed, googleUrl(typed), true),
+        Choice.Search(typed, googleUrl(typed), true, privateProfile),
       ];
 };
 

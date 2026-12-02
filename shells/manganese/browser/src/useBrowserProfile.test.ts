@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 
 import {
   useBrowserProfile,
+  useBrowserProfiles,
   usePinnedSite,
   useProfileExtensions,
   useProfileMark,
@@ -58,6 +59,19 @@ describe("useBrowserProfile", () => {
     const { result } = renderHook(() => useBrowserProfile(fake.domicile, "1"));
 
     expect(result.current).toBeUndefined();
+  });
+});
+
+describe("useBrowserProfiles", () => {
+  it("follows the desk's profiles, none until the engine lists them", () => {
+    const fake = new FakeDomicileHost();
+    const { result } = renderHook(() => useBrowserProfiles(fake.domicile));
+    expect(result.current).toStrictEqual([]);
+
+    act(() => {
+      fake.set({ browserProfiles: [PERSONAL, WORK] });
+    });
+    expect(result.current).toStrictEqual([PERSONAL, WORK]);
   });
 });
 

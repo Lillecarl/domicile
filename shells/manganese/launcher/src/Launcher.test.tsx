@@ -3,6 +3,7 @@ import {
   OnOneScreen,
   SCREEN,
 } from "@domicile-desktop/manganese-window-management/screens/fixture";
+import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import { FilePreview } from "@domicile-desktop/sdk/file-preview";
 import {
   WEBVIEW_FAVICON_CHANGE_EVENT,
@@ -161,6 +162,45 @@ const AT_ONCE: After = (then) => {
  * is too late: a pending timer could fire in between and update the panel
  * outside `act`.
  */
+/** A browser profile, as the host sends it. */
+const browserProfile = (
+  id: string,
+  name: string,
+  more: Partial<BrowserProfile> = {},
+): BrowserProfile => ({
+  color: "#2bd96b",
+  configSites: [],
+  enabledExtensions: [],
+  extensions: [],
+  id,
+  isDefault: false,
+  isDefaultPrivate: false,
+  isPrivate: false,
+  lockedExtensions: [],
+  name,
+  pinnedSites: [],
+  ...more,
+});
+
+/** `launcher`'s arguments for a desk with a work and a private profile. */
+const IN_PROFILES = [
+  FILES,
+  false,
+  [],
+  [],
+  false,
+  new Map(),
+  AT_ONCE,
+  [
+    browserProfile("default", "Default", { isDefault: true }),
+    browserProfile("work", "Work"),
+    browserProfile("private", "Private", {
+      isDefaultPrivate: true,
+      isPrivate: true,
+    }),
+  ],
+] as const;
+
 const launcher = (
   files: readonly string[] = FILES,
   indexing = false,
@@ -169,6 +209,7 @@ const launcher = (
   fromPrivate = false,
   glances: ReadonlyMap<string, AppGlance> = new Map(),
   settle: After = AT_ONCE,
+  profiles: readonly BrowserProfile[] = [],
 ) => {
   previewed.length = 0;
   const launched: Launch[] = [];
@@ -188,6 +229,7 @@ const launcher = (
       opening={{ apps, bookmarks }}
       opens={opensFile}
       preview={previewing}
+      profiles={profiles}
       screen={SCREEN}
       search={searching(files, indexing)}
       searchApps={searchingApps(apps, bookmarks)}
@@ -251,6 +293,7 @@ describe("Launcher", () => {
         opening={{ apps: [], bookmarks: [] }}
         opens={opensFile}
         preview={previewing}
+        profiles={[]}
         screen={SCREEN}
         search={searching(FILES, false)}
         searchApps={searchingApps([], [])}
@@ -269,6 +312,7 @@ describe("Launcher", () => {
       opening: { apps: [], bookmarks: [] },
       opens: opensFile,
       preview: previewing,
+      profiles: [],
       screen: SCREEN,
       search: searching(FILES, false),
       searchApps: searchingApps([], []),
@@ -299,6 +343,7 @@ describe("Launcher", () => {
       opening: { apps: [], bookmarks: [] },
       opens: opensFile,
       preview: previewing,
+      profiles: [],
       screen: SCREEN,
       search: searching(FILES, false),
       searchApps: searchingApps([], []),
@@ -349,6 +394,7 @@ describe("Launcher", () => {
         opens={opensFile}
         origin={document.createElement("button")}
         preview={previewing}
+        profiles={[]}
         screen={SCREEN}
         search={searching(FILES, false)}
         searchApps={searchingApps([], [])}
@@ -466,6 +512,7 @@ describe("Launcher", () => {
         opening={{ apps: [EDITOR], bookmarks: [MAIL] }}
         opens={opensFile}
         preview={previewing}
+        profiles={[]}
         screen={SCREEN}
         search={() => new Promise(() => undefined)}
         searchApps={() => new Promise(() => undefined)}
@@ -779,6 +826,51 @@ describe("Launcher", () => {
     using panel = launcher(FILES, false, [], [], true);
 
     expect(panel.box()).toHaveValue("!p ");
+  });
+
+  describe("a profile's tag", () => {
+    it("lists each profile's tag with its chip", async () => {
+      using panel = launcher(...IN_PROFILES);
+
+      await panel.user.type(panel.box(), "!wo");
+
+      expect((await panel.rows())[0]).toBe("!work Open in Work");
+    });
+
+    it("gives !p the private profile's chip", async () => {
+      using panel = launcher(...IN_PROFILES);
+
+      await panel.user.type(panel.box(), "!p example.com");
+
+      expect(await panel.rows()).toStrictEqual([
+        "Go to https://example.com in Private",
+        "Search for example.com in Private",
+      ]);
+    });
+
+    it("goes to a site in the profile", async () => {
+      using panel = launcher(...IN_PROFILES);
+
+      await panel.user.type(panel.box(), "!work example.com");
+      expect((await panel.rows())[0]).toBe("Go to https://example.com in Work");
+      await panel.user.keyboard("{Enter}");
+
+      expect(panel.launched).toStrictEqual([
+        Launch.Browsed("https://example.com", false, "work"),
+      ]);
+    });
+
+    it("previews the site with the profile's cookies", async () => {
+      using panel = launcher(...IN_PROFILES);
+
+      await panel.user.type(panel.box(), "!work example.com");
+      const view = await within(previewPane()).findByTitle(
+        "https://example.com",
+      );
+
+      expect(view.getAttribute("profile")).toBe("work");
+      expect(view.hasAttribute("private")).toBe(false);
+    });
   });
 
   it("goes to a site in a private browser with !p", async () => {

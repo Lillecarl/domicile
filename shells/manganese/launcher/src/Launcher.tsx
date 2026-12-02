@@ -1,6 +1,8 @@
 /// <reference types="@domicile-desktop/sdk-react/elements" />
 
 import { Engine } from "@domicile-desktop/manganese-address/search";
+import { ProfileChip } from "@domicile-desktop/manganese-browser/ProfileChip";
+import type { BrowserProfile } from "@domicile-desktop/sdk/desktop/browser";
 import type { FilePreview } from "@domicile-desktop/sdk/file-preview";
 import { FilePreviewKind } from "@domicile-desktop/sdk/file-preview";
 import {
@@ -30,6 +32,7 @@ import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr/GithubLogo";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/ssr/GlobeSimple";
 import { GoogleLogoIcon } from "@phosphor-icons/react/dist/ssr/GoogleLogo";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
+import { UserCircleIcon } from "@phosphor-icons/react/dist/ssr/UserCircle";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/ssr/WarningCircle";
 import { YoutubeLogoIcon } from "@phosphor-icons/react/dist/ssr/YoutubeLogo";
 import type { ReactNode, RefObject } from "react";
@@ -128,6 +131,8 @@ type Props = {
   origin?: Element | undefined;
   /** Reads a file's preview. */
   preview: Preview;
+  /** The desk's browser profiles, each with a tag that opens rows in it. */
+  profiles: readonly BrowserProfile[];
   /** Asks the host for files in home matching a query. */
   search: Search;
   /** Searches the applications and bookmarks for a query. */
@@ -170,6 +175,7 @@ export const Launcher = memo(
     opens,
     origin,
     preview,
+    profiles,
     screen,
     search,
     searchApps,
@@ -213,6 +219,7 @@ export const Launcher = memo(
         opening={opening}
         opens={opens}
         preview={preview}
+        profiles={profiles}
         search={search}
         searchApps={searchApps}
         settle={settle}
@@ -228,6 +235,7 @@ type QueryProps = {
   opens: (path: string) => Promise<boolean>;
   opening: FoundApps;
   preview: Preview;
+  profiles: readonly BrowserProfile[];
   search: Search;
   searchApps: SearchApps;
   settle: After;
@@ -246,6 +254,7 @@ const Query = ({
   opening,
   opens,
   preview,
+  profiles,
   search,
   searchApps,
   settle,
@@ -260,8 +269,9 @@ const Query = ({
   const offered = useFoundApps(searchApps, query, opening);
   // Memoized, so a render that changes no input keeps the rows.
   const choices = useMemo(
-    () => choicesFor(query, found.files, offered.apps, offered.bookmarks),
-    [found.files, offered.apps, offered.bookmarks, query],
+    () =>
+      choicesFor(query, found.files, offered.apps, offered.bookmarks, profiles),
+    [found.files, offered.apps, offered.bookmarks, profiles, query],
   );
   const highlighted = highlightIn(choices.length, stepped);
   const chosen = highlighted === undefined ? undefined : choices[highlighted];
@@ -288,7 +298,10 @@ const Query = ({
   // A tag fills in the box; any other row launches, asking what to open a
   // file with if `openWith`. A file no app opens stays, saying so.
   const choose = (choice: Choice, openWith: boolean) => {
-    if (choice.kind === ChoiceKind.Tag) {
+    if (
+      choice.kind === ChoiceKind.Tag ||
+      choice.kind === ChoiceKind.ProfileTag
+    ) {
       setQuery(choice.line);
       setStepped(0);
     } else if (choice.kind === ChoiceKind.File && !openWith) {
@@ -341,7 +354,10 @@ const Query = ({
               // Keep focus in the box (see `keepKeyboardIn`), and fill in a
               // highlighted tag as a shell completes a word.
               event.preventDefault();
-              if (chosen?.kind === ChoiceKind.Tag) {
+              if (
+                chosen?.kind === ChoiceKind.Tag ||
+                chosen?.kind === ChoiceKind.ProfileTag
+              ) {
                 choose(chosen, false);
               }
             }
@@ -516,7 +532,7 @@ const ChoiceRow = ({
           <RowTile icon={choice.isPrivate ? DetectiveIcon : GlobeSimpleIcon} />
           <span className={rowNameStyles}>
             <span className={rowVerbStyles}>Go to</span> {choice.url}
-            <InPrivate isPrivate={choice.isPrivate} />
+            <InWhere choice={choice} />
           </span>
         </>
       );
@@ -529,7 +545,7 @@ const ChoiceRow = ({
           />
           <span className={rowNameStyles}>
             <span className={rowVerbStyles}>Search for</span> {choice.query}
-            <InPrivate isPrivate={choice.isPrivate} />
+            <InWhere choice={choice} />
           </span>
         </>
       );
@@ -545,6 +561,18 @@ const ChoiceRow = ({
         </>
       );
     }
+    case ChoiceKind.ProfileTag: {
+      return (
+        <>
+          <RowTile icon={profileIconOf(choice.profile)} />
+          <span className={rowNameStyles}>
+            <Marked query={query} text={choice.tag} />{" "}
+            <span className={rowVerbStyles}>Open in</span>{" "}
+            <ProfileChip profile={choice.profile} />
+          </span>
+        </>
+      );
+    }
     case ChoiceKind.TaggedSearch: {
       return (
         <>
@@ -552,7 +580,7 @@ const ChoiceRow = ({
           <span className={rowNameStyles}>
             <span className={rowVerbStyles}>Search for</span> {choice.query}{" "}
             <span className={rowVerbStyles}>on</span> {nameOf(choice.engine)}
-            <InPrivate isPrivate={choice.isPrivate} />
+            <InWhere choice={choice} />
           </span>
         </>
       );
@@ -564,7 +592,7 @@ const ChoiceRow = ({
           <span className={rowNameStyles}>
             <span className={rowVerbStyles}>Go to</span> {choice.path}{" "}
             <span className={rowVerbStyles}>on</span> {nameOf(choice.engine)}
-            <InPrivate isPrivate={choice.isPrivate} />
+            <InWhere choice={choice} />
           </span>
         </>
       );
@@ -572,14 +600,34 @@ const ChoiceRow = ({
   }
 };
 
-/** The end of a web row that opens a private browser. */
-const InPrivate = ({ isPrivate }: { isPrivate: boolean }) =>
-  isPrivate && (
-    <>
-      {" "}
-      <span className={rowVerbStyles}>in a private browser</span>
-    </>
-  );
+/**
+ * The end of a web row that opens in a profile, with the profile's chip, or
+ * else in a private browser.
+ */
+const InWhere = ({
+  choice,
+}: {
+  choice: { isPrivate: boolean; profile: BrowserProfile | undefined };
+}) => {
+  if (choice.profile === undefined) {
+    return (
+      choice.isPrivate && (
+        <>
+          {" "}
+          <span className={rowVerbStyles}>in a private browser</span>
+        </>
+      )
+    );
+  } else {
+    return (
+      <>
+        {" "}
+        <span className={rowVerbStyles}>in</span>{" "}
+        <ProfileChip profile={choice.profile} />
+      </>
+    );
+  }
+};
 
 /** A path's row: the directory it is in, over its name. */
 const FileChoice = ({
@@ -763,8 +811,8 @@ const Placeholder = ({
 /**
  * The preview of the highlighted row.
  *
- * - A site loads in a `<webview>` with the default profile's sign-ins, or a
- *   private one for a private row. A bookmark loads in its own profile.
+ * - A site loads in a `<webview>` in its row's profile, or the default
+ *   profile's with none. A bookmark loads in its own profile.
  *   `keepKeyboardIn` takes back focus from it.
  * - Images, videos, PDFs and songs load from `domicile://home/`. Song tags
  *   are read through the system calls.
@@ -824,14 +872,28 @@ const ChoicePreview = ({
         />
       );
     }
+    case ChoiceKind.ProfileTag: {
+      return (
+        <Placeholder
+          icon={profileIconOf(choice.profile)}
+          note={`Add ${choice.tag} anywhere in what you type to open sites and searches in ${choice.profile.name}, signed in as it is. Press Enter or Tab to add it.`}
+          title={`Open in ${choice.profile.name}`}
+        />
+      );
+    }
     case ChoiceKind.Site:
     case ChoiceKind.Search:
     case ChoiceKind.TaggedSearch:
     case ChoiceKind.TaggedSite: {
+      // In the row's profile, or the default one; `private` for a private
+      // row whose profile the desk has not listed yet.
       return (
         <webview
           className={viewStyles}
-          private={choice.isPrivate ? "" : undefined}
+          private={
+            choice.isPrivate && choice.profile === undefined ? "" : undefined
+          }
+          profile={choice.profile?.id}
           src={choice.url}
           title={choice.url}
         />
@@ -1072,25 +1134,35 @@ const keyOf = (choice: Choice): string => {
     // Include the URL, so a changed search is a new row for the preview, and
     // privacy, since a private row sits beside its ordinary one.
     case ChoiceKind.Site: {
-      return `site:${privacyOf(choice.isPrivate)}:${choice.url}`;
+      return `site:${whereOf(choice)}:${choice.url}`;
     }
     case ChoiceKind.Search: {
-      return `search:${privacyOf(choice.isPrivate)}:${choice.url}`;
+      return `search:${whereOf(choice)}:${choice.url}`;
     }
-    case ChoiceKind.Tag: {
+    case ChoiceKind.Tag:
+    case ChoiceKind.ProfileTag: {
       return `tag:${choice.tag}`;
     }
     case ChoiceKind.TaggedSearch: {
-      return `tagged:${privacyOf(choice.isPrivate)}:${choice.url}`;
+      return `tagged:${whereOf(choice)}:${choice.url}`;
     }
     case ChoiceKind.TaggedSite: {
-      return `tagged-site:${privacyOf(choice.isPrivate)}:${choice.url}`;
+      return `tagged-site:${whereOf(choice)}:${choice.url}`;
     }
   }
 };
 
-const privacyOf = (isPrivate: boolean): string =>
-  isPrivate ? "private" : "ordinary";
+/** Where a web row opens: its profile's id, or `private` or `ordinary`. */
+const whereOf = (choice: {
+  isPrivate: boolean;
+  profile: BrowserProfile | undefined;
+}): string => {
+  if (choice.profile === undefined) {
+    return choice.isPrivate ? "private" : "ordinary";
+  } else {
+    return `profile-${choice.profile.id}`;
+  }
+};
 
 /** The logo of a tagged search's site. Images and Maps use Google's. */
 const logoOf = (engine: Engine): typeof FileIcon => {
@@ -1134,6 +1206,10 @@ const nameOf = (engine: Engine): string => {
     }
   }
 };
+
+/** A profile tag's glyph: the private browser's for a private profile. */
+const profileIconOf = (profile: BrowserProfile): typeof FileIcon =>
+  profile.isPrivate ? DetectiveIcon : UserCircleIcon;
 
 /** A tag row's glyph: its site's logo, or the private browser's. */
 const tagLogoOf = (engine: Engine | undefined): typeof FileIcon =>

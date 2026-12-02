@@ -24,6 +24,7 @@ import { useTrayOrder } from "@domicile-desktop/manganese-bar-module-tray/useTra
 import { useTrayPins } from "@domicile-desktop/manganese-bar-module-tray/useTrayPins";
 import { useVolumeKeys } from "@domicile-desktop/manganese-bar-module-volume/useVolumeKeys";
 import { BROWSER_KEYS } from "@domicile-desktop/manganese-browser/browser-command";
+import { useBrowserProfiles } from "@domicile-desktop/manganese-browser/useBrowserProfile";
 import { Clipboard } from "@domicile-desktop/manganese-clipboard/Clipboard";
 import { useClipboard } from "@domicile-desktop/manganese-clipboard/useClipboard";
 import { appSearch } from "@domicile-desktop/manganese-launcher/app-search";
@@ -209,6 +210,8 @@ export const Desktop = ({
 }: Props) => {
   const domicile = useDomicile();
   const displays = useDisplays();
+  // The launcher's profile tags.
+  const browserProfiles = useBrowserProfiles(domicile);
   // What the config sets under `shell_options`.
   const shellOptions = useShellOptions(domicile, options);
   // The wallpaper advances only this theme's rotation, and holds it while
@@ -972,6 +975,7 @@ export const Desktop = ({
           opens={opensFile}
           origin={launcherOrigin}
           preview={preview}
+          profiles={browserProfiles}
           screen={windows.focused}
           search={search}
           searchApps={apps.search}

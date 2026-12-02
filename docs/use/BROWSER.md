@@ -50,6 +50,9 @@ to:
 Tabs outside your default profile carry a dot of their profile's color.
 Following a link to another profile's site moves the page there.
 
+In the launcher, type `!` and a profile's id, such as `!work`, to open a site
+or search in that profile. [The launcher](LAUNCHER.md)
+
 <!-- tab: Settings app -->
 
 Open **Settings**, then **Profiles**: a card for each profile with its color

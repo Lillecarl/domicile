@@ -33,6 +33,23 @@ const useBrowserChanges = (domicile: Pick<Domicile, "browser">) =>
     [domicile],
   );
 
+/** The desk's browser profiles, in the config's order; none until listed. */
+export const useBrowserProfiles = (
+  domicile: Pick<Domicile, "browser">,
+): readonly BrowserProfile[] => {
+  const subscribe = useCallback(
+    (changed: () => void) => domicile.browser.on("profilesChange", changed),
+    [domicile],
+  );
+  return (
+    useSyncExternalStore(subscribe, () => domicile.browser.profiles) ??
+    NO_PROFILES
+  );
+};
+
+/** No profiles, one array, so a snapshot stays the same. */
+const NO_PROFILES: readonly BrowserProfile[] = [];
+
 /**
  * The browser profile browser window `engineId`'s page is in, with the
  * others; `undefined` until the engine lists both, or for a page in none.

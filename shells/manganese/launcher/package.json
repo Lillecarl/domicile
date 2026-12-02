@@ -2,6 +2,7 @@
   "dependencies": {
     "@cprussin/option-result": "catalog:",
     "@domicile-desktop/manganese-address": "workspace:*",
+    "@domicile-desktop/manganese-browser": "workspace:*",
     "@domicile-desktop/sdk": "workspace:*",
     "@domicile-desktop/sdk-component-library": "workspace:*",
     "@domicile-desktop/sdk-react": "workspace:*",

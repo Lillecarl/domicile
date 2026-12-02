@@ -246,6 +246,31 @@ pub enum ClientRequest {
         window: String,
         keyboard: bool,
     },
+    /// Agent session `session` asks the user for window `window`. See
+    /// [`ChromeMessage::AskForWindow`](domicile_protocol::ChromeMessage::AskForWindow).
+    AskForWindow {
+        session: u32,
+        /// The call's own mark, which [`ClientRequest::AskUnanswered`]
+        /// names.
+        call: u64,
+        window: String,
+        why: String,
+        answer: crate::configured_displays::Answer,
+    },
+    /// Agent session `session` stopped waiting for the user to answer its
+    /// ask. `done` is told once the shell stops showing it.
+    AskUnanswered {
+        session: u32,
+        call: u64,
+        done: crate::configured_displays::Answer,
+    },
+    /// The user answered an agent seat's ask for a window. See
+    /// [`ChromeMessage::AnswerAgent`](domicile_protocol::ChromeMessage::AnswerAgent).
+    AnswerAgent {
+        seat: String,
+        window: String,
+        hand_over: bool,
+    },
     /// Agent session `session` ended, and its seat with it.
     AgentGone {
         session: u32,
@@ -433,6 +458,14 @@ impl DomicileCompositor {
                     (x, y),
                 );
                 let (surface, (x, y)) = self.input_target(surface, (x, y));
+                if self.lent_to_an_agent(&app_id) {
+                    // The user's pointer passes over a window they handed an
+                    // agent, so the agent's pointer keeps it, until they
+                    // click or type there: the shell focuses it, which takes
+                    // it back. That click only takes it back.
+                    self.handle_client_request(ClientRequest::PointerLeave);
+                    return;
+                }
                 self.yield_to_the_person(&surface, false);
                 // `cursor_surface` outlives the motion: a client sets it once,
                 // on enter, and Smithay resets it through `cursor_image` when
@@ -850,6 +883,23 @@ impl DomicileCompositor {
                 window,
                 keyboard,
             } => self.person_in_agents_window(&seat, &window, keyboard),
+            ClientRequest::AskForWindow {
+                session,
+                call,
+                window,
+                why,
+                answer,
+            } => self.ask_for_window(session, call, &window, why, answer),
+            ClientRequest::AskUnanswered {
+                session,
+                call,
+                done,
+            } => self.ask_unanswered(session, call, done),
+            ClientRequest::AnswerAgent {
+                seat,
+                window,
+                hand_over,
+            } => self.agent_answered(&seat, &window, hand_over),
             ClientRequest::AgentGone { session } => self.agent_gone(session),
             ClientRequest::TakeOver { app_id } => self.take_over(&app_id),
             ClientRequest::GiveBack { app_id } => self.give_back(&app_id),

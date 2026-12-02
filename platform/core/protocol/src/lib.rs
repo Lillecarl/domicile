@@ -352,6 +352,17 @@ pub enum ChromeMessage {
     /// [`ChromeMessage::TakeOver`] or their own click or key.
     GiveBack { app_id: String },
 
+    /// The user's answer to agent seat `seat` asking for window `window`
+    /// ([`AgentSeat::asking`]). `hand_over` lets the agent drive it, as
+    /// [`ChromeMessage::GiveBack`] does for a window the user took; the
+    /// shell moves the user's keyboard off it first. Otherwise the user
+    /// said not now. Nothing happens if the seat no longer asks for it.
+    AnswerAgent {
+        seat: String,
+        window: String,
+        hand_over: bool,
+    },
+
     /// Ask the client that owns `app_id` to close it.
     ///
     /// The client may refuse, for example to ask about unsaved work. There is
@@ -585,6 +596,19 @@ pub enum ChromeMessage {
         input: Vec<EmulatedInput>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<u32>,
+    },
+
+    /// Ask the user to let agent session `agent` drive window `window`,
+    /// which they are using or took from it, saying `why`. The shell shows
+    /// the ask ([`AgentSeat::asking`]) until the user answers
+    /// ([`ChromeMessage::AnswerAgent`]), the agent leaves or the window
+    /// closes. Answered with [`HostMessage::WindowAsked`] on this connection
+    /// only, within [`ASKING_FOR_A_WINDOW`]. Sent by `domicile
+    /// ask-for-window`. See `docs/architecture/AGENT-SEATS.md`.
+    AskForWindow {
+        agent: u32,
+        window: String,
+        why: String,
     },
 
     /// Change how the monitor `display` is set up until the desktop restarts,
@@ -1163,6 +1187,13 @@ pub enum HostMessage {
     /// Answers [`ChromeMessage::Emulate`] on the asking connection only: why
     /// it was not sent, or nothing when it was.
     Emulated {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        refused: Option<String>,
+    },
+
+    /// Answers [`ChromeMessage::AskForWindow`] on the asking connection
+    /// only: nothing when the user handed the window over, else why not.
+    WindowAsked {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         refused: Option<String>,
     },
@@ -3497,7 +3528,25 @@ pub struct AgentSeat {
     /// The windows the user took from this agent, which it can't drive
     /// until [`ChromeMessage::GiveBack`].
     pub taken: Vec<String>,
+
+    /// The window the agent asks the user for, until they answer
+    /// ([`ChromeMessage::AskForWindow`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asking: Option<WindowAsk>,
 }
+
+/// An agent asking the user for a window, in [`AgentSeat::asking`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WindowAsk {
+    /// The window, by the id [`AgentSeat::holds`] would name it by.
+    pub window: String,
+    /// Why, in the agent's words.
+    pub why: String,
+}
+
+/// How long [`ChromeMessage::AskForWindow`] waits for the user before it
+/// answers that they did not.
+pub const ASKING_FOR_A_WINDOW: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// One clipboard history entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

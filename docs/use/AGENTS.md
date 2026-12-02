@@ -98,6 +98,11 @@ ask to sign in again.
   **Paused**, and the agent waits until you click **Give back**. **Hide** puts
   the banner away and keeps the window yours, and the pill's panel can still
   give it back.
+- An agent that needs a window you're using asks for it on the window, with
+  its reason. **Hand over** moves your typing off the window and lets the
+  agent work there until you click or type in it again. **Not now** turns it
+  away, and it can't ask for that window again for a minute. Unanswered, the
+  ask goes after two minutes.
 - An agent waits to run shell commands, like switching workspaces, until
   you've left the keyboard and mouse alone for 30 seconds.
 - Private browser windows are never offered to an agent, and an agent's

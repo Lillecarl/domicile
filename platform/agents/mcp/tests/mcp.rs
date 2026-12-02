@@ -219,6 +219,7 @@ fn tools_list_describes_each_tool() {
             "open",
             "focus_window",
             "close_window",
+            "ask_for_window",
             "theme",
             "screenshot",
             "click",
@@ -609,9 +610,31 @@ fn keys_and_text_go_to_key_and_type() {
     );
 }
 
+#[test]
+fn asking_for_a_window_asks_on_the_agents_seat_saying_why() {
+    assert_eq!(
+        ran_for(
+            "ask_for_window",
+            json!({"window": "n1", "why": "To fill in the form."})
+        ),
+        [
+            "ask-for-window",
+            "--agent",
+            "7",
+            "n1",
+            "To fill in the form."
+        ]
+    );
+    let replies = served(
+        &[call("ask_for_window", json!({"window": "n1"}))],
+        never_run,
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
+}
+
 /// Each tool that points or types on the agent's own seat, with arguments it
 /// takes after a screenshot.
-fn on_its_own_seat() -> [(&'static str, Value); 9] {
+fn on_its_own_seat() -> [(&'static str, Value); 10] {
     [
         ("click", json!({"x": 1, "y": 1})),
         ("move_pointer", json!({"x": 1, "y": 1})),
@@ -622,6 +645,10 @@ fn on_its_own_seat() -> [(&'static str, Value); 9] {
         ("focus_window", json!({"id": "n1"})),
         ("send_shell", json!({"words": ["floating", "toggle"]})),
         ("close_window", json!({})),
+        (
+            "ask_for_window",
+            json!({"window": "n1", "why": "To fill it in."}),
+        ),
     ]
 }
 

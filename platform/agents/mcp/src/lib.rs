@@ -376,7 +376,8 @@ const INSTRUCTIONS: &str = concat!(
     other pointer tools use your own pointer and keyboard, which never move theirs, in \
     native and browser windows alike, so they reach a canvas or anything else a tree \
     can't. They are refused in a window the user is in, and over the shell, which you \
-    act on by ref. A tool that acts on a window acts on the one your own keyboard is in \
+    act on by ref. When a ref can't do it, ask_for_window asks the user for the \
+    window. A tool that acts on a window acts on the one your own keyboard is in \
     when you name none, never the user's: send_shell too, to move a window of yours to \
     another workspace say. \
     Call stop_using_desktop as soon as you are done with \
@@ -429,6 +430,8 @@ enum Tool {
     AppSnapshot,
     /// `accessibility-act` with this act, which takes no text but `set-text`.
     AppAct(&'static str),
+    /// `ask-for-window`: asks the user for a window they are using.
+    AskForWindow,
     /// Asks the user again, after they stopped the agent or turned it away.
     AskToUse,
     /// Lets go of the desktop, ending the agent's grant.
@@ -452,7 +455,7 @@ struct View {
 const FIT: u32 = 1280;
 
 /// Each tool, by name, in the order `tools/list` gives them.
-const TOOLS: [(&str, Tool); 36] = [
+const TOOLS: [(&str, Tool); 37] = [
     ("list_windows", Tool::Listing("list-windows")),
     ("list_displays", Tool::Listing("list-displays")),
     ("list_inputs", Tool::Listing("list-inputs")),
@@ -464,6 +467,7 @@ const TOOLS: [(&str, Tool); 36] = [
     ("open", Tool::Open),
     ("focus_window", Tool::WindowAct("focus-window")),
     ("close_window", Tool::WindowAct("close-window")),
+    ("ask_for_window", Tool::AskForWindow),
     ("theme", Tool::Theme),
     ("screenshot", Tool::Screenshot),
     ("click", Tool::Click),
@@ -596,6 +600,14 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
             "Ask a window of yours to close: the one your keyboard is in, or the one you name, which it takes with your keyboard first, as focus_window does. Refused in a window the user is in.",
             json!({"window": yours.clone()}),
             vec![],
+        ),
+        Tool::AskForWindow => (
+            "Ask the user to hand you a window they are using, or took from you, after your pointer or keys were refused there. The user sees why on the window, and this waits for their answer, up to two minutes. Only when acting by ref (browser_ and app_ tools) can't do it. Handed over, your pointer and keyboard can use it until the user clicks or types in it again. Not now, or no answer, is an error: carry on by ref or without it, and don't ask for that window again soon.",
+            json!({
+                "window": {"type": "string", "description": "The window's id, from list_windows."},
+                "why": {"type": "string", "description": "What you need it for, in a short sentence the user reads, such as \"To drag the photo into your notes.\""},
+            }),
+            vec!["window", "why"],
         ),
         Tool::Theme => (
             "Set the theme to light or dark, or toggle it. With no change, answer the current theme.",
@@ -1120,6 +1132,7 @@ fn what_it_did(
         Tool::Open => "Opened something".to_string(),
         Tool::WindowAct("focus-window") => format!("Focused {}", window("id")),
         Tool::WindowAct(_) => format!("Closed {}", window("window")),
+        Tool::AskForWindow => format!("Asked for {}", window("window")),
         Tool::Theme => "Changed the theme".to_string(),
         Tool::Screenshot => "Took a screenshot".to_string(),
         Tool::Click => "Clicked".to_string(),
@@ -1169,6 +1182,7 @@ fn on_its_own_seat(tool: Tool) -> bool {
             | Tool::Key
             | Tool::TypeText
             | Tool::WindowAct(_)
+            | Tool::AskForWindow
     )
 }
 
@@ -1378,6 +1392,13 @@ fn commands(
             Ok(vec![words(&["focus-window", &id])])
         }
         Tool::WindowAct(verb) => taking(arguments, words(&[verb])),
+        Tool::AskForWindow => {
+            let window = string(arguments, "window")?.ok_or("ask_for_window takes a window id")?;
+            let why = string(arguments, "why")?
+                .filter(|why| !why.trim().is_empty())
+                .ok_or("ask_for_window takes why, a short sentence the user reads")?;
+            Ok(vec![words(&["ask-for-window", &window, &why])])
+        }
         Tool::Theme => Ok(vec![[
             words(&["theme"]),
             string(arguments, "change")?.into_iter().collect(),

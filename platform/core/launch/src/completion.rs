@@ -431,6 +431,11 @@ fn takes(verb: &str) -> Option<Takes> {
         },
         "agent" | "forget-agent" => one(&[Value::AgentName]),
         "stop-agent" => one(&[Value::AgentSession]),
+        "ask-for-window" => Takes {
+            flags: AGENT,
+            args: &[Value::Window, Value::Free],
+            rest: None,
+        },
         "accessibility-act" => Takes {
             flags: AGENT_WINDOW,
             args: &[

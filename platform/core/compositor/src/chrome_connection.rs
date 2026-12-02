@@ -16,7 +16,7 @@ use domicile_launch::handshake::Handshake;
 use domicile_protocol::{
     named_window, negotiate, AgentReach, ChromeMessage, DeskRect, DeskShot, DisplayChange,
     EmulatedInput, HostMessage, KnownAgents, SystemError, SystemErrorKind, SystemReply,
-    SystemRequest, Theme, WindowAct, PROTOCOL_VERSION, WINDOW_FLAG,
+    SystemRequest, Theme, WindowAct, ASKING_FOR_A_WINDOW, PROTOCOL_VERSION, WINDOW_FLAG,
 };
 use tracing::{debug, error, info, warn};
 
@@ -607,6 +607,11 @@ fn read_chrome_messages(
                     refused: shot.err(),
                 }]
             }
+            Ok(ChromeMessage::AskForWindow { agent, window, why }) => {
+                vec![HostMessage::WindowAsked {
+                    refused: ask_for_window(hub, agent, window, why).err(),
+                }]
+            }
             Ok(ChromeMessage::Emulate { input, agent }) => vec![HostMessage::Emulated {
                 refused: match agent {
                     None => emulate(hub, &input),
@@ -901,6 +906,18 @@ fn read_chrome_messages(
                 hub.send_request(ClientRequest::GiveBack { app_id });
                 Vec::new()
             }
+            Ok(ChromeMessage::AnswerAgent {
+                seat,
+                window,
+                hand_over,
+            }) => {
+                hub.send_request(ClientRequest::AnswerAgent {
+                    seat,
+                    window,
+                    hand_over,
+                });
+                Vec::new()
+            }
             // Held per connection, since every chrome hears each move. See
             // `ChromeHub::syncs_frames`.
             Ok(ChromeMessage::TextInput { field }) => {
@@ -1136,24 +1153,7 @@ fn emulate_for_an_agent(
     input: &[EmulatedInput],
     session: u32,
 ) -> Result<(), String> {
-    if hub.the_desk_is_locked() {
-        return Err("the desktop is locked".to_string());
-    }
-    let known = hub.portals.agents().known();
-    let Some(agent) = known
-        .connected
-        .iter()
-        .find(|agent| agent.session == session)
-    else {
-        return Err(format!("no agent is in as session {session}"));
-    };
-    if agent.reach != AgentReach::Desk {
-        return Err(
-            "the user let this agent reach some windows, by ref: not the pointer or \
-             the keyboard"
-                .to_string(),
-        );
-    }
+    an_agent_on_the_desk(hub, session)?;
     let keyboard = desk_keyboard(hub)?;
     // Each run between waits goes to the Wayland thread at once.
     let mut runs = vec![(Vec::new(), None)];
@@ -1209,6 +1209,73 @@ fn emulate_for_an_agent(
     }
     Ok(())
 }
+
+/// Why agent session `session` can't use its own pointer and keyboard on
+/// the desk, if it can't.
+fn an_agent_on_the_desk(hub: &ChromeHub, session: u32) -> Result<(), String> {
+    if hub.the_desk_is_locked() {
+        return Err("the desktop is locked".to_string());
+    }
+    let known = hub.portals.agents().known();
+    let Some(agent) = known
+        .connected
+        .iter()
+        .find(|agent| agent.session == session)
+    else {
+        return Err(format!("no agent is in as session {session}"));
+    };
+    if agent.reach != AgentReach::Desk {
+        return Err(
+            "the user let this agent reach some windows, by ref: not the pointer or \
+             the keyboard"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+/// Ask the user to hand agent session `session` window `window`, saying
+/// `why`, and wait for their answer for `domicile ask-for-window`.
+fn ask_for_window(
+    hub: &ChromeHub,
+    session: u32,
+    window: String,
+    why: String,
+) -> Result<(), String> {
+    an_agent_on_the_desk(hub, session)?;
+    static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let (answer, answered) = Answer::new();
+    hub.send_request(ClientRequest::AskForWindow {
+        session,
+        call,
+        window,
+        why,
+        answer,
+    });
+    if let Ok(handed) = answered.recv_timeout(ASKING_FOR_A_WINDOW) {
+        return handed;
+    }
+    let (done, ended) = Answer::new();
+    hub.send_request(ClientRequest::AskUnanswered {
+        session,
+        call,
+        done,
+    });
+    // The user may have answered just before the ask ended: that answer
+    // stands.
+    let _ = ended.recv_timeout(ENDING_AN_ASK);
+    answered.try_recv().unwrap_or_else(|_| {
+        Err(format!(
+            "the user did not answer in {} seconds: act on it by ref, or ask again later",
+            ASKING_FOR_A_WINDOW.as_secs()
+        ))
+    })
+}
+
+/// How long an ask for a window that went unanswered waits for the Wayland
+/// thread to end it.
+const ENDING_AN_ASK: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How long `domicile configure-display` waits for the Wayland thread to lay
 /// the desktop out again.

@@ -772,6 +772,7 @@ Each tool runs a verb and answers what it printed, or its error:
 | `browser_choose_files` | `devtools --window <window> [--view <view>] Domicile.chooseFiles` with `paths` or `cancel`: answers the file chooser the agent's press or key opened, which never reaches the shell. `browser_click`, `browser_drag` and `browser_key` ask `Domicile.fileChooser` after and say when the page waits on one |
 | `app_snapshot` | `accessibility --window <window>` |
 | `app_click`, `app_focus`, `app_set_text` | `accessibility-act --window <window> <ref> click\|focus\|set-text <text>` |
+| `ask_for_window` | `ask-for-window --agent <window> <why>` |
 | `ask_to_use_desktop` | nothing: asks the user again, after they stopped the agent or turned it away |
 | `stop_using_desktop` | nothing: ends the agent's session, as **Stop** does, so its next call asks again |
 | `batch` | each of up to 20 `steps`, `{tool, arguments}`, in order, up to the first that fails; then reads each window they acted on once |
@@ -841,6 +842,18 @@ SESSION  STATE       REACH  AGENT
 ## `domicile stop-agent <session>`
 
 Stop an agent, by its `list-agents` session, as Stop in the bar does.
+
+## `domicile ask-for-window --agent <session> <id> <why>`
+
+Ask the user to hand agent `<session>` window `<id>`, as `list-windows`
+prints it: one the user is in, or took from the agent. The shell shows the ask
+on the window, with `<why>`, and the command waits for the answer, two minutes
+at most.
+
+- **Hand over** moves your keyboard off the window and lets the agent's
+  pointer and keyboard use it. Clicking or typing in it takes it back.
+- **Not now**, or no answer, fails the command. After Not now, the agent can't
+  ask for that window again for a minute.
 
 ## `domicile forget-agent <name>`
 

@@ -137,8 +137,15 @@ export const agentPageInputSchema = z.union([
   }),
 ]);
 
+/** An agent asking the user for a window, in [`AgentSeat::asking`]. */
+export const windowAskSchema = z.object({
+  why: z.string(),
+  window: z.string(),
+});
+
 /** An agent seat, in [`HostMessage::Seats`]. */
 export const agentSeatSchema = z.object({
+  asking: windowAskSchema.nullish().transform((value) => value ?? undefined),
   focused: z
     .string()
     .nullish()
@@ -1258,6 +1265,12 @@ export const chromeMessageSchema = z.union([
     type: z.literal("give_back"),
   }),
   z.object({
+    hand_over: z.boolean(),
+    seat: z.string(),
+    type: z.literal("answer_agent"),
+    window: z.string(),
+  }),
+  z.object({
     app_id: z.string(),
     type: z.literal("close_app"),
   }),
@@ -1475,6 +1488,12 @@ export const chromeMessageSchema = z.union([
       .transform((value) => value ?? undefined),
     input: z.array(emulatedInputSchema),
     type: z.literal("emulate"),
+  }),
+  z.object({
+    agent: z.number().int().min(0).max(4_294_967_295),
+    type: z.literal("ask_for_window"),
+    why: z.string(),
+    window: z.string(),
   }),
   z.object({
     change: displayChangeSchema,
@@ -3024,6 +3043,13 @@ export const hostMessageSchema = z.union([
       .nullish()
       .transform((value) => value ?? undefined),
     type: z.literal("emulated"),
+  }),
+  z.object({
+    refused: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
+    type: z.literal("window_asked"),
   }),
   z.object({
     keymap: z.string(),

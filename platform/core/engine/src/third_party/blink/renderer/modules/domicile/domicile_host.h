@@ -203,6 +203,11 @@ class MODULES_EXPORT DomicileHost final
   void closeApp(ScriptState*, const String& app_id, ExceptionState&);
   void takeOver(ScriptState*, const String& app_id, ExceptionState&);
   void giveBack(ScriptState*, const String& app_id, ExceptionState&);
+  void answerAgent(ScriptState*,
+                   const String& seat_id,
+                   const String& app_id,
+                   bool hand_over,
+                   ExceptionState&);
   void pointerConstrained(ScriptState*,
                           const String& app_id,
                           bool active,

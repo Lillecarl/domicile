@@ -272,6 +272,10 @@ pub struct AgentLetIn {
 /// for the user's.
 pub type Emulating<'a> = &'a dyn Fn(&[EmulatedInput], Option<u32>) -> Result<(), String>;
 
+/// Asks the user to hand an agent session a window, saying why, and waits
+/// for their answer: `Err` says why they did not.
+pub type AskingForAWindow<'a> = &'a dyn Fn(u32, &str, &str) -> Result<(), String>;
+
 /// Sends a DevTools Protocol method to a browser window, by its id in the
 /// engine, and returns its result. The second argument is the agent session
 /// it is sent for, if any: a page it drives copies to that seat's clipboard.
@@ -427,6 +431,7 @@ pub struct Desktop<'a> {
     pub shoot_desk: ShootingTheDesk<'a>,
     pub private_areas: FindingPrivateAreas<'a>,
     pub emulate: Emulating<'a>,
+    pub ask_for_window: AskingForAWindow<'a>,
     pub devtools: SendDevTools<'a>,
     pub configure_display: ConfiguringDisplays<'a>,
     pub log_levels: ReadingLogLevels<'a>,
@@ -811,6 +816,12 @@ pub fn answer(line: &str, desktop: &Desktop) -> String {
             Ok(()) => Response::Done,
             Err(why) => Response::Refused { why },
         }),
+        Ok(Request::AskForWindow { agent, window, why }) => {
+            to_line(&match (desktop.ask_for_window)(agent, &window, &why) {
+                Ok(()) => Response::Done,
+                Err(why) => Response::Refused { why },
+            })
+        }
         Ok(Request::DevTools {
             window,
             agent,

@@ -231,6 +231,34 @@ fn an_address_opened_for_an_agent_puts_its_seats_keyboard_in_the_window() {
 }
 
 #[test]
+fn an_agents_ask_for_a_window_answers_as_the_user_did() {
+    let asked = RefCell::new(None);
+    let desktop = Desktop {
+        ask_for_window: &|agent, window, why| {
+            *asked.borrow_mut() = Some((agent, window.to_string(), why.to_string()));
+            Err("the user said not now".to_string())
+        },
+        ..nothing_dialed()
+    };
+
+    let answered = reply_to(
+        r#"{"type":"ask_for_window","agent":3,"window":"n2","why":"To fill in the form."}"#,
+        &desktop,
+    );
+
+    assert_eq!(
+        answered,
+        Response::Refused {
+            why: "the user said not now".to_string()
+        }
+    );
+    assert_eq!(
+        asked.take(),
+        Some((3, "n2".to_string(), "To fill in the form.".to_string()))
+    );
+}
+
+#[test]
 fn an_agent_whose_engine_names_no_window_is_told_it_opened_unheld() {
     let Response::Refused { why } = reply_to(
         "{\"type\":\"open_url\",\"url\":\"https://example.com/\",\"agent\":3}",
@@ -1696,6 +1724,7 @@ fn nothing_dialed() -> Desktop<'static> {
         shoot_desk: &|_, _, _| panic!("only shoot_desk shoots the desk"),
         private_areas: &|| panic!("only shoot_desk hiding private windows asks where they are"),
         emulate: &|_, _| panic!("only emulate sends input"),
+        ask_for_window: &|_, _, _| panic!("only ask_for_window asks for a window"),
         devtools: &|_, _, _, _| panic!("only devtools sends DevTools methods"),
         configure_display: &|_, _| panic!("only configure_display configures a display"),
         log_levels: &|| panic!("only the log level requests read the log levels"),

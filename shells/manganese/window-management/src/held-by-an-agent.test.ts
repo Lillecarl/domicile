@@ -5,6 +5,7 @@ import { heldByAnAgent } from "./held-by-an-agent";
 import { appWindowId, browserWindowId } from "./window";
 
 const seat = (holds: readonly string[]): Seat => ({
+  asking: undefined,
   focused: undefined,
   holds,
   id: "agent-3",

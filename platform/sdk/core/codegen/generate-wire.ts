@@ -196,6 +196,7 @@ const WRITTEN_LINES: Omit<WriterOptions, "header" | "beside"> = {
         "desk_cursor",
         "agent_input_reached",
         "person_in_agents_window",
+        "answer_agent",
         "text_input",
         "key_for_input_method",
       ],

@@ -13,14 +13,18 @@ DomicileSeat::DomicileSeat(const String& id,
                            std::optional<double> pointer_y,
                            const String& focused,
                            const Vector<String>& holds,
-                           const Vector<String>& taken)
+                           const Vector<String>& taken,
+                           const String& asking_for,
+                           const String& asking_why)
     : id_(id),
       name_(name),
       pointer_x_(pointer_x),
       pointer_y_(pointer_y),
       focused_(focused),
       holds_(MakeGarbageCollected<FrozenArray<IDLString>>(Vector<String>(holds))),
-      taken_(MakeGarbageCollected<FrozenArray<IDLString>>(Vector<String>(taken))) {}
+      taken_(MakeGarbageCollected<FrozenArray<IDLString>>(Vector<String>(taken))),
+      asking_for_(asking_for),
+      asking_why_(asking_why) {}
 
 DomicileSeat::~DomicileSeat() = default;
 

@@ -67,6 +67,8 @@ const seatsHost = (): FakeDomicileHost => {
   }
   host.set({
     seats: SESSIONS.map((session) => ({
+      askingFor: null,
+      askingWhy: null,
       focused: `w${session.id.toString()}`,
       holds: [`w${session.id.toString()}`],
       id: `agent-${session.id.toString()}`,

@@ -412,6 +412,17 @@
       "description": "An agent seat, in [`HostMessage::Seats`].",
       "type": "object",
       "properties": {
+        "asking": {
+          "description": "The window the agent asks the user for, until they answer\n([`ChromeMessage::AskForWindow`]).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "focused": {
           "description": "The window the agent's keyboard is in.",
           "type": [
@@ -1528,6 +1539,31 @@
           ]
         },
         {
+          "description": "The user's answer to agent seat `seat` asking for window `window`\n([`AgentSeat::asking`]). `hand_over` lets the agent drive it, as\n[`ChromeMessage::GiveBack`] does for a window the user took; the\nshell moves the user's keyboard off it first. Otherwise the user\nsaid not now. Nothing happens if the seat no longer asks for it.",
+          "type": "object",
+          "properties": {
+            "hand_over": {
+              "type": "boolean"
+            },
+            "seat": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "answer_agent"
+            },
+            "window": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "window",
+            "hand_over"
+          ]
+        },
+        {
           "description": "Ask the client that owns `app_id` to close it.\n\nThe client may refuse, for example to ask about unsaved work. There is\nno direct reply; [`HostMessage::AppClosed`] follows if it closes.",
           "type": "object",
           "properties": {
@@ -2448,6 +2484,33 @@
           "required": [
             "type",
             "input"
+          ]
+        },
+        {
+          "description": "Ask the user to let agent session `agent` drive window `window`,\nwhich they are using or took from it, saying `why`. The shell shows\nthe ask ([`AgentSeat::asking`]) until the user answers\n([`ChromeMessage::AnswerAgent`]), the agent leaves or the window\ncloses. Answered with [`HostMessage::WindowAsked`] on this connection\nonly, within [`ASKING_FOR_A_WINDOW`]. Sent by `domicile\nask-for-window`. See `docs/architecture/AGENT-SEATS.md`.",
+          "type": "object",
+          "properties": {
+            "agent": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "ask_for_window"
+            },
+            "why": {
+              "type": "string"
+            },
+            "window": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "agent",
+            "window",
+            "why"
           ]
         },
         {
@@ -4931,6 +4994,25 @@
             "type": {
               "type": "string",
               "const": "emulated"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Answers [`ChromeMessage::AskForWindow`] on the asking connection\nonly: nothing when the user handed the window over, else why not.",
+          "type": "object",
+          "properties": {
+            "refused": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "window_asked"
             }
           },
           "required": [
@@ -10159,6 +10241,24 @@
           "type": "string",
           "const": "kill"
         }
+      ]
+    },
+    "WindowAsk": {
+      "description": "An agent asking the user for a window, in [`AgentSeat::asking`].",
+      "type": "object",
+      "properties": {
+        "why": {
+          "description": "Why, in the agent's words.",
+          "type": "string"
+        },
+        "window": {
+          "description": "The window, by the id [`AgentSeat::holds`] would name it by.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "window",
+        "why"
       ]
     },
     "WindowKind": {

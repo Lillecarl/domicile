@@ -1010,8 +1010,21 @@ struct HostLineClipboard {
                          const HostLineClipboard&) = default;
 };
 
+// An agent asking the user for a window, in [`AgentSeat::asking`].
+struct WindowAsk {
+  // Why, in the agent's words.
+  std::string why;
+  // The window, by the id [`AgentSeat::holds`] would name it by.
+  std::string window;
+
+  friend bool operator==(const WindowAsk&, const WindowAsk&) = default;
+};
+
 // An agent seat, in [`HostMessage::Seats`].
 struct AgentSeat {
+  // The window the agent asks the user for, until they answer
+  // ([`ChromeMessage::AskForWindow`]).
+  std::optional<WindowAsk> asking;
   // The window the agent's keyboard is in.
   std::optional<std::string> focused;
   // The windows the seat holds: the one its keyboard is in and the one

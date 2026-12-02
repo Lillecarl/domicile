@@ -222,10 +222,13 @@ class FakeClient : public mojom::ControlChannelClient {
       std::string pointer =
           seat->pointer ? seat->pointer->ToString() : std::string("nowhere");
       heard_.push_back(base::StringPrintf(
-          "seat %s '%s' at %s in %s holds %zu took %zu", seat->id.c_str(),
-          seat->name.c_str(), pointer.c_str(),
+          "seat %s '%s' at %s in %s holds %zu took %zu asks for %s",
+          seat->id.c_str(), seat->name.c_str(), pointer.c_str(),
           seat->focused ? seat->focused->c_str() : "nothing",
-          seat->holds.size(), seat->taken.size()));
+          seat->holds.size(), seat->taken.size(),
+          seat->asking ? (seat->asking->window + " '" + seat->asking->why + "'")
+                             .c_str()
+                       : "nothing"));
     }
   }
   void Tray(std::vector<mojom::TrayItemPtr>) override {}
@@ -1063,7 +1066,8 @@ TEST_F(ControlChannelTest, AnAgentsSeatReachesThePage) {
   Say("{\"type\":\"seats\",\"seats\":["
       "{\"id\":\"agent-3\",\"name\":\"Claude Code\",\"pointer\":[1100.5,"
       "240],\"focused\":\"app-2\",\"holds\":[\"app-2\",\"app-4\"],"
-      "\"taken\":[\"app-5\"]},"
+      "\"taken\":[\"app-5\"],\"asking\":{\"window\":\"app-5\",\"why\":"
+      "\"To fill it in.\"}},"
       "{\"id\":\"agent-4\",\"name\":\"Codex\",\"holds\":[],\"taken\":[]}]}\n"
       "{\"type\":\"seats\",\"seats\":["
       "{\"name\":\"nobody\",\"holds\":[],\"taken\":[]}]}\n"
@@ -1073,8 +1077,9 @@ TEST_F(ControlChannelTest, AnAgentsSeatReachesThePage) {
   EXPECT_EQ(client_.heard_,
             (std::vector<std::string>{
                 "seat agent-3 'Claude Code' at 1100.5,240 in app-2 holds 2 "
-                "took 1",
-                "seat agent-4 'Codex' at nowhere in nothing holds 0 took 0",
+                "took 1 asks for app-5 'To fill it in.'",
+                "seat agent-4 'Codex' at nowhere in nothing holds 0 took 0 "
+                "asks for nothing",
                 "locked false"}));
 }
 
@@ -1089,6 +1094,18 @@ TEST_F(ControlChannelTest, TakingAWindowFromAnAgentReachesTheCompositor) {
   control_->GiveBack("app-2");
   control_.FlushForTesting();
   EXPECT_EQ(Heard(), R"({"app_id":"app-2","type":"give_back"})");
+}
+
+// The user's answer to an agent asking for a window reaches the compositor.
+TEST_F(ControlChannelTest, AnsweringAnAgentReachesTheCompositor) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+  control_->AnswerAgent("agent-3", "app-2", true);
+  control_.FlushForTesting();
+  EXPECT_EQ(
+      Heard(),
+      R"({"hand_over":true,"seat":"agent-3","type":"answer_agent","window":"app-2"})");
 }
 
 // Removing a clipboard row reaches the compositor as its id.

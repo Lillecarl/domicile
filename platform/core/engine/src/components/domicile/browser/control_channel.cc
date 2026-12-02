@@ -688,6 +688,13 @@ void ControlChannel::GiveBack(const std::string& app_id) {
   SendMessage(ForApp("give_back", app_id));
 }
 
+void ControlChannel::AnswerAgent(const std::string& seat,
+                                 const std::string& app_id,
+                                 bool hand_over) {
+  SendMessage(wire::WriteLine(wire::ChromeLineAnswerAgent{
+      .hand_over = hand_over, .seat = seat, .window = app_id}));
+}
+
 void ControlChannel::SetAppBounds(const std::string& app_id,
                                   double x,
                                   double y,
@@ -1560,9 +1567,15 @@ void ControlChannel::Handle(wire::HostLineSeats line) {
     if (seat.pointer) {
       pointer = gfx::PointF((*seat.pointer)[0], (*seat.pointer)[1]);
     }
+    mojom::WindowAskPtr asking;
+    if (seat.asking) {
+      asking = mojom::WindowAsk::New(std::move(seat.asking->window),
+                                     std::move(seat.asking->why));
+    }
     seats.push_back(mojom::AgentSeat::New(
         std::move(seat.id), std::move(seat.name), pointer,
-        std::move(seat.focused), std::move(seat.holds), std::move(seat.taken)));
+        std::move(seat.focused), std::move(seat.holds), std::move(seat.taken),
+        std::move(asking)));
   }
   client_->Seats(std::move(seats));
 }

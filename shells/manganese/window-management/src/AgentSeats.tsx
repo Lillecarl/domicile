@@ -2,6 +2,7 @@ import type { Seat } from "@domicile-desktop/sdk/desktop/seats";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { RobotIcon } from "@phosphor-icons/react/dist/ssr/Robot";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { css } from "../styled-system/css";
@@ -26,6 +27,11 @@ export type HoldableWindow = {
 };
 
 type Props = {
+  /**
+   * Answers seat `seatId` asking for window `appId`: hands it over, or not
+   * now. See `Seats.answer`.
+   */
+  onAnswer: (seatId: string, appId: string, handOver: boolean) => void;
   /** Lets agents drive window `appId` again. See `Seats.giveBack`. */
   onGiveBack: (appId: string) => void;
   /** Every agent's seat. */
@@ -40,6 +46,8 @@ type Props = {
  * - a violet ring and the agent's name around each window it uses,
  * - an amber ring, "Paused" on its name, and a banner under the title bar on
  *   each window the user took from it, which gives it back,
+ * - "Asking" on its name, and a violet banner in place of the amber one, on
+ *   a window it asks the user for, which hands it over or says not now,
  * - and its pointer, named, while over one of them; gray where it is paused.
  *
  * Each ring and banner sits at its window's raised depth, so it covers its
@@ -49,16 +57,23 @@ type Props = {
  * Rings fade in and out and turn amber in place; banners slide down from
  * under the title bar and back up.
  */
-export const AgentSeats = ({ onGiveBack, seats, windows }: Props) => {
+export const AgentSeats = ({ onAnswer, onGiveBack, seats, windows }: Props) => {
   const byApp = new Map(windows.map((window) => [window.appId, window]));
   const onScreen = (appId: string): boolean => byApp.has(appId);
 
   const marks = useLingering(
     seats.flatMap((seat) =>
-      [...new Set([...seat.holds, ...seat.taken])]
+      [
+        ...new Set([
+          ...seat.holds,
+          ...seat.taken,
+          ...(seat.asking === undefined ? [] : [seat.asking.window]),
+        ]),
+      ]
         .filter((appId) => onScreen(appId))
         .map((appId) => ({
           appId,
+          asking: seat.asking?.window === appId,
           key: `${seat.id}:${appId}`,
           name: seat.name,
           paused: seat.taken.includes(appId),
@@ -78,13 +93,30 @@ export const AgentSeats = ({ onGiveBack, seats, windows }: Props) => {
   const banners = useLingering(
     seats.flatMap((seat) =>
       seat.taken
-        .filter((appId) => onScreen(appId))
+        .filter((appId) => onScreen(appId) && seat.asking?.window !== appId)
         .map((appId) => ({
           appId,
           key: `${seat.id}:${appId}`,
           name: seat.name,
         }))
         .filter(({ key }) => !hidden.has(key)),
+    ),
+    keyOf,
+  );
+  const asks = useLingering(
+    seats.flatMap(({ asking, id, name, taken: paused }) =>
+      asking === undefined || !onScreen(asking.window)
+        ? []
+        : [
+            {
+              appId: asking.window,
+              back: paused.includes(asking.window),
+              key: `${id}:asking:${asking.window}`,
+              name,
+              seat: id,
+              why: asking.why,
+            },
+          ],
     ),
     keyOf,
   );
@@ -96,6 +128,7 @@ export const AgentSeats = ({ onGiveBack, seats, windows }: Props) => {
         return (
           window !== undefined && (
             <Ring
+              asking={item.asking}
               key={item.key}
               leaving={leaving}
               name={item.name}
@@ -113,20 +146,95 @@ export const AgentSeats = ({ onGiveBack, seats, windows }: Props) => {
         return (
           window !== undefined && (
             <Banner
-              giveBack={() => {
-                onGiveBack(item.appId);
-              }}
-              hide={() => {
-                setHidden((before) => new Set([...before, item.key]));
-              }}
               key={item.key}
               leaving={leaving}
-              name={item.name}
               onLeft={() => {
                 banners.left(item.key);
               }}
+              tone="paused"
               window={window}
-            />
+            >
+              <PauseIcon
+                aria-hidden
+                className={bannerIconStyles}
+                weight="fill"
+              />
+              <span className={bannerTextStyles}>
+                <strong>You're using this window</strong>
+                <span>{`${item.name} is paused here until you give it back.`}</span>
+              </span>
+              <span className={bannerButtonsStyles}>
+                <Button
+                  label={`Give back to ${item.name}`}
+                  onClick={() => {
+                    onGiveBack(item.appId);
+                  }}
+                  size="sm"
+                  variant="solid"
+                >
+                  Give back
+                </Button>
+                <Button
+                  onClick={() => {
+                    setHidden((before) => new Set([...before, item.key]));
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Hide
+                </Button>
+              </span>
+            </Banner>
+          )
+        );
+      })}
+      {asks.shown.map(({ item, leaving }) => {
+        const window = byApp.get(item.appId);
+        const answer = (handOver: boolean) => () => {
+          onAnswer(item.seat, item.appId, handOver);
+        };
+        return (
+          window !== undefined && (
+            <Banner
+              key={item.key}
+              leaving={leaving}
+              onLeft={() => {
+                asks.left(item.key);
+              }}
+              tone="asking"
+              window={window}
+            >
+              <RobotIcon
+                aria-hidden
+                className={bannerIconStyles}
+                weight="bold"
+              />
+              <span className={bannerTextStyles}>
+                <strong>
+                  {item.back
+                    ? `${item.name} asks for this window back`
+                    : `${item.name} wants to use this window`}
+                </strong>
+                <span>{`“${item.why}”`}</span>
+              </span>
+              <span className={bannerButtonsStyles}>
+                <Button
+                  label={
+                    item.back
+                      ? `Give back to ${item.name}`
+                      : `Hand over to ${item.name}`
+                  }
+                  onClick={answer(true)}
+                  size="sm"
+                  variant="solid"
+                >
+                  {item.back ? "Give back" : "Hand over"}
+                </Button>
+                <Button onClick={answer(false)} size="sm" variant="ghost">
+                  Not now
+                </Button>
+              </span>
+            </Banner>
           )
         );
       })}
@@ -187,15 +295,18 @@ const contains = (rect: Rect, spot: Spot): boolean =>
 
 /**
  * A ring around a window an agent uses, with the agent's name on its edge:
- * violet while the agent drives it, amber while the user has taken it.
+ * violet while the agent drives it, amber while the user has taken it. Its
+ * name says "Asking", in violet, while the agent asks for the window.
  */
 const Ring = ({
+  asking,
   leaving,
   name,
   onLeft,
   paused,
   window,
 }: {
+  asking: boolean;
   leaving: boolean;
   name: string;
   onLeft: () => void;
@@ -207,6 +318,7 @@ const Ring = ({
     <div
       className={ringStyles}
       data-agent-ring={window.appId}
+      data-asking={asking ? "" : undefined}
       data-leaving={leaving ? "" : undefined}
       data-paused={paused ? "" : undefined}
       onTransitionEnd={(event) => {
@@ -221,35 +333,45 @@ const Ring = ({
       style={placedAt(window.frame, raised(window.depth))}
     >
       <span className={tagStyles}>
-        {paused ? (
+        {paused && !asking ? (
           <PauseIcon aria-hidden size={13} weight="fill" />
         ) : (
           <RobotIcon aria-hidden size={13} weight="bold" />
         )}
-        {paused ? `${name} · Paused` : name}
+        {tagOf(name, asking, paused)}
       </span>
     </div>
   );
 };
 
+/** A ring's name tag: the agent's name, and whether it asks or is paused. */
+const tagOf = (name: string, asking: boolean, paused: boolean): string => {
+  if (asking) {
+    return `${name} · Asking`;
+  } else if (paused) {
+    return `${name} · Paused`;
+  } else {
+    return name;
+  }
+};
+
 /**
- * Under the title bar of a window the user took from an agent: it is the
- * user's until they give it back. Hiding it keeps the window the user's, and
- * the amber ring says so still.
+ * Under the title bar of a window, sliding down from under it: amber on a
+ * window the user took from an agent, which is the user's until they give it
+ * back, or violet on one an agent asks for. `children` are its icon, words
+ * and buttons.
  */
 const Banner = ({
-  giveBack,
-  hide,
+  children,
   leaving,
-  name,
   onLeft,
+  tone,
   window,
 }: {
-  giveBack: () => void;
-  hide: () => void;
+  children: ReactNode;
   leaving: boolean;
-  name: string;
   onLeft: () => void;
+  tone: "asking" | "paused";
   window: HoldableWindow;
 }) => {
   useLeftAnyway(leaving, onLeft);
@@ -270,8 +392,9 @@ const Banner = ({
     >
       <div
         className={bannerStyles}
+        data-asking={tone === "asking" ? "" : undefined}
         data-leaving={leaving ? "" : undefined}
-        // Dark tokens on the amber, whatever the theme.
+        // Dark tokens on the amber or violet, whatever the theme.
         data-tone="overPhoto"
         inert={leaving}
         onTransitionEnd={(event) => {
@@ -285,24 +408,7 @@ const Banner = ({
         }}
         role="status"
       >
-        <PauseIcon aria-hidden className={bannerIconStyles} weight="fill" />
-        <span className={bannerTextStyles}>
-          <strong>You're using this window</strong>
-          <span>{`${name} is paused here until you give it back.`}</span>
-        </span>
-        <span className={bannerButtonsStyles}>
-          <Button
-            label={`Give back to ${name}`}
-            onClick={giveBack}
-            size="sm"
-            variant="solid"
-          >
-            Give back
-          </Button>
-          <Button onClick={hide} size="sm" variant="ghost">
-            Hide
-          </Button>
-        </span>
+        {children}
       </div>
     </div>
   );
@@ -379,7 +485,7 @@ const ringStyles = css({
 // buttons at the bar's ends. It pops in, and turns amber with its ring.
 const tagStyles = hstack({
   _starting: { scale: "0.8" },
-  "[data-paused] > &": { backgroundColor: "agentPaused" },
+  "[data-paused]:not([data-asking]) > &": { backgroundColor: "agentPaused" },
   backgroundColor: "agent",
   blockSize: 5,
   borderRadius: "full",
@@ -411,6 +517,7 @@ const bannerClipStyles = css({
 // Slides down from under the title bar on a spring, and back up quicker.
 const bannerStyles = hstack({
   _starting: { opacity: 0, translate: "0 -100%" },
+  "&[data-asking]": { backgroundColor: "agent" },
   "&[data-leaving]": {
     opacity: 0,
     transition:
@@ -431,8 +538,8 @@ const bannerStyles = hstack({
   translate: "0 0",
 });
 
-// Hide in white on the amber, as the banner's text is; the ghost's own gray
-// is too faint there.
+// Hide and Not now in white on the amber or violet, as the banner's text is;
+// the ghost's own gray is too faint there.
 const bannerButtonsStyles = hstack({
   "& button:last-child": { color: "onAgent" },
   flexShrink: 0,

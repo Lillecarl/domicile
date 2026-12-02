@@ -301,6 +301,34 @@ pub fn emulate(
     }
 }
 
+/// Asks the user, through the compositor at `socket`, to hand agent session
+/// `agent` window `window`, saying `why`. The outer error is the
+/// compositor's; the inner, why the user did not.
+pub fn ask_for_window(
+    socket: &Path,
+    agent: u32,
+    window: &str,
+    why: &str,
+    patience: Option<Duration>,
+) -> Result<Result<(), String>, CompositorError> {
+    let said = exchanged(
+        socket,
+        &[ChromeMessage::AskForWindow {
+            agent,
+            window: window.to_owned(),
+            why: why.to_owned(),
+        }],
+        patience,
+    )?;
+    match serde_json::from_str::<HostMessage>(&said) {
+        Ok(HostMessage::WindowAsked { refused }) => Ok(refused.map_or(Ok(()), Err)),
+        _ => Err(CompositorError::Unreadable {
+            path: socket.display().to_string(),
+            said,
+        }),
+    }
+}
+
 /// Tells the compositor at `socket` to make `change` to the monitor
 /// `display`. The outer error is the compositor's; the inner, why it refused.
 pub fn configure_display(

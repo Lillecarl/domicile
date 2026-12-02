@@ -976,6 +976,7 @@ fn the_shell_is_told_what_an_agents_seat_holds() {
             focused: Some(other.clone()),
             holds: vec![other],
             taken: Vec::new(),
+            asking: None,
         }]
     );
 }
@@ -1028,6 +1029,206 @@ fn the_shell_takes_a_window_from_an_agent_and_gives_it_back() {
         as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
         None
     );
+}
+
+/// Asks the user for `window` as agent `session`, as `domicile
+/// ask-for-window` does, on a thread of its own: the answer waits on the
+/// user. Joining it returns why the user did not hand it over.
+fn asking_for(
+    compositor: &Compositor,
+    session: u32,
+    window: &str,
+) -> std::thread::JoinHandle<Option<String>> {
+    let socket = compositor.socket().to_path_buf();
+    let window = window.to_string();
+    std::thread::spawn(move || {
+        let mut asking = UnixStream::connect(socket).expect("the chrome socket is up");
+        let said = serde_json::to_string(&ChromeMessage::AskForWindow {
+            agent: session,
+            window,
+            why: "To fill in the form.".to_string(),
+        })
+        .unwrap();
+        writeln!(asking, "{said}").expect("the compositor reads the ask");
+        let mut answer = String::new();
+        BufReader::new(asking)
+            .read_line(&mut answer)
+            .expect("the compositor answers");
+        match serde_json::from_str(&answer) {
+            Ok(HostMessage::WindowAsked { refused }) => refused,
+            _ => panic!("not an answer to an ask: {answer}"),
+        }
+    })
+}
+
+/// The shell's answer to agent `session` asking for `window`, once the shell
+/// hears the ask.
+fn the_user_answers(chrome: &mut test_chrome::Chrome, session: u32, window: &str, hand_over: bool) {
+    let seats = told_seats(chrome, |seats| {
+        seats.iter().any(|seat| seat.asking.is_some())
+    });
+    assert_eq!(
+        seats[0].asking,
+        Some(domicile_protocol::WindowAsk {
+            window: window.to_string(),
+            why: "To fill in the form.".to_string(),
+        })
+    );
+    if hand_over {
+        // The shell moves the user's keyboard off it first.
+        chrome
+            .say(&ChromeMessage::FocusChrome)
+            .expect("the chrome takes the user's focus");
+    }
+    chrome
+        .say(&ChromeMessage::AnswerAgent {
+            seat: format!("agent-{session}"),
+            window: window.to_string(),
+            hand_over,
+        })
+        .expect("the chrome answers the ask");
+}
+
+/// An agent asks for the window the user is in, by its listed id, and the
+/// user hands it over: the agent clicks and types there.
+#[test]
+fn the_user_hands_an_agent_the_window_it_asked_for() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+    assert!(as_the_agent(&compositor, session, click_at(1100.0, 100.0)).is_some());
+
+    let asked = asking_for(&compositor, session, &desk.other_listed);
+    the_user_answers(&mut desk.chrome, session, &other, true);
+
+    assert_eq!(asked.join().unwrap(), None);
+    told_seats(&mut desk.chrome, |seats| {
+        seats.iter().all(|seat| seat.asking.is_none())
+    });
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    assert_eq!(as_the_agent(&compositor, session, tap("a")), None);
+    assert!(
+        desk.other
+            .0
+            .wait_for_trace(&format!(", {EVDEV_KEY_A}, 1)"), 1),
+        "the agent's key never reached the window it was handed; it traced:\n{}",
+        desk.other.0.trace()
+    );
+}
+
+/// The user's pointer passes over a window they handed an agent, which
+/// keeps its pointer there, until the user clicks in it.
+#[test]
+fn the_users_pointer_passes_over_a_window_they_handed_an_agent() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let other = desk.other.1.clone();
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+    let asked = asking_for(&compositor, session, &desk.other_listed);
+    the_user_answers(&mut desk.chrome, session, &other, true);
+    assert_eq!(asked.join().unwrap(), None);
+
+    desk.chrome
+        .say(&ChromeMessage::PointerMotion {
+            app_id: other.clone(),
+            x: 100.0,
+            y: 100.0,
+            moved: true,
+        })
+        .expect("the chrome forwards the user's pointer");
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None,
+        "the user's pointer passing over took the window back"
+    );
+
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 3);
+    assert!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)).is_some(),
+        "the user's click left the window with the agent"
+    );
+}
+
+/// The user says not now: the agent is told so, and may not ask for the
+/// same window again at once.
+#[test]
+fn an_agent_the_user_turned_away_may_not_ask_again_at_once() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let users = desk.users.1.clone();
+
+    let asked = asking_for(&compositor, session, &users);
+    the_user_answers(&mut desk.chrome, session, &users, false);
+
+    let refused = asked.join().unwrap();
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|why| why.contains("not now")),
+        "the agent was not told the user said no: {refused:?}"
+    );
+    let again = asking_for(&compositor, session, &users).join().unwrap();
+    assert!(
+        again
+            .as_deref()
+            .is_some_and(|why| why.contains("in a minute")),
+        "the agent asked again at once: {again:?}"
+    );
+}
+
+/// Handing over a window the user took from an agent gives it back.
+#[test]
+fn handing_over_a_window_the_user_took_gives_it_back() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let other = desk.other.1.clone();
+    desk.chrome
+        .say(&ChromeMessage::TakeOver {
+            app_id: other.clone(),
+        })
+        .expect("the chrome takes the window");
+    told_seats(&mut desk.chrome, |seats| {
+        seats.iter().any(|seat| !seat.taken.is_empty())
+    });
+
+    let asked = asking_for(&compositor, session, &other);
+    the_user_answers(&mut desk.chrome, session, &other, true);
+
+    assert_eq!(asked.join().unwrap(), None);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+}
+
+/// An agent that leaves stops asking.
+#[test]
+fn an_agent_that_leaves_stops_asking() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    let users = desk.users.1.clone();
+    let asked = asking_for(&compositor, session, &users);
+    told_seats(&mut desk.chrome, |seats| {
+        seats.iter().any(|seat| seat.asking.is_some())
+    });
+
+    drop(held);
+
+    assert!(asked.join().unwrap().is_some());
+    told_seats(&mut desk.chrome, <[_]>::is_empty);
 }
 
 /// The user's keyboard taking an app from an agent keeps it theirs after they

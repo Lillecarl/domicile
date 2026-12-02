@@ -964,6 +964,24 @@ pub const COMMANDS: &[Command] = &[
         see_also: &["list-agents"],
     },
     Command {
+        name: "ask-for-window",
+        group: Group::Agents,
+        takes: "<id> <why>",
+        summary: "Ask the user for a window they are in",
+        forms: &["ask-for-window --agent <session> <id> <why>"],
+        about: &[
+            "Asks the user to hand agent `<session>` window `<id>`, as `list-windows` \
+             prints it: one the user is in, or took from the agent. The shell shows \
+             the ask on the window with `<why>`, and the command waits for the \
+             user's answer, two minutes at most.",
+            "Fails when the user says not now or doesn't answer. After not now, \
+             the agent can't ask for that window again for a minute.",
+        ],
+        sections: &[],
+        examples: &["domicile ask-for-window --agent 12 n3 'To fill in the shipping form.'"],
+        see_also: &["list-windows", "focus-window"],
+    },
+    Command {
         name: "forget-agent",
         group: Group::Agents,
         takes: "<name>",

@@ -792,6 +792,8 @@ the agent seats, `undefined` until the compositor says, and
   pointer or keyboard is in. Each window in `holds` has `heldBy` set to the
   seat's `id`.
 - `taken`, the windows the user took from it.
+- `asking`, `{ window, why }` while the agent asks the user for a window
+  they are using or took from it, else `undefined`.
 
 `holds` and `taken` name a client window by its app id and a browser window
 by its id in `domicile.browser.windows`. Only client windows have `heldBy`;
@@ -804,6 +806,13 @@ input there, and in its popups, is then refused until
 `domicile.seats.giveBack(appId)`, the window closes, or the agent it was
 taken from leaves. A shell offers both, for example a "Give back" button on
 a window in `taken`.
+
+Show an agent's `asking` on its window with its `why`, and answer with
+`domicile.seats.answer(seatId, appId, handOver)`. Before handing it over,
+move the user's keyboard off the window, for example with
+`domicile.windows.focusShell()`: the agent's keyboard can't go where the
+user's is. Handing over a window in `taken` gives it back too. The agent
+stops waiting after two minutes, and its `asking` goes.
 
 A window an agent started (`domicile exec --agent`) already has `heldBy` set
 when the shell first sees it, with the agent's keyboard in it. Open it

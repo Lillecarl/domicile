@@ -195,6 +195,8 @@ bool ReadFields(const base::DictValue& dict, HostLineAppearance& out, Path& at);
 bool ReadFields(const base::DictValue& dict, ClipboardEntry& out, Path& at);
 bool Read(const base::Value& value, ClipboardEntry& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineClipboard& out, Path& at);
+bool ReadFields(const base::DictValue& dict, WindowAsk& out, Path& at);
+bool Read(const base::Value& value, WindowAsk& out, Path& at);
 bool ReadFields(const base::DictValue& dict, AgentSeat& out, Path& at);
 bool Read(const base::Value& value, AgentSeat& out, Path& at);
 bool ReadFields(const base::DictValue& dict, HostLineSeats& out, Path& at);
@@ -1211,6 +1213,19 @@ bool ReadFields(const base::DictValue& dict, HostLineClipboard& out, Path& at) {
   return Required(dict, "entries", out.entries, at);
 }
 
+bool Read(const base::Value& value, WindowAsk& out, Path& at) {
+  const base::DictValue* dict = value.GetIfDict();
+  if (!dict) {
+    return at.Fail("is not an object");
+  }
+  return ReadFields(*dict, out, at);
+}
+
+bool ReadFields(const base::DictValue& dict, WindowAsk& out, Path& at) {
+  return Required(dict, "why", out.why, at) &&
+         Required(dict, "window", out.window, at);
+}
+
 bool Read(const base::Value& value, AgentSeat& out, Path& at) {
   const base::DictValue* dict = value.GetIfDict();
   if (!dict) {
@@ -1220,7 +1235,8 @@ bool Read(const base::Value& value, AgentSeat& out, Path& at) {
 }
 
 bool ReadFields(const base::DictValue& dict, AgentSeat& out, Path& at) {
-  return Optional(dict, "focused", out.focused, at) &&
+  return Optional(dict, "asking", out.asking, at) &&
+         Optional(dict, "focused", out.focused, at) &&
          Required(dict, "holds", out.holds, at) &&
          Required(dict, "id", out.id, at) &&
          Required(dict, "name", out.name, at) &&

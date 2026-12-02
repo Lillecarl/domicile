@@ -146,6 +146,14 @@
   // Let agents drive a window the user took again.
   [CallWith=ScriptState, RaisesException] undefined giveBack(DOMString appId);
 
+  // Answer agent seat `seatId` asking for window `appId`
+  // (DomicileSeat.askingFor): `handOver` lets it drive the window, as
+  // giveBack() does one the user took; move the user's keyboard off the
+  // window first. Otherwise the user said not now. Does nothing once the
+  // seat no longer asks for it.
+  [CallWith=ScriptState, RaisesException] undefined answerAgent(
+      DOMString seatId, DOMString appId, boolean handOver);
+
   // Say this page took the pointer for a window's `pointerConstraint`
   // (`active`), as a pointer lock on its <app>, or let it go. Only once taken
   // is the client told its pointer is locked or confined; letting go unlocks

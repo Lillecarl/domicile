@@ -66,6 +66,8 @@ const sharing = (host: FakeHost, seats = new FakeDomicileHost()) => ({
 
 /** Session 8's seat, as the compositor describes it. */
 const seat = (fields: Partial<DomicileSeat> = {}): DomicileSeat => ({
+  askingFor: null,
+  askingWhy: null,
   focused: "report",
   holds: ["report"],
   id: "agent-8",

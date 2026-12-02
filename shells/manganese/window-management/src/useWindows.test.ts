@@ -164,6 +164,8 @@ describe("the desktop", () => {
       host.fake.set({
         seats: [
           {
+            askingFor: null,
+            askingWhy: null,
             focused: "kitty",
             holds: ["kitty"],
             id: "agent-3",
@@ -388,6 +390,8 @@ describe("the desk's browser windows", () => {
       host.fake.set({
         seats: [
           {
+            askingFor: null,
+            askingWhy: null,
             focused: "1",
             holds: ["1"],
             id: "agent-3",

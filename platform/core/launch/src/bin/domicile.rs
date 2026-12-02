@@ -52,10 +52,10 @@ use domicile_launch::components::{
     perfetto as perfetto_path, version_file, Components,
 };
 use domicile_launch::compositor_socket::{
-    act_on_window, agents, complete_shell, config_overrides, configure_display, displays, emulate,
-    forget_agent, idle_time, inputs, launch, lock, monitors, open_link, power_displays,
-    screen_record, screenshot, send_shell, set_log_levels, shell_bindings, shell_commands,
-    shoot_desk, status, stop_agent, theme, windows,
+    act_on_window, agents, ask_for_window, complete_shell, config_overrides, configure_display,
+    displays, emulate, forget_agent, idle_time, inputs, launch, lock, monitors, open_link,
+    power_displays, screen_record, screenshot, send_shell, set_log_levels, shell_bindings,
+    shell_commands, shoot_desk, status, stop_agent, theme, windows,
 };
 use domicile_launch::config_check::check;
 use domicile_launch::config_path::{config_file, ConfigFile};
@@ -115,7 +115,9 @@ use domicile_launch::uninstall_app::uninstall_app;
 use domicile_launch::version::engine as engine_version;
 use domicile_log::journal::{self, stderr_is_the_journal};
 use domicile_mcp as mcp;
-use domicile_protocol::{focused_window, LogLevels, Theme, WatchTopic, WindowKind};
+use domicile_protocol::{
+    focused_window, LogLevels, Theme, WatchTopic, WindowKind, ASKING_FOR_A_WINDOW,
+};
 use domicile_xdg::base_dirs::domicile_state;
 
 /// How long each startup milestone may take. A debug build on a loaded
@@ -1143,6 +1145,9 @@ fn asked(request: &Request) -> Result<ExitCode, String> {
         Request::ConfigureDisplay { .. } => Some(CONFIGURE_WITHIN + ANSWER_WITHIN),
         Request::ShootDesk { .. } => Some(CAPTURE_WITHIN + ANSWER_WITHIN),
         Request::DevTools { .. } => Some(DEVTOOLS_WITHIN + ANSWER_WITHIN),
+        // The user answers, however long that takes up to the compositor's
+        // limit, which the desktop waits a little longer for.
+        Request::AskForWindow { .. } => Some(ASKING_FOR_A_WINDOW + 3 * ANSWER_WITHIN),
         Request::ExportLogs { .. } => Some(EXPORT_WITHIN),
         // Longer than the supervisor waits for the compositor, so its own
         // failure reaches this terminal rather than a timeout.
@@ -2826,6 +2831,18 @@ fn answer_a_command(
                     emulate: &|input, agent| {
                         emulate(chrome, input, agent, Some(ANSWER_WITHIN))
                             .map_err(|why| why.to_string())?
+                    },
+                    // The compositor answers once the user does, or says
+                    // they did not.
+                    ask_for_window: &|agent, window, why| {
+                        ask_for_window(
+                            chrome,
+                            agent,
+                            window,
+                            why,
+                            Some(ASKING_FOR_A_WINDOW + 2 * ANSWER_WITHIN),
+                        )
+                        .map_err(|why| why.to_string())?
                     },
                     devtools: &|window, agent, method, params| {
                         devtools(engine, window, agent, method, params, DEVTOOLS_WITHIN)

@@ -282,6 +282,16 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window: Option<String>,
     },
+    /// Ask the user to hand agent session `agent` window `window`, as
+    /// `list-windows` prints it, which they are using or took from it,
+    /// saying `why`. Answers once the user does, or after
+    /// `domicile_protocol::ASKING_FOR_A_WINDOW`. See `domicile
+    /// ask-for-window`.
+    AskForWindow {
+        agent: u32,
+        window: String,
+        why: String,
+    },
     /// Send DevTools Protocol `method` with `params` to browser window
     /// `window`, as `domicile list-windows` prints it, or to its view
     /// `view`, for agent session `agent` when given. Without `window`, to

@@ -61,6 +61,13 @@ it, as `domicile pointer --agent <session>` and the like:
   press or key takes it. A window the user's keyboard took
   from the agent, or the shell took with `domicile.seats.takeOver`, refuses
   the agent's pointer and keys until the shell gives it back.
+- An agent refused a window the user is in, or took from it, can ask for it
+  with `ask_for_window`, saying why. The shell shows the ask on the window.
+  **Hand over** moves the user's keyboard off it and lets the agent's pointer
+  and keyboard use it, until the user clicks or types there again; their
+  pointer passes over a native window meanwhile. **Not now** refuses the agent, which
+  can't ask for that window again for a minute. Unanswered, the ask ends
+  after two minutes.
 - The seat has its own clipboard and middle-click selection. An app the
   agent types in copies to and pastes from the agent's, never the user's,
   and the clipboard history leaves them out. They go when the session ends.

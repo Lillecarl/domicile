@@ -121,6 +121,27 @@ it does to a client. It asks the browser instead:
   `agent` set, so the shell opens it unfocused, and answers its id; `domicile`
   then puts the seat's keyboard in it, as `focus_window` does.
 
+### Asking for a window
+
+An agent refused a window the user is in, or took, asks for it:
+
+- `ask_for_window` runs `domicile ask-for-window --agent <session> <id>
+  <why>`. The compositor puts `asking: { window, why }` on the seat and
+  answers the call when the user does, or after two minutes.
+- The shell shows the ask on the window and answers with
+  `domicile.seats.answer(seat, window, handOver)`. Before handing over it
+  moves the user's keyboard off the window, since a client has one keyboard
+  focus. Handing over also gives back a taken window.
+- Not now refuses the agent, and its next ask for that window within a
+  minute, so it can't nag. The ask ends when the agent leaves or the window
+  closes.
+- Person wins still holds: the user's next click or key in the window takes
+  it back. Until then a native window is lent: the user's pointer passes
+  over it without entering it, so the agent's pointer keeps it, and their
+  click there only takes it back. A browser window isn't: the browser takes
+  the agent's input apart from the user's, and the user's pointer there
+  still moves the agent's off.
+
 ### Clipboard
 
 Each seat has its own clipboard and primary selection. A client sees the
@@ -165,10 +186,11 @@ picker in the user's shell: an `<input type="file">`, a page's
 Any shell can build the mockup's UX from these:
 
 ```ts
-domicile.seats.list; // [{ id, name, pointer: {x, y} | undefined, focused, holds, taken }]
+domicile.seats.list; // [{ id, name, pointer: {x, y} | undefined, focused, holds, taken, asking }]
 window.heldBy; // agent seat id, or undefined for the user's
 domicile.seats.takeOver(windowId);
 domicile.seats.giveBack(windowId);
+domicile.seats.answer(seatId, windowId, handOver); // an agent's `asking`
 ```
 
 - `seats.list` lists agent seats only: the user's seat holds every window no
@@ -248,6 +270,8 @@ domicile.seats.giveBack(windowId);
 - [x] engine and MCP: file choosers an agent's input opens wait for the
       agent (`Domicile.fileChooser`, `Domicile.chooseFiles`,
       `browser_choose_files`)
+- [x] an agent asks for a window the user is in (`ask_for_window`,
+      `asking`, `seats.answer`); manganese asks on the window
 
 ## Open questions
 

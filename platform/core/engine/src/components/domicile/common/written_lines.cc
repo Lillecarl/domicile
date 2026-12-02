@@ -95,6 +95,7 @@ base::Value ValueOf(const CursorImage& value);
 base::DictValue FieldsOf(const ChromeLineDeskCursor& value);
 base::DictValue FieldsOf(const ChromeLineAgentInputReached& value);
 base::DictValue FieldsOf(const ChromeLinePersonInAgentsWindow& value);
+base::DictValue FieldsOf(const ChromeLineAnswerAgent& value);
 base::DictValue FieldsOf(const Surrounding& value);
 base::Value ValueOf(const Surrounding& value);
 base::DictValue FieldsOf(const TextField& value);
@@ -198,6 +199,14 @@ base::DictValue FieldsOf(const ChromeLinePersonInAgentsWindow& value) {
   return dict;
 }
 
+base::DictValue FieldsOf(const ChromeLineAnswerAgent& value) {
+  base::DictValue dict;
+  dict.Set("hand_over", ValueOf(value.hand_over));
+  dict.Set("seat", ValueOf(value.seat));
+  dict.Set("window", ValueOf(value.window));
+  return dict;
+}
+
 base::DictValue FieldsOf(const Surrounding& value) {
   base::DictValue dict;
   dict.Set("anchor", ValueOf(value.anchor));
@@ -282,6 +291,12 @@ base::DictValue WriteLine(const ChromeLineAgentInputReached& line) {
 base::DictValue WriteLine(const ChromeLinePersonInAgentsWindow& line) {
   base::DictValue dict = FieldsOf(line);
   dict.Set("type", "person_in_agents_window");
+  return dict;
+}
+
+base::DictValue WriteLine(const ChromeLineAnswerAgent& line) {
+  base::DictValue dict = FieldsOf(line);
+  dict.Set("type", "answer_agent");
   return dict;
 }
 

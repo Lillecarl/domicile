@@ -11,6 +11,7 @@ const reduce = (
 ): WindowState => actions.reduce(reduceWindows, state);
 
 const seat = (holds: readonly string[]): Seat => ({
+  asking: undefined,
   focused: undefined,
   holds,
   id: "agent-3",

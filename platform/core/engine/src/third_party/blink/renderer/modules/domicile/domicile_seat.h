@@ -30,7 +30,9 @@ class MODULES_EXPORT DomicileSeat final : public ScriptWrappable {
                std::optional<double> pointer_y,
                const String& focused,
                const Vector<String>& holds,
-               const Vector<String>& taken);
+               const Vector<String>& taken,
+               const String& asking_for,
+               const String& asking_why);
   ~DomicileSeat() override;
 
   const String& id() const { return id_; }
@@ -40,6 +42,8 @@ class MODULES_EXPORT DomicileSeat final : public ScriptWrappable {
   const String& focused() const { return focused_; }
   const FrozenArray<IDLString>& holds() const { return *holds_; }
   const FrozenArray<IDLString>& taken() const { return *taken_; }
+  const String& askingFor() const { return asking_for_; }
+  const String& askingWhy() const { return asking_why_; }
 
   void Trace(Visitor*) const override;
 
@@ -53,6 +57,9 @@ class MODULES_EXPORT DomicileSeat final : public ScriptWrappable {
   String focused_;
   Member<FrozenArray<IDLString>> holds_;
   Member<FrozenArray<IDLString>> taken_;
+  // Both null, or both set.
+  String asking_for_;
+  String asking_why_;
 };
 
 }  // namespace blink

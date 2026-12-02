@@ -126,6 +126,11 @@ impl Windows {
         self.browser_windows = windows;
     }
 
+    /// Whether the engine listed a browser window with engine id `id`.
+    pub fn is_browser_window(&self, id: &str) -> bool {
+        self.browser_windows.iter().any(|window| window.id == id)
+    }
+
     /// The native window whose `ext-foreign-toplevel-list-v1` identifier is
     /// `id`: its app id and its client's process. Errs saying why there is
     /// none, as `domicile focus-window` and the like print it.
@@ -629,6 +634,8 @@ impl Windows {
             // change.
             | ChromeMessage::TakeOver { .. }
             | ChromeMessage::GiveBack { .. }
+            | ChromeMessage::AnswerAgent { .. }
+            | ChromeMessage::AskForWindow { .. }
             | ChromeMessage::Spawn { .. }
             | ChromeMessage::Exec { .. }
             | ChromeMessage::SearchFiles { .. }

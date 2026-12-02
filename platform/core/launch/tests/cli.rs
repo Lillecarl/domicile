@@ -939,6 +939,7 @@ fn every_command_in_the_help_parses_as_a_verb() {
         "list-agents",
         "stop-agent",
         "forget-agent",
+        "ask-for-window",
         "mcp",
         "agent",
         "pointer",
@@ -1955,6 +1956,35 @@ fn agent_takes_one_name() {
             matches!(run(refused), Err(CliError::NotOne { .. })),
             "{refused:?}"
         );
+    }
+}
+
+#[test]
+fn an_agent_asks_for_a_window_by_its_id_saying_why() {
+    use domicile_control::Request;
+    assert_eq!(
+        run(&[
+            "ask-for-window",
+            "--agent",
+            "7",
+            "n3",
+            "To fill in the form."
+        ]),
+        Ok(Invocation::Ask {
+            request: Request::AskForWindow {
+                agent: 7,
+                window: "n3".into(),
+                why: "To fill in the form.".into(),
+            }
+        })
+    );
+    for refused in [
+        &["ask-for-window", "n3", "why"][..],
+        &["ask-for-window", "--agent", "7", "n3"],
+        &["ask-for-window", "--agent", "7", "n3", " "],
+        &["ask-for-window", "--agent", "7", "n3", "why", "more"],
+    ] {
+        assert!(run(refused).is_err(), "{refused:?}");
     }
 }
 

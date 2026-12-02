@@ -102,6 +102,12 @@ Workspaces belong to the desktop, and screens show them, as in sway:
   its pointer, named, shows while it is over one of them. A window the user
   took from an agent gets an amber ring and a "You're using this window"
   banner under its title bar, whose **Give back** calls `seats.giveBack`.
+  A window an agent asks for gets a violet banner there instead, with the
+  agent's reason: **Hand over** (or **Give back** on a taken window) and
+  **Not now** call `seats.answer`. Handing over the active window lends it
+  (`useLentWindow.ts`): it stays focused and lit but leaves the keyboard on
+  the page, until the user presses in it, the focus moves, or the agent
+  goes.
   Each sits at its window's raised depth; the pointer at `AGENT_POINTER`. Only windows at rest and shown are
   marked (`holdable-windows.ts`), and none in the overview. See
   [AGENT-SEATS.md](../../../../docs/architecture/AGENT-SEATS.md).

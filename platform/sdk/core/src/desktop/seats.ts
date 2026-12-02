@@ -23,6 +23,10 @@ export type Seat = {
   readonly holds: readonly string[];
   /** The windows the user took from it, which it can't drive until given back. */
   readonly taken: readonly string[];
+  /** The window it asks the user for, and why, until {@link Seats.answer}. */
+  readonly asking:
+    | { readonly window: string; readonly why: string }
+    | undefined;
 };
 
 export type SeatsListeners = {
@@ -40,12 +44,24 @@ export type Seats = {
   takeOver: (appId: string) => void;
   /** Let agents drive window `appId` again. */
   giveBack: (appId: string) => void;
+  /**
+   * Answer seat `seatId` asking for window `appId` ({@link Seat.asking}):
+   * `handOver` lets it drive the window, as {@link Seats.giveBack} does one
+   * the user took; move the user's keyboard off the window first. Otherwise
+   * the user said not now.
+   */
+  answer: (seatId: string, appId: string, handOver: boolean) => void;
   on: On<SeatsListeners>;
 };
 
 export type SeatsHost = Pick<
   DomicileHost,
-  "addEventListener" | "giveBack" | "removeEventListener" | "seats" | "takeOver"
+  | "addEventListener"
+  | "answerAgent"
+  | "giveBack"
+  | "removeEventListener"
+  | "seats"
+  | "takeOver"
 >;
 
 export const seats = (host: SeatsHost): Seats => {
@@ -53,6 +69,9 @@ export const seats = (host: SeatsHost): Seats => {
     list?.map(seatOf),
   );
   return {
+    answer: (seatId, appId, handOver) => {
+      host.answerAgent(seatId, appId, handOver);
+    },
     giveBack: (appId) => {
       host.giveBack(appId);
     },
@@ -69,6 +88,10 @@ export const seats = (host: SeatsHost): Seats => {
 };
 
 const seatOf = (seat: DomicileSeat): Seat => ({
+  asking:
+    seat.askingFor === null || seat.askingWhy === null
+      ? undefined
+      : { why: seat.askingWhy, window: seat.askingFor },
   focused: seat.focused ?? undefined,
   holds: seat.holds,
   id: seat.id,

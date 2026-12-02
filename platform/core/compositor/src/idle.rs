@@ -501,12 +501,15 @@ pub fn somebody_is_here(
         | ClientRequest::AgentInput { .. }
         | ClientRequest::AgentPageReached { .. }
         | ClientRequest::AgentGone { .. }
+        | ClientRequest::AskForWindow { .. }
+        | ClientRequest::AskUnanswered { .. }
         // The browser saw the person's input, and sent `Activity` for it.
         | ClientRequest::PersonInAgentsWindow { .. }
         // The shell's, on a button the person pressed, which the engine
         // already counted.
         | ClientRequest::TakeOver { .. }
         | ClientRequest::GiveBack { .. }
+        | ClientRequest::AnswerAgent { .. }
         | ClientRequest::HeldAwakeByTheScreenSaver { .. }
         // The lock chord landed on the shell, and locking must not light the
         // screens.

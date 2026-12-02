@@ -69,6 +69,7 @@ import { focusedWindowIn } from "./tree/tiling";
 import type { Unseen } from "./unseen";
 import { useCaptured } from "./useCaptured";
 import { keyOf, useFocusGlows } from "./useFocusGlows";
+import { useLentWindow } from "./useLentWindow";
 import { useTabDrop } from "./useTabDrop";
 import { useTravels } from "./useTravels";
 import type { DrawnWindow, WindowMotions } from "./useWindowMotion";
@@ -347,6 +348,16 @@ export const Stage = memo(
     const held = useMemo(() => heldBy(desk, movingId), [desk, movingId]);
     const { onPlayedOut } = motions;
     const seats = useSeats(domicile);
+    const lending = useLentWindow(domicile, activeId, seats);
+    const { reached } = lending;
+    // The user's press in a window they lent an agent takes it back.
+    const selected = useCallback(
+      (id: string) => {
+        reached(id);
+        onSelect(id);
+      },
+      [onSelect, reached],
+    );
     const holdable = useMemo(
       () => (working ? holdableWindows(motions.drawn) : []),
       [motions.drawn, working],
@@ -515,7 +526,7 @@ export const Stage = memo(
                 dragging={stretching || held.has(window.id)}
                 fillsScreen={desk.fullscreen.has(window.id)}
                 floating={desk.floats.has(window.id)}
-                focused={focused}
+                focused={focused && !lending.lent(window.id)}
                 fullscreen={desk.fullscreen.get(window.id) === false}
                 hasKeyboard={window.id === focusedId}
                 key={window.id}
@@ -526,7 +537,7 @@ export const Stage = memo(
                 onIcon={onIcon}
                 onPageFullscreen={onPageFullscreen}
                 onPlayedOut={onPlayedOut}
-                onSelect={onSelect}
+                onSelect={selected}
                 placement={placement}
                 popups={
                   window.kind === WindowKind.App
@@ -868,7 +879,7 @@ export const Stage = memo(
                   onGrab={groupGrabbed}
                   onPlayedOut={onPlayedOut}
                   onPull={pull}
-                  onSelect={onSelect}
+                  onSelect={selected}
                   restack={restack}
                   rewound={rewound}
                   screen={screen}
@@ -914,6 +925,7 @@ export const Stage = memo(
           it covers its window and the windows above stay above.
         */}
           <AgentSeats
+            onAnswer={lending.answer}
             onGiveBack={domicile.seats.giveBack}
             seats={seats ?? NO_SEATS}
             windows={holdable}

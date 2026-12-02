@@ -34,4 +34,11 @@
   // The windows the user took from it, which it can't drive until
   // DomicileHost.giveBack().
   readonly attribute FrozenArray<DOMString> taken;
+
+  // The window the agent asks the user for, until they answer with
+  // DomicileHost.answerAgent(); null for none.
+  readonly attribute DOMString? askingFor;
+
+  // Why it asks, in the agent's words; null when it asks for none.
+  readonly attribute DOMString? askingWhy;
 };

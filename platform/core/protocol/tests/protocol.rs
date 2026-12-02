@@ -982,6 +982,23 @@ fn the_browser_answers_an_agents_input_on_the_wire() {
     );
 }
 
+/// The shell answers an agent's ask for a window through the engine
+/// (`ControlChannel::AnswerAgent`).
+#[test]
+fn the_shell_answers_an_agents_ask_on_the_wire() {
+    assert_eq!(
+        serde_json::from_str::<ChromeMessage>(
+            r#"{"type":"answer_agent","seat":"agent-3","window":"w7","hand_over":true}"#
+        )
+        .expect("parsed"),
+        ChromeMessage::AnswerAgent {
+            seat: "agent-3".into(),
+            window: "w7".into(),
+            hand_over: true,
+        }
+    );
+}
+
 /// The engine writes these lines itself (`ControlChannel::DeskCursorChanged`).
 #[test]
 fn the_desk_cursor_is_an_image_or_nothing_on_the_wire() {

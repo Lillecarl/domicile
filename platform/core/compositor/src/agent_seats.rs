@@ -38,7 +38,7 @@
 //! a window an agent holds (`ChromeMessage::PersonInAgentsWindow`).
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
@@ -54,7 +54,9 @@ use smithay::wayland::selection::share_selection_devices;
 use smithay::wayland::shell::xdg::PopupSurface;
 use tracing::debug;
 
-use domicile_protocol::{AgentPageInput, AgentSeat as SeatSummary, HostMessage, PointerAxisSource};
+use domicile_protocol::{
+    AgentPageInput, AgentSeat as SeatSummary, HostMessage, PointerAxisSource, WindowAsk,
+};
 
 use crate::client_requests::ClientRequest;
 use crate::configured_displays::Answer;
@@ -82,6 +84,10 @@ pub const NOWHERE: &str = "the agent's pointer has not moved yet: point somewher
 /// Why an agent's input stopped when the browser never answered.
 const THE_BROWSER_DID_NOT_ANSWER: &str =
     "the browser did not answer the agent's input in the browser's pages";
+
+/// How long after the user says not now an agent may not ask for that
+/// window again, so it can't nag.
+const TURNED_AWAY_FOR: Duration = Duration::from_secs(60);
 
 /// How many parents [`AgentSeats::started_for`] looks through.
 const MOST_FORKS: usize = 8;
@@ -124,6 +130,21 @@ pub struct AgentSeats {
     /// The serial of the next question to the browser. See
     /// [`AgentSeats::next_serial`].
     serial: Option<u64>,
+    /// When the user last said not now to each agent session asking for
+    /// each window.
+    turned_away: HashMap<(u32, String), Instant>,
+}
+
+/// An agent asking the user for a window, until they answer.
+struct Asking {
+    /// The window, as the seats name it.
+    window: String,
+    /// Why, in the agent's words.
+    why: String,
+    /// The agent's call, waiting.
+    answer: Answer,
+    /// The call's own mark, so a call that gave up ends only its own ask.
+    call: u64,
 }
 
 /// An agent's input still to run, while it waits on the browser.
@@ -181,6 +202,11 @@ struct AgentSeat {
     /// Windows the user took from it, which no agent can drive until given
     /// back.
     taken: BTreeSet<String>,
+    /// The window it asks the user for.
+    asking: Option<Asking>,
+    /// Windows the user handed it, which the user's pointer passes over
+    /// without entering until they click or type there.
+    lent: BTreeSet<String>,
 }
 
 impl AgentSeat {
@@ -482,6 +508,9 @@ impl DomicileCompositor {
         self.agent_seats
             .started
             .retain(|_, started_for| *started_for != session);
+        self.agent_seats
+            .turned_away
+            .retain(|(turned, _), _| *turned != session);
         // An agent that never pointed or typed has no seat. It may have
         // driven pages by DevTools, so their clipboard goes.
         if !self.agent_seats.seats.contains_key(&session) {
@@ -492,11 +521,17 @@ impl DomicileCompositor {
         self.agent_lets_go(session);
         // What it held in the browser's pages goes too, and their clipboard.
         self.agent_asks_the_browser(session, AgentPageInput::Gone, true);
-        let agent = self
+        let mut agent = self
             .agent_seats
             .seats
             .remove(&session)
             .expect("checked above");
+        if let Some(asking) = agent.asking.take() {
+            asking.answer.give(Err(format!(
+                "no agent is in as session {session}, so the ask for window {} ended",
+                asking.window
+            )));
+        }
         for menu in agent.menus.iter().rev() {
             menu.send_popup_done();
         }
@@ -523,6 +558,11 @@ impl DomicileCompositor {
         };
         let in_client =
             |on: Option<WlSurface>| on.and_then(|on| on.client()) == Some(client.clone());
+        if keyboard {
+            if let Some(window) = self.window_of(surface) {
+                self.take_back_lent(&window);
+            }
+        }
         let sessions: Vec<u32> = self.agent_seats.seats.keys().copied().collect();
         for session in sessions {
             let (typing, pointer) = self.agent_seats.seats[&session].devices();
@@ -610,6 +650,7 @@ impl DomicileCompositor {
     pub fn take_over(&mut self, app_id: &str) {
         // A menu is taken with its window.
         let app_id = &self.window_named(app_id);
+        self.take_back_lent(app_id);
         let held_by = self
             .agent_seats
             .seats
@@ -727,6 +768,10 @@ impl DomicileCompositor {
                     focused: agent.typing_in.clone(),
                     holds,
                     taken: agent.taken.iter().cloned().collect(),
+                    asking: agent.asking.as_ref().map(|asking| WindowAsk {
+                        window: asking.window.clone(),
+                        why: asking.why.clone(),
+                    }),
                 }
             })
             .collect();
@@ -809,6 +854,8 @@ impl DomicileCompositor {
                 pending: None,
                 menus: Vec::new(),
                 taken: BTreeSet::new(),
+                asking: None,
+                lent: BTreeSet::new(),
             },
         );
         Ok(())
@@ -1191,7 +1238,217 @@ impl DomicileCompositor {
             }
             agent.taken.retain(|window| !closed.contains(window));
         }
+        let asked_closed: Vec<String> = self
+            .agent_seats
+            .seats
+            .values()
+            .filter_map(|agent| agent.asking.as_ref())
+            .map(|asking| asking.window.clone())
+            .chain(
+                self.agent_seats
+                    .turned_away
+                    .keys()
+                    .map(|(_, window)| window.clone()),
+            )
+            .filter(|window| !open.contains(window) && self.toplevel_for(window).is_none())
+            .collect();
+        self.asked_for_a_closed_window(|window| asked_closed.iter().any(|id| id == window));
         self.tell_the_chromes_the_seats(false);
+    }
+
+    /// Every agent asking for a window that `closed` stops asking, and
+    /// hears why.
+    fn asked_for_a_closed_window(&mut self, closed: impl Fn(&str) -> bool) {
+        self.agent_seats
+            .turned_away
+            .retain(|(_, window), _| !closed(window));
+        for agent in self.agent_seats.seats.values_mut() {
+            agent.lent.retain(|window| !closed(window));
+        }
+        let gone: Vec<u32> = self
+            .agent_seats
+            .seats
+            .iter()
+            .filter(|(_, agent)| {
+                agent
+                    .asking
+                    .as_ref()
+                    .is_some_and(|asking| closed(&asking.window))
+            })
+            .map(|(session, _)| *session)
+            .collect();
+        for session in gone {
+            let asking = self
+                .agent_seats
+                .mine(session)
+                .asking
+                .take()
+                .expect("filtered on it");
+            asking.answer.give(Err(format!(
+                "window {} closed before the user answered",
+                asking.window
+            )));
+        }
+    }
+
+    /// Agent `session` asks the user for window `said`, which `list-windows`
+    /// or the seats name, saying `why`. The shell shows the ask; `answer`
+    /// hears the user's answer ([`Self::agent_answered`]).
+    pub fn ask_for_window(
+        &mut self,
+        session: u32,
+        call: u64,
+        said: &str,
+        why: String,
+        answer: Answer,
+    ) {
+        if let Err(why) = self.agent_seat(session) {
+            answer.give(Err(why));
+            return;
+        }
+        let listed = self.hub.host.lock().unwrap().windows.window_listed_as(said);
+        let window = self.window_named(&listed.unwrap_or_else(|| said.to_string()));
+        let browser = self
+            .hub
+            .host
+            .lock()
+            .unwrap()
+            .windows
+            .is_browser_window(&window);
+        if self.toplevel_for(&window).is_none() && !browser {
+            answer.give(Err(format!("no window {said}; list_windows lists them")));
+            return;
+        }
+        let key = (session, window.clone());
+        if let Some(when) = self.agent_seats.turned_away.get(&key) {
+            if when.elapsed() < TURNED_AWAY_FOR {
+                answer.give(Err(format!(
+                    "the user said not now to window {said}: ask again in a minute at \
+                     the soonest, or act on it by ref"
+                )));
+                return;
+            }
+        }
+        let someone_else = self.agent_seats.seats.iter().any(|(other, agent)| {
+            *other != session
+                && agent
+                    .asking
+                    .as_ref()
+                    .is_some_and(|asking| asking.window == window)
+        });
+        if someone_else {
+            answer.give(Err(format!(
+                "another agent is asking the user for window {said}"
+            )));
+            return;
+        }
+        debug!(session, window, "an agent asks the user for a window");
+        let asked = Asking {
+            window,
+            why,
+            answer,
+            call,
+        };
+        if let Some(before) = self.agent_seats.mine(session).asking.replace(asked) {
+            before.answer.give(Err(format!(
+                "you asked for another window, so the ask for window {} ended",
+                before.window
+            )));
+        }
+        self.tell_the_chromes_the_seats(false);
+    }
+
+    /// Agent `session`'s call `call` gave up waiting for the user to answer
+    /// its ask: the shell stops showing it. An ask made since, which
+    /// replaced it, stays. `done` tells the waiting call, which then reads
+    /// any answer the user gave before this.
+    pub fn ask_unanswered(&mut self, session: u32, call: u64, done: Answer) {
+        if let Some(agent) = self.agent_seats.seats.get_mut(&session) {
+            if agent
+                .asking
+                .as_ref()
+                .is_some_and(|asking| asking.call == call)
+            {
+                let window = agent.asking.take().map(|asking| asking.window);
+                debug!(session, ?window, "the user did not answer an agent's ask");
+                self.tell_the_chromes_the_seats(false);
+            }
+        }
+        done.give(Ok(()));
+    }
+
+    /// The user answered agent seat `seat` asking for window `window`:
+    /// `hand_over` gives it the window, as [`Self::give_back`] does one the
+    /// user took. The shell moved the user's keyboard off it first.
+    pub fn agent_answered(&mut self, seat: &str, window: &str, hand_over: bool) {
+        let Some(session) = seat
+            .strip_prefix("agent-")
+            .and_then(|session| session.parse::<u32>().ok())
+            .filter(|session| {
+                self.agent_seats.seats.get(session).is_some_and(|agent| {
+                    agent
+                        .asking
+                        .as_ref()
+                        .is_some_and(|asking| asking.window == window)
+                })
+            })
+        else {
+            debug!(seat, window, "the user answered an ask that ended");
+            return;
+        };
+        let asking = self
+            .agent_seats
+            .mine(session)
+            .asking
+            .take()
+            .expect("filtered on it");
+        debug!(
+            session,
+            window, hand_over, "the user answered an agent's ask"
+        );
+        if hand_over {
+            for agent in self.agent_seats.seats.values_mut() {
+                agent.taken.remove(window);
+            }
+            // A native window only: the browser's own pages take the
+            // agent's input apart from the user's.
+            if self.toplevel_for(window).is_some() {
+                self.agent_seats
+                    .mine(session)
+                    .lent
+                    .insert(window.to_string());
+            }
+            asking.answer.give(Ok(()));
+        } else {
+            let turned_away = &mut self.agent_seats.turned_away;
+            turned_away.retain(|_, when| when.elapsed() < TURNED_AWAY_FOR);
+            turned_away.insert((session, window.to_string()), Instant::now());
+            asking.answer.give(Err(format!(
+                "the user said not now to window {window}: act on it by ref, or ask \
+                 again later"
+            )));
+        }
+        self.tell_the_chromes_the_seats(false);
+    }
+
+    /// Whether the user handed native window `app_id` to an agent, so their pointer
+    /// passes over it without entering it until they click or type there.
+    pub fn lent_to_an_agent(&self, app_id: &str) -> bool {
+        // A menu is lent with its window.
+        let window = self.window_named(app_id);
+        self.agent_seats
+            .seats
+            .values()
+            .any(|agent| agent.lent.contains(&window))
+    }
+
+    /// The user clicked or typed in window `window`: it is no longer lent.
+    fn take_back_lent(&mut self, window: &str) {
+        for agent in self.agent_seats.seats.values_mut() {
+            if agent.lent.remove(window) {
+                debug!(window, "the user took back a window they handed an agent");
+            }
+        }
     }
 
     /// Window `app_id` closed: it leaves every agent's seat.
@@ -1202,6 +1459,7 @@ impl DomicileCompositor {
             }
             agent.taken.remove(app_id);
         }
+        self.asked_for_a_closed_window(|window| window == app_id);
         self.tell_the_chromes_the_seats(false);
     }
 

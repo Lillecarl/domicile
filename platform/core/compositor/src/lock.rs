@@ -429,6 +429,11 @@ pub fn refused(asked: Asked) -> Option<Refusal> {
             // Only make agents' input refused, or let them drive again.
             | ClientRequest::TakeOver { .. }
             | ClientRequest::GiveBack { .. }
+            | ClientRequest::AnswerAgent { .. }
+            // Only shows the shell an agent's ask, which the chrome
+            // connection refuses while locked, or stops showing it.
+            | ClientRequest::AskForWindow { .. }
+            | ClientRequest::AskUnanswered { .. }
             // Refused by `agent_input` itself, which first lets go of what
             // the agent holds and answers why.
             | ClientRequest::AgentInput { .. }

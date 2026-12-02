@@ -1042,6 +1042,14 @@ export type DomicileHost = {
   /** Let agents drive a window the user took again. */
   giveBack(appId: string): void;
   /**
+   * Answer agent seat `seatId` asking for window `appId`
+   * (DomicileSeat.askingFor): `handOver` lets it drive the window, as
+   * giveBack() does one the user took; move the user's keyboard off the
+   * window first. Otherwise the user said not now. Does nothing once the
+   * seat no longer asks for it.
+   */
+  answerAgent(seatId: string, appId: string, handOver: boolean): void;
+  /**
    * Say this page took the pointer for a window's `pointerConstraint`
    * (`active`), as a pointer lock on its <app>, or let it go. Only once taken
    * is the client told its pointer is locked or confined; letting go unlocks
@@ -1861,6 +1869,13 @@ export type DomicileSeat = {
    * DomicileHost.giveBack().
    */
   readonly taken: readonly string[];
+  /**
+   * The window the agent asks the user for, until they answer with
+   * DomicileHost.answerAgent(); null for none.
+   */
+  readonly askingFor: string | null;
+  /** Why it asks, in the agent's words; null when it asks for none. */
+  readonly askingWhy: string | null;
 };
 
 /**

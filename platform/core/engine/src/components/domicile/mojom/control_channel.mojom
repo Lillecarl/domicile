@@ -256,6 +256,16 @@ struct AgentSeat {
   array<string> holds;
   // The windows the user took from it, until GiveBack.
   array<string> taken;
+  // The window it asks the user for, until AnswerAgent.
+  WindowAsk? asking;
+};
+
+// An agent asking the user for a window, in AgentSeat.
+struct WindowAsk {
+  // The window, as AgentSeat.holds would name it.
+  string window;
+  // Why, in the agent's words.
+  string why;
 };
 
 // One icon in the system tray: an application's StatusNotifierItem, as the
@@ -424,6 +434,10 @@ interface ControlChannel {
 
   // Let agents drive a window the user took again.
   GiveBack(string app_id);
+
+  // The user's answer to agent seat `seat` asking for window `app_id`:
+  // `hand_over` lets it drive the window, else not now.
+  AnswerAgent(string seat, string app_id, bool hand_over);
 
   // Where the page put an <app>, in the desk's CSS pixels. The compositor
   // gives the client the scale of the monitor holding most of it. It positions

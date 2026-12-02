@@ -7,11 +7,13 @@ describe("seats", () => {
     expect(desktop(new FakeDomicileHost().host).seats.list).toBeUndefined();
   });
 
-  it("lists each agent seat, with no pointer before it points, and takes and gives back a window", () => {
+  it("lists each agent seat, with no pointer before it points, and takes, gives back and hands over a window", () => {
     const fake = new FakeDomicileHost();
     fake.set({
       seats: [
         {
+          askingFor: "app-5",
+          askingWhy: "To fill it in.",
           focused: "app-2",
           holds: ["app-2"],
           id: "agent-3",
@@ -21,6 +23,8 @@ describe("seats", () => {
           taken: ["app-5"],
         },
         {
+          askingFor: null,
+          askingWhy: null,
           focused: null,
           holds: [],
           id: "agent-4",
@@ -34,9 +38,11 @@ describe("seats", () => {
     const { seats } = desktop(fake.host);
     seats.takeOver("app-2");
     seats.giveBack("app-5");
+    seats.answer("agent-3", "app-5", true);
 
     expect(seats.list).toStrictEqual([
       {
+        asking: { why: "To fill it in.", window: "app-5" },
         focused: "app-2",
         holds: ["app-2"],
         id: "agent-3",
@@ -45,6 +51,7 @@ describe("seats", () => {
         taken: ["app-5"],
       },
       {
+        asking: undefined,
         focused: undefined,
         holds: [],
         id: "agent-4",
@@ -56,6 +63,7 @@ describe("seats", () => {
     expect(fake.calls).toStrictEqual([
       ["takeOver", "app-2"],
       ["giveBack", "app-5"],
+      ["answerAgent", "agent-3", "app-5", true],
     ]);
   });
 

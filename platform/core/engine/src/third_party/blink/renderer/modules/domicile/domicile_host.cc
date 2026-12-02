@@ -788,6 +788,20 @@ void DomicileHost::giveBack(ScriptState*, const String& app_id,
   }
 }
 
+void DomicileHost::answerAgent(ScriptState*,
+                               const String& seat_id,
+                               const String& app_id,
+                               bool hand_over,
+                               ExceptionState& exception_state) {
+  if (seat_id.empty()) {
+    exception_state.ThrowTypeError("seatId must be a non-empty string");
+    return;
+  }
+  if (ReadyForApp(app_id, exception_state)) {
+    channel_->AnswerAgent(seat_id, app_id, hand_over);
+  }
+}
+
 void DomicileHost::pointerConstrained(ScriptState*,
                                       const String& app_id,
                                       bool active,
@@ -2368,7 +2382,9 @@ void DomicileHost::Seats(
         seat->id, seat->name,
         seat->pointer ? std::make_optional(seat->pointer->x()) : std::nullopt,
         seat->pointer ? std::make_optional(seat->pointer->y()) : std::nullopt,
-        seat->focused, seat->holds, seat->taken));
+        seat->focused, seat->holds, seat->taken,
+        seat->asking ? String(seat->asking->window) : String(),
+        seat->asking ? String(seat->asking->why) : String()));
   }
   bool moved = false;
   for (DomicileWindowState& state : window_states_) {

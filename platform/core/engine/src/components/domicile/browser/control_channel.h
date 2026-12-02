@@ -201,6 +201,9 @@ class ControlChannel : public mojom::ControlChannel {
   void CloseApp(const std::string& app_id) override;
   void TakeOver(const std::string& app_id) override;
   void GiveBack(const std::string& app_id) override;
+  void AnswerAgent(const std::string& seat,
+                   const std::string& app_id,
+                   bool hand_over) override;
   void SetAppBounds(const std::string& app_id,
                     double x,
                     double y,

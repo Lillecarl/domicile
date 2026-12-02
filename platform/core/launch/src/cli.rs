@@ -995,6 +995,24 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
                 (None, _) => Err(one(&first, "agent session", None)),
                 (said, Some(_)) => Err(one(&first, "agent session", said)),
             },
+            Verb::AskingForAWindow => match (agent_flag(&mut args)?, args.next(), args.next()) {
+                (None, _, _) => Err(CliError::NotAnAgentSession {
+                    said: "nothing".to_string(),
+                }),
+                (Some(_), None, _) => Err(CliError::NoWindow { verb: first }),
+                (Some(agent), Some(window), Some(why)) if !why.trim().is_empty() => {
+                    match args.next() {
+                        None => Ok(Invocation::Ask {
+                            request: Request::AskForWindow { agent, window, why },
+                        }),
+                        Some(extra) => Err(CliError::Extra {
+                            verb: format!("{first} {window} {why}"),
+                            extra,
+                        }),
+                    }
+                }
+                (Some(_), Some(_), _) => Err(one(&first, "reason", None)),
+            },
             Verb::Forgetting => match (args.next(), args.next()) {
                 (Some(agent), None) if !agent.trim().is_empty() => Ok(Invocation::Ask {
                     request: Request::ForgetAgent { agent },
@@ -1297,6 +1315,8 @@ enum Verb {
     Admitting,
     /// `stop-agent`, which takes a session.
     StoppingAgent,
+    /// `ask-for-window`, which takes `--agent`, a window and why.
+    AskingForAWindow,
     /// `forget-agent`, which takes a name.
     Forgetting,
     /// `accessibility`, which takes a window.
@@ -1519,6 +1539,7 @@ fn verb(word: &str) -> Option<Verb> {
         "idle-time" => Some(Verb::Listing(Listing::IdleTime)),
         "list-agents" => Some(Verb::Listing(Listing::Agents)),
         "stop-agent" => Some(Verb::StoppingAgent),
+        "ask-for-window" => Some(Verb::AskingForAWindow),
         "forget-agent" => Some(Verb::Forgetting),
         "mcp" => Some(Verb::Serving),
         "agent" => Some(Verb::Admitting),

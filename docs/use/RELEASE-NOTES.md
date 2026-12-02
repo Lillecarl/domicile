@@ -39,6 +39,8 @@ Workspace switches blur as they slide, the overview blurs your wallpaper, and wi
 
 An agent now has its own pointer, keyboard and clipboard, so it can work in any app or browser window while you keep working in yours, without ever taking your typing. A page it opens gets its own window beside yours. A ring shows which windows it's using: click or type in one to take it over, and give it back from the banner. An idle agent leaves after two minutes. Agents work on a workspace you aren't on unless the task is better done in front of you, and keep working there while you can't see it; a violet dot on a workspace in the bar shows an agent is working there. An agent picks a workspace of its own first, and every window it opens opens there, never under where you're working.
 
+An agent that needs a window you're using asks for it on the window, saying why: **Hand over** lets it work there until you click or type in it again, and **Not now** turns it away.
+
 [Agents](AGENTS.md)
 
 ### Also new

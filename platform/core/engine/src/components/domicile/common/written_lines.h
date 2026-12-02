@@ -122,6 +122,20 @@ struct ChromeLinePersonInAgentsWindow {
                          const ChromeLinePersonInAgentsWindow&) = default;
 };
 
+// The user's answer to agent seat `seat` asking for window `window`
+// ([`AgentSeat::asking`]). `hand_over` lets the agent drive it, as
+// [`ChromeMessage::GiveBack`] does for a window the user took; the
+// shell moves the user's keyboard off it first. Otherwise the user
+// said not now. Nothing happens if the seat no longer asks for it.
+struct ChromeLineAnswerAgent {
+  bool hand_over = false;
+  std::string seat;
+  std::string window;
+
+  friend bool operator==(const ChromeLineAnswerAgent&,
+                         const ChromeLineAnswerAgent&) = default;
+};
+
 // The text around a field's cursor, in [`TextField`].
 struct Surrounding {
   uint32_t anchor = 0;
@@ -177,6 +191,7 @@ base::DictValue WriteLine(const ChromeLineSpawn& line);
 base::DictValue WriteLine(const ChromeLineDeskCursor& line);
 base::DictValue WriteLine(const ChromeLineAgentInputReached& line);
 base::DictValue WriteLine(const ChromeLinePersonInAgentsWindow& line);
+base::DictValue WriteLine(const ChromeLineAnswerAgent& line);
 base::DictValue WriteLine(const ChromeLineTextInput& line);
 base::DictValue WriteLine(const ChromeLineKeyForInputMethod& line);
 base::DictValue WriteLine(const HostLineAppClosed& line);

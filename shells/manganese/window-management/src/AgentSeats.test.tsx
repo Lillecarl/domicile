@@ -25,6 +25,7 @@ const transitionEnd = (element: Element, propertyName: string) => {
 };
 
 const seat = (overrides: Partial<Seat> = {}): Seat => ({
+  asking: undefined,
   focused: "report",
   holds: ["report"],
   id: "agent-3",
@@ -37,9 +38,12 @@ const seat = (overrides: Partial<Seat> = {}): Seat => ({
 const seats = (
   list: readonly Seat[],
   onGiveBack: (appId: string) => void = () => undefined,
+  onAnswer: (seatId: string, appId: string, handOver: boolean) => void = () =>
+    undefined,
 ) =>
   render(
     <AgentSeats
+      onAnswer={onAnswer}
       onGiveBack={onGiveBack}
       seats={list}
       windows={[NOTES, REPORT]}
@@ -119,6 +123,7 @@ describe("AgentSeats", () => {
 
     rerender(
       <AgentSeats
+        onAnswer={() => undefined}
         onGiveBack={() => undefined}
         seats={[seat({ taken: ["report"] })]}
         windows={[NOTES, REPORT]}
@@ -153,6 +158,7 @@ describe("AgentSeats", () => {
 
     rerender(
       <AgentSeats
+        onAnswer={() => undefined}
         onGiveBack={() => undefined}
         seats={[seat()]}
         windows={[NOTES, REPORT]}
@@ -174,6 +180,7 @@ describe("AgentSeats", () => {
     const again = (taken: readonly string[]) => {
       rerender(
         <AgentSeats
+          onAnswer={() => undefined}
           onGiveBack={() => undefined}
           seats={[seat({ taken })]}
           windows={[NOTES, REPORT]}
@@ -191,6 +198,7 @@ describe("AgentSeats", () => {
 
     rerender(
       <AgentSeats
+        onAnswer={() => undefined}
         onGiveBack={() => undefined}
         seats={[seat({ holds: [], pointer: undefined })]}
         windows={[NOTES, REPORT]}
@@ -213,6 +221,69 @@ describe("AgentSeats", () => {
         .querySelector("[data-agent-pointer]")
         ?.hasAttribute("data-paused"),
     ).toBe(true);
+  });
+
+  it("asks the user for the window they're in, saying why, and hands it over", async () => {
+    const onAnswer = mock(
+      (_seatId: string, _appId: string, _handOver: boolean) => undefined,
+    );
+    const { container } = seats(
+      [seat({ asking: { why: "To fill in the form.", window: "notes" } })],
+      () => undefined,
+      onAnswer,
+    );
+
+    expect(
+      screen.getByText("Claude Code wants to use this window"),
+    ).toBeDefined();
+    expect(screen.getByText("“To fill in the form.”")).toBeDefined();
+    expect(
+      container.querySelector('[data-agent-ring="notes"]')?.textContent,
+    ).toBe("Claude Code · Asking");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Hand over to Claude Code" }),
+    );
+    expect(onAnswer.mock.calls).toStrictEqual([["agent-3", "notes", true]]);
+  });
+
+  it("says not now to an agent asking for a window", async () => {
+    const onAnswer = mock(
+      (_seatId: string, _appId: string, _handOver: boolean) => undefined,
+    );
+    seats(
+      [seat({ asking: { why: "To fill in the form.", window: "notes" } })],
+      () => undefined,
+      onAnswer,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(onAnswer.mock.calls).toStrictEqual([["agent-3", "notes", false]]);
+  });
+
+  it("asks for a window the user took back in place of its amber banner", async () => {
+    const onAnswer = mock(
+      (_seatId: string, _appId: string, _handOver: boolean) => undefined,
+    );
+    seats(
+      [
+        seat({
+          asking: { why: "To finish the report.", window: "report" },
+          holds: [],
+          taken: ["report"],
+        }),
+      ],
+      () => undefined,
+      onAnswer,
+    );
+
+    expect(screen.queryByText("You're using this window")).toBeNull();
+    expect(
+      screen.getByText("Claude Code asks for this window back"),
+    ).toBeDefined();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Give back to Claude Code" }),
+    );
+    expect(onAnswer.mock.calls).toStrictEqual([["agent-3", "report", true]]);
   });
 
   it("draws nothing for a window that isn't on screen", () => {

@@ -30,6 +30,8 @@ describe("useSeats", () => {
       fake.set({
         seats: [
           {
+            askingFor: null,
+            askingWhy: null,
             focused: null,
             holds: [],
             id: "agent-3",

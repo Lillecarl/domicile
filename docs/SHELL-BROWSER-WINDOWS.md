@@ -525,7 +525,9 @@ title bar page with the whole chat in a view under it.
 - **Focus:** when a window becomes active again, focus the page or view that
   had focus last, as Electron does. Claude Desktop's prompt is in a view. A
   view the app focuses (`webContents.focus()`) fires
-  `WEBVIEW_FOCUS_REQUEST_EVENT` on its own `<webview>`, which bubbles.
+  `WEBVIEW_FOCUS_REQUEST_EVENT` on its own `<webview>`, which bubbles. Move
+  the keyboard into that view, but don't raise its window for it: an app may
+  ask just after the user left the window, and would take it back.
 - Manganese draws each view where its app asks
   (`shells/manganese/browser/src/PageViews.tsx`).
 

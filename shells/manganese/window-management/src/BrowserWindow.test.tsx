@@ -3688,18 +3688,45 @@ describe("an Electron app's views and the keyboard", () => {
     fireEvent(chat, new Event(WEBVIEW_FOCUS_REQUEST_EVENT, { bubbles: true }));
 
     expect(chat).toHaveFocus();
-    expect(requests).toEqual(["focus"]);
+    expect(requests).toEqual([]);
   });
 
-  it("puts a view that asked while the user was elsewhere in front with its window", () => {
+  // Claude Desktop focuses its chat view while it still thinks its window has
+  // the keyboard. Raising the window for that would take it back from the tab
+  // the user just picked in its group.
+  it("leaves the window where it is when a view asks while the user is elsewhere", () => {
     const { chat, requests, workIn } = appWindow();
+    act(() => {
+      chat.focus();
+    });
     workIn(false);
 
     fireEvent(chat, new Event(WEBVIEW_FOCUS_REQUEST_EVENT, { bubbles: true }));
-    expect(requests).toEqual(["focus"]);
+
+    expect(requests).toEqual([]);
+    expect(chat).not.toHaveFocus();
+  });
+
+  it("gives a view that asked while the user was elsewhere the keyboard when they come back", () => {
+    const { chat, page, requests, workIn } = appWindow();
+    workIn(false);
+    expect(page).not.toHaveFocus();
+
+    fireEvent(chat, new Event(WEBVIEW_FOCUS_REQUEST_EVENT, { bubbles: true }));
     workIn(true);
 
+    expect(requests).toEqual([]);
     expect(chat).toHaveFocus();
+  });
+
+  // `BrowserWindow.focus()`, as an app shows itself.
+  it("puts the window in front when its own page asks", () => {
+    const { page, requests, workIn } = appWindow();
+    workIn(false);
+
+    fireEvent(page, new Event(WEBVIEW_FOCUS_REQUEST_EVENT, { bubbles: true }));
+
+    expect(requests).toEqual(["focus"]);
   });
 });
 

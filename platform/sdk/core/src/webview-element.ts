@@ -137,7 +137,9 @@ export const WEBVIEW_WILL_NAVIGATE_EVENT = "domicile-will-navigate";
  * `chrome.tabs.update(id, {active: true})` or
  * `chrome.windows.update(id, {focused: true})` for this view, or when an
  * Electron app calls `webContents.focus()` on this page or view. The shell
- * should raise and focus it. Bubbles.
+ * should raise and focus a page; a view only takes the keyboard within its
+ * window, since raising for it would take the window back from a tab the user
+ * just picked. Bubbles.
  */
 export const WEBVIEW_FOCUS_REQUEST_EVENT = "domicile-focus-request";
 

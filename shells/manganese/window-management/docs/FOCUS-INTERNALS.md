@@ -41,7 +41,8 @@ How manganese implements the focus behavior in
   page. This keeps the caret in the address bar.
 - A window refocuses the page or Electron view that had focus last, or the one
   that asked for it (`WEBVIEW_FOCUS_REQUEST_EVENT`). Claude Desktop's prompt
-  is in a view over its title bar page.
+  is in a view over its title bar page. A view asking never raises its
+  window; only the window's own page does.
 - When focus leaves a browser window, the window blurs its `<webview>`.
   Otherwise keys would stay in the guest and no other window would get them.
 

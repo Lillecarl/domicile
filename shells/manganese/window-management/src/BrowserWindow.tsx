@@ -499,9 +499,15 @@ export const BrowserWindow = ({
     }
   }, [page]);
 
-  // The page, one of the app's views (`webContents.focus()`) or an extension
-  // asked to raise this window, with the keyboard in the page that asked. See
-  // `onFocusRequest`.
+  // The page or an extension asked to raise this window (see
+  // `onFocusRequest`), or one of the app's views asked for the keyboard
+  // (`webContents.focus()`).
+  //
+  // A view only moves the keyboard inside its window, and gets it when the
+  // user comes back if they are elsewhere. It never raises the window, as on
+  // Wayland, where Electron's request is refused: an app that asks just after
+  // the user picked another tab, before it hears its window lost the
+  // keyboard, would take the window back.
   useEffect(() => {
     if (page === null) {
       return undefined;
@@ -513,7 +519,9 @@ export const BrowserWindow = ({
           if (holdsKeyboard) {
             focusOwn(target);
           }
-          onFocusRequest();
+          if (target === view) {
+            onFocusRequest();
+          }
         } else {
           throw new Error("browser window: a focus request from no page");
         }
@@ -523,7 +531,7 @@ export const BrowserWindow = ({
         page.removeEventListener(WEBVIEW_FOCUS_REQUEST_EVENT, asked);
       };
     }
-  }, [focusOwn, holdsKeyboard, onFocusRequest, page]);
+  }, [focusOwn, holdsKeyboard, onFocusRequest, page, view]);
 
   // A page asking to stay is closing, perhaps behind a tab. Raise it so the
   // user sees the question, as Chrome switches to the tab.

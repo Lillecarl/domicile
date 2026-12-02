@@ -175,9 +175,11 @@ agent ── MCP (stdio) ── domicile mcp ── domicile agent <name> ──
   runs `domicile screenshot --hide-private`: the supervisor asks the engine's
   command socket for `private_areas` before and after the shot, and blacks out
   both, so one that moves meanwhile stays hidden. The engine answers each
-  private page the shell shows, and each element of the shell's marked
-  `data-domicile-private` (through open shadow roots), such as a private
-  window's title and tab icon. A private page's popups, such as a
+  private page the shell shows, and what each element of the shell's marked
+  `data-domicile-private` draws (through open shadow roots), such as a private
+  window's title and tab icon: its box and its descendants', shadows and
+  outlines included, and nothing while it is not drawn, under `opacity: 0` or
+  `visibility: hidden`. A private page's popups, such as a
   `<select>`'s list, are its own widgets and are blacked out with it. When it can't say, the
   screenshot is refused. Reading the shell as window `shell`,
   `browser_snapshot` puts "(hidden: private window)" in place of each marked

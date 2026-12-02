@@ -517,9 +517,11 @@ The supervisor connects, sends one JSON line, reads one reply, and closes.
   pages are drawn, in the shell page's CSS pixels, which are the desk's. Each
   widget of a private page that is showing, by its view's bounds: the page,
   its frames in processes of their own, and its popups, such as a
-  `<select>`'s list. Then each element of the shell's marked
-  `data-domicile-private`, read by a script in Chrome's internal isolated
-  world (`private_areas.h`). Refused when the shell's page goes
+  `<select>`'s list. Then what each element of the shell's marked
+  `data-domicile-private` draws, read by a script in Chrome's internal
+  isolated world (`private_areas.h`): its box and its descendants', with
+  their shadows and outlines, cut where an in-flow ancestor clips them, and
+  nothing under `opacity: 0` or `visibility: hidden`. Refused when the shell's page goes
   before it answers. None without a shell.
 - It is its own socket because the compositor has no part in choosing the
   shell. The supervisor also passes it at

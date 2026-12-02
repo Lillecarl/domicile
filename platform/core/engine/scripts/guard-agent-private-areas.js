@@ -1,7 +1,10 @@
 // The shell guard-agent-private-areas.sh drives: a private <webview>, a
-// normal one, and two marks of what shows a private page, one in an open
-// shadow root. `private_areas` must answer the private page and both marks,
-// and never the normal page. The shell logs once each page has drawn.
+// normal one, and marks of what shows a private page: one in an open shadow
+// root, one with a ringed dot hung off its corner, as a tab's icon has, one
+// whose text its parent cuts short, and two not drawn, under `opacity: 0` and
+// `visibility: hidden`. `private_areas` must answer the private page and what
+// each drawn mark draws, and never the normal page or an undrawn mark. The
+// shell logs once each page has drawn.
 
 /** A <webview> at a fixed place, with `private` set before it attaches. */
 const view = (left, isPrivate) => {
@@ -36,6 +39,37 @@ export const HostShell = (root) => {
   const host = document.createElement("div");
   host.attachShadow({ mode: "open" }).append(mark(300, 400, 50, 20));
   root.append(host);
+  // A 40x20 mark with an 8x8 dot at 636,316, past its corner, ringed 2px:
+  // 46x26.
+  const ringed = mark(600, 300, 40, 20);
+  const dot = document.createElement("div");
+  Object.assign(dot.style, {
+    blockSize: "8px",
+    boxShadow: "0 0 0 2px rgb(10, 20, 30)",
+    inlineSize: "8px",
+    left: "36px",
+    position: "absolute",
+    top: "16px",
+  });
+  ringed.append(dot);
+  // Text far wider than the 50x20 box that cuts it, marked: 50x20.
+  const cutShort = mark(700, 300, 50, 20);
+  cutShort.removeAttribute("data-domicile-private");
+  cutShort.style.overflow = "hidden";
+  cutShort.style.whiteSpace = "nowrap";
+  const title = document.createElement("span");
+  title.setAttribute("data-domicile-private", "");
+  title.style.display = "block";
+  title.style.blockSize = "20px";
+  title.style.inlineSize = "max-content";
+  title.textContent = "A private title far too long for its box";
+  cutShort.append(title);
+  // Mounted but not drawn, as a tooltip is before it is placed: neither.
+  const unseen = mark(0, 0, 70, 20);
+  unseen.style.opacity = "0";
+  const hidden = mark(800, 400, 30, 30);
+  hidden.style.visibility = "hidden";
+  root.append(ringed, cutShort, unseen, hidden);
   // Each page marks its URL once it has drawn, and the shell says so: a page
   // only runs frames while the engine shows it at a size, so by then
   // `private_areas` must count it. A private page's console is not logged.

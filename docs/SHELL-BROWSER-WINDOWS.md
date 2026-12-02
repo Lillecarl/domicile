@@ -151,8 +151,11 @@ view.addEventListener(WEBVIEW_WILL_NAVIGATE_EVENT, (event) => {
 - An agent's screenshot blacks out every private page, popups included. Mark
   whatever else shows one, such as its title, icon, address or history,
   `data-domicile-private`, and it is blacked out too, and left out of an
-  agent's `browser_snapshot` of your page. A mark in a closed shadow root is
-  not found.
+  agent's `browser_snapshot` of your page. What the mark covers is what the
+  element draws: its box and its descendants', shadows and outlines
+  included, such as a dot hung off an icon's corner, and nothing while it is
+  not drawn, under `opacity: 0` or `visibility: hidden`. A mark in a closed
+  shadow root is not found.
   [Agents](AGENTS.md)
 
 ## Browser profiles

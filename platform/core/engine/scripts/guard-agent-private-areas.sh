@@ -6,14 +6,17 @@
 #     ./platform/core/engine/scripts/guard-agent-private-areas.sh /build/chromium/src
 #
 # The shell (guard-agent-private-areas.js) places a private <webview> at
-# 100,50 and a normal one at 500,50, both 320x200, and marks two boxes
-# `data-domicile-private`: 200x40 at 100,300, and 50x20 at 300,400 inside an
-# open shadow root. Once both pages have drawn in a 1024x768 window, the
-# guard sends `private_areas` to the engine's command
-# socket, as `domicile screenshot --hide-private` does, and asserts it answers
-# exactly the private page and the two marks. Its control is in the same run:
-# the normal page, drawn the same way, must be left out, so an answer that
-# lists every page can't pass. See FindShellPrivateAreas.
+# 100,50 and a normal one at 500,50, both 320x200, and marks boxes
+# `data-domicile-private`: 200x40 at 100,300; 50x20 at 300,400 inside an
+# open shadow root; 40x20 at 600,300 with a dot ringed past its corner, which
+# draws 46x26; text cut to a 50x20 box at 700,300; and two not drawn, under
+# `opacity: 0` at 0,0 and `visibility: hidden` at 800,400. Once both pages
+# have drawn in a 1024x768 window, the guard sends `private_areas` to the
+# engine's command socket, as `domicile screenshot --hide-private` does, and
+# asserts it answers exactly the private page and what the drawn marks draw.
+# Its controls are in the same run: the normal page, drawn the same way, and
+# the undrawn marks must be left out, so an answer that lists every page or
+# every mark can't pass. See FindShellPrivateAreas.
 #
 # Headless, with no compositor or client.
 set -u
@@ -130,7 +133,7 @@ print("%s: %s" % (reply.get("type"), reply.get("why", "an image")))
 PY
 )"
 
-EXPECTED="100,300,200x40 100,50,320x200 300,400,50x20"
+EXPECTED="100,300,200x40 100,50,320x200 300,400,50x20 600,300,46x26 700,300,50x20"
 case "$PICTURE" in
 "refused: the shell's page is not pictured while it shows a private window"*) ;;
 *) FAILURE="the shell's page was pictured while it showed a private page ($PICTURE)" ;;
@@ -138,6 +141,7 @@ esac
 
 [ -n "${FAILURE:-}" ] || case "$ANSWER" in
 *"500,50,320x200"*) FAILURE="the control failed: the normal page at 500,50 was answered as private ($ANSWER)" ;;
+"0,0,"* | *" 0,0,"* | *"800,400,"*) FAILURE="a mark that is not drawn was answered as private ($ANSWER)" ;;
 "$EXPECTED") FAILURE="" ;;
 "no answer"*) FAILURE="the command socket did not answer ($ANSWER)" ;;
 *) FAILURE="private_areas answered \"$ANSWER\", not \"$EXPECTED\"" ;;
@@ -153,4 +157,4 @@ if [ -n "$FAILURE" ]; then
   tail -40 "$ENGINE_LOG" >&2
   exit 1
 fi
-echo "PASS: private_areas answers the private page and what the shell marks private, and not the normal page; the shell's page is not pictured meanwhile"
+echo "PASS: private_areas answers the private page and what the shell's marks draw, and not the normal page or an undrawn mark; the shell's page is not pictured meanwhile"

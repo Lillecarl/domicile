@@ -12,7 +12,7 @@
 
 use std::process::ExitCode;
 
-use domicile_control::socket::{advertised, ask, PATIENCE, VARIABLE};
+use domicile_control::socket::{ask, this_desktop, PATIENCE};
 use domicile_control::Request;
 use domicile_launch::address::url_for;
 
@@ -38,11 +38,7 @@ fn main() -> ExitCode {
 fn browsed(target: &str) -> Result<(), String> {
     let here =
         std::env::current_dir().map_err(|why| format!("cannot tell where this was run: {why}"))?;
-    let socket = advertised(
-        std::env::var(VARIABLE).ok().as_deref(),
-        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
-    )
-    .map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     let url = url_for(target, &here);
     ask(
         &socket,

@@ -45,10 +45,27 @@ impl BaseDir {
     }
 }
 
-/// The process's own environment: a variable's value, `None` when it is
-/// unset or not UTF-8.
+/// The process's own environment, as this crate's readers ask it: a
+/// variable's value, `None` when it is unset or not UTF-8.
+///
+/// Only the variables named here can be read through it, each by name, so
+/// the security gate sees every variable it hands out
+/// (docs/PACKAGE-POLICY.md). A reader that asks for another is a bug, and
+/// panics.
 pub fn process_env(name: &str) -> Option<String> {
-    std::env::var(name).ok()
+    let value = match name {
+        "HOME" => std::env::var("HOME"),
+        "XDG_CACHE_HOME" => std::env::var("XDG_CACHE_HOME"),
+        "XDG_CONFIG_DIRS" => std::env::var("XDG_CONFIG_DIRS"),
+        "XDG_CONFIG_HOME" => std::env::var("XDG_CONFIG_HOME"),
+        "XDG_DATA_DIRS" => std::env::var("XDG_DATA_DIRS"),
+        "XDG_DATA_HOME" => std::env::var("XDG_DATA_HOME"),
+        "XDG_STATE_HOME" => std::env::var("XDG_STATE_HOME"),
+        // desk_terminal::VARIABLE, which a test below holds to this name.
+        "DOMICILE_TERMINAL" => std::env::var("DOMICILE_TERMINAL"),
+        other => panic!("process_env doesn't read {other}: name it in process_env"),
+    };
+    value.ok()
 }
 
 /// The home of `dir`, from the environment `env` gives.
@@ -90,6 +107,32 @@ pub fn domicile_state(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn process_env_reads_every_variable_this_crate_asks_for() {
+        for dir in [
+            BaseDir::Config,
+            BaseDir::Data,
+            BaseDir::State,
+            BaseDir::Cache,
+        ] {
+            let _ = process_env(dir.variable());
+        }
+        for name in [
+            "HOME",
+            "XDG_CONFIG_DIRS",
+            "XDG_DATA_DIRS",
+            crate::desk_terminal::VARIABLE,
+        ] {
+            let _ = process_env(name);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "process_env doesn't read PATH")]
+    fn process_env_refuses_a_variable_it_does_not_name() {
+        let _ = process_env("PATH");
+    }
+
     use super::*;
 
     fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {

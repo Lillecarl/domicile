@@ -9,7 +9,7 @@ use std::io::Write;
 use domicile_protocol::{LogLevel, LogLevels, Subsystem};
 
 use crate::{line, shown, threshold_of};
-use domicile_control::socket::{advertised, ask, VARIABLE};
+use domicile_control::socket::{ask, this_desktop};
 use domicile_control::{Request, Response};
 
 /// How long the desktop has to say its levels.
@@ -43,11 +43,7 @@ fn shows(
 
 /// The desktop's log levels, asked over its control socket.
 fn asked_levels() -> Result<LogLevels, String> {
-    let socket = advertised(
-        std::env::var(VARIABLE).ok().as_deref(),
-        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
-    )
-    .map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     match ask(&socket, &Request::LogLevels, Some(PATIENCE)).map_err(|why| why.to_string())? {
         Response::LogLevels { levels } => Ok(levels),
         other => Err(format!("the desktop answered {other:?}")),

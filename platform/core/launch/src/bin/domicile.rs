@@ -28,8 +28,8 @@ use domicile_atspi::{self as accessibility, AtSpi, Element};
 use domicile_config::is_module;
 use domicile_control::history::CLEAR_WITHIN;
 use domicile_control::socket::{
-    address, advertised, answers, ask, hold, listen, running_desktops, NotInADesktop,
-    PATIENCE as ANSWER_WITHIN, VARIABLE,
+    address, advertised_in_env, answers, ask, hold, listen, running_desktops, this_desktop,
+    NotInADesktop, PATIENCE as ANSWER_WITHIN, VARIABLE,
 };
 use domicile_control::{ExportTo, Request, Response, SettingsFiles, EXPORT_WITHIN};
 use domicile_launch::agent_lending::{admit, forward_actions, DECIDING_WITHIN};
@@ -70,6 +70,7 @@ use domicile_launch::electron_schemes::{self, schemes_switch, with_known};
 use domicile_launch::electron_wrapper::{record, through_wrappers, WrapperError, RECORD};
 use domicile_launch::engine_log::EngineLog;
 use domicile_launch::engine_log_levels::{engine_levels, starting_switches};
+use domicile_launch::environment::process_env;
 use domicile_launch::graphical_session;
 use domicile_launch::heard::Heard;
 use domicile_launch::help::{command_help, error, overview, version_lines, with_usage};
@@ -181,16 +182,12 @@ fn main() -> ExitCode {
 
 /// How to paint what goes to stdout.
 fn out() -> Paint {
-    Paint::for_stream(std::io::stdout().is_terminal(), &|name| {
-        std::env::var(name).ok()
-    })
+    Paint::for_stream(std::io::stdout().is_terminal(), &process_env)
 }
 
 /// How to paint what goes to stderr.
 fn err() -> Paint {
-    Paint::for_stream(std::io::stderr().is_terminal(), &|name| {
-        std::env::var(name).ok()
-    })
+    Paint::for_stream(std::io::stderr().is_terminal(), &process_env)
 }
 
 /// Prints `said` as an error and fails.
@@ -423,7 +420,7 @@ fn logs_printed(follow: bool) -> Result<ExitCode, String> {
 /// `domicile_launch::trace`.
 fn traced_to(file: &Path, duration: Duration) -> Result<ExitCode, String> {
     let control = this_desktop().map_err(|why| why.to_string())?;
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     let perfetto = perfetto_path(&myself()?, &env, &|path| path.exists())
         .map_err(|missing| missing.to_string())?;
     let producer = producer_socket(&control);
@@ -514,7 +511,7 @@ fn versioned() -> Result<ExitCode, String> {
         std::fs::read_to_string(path)
             .map_err(|why| format!("cannot read {}: {why}", path.display()))
     };
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     let engine =
         engine_path(&binary, &env, &|path| path.exists()).map_err(|missing| missing.to_string())?;
     let built = read(&version_file(&binary))?;
@@ -592,7 +589,7 @@ fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String>
         path.as_deref(),
     )
     .map_err(|why| why.to_string())?;
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     let host = electron_host(&myself()?, &env, &|path| path.exists())
         .map_err(|missing| missing.to_string())?;
     let recorder = myself()?;
@@ -698,7 +695,7 @@ fn powered(power: Power) -> Result<ExitCode, String> {
 
 /// Installs the site at `url` as an app and says where its entry went.
 fn installed(url: &str) -> Result<ExitCode, String> {
-    let home = data_home(&|name| std::env::var(name).ok())
+    let home = data_home(&process_env)
         .ok_or("nowhere to install apps -- neither XDG_DATA_HOME nor HOME is set")?;
     let entry = install_app(url, &home, &curl).map_err(|why| why.to_string())?;
     println!("{}", entry.display());
@@ -707,7 +704,7 @@ fn installed(url: &str) -> Result<ExitCode, String> {
 
 /// Removes the app installed from or opening `url` and says which files went.
 fn uninstalled(url: &str) -> Result<ExitCode, String> {
-    let home = data_home(&|name| std::env::var(name).ok())
+    let home = data_home(&process_env)
         .ok_or("no apps to uninstall -- neither XDG_DATA_HOME nor HOME is set")?;
     for removed in uninstall_app(url, &home).map_err(|why| why.to_string())? {
         println!("removed {}", removed.display());
@@ -803,7 +800,7 @@ impl Wanted {
 
 /// What `shell` needs before it can be served; see [`shell_named`].
 fn wanted(shell: &str, handed_in: Option<&str>, from: Option<&Path>) -> Result<Wanted, String> {
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     let here = match from {
         Some(directory) => directory.to_path_buf(),
         None => std::env::current_dir()
@@ -854,7 +851,7 @@ fn built(
     asked: &[std::ffi::OsString],
     stepped: &mut dyn FnMut(&Step),
 ) -> Result<BuilderHeard, String> {
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     let builder =
         builder(binary, &env, &|path| path.exists()).map_err(|missing| missing.to_string())?;
     let mut child = Command::new(&builder)
@@ -915,7 +912,7 @@ fn built(
 
 /// Where the builder keeps built shells and dev servers' dependencies.
 fn shells_cache() -> Result<PathBuf, String> {
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     Ok(env("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| env("HOME").map(|home| PathBuf::from(home).join(".cache")))
@@ -951,10 +948,8 @@ fn developed(entry: &str) -> Result<ExitCode, String> {
          only you can open it",
     )?;
     let socket = dev_socket(Path::new(&runtime), std::process::id());
-    let builder = builder(&myself()?, &|name| std::env::var(name).ok(), &|path| {
-        path.exists()
-    })
-    .map_err(|missing| missing.to_string())?;
+    let builder = builder(&myself()?, &process_env, &|path| path.exists())
+        .map_err(|missing| missing.to_string())?;
     // Ctrl-C reaches only this process, which loads the old shell before it
     // stops the dev server, so the page never asks a server that is gone.
     catch_interrupts();
@@ -1326,7 +1321,7 @@ fn native_window(id: Option<&str>, agent: Option<u32>) -> Result<(u32, String), 
 fn agents_served() -> Result<ExitCode, String> {
     let binary = myself()?;
     let following = Following {
-        socket: Arc::new(Mutex::new(std::env::var_os(VARIABLE).map(PathBuf::from))),
+        socket: Arc::new(Mutex::new(advertised_in_env().map(PathBuf::from))),
         runtime_dir: std::env::var("XDG_RUNTIME_DIR").ok(),
     };
     let socket = Arc::clone(&following.socket);
@@ -1473,12 +1468,11 @@ fn agents_served_through_relay(relay: Option<String>) -> Result<ExitCode, String
     let relay = relay.unwrap_or_else(|| mcp::web::RELAY.to_string());
     let host = mcp::web::reach(mcp::web::Reach {
         relay: relay.clone(),
-        state: domicile_state(&|name| std::env::var(name).ok())
-            .map(|directory| directory.join("relay.json")),
+        state: domicile_state(&process_env).map(|directory| directory.join("relay.json")),
         directory: mcp::web::LETS_ENCRYPT.to_string(),
         local,
         clock: Arc::new(milliseconds_now),
-        status: mcp::web::status_file(&|name| std::env::var(name).ok()),
+        status: mcp::web::status_file(&process_env),
     })
     .map_err(|why| format!("mcp: could not reach the relay at {relay}: {why}"))?;
     agents_served_at(listener, format!("https://{host}"))
@@ -1498,8 +1492,7 @@ fn agents_served_at(listener: std::net::TcpListener, base: String) -> Result<Exi
     let web = mcp::Web {
         listener,
         base,
-        state: domicile_state(&|name| std::env::var(name).ok())
-            .map(|directory| directory.join(mcp::SIGNED_IN_FILE)),
+        state: domicile_state(&process_env).map(|directory| directory.join(mcp::SIGNED_IN_FILE)),
         ask: Box::new(
             |client: &str, site: &str, matching: &str, answer: mcp::Answer| {
                 let (client, site, matching) =
@@ -1962,7 +1955,7 @@ fn subscribed(topics: Vec<WatchTopic>) -> Result<ExitCode, String> {
 /// `shell`, the config's `Shell` export or `shell` key is used, relative to
 /// the config.
 fn desktop(shell: Option<&str>, flag: Option<&Path>) -> Result<ExitCode, String> {
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     let config = config_file(flag, &env, &|path| path.exists());
     if let ConfigFile::Several(_) = config {
         return Err(format!("config: {config}"));
@@ -3059,7 +3052,7 @@ fn first_build(
             (page, None)
         }),
         Err(_) => {
-            let env = |name: &str| std::env::var(name).ok();
+            let env = process_env;
             let bundle = our_shell(binary, "splash", &env, &|path| path.exists())
                 .map_err(|missing| missing.to_string())?;
             let page = lay_out(&bundle, splash)
@@ -3338,13 +3331,4 @@ fn tempdir() -> std::io::Result<std::path::PathBuf> {
     let mine = base.join(format!("domicile-{}", std::process::id()));
     std::fs::create_dir_all(&mine)?;
     Ok(mine)
-}
-
-/// The control socket of the desktop this command is for: [`advertised`] with
-/// this process's [`VARIABLE`] and `XDG_RUNTIME_DIR`.
-fn this_desktop() -> Result<PathBuf, NotInADesktop> {
-    advertised(
-        std::env::var(VARIABLE).ok().as_deref(),
-        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
-    )
 }

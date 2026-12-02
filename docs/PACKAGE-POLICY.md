@@ -116,6 +116,11 @@ its path from the package's root, and how many uses there are. Keep `{}` for
 what is really chosen at run time, such as a program the user picks: write the
 name where the program starts rather than in a constant another file holds.
 
+In Rust, never hand a helper `|name| std::env::var(name)`: the gate sees one
+read named at run time and none of the variables the helper asks for. Give it
+a `process_env` that matches each name it hands out to `std::env::var("NAME")`
+and panics on any other, as `domicile_xdg::base_dirs::process_env` does.
+
 ```json
 {
   "policy": {

@@ -931,8 +931,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             },
             portals::ScreenCasting {
                 casting: casting::Casting::new(cast_requests.clone()),
-                grants: domicile_xdg::base_dirs::domicile_state(&|key| std::env::var(key).ok())
-                    .map(|directory| directory.join("screen-cast-grants.v2.json")),
+                grants: domicile_xdg::base_dirs::domicile_state(
+                    &domicile_xdg::base_dirs::process_env,
+                )
+                .map(|directory| directory.join("screen-cast-grants.v2.json")),
             },
         ),
     );

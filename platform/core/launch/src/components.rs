@@ -182,12 +182,9 @@ pub fn open_own_app(command: &str, name: &str, page: Option<OsString>) -> ExitCo
             return ExitCode::FAILURE;
         }
     };
-    let module = match app_module(
-        &binary,
-        name,
-        &|variable| std::env::var(variable).ok(),
-        &|path| path.exists(),
-    ) {
+    let module = match app_module(&binary, name, &crate::environment::process_env, &|path| {
+        path.exists()
+    }) {
         Ok(module) => module,
         Err(missing) => {
             eprintln!("{command}: {missing}");

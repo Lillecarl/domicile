@@ -62,6 +62,21 @@ pub enum NotInADesktop {
 /// How long a desktop found in the runtime directory has to answer.
 const FOUND_WITHIN: Duration = Duration::from_millis(500);
 
+/// The socket this process's environment advertises in [`VARIABLE`], read
+/// by its name so the security gate sees it.
+pub fn advertised_in_env() -> Option<std::ffi::OsString> {
+    std::env::var_os("DOMICILE_SOCK")
+}
+
+/// The control socket of the desktop this process is in: [`advertised`] with
+/// its [`VARIABLE`] and `XDG_RUNTIME_DIR`.
+pub fn this_desktop() -> Result<PathBuf, NotInADesktop> {
+    advertised(
+        std::env::var("DOMICILE_SOCK").ok().as_deref(),
+        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
+    )
+}
+
 /// The control socket path from [`VARIABLE`], or else the one desktop
 /// answering in `runtime_dir`, the caller's `XDG_RUNTIME_DIR`, or its
 /// user's own runtime directory when it has none.
@@ -308,6 +323,11 @@ fn unreachable_desktop(path: &Path, why: &std::io::Error) -> AskError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_variable_it_names() {
+        assert_eq!(super::VARIABLE, "DOMICILE_SOCK");
+    }
+
     use super::*;
 
     #[test]

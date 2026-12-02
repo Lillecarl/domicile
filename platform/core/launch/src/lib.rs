@@ -64,6 +64,7 @@ pub mod electron_wrapper;
 pub mod email;
 pub mod engine_log;
 pub mod engine_log_levels;
+pub mod environment;
 pub mod graphical_session;
 pub mod handshake;
 pub mod heard;

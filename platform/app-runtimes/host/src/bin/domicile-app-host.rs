@@ -22,7 +22,7 @@ use domicile_app_host::{
     answer, event_message, read_message, watched, write_message, AppEvent, Host,
 };
 use domicile_control::history::CLEAR_WITHIN;
-use domicile_control::socket::{advertised, ask, listen, PATIENCE, VARIABLE};
+use domicile_control::socket::{ask, listen, this_desktop, PATIENCE};
 use domicile_control::{Request, Response, EXPORT_WITHIN};
 use domicile_protocol::WatchTopic;
 use notify::Watcher as _;
@@ -41,11 +41,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     // Reading agents' sign-ins can say a line, at the desktop's log levels.
     domicile_mcp::say_through(domicile_log::desk::say);
-    let socket = advertised(
-        std::env::var(VARIABLE).ok().as_deref(),
-        std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
-    )
-    .map_err(|why| why.to_string())?;
+    let socket = this_desktop().map_err(|why| why.to_string())?;
     // The desktop waits up to PATIENCE on the engine for most requests, and
     // up to CLEAR_WITHIN to clear browsing data.
     let asking = |request: &Request| {
@@ -61,7 +57,7 @@ fn run() -> Result<(), String> {
     following_the_changes(socket.clone(), Arc::clone(&output));
 
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let env = |name: &str| std::env::var(name).ok();
+    let env = process_env;
     let web_status = domicile_mcp::web::status_file(&env);
     let signed_in = domicile_xdg::base_dirs::domicile_state(&env)
         .map(|directory| directory.join(domicile_mcp::SIGNED_IN_FILE));
@@ -206,4 +202,18 @@ fn writable(path: &Path) -> bool {
     let path = CString::new(path.as_os_str().as_bytes()).expect("a path has no NUL byte");
     // SAFETY: `path` is a NUL-terminated string that outlives the call.
     unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+}
+
+/// This process's environment, as the helpers it calls ask it: only the
+/// variables named here and the XDG ones, each read by name so the security
+/// gate sees it. A helper that asks for another is a bug, and panics.
+fn process_env(name: &str) -> Option<String> {
+    let value = match name {
+        // Where the desktop's agents' web status is (domicile_mcp::web).
+        "XDG_RUNTIME_DIR" => std::env::var("XDG_RUNTIME_DIR"),
+        // The user's Downloads folder, when set (domicile_app_host::downloads).
+        "XDG_DOWNLOAD_DIR" => std::env::var("XDG_DOWNLOAD_DIR"),
+        other => return domicile_xdg::base_dirs::process_env(other),
+    };
+    value.ok()
 }

@@ -392,7 +392,7 @@ fn announce(index: &mut FileIndex, tell: &impl Fn(Offered)) {
 
 /// The index cache path, from the process environment.
 pub fn kept_at() -> Option<PathBuf> {
-    index_file(&|name| std::env::var(name).ok())
+    index_file(&domicile_xdg::base_dirs::process_env)
 }
 
 #[cfg(test)]

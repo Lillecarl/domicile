@@ -20,6 +20,7 @@ under `src/`. Design: [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md).
 | `content/browser/domicile/domicile_frame_sink_broker.{h,cc}` | the browser's single broker, the socket a producer connects to, and the frame binder that refuses every frame but the shell |
 | `third_party/blink/renderer/platform/graphics/external_surface_embedder.{h,cc}` | the page side: allocates the `LocalSurfaceId`, gets the `FrameSinkId`, pairs them |
 | `components/domicile/common/synced_frame.{h,cc}` | the `LocalSurfaceId` of a synced frame, which the engine library submits at and `<app frame>` embeds |
+| `components/domicile/common/window_frame.{h,cc}` | the metadata of a frame showing a client's window, which both window sinks submit with: never throttled while undrawn |
 
 - `browser_main_loop.cc` creates the broker at startup.
 - The socket opens only when `--domicile-broker-socket` names a path.
@@ -115,6 +116,7 @@ and shader effects animating on the compositor.
   `engine_event_queue_unittest.cc`, `surface_frames_unittest.cc`,
   `surface_holds_unittest.cc`, `broker_socket_unittest.cc`,
   `surface_submits_unittest.cc`, `synced_frame_unittest.cc`,
+  `window_frame_unittest.cc`,
   `probe_wait_unittest.cc`, `hidden_from_captures_unittest.cc`,
   `shader_effects_unittest.cc` (compiling, the `SHADER` filter, viz's registry
   and drawing on the CPU), `shader_effects_host_unittest.cc`.

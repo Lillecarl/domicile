@@ -39,6 +39,7 @@
 #include "base/threading/thread.h"
 #include "base/time/time.h"
 #include "components/domicile/common/synced_frame.h"
+#include "components/domicile/common/window_frame.h"
 #include "components/domicile/engine/broker_socket.h"
 #include "components/domicile/engine/buffer_color.h"
 #include "components/domicile/engine/engine_event_queue.h"
@@ -433,15 +434,12 @@ class Surface : public mojom::SurfaceObserver,
                    /*above=*/false, embedded);
 
     viz::CompositorFrame frame;
-    frame.metadata.begin_frame_ack =
-        viz::BeginFrameAck::CreateManualAckWithDamage();
     // The box is in device pixels at the page's scale. Unstretched while the
     // window resizes, a frame at scale 1 would show that much bigger.
-    frame.metadata.device_scale_factor = shown.scale;
+    frame.metadata = WindowFrameMetadata(shown.scale, ++next_frame_token_);
     // Viz fills the rest of a bigger box with this, and it defaults to white:
     // a window growing under the pointer would flash white at its new edges.
     frame.metadata.root_background_color = SkColors::kTransparent;
-    frame.metadata.frame_token = ++next_frame_token_;
     // Kept alive and drawn: viz keeps only the surfaces a frame names.
     frame.metadata.referenced_surfaces = std::move(embedded);
     if (redraw) {

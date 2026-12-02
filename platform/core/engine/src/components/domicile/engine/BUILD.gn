@@ -322,6 +322,7 @@ shared_library("domicile_engine") {
     ":surface_transform",
     "//base",
     "//components/domicile:synced_frame",
+    "//components/domicile:window_frame",
     "//components/domicile/mojom",
     "//components/domicile/spike/mojom",
     "//components/viz/common",

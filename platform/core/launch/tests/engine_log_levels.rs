@@ -129,3 +129,19 @@ fn the_shell_at_debug_shows_its_console_debug_and_no_other_subsystem_does() {
     };
     assert_eq!(engine_levels(&input).min_level, 0);
 }
+
+#[test]
+fn cast_turns_on_the_screen_share_picker_and_webrtcs_capturers() {
+    let levels = LogLevels {
+        all: None,
+        subsystems: [(Subsystem::Cast, LogLevel::Debug)].into(),
+    };
+    let engine = engine_levels(&levels);
+    for file in [
+        "screen_choice=1",
+        "portal_picker=1",
+        "*/desktop_capture/*=1",
+    ] {
+        assert!(engine.vmodule.contains(file), "{file}: {}", engine.vmodule);
+    }
+}

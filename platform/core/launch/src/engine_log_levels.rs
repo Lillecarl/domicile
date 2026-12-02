@@ -105,6 +105,11 @@ const FILES: [(Subsystem, &[&str]); 13] = [
             "display_capture*",
             "domicile_media_devices",
             "domicile_device_chooser",
+            "screen_choice",
+            "screen_capture",
+            "portal_picker",
+            // webrtc's PipeWire capturer and the portal session it opens.
+            "*/desktop_capture/*",
         ],
     ),
     (

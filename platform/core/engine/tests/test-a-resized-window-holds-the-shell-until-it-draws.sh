@@ -101,7 +101,7 @@ fi
 # Unstretched, a frame shows at its own scale. A native window's box is in
 # device pixels, so a frame at scale 1 shows that much bigger: zoomed in.
 SURFACE="$ENGINE/src/components/domicile/engine/domicile_engine.cc"
-if grep -q 'frame.metadata.device_scale_factor = shown.scale;' "$SURFACE" &&
+if grep -q 'frame.metadata = WindowFrameMetadata(shown.scale, ' "$SURFACE" &&
   ! grep -q 'frame.metadata.device_scale_factor = 1.f;' "$SURFACE"; then
   ok "at the page's scale, not zoomed in"
 else

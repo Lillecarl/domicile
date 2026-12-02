@@ -269,6 +269,10 @@ about once a second, unless a cast shows it.
 - **Casts:** a hidden window that a cast shows holds nothing and is not
   suspended, so the cast keeps its frame rate (`HeldFrames::cast`). When its
   last cast ends, it is held and suspended again.
+- **Viz does not throttle them:** each window frame sets
+  `may_throttle_if_undrawn_frames = false` (`common/window_frame.h`).
+  Throttled, viz returns an undrawn frame's timing once a second, and the sink,
+  which counts a frame in viz until then, sends a frame a second.
 - **A new page** (`hello`) has hidden nothing, so every window is shown.
   Otherwise a shell that never reports boxes would leave them suspended.
 - **Cost:** a window shown again can take a frame or two to appear. Its

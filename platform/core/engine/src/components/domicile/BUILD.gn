@@ -63,6 +63,8 @@ source_set("browser") {
     "//ui/gfx",
     "//ui/gfx/geometry",
   ]
+
+  deps = [ ":window_frame" ]
 }
 
 # Which browser window's root frame sink shows a display, for a display
@@ -372,6 +374,17 @@ source_set("synced_frame") {
   public_deps = [ "//components/viz/common" ]
 
   deps = [ "//base" ]
+}
+
+# The metadata of a frame showing a client's window. Wanted by both window
+# sinks: the engine library's and the browser-held one.
+source_set("window_frame") {
+  sources = [
+    "common/window_frame.cc",
+    "common/window_frame.h",
+  ]
+
+  public_deps = [ "//components/viz/common" ]
 }
 
 # Where each forwarded key's release goes, and which presses were taken as
@@ -2119,6 +2132,7 @@ source_set("unit_tests") {
     "common/theme_unittest.cc",
     "common/unaccelerated_motion_unittest.cc",
     "common/warp_landing_unittest.cc",
+    "common/window_frame_unittest.cc",
     "spike/window_diff_unittest.cc",
   ]
 
@@ -2218,6 +2232,7 @@ source_set("unit_tests") {
     ":web_view_partition",
     ":web_view_url",
     ":will_navigate",
+    ":window_frame",
     "//cc/domicile:display_regions",
     "//cc/domicile:unit_tests",
     "//components/domicile/mojom",

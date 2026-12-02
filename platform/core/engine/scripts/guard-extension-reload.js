@@ -71,15 +71,27 @@ export const HostShell = (_root, desktop) => {
     document.body.append(view);
   };
 
-  // The first list is empty, so this opens the windows; later ones hold them.
+  // Opens the windows once the first window list has come (it is empty) and
+  // the desk's profiles name `work`. The engine routes a window by the
+  // profiles it has when the window opens (ProfileForUrl), and to the default
+  // profile before the compositor's list arrives, so `second` would open
+  // there too.
+  let listed = false;
   let opened = false;
+  const open = () => {
+    const known = (host.browserProfiles ?? []).some(({ id }) => id === "work");
+    if (opened || !listed || !known) {
+      return;
+    }
+    opened = true;
+    host.openBrowserWindow(first);
+    host.openBrowserWindow(second);
+  };
+  host.addEventListener("browserprofileschanged", open);
   const drawn = new Set();
   host.addEventListener("browserwindowschanged", () => {
-    if (!opened) {
-      opened = true;
-      host.openBrowserWindow(first);
-      host.openBrowserWindow(second);
-    }
+    listed = true;
+    open();
     for (const window of host.browserWindows ?? []) {
       if (!drawn.has(window.id)) {
         draw(window.id, drawn.size);

@@ -25,6 +25,16 @@ expect() { # what, want, got
   fi
 }
 
+# Waits for a file to hold at least n whole lines, for up to 30s: a fixed sleep
+# loses the race on a loaded runner.
+wait_for_lines() { # file, n
+  local deadline=$((SECONDS + 30))
+  until [ -f "$1" ] && [ "$(wc -l <"$1")" -ge "$2" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 0.05
+  done
+}
+
 LOG="$WORK/shell.log"
 
 # siso's lines, as engine-release.yml's log shows them.
@@ -65,7 +75,7 @@ expect "--total counts the whole job's steps across a restart" \
 printf '[600/1200] 20m00.00s F CXX obj/x.o\n' >"$LOG"
 "$PROGRESS_SH" --every 0.2 "$LOG" >"$WORK/every" &
 watcher=$!
-sleep 1
+wait_for_lines "$WORK/every" 2
 kill "$watcher"
 wait "$watcher" 2>/dev/null
 reports="$(grep -c '^build progress: 600/1200 steps (50%)' "$WORK/every")"
@@ -95,7 +105,7 @@ chmod +x "$WORK/bin/curl"
 WORK_DIR="$WORK" PATH="$WORK/bin:$PATH" GH_TOKEN=t GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=7 \
   GITHUB_WORKFLOW=Engine "$PROGRESS_SH" --every 0.2 --status abc "$LOG" >/dev/null &
 watcher=$!
-sleep 0.5
+wait_for_lines "$WORK/posted" 1
 kill "$watcher"
 wait "$watcher" 2>/dev/null
 expect "--status posts the report as a pending status" \
@@ -107,7 +117,8 @@ printf '#!/usr/bin/env bash\necho "curl: (22) 403" >&2\nexit 22\n' >"$WORK/bin/c
 PATH="$WORK/bin:$PATH" GH_TOKEN=t GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=7 \
   GITHUB_WORKFLOW=Engine "$PROGRESS_SH" --every 0.2 --status abc "$LOG" >"$WORK/refused" &
 watcher=$!
-sleep 1
+# Two reports, each followed by its refusal.
+wait_for_lines "$WORK/refused" 4
 kill "$watcher"
 wait "$watcher" 2>/dev/null
 reports="$(grep -c '^build progress: ' "$WORK/refused")"

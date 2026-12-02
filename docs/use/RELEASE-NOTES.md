@@ -57,6 +57,7 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 
 ### Fixes
 
+- The launcher's preview of a site or search is signed in with your default profile, so it shows the page you'll get. Private rows still preview privately.
 - Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.
 - Sharing an Electron app's window, such as Claude's, from a call in Slack or a browser window shows the whole window. Before, the share showed only its frame, without the chat.
 - An agent opens its windows on a workspace of its own even when its app shows it the desktop's instructions late, instead of on the one you're using. Asking for a workspace manganese doesn't have says they are 1 to 10.

@@ -1243,8 +1243,9 @@ describe("Launcher", () => {
       ).toBeInTheDocument();
     });
 
-    it("shows the highlighted site in a private view of its own", async () => {
-      // Private, so a page the user only looked at leaves nothing behind.
+    it("shows the highlighted site signed in, in the default profile", async () => {
+      // Neither private nor in a profile, so the page has the default
+      // profile's cookies, as the browser does.
       using panel = launcher();
 
       await panel.user.type(panel.box(), "example.com");
@@ -1253,7 +1254,23 @@ describe("Launcher", () => {
       );
 
       expect(view.tagName).toBe("WEBVIEW");
-      expect(view.hasAttribute("private")).toBe(true);
+      expect(view.hasAttribute("private")).toBe(false);
+      expect(view.hasAttribute("profile")).toBe(false);
+    });
+
+    it("shows the private row beside it in a private view", async () => {
+      // So a page the user only looked at privately leaves nothing behind.
+      using panel = launcher();
+
+      await panel.user.type(panel.box(), "example.com");
+      await panel.rows();
+      await panel.user.keyboard("{ArrowDown}");
+
+      expect(
+        (
+          await within(previewPane()).findByTitle("https://example.com")
+        ).hasAttribute("private"),
+      ).toBe(true);
     });
 
     it("shows the highlighted bookmark in a signed-in view of its own", async () => {
@@ -1269,7 +1286,7 @@ describe("Launcher", () => {
       expect(view.hasAttribute("private")).toBe(false);
     });
 
-    it("follows the highlight onto a search, in a private view", async () => {
+    it("follows the highlight onto a search, signed in", async () => {
       using panel = launcher();
 
       await panel.user.type(panel.box(), "today");
@@ -1282,7 +1299,7 @@ describe("Launcher", () => {
             "https://google.com/search?q=today",
           )
         ).hasAttribute("private"),
-      ).toBe(true);
+      ).toBe(false);
     });
 
     it("says what the highlighted application is and what it runs", async () => {

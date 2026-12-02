@@ -19,7 +19,8 @@ In this order:
 5. **Files** in your home folder.
 6. **A web search** for what you typed. Always there.
 
-Sites and searches each have a private row beside them. `!p` shows only
+Sites and searches preview signed in with your default profile. Each has a
+private row beside it, which previews privately. `!p` shows only
 private rows. `!g` shows only the Google search, so Enter searches. See [Private windows](BROWSER.md#private-windows).
 
 ## Files

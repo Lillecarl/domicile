@@ -763,7 +763,8 @@ const Placeholder = ({
 /**
  * The preview of the highlighted row.
  *
- * - A site loads in a private `<webview>`, a bookmark in a signed-in one.
+ * - A site loads in a `<webview>` with the default profile's sign-ins, or a
+ *   private one for a private row. A bookmark loads in its own profile.
  *   `keepKeyboardIn` takes back focus from it.
  * - Images, videos, PDFs and songs load from `domicile://home/`. Song tags
  *   are read through the system calls.
@@ -823,7 +824,6 @@ const ChoicePreview = ({
         />
       );
     }
-    // Private, so a page the user only looked at leaves nothing behind.
     case ChoiceKind.Site:
     case ChoiceKind.Search:
     case ChoiceKind.TaggedSearch:
@@ -831,7 +831,7 @@ const ChoicePreview = ({
       return (
         <webview
           className={viewStyles}
-          private=""
+          private={choice.isPrivate ? "" : undefined}
           src={choice.url}
           title={choice.url}
         />

@@ -73,6 +73,7 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 - The clipboard history's Remove button has a trash icon, so it reads as a button, as Forget does on saved Wi-Fi networks. [Clipboard](CLIPBOARD.md)
 - A Wi-Fi network's sign-in page, as at a hotel or an airport, now opens even when the network is slow to answer at first.
 - Switching tabs no longer slides the new tab past the edge of its group.
+- `domicile logs` and `domicile export-logs` include casting's lines and those of `domicile` commands run from a binding.
 - A tab or window drag that the system cancels, such as a touch taken over by a gesture, no longer drops it, and a tab moved along its strip goes back where it was.
 - Element no longer says it is open in another window after you log out and quickly in again.
 - Text files no app claims by type, such as a `.pem` key, open in your text editor instead of saying no app can open them.

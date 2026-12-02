@@ -129,6 +129,8 @@ fn the_journal_is_read_for_every_part_this_boot() {
             "--identifier=domicile-engine",
             "--identifier=domicile-shell",
             "--identifier=domicile-relay",
+            "--identifier=domicile-miracast",
+            "--identifier=domicile-cli",
         ]
     );
 }

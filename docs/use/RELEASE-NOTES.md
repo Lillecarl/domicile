@@ -68,6 +68,7 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 - Choosing a spelling suggestion from the right-click menu in Slack, Claude and other Electron apps replaces the misspelled word, and Cut, Copy and Paste in those menus and in an app's Edit menu work too.
 - Coming back to Claude, or another Electron app whose page is in a view, puts the keyboard back where you were typing, so you no longer click its prompt again.
 - Slack and Claude hear the computer sleep, wake and shut down again, so they reconnect after a suspend.
+- An Electron app's keyboard shortcuts, such as Claude's Ctrl+F, follow your keyboard layout. Before, on Dvorak and other layouts they went by where the key sits on a US keyboard, so Ctrl+, in Claude closed its window.
 - A bar panel easing to a new height, such as when notifications arrive or are cleared, no longer fills the desktop's log with errors.
 - Electron apps that start as you log in, such as Slack and Element, find their saved data even before the desktop has finished loading.
 - The desktop's log no longer shows an error each time the network drops or changes, a site probes for a video-call server that doesn't exist, or a touchpad reports a glitch it already ignored.

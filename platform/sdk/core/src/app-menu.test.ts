@@ -206,12 +206,41 @@ describe(acceleratorOf, () => {
 describe(pressesAccelerator, () => {
   const newWindow = acceleratorOf("CmdOrCtrl+Shift+N");
 
-  it("matches the key by where it is, so Shift doesn't change it", () => {
+  it("matches a letter whether or not Shift is held", () => {
     expect(
       newWindow !== undefined &&
         pressesAccelerator(
           newWindow,
           keys({ code: "KeyN", ctrlKey: true, key: "N", shiftKey: true }),
+        ),
+    ).toBe(true);
+  });
+
+  it("matches a letter or symbol by what the layout types, as Chromium does", () => {
+    const find = acceleratorOf("CmdOrCtrl+F");
+    const settings = acceleratorOf("CmdOrCtrl+,");
+    const close = acceleratorOf("CmdOrCtrl+W");
+    // Programmer Dvorak: F is where US has Y, and the comma where US has W.
+    const dvorakF = keys({ code: "KeyY", ctrlKey: true, key: "f" });
+    const dvorakComma = keys({ code: "KeyW", ctrlKey: true, key: "," });
+
+    expect(find !== undefined && pressesAccelerator(find, dvorakF)).toBe(true);
+    expect(
+      settings !== undefined && pressesAccelerator(settings, dvorakComma),
+    ).toBe(true);
+    expect(close !== undefined && pressesAccelerator(close, dvorakComma)).toBe(
+      false,
+    );
+  });
+
+  it("matches a key a non-Latin layout types by where it is on a US keyboard", () => {
+    const find = acceleratorOf("CmdOrCtrl+F");
+
+    expect(
+      find !== undefined &&
+        pressesAccelerator(
+          find,
+          keys({ code: "KeyF", ctrlKey: true, key: "а" }),
         ),
     ).toBe(true);
   });

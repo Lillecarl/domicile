@@ -17,9 +17,11 @@ export type Accelerator = {
   /** The Super key, which Electron also calls Meta. */
   meta: boolean;
   /**
-   * The key, by where it is on a US keyboard as Chromium's accelerators go:
-   * an uppercase letter, a digit, the character a punctuation key types
-   * unshifted, or a `KeyboardEvent.key` name such as `ArrowUp` or `F5`.
+   * The key, as Chromium's accelerators match it on Linux: an uppercase
+   * letter, a digit, a punctuation character, or a `KeyboardEvent.key` name
+   * such as `ArrowUp` or `F5`. A Latin layout's key is what it types there, so
+   * Dvorak's Ctrl+F is the key marked F on it; another layout's is where it
+   * is on a US keyboard.
    */
   key: string;
   /** How a menu shows it, such as `Ctrl+Shift+N`. */
@@ -296,10 +298,23 @@ const PUNCTUATION: Readonly<Record<string, string | undefined>> = {
   Space: " ",
 };
 
-/** The key an event pressed, as `Accelerator.key` names it. */
+/** The characters a key names itself by, as `Accelerator.key` writes them. */
+const TYPED = new Set(Object.values(PUNCTUATION));
+
+/**
+ * The key an event pressed, as `Accelerator.key` names it: the letter, digit
+ * or punctuation the layout typed, or else, as for a non-Latin layout or a
+ * shifted symbol, the key at its place on a US keyboard.
+ */
 const pressedKey = ({ code, key }: KeyLike): string => {
-  const letterOrDigit = /^(?:Key|Digit)(.)$/.exec(code)?.[1];
-  return letterOrDigit ?? PUNCTUATION[code] ?? key;
+  if (/^[a-z]$/i.test(key)) {
+    return key.toUpperCase();
+  } else if (/^[0-9]$/.test(key) || TYPED.has(key)) {
+    return key;
+  } else {
+    const letterOrDigit = /^(?:Key|Digit)(.)$/.exec(code)?.[1];
+    return letterOrDigit ?? PUNCTUATION[code] ?? key;
+  }
 };
 
 /** What of a `KeyboardEvent` an accelerator is matched against. */

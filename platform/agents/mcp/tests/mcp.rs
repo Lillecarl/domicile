@@ -774,11 +774,13 @@ fn page<'a>(
 }
 
 /// What the fake page answers `method` with when a test gives no answer: a
-/// page that has loaded, and an empty result for the rest.
+/// page that has loaded and lays nothing out, and an empty result for the
+/// rest.
 fn unasked(method: &str) -> Value {
     match method {
         "Domicile.loading" => json!({"loading": false}),
         "Accessibility.getFullAXTree" | "Accessibility.getPartialAXTree" => json!({"nodes": []}),
+        "DOMSnapshot.captureSnapshot" => laid_out(&[]),
         _ => json!({}),
     }
 }
@@ -2863,7 +2865,11 @@ fn browser_text_reads_a_pages_words_a_line_a_block_with_headings_and_items_marke
         ran,
         [
             ("Domicile.loading".to_string(), json!({})),
-            ("Accessibility.getFullAXTree".to_string(), json!({}))
+            ("Accessibility.getFullAXTree".to_string(), json!({})),
+            (
+                "DOMSnapshot.captureSnapshot".to_string(),
+                json!({"computedStyles": ["display"]})
+            )
         ]
     );
     assert_eq!(replies[0]["result"]["isError"], false);
@@ -2877,6 +2883,105 @@ fn browser_text_reads_a_pages_words_a_line_a_block_with_headings_and_items_marke
     );
 }
 
+/// DOMSnapshot.captureSnapshot's answer, asked for each element's display,
+/// for a document laying out `elements`: each a backend node id and its
+/// display.
+fn laid_out(elements: &[(u64, &str)]) -> Value {
+    let strings: Vec<&str> = elements.iter().map(|(_, display)| *display).collect();
+    json!({
+        "strings": strings,
+        "documents": [{
+            "nodes": {"backendNodeId": elements.iter().map(|(element, _)| element).collect::<Vec<_>>()},
+            "layout": {
+                "nodeIndex": (0..elements.len()).collect::<Vec<_>>(),
+                "styles": (0..elements.len()).map(|index| [index]).collect::<Vec<_>>(),
+            },
+        }],
+    })
+}
+
+#[test]
+fn browser_text_runs_inline_elements_on_within_their_line_whatever_their_role() {
+    // As Wikipedia lays out a footnote and an infobox: spans the engine
+    // exposes as generic, around the footnote's brackets and its bold words.
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2", "20", "40", "42", "44", "47", "49"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "paragraph"}, "childIds": ["3", "4", "6", "7", "13", "14", "15"], "backendDOMNodeId": 2},
+        {"nodeId": "3", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "The "}, "childIds": [], "backendDOMNodeId": 3},
+        {"nodeId": "4", "ignored": false, "role": {"value": "generic"}, "childIds": ["5"], "backendDOMNodeId": 4},
+        {"nodeId": "5", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Web"}, "childIds": [], "backendDOMNodeId": 5},
+        {"nodeId": "6", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": " is a system."}, "childIds": [], "backendDOMNodeId": 6},
+        {"nodeId": "7", "ignored": false, "role": {"value": "superscript"}, "childIds": ["8"], "backendDOMNodeId": 7},
+        {"nodeId": "8", "ignored": false, "role": {"value": "link"}, "childIds": ["9", "11", "12"], "backendDOMNodeId": 8},
+        {"nodeId": "9", "ignored": false, "role": {"value": "generic"}, "childIds": ["10"], "backendDOMNodeId": 9},
+        {"nodeId": "10", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "["}, "childIds": [], "backendDOMNodeId": 10},
+        {"nodeId": "11", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "1"}, "childIds": [], "backendDOMNodeId": 11},
+        {"nodeId": "12", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "]"}, "childIds": [], "backendDOMNodeId": 12},
+        {"nodeId": "13", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": " It grew."}, "childIds": [], "backendDOMNodeId": 13},
+        {"nodeId": "14", "ignored": false, "role": {"value": "LineBreak"}, "name": {"value": "\n"}, "childIds": [], "backendDOMNodeId": 14},
+        {"nodeId": "15", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Then more."}, "childIds": [], "backendDOMNodeId": 15},
+        {"nodeId": "20", "ignored": false, "role": {"value": "table"}, "childIds": ["21"], "backendDOMNodeId": 20},
+        {"nodeId": "21", "ignored": false, "role": {"value": "row"}, "childIds": ["22", "24"], "backendDOMNodeId": 21},
+        {"nodeId": "22", "ignored": false, "role": {"value": "rowheader"}, "childIds": ["23"], "backendDOMNodeId": 22},
+        {"nodeId": "23", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Capital"}, "childIds": [], "backendDOMNodeId": 23},
+        {"nodeId": "24", "ignored": false, "role": {"value": "cell"}, "childIds": ["25", "28"], "backendDOMNodeId": 24},
+        {"nodeId": "25", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Washington, D.C."}, "childIds": [], "backendDOMNodeId": 25},
+        {"nodeId": "28", "ignored": false, "role": {"value": "generic"}, "childIds": ["29"], "backendDOMNodeId": 28},
+        {"nodeId": "29", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "[a]"}, "childIds": [], "backendDOMNodeId": 29},
+        // A link laid out as a block, and divs that the engine leaves out of
+        // its tree but lays out as blocks, start lines of their own.
+        {"nodeId": "40", "ignored": false, "role": {"value": "link"}, "childIds": ["41"], "backendDOMNodeId": 40},
+        {"nodeId": "41", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Main page"}, "childIds": [], "backendDOMNodeId": 41},
+        {"nodeId": "42", "ignored": true, "role": {"value": "none"}, "childIds": ["43"], "backendDOMNodeId": 42},
+        {"nodeId": "43", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "one"}, "childIds": [], "backendDOMNodeId": 43},
+        {"nodeId": "44", "ignored": true, "role": {"value": "none"}, "childIds": ["45"], "backendDOMNodeId": 44},
+        {"nodeId": "45", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "two"}, "childIds": [], "backendDOMNodeId": 45},
+        // One with no display, as one not laid out, goes by its role.
+        {"nodeId": "47", "ignored": false, "role": {"value": "emphasis"}, "childIds": ["48"], "backendDOMNodeId": 47},
+        {"nodeId": "48", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "three"}, "childIds": [], "backendDOMNodeId": 48},
+        {"nodeId": "49", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": " four"}, "childIds": [], "backendDOMNodeId": 49}
+    ]});
+    let snapshot = laid_out(&[
+        (1, "block"),
+        (2, "block"),
+        (4, "inline"),
+        (7, "inline"),
+        (8, "inline"),
+        (9, "inline"),
+        (20, "table"),
+        (21, "table-row"),
+        (22, "table-cell"),
+        (24, "table-cell"),
+        (14, "inline"),
+        (28, "inline"),
+        (40, "block"),
+        (42, "block"),
+        (44, "block"),
+    ]);
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("browser_text", json!({"window": "w1"}))],
+        page(
+            &[
+                ("Accessibility.getFullAXTree", tree),
+                ("DOMSnapshot.captureSnapshot", snapshot),
+            ],
+            &mut ran,
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "The Web is a system.[1] It grew.\n\
+         Then more.\n\
+         Capital | Washington, D.C.[a]\n\
+         Main page\n\
+         one\n\
+         two\n\
+         three four\n"
+    );
+}
+
 #[test]
 fn browser_text_of_a_long_page_is_cut_at_a_line_and_says_how_to_read_on() {
     // A hundred lines of 1,000 characters and a line break each.
@@ -2886,7 +2991,7 @@ fn browser_text_of_a_long_page_is_cut_at_a_line_and_says_how_to_read_on() {
     let replies = served(
         &[
             call("browser_text", json!({"window": "w1"})),
-            call("browser_text", json!({"window": "w1", "from": 49_049})),
+            call("browser_text", json!({"window": "w1", "from": 39_039})),
             call("browser_text", json!({"window": "w1", "from": 100_100})),
         ],
         changing_page(vec![paragraphs(&lines)]),
@@ -2895,15 +3000,17 @@ fn browser_text_of_a_long_page_is_cut_at_a_line_and_says_how_to_read_on() {
     assert!(first.starts_with("0000a"), "{first}");
     assert!(
         first.ends_with(&format!(
-            "{}\n… cut at character 49049 of 100100: read on with browser_text's from 49049\n",
-            lines[48]
+            "{}\n… cut at character 39039 of 100100: read on with browser_text's from 39039\n",
+            lines[38]
         )),
         "{first}"
     );
+    // Claude Code spills an answer over 50,000 characters into a file.
+    assert!(texts(&replies[0]).chars().count() < 50_000);
     let second = replies[1]["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(second.starts_with("0049a"), "{second}");
+    assert!(second.starts_with("0039a"), "{second}");
     assert!(
-        second.ends_with("read on with browser_text's from 98098\n"),
+        second.ends_with("read on with browser_text's from 78078\n"),
         "{second}"
     );
     assert_eq!(

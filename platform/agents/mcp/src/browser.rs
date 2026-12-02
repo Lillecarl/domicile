@@ -37,9 +37,11 @@ pub(super) const SHELL: &str = domicile_protocol::SHELL_WINDOW;
 const LONGEST: usize = 200;
 
 /// The most a snapshot answers in bytes, or `browser_text` in characters,
-/// before it is cut: about 12,000 tokens, which a client reads in one go
-/// rather than spilling it into a file the agent then has to search.
-const MOST_ANSWER: usize = 50_000;
+/// before it is cut: about 10,000 tokens. Claude Code spills an answer over
+/// 50,000 characters into a file the agent then has to search, so this
+/// leaves room under that for the lines said around it, such as where it
+/// was cut.
+const MOST_ANSWER: usize = 40_000;
 
 /// How long a read waits for a page to stop loading, and `open` for its
 /// window to be listed.
@@ -1364,7 +1366,8 @@ fn shortened(text: &str) -> String {
     }
 }
 
-/// Roles that run on within a line of text rather than start one.
+/// Roles that run on within a line of text rather than start one, for an
+/// element whose display isn't known.
 const INLINE: [&str; 12] = [
     "StaticText",
     "link",
@@ -1397,7 +1400,60 @@ fn text_of<D: FnMut(&[String]) -> io::Result<Ran>>(
     page.title = tree["nodes"][0]["name"]["value"]
         .as_str()
         .map(str::to_string);
-    Ok(Ok(noted(note, paged(&lines_of(&tree), from))))
+    // Read after the tree, so every element the tree has is laid out in it.
+    let snapshot = sent!(
+        page,
+        "DOMSnapshot.captureSnapshot",
+        json!({"computedStyles": ["display"]})
+    );
+    Ok(displays(&snapshot).map(|displays| noted(note, paged(&lines_of(&tree, &displays), from))))
+}
+
+/// Each laid out element's CSS display in DOMSnapshot.captureSnapshot's
+/// answer, by its backend node id, or why it can't be read. An element left
+/// out, such as one not shown, has none.
+fn displays(snapshot: &Value) -> Result<HashMap<u64, String>, String> {
+    let unreadable = |what: &str| {
+        format!("the page answered a DOM snapshot with {what}, so its layout can't be read")
+    };
+    let strings = snapshot["strings"]
+        .as_array()
+        .ok_or_else(|| unreadable("no strings"))?;
+    let documents = snapshot["documents"]
+        .as_array()
+        .ok_or_else(|| unreadable("no documents"))?;
+    let mut displays = HashMap::new();
+    for document in documents {
+        let (Some(elements), Some(laid_out), Some(styles)) = (
+            document["nodes"]["backendNodeId"].as_array(),
+            document["layout"]["nodeIndex"].as_array(),
+            document["layout"]["styles"].as_array(),
+        ) else {
+            return Err(unreadable(&format!("a document it can't read: {document}")));
+        };
+        for (index, style) in laid_out.iter().zip(styles) {
+            let element = index
+                .as_u64()
+                .and_then(|index| elements.get(usize::try_from(index).ok()?))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    unreadable(&format!("layout node {index} it holds no element for"))
+                })?;
+            let display = style[0]
+                .as_u64()
+                .and_then(|index| strings.get(usize::try_from(index).ok()?))
+                .and_then(Value::as_str)
+                .ok_or_else(|| unreadable(&format!("a style it can't read: {style}")))?;
+            displays.insert(element, display.to_string());
+        }
+    }
+    Ok(displays)
+}
+
+/// Whether CSS display `display` runs on within a line of text rather than
+/// starting one: an inline box, or one that draws no box of its own.
+fn runs_inline(display: &str) -> bool {
+    display.starts_with("inline") || display.starts_with("ruby") || display == "contents"
 }
 
 /// `lines` from character `from`, each with its line break, up to the last
@@ -1445,7 +1501,9 @@ fn paged(lines: &[String], from: usize) -> String {
 /// each block, such as a paragraph or a list item, on a line of its own, its
 /// spaces run together. A heading starts with a # for each level, a list item
 /// with "- ", and a table's cells share their row's line, split by " | ".
-fn lines_of(tree: &Value) -> Vec<String> {
+/// An element whose display in `displays` is inline, such as a span, runs on
+/// within its line whatever its role.
+fn lines_of(tree: &Value, displays: &HashMap<u64, String>) -> Vec<String> {
     let nodes: Vec<&Value> = tree["nodes"]
         .as_array()
         .map_or(Vec::new(), |nodes| nodes.iter().collect());
@@ -1455,7 +1513,7 @@ fn lines_of(tree: &Value) -> Vec<String> {
         .collect();
     let mut text = Text::default();
     if let Some(root) = nodes.first() {
-        write_text(root, &by_id, &mut text);
+        write_text(root, &by_id, displays, &mut text);
     }
     text.end_line();
     text.lines
@@ -1492,17 +1550,32 @@ impl Text {
     }
 }
 
-fn write_text(node: &Value, by_id: &HashMap<&str, &Value>, text: &mut Text) {
+fn write_text(
+    node: &Value,
+    by_id: &HashMap<&str, &Value>,
+    displays: &HashMap<u64, String>,
+    text: &mut Text,
+) {
     let role = node["role"]["value"].as_str().unwrap_or("");
     // A list item's marker repeats its "- "; a text's boxes repeat it.
     if role == "ListMarker" || role == "InlineTextBox" {
         return;
     }
-    let ignored = node["ignored"].as_bool().unwrap_or(false);
-    if ignored {
-        // Hidden itself, but what it holds may show.
+    let display = node["backendDOMNodeId"]
+        .as_u64()
+        .and_then(|element| displays.get(&element));
+    if node["ignored"].as_bool().unwrap_or(false) {
+        // Hidden itself, but what it holds may show, on a line of its own
+        // when it is laid out as a block.
         if role != "StaticText" {
-            write_children(node, by_id, text);
+            let block = display.is_some_and(|display| !runs_inline(display));
+            if block {
+                text.end_line();
+            }
+            write_children(node, by_id, displays, text);
+            if block {
+                text.end_line();
+            }
         }
         return;
     }
@@ -1510,15 +1583,21 @@ fn write_text(node: &Value, by_id: &HashMap<&str, &Value>, text: &mut Text) {
         text.push(node["name"]["value"].as_str().unwrap_or(""));
         return;
     }
-    if INLINE.contains(&role) {
-        write_children(node, by_id, text);
-        return;
-    }
     if CELLS.contains(&role) {
         if !text.line.trim().is_empty() {
             text.line.push_str(" | ");
         }
-        write_children(node, by_id, text);
+        write_children(node, by_id, displays, text);
+        return;
+    }
+    // A line break is laid out inline, but ends its line.
+    let inline = role != "LineBreak"
+        && match display {
+            Some(display) => runs_inline(display),
+            None => INLINE.contains(&role),
+        };
+    if inline {
+        write_children(node, by_id, displays, text);
         return;
     }
     text.end_line();
@@ -1536,14 +1615,19 @@ fn write_text(node: &Value, by_id: &HashMap<&str, &Value>, text: &mut Text) {
         "listitem" => text.mark = "- ".to_string(),
         _ => {}
     }
-    write_children(node, by_id, text);
+    write_children(node, by_id, displays, text);
     text.end_line();
 }
 
-fn write_children(node: &Value, by_id: &HashMap<&str, &Value>, text: &mut Text) {
+fn write_children(
+    node: &Value,
+    by_id: &HashMap<&str, &Value>,
+    displays: &HashMap<u64, String>,
+    text: &mut Text,
+) {
     for child in node["childIds"].as_array().into_iter().flatten() {
         if let Some(child) = child.as_str().and_then(|id| by_id.get(id)) {
-            write_text(child, by_id, text);
+            write_text(child, by_id, displays, text);
         }
     }
 }

@@ -10,11 +10,16 @@ import { runCommand } from "./run-command";
 /**
  * Each package's policy is the `policy` key of the manifest of this name at the
  * package's root: its layer and clusters, which test/architecture checks, and
- * the capabilities its shipped code uses and every network address it names,
- * which the gate checks and the engine's choke point will read at run time.
+ * what its code uses (in the old format, its capabilities) and every network
+ * address it names, which the gate checks and the engine will read at run
+ * time.
  * See docs/PACKAGE-POLICY.md.
  */
 export const POLICY_FILE = "package.json";
+
+/** The path of the package.json holding the policy of the package at `root`. */
+export const manifestOf = (root: string): string =>
+  root === "." ? POLICY_FILE : `${root}/${POLICY_FILE}`;
 
 /** What a desktop does with an endpoint. */
 export const KINDS = [
@@ -24,26 +29,27 @@ export const KINDS = [
   "build-only",
 ] as const;
 
-/** How many uses of an entry listed by file each file has. */
+/** How many uses of an entry each file has. */
 const FILES = z.record(z.string(), z.number().int().positive());
 
 /**
- * One of the lists of what a package's code uses (`env`, `programs`, `eval`,
- * `globals`; see ./uses): each entry with why. A name built at run time is
- * `{}`, and it, an `eval` and a `globals` entry list each file using them.
- * Read and shown by approve; not yet enforced, which `capabilities` still is.
+ * One entry of a list, or the network: why, and each file using it. The files
+ * are optional, and the network may be a sentence, until the old format goes.
  */
-const LIST = z
-  .record(
-    z.string(),
-    z.strictObject({ files: FILES.optional(), why: z.string() }),
-  )
-  .optional();
+const ENTRY = z.strictObject({ files: FILES.optional(), why: z.string() });
+
+/**
+ * One of the lists of what a package's code uses (`env`, `programs`, `eval`,
+ * `globals`; see ./uses): each entry with why and each file using it. A name
+ * built at run time is `{}`.
+ */
+const LIST = z.record(z.string(), ENTRY).optional();
 
 /** One package's policy. See `PackagePolicy` in ./policy. */
 export const PACKAGE_POLICY = z.strictObject({
-  // Each capability with why the package needs it: empty only for one the
-  // generator added, which the tree test refuses until someone says why.
+  // The old format's capabilities, each with why the package needs it: empty
+  // only for one the generator added, which the tree test refuses until
+  // someone says why.
   capabilities: z.partialRecord(z.enum(CAPABILITIES), z.string()).optional(),
   // test/architecture's: written by hand, kept as they are here.
   clusterReason: z.string().optional(),
@@ -76,8 +82,9 @@ export const PACKAGE_POLICY = z.strictObject({
   globals: LIST,
   layer: z.string().optional(),
   layerExceptions: z.record(z.string(), z.string()).optional(),
-  // Why the package uses the network at all; where to is `endpoints`.
-  network: z.string().optional(),
+  // Why the package uses the network, and each file using it; where to is
+  // `endpoints`.
+  network: z.union([z.string(), ENTRY]).optional(),
   programs: LIST,
   typeClusterReasons: z.record(z.string(), z.string()).optional(),
 });
@@ -130,12 +137,12 @@ export const readPolicyAt = async (
   );
   const policies = await Promise.all(
     roots
-      .filter((root) => files.has(`${root}/${POLICY_FILE}`))
+      .filter((root) => files.has(manifestOf(root)))
       .map(async (root): Promise<[string, PackagePolicy][]> => {
         const text = await runCommand([
           "git",
           "show",
-          `${commit}:${root}/${POLICY_FILE}`,
+          `${commit}:${manifestOf(root)}`,
         ]);
         let json: unknown;
         try {

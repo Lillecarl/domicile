@@ -131,6 +131,51 @@ describe("describePolicyChange", () => {
     ]);
   });
 
+  it("reads the network moved from a sentence to an entry counting its files", () => {
+    const use = placed("network", undefined, "pkg/src/a.ts", 2, "fetch(url);");
+    const read = (before: unknown, after: unknown) =>
+      describePolicyChange(
+        "pkg",
+        {
+          after: manifest({ network: after }),
+          before: manifest({ network: before }),
+          path: "pkg/package.json",
+        },
+        [],
+        [use],
+      );
+    expect(
+      read("Fetches the feed.", {
+        files: { "src/a.ts": 1 },
+        why: "Fetches the feed.",
+      }),
+    ).toEqual([
+      {
+        check:
+          "Read each use in these files. Is the why true, and does the package need the network here? Each address it names is listed under endpoints.",
+        key: "network",
+        op: "changed",
+        title: "May use the network: which files, and how often, changed",
+        was: "",
+        where: ["pkg/src/a.ts:2  fetch(url);"],
+        why: "src/a.ts (1)",
+      },
+    ]);
+    expect(
+      read(undefined, { files: { "src/a.ts": 1 }, why: "Fetches the feed." }),
+    ).toEqual([
+      {
+        check:
+          "Is the why true, and does the package need the network here? Each address it names is listed under endpoints.",
+        key: "network",
+        op: "added",
+        title: "May use the network, in src/a.ts (1)",
+        where: ["pkg/src/a.ts:2  fetch(url);"],
+        why: "Fetches the feed.",
+      },
+    ]);
+  });
+
   it("reads an added capability with its why, and where the change uses it", () => {
     expect(
       describePolicyChange(

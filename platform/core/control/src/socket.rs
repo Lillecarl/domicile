@@ -3,7 +3,8 @@
 //! The path is `$XDG_RUNTIME_DIR/domicile-ipc.<pid>.sock`, exported to child
 //! processes as [`VARIABLE`]. As with sway's `SWAYSOCK`, a per-instance name
 //! lets several desktops run in one session. Without the variable, a client
-//! uses the one desktop answering in the runtime directory ([`advertised`]).
+//! uses the one desktop answering in the runtime directory, its user's own
+//! when it has none ([`advertised`]).
 //! The desktop serves it in `domicile_launch::control_socket`.
 
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -62,7 +63,8 @@ pub enum NotInADesktop {
 const FOUND_WITHIN: Duration = Duration::from_millis(500);
 
 /// The control socket path from [`VARIABLE`], or else the one desktop
-/// answering in `runtime_dir`, the caller's `XDG_RUNTIME_DIR`.
+/// answering in `runtime_dir`, the caller's `XDG_RUNTIME_DIR`, or its
+/// user's own runtime directory when it has none.
 ///
 /// The search lets a program started outside the desktop's environment, such
 /// as an agent's app's `domicile mcp`, reach it. It never picks among several
@@ -84,10 +86,11 @@ pub fn advertised(said: Option<&str>, runtime_dir: Option<&str>) -> Result<PathB
     }
 }
 
-/// The control sockets of the desktops answering in `runtime_dir`, sorted.
+/// The control sockets of the desktops answering in `runtime_dir`, or its
+/// user's own runtime directory when it is `None`, sorted.
 /// A socket a dead desktop left behind is not among them.
 pub fn running_desktops(runtime_dir: Option<&str>) -> Result<Vec<PathBuf>, NotInADesktop> {
-    let base = runtime_dir.map_or_else(std::env::temp_dir, PathBuf::from);
+    let base = searched(runtime_dir, Path::new(USERS_RUNTIME_DIRS), user());
     let unreadable = |why: std::io::Error| NotInADesktop::Unreadable {
         dir: base.display().to_string(),
         kind: why.kind(),
@@ -107,6 +110,33 @@ pub fn running_desktops(runtime_dir: Option<&str>) -> Result<Vec<PathBuf>, NotIn
     }
     answering.sort();
     Ok(answering)
+}
+
+/// Where logind makes each user's runtime directory, named by uid.
+const USERS_RUNTIME_DIRS: &str = "/run/user";
+
+/// The directory to look for desktops in: `runtime_dir`, or, when the caller
+/// has none, user `uid`'s own under `users`, where logind makes it. An app
+/// such as Codex starts its servers with a trimmed environment, which leaves
+/// `XDG_RUNTIME_DIR` out while the desktop's socket is there. With neither, the
+/// temp directory, where [`address`] puts a desktop's socket.
+fn searched(runtime_dir: Option<&str>, users: &Path, uid: u32) -> PathBuf {
+    if let Some(runtime_dir) = runtime_dir {
+        return PathBuf::from(runtime_dir);
+    }
+    let own = users.join(uid.to_string());
+    match own.is_dir() {
+        true => own,
+        false => std::env::temp_dir(),
+    }
+}
+
+/// The uid this process runs as: the owner of its own `/proc` entry.
+fn user() -> u32 {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::metadata("/proc/self")
+        .expect("a process can read its own /proc entry")
+        .uid()
 }
 
 /// Whether a desktop answers at `path`, within [`FOUND_WITHIN`].
@@ -273,5 +303,37 @@ fn unreachable_desktop(path: &Path, why: &std::io::Error) -> AskError {
             kind,
             path: path.display().to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_caller_s_runtime_directory_is_searched() {
+        let users = tempfile::tempdir().unwrap();
+        std::fs::create_dir(users.path().join("1000")).unwrap();
+        assert_eq!(
+            searched(Some("/run/elsewhere"), users.path(), 1000),
+            PathBuf::from("/run/elsewhere")
+        );
+    }
+
+    #[test]
+    fn with_no_runtime_directory_the_user_s_own_is_searched() {
+        // Codex starts its servers without XDG_RUNTIME_DIR.
+        let users = tempfile::tempdir().unwrap();
+        std::fs::create_dir(users.path().join("1000")).unwrap();
+        assert_eq!(
+            searched(None, users.path(), 1000),
+            users.path().join("1000")
+        );
+    }
+
+    #[test]
+    fn with_no_runtime_directory_at_all_the_temp_directory_is_searched() {
+        let users = tempfile::tempdir().unwrap();
+        assert_eq!(searched(None, users.path(), 1000), std::env::temp_dir());
     }
 }

@@ -12,6 +12,7 @@ scripts report failures.
 | `src/protocol.ts`, `src/chrome-message.ts`, `src/newline-frames.ts`, `src/host-stream.ts` | Parsing host lines over `src/wire.ts`, and writing the chrome's. |
 | `tests/*.sh` | The end-to-end checks, run by `test:e2e`. |
 | `lib/harness.sh`, `lib/test-client.sh` | Sourced by the checks: the compositor-liveness bail and the Wayland test client build. |
+| `lib/nix-build.sh` | Sourced by the checks: `nix_build`, which fails the check with nix's error when a build fails. |
 | `lib/nix-test.sh`, `lib/nix-test.nix` | Build a package's nix check or NixOS VM test. See [Nix and VM tests](#nix-and-vm-tests). |
 | `src/verdicts.ts` | Checks that shell checks report failures through `lib/harness.sh`. See [Script verdicts](docs/SCRIPT-VERDICTS.md). |
 

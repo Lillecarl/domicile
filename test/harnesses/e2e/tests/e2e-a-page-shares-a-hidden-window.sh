@@ -22,6 +22,8 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 # shellcheck source=test/harnesses/e2e/lib/harness.sh
 . "$ROOT/test/harnesses/e2e/lib/harness.sh"
+# shellcheck source=test/harnesses/e2e/lib/nix-build.sh
+. "$ROOT/test/harnesses/e2e/lib/nix-build.sh"
 # shellcheck source=test/harnesses/e2e/lib/test-client.sh
 . "$ROOT/test/harnesses/e2e/lib/test-client.sh"
 
@@ -32,24 +34,21 @@ command -v nix >/dev/null || {
 
 # The tools come from the flake's own nixpkgs, as every other nixpkgs tool here.
 # Each by the output its programs are in: the first one printed can be `man`.
-tool() { # attr^output
-  nix build --inputs-from "$ROOT" --no-link --print-out-paths "nixpkgs#$1"
+tool() { # variable, attr^output
+  nix_build "$1" --inputs-from "$ROOT" "nixpkgs#$2"
 }
 echo "== building the desk and its tools =="
-DESK="$(nix build --no-link --print-out-paths "$ROOT#manganese" | head -1)" || {
-  echo "FAIL: .#manganese would not build"; exit 1; }
-DOMICILE="$(nix build --no-link --print-out-paths "$ROOT#domicile" | head -1)" || {
-  echo "FAIL: .#domicile would not build"; exit 1; }
-DBUS="$(tool dbus^out)"
-PIPEWIRE="$(tool pipewire^out)"
-WIREPLUMBER="$(tool wireplumber^out)"
-PORTAL="$(tool xdg-desktop-portal^out)"
-JQ="$(tool jq^bin)/bin/jq"
-PYTHON="$(tool python3^out)/bin/python3"
+nix_build DESK "$ROOT#manganese"
+nix_build DOMICILE "$ROOT#domicile"
+tool DBUS dbus^out
+tool PIPEWIRE pipewire^out
+tool WIREPLUMBER wireplumber^out
+tool PORTAL xdg-desktop-portal^out
+tool JQ jq^bin
+JQ="$JQ/bin/jq"
+tool PYTHON python3^out
+PYTHON="$PYTHON/bin/python3"
 build_test_client || exit 1
-for built in "$DESK" "$DOMICILE" "$DBUS" "$PIPEWIRE" "$WIREPLUMBER" "$PORTAL"; do
-  [ -d "$built" ] || { echo "FAIL: a tool did not build: '$built'"; exit 1; }
-done
 
 # In /tmp: the engine puts a socket beside its profile, and a deep path passes
 # the 107-byte socket path limit.

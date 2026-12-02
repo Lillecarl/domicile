@@ -63,4 +63,15 @@ describe("useScreenFollowsPointer", () => {
 
     expect(acted).toEqual([]);
   });
+
+  it("leaves the keyboard alone over a window's grab or border on that screen", () => {
+    const acted = followingFromLeft();
+    const grab = document.createElement("div");
+    grab.setAttribute("data-window", "float");
+    document.body.append(grab);
+
+    fireEvent.pointerMove(grab, { clientX: 2000, clientY: 500 });
+
+    expect(acted).toEqual([]);
+  });
 });

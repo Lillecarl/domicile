@@ -60,6 +60,7 @@ An agent that needs a window you're using asks for it on the window, saying why:
 
 ### Fixes
 
+- Holding Meta over the part of a floating window that hangs onto another monitor no longer moves focus to the window under it, so Meta+drag moves the float and Meta+right-drag resizes it there too.
 - The launcher's preview of a site or search is signed in with your default profile, so it shows the page you'll get. Private rows still preview privately.
 - Sharing a window from a call while it is a background tab keeps its frame rate. Before, the share dropped to a frame a second, and could freeze after you showed the window and hid it again.
 - Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.

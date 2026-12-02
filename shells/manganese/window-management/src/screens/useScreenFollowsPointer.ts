@@ -21,10 +21,12 @@ type Options = {
  * empty monitor has no window to enter, so the next window would open on the
  * old one.
  *
- * Ignored over windows, even where a window spills onto another screen, and
- * over the sheet a moving window puts over the desk. Otherwise a float dragged
- * half across would hand focus to the other screen, whose windows would then
- * stack over it.
+ * Ignored over windows, even where a window spills onto another screen, over
+ * the parts drawn outside a window's frame that name it (`data-window`: title
+ * bars, borders, and the grabs held Meta puts over windows), and over the sheet
+ * a moving window puts over the desk. Otherwise a float dragged half across,
+ * or hovered with Meta held, would hand focus to the other screen, whose
+ * windows would then stack over it.
  *
  * Only acts when focus is on another screen, since this runs on every
  * `pointermove`.
@@ -38,7 +40,9 @@ export const useScreenFollowsPointer = ({
     const moved = (event: PointerEvent) => {
       if (
         event.target instanceof Element &&
-        event.target.closest(`[${WINDOW_FRAME}], [${GRABBING_SHEET}]`) !== null
+        event.target.closest(
+          `[${WINDOW_FRAME}], [data-window], [${GRABBING_SHEET}]`,
+        ) !== null
       ) {
         return;
       }

@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use smithay::utils::SERIAL_COUNTER;
 use tracing::warn;
 
+use crate::dev_switches::dev_switch;
 use crate::frame_publishing::Published;
 use crate::latency;
 use crate::latency::{Latency, Step as LatencyStep};
@@ -432,7 +433,7 @@ fn takes_part(measured: Option<&str>, app_id: &str) -> bool {
 pub fn spike_latency_point() -> Option<LatencyPoint> {
     static POINT: std::sync::OnceLock<Option<LatencyPoint>> = std::sync::OnceLock::new();
     *POINT.get_or_init(|| {
-        let raw = std::env::var("DOMICILE_SPIKE_LATENCY").ok()?;
+        let raw = dev_switch(|| std::env::var("DOMICILE_SPIKE_LATENCY").ok())?;
         let raw = raw.trim();
         if raw.eq_ignore_ascii_case("center") {
             return Some(LatencyPoint::Center);
@@ -462,7 +463,7 @@ pub fn spike_latency_point() -> Option<LatencyPoint> {
 fn spike_latency_frame() -> Option<Duration> {
     static FRAME: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
     *FRAME.get_or_init(|| {
-        let raw = std::env::var("DOMICILE_SPIKE_LATENCY_FRAME_MS").ok()?;
+        let raw = dev_switch(|| std::env::var("DOMICILE_SPIKE_LATENCY_FRAME_MS").ok())?;
         let raw = raw.trim();
         if raw.is_empty() {
             return None;
@@ -485,7 +486,7 @@ fn spike_latency_frame() -> Option<Duration> {
 fn spike_latency_budget() -> Option<latency::Budget> {
     static BUDGET: std::sync::OnceLock<Option<latency::Budget>> = std::sync::OnceLock::new();
     *BUDGET.get_or_init(|| {
-        let Ok(raw) = std::env::var("DOMICILE_SPIKE_LATENCY_BUDGET") else {
+        let Some(raw) = dev_switch(|| std::env::var("DOMICILE_SPIKE_LATENCY_BUDGET").ok()) else {
             return Some(latency::Budget::default());
         };
         let parsed = latency::Budget::parse(raw.trim());

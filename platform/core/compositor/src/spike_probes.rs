@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, warn};
 
+use crate::dev_switches::dev_switch;
+
 use std::collections::{HashMap, HashSet};
 
 use crate::engine::{Bounds, Capture};
@@ -252,7 +254,7 @@ impl SpikeProbes {
 /// Opt-in because each readback forces a draw and blocks the submit path.
 fn spike_center_probe() -> bool {
     static CENTER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *CENTER.get_or_init(|| std::env::var_os("DOMICILE_SPIKE_CENTER").is_some())
+    *CENTER.get_or_init(|| dev_switch(|| std::env::var_os("DOMICILE_SPIKE_CENTER")).is_some())
 }
 
 /// Temporary, part of the spike. Points in the browser window to sample, from
@@ -266,7 +268,7 @@ fn spike_center_probe() -> bool {
 fn spike_probe_points() -> &'static [(i32, i32)] {
     static POINTS: std::sync::OnceLock<Vec<(i32, i32)>> = std::sync::OnceLock::new();
     POINTS.get_or_init(|| {
-        let Ok(raw) = std::env::var("DOMICILE_SPIKE_PROBE") else {
+        let Some(raw) = dev_switch(|| std::env::var("DOMICILE_SPIKE_PROBE").ok()) else {
             return Vec::new();
         };
         raw.split(';')
@@ -290,7 +292,7 @@ fn spike_probe_points() -> &'static [(i32, i32)] {
 fn spike_find_colors() -> &'static [u32] {
     static COLORS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
     COLORS.get_or_init(|| {
-        let Ok(raw) = std::env::var("DOMICILE_SPIKE_FIND") else {
+        let Some(raw) = dev_switch(|| std::env::var("DOMICILE_SPIKE_FIND").ok()) else {
             return Vec::new();
         };
         parse_find_colors(&raw)

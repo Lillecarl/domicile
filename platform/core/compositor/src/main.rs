@@ -86,6 +86,7 @@ mod configure_answers;
 mod configured_displays;
 mod cursor_surface;
 mod decorations;
+mod dev_switches;
 mod display_sleep;
 mod dmabuf_descriptor;
 mod dmabuf_import;
@@ -175,6 +176,7 @@ mod windows;
 mod xdg_foreign;
 mod xdg_shell;
 
+use crate::dev_switches::dev_switch;
 use crate::engine_session::EngineSession;
 use crate::frame_callbacks::FrameCallbacks;
 use crate::frame_publishing::Upload;
@@ -1407,13 +1409,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         foreign_toplevels,
         compositor_casts: compositor_casts::CompositorCasts {
             deadline: None,
-            on_title: std::env::var("DOMICILE_CAST_WINDOW")
-                .ok()
+            on_title: dev_switch(|| std::env::var("DOMICILE_CAST_WINDOW").ok())
                 .map(|title| (title, casting::Casting::new(cast_requests.clone()))),
-            on_monitor: std::env::var("DOMICILE_CAST_MONITOR")
-                .ok()
+            on_monitor: dev_switch(|| std::env::var("DOMICILE_CAST_MONITOR").ok())
                 .map(|name| (name, casting::Casting::new(cast_requests))),
-            test_pattern: std::env::var_os("DOMICILE_CAST_TEST_PATTERN")
+            test_pattern: dev_switch(|| std::env::var_os("DOMICILE_CAST_TEST_PATTERN"))
                 .map(|_| casting::TestPattern::default()),
         },
         loop_handle: event_loop.handle(),

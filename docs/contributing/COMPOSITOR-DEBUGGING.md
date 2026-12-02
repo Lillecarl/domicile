@@ -50,7 +50,11 @@ toplevel drew -> app_appeared app_id=app-1
 ## Window, monitor and region casts
 
 `DOMICILE_CAST_WINDOW=<title>` casts the first window that takes that title to
-PipeWire, without the ScreenCast portal. Use it to check the producer
+PipeWire, without the ScreenCast portal. Like every development switch
+(`src/dev_switches.rs`), it works only in a debug build (`cargo build`): a
+release build, which is what ships, never reads it, since it skips the user's
+choice of what to share. A new switch reads its variable through
+`dev_switch` too. Use it to check the producer
 (`src/casting/`) with any PipeWire consumer.
 
 ```sh

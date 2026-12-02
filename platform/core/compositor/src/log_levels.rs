@@ -107,6 +107,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "viewport",
             "thread_priority",
             "spike_probes",
+            "dev_switches",
             "which_engine",
         ],
     ),

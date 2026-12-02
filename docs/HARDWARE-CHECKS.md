@@ -416,6 +416,9 @@ a game, or `virt-viewer` over a guest. One monitor should be rotated
 `guard-display-capture.sh` runs software-composited, so it reads shared
 memory. A dmabuf capture needs a GPU and a monitor.
 
+A debug build only (`cargo build`): a release build never reads
+`DOMICILE_CAST_MONITOR`.
+
 ```sh
 DOMICILE_CAST_MONITOR=<output> domicile …
 pw-link domicile-cast:capture_1 <consumer>:input_1

@@ -275,7 +275,7 @@ impl DomicileCompositor {
     /// out when a screen lights. Measured: a kitty's blinking cursor kept an
     /// Arc A380 drawing with every screen asleep.
     fn hold_frames_in_the_dark(&mut self) {
-        let dark = self.every_screen_is_dark();
+        let dark = self.no_screen_is_lit();
         let released = self.held_frames.set_dark(dark);
         self.send_frames(released);
         if dark && self.held_frames.start_trickling() {
@@ -291,6 +291,15 @@ impl DomicileCompositor {
     /// Whether every screen is off: blanked for idle, or slept on demand.
     fn every_screen_is_dark(&self) -> bool {
         self.the_screens_are_dark() || self.blanking.display_sleep.asleep()
+    }
+
+    /// Whether no screen is lit: every one is dark, or each sleeps by name.
+    /// Sleeping each by name keeps the connectors' desk places, so it is not
+    /// [`every_screen_is_dark`](Self::every_screen_is_dark), but nobody sees
+    /// a window either.
+    fn no_screen_is_lit(&self) -> bool {
+        let displays: Vec<String> = self.engine_displays.iter().map(name_of).collect();
+        self.the_screens_are_dark() || self.blanking.display_sleep.every_one_asleep(&displays)
     }
 
     /// Keep a blanked or sleeping desktop dark after a hotplug.

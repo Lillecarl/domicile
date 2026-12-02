@@ -43,6 +43,13 @@ impl DisplaySleep {
         self.since.take().is_some() || named
     }
 
+    /// Whether every one of the `displays`, by `wl_output` name, is asleep:
+    /// together, or each by name.
+    pub fn every_one_asleep(&self, displays: &[String]) -> bool {
+        self.asleep()
+            || (!displays.is_empty() && displays.iter().all(|display| self.named.contains(display)))
+    }
+
     /// The monitors slept by name.
     pub fn sleeping(&self) -> &[String] {
         &self.named
@@ -194,6 +201,43 @@ mod tests {
         assert!(sleep.wake_one("DP-1"));
         assert!(!sleep.wake_one("DP-1"));
         assert_eq!(sleep.sleeping(), ["eDP-1"]);
+    }
+
+    #[test]
+    fn every_display_slept_by_name_is_every_screen_asleep() {
+        let mut sleep = DisplaySleep::default();
+        sleep.sleep_one("DP-1");
+        sleep.sleep_one("eDP-1");
+        assert!(sleep.every_one_asleep(&["eDP-1".to_owned(), "DP-1".to_owned()]));
+    }
+
+    #[test]
+    fn one_display_awake_is_not_every_screen_asleep() {
+        let mut sleep = DisplaySleep::default();
+        sleep.sleep_one("DP-1");
+        assert!(!sleep.every_one_asleep(&["eDP-1".to_owned(), "DP-1".to_owned()]));
+    }
+
+    #[test]
+    fn a_hotplugged_display_wakes_a_desk_slept_by_name() {
+        // It arrives lit, so there is somebody to draw for again.
+        let mut sleep = DisplaySleep::default();
+        sleep.sleep_one("DP-1");
+        assert!(!sleep.every_one_asleep(&["DP-1".to_owned(), "HDMI-A-1".to_owned()]));
+    }
+
+    #[test]
+    fn no_display_is_not_every_screen_asleep() {
+        let mut sleep = DisplaySleep::default();
+        sleep.sleep_one("DP-1");
+        assert!(!sleep.every_one_asleep(&[]));
+    }
+
+    #[test]
+    fn sleeping_every_screen_together_is_every_one_asleep() {
+        let mut sleep = DisplaySleep::default();
+        sleep.sleep(Instant::now());
+        assert!(sleep.every_one_asleep(&["DP-1".to_owned()]));
     }
 
     #[test]

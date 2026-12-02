@@ -87,7 +87,9 @@ Blanking uses the same path as any layout change,
 - **Windows stop drawing through a blank.** While every screen is dark, each
   window's frame callbacks wait as a hidden window's do and trickle out once
   a second (`HeldFrames::set_dark`); a screen lighting sends them. A window a
-  cast shows draws on.
+  cast shows draws on. Every monitor slept by name counts as dark too
+  (`DisplaySleep::every_one_asleep`); a monitor plugged in lights the desk
+  again.
 - The engine lights a new monitor on its own, so the hotplug path also calls
   `keep_the_screens_dark`. A monitor plugged in while blanked stays off.
 - `crate::idle` holds the clock and is unit-tested. The compositor sends a

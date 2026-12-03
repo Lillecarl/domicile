@@ -107,6 +107,7 @@ TOGETHER=(
   guard-webview-framing
   guard-agent-input-keeps-focus
   guard-webview-page-focus
+  guard-webview-press-keeps-focus
   guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script

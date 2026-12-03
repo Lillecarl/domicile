@@ -7,9 +7,9 @@
 #
 # The shell (guard-webview-page-focus.js) draws a browser window, focuses its
 # `<webview>` so the page has the focus, then calls `window.focus()` in its own
-# document. That makes the shell the focused page, as a press on the shell
-# outside every `<webview>` does. The `<webview>` is still the shell's focused
-# element then, and Blink's page-focus restore
+# document. That makes the shell the focused page, as a press the shell
+# handles outside every `<webview>` does. The `<webview>` is still the shell's
+# focused element then, and Blink's page-focus restore
 # (DispatchEventsOnWindowAndFocusedElement) calls its SetFocused, which for a
 # frame owner focuses the frame: the guest would take the focus straight back
 # and announce `domicile-guest-focus`. A shell raises the browser window on

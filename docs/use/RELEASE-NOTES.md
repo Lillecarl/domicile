@@ -72,6 +72,7 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - A background-tab window you share draws at 60 frames a second, not as fast as it can. Before, it drew hundreds a second for the share, which loaded the computer.
 - Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.
 - Clicking a window while a browser window has the focus gives that window the focus. Before, the browser window's page could take the focus back from the click, and then no window had it.
+- Clicking a browser window's Reload or Back button, or another shell button that leaves the focus where it is, keeps the focus in its page. Before, the click took the focus from the page, and then no window had it.
 - Sharing an Electron app's window, such as Claude's, from a call in Slack or a browser window shows the whole window. Before, the share showed only its frame, without the chat.
 - An agent opens its windows on a workspace of its own even when its app shows it the desktop's instructions late or not at all, as ChatGPT's doesn't, instead of on the one you're using. Asking for a workspace manganese doesn't have says they are 1 to 10.
 - An app's tray menu entry that shows its window, such as "Show Slack", always brings the window forward. Before, the app could hear the click before the desktop let it raise a window.

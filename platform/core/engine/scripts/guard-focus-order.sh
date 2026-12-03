@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# The engine run behind the focus-order guards: where a key goes after a press
+# moves the focus between a native window and a browser window's page.
+#
+#   guard-focus-order.sh /build/chromium/src app-then-key
+#   guard-focus-order.sh /build/chromium/src stale-app
+#
+# guard-focus-app-then-key.sh and guard-focus-stale-app.sh call this; their
+# headers say what each case asserts and what its control is. NEGATIVE=1 runs
+# the control.
+#
+# The shell is guard-focus-order.js, the input is guard-focus-order-drive.py,
+# and the compositor's end of the control socket is the stand-in
+# guard-app-routes-input-compositor.py, which logs every key the engine
+# forwards to a native window. Headless, with no client.
+set -u
+
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=platform/core/engine/scripts/lib-annotate.sh
+. "$SCRIPTS/lib-annotate.sh"
+# shellcheck source=platform/core/engine/scripts/lib-last-words.sh
+. "$SCRIPTS/lib-last-words.sh"
+# shellcheck source=platform/core/engine/scripts/lib-ports.sh
+. "$SCRIPTS/lib-ports.sh"
+# shellcheck source=platform/core/engine/scripts/lib-profile.sh
+. "$SCRIPTS/lib-profile.sh"
+# shellcheck source=platform/core/engine/scripts/lib-broker.sh
+. "$SCRIPTS/lib-broker.sh"
+
+CHROMIUM="${1:-}"
+CASE="${2:-}"
+NAME="guard-focus-$CASE"
+if [ -z "$CHROMIUM" ]; then
+  annotate "$NAME: no path to chromium/src was given"
+  exit 1
+fi
+case "$CASE" in
+  app-then-key | stale-app) ;;
+  *)
+    annotate "guard-focus-order: no case named '$CASE'"
+    exit 2
+    ;;
+esac
+
+NEGATIVE="${NEGATIVE:-0}"
+WHICH=""
+[ "$NEGATIVE" = "1" ] && WHICH="-negative"
+
+OUT="${OUT:-out/Domicile}"
+# Not any other guard's paths: CI runs the guards in one job.
+STEM="/tmp/domicile-focus-$CASE$WHICH"
+BROKER="${BROKER:-$STEM-broker}"
+CONTROL="${CONTROL:-$STEM-control}"
+PROFILE="${PROFILE:-$STEM-profile}"
+ENGINE_LOG="${ENGINE_LOG:-$STEM-engine.log}"
+SOCKET_LOG="${SOCKET_LOG:-$STEM-socket.log}"
+HTTP_LOG="${HTTP_LOG:-$STEM-http.log}"
+DRIVE_LOG="${DRIVE_LOG:-$STEM-drive.log}"
+FOR_SECONDS="${FOR_SECONDS:-90}"
+
+STARTED=()
+cleanup() {
+  if [ ${#STARTED[@]} -gt 0 ]; then
+    kill "${STARTED[@]}" 2>/dev/null
+  fi
+  remove_profile "$PROFILE"
+}
+trap cleanup EXIT
+
+[ -x "$CHROMIUM/$OUT/chrome" ] || {
+  annotate "$NAME: no engine at $CHROMIUM/$OUT/chrome; build it with ./platform/core/engine/scripts/build.sh"
+  exit 1
+}
+command -v python3 >/dev/null || {
+  skip "$NAME: no python3, which serves the page, stands in for the compositor and drives the input"
+  exit 77
+}
+
+fresh_broker
+rm -f "$CONTROL" "$ENGINE_LOG" "$SOCKET_LOG" "$HTTP_LOG" "$DRIVE_LOG"
+rm -rf "$PROFILE"; mkdir -p "$PROFILE"
+
+wait_for_line() { # $1 tries, $2 pattern, $3 file
+  for _ in $(seq 1 "$1"); do
+    grep -qF "$2" "$3" 2>/dev/null && return 0
+    sleep 0.25
+  done
+  return 1
+}
+
+python3 "$SCRIPTS/guard-webview-guest-page.py" --port 0 >"$HTTP_LOG" 2>&1 &
+STARTED+=($!)
+wait_for_line 240 "serving" "$HTTP_LOG" || {
+  annotate_from "$NAME: its page server never came up" "$HTTP_LOG"
+  exit 1
+}
+PORT="$(served_port "$HTTP_LOG")" || {
+  annotate_from "$NAME: its page server never said which port it took" "$HTTP_LOG"
+  exit 1
+}
+
+python3 "$SCRIPTS/guard-app-routes-input-compositor.py" --socket "$CONTROL" \
+  >"$SOCKET_LOG" 2>&1 &
+STARTED+=($!)
+wait_for_line 240 "listening on" "$SOCKET_LOG" || {
+  annotate_from "$NAME: the compositor stand-in never listened on $CONTROL" "$SOCKET_LOG"
+  exit 1
+}
+
+"$CHROMIUM/$OUT/chrome" \
+  --ozone-platform=headless \
+  --disable-gpu \
+  --app="domicile://shell/?src=http://127.0.0.1:$PORT/page" \
+  --domicile-shell-root="$SCRIPTS" \
+  --domicile-shell-module="guard-focus-order.js" \
+  --domicile-control-socket="$CONTROL" \
+  --remote-debugging-port=0 \
+  --no-sandbox --password-store=basic --no-first-run --disable-component-update \
+  --user-data-dir="$PROFILE" \
+  --window-size=1024,768 \
+  --enable-logging=stderr --log-level=0 \
+  --domicile-broker-socket="$BROKER" >"$ENGINE_LOG" 2>&1 &
+STARTED+=($!)
+
+TRIES=$((FOR_SECONDS * 4))
+wait_for_line "$TRIES" "GUARD ready" "$ENGINE_LOG" || {
+  annotate_from "$NAME: the shell never had both windows, so there was nothing to press" "$ENGINE_LOG"
+  last_words "$ENGINE_LOG" >&2
+  exit 1
+}
+DEBUG_PORT="$(devtools_port "$PROFILE" "$TRIES")" || {
+  annotate_from "$NAME: the engine never said which debugging port it took" "$ENGINE_LOG"
+  exit 1
+}
+
+DRIVE=(--port "$DEBUG_PORT" --case "$CASE")
+if [ "$CASE" = "app-then-key" ] && [ "$NEGATIVE" != "1" ]; then
+  DRIVE+=(--at-once)
+elif [ "$CASE" = "stale-app" ] && [ "$NEGATIVE" != "1" ]; then
+  DRIVE+=(--guest)
+fi
+python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 || {
+  annotate_from "$NAME: the input could not be driven" "$DRIVE_LOG"
+  exit 1
+}
+
+VERDICT=$(CASE="$CASE" NEGATIVE="$NEGATIVE" ENGINE_LOG="$ENGINE_LOG" \
+  SOCKET_LOG="$SOCKET_LOG" DRIVE_LOG="$DRIVE_LOG" python3 - <<'PY'
+import json, os, re
+
+def lines(path):
+    with open(path, encoding="utf-8", errors="replace") as log:
+        return log.read().splitlines()
+
+# The closing quote is Chromium's and keeps each match on the message: see
+# guard-windows-state.sh.
+engine = [m.group(1) for line in lines(os.environ["ENGINE_LOG"])
+          for m in [re.search(r'"GUARD ([^"]*)"', line)] if m]
+drive = dict(line.split(" ", 2)[1:] for line in lines(os.environ["DRIVE_LOG"])
+             if line.startswith("DRIVE ") and line.count(" ") >= 2)
+
+keys_to_term = 0
+for line in lines(os.environ["SOCKET_LOG"]):
+    if line.startswith("said: "):
+        try:
+            message = json.loads(line[len("said: "):])
+        except ValueError:
+            continue
+        if (message.get("type") == "key" and message.get("app_id") == "term"
+                and message.get("keycode") == 30 and message.get("pressed")):
+            keys_to_term += 1
+
+guest_keys = sum(1 for line in engine if line.startswith("guest-keydown code=KeyA"))
+shell_keys = engine.count("keydown KeyA")
+control = os.environ["NEGATIVE"] == "1"
+case = os.environ["CASE"]
+
+def verdict(passed, failed):
+    print(("PASS " + passed) if failed is None else ("FAIL " + failed))
+
+said = "term was sent %d key presses, the page heard %d, the shell's document %d; the driver saw %s" % (
+    keys_to_term, guest_keys, shell_keys, drive)
+
+if case == "app-then-key":
+    if drive.get("page-pressed") != "false webview":
+        verdict(None, "the press in the page did not give it the focus (%s), so there was no focus for the next press to take" % said)
+    elif keys_to_term == 1 and guest_keys == 0:
+        verdict("the key after a press on term reached term and not the page (%s)" % said, None)
+    elif control:
+        verdict(None, "with a second between the press and the key, the key still did not reach term alone (%s), so a failing positive run proves nothing" % said)
+    else:
+        verdict(None, "A KEY TYPED AS TERM WAS PRESSED WENT ELSEWHERE: %s. The browser kept the page focused until the shell's renderer answered the press" % said)
+else:
+    if drive.get("closed", "").split(" ")[0] != "true":
+        verdict(None, "closing the browser window did not leave the shell's document with the focus (%s), so the last key had no way to be forwarded" % said)
+    elif shell_keys != 2:
+        verdict(None, "the shell's document heard %d of the two keys (%s), so what term was sent decides nothing" % (shell_keys, said))
+    elif control:
+        if keys_to_term == 2:
+            verdict("with term keeping the keyboard, a key after the window closed reached term (%s)" % said, None)
+        else:
+            verdict(None, "term kept the keyboard but was sent %d of the two keys (%s), so a quiet positive run proves nothing" % (keys_to_term, said))
+    elif drive.get("page-pressed") != "false webview":
+        verdict(None, "the press in the page did not give it the focus (%s)" % said)
+    elif keys_to_term == 1:
+        verdict("a key after the page took the focus and its window closed did not reach term (%s)" % said, None)
+    else:
+        verdict(None, "A KEY WENT TO A WINDOW THAT WAS CLICKED AWAY FROM: %s. The page took the focus from term, and the shell went on forwarding keys to term" % said)
+PY
+)
+
+echo "$VERDICT"
+case "$VERDICT" in
+  PASS*) exit 0 ;;
+esac
+annotate_from "$NAME: ${VERDICT#FAIL }" "$ENGINE_LOG"
+echo "the compositor stand-in said:" >&2
+tail -30 "$SOCKET_LOG" >&2
+echo "the engine's last words:" >&2
+last_words "$ENGINE_LOG" >&2
+exit 1

@@ -115,8 +115,9 @@ test/security/scripts/approve.sh <pull request>
   the findings' fingerprint with your GPG key, and posts the signature as a
   comment.
 - It finds them itself, without waiting on the gate's run: it fetches the pull
-  request's commits into a partial clone under `~/.cache/domicile-approve`
-  (commits and trees, and only the file contents the checks read) and runs
+  request's commits into a throwaway shallow clone (main's tip, the head and
+  the commits back to their merge base: commits and trees, and only the file
+  contents the checks read), and runs
   `src/findings.ts`, the gate's own checks, against them with the policy of
   the flake it was run from: main, for `github:cprussin/domicile#approve`, or
   of the checkout `scripts/approve.sh` is in. If

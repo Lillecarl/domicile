@@ -36,13 +36,13 @@ files="$(gh api --paginate "$compare" --jq '.files[].filename')"
 # What the gate finds at this head, and what to check for each: the flake's
 # gate checks (DOMICILE_GATE_FINDINGS), or without it the checks of the
 # checkout this script is in (after `bun install`), run on the pull request's
-# commits in a clone kept under ~/.cache. It fetches commits and trees, and only the
-# contents the checks read. DOMICILE_GATE_REMOTE overrides where it fetches
-# from. Prints the report, or why there is none, and fails without one: a
-# missing report leaves the diff to judge alone.
+# commits in a throwaway clone. It fetches only main's tip, the head and the
+# commits back to their merge base, without file contents but those the checks
+# read. DOMICILE_GATE_REMOTE overrides where it fetches from. Prints the report,
+# or why there is none, and fails without one: a missing report leaves the
+# diff to judge alone.
 report() {
-  local cache remote out
-  cache="${XDG_CACHE_HOME:-$HOME/.cache}/domicile-approve/${repo//\//-}.git"
+  local cache remote out depth
   remote="${DOMICILE_GATE_REMOTE:-https://github.com/$repo}"
   local findings=("${DOMICILE_GATE_FINDINGS:-}")
   if [ -z "${findings[0]}" ]; then
@@ -54,23 +54,35 @@ report() {
     fi
     findings=(bun "$checkout/test/security/src/findings.ts" --checkout "$checkout")
   fi
-  if [ ! -d "$cache" ]; then
-    out="$(git init -q --bare "$cache" 2>&1 &&
-      git -C "$cache" remote add origin "$remote" 2>&1 &&
-      git -C "$cache" config remote.origin.promisor true 2>&1 &&
-      git -C "$cache" config remote.origin.partialclonefilter blob:none 2>&1)" || {
-      rm -rf "$cache"
-      echo "Couldn't set up a clone in $cache: $out"
-      return 1
-    }
-    echo "Fetching $repo's history once, into $cache..." >&2
-  fi
-  git -C "$cache" remote set-url origin "$remote"
-  out="$(git -C "$cache" fetch -q --no-tags --filter=blob:none origin \
-    "+refs/pull/$pr/head:refs/gate/head" "+refs/heads/$base_ref:refs/gate/base" 2>&1)" || {
-    echo "Couldn't fetch the pull request from $remote: $out"
+  # Run in a subshell, so this goes when it returns.
+  cache="$(mktemp -d)"
+  # Expanded now: `cache` is local, gone by the time the trap runs.
+  # shellcheck disable=SC2064
+  trap "rm -rf -- $(printf %q "$cache")" EXIT
+  out="$(git init -q --bare "$cache" 2>&1 &&
+    git -C "$cache" remote add origin "$remote" 2>&1 &&
+    git -C "$cache" config remote.origin.promisor true 2>&1 &&
+    git -C "$cache" config remote.origin.partialclonefilter blob:none 2>&1)" || {
+    echo "Couldn't set up a clone in $cache: $out"
     return 1
   }
+  # Deeper until the head and main's tip meet, as the checks read the change
+  # from their merge base; then the whole history, if they never do.
+  depth=50
+  while true; do
+    # Past this, all of it: the largest depth git takes.
+    [ "$depth" -le 25600 ] || depth=2147483647
+    out="$(git -C "$cache" fetch -q --no-tags --filter=blob:none --depth="$depth" origin \
+      "+refs/pull/$pr/head:refs/gate/head" "+refs/heads/$base_ref:refs/gate/base" 2>&1)" || {
+      echo "Couldn't fetch the pull request from $remote: $out"
+      return 1
+    }
+    if git -C "$cache" merge-base refs/gate/base refs/gate/head >/dev/null 2>&1 ||
+      [ "$depth" -eq 2147483647 ]; then
+      break
+    fi
+    depth=$((depth * 4))
+  done
   [ "$(git -C "$cache" rev-parse refs/gate/head)" = "$head" ] || {
     echo "The pull request moved while it was read: run approve again."
     return 1

@@ -55,6 +55,8 @@ git -C "$REMOTE" update-ref refs/heads/main "$HEAD_SHA~1"
 git -C "$REMOTE" update-ref refs/pull/7/head "$HEAD_SHA"
 export DOMICILE_GATE_REMOTE="file://$REMOTE"
 export XDG_CACHE_HOME="$WORK/cache"
+export TMPDIR="$WORK/tmp"
+mkdir "$TMPDIR"
 # The gate's checks with this checkout's policy, as the flake wraps them.
 cat > "$WORK/bin/gate-findings" <<STUB
 #!/usr/bin/env bash
@@ -118,8 +120,8 @@ expect "each other finding comes with what to check and its file's diff" "yes" \
 expect "everything else comes last, with the policy file's raw diff" "yes" \
   "$(sed -n '/^── Everything else (4 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
     && [ "$(line_of '── Everything else')" -lt "$(line_of '+{"name":"pkg"')" ] && echo yes || echo no)"
-expect "it keeps its clone, holding no file contents but those the checks read" "yes" \
-  "$(git -C "$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" config remote.origin.partialclonefilter | grep -qx blob:none && echo yes || echo no)"
+expect "it keeps no clone, deleting the one it fetched into" "no " \
+  "$([ -e "$XDG_CACHE_HOME/domicile-approve" ] && echo yes || echo no) $(ls -A "$TMPDIR")"
 expect "it colors each section's heading, each rule and each added policy entry" "yes" \
   "$(grep -q $'^\e\\[1;36m── Why it needs' <<< "$shown" && grep -q $'\e\\[1;33msensitive-path\e\\[0m' <<< "$shown" \
     && grep -q $'\e\\[1;32m+\e\\[0m \e\\[1mMay start the program git' <<< "$shown" && echo yes || echo no)"
@@ -170,8 +172,7 @@ expect "a PAGER with arguments works, as in git" "yes" \
 printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
 sed -n '/BEGIN PGP SIGNATURE/,/END PGP SIGNATURE/p' "$WORK/comment" > "$WORK/sig.asc"
 # The fingerprint of the findings, as the gate finds it at this head.
-held="$(GIT_DIR="$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" "$DOMICILE_GATE_FINDINGS" \
-  --base refs/gate/base --head "$HEAD_SHA" | jq -r .fingerprint)"
+held="$(GIT_DIR="$REMOTE" "$DOMICILE_GATE_FINDINGS" --base main --head "$HEAD_SHA" | jq -r .fingerprint)"
 printf 'domicile-gate approve\nrepository cprussin/domicile\npull-request 7\nheld %s\n' "$held" > "$WORK/message"
 expect "the comment holds a signature of the findings' fingerprint" "0" \
   "$(gpg --batch --verify "$WORK/sig.asc" "$WORK/message" 2>/dev/null; echo $?)"
@@ -191,6 +192,18 @@ expect "a refused finding is shown with its fix, before what needs a signature" 
     && echo yes || echo no)"
 expect "and it signs nothing, saying why" "no yes" \
   "$([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q '^Not signing: 1 problem' <<< "$text" && echo yes || echo no)"
+
+# Main far ahead of where the head branched: it fetches deeper until they meet.
+echo "$HEAD_SHA" > "$WORK/head"
+git -C "$REMOTE" update-ref refs/pull/7/head "$HEAD_SHA"
+git clone -q "$REMOTE" "$WORK/ahead"
+for i in $(seq 70); do
+  git -C "$WORK/ahead" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "main $i"
+done
+git -C "$WORK/ahead" push -q origin HEAD:main
+expect "a head far behind main still gets its report" "yes" \
+  "$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null | sed -e 's/\x1b\[[0-9;]*m//g' \
+    | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
 
 echo evil > "$WORK/base-ref"
 out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"

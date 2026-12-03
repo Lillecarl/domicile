@@ -1834,6 +1834,16 @@ source_set("desk_gestures") {
   deps = [ ":desk_modifier_taps" ]
 }
 
+# Where a desk's keys go: one owner of the focus, in input order.
+source_set("desk_focus") {
+  sources = [
+    "browser/desk_focus.cc",
+    "browser/desk_focus.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
 # The lone modifier taps the shell grabs (a tap of Super alone), from aura's
 # events to one control channel. Its own target for :desk_activity's reason.
 source_set("desk_modifier_taps") {
@@ -2057,6 +2067,7 @@ source_set("unit_tests") {
     "browser/desk_modifier_taps_unittest.cc",
     "browser/desk_pointer_hiding_unittest.cc",
     "browser/desk_pointer_unittest.cc",
+    "browser/desk_focus_unittest.cc",
     "browser/desk_geometry_unittest.cc",
     "browser/desk_tabs_unittest.cc",
     "browser/desktop_prefs_unittest.cc",
@@ -2169,6 +2180,7 @@ source_set("unit_tests") {
     ":desk_activity",
     ":desk_activity_reporter",
     ":desk_faults",
+    ":desk_focus",
     ":desk_geometry",
     ":desk_gestures",
     ":desk_modifier_taps",

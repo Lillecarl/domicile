@@ -14,6 +14,7 @@
 #include "components/viz/common/surfaces/frame_sink_id.h"
 #include "components/viz/host/host_frame_sink_manager.h"
 #include "content/browser/compositor/surface_utils.h"
+#include "content/browser/renderer_host/render_widget_host_impl.h"
 #include "content/browser/renderer_host/render_widget_host_view_base.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/web_contents.h"
@@ -22,6 +23,8 @@
 #include "ui/aura/window.h"
 #include "ui/base/class_property.h"
 #include "ui/compositor/layer.h"
+#include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/image/image.h"
 
 DEFINE_UI_CLASS_PROPERTY_TYPE(display::ScreenInfos*)
 
@@ -189,6 +192,33 @@ base::ScopedClosureRunner AddDomicileFrameSinkChild(
         GetHostFrameSinkManager()->UnregisterFrameSinkHierarchy(parent, child);
       },
       parent, child));
+}
+
+void CopyDomicileViewAfterRedraw(
+    RenderWidgetHostView& view,
+    const gfx::Rect& source,
+    base::OnceCallback<void(const SkBitmap&)> done) {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  RenderWidgetHostImpl::From(view.GetRenderWidgetHost())
+      ->GetSnapshotFromBrowser(
+          base::BindOnce(
+              [](const gfx::Rect& source,
+                 base::OnceCallback<void(const SkBitmap&)> done,
+                 const gfx::Image& image) {
+                const SkBitmap all =
+                    image.IsEmpty() ? SkBitmap() : image.AsBitmap();
+                if (source.IsEmpty()) {
+                  std::move(done).Run(all);
+                  return;
+                }
+                // A rect outside the view copies nothing, which the caller
+                // reports as a failed readback.
+                SkBitmap part;
+                all.extractSubset(&part, gfx::RectToSkIRect(source));
+                std::move(done).Run(part);
+              },
+              source, std::move(done)),
+          /*from_surface=*/true);
 }
 
 }  // namespace content

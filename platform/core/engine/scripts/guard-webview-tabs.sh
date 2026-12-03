@@ -39,12 +39,18 @@
 # Chrome's checks walk up from a <webview> to its embedder, the shell, which no
 # extension may attach to (patch 0305).
 #
+# Last, it closes the other window with tabs.remove, which the shell answers
+# by removing the element, and asks tabs.query for every tab. As in Chrome,
+# tabs.remove resolves only once the tab is gone, so the closed one is not
+# listed: Claude in Chrome lists its tabs right after closing one.
+#
 # WHAT IT ASSERTS. That the popup's answer is the address of window `a`, the
 # one the shell focused; that `a`'s element, and not `b`'s, heard the zoom
 # (WebViewGuestClient.ZoomChanged, as `domicile-zoom-change`); that getZoom
 # read back 1.5; that getAllFrames' top frame is `a`'s address; that
-# detectLanguage was refused; that the popup's group answer is `ok`; and that
-# the debugger read the focused window's address.
+# detectLanguage was refused; that the popup's group answer is `ok`; that
+# the debugger read the focused window's address; and that the closed window
+# was not listed once tabs.remove resolved.
 #
 # HOW IT CAN FAIL. NEGATIVE=1 runs the control: the same run, focusing window
 # `b` instead. The answer must be `b`'s and NOT `a`'s, and so must the zoom.
@@ -251,29 +257,32 @@ if [ "$FOCUS" = a ]; then
 else
   DEBUGGED=$(saw "\"GUARD answer debugger=$B\"")
 fi
+REMOVED=$(saw '"GUARD answer removed=gone"')
 
 MEASURED="$LEG $SENT $TRAY $SHOWN $FOCUSED $ANSWERED $NAMED_A $NAMED_B \
-$ZOOMED_A $ZOOMED_B $READ $FRAMED $REFUSED $GROUPED $DEBUGGED"
+$ZOOMED_A $ZOOMED_B $READ $FRAMED $REFUSED $GROUPED $DEBUGGED $REMOVED"
 echo
 echo "measured: $MEASURED"
 echo "what the popup answered, and the zoom the windows heard:"
-grep -F -e '"GUARD answer ' -e '"GUARD zoom ' "$ENGINE_LOG" | tail -9 || true
+grep -F -e '"GUARD answer ' -e '"GUARD zoom ' -e '"GUARD closed ' \
+  "$ENGINE_LOG" | tail -11 || true
 
 # WHICH END TO BLAME. `platform/core/engine/tests/test-webview-tabs-guard.sh` runs this block
 # directly. MEASURED is "<leg> <sent> <tray> <shown> <focused> <answered>
 # <named-a> <named-b> <zoomed-a> <zoomed-b> <read> <framed> <refused>
-# <grouped> <debugged>".
+# <grouped> <debugged> <removed>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1")
+"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1")
   PASSED="the popup's tabs.query({active: true, currentWindow: true}) named \
 the <webview> the shell focused, its tabs.setZoom zoomed that window and no \
 other, tabs.getZoom read it back, webNavigation.getAllFrames listed its page, \
 tabs.detectLanguage was refused, the tab was grouped, found by its group and \
-ungrouped, and chrome.debugger read its address"
+ungrouped, chrome.debugger read its address, and tabs.remove resolved only \
+once the other window was gone"
   ;;
-"control 1 1 1 1 1 0 1 0 1 1 1 1 1 1")
+"control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1")
   PASSED="the control is sharp: with the other window focused, the same \
 popup named and zoomed that one and not the claim's -- so the claim's answer \
 is focus's, not the first window's or the last's, and its zoom the named tab's"
@@ -366,12 +375,20 @@ own tabs.group or tabGroups function still registered over the desk's \
 (AmendTab); group-outlived-its-tab is DeskTabGroups keeping an empty group"
   ;;
 # The group is right. What is left is the debugger.
-"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0" | "control 1 1 1 1 1 0 1 0 1 1 1 1 1 0")
+"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0 "* | "control 1 1 1 1 1 0 1 0 1 1 1 1 1 0 "*)
   FAILURE="chrome.debugger did not read the named tab's address -- the GUARD \
 answer debugger= line says what it answered: Cannot access contents of url \
 domicile://shell is Chrome's attach checks walking up from the tab into the \
 shell that embeds it (patch 0305, domicile_desk::IsDeskTab); another address \
 is the debugger attached to some other page"
+  ;;
+# The debugger is right. What is left is the removal.
+"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 0" | "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 0")
+  FAILURE="tabs.query still listed the other window once tabs.remove \
+resolved, or the removal failed -- the GUARD answer removed= line says what: \
+listed is DeskTabsRemoveFunction answering before the tab is destroyed; \
+no-other is tabs.query not listing the other window at all; an error is a \
+refusal, or the shell never closed the window (GUARD closed)"
   ;;
 *)
   FAILURE="there is no measurement here of any kind ($MEASURED) -- the run did \

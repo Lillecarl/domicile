@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Wed, 2 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an extension's download with saveAs false asks
+ nothing
+
+Domicile turns `download.prompt_for_download` on for every profile (patch
+0053), so every download asked where to go, even one an extension started
+with `saveAs: false`. Claude in Chrome's GIF export opened a Save As
+dialog and reported "Downloaded" before anyone chose.
+
+- DownloadsDownloadFunction prompts for an extension's download that names
+  no `saveAs`, as the pref did.
+- DownloadTargetDeterminer::NeedsConfirmation asks nothing for any other
+  extension download: `saveAs: false` saves to the download folder, where
+  the shell's downloads list shows it.
+
+Verified: not built. Guarded by guard-extension-download.
+---
+ chrome/browser/download/download_target_determiner.cc    | 9 +++++++++
+ chrome/browser/extensions/api/downloads/downloads_api.cc | 8 +++++---
+ 2 files changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
+index cc9f37a..139cd6d 100644
+--- a/chrome/browser/download/download_target_determiner.cc
++++ b/chrome/browser/download/download_target_determiner.cc
+@@ -1294,6 +1294,15 @@ DownloadConfirmationReason DownloadTargetDeterminer::NeedsConfirmation(
+     return DownloadConfirmationReason::NONE;
+ #endif
+ 
++  // Domicile's engine fork: an extension that said `saveAs: false` is not
++  // asked where its download goes. Domicile turns PromptForDownload on for
++  // every profile, and an extension's download that names no `saveAs` asks
++  // through TARGET_DISPOSITION_PROMPT above (DownloadsDownloadFunction).
++  if (download_->GetDownloadSource() ==
++      download::DownloadSource::EXTENSION_API) {
++    return DownloadConfirmationReason::NONE;
++  }
++
+   // Don't prompt for file types that are marked for opening automatically.
+   if (download_prefs_->IsAutoOpenEnabled(download_->GetURL(), filename))
+     return DownloadConfirmationReason::NONE;
+diff --git a/chrome/browser/extensions/api/downloads/downloads_api.cc b/chrome/browser/extensions/api/downloads/downloads_api.cc
+index 98c6033..baa0dcc 100644
+--- a/chrome/browser/extensions/api/downloads/downloads_api.cc
++++ b/chrome/browser/extensions/api/downloads/downloads_api.cc
+@@ -1215,9 +1215,11 @@ ExtensionFunction::ResponseAction DownloadsDownloadFunction::RunInternal() {
+     }
+   }
+ 
+-  if (options.save_as) {
+-    download_params->set_prompt(*options.save_as);
+-  }
++  // Domicile's engine fork: the desk asks where every download goes, so an
++  // extension that names no `saveAs` is asked as Chrome asks with "Ask where
++  // to save" on; one that says `saveAs: false` is not
++  // (DownloadTargetDeterminer::NeedsConfirmation).
++  download_params->set_prompt(options.save_as.value_or(true));
+ 
+   if (options.headers) {
+     for (const downloads::HeaderNameValuePair& header : *options.headers) {
+-- 
+2.43.0
+

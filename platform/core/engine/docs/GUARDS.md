@@ -217,6 +217,7 @@ Headless.
 | `guard-webview-click-match.sh` | a `<webview>`'s `clickMatch` clicks a selector's first match in its page's document, so the page hears the press, answers `false` and clicks nothing for a selector the page has none of, and throws a `SyntaxError` for a bad selector |
 | `guard-webview-upload.sh` | `<input type="file">` asks the shell over `domicile-file-chooser`, and the page reads the chosen file (patch 0053) |
 | `guard-webview-download.sh` | a download asks the shell, even while an earlier one's question is unanswered, lands at the chosen path (patch 0053), and is listed on the desk in progress, then as finished, with its path, until the shell removes it |
+| `guard-extension-download.sh` | an extension worker's download with `saveAs: false` saves to Downloads without asking (patch 0307). Control, in the same run: one naming no `saveAs` asks and saves nothing. Headless |
 | `guard-webview-save-picker.sh` | `showSaveFilePicker()` asks the shell (patch 0086) |
 | `guard-webview-passkey-extension.sh` | WebAuthn requests reach an extension on `chrome.webAuthenticationProxy` (patches 0048, 0069, 0084) |
 
@@ -237,7 +238,7 @@ Headless.
 | `guard-extension-page.sh` | an extension's key pressed in a page of the default and of another browser profile runs its command in that profile and never reaches a page that cancels every key; a private page where the extension is off keeps the key; a shell that listens for `extensioncommandpressed` gets the command, and the engine does not run it; the extension's item in a page's context menu runs, and not once its page is gone. Control: with no extension the page gets the key and the menu has no items. Headless |
 | `guard-extension-open-popup.sh` | `action.openPopup()` reaches the shell as `extensionpopuprequested` |
 | `guard-extension-side-panel.sh` | `sidePanel.open()` opens the side panel's page as a popup window with no size, which the shell tiles |
-| `guard-webview-tabs.sh` | `tabs.query` and `tabs.setZoom` target the focused `<webview>` (patch 0057), `webNavigation.getAllFrames` lists its page, `tabs.detectLanguage` is refused, and `tabs.group` groups it so `tabs.query({groupId})` finds it |
+| `guard-webview-tabs.sh` | `tabs.query` and `tabs.setZoom` target the focused `<webview>` (patch 0057), `webNavigation.getAllFrames` lists its page, `tabs.detectLanguage` is refused, and `tabs.group` groups it so `tabs.query({groupId})` finds it, and `tabs.remove` resolves only once the other window is gone, so `tabs.query` no longer lists it |
 | `guard-webview-active-tab.sh` | a tray click grants `activeTab` to the focused tab |
 | `guard-webview-popup-window.sh` | `windows.create({type: "popup"})` opens a browser window the shell draws at the requested size |
 | `guard-no-chrome-component-extensions.sh` | a profile loads neither Gemini in Chrome's nor Contextual Tasks' component extension, read from the Preferences the engine writes as it exits, which must still have the PDF viewer (patch 0296). Control: an extension from `--load-extension` is in them, found by its directory. Headless |

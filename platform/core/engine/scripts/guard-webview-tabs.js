@@ -18,6 +18,10 @@
 //   GUARD answer group=…       `ok` when the popup grouped the tab, found it
 //                              by its group and ungrouped it
 //   GUARD answer debugger=…    the tab's address, read through chrome.debugger
+//   GUARD answer removed=…     `gone` when tabs.query no longer listed the
+//                              other window once tabs.remove resolved
+//   GUARD closed name=…        window `a` or `b` was asked to close, and was
+//                              removed
 //   GUARD zoom name=… factor=… window `a` or `b`'s element saw its zoom
 //                              change, to two decimal places
 //
@@ -63,6 +67,9 @@ export const HostShell = (_root, desktop) => {
   // browser over different pipes, so focus must land first.
   const SETTLE_MS = 1000;
 
+  // How long a window takes to close once asked.
+  const CLOSE_MS = 1000;
+
   /** A <webview> at `src`, calling `shown` with its address on every page. */
   const view = (src, shown) => {
     const element = document.createElement("webview");
@@ -98,6 +105,7 @@ export const HostShell = (_root, desktop) => {
             say(`answer language=${answered.get("language")}`);
             say(`answer group=${answered.get("group")}`);
             say(`answer debugger=${answered.get("debugger")}`);
+            say(`answer removed=${answered.get("removed")}`);
           }
         });
       }, SETTLE_MS);
@@ -120,10 +128,19 @@ export const HostShell = (_root, desktop) => {
     ]),
   );
 
-  // Only the popup zooms, so any zoom change a window sees came from it.
+  // Only the popup zooms, so any zoom change a window sees came from it. And
+  // only its tabs.remove closes one, as a shell closes the window it names.
   for (const [name, element] of Object.entries(windows)) {
     element.addEventListener("domicile-zoom-change", () => {
       say(`zoom name=${name} factor=${element.zoom.toFixed(2)}`);
+    });
+    // A second late, as a desk's window closes after a trip through the
+    // compositor: tabs.remove must wait for it, not race it.
+    element.addEventListener("domicile-close", () => {
+      setTimeout(() => {
+        say(`closed name=${name}`);
+        element.remove();
+      }, CLOSE_MS);
     });
   }
 

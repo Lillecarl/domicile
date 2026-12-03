@@ -420,7 +420,7 @@ Mutations:
 | `tabs.create({url})` | The browser opens a browser window (`domicile_browser_windows.h`). Resolves with the next new tab. |
 | `tabs.update(id, {url})`, `{muted}` | The guest |
 | `tabs.update(id, {active: true})`, `windows.update(id, {focused: true})` | The shell, as `domicile-focus-request` on that element |
-| `tabs.remove(id)` | The browser closes that browser window. A shell's own `<webview src>` gets `domicile-close`. Resolves immediately. |
+| `tabs.remove(id)` | The browser closes that browser window. A shell's own `<webview src>` gets `domicile-close`. Resolves once every tab is gone, as in Chrome, so a `tabs.query` after it no longer lists them. |
 | `windows.get`, `getCurrent`, `getLastFocused`, `getAll` | The desk |
 | `windows.create({type: "popup", url})` | A popup window (below) |
 | `windows.remove(id)` | A popup window's tab, as `tabs.remove`. Refused for the desk window. |
@@ -468,6 +468,14 @@ Patch 0305 stops the walk at a desk tab's main frame
 tab and its frames are still checked, and the shell is never attached to:
 the DevTools target is the guest's own. Off a desk, and for any WebContents
 that is not a desk tab, the checks are Chrome's.
+
+### Captures
+
+`tabs.captureVisibleTab` copies the desk's active tab. Chrome's copy waits
+for the page's next frame, and a page in a `<webview>` draws only when it
+changes, so a capture of an idle tab never answered and Claude in Chrome's
+GIF recorder hung. Patch 0308 asks the page to draw first, as DevTools'
+`Page.captureScreenshot` does (`content::CopyDomicileViewAfterRedraw`).
 
 ### Popup windows
 

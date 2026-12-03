@@ -926,8 +926,9 @@ frame.addEventListener(WEBVIEW_FILE_CHOOSER_EVENT, (event) => {
 - **`mode`** is `open`, `open-multiple`, `open-folder` or `save`. `accept`
   lists extensions without the dot (empty means any). `suggestedName` is for
   saves.
-- **Downloads:** every download asks, in `save` mode. Canceling saves
-  nothing. The download is then listed in `domicile.downloads`; see
+- **Downloads:** every download asks, in `save` mode, except an
+  extension's with `saveAs: false`, which saves to the download folder.
+  Canceling saves nothing. The download is then listed in `domicile.downloads`; see
   [Downloads](#downloads).
 - **A ready-made picker:** `@domicile-desktop/sdk-component-library/FilePicker`
   takes a `FileRequest`. Manganese builds one from the event in

@@ -73,6 +73,7 @@ TOGETHER=(
   guard-webview-file-access
   guard-webview-upload
   guard-webview-download
+  guard-extension-download
   guard-webview-routed-link
   guard-webview-save-picker
   guard-exit-unload

@@ -65,8 +65,8 @@ says() { # $1 MEASURED, $2 what the sentence must contain
 }
 
 # MEASURED is "<leg> <sent> <tray> <shown> <focused> <answered> <named-a>
-# <named-b> <zoomed-a> <zoomed-b> <read> <framed> <refused> <grouped>", each
-# 0 or 1:
+# <named-b> <zoomed-a> <zoomed-b> <read> <framed> <refused> <grouped>
+# <debugged> <removed>", each 0 or 1:
 #   sent      the stand-in sent the list
 #   tray      the fixture's popup was in the tray
 #   shown     both windows showed their pages
@@ -80,100 +80,112 @@ says() { # $1 MEASURED, $2 what the sentence must contain
 #   framed    the popup's webNavigation.getAllFrames listed the named page
 #   refused   the popup's tabs.detectLanguage was refused
 #   grouped   the popup grouped the tab, found it by its group and ungrouped it
+#   debugged  chrome.debugger read the named tab's address
+#   removed   tabs.query no longer listed the other window once tabs.remove
+#             resolved
 echo "the claim — window a focused, and the popup names it and zooms it"
 expect "a, zoomed and read back, is the pass" "pass" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1")"
 expect "a list never sent is a failure" "fail" \
-  "$(verdict "tabs 0 0 0 0 0 0 0 0 0 0 1 1 1 1")"
+  "$(verdict "tabs 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1")"
 expect "and blames the control channel" "yes" \
-  "$(says "tabs 0 0 0 0 0 0 0 0 0 0 1 1 1 1" "control channel")"
+  "$(says "tabs 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1" "control channel")"
 expect "no popup in the tray is a failure" "fail" \
-  "$(verdict "tabs 1 0 1 0 0 0 0 0 0 0 1 1 1 1")"
+  "$(verdict "tabs 1 0 1 0 0 0 0 0 0 0 1 1 1 1 1")"
 expect "windows that never showed are a failure" "fail" \
-  "$(verdict "tabs 1 1 0 0 0 0 0 0 0 0 1 1 1 1")"
+  "$(verdict "tabs 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1")"
 expect "a popup that never answered is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 0 0 0 0 0 0 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 0 0 0 0 0 0 1 1 1 1 1")"
 expect "and blames the lookups" "yes" \
-  "$(says "tabs 1 1 1 1 0 0 0 0 0 0 1 1 1 1" "tabs.query")"
+  "$(says "tabs 1 1 1 1 0 0 0 0 0 0 1 1 1 1 1" "tabs.query")"
 expect "an answer naming neither is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 0 0 0 0 0 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 0 0 0 0 0 1 1 1 1 1")"
 expect "and says the desk found no tab" "yes" \
-  "$(says "tabs 1 1 1 1 1 0 0 0 0 0 1 1 1 1" "no active tab")"
+  "$(says "tabs 1 1 1 1 1 0 0 0 0 0 1 1 1 1 1" "no active tab")"
 
 # The case the guard exists for: an answer naming the wrong window.
-expect "naming b is a failure" "fail" "$(verdict "tabs 1 1 1 1 1 0 1 0 1 1 1 1 1 1")"
+expect "naming b is a failure" "fail" "$(verdict "tabs 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1")"
 expect "and says focus was not followed" "yes" \
-  "$(says "tabs 1 1 1 1 1 0 1 0 1 1 1 1 1 1" "focus")"
+  "$(says "tabs 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1" "focus")"
 
 # Only the named tab is zoomed, and its element reports it.
 expect "a zoom no element heard is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 0 0 0 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1")"
 expect "and blames the desk's tabs.setZoom" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 0 0 0 1 1 1 1" "tabs.setZoom")"
+  "$(says "tabs 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1" "tabs.setZoom")"
 expect "a zoom read back that no element heard is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 0 0 1 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1")"
 expect "and blames the element's report" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 0 0 1 1 1 1 1" "ZoomChanged")"
+  "$(says "tabs 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1" "ZoomChanged")"
 expect "zooming both windows is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 1 1 1 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 1 1 1 1 1 1 1")"
 expect "and says it spread" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 1 1 1 1 1 1 1" "other window")"
+  "$(says "tabs 1 1 1 1 1 1 0 1 1 1 1 1 1 1 1" "other window")"
 expect "zooming the window not named is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 0 1 1 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 0 1 1 1 1 1 1 1")"
 expect "a zoom getZoom does not read back is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 0 1 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 0 1 1 1 1 1")"
 expect "and blames tabs.getZoom" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 1 0 0 1 1 1 1" "tabs.getZoom")"
+  "$(says "tabs 1 1 1 1 1 1 0 1 0 0 1 1 1 1 1" "tabs.getZoom")"
 
 # The named tab's frames are listed, as password managers read them.
 expect "a tab getAllFrames does not list is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 0 1 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 0 1 1 1 1")"
 expect "and blames the missing WebNavigationTabObserver" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 0 1 1 1" "WebNavigationTabObserver")"
+  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 0 1 1 1 1" "WebNavigationTabObserver")"
 
 # A page's language is refused, where Chrome's own crashes.
 expect "a page's language that is answered is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 0 1 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 0 1 1 1")"
 expect "and blames the refusal" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 0 1 1" "RefusedOnDesk")"
+  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 0 1 1 1" "RefusedOnDesk")"
 
 # The tab is grouped and found by its group, as Claude in Chrome keeps its tabs.
 expect "a tab not grouped is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 0 1")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 0 1 1")"
 expect "and names the desk's group functions" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 1 0 1" "RegisterDeskFunctions")"
+  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 1 0 1 1" "RegisterDeskFunctions")"
 expect "in the control too" "fail" \
-  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 0 1")"
+  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 0 1 1")"
 
 echo
 echo "the debugger"
 expect "a tab the debugger cannot read is a failure" "fail" \
-  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0")"
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0 1")"
 expect "and names the walk up into the shell" "yes" \
-  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0" "domicile_desk::IsDeskTab")"
+  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0 1" "domicile_desk::IsDeskTab")"
 expect "in the control too" "fail" \
-  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 1 0")"
+  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 1 0 1")"
+
+echo
+echo "the removal"
+expect "a closed tab still listed after tabs.remove is a failure" "fail" \
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 0")"
+expect "and names the function that answered early" "yes" \
+  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 0" "DeskTabsRemoveFunction")"
+expect "in the control too" "fail" \
+  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 0")"
 
 echo
 echo "the control — window b focused, and the popup must not name or zoom a"
 expect "b, zoomed and read back, is the pass" "pass" \
-  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1")"
+  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1")"
 # Inverted: a is the failure, because it is the claim's reading.
 expect "naming a is a failure" "fail" \
-  "$(verdict "control 1 1 1 1 1 1 0 1 0 1 1 1 1 1")"
+  "$(verdict "control 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1")"
 expect "and says the claim's answer is not focus's" "yes" \
-  "$(says "control 1 1 1 1 1 1 0 1 0 1 1 1 1 1" "first made")"
+  "$(says "control 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1" "first made")"
 # Also inverted: naming b and zooming a means setZoom always hits one tab.
 expect "naming b and zooming a is a failure" "fail" \
-  "$(verdict "control 1 1 1 1 1 0 1 1 0 1 1 1 1 1")"
+  "$(verdict "control 1 1 1 1 1 0 1 1 0 1 1 1 1 1 1")"
 expect "and says the zoom is not the named tab's" "yes" \
-  "$(says "control 1 1 1 1 1 0 1 1 0 1 1 1 1 1" "whichever")"
+  "$(says "control 1 1 1 1 1 0 1 1 0 1 1 1 1 1 1" "whichever")"
 expect "a control getAllFrames does not list is a failure" "fail" \
-  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 0 1 1 1")"
+  "$(verdict "control 1 1 1 1 1 0 1 0 1 1 0 1 1 1 1")"
 expect "an unzoomed control is a failure" "fail" \
-  "$(verdict "control 1 1 1 1 1 0 1 0 0 0 1 1 1 1")"
+  "$(verdict "control 1 1 1 1 1 0 1 0 0 0 1 1 1 1 1")"
 expect "no answer is a failure, not a pass" "fail" \
-  "$(verdict "control 1 1 1 1 0 0 0 0 0 0 1 1 1 1")"
+  "$(verdict "control 1 1 1 1 0 0 0 0 0 0 1 1 1 1 1")"
 expect "an unfocused control is a failure" "fail" \
   "$(verdict "control 1 1 1 0 0 0 0 0 0 0 1 1 1")"
 
@@ -190,6 +202,8 @@ expect "and the shape without the group" "fail" \
   "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1")"
 expect "and the shape without the debugger" "fail" \
   "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1")"
+expect "and the shape without the removal" "fail" \
+  "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1")"
 
 echo
 echo "the fixture"

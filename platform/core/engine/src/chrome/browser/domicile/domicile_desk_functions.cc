@@ -34,6 +34,7 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
 #include "extensions/browser/extension_action.h"
 #include "extensions/browser/extension_action_manager.h"
 #include "extensions/browser/extension_function.h"
@@ -666,6 +667,26 @@ class DeskTabGroupsUpdateFunction : public ExtensionFunction {
   }
 };
 
+// Runs `closed` when `tab` is destroyed, after the desk has dropped it: the
+// desk's own observer was added first. Deletes itself then.
+class TabClosedWatcher : public content::WebContentsObserver {
+ public:
+  TabClosedWatcher(content::WebContents& tab, base::OnceClosure closed)
+      : content::WebContentsObserver(&tab), closed_(std::move(closed)) {}
+
+  void WebContentsDestroyed() override {
+    std::move(closed_).Run();
+    delete this;
+  }
+
+ private:
+  base::OnceClosure closed_;
+};
+
+void WhenClosed(content::WebContents& tab, base::OnceClosure closed) {
+  new TabClosedWatcher(tab, std::move(closed));
+}
+
 class DeskTabsRemoveFunction : public ExtensionFunction {
  public:
   DECLARE_EXTENSION_FUNCTION("tabs.remove", TABS_REMOVE)
@@ -695,12 +716,27 @@ class DeskTabsRemoveFunction : public ExtensionFunction {
       }
       found.push_back(tab);
     }
-    // Not awaited: closing is asynchronous, and tabs.onRemoved reports it.
+    // Responds once every tab is gone, as Chrome's does: a tabs.query after
+    // it lists none of them. Retained until then.
+    remaining_ = found.size();
+    for (content::WebContents* tab : found) {
+      WhenClosed(*tab, base::BindOnce(&DeskTabsRemoveFunction::Closed,
+                                      base::WrapRefCounted(this)));
+    }
     for (content::WebContents* tab : found) {
       GuestOf(*tab).RequestClose();
     }
-    return RespondNow(NoArguments());
+    return did_respond() ? AlreadyResponded() : RespondLater();
   }
+
+  void Closed() {
+    CHECK_GT(remaining_, 0u);
+    if (--remaining_ == 0) {
+      Respond(NoArguments());
+    }
+  }
+
+  size_t remaining_ = 0;
 };
 
 // The zoom functions act on the guest's per-site zoom in HostZoomMap, the same

@@ -3,10 +3,11 @@
 // for its page's language, which a desk refuses. Then it groups the tab, as
 // Claude in Chrome keeps its tabs, finds it by its group and ungroups it, and
 // attaches chrome.debugger to it and reads its address, as Claude in Chrome
-// takes screenshots, clicks and types.
+// takes screenshots, clicks and types. Last, it closes the other window with
+// tabs.remove and checks tabs.query no longer lists it.
 //
 // The result goes into this page's own address,
-// `?active=<url>&debugger=<url>&frames=<url>&group=<ok>&language=<error>&zoom=<f>`,
+// `?active=<url>&debugger=<url>&frames=<url>&group=<ok>&language=<error>&removed=<gone>&zoom=<f>`,
 // because the shell sees each page the <webview> shows via
 // `domicile-page-change`. `active` is the tab's url when exactly one tab
 // matched, else `count-<n>`, so an empty result still reports.
@@ -34,13 +35,14 @@ const answer = (found) =>
 const TITLE = "Guard group";
 const TITLE_PATTERN = "Guard*";
 
-const say = (active, zoom, frames, language, group, debugged) => {
+const say = (active, zoom, frames, language, group, debugged, gone) => {
   const query = new URLSearchParams({
     active,
     debugger: debugged,
     frames,
     group,
     language,
+    removed: gone,
     zoom,
   });
   location.replace(`popup.html?${query}`);
@@ -162,6 +164,29 @@ const debuggerAnswer = (found) =>
     ? debugged(found[0]).catch((error) => `error-${error.message}`)
     : Promise.resolve("no-tab");
 
+/**
+ * Closes the window `tab` is not, with tabs.remove, and asks tabs.query for
+ * every tab once it resolves. Returns `gone` when the closed tab is no longer
+ * listed, as Chrome's resolves only once the tab is closed; `listed` when it
+ * still is; `no-other` when there was no other window to close.
+ */
+const removed = async (tab) => {
+  const others = (await tabs.query({})).filter(
+    (other) => other.id !== tab.id && other.url.startsWith("http"),
+  );
+  if (others.length !== 1) {
+    return `no-other-${others.length}`;
+  }
+  await tabs.remove(others[0].id);
+  const after = await tabs.query({});
+  return after.some((left) => left.id === others[0].id) ? "listed" : "gone";
+};
+
+const removedAnswer = (found) =>
+  found.length === 1
+    ? removed(found[0]).catch((error) => `error-${error.message}`)
+    : Promise.resolve("no-tab");
+
 // Run only on first load; the reload from `say` carries `?active=`.
 if (!new URLSearchParams(location.search).has("active")) {
   tabs.query({ active: true, currentWindow: true }).then(
@@ -172,12 +197,18 @@ if (!new URLSearchParams(location.search).has("active")) {
         languageAnswer(found),
         groupAnswer(found),
         debuggerAnswer(found),
-      ]).then(([zoom, frames, language, group, debugged]) => {
-        say(answer(found), zoom, frames, language, group, debugged);
-      }),
+      ])
+        // Last: it closes the other window, which the zoom is checked on.
+        .then((answers) =>
+          removedAnswer(found).then((gone) => [...answers, gone]),
+        )
+        .then(([zoom, frames, language, group, debugged, gone]) => {
+          say(answer(found), zoom, frames, language, group, debugged, gone);
+        }),
     (error) => {
       say(
         `error-${error.message}`,
+        "no-tab",
         "no-tab",
         "no-tab",
         "no-tab",

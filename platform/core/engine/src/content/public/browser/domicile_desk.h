@@ -14,6 +14,7 @@
 #include "base/functional/callback_forward.h"
 #include "base/functional/callback_helpers.h"
 #include "content/common/content_export.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/display/screen_infos.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/native_ui_types.h"
@@ -28,6 +29,7 @@ class FrameSinkId;
 
 namespace content {
 
+class RenderWidgetHostView;
 class WebContents;
 
 // A display and its place on the desk, from the compositor's layout.
@@ -101,6 +103,16 @@ CONTENT_EXPORT std::unique_ptr<DomicileDeskMirror> MirrorDomicileDeskPage(
 CONTENT_EXPORT base::ScopedClosureRunner AddDomicileFrameSinkChild(
     const viz::FrameSinkId& parent,
     const viz::FrameSinkId& child);
+
+// Copies `source`, in `view`'s physical pixels, or all of `view` when empty,
+// once its page has drawn a new frame, as DevTools' Page.captureScreenshot
+// does. A page in a <webview> draws only when it changes, and a plain
+// CopyFromSurface waits for its next frame, so tabs.captureVisibleTab on an
+// idle desk tab never answered. `done` gets an empty bitmap on failure.
+CONTENT_EXPORT void CopyDomicileViewAfterRedraw(
+    RenderWidgetHostView& view,
+    const gfx::Rect& source,
+    base::OnceCallback<void(const SkBitmap&)> done);
 
 }  // namespace content
 

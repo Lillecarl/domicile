@@ -21,7 +21,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use crate::casting::StreamId;
+use domicile_casting::StreamId;
 
 /// Whose sound a cast carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -365,10 +365,10 @@ mod tests {
     fn a_node_outlives_its_last_holder_by_the_grace() {
         let start = Instant::now();
         let mut holders = Holders::default();
-        holders.cast_started(StreamId(1));
+        holders.cast_started(StreamId::numbered(1));
         holders.consumer_linked(40);
 
-        holders.cast_ended(StreamId(1), start);
+        holders.cast_ended(StreamId::numbered(1), start);
         assert!(!holders.expired(start + GRACE), "a consumer still holds it");
         assert!(holders.consumer_unlinked(40, start));
         assert!(!holders.expired(start + GRACE / 2));
@@ -379,10 +379,10 @@ mod tests {
     fn a_cast_starting_in_the_grace_keeps_the_node() {
         let start = Instant::now();
         let mut holders = Holders::default();
-        holders.cast_started(StreamId(1));
-        holders.cast_ended(StreamId(1), start);
+        holders.cast_started(StreamId::numbered(1));
+        holders.cast_ended(StreamId::numbered(1), start);
 
-        holders.cast_started(StreamId(2));
+        holders.cast_started(StreamId::numbered(2));
 
         assert!(!holders.expired(start + GRACE * 2));
         assert!(!holders.consumer_unlinked(41, start), "not a consumer's");

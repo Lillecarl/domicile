@@ -46,12 +46,10 @@ use smithay::wayland::shm::with_buffer_contents_mut;
 use tracing::debug;
 
 use crate::casting::memory::Mapping;
-use crate::casting::{
-    fourcc, BufferId, CursorMode, Rect, Source as CastSource, StreamId, Target, ToPipewire,
-    ToWayland, MAX_FRAMERATE,
-};
+use crate::casting::{fourcc, BufferId, Target, ToPipewire, ToWayland, MAX_FRAMERATE};
 use crate::foreign_toplevels::Listed;
 use crate::{CalloopData, DomicileCompositor};
+use domicile_casting::{CursorMode, Rect, Source as CastSource, StreamId};
 use frame::{Frame, Misuse};
 use taking::{Constraints, Layout, Lending, Taking};
 
@@ -59,7 +57,7 @@ use taking::{Constraints, Layout, Lending, Taking};
 pub struct ScreenCopy {
     /// Starts the casts Wayland capture clients take. See
     /// [`crate::screencopy`].
-    pub casting: crate::casting::Casting,
+    pub casting: domicile_casting::Casting,
     /// The casts Wayland capture clients take.
     pub copies: Copies,
 }

@@ -870,7 +870,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Chrome requests to the Wayland thread.
     let (request_tx, request_rx) = channel::<ClientRequest>();
     // Cast and shot requests from any thread, such as the portals'.
-    let (cast_requests, heard_cast_requests) = channel::<casting::Request>();
+    let (cast_requests, heard_cast_requests) = channel::<domicile_casting::Request>();
     // Passphrase verdicts from the checking thread.
     let (verdicts, heard_verdicts) = channel::<Verdict>();
 
@@ -930,7 +930,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             },
             portals::ScreenCasting {
-                casting: casting::Casting::new(cast_requests.clone()),
+                casting: domicile_casting::Casting::new(cast_requests.clone()),
                 grants: domicile_xdg::base_dirs::domicile_state(
                     &domicile_xdg::base_dirs::process_env,
                 )
@@ -1405,16 +1405,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
         hold_deadline: None,
         screencopy: screencopy::ScreenCopy {
-            casting: casting::Casting::new(cast_requests.clone()),
+            casting: domicile_casting::Casting::new(cast_requests.clone()),
             copies: screencopy::Copies::default(),
         },
         foreign_toplevels,
         compositor_casts: compositor_casts::CompositorCasts {
             deadline: None,
             on_title: dev_switch(|| std::env::var("DOMICILE_CAST_WINDOW").ok())
-                .map(|title| (title, casting::Casting::new(cast_requests.clone()))),
+                .map(|title| (title, domicile_casting::Casting::new(cast_requests.clone()))),
             on_monitor: dev_switch(|| std::env::var("DOMICILE_CAST_MONITOR").ok())
-                .map(|name| (name, casting::Casting::new(cast_requests))),
+                .map(|name| (name, domicile_casting::Casting::new(cast_requests))),
             test_pattern: dev_switch(|| std::env::var_os("DOMICILE_CAST_TEST_PATTERN"))
                 .map(|_| casting::TestPattern::default()),
         },

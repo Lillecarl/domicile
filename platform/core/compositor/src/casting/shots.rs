@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use domicile_host::screenshot::Shot;
-use domicile_protocol::{ShotArea, ShotRect, ShotWindow};
+use domicile_protocol::{ShotArea, ShotRect};
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::allocator::Buffer as _;
 use smithay::backend::renderer::gles::GlesRenderer;
@@ -20,31 +20,11 @@ use crate::buffer_transform::Sampled;
 use crate::casting::captured;
 use crate::casting::gpu::{FillError, Layer, Snapshot};
 use crate::casting::negotiation::Pixel;
-use crate::casting::pacing::Rect;
 use crate::casting::paint::paint;
 use crate::casting::region::{intersection, Screen};
 use crate::engine::CapturedFrame;
 use crate::engine_session::Child;
-
-/// A frame of the whole desk, and where its monitors and windows are in it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Desk {
-    pub shot: Shot,
-    /// Each monitor, by `wl_output` name, in the shot's pixels.
-    pub monitors: Vec<ShotArea>,
-    /// Each open window, shown or not.
-    pub windows: Vec<ShotWindow>,
-    /// Where the shot is on the desktop, in logical pixels.
-    pub place: Rect,
-}
-
-/// Hears a shot: the desk, or why there is none. Called on the Wayland
-/// thread, so it must not block.
-pub type Developed = Box<dyn FnOnce(Result<Desk, String>) + Send>;
-
-/// Hears a shot of one window, or why there is none. Called on the Wayland
-/// thread, so it must not block.
-pub type DevelopedWindow = Box<dyn FnOnce(Result<Shot, String>) + Send>;
+use domicile_casting::Rect;
 
 /// The last frame a surface showed, which the engine still holds.
 pub struct Shown {

@@ -4,7 +4,7 @@ use smithay::utils::Transform;
 
 use crate::buffer_transform::{crop_in_buffer, upright_size};
 use crate::casting::negotiation::{Pixel, BYTES_PER_PIXEL};
-use crate::casting::pacing::Rect;
+use domicile_casting::Rect;
 
 /// A client's shm frame: its bytes, row stride and whether its fourth byte is
 /// alpha (`Argb8888`) or undefined (`Xrgb8888`).

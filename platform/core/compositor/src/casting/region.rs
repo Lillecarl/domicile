@@ -5,7 +5,7 @@
 //! so it takes the highest density it touches, and lower-density monitors are
 //! scaled up. See `docs/PORTALS.md`.
 
-use crate::casting::pacing::Rect;
+use domicile_casting::Rect;
 
 /// A monitor, as a stream source sees it.
 #[derive(Clone, Debug, PartialEq)]

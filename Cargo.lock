@@ -517,11 +517,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "domicile-casting"
+version = "0.0.0"
+dependencies = [
+ "calloop",
+ "domicile-host",
+ "domicile-portal",
+ "domicile-protocol",
+]
+
+[[package]]
 name = "domicile-compositor"
 version = "0.0.0"
 dependencies = [
  "base64",
  "domicile-agents",
+ "domicile-casting",
  "domicile-config",
  "domicile-engine-abi",
  "domicile-host",

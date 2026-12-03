@@ -9,9 +9,9 @@ use std::collections::{HashMap, HashSet};
 
 use crate::casting::captured::Kept;
 use crate::casting::gpu::Snapshot;
-use crate::casting::pacing::Rect;
-use crate::casting::StreamId;
 use crate::engine::CaptureId;
+use domicile_casting::Rect;
+use domicile_casting::StreamId;
 
 /// What captures need from the engine. The engine session in the compositor;
 /// a fake in tests.
@@ -192,8 +192,8 @@ mod tests {
     use super::{Capturer, Captures, Frame};
     use crate::casting::captured::Kept;
     use crate::casting::gpu::Snapshot;
-    use crate::casting::StreamId;
     use crate::engine::CaptureId;
+    use domicile_casting::StreamId;
 
     /// What the engine was asked, in order.
     #[derive(Debug, PartialEq)]
@@ -234,8 +234,8 @@ mod tests {
         }
     }
 
-    const FIRST: StreamId = StreamId(1);
-    const SECOND: StreamId = StreamId(2);
+    const FIRST: StreamId = StreamId::numbered(1);
+    const SECOND: StreamId = StreamId::numbered(2);
     const SIZE: (u32, u32) = (1920, 1080);
 
     fn frame() -> Frame {
@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(engine.asked, [Asked::Start(1, SIZE)]);
         assert_eq!(captures.display_of(1), Some(1));
         let mut streams = captures.streams_of(1);
-        streams.sort_by_key(|stream| stream.0);
+        streams.sort();
         assert_eq!(streams, [FIRST, SECOND]);
     }
 

@@ -12,11 +12,10 @@
 //! A commit that finds no lent buffer is dropped. Its damage is kept and sent
 //! with the next frame, because the consumer's copy has not seen it.
 
+use domicile_casting::Rect;
+
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
-
-/// A rectangle as `(x, y, width, height)` in buffer pixels.
-pub type Rect = (i32, i32, i32, i32);
 
 /// The most rectangles a frame's damage carries. More are merged into their
 /// bounding box, as a consumer gains little from a long list.

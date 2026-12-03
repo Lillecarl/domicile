@@ -13,9 +13,9 @@ use smithay::wayland::foreign_toplevel_list::{
     ForeignToplevelHandle, ForeignToplevelListHandler, ForeignToplevelListState,
 };
 
-use crate::casting::Source;
 use crate::engine::BrowserWindow;
 use crate::DomicileCompositor;
+use domicile_casting::Source;
 
 /// Each window's handle, by its host app id, and each browser window's, by
 /// its id.

@@ -7,6 +7,8 @@
 //!   consumer keeps its link.
 //! - A stream ends once. Everything after that is ignored.
 
+use domicile_casting::Ended;
+
 /// A PipeWire stream state, without its error text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -14,19 +16,6 @@ pub enum Phase {
     Connecting,
     Paused,
     Streaming,
-}
-
-/// Why a stream ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Ended {
-    /// The last consumer unlinked from the node.
-    ConsumerLeft,
-    /// The window closed.
-    SourceGone,
-    /// The caller stopped it.
-    Stopped,
-    /// PipeWire reported an error, or dropped the stream.
-    Failed(String),
 }
 
 /// What the stream's owner must do.
@@ -115,7 +104,8 @@ impl Lifecycle {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ended, Lifecycle, Phase, Step};
+    use super::{Lifecycle, Phase, Step};
+    use domicile_casting::Ended;
 
     /// A stream with a consumer linked and streaming.
     fn streaming() -> Lifecycle {

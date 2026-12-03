@@ -196,6 +196,10 @@
       "name": "@domicile-desktop/scene",
       "version": "0.0.0",
     },
+    "platform/media/casting": {
+      "name": "@domicile-desktop/casting",
+      "version": "0.0.0",
+    },
     "platform/media/miracast": {
       "name": "@domicile-desktop/miracast",
       "version": "0.0.0",
@@ -2261,6 +2265,8 @@
     "@domicile-desktop/benchmarks": ["@domicile-desktop/benchmarks@workspace:tools/benchmarks"],
 
     "@domicile-desktop/builder": ["@domicile-desktop/builder@workspace:tools/builder"],
+
+    "@domicile-desktop/casting": ["@domicile-desktop/casting@workspace:platform/media/casting"],
 
     "@domicile-desktop/compositor": ["@domicile-desktop/compositor@workspace:platform/core/compositor"],
 

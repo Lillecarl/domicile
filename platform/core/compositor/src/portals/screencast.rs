@@ -37,9 +37,8 @@ use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use super::screenshot::{frozen, Shoot};
-use crate::casting::{
-    self, Candidate, Casting, CursorMode, Event, Heard, Region, Source, StreamId,
-};
+use crate::casting::Heard;
+use domicile_casting::{Candidate, Casting, CursorMode, Event, Region, Source, StreamId};
 use domicile_portal::queue::{ask, Queue};
 use domicile_portal::reply::{reply, Replier, Reply};
 use domicile_portal::session;
@@ -891,7 +890,7 @@ fn sender(session_handle: &OwnedObjectPath) -> String {
 
 /// Stream `stream`'s listener: hands its node to `ready`, and tells `ending`
 /// when it ends.
-fn listener(stream: StreamId, ready: Replier<u32>, ending: Ending) -> crate::casting::Listener {
+fn listener(stream: StreamId, ready: Replier<u32>, ending: Ending) -> domicile_casting::Listener {
     let mut ready = Some(ready);
     Box::new(move |event| match event {
         Event::Ready { node, .. } => {
@@ -1012,7 +1011,7 @@ pub(super) fn chosen(
 
 /// The part of a window `pick` names, or `None` for all of it or an empty
 /// part.
-fn part_of(pick: &CastPick) -> Option<casting::Rect> {
+fn part_of(pick: &CastPick) -> Option<domicile_casting::Rect> {
     match pick {
         CastPick::Window { area, .. } | CastPick::BrowserWindow { area, .. } => area
             .filter(|area| area.width > 0 && area.height > 0)
@@ -1237,9 +1236,9 @@ mod tests {
     use smithay::reexports::calloop::EventLoop;
     use zbus::{ObjectPath, OwnedVariant, Variant};
 
-    use crate::casting::{Candidate, Desk, Ended, Event, Region, Request, Source};
     use crate::portals::screenshot::{Shoot, Shots};
     use crate::portals::OBJECT_PATH;
+    use domicile_casting::{Candidate, Desk, Ended, Event, Region, Request, Source};
     use domicile_host::screenshot::Shot;
     use domicile_portal::testing::connected;
 

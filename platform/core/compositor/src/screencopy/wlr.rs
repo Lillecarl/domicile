@@ -24,8 +24,9 @@ use tracing::debug;
 
 use super::taking::Constraints;
 use super::{buffer, monitor_of, Taken, Taker, Unlent};
-use crate::casting::{fourcc, CursorMode, Rect, Region, Source, StreamId, ToWayland};
+use crate::casting::{fourcc, ToWayland};
 use crate::{CalloopData, DomicileCompositor};
+use domicile_casting::{CursorMode, Rect, Region, Source, StreamId};
 
 /// How long a client's cast outlives its last copy.
 const IDLE: Duration = Duration::from_secs(2);

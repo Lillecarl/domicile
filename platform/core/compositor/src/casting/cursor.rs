@@ -4,16 +4,7 @@
 //! image of its own. Streams draw the one the engine reports
 //! (`desk_cursor`), and a built-in arrow until it has.
 
-/// How a stream shows the pointer, as the ScreenCast portal names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CursorMode {
-    /// Not shown.
-    Hidden,
-    /// Drawn into the frame.
-    Embedded,
-    /// Sent as `SPA_META_Cursor`, for the consumer to draw.
-    Metadata,
-}
+use domicile_casting::CursorMode;
 
 /// What a frame carries for the pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,7 +208,8 @@ pub fn embed(frame: &mut [u8], stride: usize, size: (u32, u32), sprite: &Sprite,
 
 #[cfg(test)]
 mod tests {
-    use super::{arrow, at_density, embed, plan, within, CursorMode, Plan, Sprite};
+    use super::{arrow, at_density, embed, plan, within, Plan, Sprite};
+    use domicile_casting::CursorMode;
 
     const OPAQUE_RED: [u8; 4] = [0, 0, 255, 255];
     const CLEAR: [u8; 4] = [0, 0, 0, 0];

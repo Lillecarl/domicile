@@ -82,7 +82,7 @@ use screenshot::{Screenshot, Shoot, Shots};
 
 use domicile_portal::OBJECT_PATH;
 
-use crate::casting::Casting;
+use domicile_casting::Casting;
 
 /// The bus name this backend owns.
 ///

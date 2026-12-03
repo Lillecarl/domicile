@@ -32,11 +32,11 @@ pub struct CompositorCasts {
     pub deadline: Option<smithay::reexports::calloop::RegistrationToken>,
     /// `DOMICILE_CAST_WINDOW`: the title of a window to cast as soon as it has
     /// it, and the handle to start the cast with. Taken when it starts.
-    pub on_title: Option<(String, casting::Casting)>,
+    pub on_title: Option<(String, domicile_casting::Casting)>,
     /// `DOMICILE_CAST_MONITOR`: a monitor's `wl_output` name or a region to
-    /// cast (see [`casting::Source::desk`]), and the handle to start the cast
+    /// cast (see [`domicile_casting::Source::desk`]), and the handle to start the cast
     /// with. Taken when it starts.
-    pub on_monitor: Option<(String, casting::Casting)>,
+    pub on_monitor: Option<(String, domicile_casting::Casting)>,
     /// `DOMICILE_CAST_TEST_PATTERN`: monitor and region casts draw one color
     /// when no engine captures the displays.
     pub test_pattern: Option<casting::TestPattern>,
@@ -44,7 +44,7 @@ pub struct CompositorCasts {
 
 impl DomicileCompositor {
     /// A cast request, from any thread.
-    pub fn cast_requested(&mut self, request: casting::Request) {
+    pub fn cast_requested(&mut self, request: domicile_casting::Request) {
         let open = self.cast_candidates();
         let renderer = self.gpu.as_mut().map(Gpu::renderer);
         let capturer = capturer(&mut self.engine, &mut self.compositor_casts.test_pattern);
@@ -54,7 +54,7 @@ impl DomicileCompositor {
 
     /// The windows that can be cast, in the order they opened, then the
     /// monitors.
-    fn cast_candidates(&self) -> Vec<casting::Candidate> {
+    fn cast_candidates(&self) -> Vec<domicile_casting::Candidate> {
         let host = self.hub.host.lock().unwrap();
         let windows = self.toplevels.iter().map(|(id, toplevel)| {
             let app_id = with_states(toplevel.wl_surface(), |states| {
@@ -63,8 +63,8 @@ impl DomicileCompositor {
                     .get::<XdgToplevelSurfaceData>()
                     .and_then(|data| data.lock().unwrap().app_id.clone())
             });
-            casting::Candidate {
-                source: casting::Source::Window(id.clone()),
+            domicile_casting::Candidate {
+                source: domicile_casting::Source::Window(id.clone()),
                 title: host
                     .windows
                     .app(id)
@@ -80,7 +80,7 @@ impl DomicileCompositor {
                 bounds: self
                     .held_frames
                     .shown_box(&self.app_bounds, id)
-                    .map(|bounds| casting::Region {
+                    .map(|bounds| domicile_casting::Region {
                         position: (bounds.min.x.round() as i32, bounds.min.y.round() as i32),
                         size: (
                             (bounds.max.x - bounds.min.x).round() as i32,
@@ -336,9 +336,9 @@ impl DomicileCompositor {
                 .expect("checked above");
             info!(%app_id, "casting the window DOMICILE_CAST_WINDOW names");
             casting.start(
-                casting::Source::Window(app_id.to_string()),
+                domicile_casting::Source::Window(app_id.to_string()),
                 None,
-                casting::CursorMode::Embedded,
+                domicile_casting::CursorMode::Embedded,
                 |_| Box::new(|event| info!(?event, "DOMICILE_CAST_WINDOW cast")),
             );
         }
@@ -355,8 +355,8 @@ impl DomicileCompositor {
             .compositor_casts
             .on_monitor
             .as_ref()
-            .is_some_and(|(spec, _)| match casting::Source::desk(spec) {
-                casting::Source::Monitor(name) => {
+            .is_some_and(|(spec, _)| match domicile_casting::Source::desk(spec) {
+                domicile_casting::Source::Monitor(name) => {
                     self.screens.outputs().any(|output| output.name == name)
                 }
                 _ => true,
@@ -369,9 +369,9 @@ impl DomicileCompositor {
                 .expect("checked above");
             info!(%spec, "casting what DOMICILE_CAST_MONITOR names");
             casting.start(
-                casting::Source::desk(&spec),
+                domicile_casting::Source::desk(&spec),
                 None,
-                casting::CursorMode::Embedded,
+                domicile_casting::CursorMode::Embedded,
                 |_| Box::new(|event| info!(?event, "DOMICILE_CAST_MONITOR cast")),
             );
         }

@@ -39,6 +39,7 @@ domicile-engine-abi = { path = "../engine-abi" }
 
 [dependencies]
 domicile-config = { path = "../config" }
+domicile-casting = { path = "../../media/casting" }
 domicile-host = { path = "../host" }
 # Cursor sprites and screenshots on the JSON wire.
 base64.workspace = true
@@ -129,6 +130,8 @@ features = [
 ]
 
 [dev-dependencies]
+# Names streams by number in tests.
+domicile-casting = { path = "../../media/casting", features = ["testing"] }
 # Serves interfaces over a socket pair in tests.
 domicile-portal = { path = "../../portals/core", features = ["testing"] }
 # `p2p` serves the portal interfaces over a socket pair in tests, without a

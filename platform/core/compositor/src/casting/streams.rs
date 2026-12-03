@@ -39,20 +39,21 @@ use crate::buffer_transform::Sampled;
 use crate::casting::audio::Heard;
 use crate::casting::captured::{self, Kept};
 use crate::casting::captures::{Capturer, Captures, Frame};
-use crate::casting::cursor::{arrow, at_density, embed, plan, CursorMode, Plan, Sprite};
+use crate::casting::cursor::{arrow, at_density, embed, plan, Plan, Sprite};
 use crate::casting::gpu::{self, FillError, Layer, Snapshot};
-use crate::casting::lifecycle::Ended;
 use crate::casting::negotiation::{offer, shm_layout, Pixel, MAX_FRAMERATE, PIXELS};
-use crate::casting::pacing::{within, Due, Pacing, Rect};
+use crate::casting::pacing::{within, Due, Pacing};
 use crate::casting::paint::paint;
 use crate::casting::producer::{self, BufferId, StreamFormat, Target, ToPipewire, ToWayland};
 use crate::casting::region::{self, damage_in_stream, in_frame, Layout, Screen};
-use crate::casting::shots::{
-    self, compose, desk_of, monitors, Desk, Developed, DevelopedWindow, Shown,
-};
-use crate::casting::{Candidate, Consumer, Event, Listener, Region, Request, Source, StreamId};
+use crate::casting::shots::{self, compose, desk_of, monitors, Shown};
 use crate::engine::{BrowserView, BrowserWindow, CaptureId, CapturedFrame};
 use crate::engine_session::Child;
+use domicile_casting::CursorMode;
+use domicile_casting::Ended;
+use domicile_casting::Rect;
+use domicile_casting::{Candidate, Consumer, Event, Listener, Region, Request, Source, StreamId};
+use domicile_casting::{Desk, Developed, DevelopedWindow};
 
 /// How to read a surface's frame, as its commit brought it.
 pub struct Committed<'a> {
@@ -2385,21 +2386,23 @@ mod tests {
     use crate::buffer_transform::Sampled;
     use crate::casting::audio::Heard;
     use crate::casting::captures::Capturer;
-    use crate::casting::cursor::{CursorMode, Sprite};
+    use crate::casting::cursor::Sprite;
     use crate::casting::gpu::{FillError, Snapshot};
-    use crate::casting::lifecycle::Ended;
     use crate::casting::memory::Mapping;
     use crate::casting::negotiation::Pixel;
-    use crate::casting::pacing::Rect;
     use crate::casting::producer::{BufferId, StreamFormat, Target, ToPipewire, ToWayland};
     use crate::casting::region;
     use crate::casting::region::Screen;
-    use crate::casting::shots::{Desk, Shown};
-    use crate::casting::{Candidate, Consumer, Region, Request, Source, StreamId};
+    use crate::casting::shots::Shown;
     use crate::engine::{
         BrowserView, BrowserWindow, CaptureId, CapturedFrame, CapturedPixels, SharedFd,
     };
     use crate::engine_session::Child;
+    use domicile_casting::CursorMode;
+    use domicile_casting::Desk;
+    use domicile_casting::Ended;
+    use domicile_casting::Rect;
+    use domicile_casting::{Candidate, Consumer, Region, Request, Source, StreamId};
 
     /// An engine that numbers captures by display, captures browser windows
     /// from 100 up, and records stops and releases.
@@ -2682,7 +2685,7 @@ mod tests {
 
         streams.request(
             Request::Shoot {
-                stream: StreamId(9),
+                stream: StreamId::numbered(9),
                 developed: Box::new(move |desk| developed.send(desk).expect("heard")),
             },
             || open,
@@ -2738,7 +2741,7 @@ mod tests {
         let (developed, heard) = mpsc::channel();
 
         streams.shoot(
-            StreamId(9),
+            StreamId::numbered(9),
             Ok((1, 0, 1, 1)),
             Vec::new(),
             Box::new(move |desk| developed.send(desk).expect("heard")),
@@ -2778,7 +2781,7 @@ mod tests {
         let (developed, heard) = mpsc::channel();
 
         streams.shoot(
-            StreamId(9),
+            StreamId::numbered(9),
             Ok((0, 0, 1, 2)),
             Vec::new(),
             Box::new(move |desk| developed.send(desk).expect("heard")),
@@ -3003,7 +3006,7 @@ mod tests {
         }
         streams
             .casts
-            .insert(StreamId(1), cast(Shows::Window("app-1".into())));
+            .insert(StreamId::numbered(1), cast(Shows::Window("app-1".into())));
         streams
     }
 
@@ -3053,7 +3056,7 @@ mod tests {
         for surface in ["app-1", "subsurface-1", "subsurface-2"] {
             assert_eq!(
                 streams.streams_of(surface),
-                [(StreamId(1), "app-1".to_string())],
+                [(StreamId::numbered(1), "app-1".to_string())],
                 "{surface}"
             );
         }
@@ -3081,7 +3084,7 @@ mod tests {
         let mut streams = a_cast_window_with_subsurfaces();
         let (to_clients, heard) = channel();
         streams.to_clients = to_clients;
-        let stream = StreamId(1);
+        let stream = StreamId::numbered(1);
         streams.clients.insert(stream);
         let now = Instant::now();
         streams.news(
@@ -3355,11 +3358,11 @@ mod tests {
         let mut streams = a_cast_window_with_subsurfaces();
         streams
             .casts
-            .insert(StreamId(2), cast(Shows::Window("app-1".into())));
+            .insert(StreamId::numbered(2), cast(Shows::Window("app-1".into())));
         let mut end = |stream| {
             streams.news(
                 ToWayland::Ended {
-                    stream: StreamId(stream),
+                    stream: StreamId::numbered(stream),
                 },
                 None,
                 None,
@@ -3377,7 +3380,7 @@ mod tests {
         let (developed, heard) = mpsc::channel();
 
         streams().shoot(
-            StreamId(9),
+            StreamId::numbered(9),
             Ok((0, 0, 2, 1)),
             Vec::new(),
             Box::new(move |desk| developed.send(desk).expect("heard")),
@@ -3393,7 +3396,7 @@ mod tests {
         let (mut streams, mut engine) = (streams(), Engine::default());
         let (developed, heard) = mpsc::channel();
         streams.shoot(
-            StreamId(9),
+            StreamId::numbered(9),
             Ok((0, 0, 2, 1)),
             Vec::new(),
             Box::new(move |desk| developed.send(desk).expect("heard")),
@@ -3591,14 +3594,14 @@ mod tests {
         let (mut streams, mut engine) = (streams(), Engine::default());
         let shows = streams
             .shows(
-                StreamId(4),
+                StreamId::numbered(4),
                 Source::BrowserWindow("1".into()),
                 None,
                 |_| false,
                 Some(&mut engine),
             )
             .expect("a browser window cast");
-        streams.casts.insert(StreamId(4), cast(shows));
+        streams.casts.insert(StreamId::numbered(4), cast(shows));
         streams.captured(
             BROWSER_WINDOW,
             7,
@@ -3609,7 +3612,7 @@ mod tests {
         );
         let pointer = |streams: &Streams| {
             view(
-                &streams.casts[&StreamId(4)].shows,
+                &streams.casts[&StreamId::numbered(4)].shows,
                 &streams.shots,
                 &streams.children,
                 &streams.captures,
@@ -3650,14 +3653,14 @@ mod tests {
         let (mut streams, mut engine) = (streams(), Engine::default());
         let shows = streams
             .shows(
-                StreamId(4),
+                StreamId::numbered(4),
                 Source::BrowserWindow("1".into()),
                 None,
                 |_| false,
                 Some(&mut engine),
             )
             .expect("a browser window cast");
-        streams.casts.insert(StreamId(4), cast(shows));
+        streams.casts.insert(StreamId::numbered(4), cast(shows));
         assert_eq!(engine.browser_windows, ["1"]);
 
         // Viz letterboxes the page into the frame; only `content` is it.
@@ -3673,7 +3676,7 @@ mod tests {
         );
 
         let shown = view(
-            &streams.casts[&StreamId(4)].shows,
+            &streams.casts[&StreamId::numbered(4)].shows,
             &streams.shots,
             &streams.children,
             &streams.captures,
@@ -3701,18 +3704,18 @@ mod tests {
         let (mut streams, mut engine) = (streams(), Engine::default());
         let shows = streams
             .shows(
-                StreamId(4),
+                StreamId::numbered(4),
                 Source::BrowserWindow("1".into()),
                 None,
                 |_| false,
                 Some(&mut engine),
             )
             .expect("a browser window cast");
-        streams.casts.insert(StreamId(4), cast(shows));
+        streams.casts.insert(StreamId::numbered(4), cast(shows));
 
         streams.news(
             ToWayland::Ended {
-                stream: StreamId(4),
+                stream: StreamId::numbered(4),
             },
             None,
             Some(&mut engine),
@@ -3726,7 +3729,7 @@ mod tests {
     fn a_browser_window_cast_without_an_engine_fails() {
         assert!(matches!(
             streams().shows(
-                StreamId(4),
+                StreamId::numbered(4),
                 Source::BrowserWindow("1".into()),
                 None,
                 |_| false,
@@ -3757,9 +3760,10 @@ mod tests {
     fn each_window_a_cast_shows_is_named_once() {
         let mut streams = streams();
         for (stream, window) in [(1, "term"), (2, "term"), (3, "editor")] {
-            streams
-                .casts
-                .insert(StreamId(stream), cast(Shows::Window(window.into())));
+            streams.casts.insert(
+                StreamId::numbered(stream),
+                cast(Shows::Window(window.into())),
+            );
         }
 
         assert_eq!(
@@ -3810,13 +3814,13 @@ mod tests {
         };
 
         streams.request(
-            start(StreamId(1), "drm-2"),
+            start(StreamId::numbered(1), "drm-2"),
             Vec::new,
             None,
             Some(&mut engine),
         );
         streams.request(
-            start(StreamId(2), "gone"),
+            start(StreamId::numbered(2), "gone"),
             Vec::new,
             None,
             Some(&mut engine),
@@ -3825,17 +3829,17 @@ mod tests {
         assert!(matches!(
             heard.try_recv(),
             Ok(ToPipewire::Start {
-                stream: StreamId(1),
+                stream,
                 size: (2, 2),
                 ..
-            })
+            }) if stream == StreamId::numbered(1)
         ));
         assert!(matches!(
             heard.try_recv(),
             Ok(ToPipewire::End {
-                stream: StreamId(2),
+                stream,
                 ..
-            })
+            }) if stream == StreamId::numbered(2)
         ));
     }
 
@@ -3847,7 +3851,7 @@ mod tests {
         let mut streams = Streams::new(channel().0, to_clients, None);
         streams.screens(screens(), None);
         let mut engine = Engine::default();
-        let stream = StreamId(1);
+        let stream = StreamId::numbered(1);
         streams.request(
             Request::Start {
                 stream,
@@ -3920,7 +3924,7 @@ mod tests {
         let mut streams = Streams::new(channel().0, to_clients, None);
         streams.screens(screens(), None);
         let mut engine = Engine::default();
-        let stream = StreamId(1);
+        let stream = StreamId::numbered(1);
         streams.request(
             Request::Start {
                 stream,
@@ -4004,7 +4008,7 @@ mod tests {
 
     /// Starts a client's cast of browser window "1".
     fn browser_window_cast(streams: &mut Streams, engine: &mut Engine) -> StreamId {
-        let stream = StreamId(1);
+        let stream = StreamId::numbered(1);
         streams.request(
             Request::Start {
                 stream,

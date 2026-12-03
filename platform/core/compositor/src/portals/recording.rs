@@ -27,7 +27,7 @@ use tracing::debug;
 
 use super::screencast::{captured, chosen, dialog, preview, Selected};
 use super::screenshot::{now, user_dirs, Shoot};
-use crate::casting::{Candidate, Casting, CursorMode, Event, Source, StreamId};
+use domicile_casting::{Candidate, Casting, CursorMode, Event, Source, StreamId};
 use domicile_portal::queue::{ask_unbidden, Queue};
 use domicile_portal::reply::reply;
 
@@ -386,8 +386,8 @@ mod tests {
     use smithay::reexports::calloop::channel::{channel as calloop_channel, Event as Arrived};
     use smithay::reexports::calloop::EventLoop;
 
-    use crate::casting::{Ended, Region, Request};
     use crate::portals::screenshot::Shots;
+    use domicile_casting::{Ended, Region, Request};
 
     const WAIT: Duration = Duration::from_secs(10);
 

@@ -145,6 +145,9 @@ engine or Smithay:
 - `domicile-agents`: the agents the desk lets in, such as one connected
   through `domicile mcp`, and the dialog that asks the user first. See
   [AGENTS.md](../AGENTS.md).
+- `domicile-casting`: the handle that starts and stops screen casts and
+  takes screenshots. It only queues requests to the compositor's Wayland
+  thread, so a portal that casts needs nothing else of the compositor.
 - `domicile-miracast`: the Miracast service, which D-Bus starts for the
   shell's `Cast` bar item. Its RTSP session and format negotiation are pure
   and tested; NetworkManager, Avahi, the portal and GStreamer are reached at

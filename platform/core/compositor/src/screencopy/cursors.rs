@@ -21,8 +21,9 @@ use tracing::debug;
 use super::pointing::{Imaged, Imaging, Pointing, Told};
 use super::taking::Layout;
 use super::{buffer, now, stopped_session, Session, Shows};
-use crate::casting::{Source, Sprite};
+use crate::casting::Sprite;
 use crate::DomicileCompositor;
+use domicile_casting::Source;
 
 /// A cursor session of a source, as long as its source is.
 pub struct Cursor {

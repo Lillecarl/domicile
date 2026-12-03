@@ -20,7 +20,8 @@ use thiserror::Error;
 
 use crate::buffer_transform::{crop_in_buffer, upright_size, Sampled};
 use crate::casting::cursor::{Plan, Sprite};
-use crate::casting::pacing::{within, Rect};
+use crate::casting::pacing::within;
+use domicile_casting::Rect;
 
 /// A window's last frame, kept after its buffer is released.
 pub enum Snapshot {

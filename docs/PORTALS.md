@@ -242,8 +242,8 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   dmabufs, as nested in a Wayland session with no render node. A capture viz
   stops fails every stream and shot on it with viz's cause, such as a first
   frame it could not allocate. One producer keeps cursor modes and restore tokens in one place.
-  The producer is `src/casting/`: `Casting::start` takes a `Source` and
-  reports the node. `Source::Monitor` names a `wl_output`; `Source::Region`
+  The producer is the compositor's `src/casting/`, behind the handle in
+  `domicile-casting`: `Casting::start` takes a `Source` and reports the node. `Source::Monitor` names a `wl_output`; `Source::Region`
   is a desktop rectangle in logical pixels. The pointer is drawn where the
   engine last saw it (`desk_pointer`), so it shows over pages and windows
   alike. It is the pointer the engine draws (`desk_cursor`): a hand over a

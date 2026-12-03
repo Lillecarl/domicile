@@ -2,7 +2,7 @@
 //! of one pixel of it.
 //!
 //! Each call takes one frame of the whole desk (see
-//! [`crate::casting::Casting::shoot`]). An interactive screenshot and
+//! [`domicile_casting::Casting::shoot`]). An interactive screenshot and
 //! `PickColor` freeze that frame in the shell, which answers with the area or
 //! pixel the user picked. The shell takes its own screenshots the same way,
 //! through [`for_the_shell`]. See `docs/PORTALS.md`.
@@ -26,7 +26,7 @@ use domicile_protocol::{
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-use crate::casting::{Casting, Desk};
+use domicile_casting::{Casting, Desk};
 use domicile_host::uri::file_uri;
 use domicile_portal::queue::{ask, ask_unbidden, Queue};
 

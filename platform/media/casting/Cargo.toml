@@ -1,0 +1,21 @@
+[package]
+name = "domicile-casting"
+description = "The handle that starts and stops screen casts and takes screenshots on the compositor's Wayland thread, and what it carries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Names a stream by number in another crate's tests.
+testing = []
+
+[dependencies]
+# The Wayland loop's channel, which the handle queues requests on.
+calloop = "0.14"
+domicile-host = { path = "../../core/host" }
+domicile-portal = { path = "../../portals/core" }
+domicile-protocol = { path = "../../core/protocol" }
+
+[lints]
+workspace = true

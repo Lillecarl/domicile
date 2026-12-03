@@ -655,10 +655,10 @@ impl Screens {
     }
 
     /// The monitors a screen cast may pick, each named by its panel.
-    pub fn cast_monitors(&self) -> Vec<crate::casting::Candidate> {
+    pub fn cast_monitors(&self) -> Vec<domicile_casting::Candidate> {
         self.cast_screens()
             .into_iter()
-            .map(|screen| crate::casting::Candidate {
+            .map(|screen| domicile_casting::Candidate {
                 title: self
                     .outputs
                     .iter()
@@ -669,11 +669,11 @@ impl Screens {
                 app_id: String::new(),
                 process: None,
                 part: None,
-                bounds: Some(crate::casting::Region {
+                bounds: Some(domicile_casting::Region {
                     position: (screen.desk.0, screen.desk.1),
                     size: (screen.desk.2, screen.desk.3),
                 }),
-                source: crate::casting::Source::Monitor(screen.name),
+                source: domicile_casting::Source::Monitor(screen.name),
             })
             .collect()
     }
@@ -1538,13 +1538,13 @@ mod tests {
         assert_eq!(offered.len(), 2);
         assert_eq!(
             offered[1],
-            crate::casting::Candidate {
-                source: crate::casting::Source::Monitor("drm-2".into()),
+            domicile_casting::Candidate {
+                source: domicile_casting::Source::Monitor("drm-2".into()),
                 title: DESK_MONITOR.into(),
                 app_id: String::new(),
                 process: None,
                 part: None,
-                bounds: Some(crate::casting::Region {
+                bounds: Some(domicile_casting::Region {
                     position: desk,
                     size: screens.outputs[1].logical,
                 }),

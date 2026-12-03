@@ -3,7 +3,7 @@
 //! edge, as a software KVM does.
 //!
 //! Zones are the displays. Barriers and capture run on the Wayland thread in
-//! [`crate::eis`], which sends the input to the application's receiving EIS
+//! [`domicile_eis`], which sends the input to the application's receiving EIS
 //! client. See `docs/PORTALS.md`.
 
 use std::collections::HashMap;
@@ -15,8 +15,8 @@ use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use super::{Backends, Told};
-use crate::eis::barriers::{placed, Barrier, Zone};
-use crate::eis::{self, Capabilities};
+use domicile_eis::barriers::{placed, Barrier, Zone};
+use domicile_eis::{self as eis, Capabilities};
 use domicile_portal::queue::{ask, Listed};
 use domicile_portal::session;
 
@@ -370,11 +370,11 @@ mod tests {
     use zbus::MatchRule;
     use zbus::MessageStream;
 
-    use crate::client_requests::ClientRequest;
-    use crate::eis::recorded::{a_receiver, Got};
     use crate::portals::fixture::{
         call, next, options, path, reply, served, Results, Served, APP, SESSION,
     };
+    use domicile_eis::recorded::{a_receiver, Got};
+    use domicile_eis::SeatInput;
     use domicile_portal::restore::Tokens;
 
     const INPUT_CAPTURE: &str = "org.freedesktop.impl.portal.InputCapture";
@@ -537,7 +537,7 @@ mod tests {
         // Window 2 of the fixture reaches the right edge.
         served
             .input
-            .send(ClientRequest::PointerMotion {
+            .send(SeatInput::PointerMotion {
                 app_id: "2".into(),
                 x: 279.5,
                 y: 100.0,

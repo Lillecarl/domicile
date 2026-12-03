@@ -41,9 +41,9 @@ use zbus::connection::Builder;
 use zbus::export::ordered_stream::OrderedStreamExt;
 use zbus::{OwnedObjectPath, OwnedVariant};
 
-use crate::eis::barriers::Zone;
-use crate::eis::{Captured, Eis};
 use crate::notifications::NotificationServer;
+use domicile_eis::barriers::Zone;
+use domicile_eis::{Captured, Eis};
 
 mod clipboard;
 #[cfg(test)]

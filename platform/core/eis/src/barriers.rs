@@ -8,7 +8,7 @@
 
 use domicile_scene::Point;
 
-use crate::screens::Advertised;
+use crate::Display;
 
 /// One display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,8 +19,8 @@ pub struct Zone {
     pub height: u32,
 }
 
-impl From<&Advertised> for Zone {
-    fn from(display: &Advertised) -> Zone {
+impl From<&Display> for Zone {
+    fn from(display: &Display) -> Zone {
         Zone {
             x: display.position.0,
             y: display.position.1,

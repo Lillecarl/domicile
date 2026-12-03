@@ -2,7 +2,7 @@
 //! desk's input, after the user grants it devices.
 //!
 //! Input arrives over EIS (`ConnectToEIS`) or the legacy `Notify*` methods.
-//! Both take [`crate::eis`]'s path, so the lock refuses them. A running
+//! Both take [`domicile_eis`]'s path, so the lock refuses them. A running
 //! session is listed for the shell until it ends; see [`super::queue`].
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 use super::{Backends, Told};
-use crate::eis::{self, Capabilities, Emulated, Emulator};
+use domicile_eis::{self as eis, Capabilities, Emulated, Emulator};
 use domicile_portal::queue::{ask, Listed};
 use domicile_portal::restore::Grant;
 use domicile_portal::session;
@@ -579,11 +579,11 @@ mod tests {
 
     use zbus::Variant;
 
-    use crate::client_requests::ClientRequest;
-    use crate::eis::recorded::{a_client, Saw};
     use crate::portals::fixture::{
         call, next, options, path, served, starting, Results, Served, APP, SESSION,
     };
+    use domicile_eis::recorded::{a_client, Saw};
+    use domicile_eis::SeatInput;
     use domicile_portal::restore::Tokens;
 
     const REMOTE_DESKTOP: &str = "org.freedesktop.impl.portal.RemoteDesktop";
@@ -649,7 +649,7 @@ mod tests {
         keycode(&served, 1).expect("a granted key");
         assert_eq!(
             served.injected.recv_timeout(Duration::from_secs(10)),
-            Ok(ClientRequest::Key {
+            Ok(SeatInput::Key {
                 keycode: 30,
                 pressed: true
             })
@@ -721,7 +721,7 @@ mod tests {
         let released = served
             .injected
             .iter()
-            .find(|request| matches!(request, ClientRequest::Key { pressed: false, .. }));
+            .find(|request| matches!(request, SeatInput::Key { pressed: false, .. }));
         assert!(released.is_some(), "the held key is let go");
         assert!(keycode(&served, 0).is_err(), "the session is gone");
     }

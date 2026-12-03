@@ -24,7 +24,7 @@
 //! the agent types in copies to and pastes from the agent's, never the
 //! user's, and clipboard managers and the history see only the user's.
 //!
-//! The agent's input arrives as [`crate::eis::Emulated`] events, laid out on
+//! The agent's input arrives as [`domicile_eis::Emulated`] events, laid out on
 //! the desk by the same translation as the user's emulated input. Over a
 //! native window it goes down the seat. Anywhere else the pointer is over the
 //! shell's page, and the browser takes it (`HostMessage::AgentInput`): it
@@ -58,11 +58,11 @@ use domicile_protocol::{
     AgentPageInput, AgentSeat as SeatSummary, HostMessage, PointerAxisSource, WindowAsk,
 };
 
-use crate::client_requests::ClientRequest;
 use crate::configured_displays::Answer;
-use crate::eis::{Emulated, Input};
 use crate::surface_commit::window_geometry;
 use crate::DomicileCompositor;
+use domicile_eis::SeatInput;
+use domicile_eis::{Emulated, Input};
 
 /// One step of an agent's input, after its keys are resolved to keysyms.
 #[derive(Debug, Clone, PartialEq)]
@@ -163,7 +163,7 @@ struct Pending {
 enum Work {
     Step(AgentStep),
     /// One request the translation made, for the seat.
-    Request(ClientRequest),
+    Request(SeatInput),
     /// The pointer is over the shell's page: the browser finds what is under
     /// it.
     PagesPointer,
@@ -901,7 +901,7 @@ impl DomicileCompositor {
                 let mut work: Vec<Work> = Vec::new();
                 let mut pointed = false;
                 for request in requests {
-                    if into_pages && !pointed && !matches!(request, ClientRequest::PointerLeave) {
+                    if into_pages && !pointed && !matches!(request, SeatInput::PointerLeave) {
                         work.push(Work::PagesPointer);
                         pointed = true;
                     }
@@ -960,7 +960,7 @@ impl DomicileCompositor {
     fn agent_request(
         &mut self,
         session: u32,
-        request: ClientRequest,
+        request: SeatInput,
     ) -> Result<Option<(u64, Asked)>, String> {
         let agent = self.agent_seats.mine(session);
         let (pointing_at, in_pages, typing_in_pages) = (
@@ -971,7 +971,7 @@ impl DomicileCompositor {
         let (keyboard, pointer) = agent.devices();
         let (serial, time) = (SERIAL_COUNTER.next_serial(), self.now_ms());
         match request {
-            ClientRequest::PointerButton { button, pressed } if in_pages => {
+            SeatInput::PointerButton { button, pressed } if in_pages => {
                 if pressed {
                     if let Some(window) = &pointing_at {
                         self.taken(window)?;
@@ -984,12 +984,12 @@ impl DomicileCompositor {
                 );
                 return Ok(asked.map(|serial| (serial, Asked::Press)));
             }
-            ClientRequest::PointerAxis { dx, dy, .. } if in_pages => {
+            SeatInput::PointerAxis { dx, dy, .. } if in_pages => {
                 let asked =
                     self.agent_asks_the_browser(session, AgentPageInput::Scroll { dx, dy }, false);
                 return Ok(asked.map(|serial| (serial, Asked::Other)));
             }
-            ClientRequest::Key { keycode, pressed } if typing_in_pages => {
+            SeatInput::Key { keycode, pressed } if typing_in_pages => {
                 if pressed {
                     if let Some(window) = self.agent_seats.mine(session).typing_in.clone() {
                         self.taken(&window)?;
@@ -1002,7 +1002,7 @@ impl DomicileCompositor {
                 );
                 return Ok(asked.map(|serial| (serial, Asked::Other)));
             }
-            ClientRequest::PointerMotion { .. } if in_pages => {
+            SeatInput::PointerMotion { .. } if in_pages => {
                 // Out of the pages, onto a native window.
                 self.agent_asks_the_browser(session, AgentPageInput::Leave, true);
                 let agent = self.agent_seats.mine(session);
@@ -1010,7 +1010,7 @@ impl DomicileCompositor {
                 agent.pointing_at = None;
                 return self.agent_request(session, request);
             }
-            ClientRequest::PointerMotion { app_id, x, y, .. } => {
+            SeatInput::PointerMotion { app_id, x, y, .. } => {
                 // A window, or a menu over one.
                 let Some(surface) = self.surface_for(&app_id) else {
                     return Err(format!("window {app_id} has closed"));
@@ -1034,11 +1034,11 @@ impl DomicileCompositor {
                 pointer.frame(self);
                 self.agent_seats.mine(session).pointing_at = Some(app_id);
             }
-            ClientRequest::PointerLeave => {
+            SeatInput::PointerLeave => {
                 self.agent_pointer_leaves(&pointer);
                 self.agent_seats.mine(session).pointing_at = None;
             }
-            ClientRequest::PointerButton { button, pressed } => {
+            SeatInput::PointerButton { button, pressed } => {
                 // A release always goes, so no button stays down.
                 match (pressed, pointing_at) {
                     (true, None) => return Err(NOWHERE.to_string()),
@@ -1066,7 +1066,7 @@ impl DomicileCompositor {
                 );
                 pointer.frame(self);
             }
-            ClientRequest::PointerAxis {
+            SeatInput::PointerAxis {
                 dx,
                 dy,
                 v120_x,
@@ -1099,7 +1099,7 @@ impl DomicileCompositor {
                 pointer.axis(self, frame);
                 pointer.frame(self);
             }
-            ClientRequest::Key { keycode, pressed } => {
+            SeatInput::Key { keycode, pressed } => {
                 // A release always goes, so no key stays down.
                 // A window that closed leaves its surface behind.
                 match (pressed, keyboard.current_focus().filter(|on| on.is_alive())) {
@@ -1126,7 +1126,6 @@ impl DomicileCompositor {
                     FilterResult::Forward
                 });
             }
-            request => unreachable!("emulated input never makes {request:?}"),
         }
         Ok(None)
     }
@@ -1504,7 +1503,7 @@ impl DomicileCompositor {
 
     /// Release every key and button agent `session` holds.
     fn agent_lets_go(&mut self, session: u32) {
-        let requests: Vec<ClientRequest> = self
+        let requests: Vec<SeatInput> = self
             .agent_seats
             .mine(session)
             .input

@@ -11,6 +11,7 @@ use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::xdg::ToplevelSurface;
 use tracing::{debug, warn};
 
+use domicile_eis::{SeatInput, Seen};
 use domicile_host::clipboard::{Contents, Removed};
 use domicile_host::system::DisplayPower;
 use domicile_host::theme_turnover::{Turnover, CAPTURE_WITHIN};
@@ -34,7 +35,7 @@ use crate::DomicileCompositor;
 /// A chrome request that must run on the Wayland thread, where the seat and
 /// surfaces live.
 ///
-/// Emulated input from [`crate::eis`] becomes these too, so it takes the same
+/// Emulated input from [`domicile_eis`] becomes these too, so it takes the same
 /// path and the lock refuses it the same way.
 #[derive(Debug, PartialEq)]
 pub enum ClientRequest {
@@ -389,6 +390,86 @@ pub enum ClientRequest {
         by: Vec<crate::screen_saver::Hold>,
         change: crate::screen_saver::Change,
     },
+}
+
+/// Emulated input takes the path the engine's does.
+impl From<SeatInput> for ClientRequest {
+    fn from(input: SeatInput) -> ClientRequest {
+        match input {
+            SeatInput::PointerMotion {
+                app_id,
+                x,
+                y,
+                moved,
+            } => ClientRequest::PointerMotion {
+                app_id,
+                x,
+                y,
+                moved,
+            },
+            SeatInput::PointerLeave => ClientRequest::PointerLeave,
+            SeatInput::PointerButton { button, pressed } => {
+                ClientRequest::PointerButton { button, pressed }
+            }
+            SeatInput::PointerAxis {
+                dx,
+                dy,
+                v120_x,
+                v120_y,
+                source,
+                stop_x,
+                stop_y,
+            } => ClientRequest::PointerAxis {
+                dx,
+                dy,
+                v120_x,
+                v120_y,
+                source,
+                stop_x,
+                stop_y,
+            },
+            SeatInput::Key { keycode, pressed } => ClientRequest::Key { keycode, pressed },
+        }
+    }
+}
+
+impl ClientRequest {
+    /// This request as input an InputCapture may take, if it is input.
+    pub fn seen(&self) -> Option<Seen<'_>> {
+        Some(match self {
+            ClientRequest::PointerMotion { app_id, x, y, .. } => Seen::PointerMotion {
+                app_id,
+                x: *x,
+                y: *y,
+            },
+            ClientRequest::PointerButton { button, pressed } => Seen::PointerButton {
+                button: *button,
+                pressed: *pressed,
+            },
+            ClientRequest::PointerAxis {
+                dx,
+                dy,
+                v120_x,
+                v120_y,
+                stop_x,
+                stop_y,
+                ..
+            } => Seen::PointerAxis {
+                dx: *dx,
+                dy: *dy,
+                v120_x: *v120_x,
+                v120_y: *v120_y,
+                stop_x: *stop_x,
+                stop_y: *stop_y,
+            },
+            ClientRequest::Key { keycode, pressed } => Seen::Key {
+                keycode: *keycode,
+                pressed: *pressed,
+            },
+            ClientRequest::PointerLeave | ClientRequest::Touch { .. } => Seen::Other,
+            _ => return None,
+        })
+    }
 }
 
 impl DomicileCompositor {

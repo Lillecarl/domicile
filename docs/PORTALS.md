@@ -150,7 +150,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
 | Request kinds, parsed with Zod | `@domicile-desktop/sdk/portal` |
 | Ready-made dialogs for any shell | `@domicile-desktop/manganese-portal-dialogs` |
 | `parent_window` to window lookup | `zxdg_exporter_v2` / `v1` in the compositor |
-| EIS server: devices per grant, regions, translation to seat input | `platform/core/compositor/src/eis.rs` |
+| EIS server: devices per grant, regions, translation to seat input | `platform/core/eis` (`domicile-eis`) |
 | Interface routing | `distro/share/domicile.portal`, `distro/share/domicile-portals.conf` |
 
 ## Key decisions

@@ -1,9 +1,9 @@
 //! Emulated input, turned into the requests the engine's input becomes.
 //!
-//! The engine forwards a key or a click as a [`ClientRequest`], and the Wayland
-//! thread injects it into the seat unless the desk is locked (see
-//! [`crate::lock::refused`]). Emulated input becomes the same requests and
-//! takes the same path, so the lock refuses it the same way.
+//! The engine forwards a key or a click as a request, and the Wayland thread
+//! injects it into the seat unless the desk is locked. Emulated input becomes
+//! the same requests ([`SeatInput`]) and takes the same path, so the lock
+//! refuses it the same way.
 //!
 //! The engine sends a pointer position relative to the window under it, since
 //! the page decides what is under the pointer. An EIS client sends desktop
@@ -26,8 +26,8 @@ use std::collections::BTreeSet;
 use domicile_scene::Point;
 use tracing::warn;
 
-use crate::client_requests::ClientRequest;
-use crate::eis::desk::Desk;
+use crate::desk::Desk;
+use crate::SeatInput;
 
 /// The pointer's left button, in evdev codes.
 const BTN_LEFT: u32 = 0x110;
@@ -46,7 +46,7 @@ pub enum Emulated {
         dx: f64,
         dy: f64,
     },
-    /// A point in region coordinates (see [`crate::eis::desk`]).
+    /// A point in region coordinates (see [`crate::desk`]).
     MotionAbsolute {
         x: f64,
         y: f64,
@@ -118,7 +118,7 @@ pub struct Input {
 
 impl Input {
     /// The requests for one event.
-    pub fn translate(&mut self, emulated: Emulated, desk: &Desk) -> Vec<ClientRequest> {
+    pub fn translate(&mut self, emulated: Emulated, desk: &Desk) -> Vec<SeatInput> {
         match emulated {
             Emulated::Motion { dx, dy } => {
                 let from = self.pointer.unwrap_or_else(|| desk.middle());
@@ -127,7 +127,7 @@ impl Input {
             }
             Emulated::MotionAbsolute { x, y } => self.jump_to(x, y, desk),
             Emulated::Button { button, pressed } => self.button(button, pressed),
-            Emulated::Scroll { dx, dy } => vec![ClientRequest::PointerAxis {
+            Emulated::Scroll { dx, dy } => vec![SeatInput::PointerAxis {
                 dx,
                 dy,
                 v120_x: 0,
@@ -136,7 +136,7 @@ impl Input {
                 stop_x: false,
                 stop_y: false,
             }],
-            Emulated::ScrollDiscrete { v120_x, v120_y } => vec![ClientRequest::PointerAxis {
+            Emulated::ScrollDiscrete { v120_x, v120_y } => vec![SeatInput::PointerAxis {
                 dx: f64::from(v120_x) / V120_PER_DETENT * DETENT,
                 dy: f64::from(v120_y) / V120_PER_DETENT * DETENT,
                 v120_x,
@@ -151,7 +151,7 @@ impl Input {
                 } else {
                     self.keys.remove(&keycode);
                 }
-                vec![ClientRequest::Key { keycode, pressed }]
+                vec![SeatInput::Key { keycode, pressed }]
             }
             Emulated::TouchDown { id, x, y } => match self.finger {
                 Some(_) => Vec::new(),
@@ -182,8 +182,8 @@ impl Input {
 
     /// Release every key and button held down, and leave the window under the
     /// pointer.
-    pub fn let_go(&mut self) -> Vec<ClientRequest> {
-        let leave = self.over.take().map(|_| ClientRequest::PointerLeave);
+    pub fn let_go(&mut self) -> Vec<SeatInput> {
+        let leave = self.over.take().map(|_| SeatInput::PointerLeave);
         self.lift().into_iter().chain(leave).collect()
     }
 
@@ -200,20 +200,21 @@ impl Input {
 
     /// Release every key and button held down. The pointer stays where it is,
     /// over the same window.
-    pub fn lift(&mut self) -> Vec<ClientRequest> {
+    pub fn lift(&mut self) -> Vec<SeatInput> {
         self.finger = None;
         let keys = std::mem::take(&mut self.keys)
             .into_iter()
-            .map(|keycode| ClientRequest::Key {
+            .map(|keycode| SeatInput::Key {
                 keycode,
                 pressed: false,
             });
-        let buttons = std::mem::take(&mut self.buttons).into_iter().map(|button| {
-            ClientRequest::PointerButton {
-                button,
-                pressed: false,
-            }
-        });
+        let buttons =
+            std::mem::take(&mut self.buttons)
+                .into_iter()
+                .map(|button| SeatInput::PointerButton {
+                    button,
+                    pressed: false,
+                });
         keys.chain(buttons).collect()
     }
 
@@ -316,7 +317,7 @@ impl Input {
         vec![DeskInput::Button { code, pressed }]
     }
 
-    fn jump_to(&mut self, x: f64, y: f64, desk: &Desk) -> Vec<ClientRequest> {
+    fn jump_to(&mut self, x: f64, y: f64, desk: &Desk) -> Vec<SeatInput> {
         match desk.at(x, y) {
             Some(point) => self.point_at(point, desk),
             // The protocol forbids it, so the client has a bug. Nothing is
@@ -328,12 +329,12 @@ impl Input {
         }
     }
 
-    fn point_at(&mut self, point: Point, desk: &Desk) -> Vec<ClientRequest> {
+    fn point_at(&mut self, point: Point, desk: &Desk) -> Vec<SeatInput> {
         self.pointer = Some(point);
         match desk.window_under(point) {
             Some((app_id, local)) => {
                 self.over = Some(app_id.clone());
-                vec![ClientRequest::PointerMotion {
+                vec![SeatInput::PointerMotion {
                     app_id,
                     x: local.x,
                     y: local.y,
@@ -341,50 +342,37 @@ impl Input {
                 }]
             }
             None => match self.over.take() {
-                Some(_) => vec![ClientRequest::PointerLeave],
+                Some(_) => vec![SeatInput::PointerLeave],
                 None => Vec::new(),
             },
         }
     }
 
-    fn button(&mut self, button: u32, pressed: bool) -> Vec<ClientRequest> {
+    fn button(&mut self, button: u32, pressed: bool) -> Vec<SeatInput> {
         if pressed {
             self.buttons.insert(button);
         } else {
             self.buttons.remove(&button);
         }
-        vec![ClientRequest::PointerButton { button, pressed }]
+        vec![SeatInput::PointerButton { button, pressed }]
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use domicile_protocol::DisplayTransform;
     use domicile_scene::{Bounds, Point};
 
     use super::{DeskInput, Emulated, Input, BTN_LEFT};
-    use crate::client_requests::ClientRequest;
-    use crate::eis::desk::{Desk, Window};
-    use crate::screens::Advertised;
+    use crate::desk::{Desk, Display, Window};
+    use crate::SeatInput;
 
     /// One 1280x800 display with a window at 100,100, 400x300.
     fn desk() -> Desk {
         Desk::new(
-            vec![Advertised {
-                name: "one".into(),
+            vec![Display {
                 position: (0, 0),
                 logical: (1280, 800),
-                mode: (1280, 800),
                 scale: 1.0,
-                transform: DisplayTransform::Normal,
-                description: String::new(),
-                edid: String::new(),
-                connector: String::new(),
-                display: None,
-                physical_mm: (0, 0),
-                refresh_mhz: 0,
-                adaptive_sync: crate::engine::AdaptiveSync::Unsupported,
-                hdr: Default::default(),
             }],
             vec![Window {
                 app_id: "1".into(),
@@ -397,8 +385,8 @@ mod tests {
         )
     }
 
-    fn motion_in_the_window(x: f64, y: f64) -> ClientRequest {
-        ClientRequest::PointerMotion {
+    fn motion_in_the_window(x: f64, y: f64) -> SeatInput {
+        SeatInput::PointerMotion {
             app_id: "1".into(),
             x,
             y,
@@ -421,7 +409,7 @@ mod tests {
         input.translate(Emulated::MotionAbsolute { x: 110.0, y: 120.0 }, &desk());
         assert_eq!(
             input.translate(Emulated::MotionAbsolute { x: 900.0, y: 120.0 }, &desk()),
-            [ClientRequest::PointerLeave]
+            [SeatInput::PointerLeave]
         );
         assert_eq!(
             input.translate(Emulated::MotionAbsolute { x: 901.0, y: 120.0 }, &desk()),
@@ -498,7 +486,7 @@ mod tests {
                 },
                 &desk()
             ),
-            [ClientRequest::Key {
+            [SeatInput::Key {
                 keycode: 30,
                 pressed: true
             }]
@@ -511,14 +499,14 @@ mod tests {
                 },
                 &desk()
             ),
-            [ClientRequest::PointerButton {
+            [SeatInput::PointerButton {
                 button: 0x111,
                 pressed: true
             }]
         );
         assert_eq!(
             input.translate(Emulated::Scroll { dx: 0.0, dy: 7.5 }, &desk()),
-            [ClientRequest::PointerAxis {
+            [SeatInput::PointerAxis {
                 dx: 0.0,
                 dy: 7.5,
                 v120_x: 0,
@@ -541,7 +529,7 @@ mod tests {
                 },
                 &desk()
             ),
-            [ClientRequest::PointerAxis {
+            [SeatInput::PointerAxis {
                 dx: 0.0,
                 dy: -30.0,
                 v120_x: 0,
@@ -567,7 +555,7 @@ mod tests {
             ),
             [
                 motion_in_the_window(10.0, 20.0),
-                ClientRequest::PointerButton {
+                SeatInput::PointerButton {
                     button: BTN_LEFT,
                     pressed: true
                 }
@@ -586,7 +574,7 @@ mod tests {
         );
         assert_eq!(
             input.translate(Emulated::TouchUp { id: 7 }, &desk()),
-            [ClientRequest::PointerButton {
+            [SeatInput::PointerButton {
                 button: BTN_LEFT,
                 pressed: false
             }]
@@ -648,15 +636,15 @@ mod tests {
         assert_eq!(
             input.let_go(),
             [
-                ClientRequest::Key {
+                SeatInput::Key {
                     keycode: 30,
                     pressed: false
                 },
-                ClientRequest::PointerButton {
+                SeatInput::PointerButton {
                     button: 0x111,
                     pressed: false
                 },
-                ClientRequest::PointerLeave,
+                SeatInput::PointerLeave,
             ]
         );
         assert_eq!(input.let_go(), [], "and lets go once");

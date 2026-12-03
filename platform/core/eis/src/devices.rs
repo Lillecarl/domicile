@@ -21,7 +21,7 @@ pub struct Capabilities {
     pub pointer_absolute: bool,
     pub keyboard: bool,
     /// One finger, emulated as the pointer's left button. See
-    /// [`crate::eis::translation`].
+    /// [`crate::translation`].
     pub touch: bool,
 }
 

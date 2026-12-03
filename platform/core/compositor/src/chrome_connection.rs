@@ -1114,7 +1114,7 @@ fn desk_keyboard(hub: &ChromeHub) -> Result<Keyboard, String> {
 
 /// Send `input` to the desk for `domicile pointer`, `key` and `type`, or say
 /// why not. Nothing is sent when any of it cannot be. Refused while locked,
-/// as [`crate::eis`] refuses every emulated event then.
+/// as [`domicile_eis`] refuses every emulated event then.
 fn emulate(hub: &ChromeHub, input: &[EmulatedInput]) -> Result<(), String> {
     if hub.the_desk_is_locked() {
         return Err("the desktop is locked".to_string());

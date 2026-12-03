@@ -7,17 +7,16 @@
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+use calloop::EventLoop;
 use domicile_scene::Point;
 use reis::ei;
 use reis::event::{Connection, Device};
-use smithay::reexports::calloop::EventLoop;
 
 use super::barriers::{placed, Zone};
 use super::recorded::{a_client, a_receiver, Got, Recorded, Saw, KEYSYM_A};
 use super::Compositor;
 use super::{serve, Capabilities, Captured, Captures, DeskInput, Eis, Emulated};
-use crate::client_requests::ClientRequest;
-use crate::lock::{refused, Asked, Refusal};
+use crate::{SeatInput, Seen};
 
 /// How long a test waits for the client or the server.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -50,16 +49,17 @@ impl Served {
     }
 
     /// Whether a capture took `request` from the seat.
-    fn diverted(&mut self, request: ClientRequest) -> bool {
+    fn diverted(&mut self, request: SeatInput) -> bool {
         // Orders from the capture's handle first.
         self.event_loop
             .dispatch(Duration::ZERO, &mut self.compositor)
             .unwrap();
-        self.captures.divert(&request, &self.compositor.desk())
+        self.captures
+            .divert(Seen::from(&request), &self.compositor.desk())
     }
 
     /// Run the loop until `done` holds of what was injected.
-    fn until(&mut self, done: impl Fn(&[ClientRequest]) -> bool) {
+    fn until(&mut self, done: impl Fn(&[SeatInput]) -> bool) {
         let started = Instant::now();
         while !done(&self.compositor.injected) {
             assert!(
@@ -136,7 +136,7 @@ fn a_client_gets_a_device_for_each_granted_kind_and_absolute_ones_reach_the_disp
 }
 
 #[test]
-fn emulated_input_becomes_what_the_lock_refuses() {
+fn emulated_input_becomes_seat_input() {
     let mut served = Served::new();
     let (socket, _session) = served.eis.connect(EVERYTHING).unwrap();
     let _seen = a_client(socket, 4, |connection, devices| {
@@ -170,21 +170,21 @@ fn emulated_input_becomes_what_the_lock_refuses() {
         });
     });
     let expected = [
-        ClientRequest::Key {
+        SeatInput::Key {
             keycode: 30,
             pressed: true,
         },
-        ClientRequest::PointerMotion {
+        SeatInput::PointerMotion {
             app_id: "1".into(),
             x: 10.0,
             y: 20.0,
             moved: true,
         },
-        ClientRequest::PointerButton {
+        SeatInput::PointerButton {
             button: 0x111,
             pressed: true,
         },
-        ClientRequest::PointerAxis {
+        SeatInput::PointerAxis {
             dx: 0.0,
             dy: 15.0,
             v120_x: 0,
@@ -193,26 +193,19 @@ fn emulated_input_becomes_what_the_lock_refuses() {
             stop_x: false,
             stop_y: false,
         },
-        ClientRequest::PointerMotion {
+        SeatInput::PointerMotion {
             app_id: "1".into(),
             x: 30.0,
             y: 20.0,
             moved: true,
         },
-        ClientRequest::PointerButton {
+        SeatInput::PointerButton {
             button: 0x110,
             pressed: true,
         },
     ];
     served.until(|injected| injected.len() >= expected.len());
     assert_eq!(served.compositor.injected, expected);
-    for request in &served.compositor.injected {
-        assert_eq!(
-            refused(Asked::OnTheWaylandThread(request)),
-            Some(Refusal::Hand),
-            "a locked desk refuses {request:?} as it refuses the engine's"
-        );
-    }
 }
 
 #[test]
@@ -234,7 +227,7 @@ fn closing_the_session_disconnects_the_client_and_lets_go_of_its_keys() {
     assert_eq!(served.heard(&seen), Saw::Disconnected);
     assert_eq!(
         served.compositor.injected.last(),
-        Some(&ClientRequest::Key {
+        Some(&SeatInput::Key {
             keycode: 30,
             pressed: false
         })
@@ -259,22 +252,22 @@ fn input_sent_without_a_socket_takes_the_same_path_and_is_let_go_of() {
     assert_eq!(
         served.compositor.injected,
         [
-            ClientRequest::Key {
+            SeatInput::Key {
                 keycode: 30,
                 pressed: true,
             },
             // From the middle of the display, inside the window.
-            ClientRequest::PointerMotion {
+            SeatInput::PointerMotion {
                 app_id: "1".into(),
                 x: 300.0,
                 y: 200.0,
                 moved: true,
             },
-            ClientRequest::Key {
+            SeatInput::Key {
                 keycode: 30,
                 pressed: false,
             },
-            ClientRequest::PointerLeave,
+            SeatInput::PointerLeave,
         ]
     );
 }
@@ -396,7 +389,7 @@ fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
     capture.enable(true);
 
     // Window 2 reaches the right edge.
-    let pointing = |x, y| ClientRequest::PointerMotion {
+    let pointing = |x, y| SeatInput::PointerMotion {
         app_id: "2".into(),
         x,
         y,
@@ -416,7 +409,7 @@ fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
         })
     );
     assert!(served.diverted(pointing(270.5, 90.0)));
-    assert!(served.diverted(ClientRequest::Key {
+    assert!(served.diverted(SeatInput::Key {
         keycode: 30,
         pressed: true
     }));
@@ -424,7 +417,7 @@ fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
     assert_eq!(served.heard(&got), Got::Motion(-9.0, -10.0));
     assert_eq!(served.heard(&got), Got::Key(30, true));
 
-    assert!(served.diverted(ClientRequest::PointerAxis {
+    assert!(served.diverted(SeatInput::PointerAxis {
         dx: 0.0,
         dy: 2.5,
         v120_x: 0,
@@ -437,7 +430,7 @@ fn a_capture_takes_the_input_that_crosses_a_barrier_until_released() {
     assert_eq!(served.heard(&got), Got::ScrollStop(true, false));
 
     capture.release();
-    assert!(!served.diverted(ClientRequest::Key {
+    assert!(!served.diverted(SeatInput::Key {
         keycode: 30,
         pressed: false
     }));

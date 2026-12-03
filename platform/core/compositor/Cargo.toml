@@ -40,6 +40,9 @@ domicile-engine-abi = { path = "../engine-abi" }
 [dependencies]
 domicile-config = { path = "../config" }
 domicile-casting = { path = "../../media/casting" }
+# Serves EIS, the emulated input the RemoteDesktop and InputCapture portals
+# hand out. Runs on the Wayland loop.
+domicile-eis = { path = "../eis" }
 domicile-host = { path = "../host" }
 # Cursor sprites and screenshots on the JSON wire.
 base64.workspace = true
@@ -103,9 +106,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Tracing as journal entries with priorities, when stdout is the journal (see
 # `start_logging` in `src/main.rs`).
 tracing-journald = "0.3"
-# Serves EIS, the emulated input the RemoteDesktop and InputCapture portals
-# hand out (see `src/eis.rs`). Its calloop sources run on the Wayland loop.
-reis = { version = "0.7", features = ["calloop"] }
 # D-Bus: the portals (see `src/portals/`), the tray and notifications.
 zbus.workspace = true
 # The browser's stand-in editor (see `src/chrome_editor.rs`), a client of
@@ -132,6 +132,10 @@ features = [
 ]
 
 [dev-dependencies]
+# A libei client, in the portal tests.
+reis = "0.7"
+# Drives the EIS server with real clients in tests.
+domicile-eis = { path = "../eis", features = ["testing"] }
 # Names streams by number in tests.
 domicile-casting = { path = "../../media/casting", features = ["testing"] }
 # Shots of a desk that cannot be shot, in tests.

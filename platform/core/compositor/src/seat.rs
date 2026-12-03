@@ -24,9 +24,9 @@ use domicile_protocol::{ChromeMessage, CursorShape, HostMessage};
 
 use crate::chrome_hub::broadcast_focus_decision;
 use crate::client_requests::ClientRequest;
-use crate::eis;
 use crate::modifiers::Modifiers;
 use crate::{CalloopData, DomicileCompositor};
+use domicile_eis as eis;
 
 /// The person's pointer: the app and surface it is over, the cursor that
 /// client draws, the buttons held, and the constraint offered for it.
@@ -147,8 +147,8 @@ impl eis::Compositor for CalloopData {
         self.state.desk()
     }
 
-    fn inject(&mut self, request: ClientRequest) {
-        self.state.handle_client_request(request);
+    fn inject(&mut self, input: eis::SeatInput) {
+        self.state.handle_client_request(input.into());
     }
 
     fn keycode(&self, keysym: u32) -> Option<u32> {
@@ -268,25 +268,20 @@ impl DomicileCompositor {
                 })
             }))
             .collect();
-        eis::Desk::new(state.screens.outputs().cloned().collect(), windows)
+        eis::Desk::new(
+            state.screens.outputs().map(eis::Display::from).collect(),
+            windows,
+        )
     }
 
     /// Whether an InputCapture session took `event` from the seat.
     pub fn captured(&self, event: &ClientRequest) -> bool {
-        let input = matches!(
-            event,
-            ClientRequest::Key { .. }
-                | ClientRequest::PointerMotion { .. }
-                | ClientRequest::PointerLeave
-                | ClientRequest::PointerButton { .. }
-                | ClientRequest::PointerAxis { .. }
-                | ClientRequest::Touch { .. }
-        );
-        input
-            && self
-                .captures
-                .as_ref()
-                .is_some_and(|captures| captures.divert(event, &self.desk()))
+        let Some(seen) = event.seen() else {
+            return false;
+        };
+        self.captures
+            .as_ref()
+            .is_some_and(|captures| captures.divert(seen, &self.desk()))
     }
 
     /// Mark the window with keyboard focus as activated, and no other.

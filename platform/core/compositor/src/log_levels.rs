@@ -21,7 +21,6 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "swipe",
             "agent_seats",
             "emulated_input",
-            "eis",
             "pointer_constraints",
             "relative_pointer",
             "shortcuts_inhibit",
@@ -160,8 +159,9 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
 ///
 /// `engine_pump` hears every engine event; its lines about other subsystems
 /// take these targets, so they follow those subsystems' levels.
-const TARGETS: [(Subsystem, &str); 7] = [
+const TARGETS: [(Subsystem, &str); 8] = [
     (Subsystem::Portals, "domicile_portal"),
+    (Subsystem::Input, "domicile_eis"),
     (Subsystem::Rendering, "domicile::engine::spike"),
     (Subsystem::Displays, "domicile::engine::displays"),
     (Subsystem::Windows, "domicile::engine::windows"),

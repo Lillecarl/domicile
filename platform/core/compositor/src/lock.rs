@@ -571,6 +571,44 @@ mod tests {
     }
 
     #[test]
+    fn a_locked_desk_refuses_emulated_input_as_it_refuses_the_engines() {
+        use domicile_eis::SeatInput;
+        let emulated = [
+            SeatInput::Key {
+                keycode: 30,
+                pressed: true,
+            },
+            SeatInput::PointerMotion {
+                app_id: "1".into(),
+                x: 10.0,
+                y: 20.0,
+                moved: true,
+            },
+            SeatInput::PointerLeave,
+            SeatInput::PointerButton {
+                button: 0x110,
+                pressed: true,
+            },
+            SeatInput::PointerAxis {
+                dx: 0.0,
+                dy: 15.0,
+                v120_x: 0,
+                v120_y: 120,
+                source: domicile_protocol::PointerAxisSource::Wheel,
+                stop_x: false,
+                stop_y: false,
+            },
+        ];
+        for input in emulated {
+            let request = ClientRequest::from(input);
+            assert_eq!(
+                refused(Asked::OnTheWaylandThread(&request)),
+                Some(Refusal::Hand),
+                "a locked desk refuses {request:?}"
+            );
+        }
+    }
+    #[test]
     fn a_passphrase_is_checked_off_the_thread_that_offered_it() {
         // Offers arrive on the compositor's loop, and `pam_unix` sleeps for
         // seconds on a wrong password. A check on the loop would stall every

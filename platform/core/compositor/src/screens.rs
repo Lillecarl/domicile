@@ -13,10 +13,11 @@
 //! See `docs/DISPLAYS.md`. Kept free of Smithay so it can be unit tested.
 
 use domicile_config::{ConfigError, Connected, Desk, Desktop, InputConfig, Layout, OutputConfig};
+use domicile_eis::barriers::Zone;
 use domicile_protocol::{
     AdaptiveSync as WireAdaptiveSync, DisplayHdr, DisplayInfo, DisplayTransform, MonitorInfo, Scale,
 };
-use domicile_scene::{Bounds, Point};
+use domicile_scene::Bounds;
 
 use crate::engine::{AdaptiveSync, Connector, Display, Hdr, HdrState, Pointer, VirtualDisplay};
 use crate::pnp_ids::Vendors;
@@ -118,22 +119,7 @@ impl Advertised {
     /// The rectangle this output occupies on the desktop, in logical units,
     /// which is what windows are placed against.
     pub fn bounds(&self) -> Bounds {
-        // `Advertised` is unvalidated, so check for overflow. A wrapped edge
-        // would put `max` below `min`, which overlaps nothing and silently puts
-        // every window on every output.
-        let far = |at: i32, size: i32| {
-            f64::from(
-                at.checked_add(size)
-                    .expect("a display's far edge fits a coordinate"),
-            )
-        };
-        Bounds {
-            min: Point::new(f64::from(self.position.0), f64::from(self.position.1)),
-            max: Point::new(
-                far(self.position.0, self.logical.0),
-                far(self.position.1, self.logical.1),
-            ),
-        }
+        Bounds::whole(self.position, self.logical)
     }
 
     /// This output under the names a display profile can call it by, for
@@ -1059,12 +1045,31 @@ fn engine_pixel_on(connector: &Connector, (x, y): (f64, f64)) -> Option<(f64, f6
     ))
 }
 
+/// A display as EIS lays it out.
+impl From<&Advertised> for domicile_eis::Display {
+    fn from(display: &Advertised) -> domicile_eis::Display {
+        domicile_eis::Display {
+            position: display.position,
+            logical: display.logical,
+            scale: display.scale,
+        }
+    }
+}
+
+/// A display as InputCapture's zone.
+impl From<&Advertised> for Zone {
+    fn from(display: &Advertised) -> Zone {
+        Zone::from(&domicile_eis::Display::from(display))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use crate::engine::Mode;
     use domicile_config::{Config, Desk};
+    use domicile_scene::Point;
 
     fn desktop(text: &str) -> Desktop {
         Config::parse(text)

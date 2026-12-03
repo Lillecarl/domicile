@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use crate::buffer_transform::Sampled;
 use crate::dmabuf_descriptor::DmabufDescriptor;
-use crate::eis::DeskInput;
 use domicile_config::Desk;
+use domicile_eis::DeskInput;
 use domicile_host::clipboard::{Contents, TEXT_MIMES};
 use domicile_protocol::{DisplayTransform, InputConnection, InputKind, ListedInput, Scale};
 use smithay::utils::Transform as BufferTransform;

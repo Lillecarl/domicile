@@ -1,15 +1,15 @@
 //! `ChromeMessage::Emulate`: input `domicile pointer`, `key` and `type` send
-//! to the desk, as the events [`crate::eis`] emulates.
+//! to the desk, as the events [`domicile_eis`] emulates.
 
 use std::time::Duration;
 
 use domicile_protocol::{EmulatedInput, PointerButton};
 use smithay::input::keyboard::xkb;
 
-use crate::eis::Emulated;
 use crate::keymap::Keyboard;
+use domicile_eis::Emulated;
 
-/// One event for an [`crate::eis::Emulator`].
+/// One event for an [`domicile_eis::Emulator`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
     Send(Emulated),

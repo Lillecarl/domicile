@@ -150,6 +150,10 @@ engine or Smithay:
 - `domicile-casting`: the handle that starts and stops screen casts and
   takes screenshots. It only queues requests to the compositor's Wayland
   thread, so a portal that casts needs nothing else of the compositor.
+- `domicile-eis`: the EIS server, the emulated input the RemoteDesktop and
+  InputCapture portals hand out. It runs on the compositor's Wayland loop
+  and turns input into `SeatInput`, which takes the engine's input path, so
+  the lock refuses it.
 - `domicile-miracast`: the Miracast service, which D-Bus starts for the
   shell's `Cast` bar item. Its RTSP session and format negotiation are pure
   and tested; NetworkManager, Avahi, the portal and GStreamer are reached at
@@ -176,9 +180,6 @@ Outside the default members (needs Smithay and native Wayland; build in
     Clipboard and InputCapture sessions; `ScreenCast`, which casts the
     windows, monitors or region the shell's picker chose; and `Print`, which sends jobs to CUPS
     over IPP through `domicile_portal_print::cups`. See [PORTALS.md](../PORTALS.md).
-  - `eis.rs` serves EIS, the emulated input the RemoteDesktop and
-    InputCapture portals hand out. Its input takes the engine's input path,
-    so the lock refuses it.
   - `casting/` produces PipeWire video streams of windows for screen
     sharing. A PipeWire thread owns the streams; the Wayland thread fills
     the buffers it is lent, so neither waits on the other.

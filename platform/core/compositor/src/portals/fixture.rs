@@ -13,9 +13,9 @@ use zbus::ObjectPath;
 use super::clipboard::Selection;
 use super::global_shortcuts::Shortcuts;
 use super::{export, heard, Backends, Starting, OBJECT_PATH};
-use crate::client_requests::ClientRequest;
-use crate::eis::recorded::in_the_background;
 use crate::notifications::NotificationServer;
+use domicile_eis::recorded::in_the_background;
+use domicile_eis::SeatInput;
 use domicile_portal::restore::Tokens;
 use domicile_portal::testing::connected;
 use domicile_portal_settings::Appearance;
@@ -32,9 +32,9 @@ pub struct Served {
     pub client: zbus::Connection,
     pub backends: Backends,
     pub published: Receiver<(Vec<PortalRequest>, Vec<Capturing>)>,
-    pub injected: Receiver<ClientRequest>,
+    pub injected: Receiver<SeatInput>,
     /// Input offered to the captures, as the Wayland thread does.
-    pub input: std::sync::mpsc::Sender<ClientRequest>,
+    pub input: std::sync::mpsc::Sender<SeatInput>,
     /// What the backends asked of the clipboard.
     pub selections: Receiver<Selection>,
     _server: zbus::Connection,

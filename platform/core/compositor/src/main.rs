@@ -90,7 +90,7 @@ mod dev_switches;
 mod display_sleep;
 mod dmabuf_descriptor;
 mod dmabuf_import;
-mod eis;
+
 mod electron_apps;
 mod emulated_input;
 mod engine;
@@ -197,7 +197,6 @@ use crate::config_adoption::{
 };
 use crate::configure_answers::ConfigureAnswers;
 use crate::dmabuf_import::{headless_renderer, DmabufImporter};
-use crate::eis::barriers::Zone;
 use crate::engine_pump::poll_the_engine;
 use crate::file_indexing::{keep_the_index, kept_at, Heard};
 use crate::idle::Idle;
@@ -214,6 +213,7 @@ use crate::subsurfaces::Subsurface;
 use crate::surface_commit::{LastBuffer, Role};
 use crate::windows::SizeLimits;
 use domicile_config::{ConfigError, ConfigStore, Written};
+use domicile_eis::barriers::Zone;
 use domicile_host::clipboard::History;
 use domicile_host::keymaps::Listed;
 use domicile_host::priority;
@@ -463,8 +463,8 @@ struct DomicileCompositor {
     touch_clients: touch::TouchClients,
     /// InputCapture sessions, which take input once the pointer reaches a
     /// barrier. Set when the Wayland loop starts serving EIS. See
-    /// [`crate::eis`].
-    captures: Option<eis::Captures>,
+    /// [`domicile_eis`].
+    captures: Option<domicile_eis::Captures>,
     /// For frame-callback timestamps.
     start: Instant,
     /// When the last buffer commit finished, to time the gap to the next. Not
@@ -495,7 +495,7 @@ struct DomicileCompositor {
     /// [`crate::memory_frames`] and [`DomicileCompositor::engine_composites`].
     software_compositing: bool,
     /// Whether emulated input goes to the engine instead of the seat, as on
-    /// a headless desk. See [`crate::eis::Compositor::engine_takes_input`].
+    /// a headless desk. See [`domicile_eis::Compositor::engine_takes_input`].
     engine_takes_input: bool,
     /// Each toplevel's numbered configures, so a commit is shown at the box
     /// it was drawn for. See [`crate::configure_answers`].
@@ -1511,7 +1511,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     // Emulated input, served on this thread like the engine's, and handed to
     // the portals that take it.
-    let (eis, captures) = eis::serve(&handle)?;
+    let (eis, captures) = domicile_eis::serve(&handle)?;
     data.state.captures = Some(captures);
     // The Clipboard portal's requests, handled where the seat lives.
     let (selections, heard_selections) = channel::<Selection>();

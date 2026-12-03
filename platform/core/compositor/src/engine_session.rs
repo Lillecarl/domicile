@@ -9,8 +9,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::buffer_transform::Sampled;
-use crate::eis::DeskInput;
 use crate::frame_descriptor::FrameDescriptor;
+use domicile_eis::DeskInput;
 use domicile_host::clipboard::Contents;
 use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_buffer;

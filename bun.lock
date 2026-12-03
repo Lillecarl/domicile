@@ -165,6 +165,10 @@
         "@domicile-desktop/shell-splash": "workspace:*",
       },
     },
+    "platform/core/eis": {
+      "name": "@domicile-desktop/eis",
+      "version": "0.0.0",
+    },
     "platform/core/engine": {
       "name": "@domicile-desktop/engine",
       "version": "0.4.0",
@@ -2295,6 +2299,8 @@
     "@domicile-desktop/dev-shell": ["@domicile-desktop/dev-shell@workspace:tools/dev-shell"],
 
     "@domicile-desktop/distro": ["@domicile-desktop/distro@workspace:distro"],
+
+    "@domicile-desktop/eis": ["@domicile-desktop/eis@workspace:platform/core/eis"],
 
     "@domicile-desktop/engine": ["@domicile-desktop/engine@workspace:platform/core/engine"],
 

@@ -134,6 +134,25 @@ pub struct Bounds {
 }
 
 impl Bounds {
+    /// The box at `position` of `size`, in whole logical units, as a display
+    /// is placed.
+    ///
+    /// Panics if the far edge overflows: displays are unvalidated, and a
+    /// wrapped edge would put `max` below `min`, which overlaps nothing and
+    /// silently puts every window on every display.
+    pub fn whole(position: (i32, i32), size: (i32, i32)) -> Bounds {
+        let far = |at: i32, size: i32| {
+            f64::from(
+                at.checked_add(size)
+                    .expect("a display's far edge fits a coordinate"),
+            )
+        };
+        Bounds {
+            min: Point::new(f64::from(position.0), f64::from(position.1)),
+            max: Point::new(far(position.0, size.0), far(position.1, size.1)),
+        }
+    }
+
     /// Whether this box and `other` share any area.
     ///
     /// Touching edges do not count. Adjacent displays share an edge, so a

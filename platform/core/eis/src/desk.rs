@@ -1,7 +1,7 @@
 //! The desktop as an EIS client sees it: the displays as regions, and the
 //! windows a point lands on.
 //!
-//! Everything is in desktop logical units, as `crate::screens` places the
+//! Everything is in desktop logical units, as the compositor places the
 //! displays and the page places windows. A region's offset is unsigned in the
 //! protocol, and a display may sit left of or above the origin, so regions are
 //! shifted to start at 0,0. The shift is private to the compositor, as the
@@ -9,7 +9,23 @@
 
 use domicile_scene::{Bounds, Point};
 
-use crate::screens::Advertised;
+/// One display, as the compositor advertises it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Display {
+    /// Its top-left corner in desktop coordinates.
+    pub position: (i32, i32),
+    /// Its size in logical units.
+    pub logical: (i32, i32),
+    /// Device pixels per logical pixel.
+    pub scale: f64,
+}
+
+impl Display {
+    /// The rectangle it occupies on the desktop.
+    pub fn bounds(&self) -> Bounds {
+        Bounds::whole(self.position, self.logical)
+    }
+}
 
 /// One display as an EIS region.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,14 +48,14 @@ pub struct Window {
 /// The displays and windows, at the moment an event arrives.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Desk {
-    displays: Vec<Advertised>,
+    displays: Vec<Display>,
     windows: Vec<Window>,
 }
 
 impl Desk {
     /// Panics with no displays: the compositor always advertises one (see
     /// `crate::screens`).
-    pub fn new(displays: Vec<Advertised>, windows: Vec<Window>) -> Desk {
+    pub fn new(displays: Vec<Display>, windows: Vec<Window>) -> Desk {
         assert!(
             !displays.is_empty(),
             "a desktop has a display, even a placeholder"
@@ -128,7 +144,7 @@ impl Desk {
             })
     }
 
-    fn display_holding(&self, point: Point) -> Option<&Advertised> {
+    fn display_holding(&self, point: Point) -> Option<&Display> {
         self.displays
             .iter()
             .find(|display| holds(&display.bounds(), point))
@@ -170,28 +186,15 @@ fn unsigned(measure: i32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use domicile_protocol::DisplayTransform;
     use domicile_scene::{Bounds, Point};
 
-    use super::{Desk, Region, Window};
-    use crate::screens::Advertised;
+    use super::{Desk, Display, Region, Window};
 
-    fn display(position: (i32, i32), logical: (i32, i32), scale: f64) -> Advertised {
-        Advertised {
-            name: format!("{position:?}"),
+    fn display(position: (i32, i32), logical: (i32, i32), scale: f64) -> Display {
+        Display {
             position,
             logical,
-            mode: logical,
             scale,
-            transform: DisplayTransform::Normal,
-            description: String::new(),
-            edid: String::new(),
-            connector: String::new(),
-            display: None,
-            physical_mm: (0, 0),
-            refresh_mhz: 0,
-            adaptive_sync: crate::engine::AdaptiveSync::Unsupported,
-            hdr: Default::default(),
         }
     }
 

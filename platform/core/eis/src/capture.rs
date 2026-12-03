@@ -14,7 +14,7 @@ use reis::request::{Connection, Device};
 use super::barriers::Barrier;
 use super::desk::Desk;
 use super::devices::Kind;
-use crate::client_requests::ClientRequest;
+use crate::Seen;
 
 /// What a capture tells its InputCapture session.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,19 +49,19 @@ impl Capture {
         }
     }
 
-    /// Take `request` from the seat if the capture is active, or if it
+    /// Take `seen` from the seat if the capture is active, or if it
     /// activates it. Sends it to the client's `devices`.
     pub fn divert(
         &mut self,
-        request: &ClientRequest,
+        seen: Seen,
         desk: &Desk,
         devices: &[(Kind, Device)],
         connection: &Connection,
     ) -> bool {
-        let taken = match (self.enabled, self.active, request) {
+        let taken = match (self.enabled, self.active, seen) {
             (false, _, _) => false,
-            (true, None, ClientRequest::PointerMotion { app_id, x, y, .. }) => {
-                let reached = desk.point_in(app_id, *x, *y).and_then(|point| {
+            (true, None, Seen::PointerMotion { app_id, x, y }) => {
+                let reached = desk.point_in(app_id, x, y).and_then(|point| {
                     self.barriers
                         .iter()
                         .find(|barrier| barrier.reached(point))
@@ -76,8 +76,8 @@ impl Capture {
                 }
             }
             (true, None, _) => false,
-            (true, Some(last), ClientRequest::PointerMotion { app_id, x, y, .. }) => {
-                if let Some(point) = desk.point_in(app_id, *x, *y) {
+            (true, Some(last), Seen::PointerMotion { app_id, x, y }) => {
+                if let Some(point) = desk.point_in(app_id, x, y) {
                     self.active = Some(point);
                     send(devices, Kind::Pointer, connection, |device| {
                         if let Some(pointer) = device.interface::<eis::Pointer>() {
@@ -90,10 +90,10 @@ impl Capture {
                 }
                 true
             }
-            (true, Some(_), ClientRequest::PointerButton { button, pressed }) => {
+            (true, Some(_), Seen::PointerButton { button, pressed }) => {
                 send(devices, Kind::Pointer, connection, |device| {
                     if let Some(buttons) = device.interface::<eis::Button>() {
-                        buttons.button(*button, button_state(*pressed));
+                        buttons.button(button, button_state(pressed));
                     }
                 });
                 true
@@ -101,48 +101,38 @@ impl Capture {
             (
                 true,
                 Some(_),
-                ClientRequest::PointerAxis {
+                Seen::PointerAxis {
                     dx,
                     dy,
                     v120_x,
                     v120_y,
                     stop_x,
                     stop_y,
-                    ..
                 },
             ) => {
                 send(devices, Kind::Pointer, connection, |device| {
                     if let Some(scroll) = device.interface::<eis::Scroll>() {
-                        if *v120_x != 0 || *v120_y != 0 {
-                            scroll.scroll_discrete(*v120_x, *v120_y);
+                        if v120_x != 0 || v120_y != 0 {
+                            scroll.scroll_discrete(v120_x, v120_y);
                         } else {
-                            scroll.scroll(*dx as f32, *dy as f32);
+                            scroll.scroll(dx as f32, dy as f32);
                         }
-                        if *stop_x || *stop_y {
-                            scroll.scroll_stop(u32::from(*stop_x), u32::from(*stop_y), 0);
+                        if stop_x || stop_y {
+                            scroll.scroll_stop(u32::from(stop_x), u32::from(stop_y), 0);
                         }
                     }
                 });
                 true
             }
-            (true, Some(_), ClientRequest::Key { keycode, pressed }) => {
+            (true, Some(_), Seen::Key { keycode, pressed }) => {
                 send(devices, Kind::Keyboard, connection, |device| {
                     if let Some(keyboard) = device.interface::<eis::Keyboard>() {
-                        keyboard.key(*keycode, key_state(*pressed));
+                        keyboard.key(keycode, key_state(pressed));
                     }
                 });
                 true
             }
-            (
-                true,
-                Some(_),
-                ClientRequest::PointerLeave
-                | ClientRequest::PointerPinch { .. }
-                | ClientRequest::PointerSwipe { .. }
-                | ClientRequest::PointerHold { .. }
-                | ClientRequest::Touch { .. },
-            ) => true,
-            (true, Some(_), _) => false,
+            (true, Some(_), Seen::Other) => true,
         };
         taken
     }

@@ -534,6 +534,7 @@ dependencies = [
  "domicile-agents",
  "domicile-casting",
  "domicile-config",
+ "domicile-eis",
  "domicile-engine-abi",
  "domicile-host",
  "domicile-launch",
@@ -608,6 +609,18 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "domicile-eis"
+version = "0.0.0"
+dependencies = [
+ "calloop",
+ "domicile-protocol",
+ "domicile-scene",
+ "libc",
+ "reis",
+ "tracing",
 ]
 
 [[package]]

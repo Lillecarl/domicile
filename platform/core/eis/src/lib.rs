@@ -20,6 +20,7 @@ pub mod barriers;
 mod capture;
 mod desk;
 mod devices;
+mod seat;
 mod translation;
 
 use std::cell::RefCell;
@@ -31,27 +32,24 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use calloop::channel::{channel, Event as ChannelEvent, Sender};
+use calloop::{LoopHandle, PostAction, RegistrationToken};
 use reis::calloop::{EisRequestSource, EisRequestSourceEvent};
 use reis::eis;
 use reis::eis::connection::DisconnectReason;
 use reis::eis::device::DeviceType;
 use reis::request::{Bind, Connection, Device, EisRequest};
-use smithay::reexports::calloop::{
-    self,
-    channel::{channel, Event as ChannelEvent, Sender},
-    LoopHandle, PostAction, RegistrationToken,
-};
 use tracing::{debug, error, warn};
 
 use self::barriers::Barrier;
 use self::capture::Capture as Capturing;
 pub use self::capture::Captured;
-pub use self::desk::{Desk, Window};
+pub use self::desk::{Desk, Display, Window};
 pub use self::devices::Capabilities;
 use self::devices::{devices, Kind};
+pub use self::seat::{SeatInput, Seen};
 pub use self::translation::Input;
 pub use self::translation::{DeskInput, Emulated};
-use crate::client_requests::ClientRequest;
 
 /// What the server needs from the compositor it runs in.
 pub trait Compositor {
@@ -59,7 +57,7 @@ pub trait Compositor {
     fn desk(&self) -> Desk;
 
     /// Send a request down the path the engine's input takes.
-    fn inject(&mut self, request: ClientRequest);
+    fn inject(&mut self, request: SeatInput);
 
     /// The evdev key that types `keysym` on the desk's keyboard, if any.
     fn keycode(&self, keysym: u32) -> Option<u32>;
@@ -260,10 +258,10 @@ fn capturing(
 }
 
 impl Captures {
-    /// Whether an InputCapture session takes `request` from the seat, and
-    /// sends it to its client instead. Called on the Wayland thread for
-    /// input the lock let through.
-    pub fn divert(&self, request: &ClientRequest, desk: &Desk) -> bool {
+    /// Whether an InputCapture session takes `seen` from the seat, and sends
+    /// it to its client instead. Called on the Wayland thread for input the
+    /// lock let through.
+    pub fn divert(&self, seen: Seen, desk: &Desk) -> bool {
         // Borrowed already while an EIS client's input is being injected.
         // Emulated input is never captured.
         match self.0.try_borrow_mut() {
@@ -272,7 +270,7 @@ impl Captures {
                     .values_mut()
                     .any(|this| match (&mut this.capture, &this.connection) {
                         (Some(capture), Some(connection)) => {
-                            capture.divert(request, desk, &this.devices.held, connection)
+                            capture.divert(seen, desk, &this.devices.held, connection)
                         }
                         _ => false,
                     })
@@ -629,7 +627,7 @@ fn emulated(request: &EisRequest) -> Option<Emulated> {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub mod recorded;
 #[cfg(test)]
 mod with_a_client;

@@ -7,16 +7,14 @@ use std::sync::mpsc::{self, channel, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use domicile_protocol::DisplayTransform;
+use calloop::EventLoop;
 use domicile_scene::{Bounds, Point};
 use reis::ei;
 use reis::enumflags2::BitFlags;
 use reis::event::{Connection, Device, EiEvent};
-use smithay::reexports::calloop::EventLoop;
 
-use super::{serve, Compositor, Desk, DeskInput, Eis, Window};
-use crate::client_requests::ClientRequest;
-use crate::screens::Advertised;
+use super::{serve, Compositor, Desk, DeskInput, Display, Eis, Window};
+use crate::{SeatInput, Seen};
 
 /// `a`, which this compositor's keyboard types with `KEY_A`.
 pub const KEYSYM_A: u32 = 0x61;
@@ -29,8 +27,8 @@ const SERVING: Duration = Duration::from_secs(30);
 #[derive(Default)]
 pub struct Recorded {
     /// What was injected, unless it is sent to `forward`.
-    pub injected: Vec<ClientRequest>,
-    forward: Option<Sender<ClientRequest>>,
+    pub injected: Vec<SeatInput>,
+    forward: Option<Sender<SeatInput>>,
     /// Whether emulated input goes to the engine, as on a headless desk.
     pub engine_takes_input: bool,
     /// What went to the engine.
@@ -40,21 +38,10 @@ pub struct Recorded {
 impl Compositor for Recorded {
     fn desk(&self) -> Desk {
         Desk::new(
-            vec![Advertised {
-                name: "one".into(),
+            vec![Display {
                 position: (0, 0),
                 logical: (1280, 800),
-                mode: (2560, 1600),
                 scale: 2.0,
-                transform: DisplayTransform::Normal,
-                description: String::new(),
-                edid: String::new(),
-                connector: String::new(),
-                display: None,
-                physical_mm: (0, 0),
-                refresh_mhz: 0,
-                adaptive_sync: crate::engine::AdaptiveSync::Unsupported,
-                hdr: Default::default(),
             }],
             vec![
                 Window {
@@ -78,7 +65,7 @@ impl Compositor for Recorded {
         )
     }
 
-    fn inject(&mut self, request: ClientRequest) {
+    fn inject(&mut self, request: SeatInput) {
         match &self.forward {
             // The test may be done listening.
             Some(forward) => drop(forward.send(request)),
@@ -103,14 +90,14 @@ impl Compositor for Recorded {
 pub struct Background {
     pub eis: Eis,
     /// What it injected.
-    pub injected: Receiver<ClientRequest>,
+    pub injected: Receiver<SeatInput>,
     /// Input to offer the captures, as the Wayland thread does.
-    pub input: Sender<ClientRequest>,
+    pub input: Sender<SeatInput>,
 }
 
 pub fn in_the_background() -> Background {
     let (forward, injected) = channel();
-    let (input, offered) = channel::<ClientRequest>();
+    let (input, offered) = channel::<SeatInput>();
     let (opened, eis) = channel();
     thread::spawn(move || {
         let mut event_loop = EventLoop::try_new().unwrap();
@@ -126,7 +113,7 @@ pub fn in_the_background() -> Background {
                 .dispatch(Duration::from_millis(10), &mut compositor)
                 .unwrap();
             for request in offered.try_iter() {
-                if !captures.divert(&request, &compositor.desk()) {
+                if !captures.divert(Seen::from(&request), &compositor.desk()) {
                     compositor.inject(request);
                 }
             }

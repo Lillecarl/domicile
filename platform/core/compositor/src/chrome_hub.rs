@@ -30,7 +30,8 @@ use crate::portals::Portals;
 use crate::theme_turnover::chrome_key;
 use crate::virtual_monitors::VirtualMonitors;
 use crate::watchers::Watchers;
-use crate::{eis, notifications, tray};
+use crate::{notifications, tray};
+use domicile_eis as eis;
 
 /// One connected chrome: where to write to it.
 pub struct Chrome {
@@ -88,7 +89,7 @@ pub struct ChromeHub {
     /// [`crate::notifications`].
     pub notifications: OnceLock<notifications::NotificationServer>,
     /// Opens EIS contexts for the RemoteDesktop and InputCapture portals. Set
-    /// once, when the Wayland loop starts serving. See [`crate::eis`].
+    /// once, when the Wayland loop starts serving. See [`domicile_eis`].
     pub eis: OnceLock<eis::Eis>,
     /// The pages listening for `domicile send-shell`, shared by every
     /// connection's `System`.

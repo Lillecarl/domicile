@@ -1,0 +1,13 @@
+{
+  "description": "The EIS server: emulated input from libei clients for RemoteDesktop and InputCapture, laid out on the desk and handed to the compositor.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/eis",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

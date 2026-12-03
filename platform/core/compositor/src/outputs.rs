@@ -19,9 +19,9 @@ use tracing::{debug, info};
 use domicile_config::Config;
 
 use crate::color_management::Description;
-use crate::eis::barriers::Zone;
 use crate::screens::{pointer_targets, Advertised, Screens, Slot};
 use crate::{grepped, CalloopData, DomicileCompositor};
+use domicile_eis::barriers::Zone;
 
 /// The desktop a config describes, at startup.
 ///

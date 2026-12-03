@@ -511,6 +511,8 @@ impl EngineSession {
         let Some(surface) = self.surface_for(app_id) else {
             return Submission::Refused;
         };
+        // Before the frame goes up, if it does: see `crate::engine_buffers`.
+        self.held.replaced(surface, now);
         let frame = Frame {
             buffer,
             descriptor: descriptor.clone(),

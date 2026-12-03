@@ -4,9 +4,13 @@
 //! `wl_buffer.release` only after viz releases the buffer. Releasing earlier
 //! lets the client draw into a buffer on screen.
 //!
-//! A hold that a newer submission replaced has a deadline, timed from the
-//! replacement. Past it a client's buffer is released anyway and the caller
-//! logs an error, so a missing release cannot stop a client forever. The
+//! A hold that a newer commit replaced has a deadline, timed from that commit.
+//! Past it a client's buffer is released anyway and the caller logs an error,
+//! so a missing release cannot stop a client forever. The commit starts it
+//! whether or not its frame reaches viz: one waiting for its import, or
+//! refused, still replaces the hold for the client. Chromium draws nothing
+//! until every buffer of its last frame comes back, so such a hold kept would
+//! freeze its window for good. The
 //! newest hold for a surface has no deadline: viz keeps it because it is the
 //! frame on screen, for as long as the client is idle.
 //!
@@ -126,13 +130,10 @@ impl<B> HeldBuffers<B> {
     /// buffer, which viz now holds, so the caller must drop it without
     /// releasing it.
     pub fn hold(&mut self, surface: SurfaceId, id: BufferId, buffer: B, now: Instant) -> Option<B> {
-        let holds = self.held.entry(surface).or_default();
-        for held in holds.values_mut() {
-            if held.superseded.is_none() {
-                held.superseded = Some(now);
-            }
-        }
-        holds
+        self.replaced(surface, now);
+        self.held
+            .entry(surface)
+            .or_default()
             .insert(
                 id,
                 Held {
@@ -142,6 +143,21 @@ impl<B> HeldBuffers<B> {
                 },
             )
             .map(|previous| previous.buffer)
+    }
+
+    /// `surface`'s client committed a newer buffer at `now`: start the
+    /// deadline of the frame on screen, whether or not the newer one goes up.
+    pub fn replaced(&mut self, surface: SurfaceId, now: Instant) {
+        for held in self
+            .held
+            .get_mut(&surface)
+            .into_iter()
+            .flat_map(HashMap::values_mut)
+        {
+            if held.superseded.is_none() {
+                held.superseded = Some(now);
+            }
+        }
     }
 
     /// The frame on screen for `surface`: its newest hold, if viz has not
@@ -386,6 +402,24 @@ mod tests {
             held.release(SURFACE, 2),
             Some("new"),
             "and the one on screen is still there"
+        );
+    }
+
+    // Chromium sends no frame until every buffer of its last one comes back,
+    // so a frame on screen that a newer commit replaced must come back even
+    // when the newer frame never goes up, as when its import is refused.
+    #[test]
+    fn a_frame_a_commit_replaced_is_taken_back_though_the_commit_never_went_up() {
+        let now = Instant::now();
+        let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
+        held.hold(SURFACE, 1, "on screen", now);
+
+        held.replaced(SURFACE, at(now, 100));
+
+        assert_eq!(held.next_expiry(), Some(at(now, 600)));
+        assert_eq!(
+            held.expired(at(now, 600)),
+            vec![((SURFACE, 1), "on screen")]
         );
     }
 

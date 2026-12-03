@@ -83,7 +83,10 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
+      # On a pull request only: any job on main can write the Actions cache,
+      # and a release ships these binaries.
       - uses: Swatinem/rust-cache@v2
+        if: github.event_name == 'pull_request'
       - run: distro/binaries.sh binaries
       - uses: actions/upload-artifact@v7
         with:
@@ -149,6 +152,10 @@ jobs:
           name: repo
           path: distro-repo/
       - uses: oven-sh/setup-bun@v2
+        # The Actions cache on a pull request only: any job on main can write
+        # it, and these checks pass what a release ships.
+        with:
+          no-cache: ${{ github.event_name != 'pull_request' }}
       # Absolute: turbo runs the check from its package.
       - run: bun run turbo run test:distro
         env:
@@ -157,7 +164,7 @@ jobs:
 
   publish:
     needs: installs
-    if: inputs.publish
+    if: github.event_name != 'pull_request' && inputs.publish
     runs-on: ubuntu-latest
     # DOMICILE_BUILDS_TOKEN is only in `publish`, which only main may use.
     environment: publish

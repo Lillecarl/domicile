@@ -178,6 +178,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+        # Not from the Actions cache: any job on main can write it.
+        with:
+          no-cache: true
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:

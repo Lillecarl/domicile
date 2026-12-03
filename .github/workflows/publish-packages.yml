@@ -83,6 +83,8 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
+          # Not from the Actions cache: any job on main can write it.
+          package-manager-cache: false
       - run: npm install -g npm@latest
       - run: bun install --frozen-lockfile
       - run: .github/scripts/publish-packages.sh
@@ -197,6 +199,8 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
+          # Not from the Actions cache: any job on main can write it.
+          package-manager-cache: false
       - run: npm install -g npm@latest
       - run: bun install --frozen-lockfile
       - uses: cachix/install-nix-action@v31

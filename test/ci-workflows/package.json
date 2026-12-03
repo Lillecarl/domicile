@@ -1,7 +1,8 @@
 {
   "description": "Tests of the CI workflows and the scripts under .github/scripts.",
   "devDependencies": {
-    "@domicile-desktop/test-runner": "workspace:*"
+    "@domicile-desktop/test-runner": "workspace:*",
+    "yaml": "^2.9.1"
   },
   "engines": {
     "bun": ">=1.4.2"

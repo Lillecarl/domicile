@@ -1881,6 +1881,7 @@
       "version": "0.0.3",
       "devDependencies": {
         "@domicile-desktop/test-runner": "workspace:*",
+        "yaml": "^2.9.1",
       },
     },
     "test/client": {

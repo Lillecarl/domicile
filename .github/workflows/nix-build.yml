@@ -22,6 +22,11 @@ env:
   # No skips are expected.
   DOMICILE_CHECK_STRICT: "1"
 
+# Reads only: a job with none named gets the repository's default, which
+# may write.
+permissions:
+  contents: read
+
 jobs:
   packages:
     runs-on: ubuntu-latest
@@ -52,6 +57,10 @@ jobs:
       # from a checkout. Bun is here only to run turbo; a nix build has its own
       # node_modules.
       - uses: oven-sh/setup-bun@v2
+        # Not from the Actions cache: any job on main can write it, and this
+        # run calls nix-cache.yml, which signs and uploads.
+        with:
+          no-cache: true
       # Built first, with its log streamed, so a stalled build shows where it
       # stalled. Inside `test:nix` the test-runner keeps a check's log until
       # it ends, and a job timeout ends it first.

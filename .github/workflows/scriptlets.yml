@@ -53,6 +53,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+        # Not from the Actions cache: any job on main can write it, and this
+        # build is published.
+        with:
+          no-cache: true
       - id: build
         run: |
           .github/scripts/scriptlet-resources.sh --out "$RUNNER_TEMP/resources.json"
@@ -70,7 +74,7 @@ jobs:
   # the build made: the file is only hashed and uploaded.
   publish:
     needs: build
-    if: needs.build.outputs.built == 'true'
+    if: github.event_name != 'pull_request' && needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # DOMICILE_BUILDS_TOKEN is only in `publish`, which only main may use.

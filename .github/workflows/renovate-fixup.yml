@@ -41,6 +41,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+          # Not from the Actions cache: any job on main can write it, and
+          # writeback.yml pushes what this makes.
+          no-cache: true
       # Bundles its commit; writeback.yml pushes it from main, where the
       # token is.
       - run: .github/scripts/renovate-fixup.sh "$BRANCH"

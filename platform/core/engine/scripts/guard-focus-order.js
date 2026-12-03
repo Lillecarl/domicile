@@ -16,6 +16,10 @@
 //   GUARD focusin <element>   an element of this document took the focus
 //   GUARD closed              the driver took the `<webview>` off the page
 //
+// Under `term`, the shell's chrome at y 600, 40 high: a plain button at x 0,
+// a button inside a focusable toolbar at x 150 and a text field at x 300, each
+// 100 wide.
+//
 // The engine's document calls `HostShell` once the module loads.
 
 export const HostShell = (_root, desktop) => {
@@ -104,8 +108,33 @@ export const HostShell = (_root, desktop) => {
   });
   desktop.addEventListener("windowschanged", ready);
 
+  // The shell's chrome, under `term`: a plain button, a button inside a
+  // focusable toolbar, and a text field. No handler cancels a press.
+  const at = (element, left) => {
+    Object.assign(element.style, {
+      blockSize: "40px",
+      inlineSize: "100px",
+      insetBlockStart: "600px",
+      insetInlineStart: `${left}px`,
+      margin: "0",
+      padding: "0",
+      position: "fixed",
+    });
+    return element;
+  };
+  const button = at(document.createElement("button"), 0);
+  button.textContent = "plain";
+  const toolbar = at(document.createElement("div"), 150);
+  toolbar.tabIndex = -1;
+  toolbar.setAttribute("role", "toolbar");
+  const inner = document.createElement("button");
+  inner.textContent = "in a toolbar";
+  Object.assign(inner.style, { blockSize: "100%", inlineSize: "100%" });
+  toolbar.append(inner);
+  const field = at(document.createElement("input"), 300);
+
   document.body.style.margin = "0";
-  document.body.append(term, view);
+  document.body.append(term, view, button, toolbar, field);
   view.setAttribute("src", source);
   ready();
 };

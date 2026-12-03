@@ -24,6 +24,10 @@ Cases:
   touch-scroll  a press on `term`, then one in the page; then a finger drags
                 200 px over the shell's background. With --tap the finger
                 touches and lifts at one point instead.
+  chrome-button a press on `term`, then one in the page; then a press on the
+                shell's plain button, one in the page, and one on the button
+                in the shell's toolbar. With --field a press on the shell's
+                text field instead.
 """
 
 import argparse
@@ -34,8 +38,11 @@ from guard_webview_devtools import command, connect, receive, send, shell_target
 
 ON_TERM = (200, 100)
 IN_THE_PAGE = (750, 200)
-# Under `term`, left of the page: the shell's own background.
-ON_THE_SHELL = (200, 600)
+# Under the page, right of the shell's buttons: the shell's own background.
+ON_THE_SHELL = (700, 600)
+ON_THE_BUTTON = (50, 620)
+ON_THE_TOOLBAR_BUTTON = (200, 620)
+ON_THE_FIELD = (350, 620)
 # Long enough for the shell's renderer and the browser to settle a focus
 # change on a loaded `crux`; the guards read the state after it.
 SETTLE_SECONDS = 1.0
@@ -190,15 +197,35 @@ def touch_on_shell(driver, tap):
     driver.settled("touched")
 
 
+def chrome_presses(driver, field):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(press(IN_THE_PAGE))
+    driver.settled("page-pressed")
+    if field:
+        driver.run(press(ON_THE_FIELD))
+        driver.settled("field-pressed")
+        return
+    driver.run(press(ON_THE_BUTTON))
+    driver.settled("button-pressed")
+    driver.run(press(IN_THE_PAGE))
+    driver.settled("page-pressed-again")
+    driver.run(press(ON_THE_TOOLBAR_BUTTON))
+    driver.settled("toolbar-button-pressed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument(
-        "--case", choices=["app-then-key", "stale-app", "touch-scroll"], required=True
+        "--case",
+        choices=["app-then-key", "stale-app", "touch-scroll", "chrome-button"],
+        required=True,
     )
     parser.add_argument("--at-once", action="store_true", help="app-then-key only")
     parser.add_argument("--guest", action="store_true", help="stale-app only")
     parser.add_argument("--tap", action="store_true", help="touch-scroll only")
+    parser.add_argument("--field", action="store_true", help="chrome-button only")
     arguments = parser.parse_args()
 
     driver = Driver(connect(shell_target(arguments.port)))
@@ -206,8 +233,10 @@ def main():
         app_then_key(driver, arguments.at_once)
     elif arguments.case == "stale-app":
         stale_app(driver, arguments.guest)
-    else:
+    elif arguments.case == "touch-scroll":
         touch_on_shell(driver, arguments.tap)
+    else:
+        chrome_presses(driver, arguments.field)
     driver.connection.close()
 
 

@@ -37,10 +37,11 @@ done
 npm_login
 
 # trusted <pkg>: the package's trusted publishers, as a JSON array, in
-# CONFIGS. Not in a subshell, which would lose the one-time code.
+# CONFIGS, asking the registry rather than npm's cache. Not in a subshell,
+# which would lose the one-time code.
 OUT="$(mktemp)"
 trusted() {
-  npm_write trust list "$1" --json >"$OUT"
+  npm_write trust list "$1" --json --prefer-online >"$OUT"
   CONFIGS="$(jq -s . "$OUT")"
 }
 # right <configs>: true when there is just the one wanted.
@@ -62,8 +63,16 @@ for pkg in "$@"; do
       npm_write trust revoke "$pkg" --id="$id"
     done
     npm_write trust github "$pkg" --repo "$REPO" --file "$FILE" --env "$ENV" --allow-publish --yes
-    trusted "$pkg"
-    right "$CONFIGS" || { echo "$pkg: npm doesn't show $FILE in $ENV after setting it" >&2; exit 1; }
+    # The registry can take a few seconds to show the change.
+    for wait in 1 2 4 8 16 0; do
+      trusted "$pkg"
+      right "$CONFIGS" && break
+      [ "$wait" -gt 0 ] || {
+        echo "$pkg: npm doesn't show $FILE in $ENV 30 s after setting it; it shows: $CONFIGS" >&2
+        exit 1
+      }
+      sleep "$wait"
+    done
     echo "$pkg: now $FILE in $ENV"
   fi
   LEFT=("${LEFT[@]:1}")

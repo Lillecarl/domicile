@@ -29,7 +29,8 @@ OTHER=@domicile-desktop/other
 # publishers as JSON lines, with `/` in `<pkg>` as `_`. Every call is appended
 # to `$WORK/calls`, and each call's OTP to `$WORK/otps`. A call fails with
 # EOTP without an OTP, or with one in `$WORK/expired`. With `$WORK/deaf`,
-# adding a trusted publisher does nothing.
+# adding a trusted publisher does nothing. With `$WORK/lag` holding N, the
+# next N lists after adding one don't show it yet.
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/npm" <<'EOF'
 #!/usr/bin/env bash
@@ -48,7 +49,18 @@ fi
 file="$NPM_STAND_IN/trust/${3//\//_}"
 touch "$file"
 case "$2" in
-  list) cat "$file" ;;
+  list)
+    if [ -e "$file.pending" ]; then
+      lag="$(cat "$NPM_STAND_IN/lag" 2>/dev/null || echo 0)"
+      if [ "$lag" -gt 0 ]; then
+        echo $((lag - 1)) >"$NPM_STAND_IN/lag"
+      else
+        cat "$file.pending" >>"$file"
+        rm "$file.pending"
+      fi
+    fi
+    cat "$file"
+    ;;
   revoke) id="${4#--id=}"; jq -c --arg id "$id" 'select(.id != $id)' "$file" >"$file.new"; mv "$file.new" "$file" ;;
   github)
     [ -e "$NPM_STAND_IN/deaf" ] && exit 0
@@ -63,16 +75,22 @@ case "$2" in
       shift
     done
     jq -nc --arg id "new-$RANDOM" --arg repo "$repo" --arg file "$wf" --arg env "$env" \
-      '{id: $id, type: "github", repository: $repo, file: $file} + (if $env == "" then {} else {environment: $env} end)' >>"$file"
+      '{id: $id, type: "github", repository: $repo, file: $file} + (if $env == "" then {} else {environment: $env} end)' >>"$file.pending"
     ;;
 esac
 EOF
 chmod +x "$WORK/bin/npm"
+# Waits are recorded, not slept.
+cat >"$WORK/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+echo "sleep $*" >>"$NPM_STAND_IN/calls"
+EOF
+chmod +x "$WORK/bin/sleep"
 export NPM_STAND_IN="$WORK" PATH="$WORK/bin:$PATH"
 unset NPM_CONFIG_OTP npm_config_otp NPM_TRUST_PACKAGES
 
 reset() {
-  rm -rf "$WORK/trust" "$WORK/expired" "$WORK/deaf"
+  rm -rf "$WORK/trust" "$WORK/expired" "$WORK/deaf" "$WORK/lag"
   mkdir -p "$WORK/trust"
   : >"$WORK/calls"
   : >"$WORK/otps"
@@ -126,9 +144,16 @@ mv "$WORK/bin/npm-real" "$WORK/bin/npm"
 
 reset
 trust "$PKG" "$OLD"
+echo 3 >"$WORK/lag"
+"$SCRIPT" "$PKG" <<<111111 >"$WORK/log" 2>&1 && st=0 || st=$?
+check "waits for npm to show the new one" bash -c "$(declare -f only-right); WORK='$WORK'; [ $st -eq 0 ] && only-right $PKG && [ \"\$(grep -c '^sleep' '$WORK/calls')\" -eq 3 ]"
+check "asking the registry, not npm's cache" bash -c "! grep '^trust list' '$WORK/calls' | grep -qv -- '--prefer-online'"
+
+reset
+trust "$PKG" "$OLD"
 touch "$WORK/deaf"
 "$SCRIPT" "$PKG" <<<111111 >"$WORK/log" 2>&1 && st=0 || st=$?
-check "fails when npm doesn't show the new one after" bash -c "[ $st -ne 0 ] && grep -q 'not done: $PKG' '$WORK/log'"
+check "fails when npm still doesn't show the new one after waiting" bash -c "[ $st -ne 0 ] && grep -q 'not done: $PKG' '$WORK/log' && grep -q 'it shows:' '$WORK/log'"
 
 reset
 "$SCRIPT" "$PKG" example <<<111111 >"$WORK/log" 2>&1 && st=0 || st=$?
@@ -140,6 +165,6 @@ check "with no package given, does those it was built with" bash -c "$(declare -
 
 reset
 "$SCRIPT" <<<111111 >"$WORK/log" 2>&1
-check "or, from the tree, every published package" grep -qx 'trust list @domicile-desktop/sdk --json' "$WORK/calls"
+check "or, from the tree, every published package" grep -qx 'trust list @domicile-desktop/sdk --json --prefer-online' "$WORK/calls"
 
 exit "$FAILED"

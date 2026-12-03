@@ -46,7 +46,17 @@ jobs:
       fail-fast: false
       matrix:
         desktop: ${{ fromJSON(inputs.desktops) }}
+    env:
+      # Never in a script itself: the dispatcher writes them, and this job
+      # holds the `publish` environment's secrets.
+      DESKTOP: ${{ matrix.desktop }}
+      RUNS: ${{ inputs.runs }}
     steps:
+      - name: Check the inputs
+        run: |
+          [[ "$RUNS" =~ ^[1-9][0-9]?$ ]] || { echo "runs is not a count: $RUNS" >&2; exit 1; }
+          [[ "$DESKTOP" =~ ^[a-z0-9-]+$ ]] || { echo "not a desktop: $DESKTOP" >&2; exit 1; }
+
       - uses: actions/checkout@v7
 
       # A VM image of a full desktop's closure doesn't fit beside the
@@ -68,9 +78,9 @@ jobs:
             system-features = nixos-test benchmark big-parallel kvm
             accept-flake-config = true
 
-      - run: nix build --print-build-logs .#benchmarks.drivers.${{ matrix.desktop }} -o driver
+      - run: nix build --print-build-logs ".#benchmarks.drivers.$DESKTOP" -o driver
 
-      - run: nix run .#benchmarks.run -- ${{ matrix.desktop }} ./driver results ${{ inputs.runs }}
+      - run: nix run .#benchmarks.run -- "$DESKTOP" ./driver results "$RUNS"
         env:
           BENCH_SLACK_WORKSPACE: ${{ secrets.BENCH_SLACK_WORKSPACE }}
           BENCH_SLACK_COOKIE: ${{ secrets.BENCH_SLACK_COOKIE }}
@@ -128,8 +138,10 @@ jobs:
       - name: Run every desktop
         run: |
           set -uo pipefail
+          [[ "$RUNS" =~ ^[1-9][0-9]?$ ]] || { echo "runs is not a count: $RUNS" >&2; exit 1; }
           failed=()
           for desktop in $(nix shell --inputs-from . nixpkgs#jq -c jq -r '.[]' <<<"$DESKTOPS"); do
+            [[ "$desktop" =~ ^[a-z0-9-]+$ ]] || { echo "not a desktop: $desktop" >&2; exit 1; }
             if ! nix build --print-build-logs ".#benchmarks.gpuDrivers.$desktop" -o "driver-$desktop" ||
               ! nix run .#benchmarks.run -- "$desktop" "./driver-$desktop" "results/$desktop" "$RUNS"; then
               failed+=("$desktop")

@@ -77,7 +77,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOMICILE_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           DOMICILE_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: bun run turbo run test --filter='${{ matrix.filter }}'
+          FILTER: ${{ matrix.filter }}
+        run: bun run turbo run test --filter="$FILTER"
 
       - if: ${{ !cancelled() }}
         run: .github/scripts/turbo-cache-prune.sh prune .turbo/cache
@@ -94,4 +95,6 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - run: '[ "${{ needs.test.result }}" = success ]'
+      - env:
+          RESULT: ${{ needs.test.result }}
+        run: '[ "$RESULT" = success ]'

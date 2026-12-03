@@ -109,7 +109,7 @@ contains "the slot step asks this while it waits" "crux-still-head.sh" "$slot"
 contains "only for a pull request from this repository" "head.repo.full_name == github.repository" "$slot"
 cancel="$(step "Cancel this run, its commit was replaced")"
 contains "a superseded wait cancels the run" "steps.slot.outputs.superseded == 'true'" "$cancel"
-contains "the run cancels itself" 'actions/runs/${{ github.run_id }}/cancel' "$cancel"
+contains "the run cancels itself" 'actions/runs/$GITHUB_RUN_ID/cancel' "$cancel"
 grep -A3 '^permissions:' "$WORKFLOW" | grep -q 'actions: write'
 expect "which needs actions: write" 0 "$?"
 

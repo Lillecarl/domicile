@@ -302,9 +302,9 @@ jobs:
         run: |
           curl -sS -f -X POST -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
           sleep 120
-          echo "::error::asked GitHub to cancel run ${{ github.run_id }} and it has not" >&2
+          echo "::error::asked GitHub to cancel run $GITHUB_RUN_ID and it has not" >&2
           exit 1
 
       - name: Reset the checkout to the pin

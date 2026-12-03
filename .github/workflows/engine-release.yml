@@ -220,11 +220,13 @@ jobs:
       # Run the dev build's pixel guard against the unpacked tarball, so a file
       # missing from the manifest fails the release.
       - name: The packaged build passes the guard
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
         run: |
           set -euo pipefail
           rm -rf "$CHROMIUM/$OUT-staged"
           mkdir -p "$CHROMIUM/$OUT-staged"
-          tar -xf "$STAGE/${{ steps.package.outputs.tarball }}" \
+          tar -xf "$STAGE/$TARBALL" \
             -C "$CHROMIUM/$OUT-staged" --strip-components=1
           .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
             nix develop .#full --command cargo build -p domicile-compositor

@@ -3,10 +3,10 @@
 //
 // Once the page has loaded, the module focuses the `<webview>`, so its guest
 // has the focus, and then takes the focus back into the shell's own document
-// with `window.focus()`. A press on the shell outside every `<webview>` does
-// the same, through FocusOwningWebContents. The control (`?control=1`) gives
-// the guest the focus again instead, with `blur()` and `focus()` on the
-// `<webview>`.
+// with `window.focus()`. A press the shell handles outside every `<webview>`
+// does the same, through FocusController::SetFocusedFrame. The control
+// (`?control=1`) gives the guest the focus again instead, with `blur()` and
+// `focus()` on the `<webview>`.
 //
 // Console lines, which the engine writes to its log:
 //

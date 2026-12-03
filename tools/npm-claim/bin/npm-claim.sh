@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Claim new `@domicile-desktop/*` npm packages so `publish-packages.yml` can
 # publish them: publish a placeholder `0.0.0-0` under the `placeholder`
-# dist-tag, then name the workflow its trusted publisher. npm attaches a
-# trusted publisher only to a package it has.
+# dist-tag, then name the workflow, in the `publish` environment, its trusted
+# publisher. npm attaches a trusted publisher only to a package it has.
 #
 # Run as an owner of the scope; it runs `npm login` if you are not logged in:
 #   nix run .#npm-claim -- @domicile-desktop/<name>...
@@ -35,7 +35,7 @@ for pkg in "$@"; do
   jq -n --arg name "$pkg" --arg version "$PLACEHOLDER" \
     '{name: $name, version: $version, publishConfig: {access: "public"}}' >"$DIR/package.json"
   npm_write publish "$DIR" --access public --tag placeholder
-  npm_write trust github "$pkg" --repo cprussin/domicile --file publish-packages.yml --allow-publish --yes
+  npm_write trust github "$pkg" --repo cprussin/domicile --file publish-packages.yml --env publish --allow-publish --yes
   LEFT=("${LEFT[@]:1}")
   echo "claimed $pkg"
 done

@@ -89,7 +89,8 @@ code may use and the network addresses it names; see
 A new public package goes in `.github/scripts/published-packages`, after what
 it depends on. npm gives a trusted publisher only to a package it has, so
 before the merge that first publishes it, an owner of the scope publishes a
-placeholder version and names `publish-packages.yml` its trusted publisher:
+placeholder version and names `publish-packages.yml`, in the `publish`
+environment, its trusted publisher:
 [`nix run .#npm-claim -- @domicile-desktop/<name>...`](/tools/npm-claim/README.md). Once the merge has
 published an alpha, `nix run .#npm-claim-cleanup -- @domicile-desktop/<name>...`
 points `latest` at it and unpublishes the placeholder. Both take any number of

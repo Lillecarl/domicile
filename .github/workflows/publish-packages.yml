@@ -21,8 +21,8 @@ name: Publish packages
 # publishing names one workflow file, and checks the top-level one.
 #
 # Uses trusted publishing: npm accepts this workflow's OIDC token for packages
-# whose trusted publisher on npmjs.com names this repository and file, and adds
-# provenance. A package without a trusted publisher refuses the publish. npm
+# whose trusted publisher on npmjs.com names this repository, file and the
+# `publish` environment, and adds provenance. A package without a trusted publisher refuses the publish. npm
 # attaches one only to an existing package, so a new package is first claimed
 # by hand with a placeholder version and given its trusted publisher there.
 #
@@ -56,14 +56,21 @@ concurrency:
   group: publish-packages
   cancel-in-progress: false
 
+# An OIDC token only in the jobs that publish, both in the `publish`
+# environment, which only main may use: npm's trusted publisher can name no
+# branch, only a workflow file and an environment, so the environment is what
+# keeps a branch's copy of this file from publishing.
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   publish:
     if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

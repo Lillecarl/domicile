@@ -10,7 +10,8 @@ nix run github:cprussin/domicile#npm-claim-cleanup -- @domicile-desktop/<name>..
 ```
 
 - `bin/npm-claim.sh` publishes a placeholder `0.0.0-0` under the `placeholder`
-  dist-tag and names `publish-packages.yml` its trusted publisher.
+  dist-tag and names `publish-packages.yml`, in the `publish` environment, its
+  trusted publisher.
 - `bin/npm-claim-cleanup.sh`, once CI has published an alpha, points `latest`
   at it unless a release holds `latest`, and unpublishes the placeholders.
 - Both run `npm login` if needed, ask for an npm one-time code, keep it while

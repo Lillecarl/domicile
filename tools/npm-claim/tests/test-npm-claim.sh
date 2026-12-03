@@ -144,7 +144,7 @@ reset
 "$CLAIM" "$PKG" <<<111111 >"$WORK/log" 2>&1
 check "claims a package npm does not have, with the OTP it asks for" claimed "$PKG"
 check "publishes it public, under the placeholder dist-tag" grep -qE '^publish [^ ]+ --access public --tag placeholder$' "$WORK/calls"
-check "names publish-packages.yml its trusted publisher" grep -qx "trust github $PKG --repo cprussin/domicile --file publish-packages.yml --allow-publish --yes" "$WORK/calls"
+check "names publish-packages.yml its trusted publisher" grep -qx "trust github $PKG --repo cprussin/domicile --file publish-packages.yml --env publish --allow-publish --yes" "$WORK/calls"
 check "asks for the OTP" grep -q "npm one-time code: " "$WORK/log"
 
 reset

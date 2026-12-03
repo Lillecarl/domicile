@@ -197,6 +197,53 @@ describe("describePolicyChange", () => {
     ]);
   });
 
+  it("says when an entry's files only narrowed", () => {
+    const changes = describePolicyChange(
+      "pkg",
+      {
+        after: manifest({
+          endpoints: {
+            "https://{}": { files: { "a.ts": 1 }, kind: "fetched", why: "M." },
+          },
+          programs: { git: { files: { "a.ts": 1 }, why: "w" } },
+        }),
+        before: manifest({
+          endpoints: {
+            "https://{}": {
+              files: { "a.ts": 1, "b.ts": 1 },
+              kind: "fetched",
+              why: "M.",
+            },
+          },
+          programs: { git: { files: { "a.ts": 2 }, why: "w" } },
+        }),
+        path: "pkg/package.json",
+      },
+      [],
+    );
+    expect(
+      changes.map(({ narrows, title, was, why }) => ({
+        narrows,
+        title,
+        was,
+        why,
+      })),
+    ).toEqual([
+      {
+        narrows: true,
+        title: "Fewer files build this address, or less often",
+        was: "a.ts (1), b.ts (1)",
+        why: "a.ts (1)",
+      },
+      {
+        narrows: true,
+        title: "May start the program git, in fewer files or less often",
+        was: "a.ts (2)",
+        why: "a.ts (1)",
+      },
+    ]);
+  });
+
   it("reads a pinned file by its hash, and says when the file itself changes", () => {
     const AA = "a".repeat(64);
     const CC = "c".repeat(64);

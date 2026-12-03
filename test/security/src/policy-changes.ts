@@ -41,6 +41,11 @@ export type PolicyChange = {
   readonly check?: string;
   /** Lines the change adds that use it: `path:line  text`. */
   readonly where?: readonly string[];
+  /**
+   * Only fewer files, or fewer uses in them: like a removal, it grants
+   * nothing new, so it needs no approval.
+   */
+  readonly narrows?: true;
 };
 
 /** Each changed package's policy changes. */
@@ -245,7 +250,14 @@ const entryChanges = (
               check: `Read each use in these files. ${titles.check}`,
               key,
               op: "changed" as const,
-              title: `${titles.may}: which files, and how often, changed`,
+              ...(narrows(was.files, is.files)
+                ? {
+                    narrows: true as const,
+                    title: `${titles.may}, in fewer files or less often`,
+                  }
+                : {
+                    title: `${titles.may}: which files, and how often, changed`,
+                  }),
               was: filesText(was.files),
               where: using(
                 context,
@@ -301,6 +313,15 @@ const network: Describer = (before, after, context) =>
         before.network,
         after.network,
       );
+
+/** Whether `is` lists only files `was` lists, each at most as often. */
+const narrows = (
+  was: Readonly<Record<string, number>> | undefined,
+  is: Readonly<Record<string, number>> | undefined,
+) =>
+  Object.entries(is ?? {}).every(
+    ([file, count]) => count <= (was?.[file] ?? 0),
+  );
 
 const filesText = (files: Readonly<Record<string, number>> | undefined) =>
   Object.entries(files ?? {})
@@ -360,7 +381,12 @@ const endpoints: Describer = (before, after, context) =>
             check:
               "The host is built at run time: read each file's new uses of it.",
             op: "changed",
-            title: "Which files build this address changed",
+            ...(narrows(was.files, is.files)
+              ? {
+                  narrows: true as const,
+                  title: "Fewer files build this address, or less often",
+                }
+              : { title: "Which files build this address changed" }),
             was: filesText(was.files),
             why: filesText(is.files),
           });

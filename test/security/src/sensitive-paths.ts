@@ -58,7 +58,8 @@ export const policyFindings = (
       // What each grant says, without where it's used or what to check, so an
       // approval of it outlasts edits to the code and to the rest of the file.
       const grants = read.changes
-        .filter(({ op }) => op !== "removed")
+        // A removal or a narrowing grants nothing new.
+        .filter(({ narrows, op }) => op !== "removed" && narrows !== true)
         .map(({ entry, key, op, title, was, why }) => ({
           entry,
           key,

@@ -133,6 +133,35 @@ describe("policyFindings", () => {
     ).toBe(1);
   });
 
+  it("lets an entry's files narrow through, and holds them widening", () => {
+    const git = (files: Record<string, number>, why = "w") => ({
+      programs: { git: { files, why } },
+    });
+    // A file dropped, a count lowered, or both.
+    expect(flagged(git({ "a.ts": 1, "b.ts": 2 }), git({ "b.ts": 2 }))).toBe(0);
+    expect(flagged(git({ "a.ts": 3 }), git({ "a.ts": 1 }))).toBe(0);
+    expect(flagged(git({ "a.ts": 1, "b.ts": 2 }), git({ "b.ts": 1 }))).toBe(0);
+    expect(
+      flagged(
+        { network: { files: { "a.ts": 2, "b.ts": 1 }, why: "w" } },
+        { network: { files: { "a.ts": 1 }, why: "w" } },
+      ),
+    ).toBe(0);
+    const host = (files: Record<string, number>) => ({
+      endpoints: { "https://{}": { files, kind: "fetched", why: "w" } },
+    });
+    expect(flagged(host({ "a.ts": 1, "b.ts": 1 }), host({ "a.ts": 1 }))).toBe(
+      0,
+    );
+    // A new file, a higher count, or a file traded for another.
+    expect(flagged(git({ "a.ts": 1 }), git({ "a.ts": 1, "b.ts": 1 }))).toBe(1);
+    expect(flagged(git({ "a.ts": 1 }), git({ "a.ts": 2 }))).toBe(1);
+    expect(flagged(git({ "a.ts": 2 }), git({ "b.ts": 1 }))).toBe(1);
+    expect(flagged(host({ "a.ts": 1 }), host({ "b.ts": 1 }))).toBe(1);
+    // Narrowed, but for a new reason: the why is still held.
+    expect(flagged(git({ "a.ts": 2 }), git({ "a.ts": 1 }, "x"))).toBe(1);
+  });
+
   it("keeps an approval of a grant through later removals", () => {
     const subject = (before: object) =>
       policyFindings([

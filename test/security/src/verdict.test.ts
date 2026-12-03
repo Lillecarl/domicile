@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { verdict } from "./verdict";
+import { intoDefaultBranch, verdict } from "./verdict";
 
 const HELD = {
   path: ".github/workflows/e2e.yml",
@@ -54,5 +54,18 @@ describe("verdict", () => {
     expect(summary).toContain(
       "| `hidden-text` | `src/a.ts` | A bidi control. | Remove the bidi control",
     );
+  });
+});
+
+describe("intoDefaultBranch", () => {
+  it("leaves a pull request into the default branch to the findings", () => {
+    expect(intoDefaultBranch("main", "main")).toBeUndefined();
+  });
+
+  it("fails a pull request into any other branch, whatever its findings", () => {
+    expect(intoDefaultBranch("evil", "main")).toMatchObject({
+      description: "Not into main: only pull requests into main can pass",
+      state: "failure",
+    });
   });
 });

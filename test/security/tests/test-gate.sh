@@ -55,6 +55,7 @@ gate() { # head comments-json [stamped commit...]
   shift 2
   printf '%s\n' "$@" | jq -R 'select(. != "")' | jq -s . > "$WORK/stamps.json"
   bun "$ROOT/src/main.ts" --repository o/r --pull-request 7 --base "$base" --head "$head" \
+    --target "${target:-main}" --default-branch main \
     --comments "$WORK/comments.json" --writeback-stamps "$WORK/stamps.json" \
     --keys-url "file://$WORK/keys.asc" --keys-url "file://$WORK/missing.asc" \
     --approvers "$WORK/approvers.txt" --summary "$WORK/summary.md"
@@ -62,6 +63,9 @@ gate() { # head comments-json [stamped commit...]
 
 expect "a clean change passes" \
   '{"description":"Nothing needs approval","state":"success"}' "$(gate "$clean" '[[]]')"
+expect "a clean change into another branch fails" \
+  '{"description":"Not into main: only pull requests into main can pass","state":"failure"}' \
+  "$(target=evil gate "$clean" '[[]]')"
 expect "a change to CI needs approval" \
   '{"description":"1 finding needs a signed approval","state":"failure"}' "$(gate "$ci" '[[]]')"
 expect "findings names the head, the finding and what to check" "$ci sensitive-path .github/workflows/ci.yml yes 0" \

@@ -65,7 +65,7 @@ export DOMICILE_GATE_FINDINGS="$WORK/bin/gate-findings"
 cat > "$WORK/bin/gh" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  ("pr view") printf '{"headRefOid":"%s","baseRefName":"main","title":"Add a \\\\u001b[8mthing","body":"It adds the thing.\\\\r","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" ;;
+  ("pr view") printf '{"headRefOid":"%s","baseRefName":"%s","title":"Add a \\\\u001b[8mthing","body":"It adds the thing.\\\\r","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" "\$(cat "$WORK/base-ref" 2>/dev/null || echo main)" ;;
   ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n'
     # A diff longer than a pipe holds, for a pager quit before its end.
     [ ! -e "$WORK/long" ] || seq 200000 ;;
@@ -191,5 +191,11 @@ expect "a refused finding is shown with its fix, before what needs a signature" 
     && echo yes || echo no)"
 expect "and it signs nothing, saying why" "no yes" \
   "$([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q '^Not signing: 1 problem' <<< "$text" && echo yes || echo no)"
+
+echo evil > "$WORK/base-ref"
+out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
+expect "a pull request into another branch than main fails, signing nothing, saying why" "1 no yes" \
+  "$? $([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q 'into another branch than main' <<< "$out" && echo yes || echo no)"
+rm "$WORK/base-ref"
 
 exit "$FAILED"

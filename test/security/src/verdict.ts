@@ -24,6 +24,25 @@ export const verdict = (
   summary: summarize({ held, refused }, approved),
 });
 
+/**
+ * Fails a pull request into any branch but the default one, before its
+ * findings. A status belongs to a commit, so a head that passed against
+ * another base would pass into the default branch too: the findings are only
+ * ever judged against it. The other branch's name, the pull request's own
+ * text, stays out of the verdict.
+ */
+export const intoDefaultBranch = (
+  target: string,
+  defaultBranch: string,
+): Verdict | undefined =>
+  target === defaultBranch
+    ? undefined
+    : {
+        description: `Not into ${defaultBranch}: only pull requests into ${defaultBranch} can pass`,
+        state: "failure",
+        summary: `## Security gate\n\nThis pull request is into another branch than \`${defaultBranch}\`. The gate judges changes only against \`${defaultBranch}\`, so it passes no other.\n`,
+      };
+
 const plural = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 

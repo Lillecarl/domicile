@@ -22,6 +22,8 @@ bun run turbo test --filter=@domicile-desktop/test-security
 - `.github/workflows/security-gate.yml` runs `src/main.ts` from main's checkout
   on `pull_request_target`, and again on each new comment.
 - It reads the pull request as data: `git diff` against main and its comments.
+  A pull request into any other branch fails: a status belongs to a commit,
+  so a head judged against another base would pass into main too.
   It never installs, builds or runs anything from the pull request.
 - The `domicile-gate` GitHub App posts the `security-gate` commit status. Main's
   ruleset requires it from that app, with no bypass. The app's key is in the

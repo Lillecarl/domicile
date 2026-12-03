@@ -4,7 +4,11 @@
  * between two commits and the text of its comments.
  *
  *   bun src/main.ts --repository o/r --pull-request 1 --base <sha> --head <sha> \
+ *     --target <branch> --default-branch main \
  *     --comments comments.json --keys-url <url> --summary summary.md
+ *
+ * `--target` is the branch the pull request is into: anything but
+ * `--default-branch` fails, and `--base` must be that branch.
  *
  * Each `--keys-url` serves the approvers' armored public keys. They can be
  * anywhere: only a subkey of a primary key in `approvers.txt` counts. They are
@@ -24,7 +28,7 @@ import { isApproved, signaturesIn } from "./approval";
 import { findingsBetween, OWN_CHECKOUT } from "./findings-between";
 import { heldFingerprint } from "./held-fingerprint";
 import { runCommand } from "./run-command";
-import { verdict } from "./verdict";
+import { intoDefaultBranch, verdict } from "./verdict";
 import { coveringCommits } from "./writeback-chain";
 
 // The security gate workflow's list of the head's stamped write-backs.
@@ -42,11 +46,13 @@ const { values } = parseArgs({
     },
     base: { type: "string" },
     comments: { type: "string" },
+    "default-branch": { type: "string" },
     head: { type: "string" },
     "keys-url": { multiple: true, type: "string" },
     "pull-request": { type: "string" },
     repository: { type: "string" },
     summary: { type: "string" },
+    target: { type: "string" },
     // writebackStamps: the commits Write back pushed, by their stamps.
     "writeback-stamps": { type: "string" },
   },
@@ -63,6 +69,18 @@ const required = <K extends keyof typeof values>(
     return value;
   }
 };
+
+const wrongTarget = intoDefaultBranch(
+  required("target"),
+  required("default-branch"),
+);
+if (wrongTarget !== undefined) {
+  await writeFile(required("summary"), wrongTarget.summary);
+  process.stdout.write(
+    `${JSON.stringify({ description: wrongTarget.description, state: wrongTarget.state })}\n`,
+  );
+  process.exit(0);
+}
 
 const head = required("head");
 const pullRequest = {

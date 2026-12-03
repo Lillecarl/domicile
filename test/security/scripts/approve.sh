@@ -21,6 +21,12 @@ repo="${DOMICILE_GATE_REPOSITORY:-cprussin/domicile}"
 pr_json="$(gh pr view "$pr" --repo "$repo" --json headRefOid,baseRefName,title,body,author)"
 head="$(jq -r .headRefOid <<< "$pr_json")"
 base_ref="$(jq -r .baseRefName <<< "$pr_json")"
+# The gate passes only pull requests into main, as a status belongs to a
+# commit: there is nothing to sign for any other.
+[ "$base_ref" = main ] || {
+  echo "#$pr is into another branch than main, which the gate never passes: nothing to sign." >&2
+  exit 1
+}
 # The diff the gate reads: from the merge base with the base branch to exactly
 # the head being signed, so a push while you read can't swap it.
 compare="repos/$repo/compare/$base_ref...$head"

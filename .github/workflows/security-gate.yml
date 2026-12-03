@@ -88,12 +88,17 @@ jobs:
           {
             echo "number=$PR"
             echo "head=$head"
+            echo "target=$base_ref"
           } >> "$GITHUB_OUTPUT"
       - name: Check
         id: gate
         env:
           HEAD: ${{ steps.pr.outputs.head }}
           PR: ${{ steps.pr.outputs.number }}
+          # Anything but main fails: a status belongs to a commit, so one
+          # judged against another base would pass into main too.
+          TARGET: ${{ steps.pr.outputs.target }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           # Where to download the approvers' keys (test/security/approvers.txt).
           # Every source that answers is used.
           KEY: EEE7C55211F97C63F0180F00426ABF93ACE024D0
@@ -101,6 +106,7 @@ jobs:
           verdict="$(bun test/security/src/main.ts \
             --repository "$GITHUB_REPOSITORY" --pull-request "$PR" \
             --base refs/gate/base --head "$HEAD" \
+            --target "$TARGET" --default-branch "$DEFAULT_BRANCH" \
             --comments comments.json --writeback-stamps writeback-stamps.json \
             --keys-url https://connor.prussin.net/pubkey.asc \
             --keys-url "https://keys.openpgp.org/vks/v1/by-fingerprint/$KEY" \

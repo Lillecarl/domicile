@@ -1,3 +1,6 @@
+// What the engine says of the browser windows it lists, as React hooks.
+
+import type { BrowserWindow } from "@domicile-desktop/sdk/desktop/browser";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
@@ -33,6 +36,22 @@ export const useCaptured = (
  */
 export const useCapturedWindows = (
   domicile: Pick<Domicile, "browser">,
+): ReadonlySet<string> =>
+  useListedWindows(domicile, ({ isCaptured }) => isCaptured);
+
+/**
+ * The window ids of the browser windows an agent opened (`domicile open
+ * --agent`), whichever seat holds them now.
+ */
+export const useAgentsOpenedWindows = (
+  domicile: Pick<Domicile, "browser">,
+): ReadonlySet<string> =>
+  useListedWindows(domicile, ({ agent }) => agent !== undefined);
+
+/** The window ids of the browser windows the engine lists that are `kept`. */
+const useListedWindows = (
+  domicile: Pick<Domicile, "browser">,
+  kept: (window: BrowserWindow) => boolean,
 ): ReadonlySet<string> => {
   const subscribe = useCallback(
     (changed: () => void) => domicile.browser.on("change", changed),
@@ -41,7 +60,7 @@ export const useCapturedWindows = (
   // A string, so the snapshot is the same while the list is.
   const listed = useSyncExternalStore(subscribe, () =>
     (domicile.browser.windows ?? [])
-      .filter(({ isCaptured }) => isCaptured)
+      .filter(kept)
       .map(({ id }) => browserWindowId(id))
       .join("\n"),
   );

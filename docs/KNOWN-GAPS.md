@@ -76,6 +76,11 @@ the detail, when there is one. Remove a gap when it's fixed.
   [AD-BLOCKING.md](/docs/architecture/AD-BLOCKING.md#device-details).
 - **Resize cost is unmeasured.**
   [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md#embed-deadlines).
+- **An agent's first click by ref misses in a hidden browser window it
+  neither opened nor holds,** such as the user's on a workspace nobody is
+  looking at: manganese lays the window out only once the agent's keyboard
+  follows that click.
+  [AGENT-SEATS.md](/docs/architecture/AGENT-SEATS.md).
 
 ## Drag and drop
 

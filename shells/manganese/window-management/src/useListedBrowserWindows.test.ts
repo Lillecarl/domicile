@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { act, renderHook } from "@testing-library/react";
 
-import { useCaptured } from "./useCaptured";
+import { useAgentsOpenedWindows, useCaptured } from "./useListedBrowserWindows";
+import { browserWindowId } from "./window";
 
 describe("useCaptured", () => {
   it("follows the engine's capture of a browser window's page", () => {
@@ -30,5 +31,17 @@ describe("useCaptured", () => {
     const { result } = renderHook(() => useCaptured(fake.domicile, undefined));
 
     expect(result.current).toBe(false);
+  });
+});
+
+describe("useAgentsOpenedWindows", () => {
+  it("lists the browser windows an agent opened, not the user's", () => {
+    const fake = new FakeDomicileHost();
+    fake.openBrowser("https://example.com", { agent: "agent-3" });
+    fake.openBrowser("https://example.org");
+
+    const { result } = renderHook(() => useAgentsOpenedWindows(fake.domicile));
+
+    expect([...result.current]).toStrictEqual([browserWindowId("1")]);
   });
 });

@@ -54,7 +54,10 @@ import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
 import { useWallpapers } from "@domicile-desktop/manganese-wallpaper/useWallpapers";
 import { Wallpaper } from "@domicile-desktop/manganese-wallpaper/Wallpaper";
 import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpapers";
-import { workspacesAgentsAreOn } from "@domicile-desktop/manganese-window-management/agent-workspaces";
+import {
+  agentsBrowserWindows,
+  workspacesAgentsAreOn,
+} from "@domicile-desktop/manganese-window-management/agent-workspaces";
 import { desktopClientIcons } from "@domicile-desktop/manganese-window-management/client-icons";
 import type { Direction } from "@domicile-desktop/manganese-window-management/direction";
 import type { FloatingRules } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
@@ -87,8 +90,11 @@ import type { Aim } from "@domicile-desktop/manganese-window-management/tiled/ai
 import { AimKind } from "@domicile-desktop/manganese-window-management/tiled/aim";
 import type { NodeRef } from "@domicile-desktop/manganese-window-management/tree/path";
 import { unseenOf } from "@domicile-desktop/manganese-window-management/unseen";
-import { useCapturedWindows } from "@domicile-desktop/manganese-window-management/useCaptured";
 import { useClientIcons } from "@domicile-desktop/manganese-window-management/useClientIcons";
+import {
+  useAgentsOpenedWindows,
+  useCapturedWindows,
+} from "@domicile-desktop/manganese-window-management/useListedBrowserWindows";
 import { usePointerWarp } from "@domicile-desktop/manganese-window-management/usePointerWarp";
 import { useWindows } from "@domicile-desktop/manganese-window-management/useWindows";
 import {
@@ -424,11 +430,21 @@ export const Desktop = ({
     [overviewPinch, overviews],
   );
   // A screenshot or cast of a window on another workspace needs its page laid
-  // out to draw.
+  // out to draw. So do the pages an agent drives on a workspace nobody is
+  // looking at: a click at an element of one never laid out misses it.
   const captured = useCapturedWindows(domicile);
+  const seats = useSeats();
+  // Kept while agents may drive the same windows, though `seats` changes as
+  // their pointers move.
+  const agentsOpened = useAgentsOpenedWindows(domicile);
+  const driven = useShared(agentsBrowserWindows(windows, seats, agentsOpened));
+  const drawing = useMemo(
+    () => new Set([...captured, ...driven]),
+    [captured, driven],
+  );
   const unseen = useMemo(
-    () => unseenOf(windows, screens, captured),
-    [captured, screens, windows],
+    () => unseenOf(windows, screens, drawing),
+    [drawing, screens, windows],
   );
   // With no screen there is no backdrop to end the closing fade.
   useEffect(() => {
@@ -788,7 +804,6 @@ export const Desktop = ({
       screens.map((shown) => [shown.geometry.name, shown.current]),
     ),
   );
-  const seats = useSeats();
   // Kept while the same workspaces have agents, though `workspaces` changes
   // with every window.
   const agentWorkspaces = useShared(

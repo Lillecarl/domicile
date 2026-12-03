@@ -67,9 +67,9 @@ import { windowsIn } from "./tree/node";
 import type { NodeRef } from "./tree/path";
 import { focusedWindowIn } from "./tree/tiling";
 import type { Unseen } from "./unseen";
-import { useCaptured } from "./useCaptured";
 import { keyOf, useFocusGlows } from "./useFocusGlows";
 import { useLentWindow } from "./useLentWindow";
+import { useCaptured } from "./useListedBrowserWindows";
 import { useTabDrop } from "./useTabDrop";
 import { useTravels } from "./useTravels";
 import type { DrawnWindow, WindowMotions } from "./useWindowMotion";
@@ -172,8 +172,8 @@ type Props = {
   /** Every screen and what it shows. */
   screens: readonly StageScreen[];
   /**
-   * The captured windows on hidden workspaces, laid out where nobody sees
-   * them so their pages draw for the capture. See `unseenOf`.
+   * The captured windows, and those agents may drive, on hidden workspaces,
+   * laid out where nobody sees them so their pages draw. See `unseenOf`.
    */
   unseen: ReadonlyMap<string, Unseen>;
   /** The windows hidden in the scratchpad. */
@@ -1886,7 +1886,8 @@ type SeenWindow = DrawnWindow & { seen: Seen | undefined };
 /**
  * Window `drawn` as the overview shows it: a shown one through its screen's
  * tile, a hidden workspace's one laid out in its own tile. Outside the
- * overview, a captured window on a hidden workspace is laid out `unseen`.
+ * overview, a captured or agent's window on a hidden workspace is laid out
+ * `unseen`.
  */
 const seenIn = (
   drawn: DrawnWindow,

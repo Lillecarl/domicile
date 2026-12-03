@@ -43,6 +43,8 @@ The package's `test:nix` task runs the scripts; `nix-build.yml` runs
 - The script sources `lib/nix-test.sh` and calls `run_nix_test` (a check) or
   `run_vm_test` (a VM test) with the `.nix` file's absolute path.
 - It skips without nix, and a VM test without `/dev/kvm`.
+- A VM test builds its VM, then runs, and says how long each took and which
+  of its steps took longest.
 - The flake is read from git, so a new file must be `git add`ed.
 
 ```sh

@@ -11,6 +11,8 @@ test-runner [--jobs N] tests/*.sh
 - `--jobs N` runs up to N at once. A check with a `# test-runner: alone` line
   runs by itself after the rest; mark one that changes files other checks read.
 - Verdicts print in the order the checks were given.
+- The run ends with how long each check took, slowest first, then the tally.
+  Checks run together under `--jobs` share one line.
 
 A package hooks its checks into turbo with a `test:shell` script, which the
 root `test` task runs:

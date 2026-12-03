@@ -140,9 +140,11 @@ PORT="$(served_port "$HTTP_LOG")" || {
 }
 
 # 3. The compositor's end, with the default profile on standard, the list
-#    and the rule.
+#    and the rule. The default profile's name is one the engine's own
+#    defaults don't give it, so the shell can tell when the config came.
+CONFIGURED="Guarded"
 PROFILES="{\"profiles\": [\
-{\"id\": \"default\", \"name\": \"Default\", \"color\": \"#0d9488\", \
+{\"id\": \"default\", \"name\": \"$CONFIGURED\", \"color\": \"#0d9488\", \
 \"private\": false, \"extensions\": null}, \
 {\"id\": \"private\", \"name\": \"Private\", \"color\": \"#a78bfa\", \
 \"private\": true, \"extensions\": null}], \
@@ -167,7 +169,7 @@ rm -f "$ENGINE_LOG"
   --ozone-platform=headless \
   --disable-gpu \
   --window-size="$WIDTH,$HEIGHT" \
-  --app="domicile://shell/?page=$PAGE" \
+  --app="domicile://shell/?configured=$CONFIGURED&page=$PAGE" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-site-privacy.js" \
   --domicile-control-socket="$CONTROL" \
@@ -368,12 +370,14 @@ if [ "$RAN" != 1 ]; then
   FAILURE="the shell page never ran, so nothing here was set up: the module \
 did not load, or it threw, and the engine log has its console"
 elif [ "$DONE" != 1 ]; then
-  FAILURE="the shell never finished its steps: a page never loaded, or \
+  FAILURE="the shell never finished its steps: the desk's browser profiles \
+never reached it (no \`GUARD privacy configured\`), a page never loaded, or \
 setBlockAdsAndTrackers or setPrivacyProtection threw (its line says why), and \
 the engine log has the shell's console"
 elif [ "$A1" != "$BLOCKED" ]; then
   FAILURE="the first page was not blocked as guard-ad-blocking.sh's are \
-($A1): this guard stands on that one, so look there first"
+($A1): this guard stands on that one, so look there first. A page with no \
+\`hiding\` line before its requests loaded before the blocker was up"
 elif [ "$A2" != "$LOADED" ]; then
   FAILURE="AD BLOCKING OFF FOR A WINDOW DID NOT REACH ITS PAGE ($A2): \
 SetAdBlockingForWindow never reached the page's PagePrivacy, or the request \
@@ -459,4 +463,7 @@ echo "the shell's and the pages' steps, and the blocker's, in order:" >&2
 grep -E "GUARD |domicile: ad blocking|domicile: block list" "$ENGINE_LOG" >&2
 echo "the engine's last words:" >&2
 last_words "$ENGINE_LOG" >&2
+# Again last: the check prints only a failed guard's tail.
+echo "measured: $MEASURED" >&2
+echo "guard-site-privacy: $FAILURE" >&2
 exit 1

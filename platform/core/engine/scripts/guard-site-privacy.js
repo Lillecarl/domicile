@@ -6,10 +6,18 @@
 // which a link with tracking in it leads to.
 //
 // - `?page=` is the page's address, without its query.
+// - `?configured=` is the name the guard's config gives the default profile,
+//   which the engine's own defaults don't.
+//
+// It loads no page until the desk's config has reached the engine. The
+// module runs once its document parses, which can be before the
+// compositor's `browser_profiles` arrive, and a page loaded before them is
+// checked by no list.
 //
 // It logs to the console, which the engine writes to its log:
 //
 //   GUARD shell-loaded                                      this module ran
+//   GUARD privacy configured                                the config came
 //   GUARD privacy step=N view=V site=S mode=M for=F blocked=C
 //   GUARD privacy protections step=N view=V site=S links=L/F device=D/F
 //   GUARD privacy later view=b mode=M for=F links=L/F
@@ -24,14 +32,19 @@
 // Everything is inside `HostShell`, which Domicile's document calls once the
 // module loads.
 
-export const HostShell = () => {
+export const HostShell = (_root, host) => {
   const say = (what) => {
     console.log(`GUARD ${what}`);
   };
 
-  const page = new URLSearchParams(location.search).get("page");
+  const parameters = new URLSearchParams(location.search);
+  const page = parameters.get("page");
   if (page === null) {
     throw new Error("guard-site-privacy: ?page= is required");
+  }
+  const configuredName = parameters.get("configured");
+  if (configuredName === null) {
+    throw new Error("guard-site-privacy: ?configured= is required");
   }
 
   document.body.style.margin = "0";
@@ -124,6 +137,25 @@ export const HostShell = () => {
         shown.blockAdsAndTrackersSetFor === setFor,
     );
 
+  // Resolves once the engine lists the guard's config's profiles: it starts
+  // building the config's blocker before it tells the shell, and holds each
+  // request until that blocker is up (AdBlocking::WhenReady).
+  const configured = () =>
+    new Promise((resolve) => {
+      const check = () => {
+        if (
+          (host.browserProfiles ?? []).some(
+            ({ name }) => name === configuredName,
+          )
+        ) {
+          host.removeEventListener("browserprofileschanged", check);
+          resolve();
+        }
+      };
+      host.addEventListener("browserprofileschanged", check);
+      check();
+    });
+
   const reportProtections = (step, name) => {
     const shown = views[name];
     say(
@@ -144,6 +176,9 @@ export const HostShell = () => {
   };
 
   const run = async () => {
+    await configured();
+    say("privacy configured");
+
     // 1. Both on the profile's standard.
     await load("a", "a1");
     report(1, "a");

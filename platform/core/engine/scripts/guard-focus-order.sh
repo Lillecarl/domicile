@@ -5,9 +5,10 @@
 #   guard-focus-order.sh /build/chromium/src app-then-key
 #   guard-focus-order.sh /build/chromium/src stale-app
 #   guard-focus-order.sh /build/chromium/src touch-scroll
+#   guard-focus-order.sh /build/chromium/src chrome-button
 #
-# guard-focus-app-then-key.sh, guard-focus-stale-app.sh and
-# guard-focus-touch-scroll.sh call this; their
+# guard-focus-app-then-key.sh, guard-focus-stale-app.sh,
+# guard-focus-touch-scroll.sh and guard-focus-chrome-button.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
 # the control.
 #
@@ -37,7 +38,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | stale-app | touch-scroll) ;;
+  app-then-key | stale-app | touch-scroll | chrome-button) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -142,6 +143,8 @@ elif [ "$CASE" = "stale-app" ] && [ "$NEGATIVE" != "1" ]; then
   DRIVE+=(--guest)
 elif [ "$CASE" = "touch-scroll" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--tap)
+elif [ "$CASE" = "chrome-button" ] && [ "$NEGATIVE" = "1" ]; then
+  DRIVE+=(--field)
 fi
 python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 || {
   annotate_from "$NAME: the input could not be driven" "$DRIVE_LOG"
@@ -207,6 +210,22 @@ elif case == "touch-scroll":
         verdict("a finger dragged over the shell's background left the focus in the page (%s)" % said, None)
     else:
         verdict(None, "A SCROLL TOOK THE FOCUS FROM THE PAGE: after a finger dragged over the shell's background the shell's document says %s. The browser moved the focus at the touch's start, before anything knew it was no tap" % touched)
+elif case == "chrome-button":
+    if drive.get("page-pressed") != "false webview":
+        verdict(None, "the press in the page did not give it the focus (%s), so there was no focus for the next press to take" % said)
+    elif control:
+        if drive.get("field-pressed") == "true input":
+            verdict("a press on the shell's text field gave it the focus (%s)" % drive, None)
+        else:
+            verdict(None, "a press on the shell's text field did not give it the focus (%s), so a quiet positive run proves nothing" % drive)
+    elif drive.get("page-pressed-again") != "false webview":
+        verdict(None, "the second press in the page did not give it the focus back (%s)" % drive)
+    else:
+        took = [step for step in ("button-pressed", "toolbar-button-pressed") if drive.get(step) != "false webview"]
+        if took:
+            verdict(None, "A PRESS ON A SHELL BUTTON TOOK THE FOCUS FROM THE PAGE: %s. Blink focused the shell on the press, so the page lost the text it waited for" % ", ".join("%s: %s" % (step, drive.get(step)) for step in took))
+        else:
+            verdict("presses on the shell's buttons left the focus in the page (%s)" % drive, None)
 else:
     if drive.get("closed", "").split(" ")[0] != "true":
         verdict(None, "closing the browser window did not leave the shell's document with the focus (%s), so the last key had no way to be forwarded" % said)

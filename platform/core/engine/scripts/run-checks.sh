@@ -122,6 +122,7 @@ TOGETHER=(
   guard-popup-blocking
   guard-webview-framing
   guard-agent-input-keeps-focus
+  guard-webview-press-keeps-focus
   guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script

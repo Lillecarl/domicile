@@ -242,6 +242,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Allowing a site to edit a folder or file you open works: it used to be refused half of what you allowed.
 - IP addresses, such as `192.168.1.1`, open from the launcher and the address bar.
 - A "Sign in with" popup, or another window a page opens, no longer crashes the browser when it is dark or goes fullscreen right away. [#4250](https://github.com/cprussin/domicile/issues/4250)
+- Clicking a browser window's Reload or Back button keeps the focus in its page, instead of leaving no window with the focus.
 
 #### Windows
 

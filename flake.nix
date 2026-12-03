@@ -221,6 +221,7 @@
         in {
           npm-claim = app "Claim new @domicile-desktop npm packages for publish-packages.yml, asking for npm one-time codes" claim.npm-claim;
           npm-claim-cleanup = app "Remove claimed npm packages' placeholders once CI has published them" claim.npm-claim-cleanup;
+          npm-trust-env = app "Make publish-packages.yml in the publish environment every published package's npm trusted publisher" claim.npm-trust-env;
         }
       );
 

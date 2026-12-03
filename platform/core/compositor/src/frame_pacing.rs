@@ -19,7 +19,7 @@ use tracing::debug;
 use crate::engine;
 use crate::engine_session::EngineSession;
 use crate::frame_callbacks::{FrameCallbacks, Presented, Unreported};
-use crate::held_frames::TRICKLE;
+use crate::held_frames::{BEAT, TRICKLE};
 use crate::{CalloopData, DomicileCompositor};
 
 /// Frame callbacks and presentation feedback waiting for the engine to
@@ -207,6 +207,7 @@ impl DomicileCompositor {
                 self.start_trickling();
             }
         }
+        self.beat_if_cast_hidden();
         if !was_hidden {
             self.the_windows_changed("a window was hidden");
         }
@@ -237,6 +238,28 @@ impl DomicileCompositor {
                     Some(held) => {
                         data.state.send_frames(held);
                         TimeoutAction::ToDuration(TRICKLE)
+                    }
+                    None => TimeoutAction::Drop,
+                },
+            )
+            // Timers register nothing with the kernel, so inserting cannot
+            // fail.
+            .expect("the compositor's own loop takes a timer");
+    }
+
+    /// Send the callbacks of hidden windows a cast shows every [`BEAT`], while
+    /// a cast shows one. See [`crate::held_frames`].
+    pub fn beat_if_cast_hidden(&mut self) {
+        if !self.held_frames.start_beating() {
+            return;
+        }
+        self.loop_handle
+            .insert_source(
+                Timer::from_duration(BEAT),
+                |_, _, data: &mut CalloopData| match data.state.held_frames.beat() {
+                    Some(held) => {
+                        data.state.send_frames(held);
+                        TimeoutAction::ToDuration(BEAT)
                     }
                     None => TimeoutAction::Drop,
                 },

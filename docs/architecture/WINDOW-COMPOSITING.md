@@ -276,9 +276,13 @@ about once a second, unless a cast shows it.
   arrives: not a close, and not its other windows' events. At most 16 are
   held per window; a client that commits without waiting gets the oldest
   back.
-- **Casts:** a hidden window that a cast shows holds nothing and is not
-  suspended, so the cast keeps its frame rate (`HeldFrames::cast`). When its
-  last cast ends, it is held and suspended again.
+- **Casts:** a hidden window that a cast shows is not suspended, and its
+  callbacks go out every `BEAT`, 1/60 s, the fastest a cast reads
+  (`HeldFrames::beat`), so the cast keeps its frame rate. Not as the engine
+  reports its frames: viz takes a frame no display draws at once, so the
+  client would draw hundreds of frames a second, and that load stalls viz past
+  the compositor's buffer deadline. When its last cast ends, it is held and
+  suspended again.
 - **Viz does not throttle them:** each window frame sets
   `may_throttle_if_undrawn_frames = false` (`common/window_frame.h`).
   Throttled, viz returns an undrawn frame's timing once a second, and the sink,

@@ -13,10 +13,16 @@
 //! ([`HeldFrames::take`]). The trickle runs only while a window is hidden
 //! ([`HeldFrames::start_trickling`]), so a desk with none never wakes for it.
 //!
-//! A hidden window a cast shows holds nothing ([`HeldFrames::cast`]), so the
-//! cast keeps its frame rate.
+//! A hidden window a cast shows ([`HeldFrames::cast`]) is not suspended, and
+//! its callbacks go out on a [`BEAT`] ([`HeldFrames::beat`]), so the cast keeps
+//! its frame rate. Not as the engine reports its frames: viz takes a frame no
+//! display draws at once, so a client paced by that draws as fast as it can,
+//! hundreds of frames a second, for a cast that reads at most
+//! [`MAX_FRAMERATE`]. That load stalls the engine, the compositor and the cast.
 
 use std::time::Duration;
+
+use crate::casting::MAX_FRAMERATE;
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -27,6 +33,10 @@ pub const TRICKLE: Duration = Duration::from_secs(1);
 /// The most callbacks held for one window. A client that commits without
 /// waiting for its callbacks gets the oldest back at once.
 pub const HELD_AT_MOST: usize = 16;
+
+/// How often a hidden window a cast shows gets its callbacks: as often as the
+/// fastest cast reads it.
+pub const BEAT: Duration = Duration::from_nanos(1_000_000_000 / MAX_FRAMERATE as u64);
 
 /// What a change in the windows cast does to hidden ones.
 #[derive(Debug)]
@@ -46,6 +56,8 @@ pub struct HeldFrames<C> {
     cast: HashSet<String>,
     /// Whether the trickle timer is armed.
     trickling: bool,
+    /// Whether the beat timer is armed.
+    beating: bool,
 }
 
 impl<C> HeldFrames<C> {
@@ -54,6 +66,7 @@ impl<C> HeldFrames<C> {
             hidden: HashMap::new(),
             cast: HashSet::new(),
             trickling: false,
+            beating: false,
         }
     }
 
@@ -70,11 +83,9 @@ impl<C> HeldFrames<C> {
     }
 
     /// The page draws `window` again: the callbacks held for it, or `None`
-    /// when it held none: it was not hidden, or a cast shows it.
+    /// when it was not hidden.
     pub fn show(&mut self, window: &str) -> Option<Vec<C>> {
-        self.hidden
-            .remove(window)
-            .filter(|_| !self.cast.contains(window))
+        self.hidden.remove(window)
     }
 
     pub fn is_hidden(&self, window: &str) -> bool {
@@ -111,10 +122,12 @@ impl<C> HeldFrames<C> {
 
     /// The callbacks a commit by `window`, or by a popup or subsurface of it, may
     /// send now. While it is hidden only those over [`HELD_AT_MOST`], oldest
-    /// first: the rest wait for [`show`](Self::show).
+    /// first: the rest wait for [`show`](Self::show), the
+    /// [`trickle`](Self::trickle), or the [`beat`](Self::beat) while a cast
+    /// shows it.
     pub fn pass(&mut self, window: &str, callbacks: Vec<C>) -> Vec<C> {
         match self.hidden.get_mut(window) {
-            Some(held) if !self.cast.contains(window) => {
+            Some(held) => {
                 held.extend(callbacks);
                 let over = held.len().saturating_sub(HELD_AT_MOST);
                 held.drain(..over).collect()
@@ -137,6 +150,33 @@ impl<C> HeldFrames<C> {
         self.trickling = !self.hidden.is_empty();
         self.trickling
             .then(|| self.hidden.values_mut().flat_map(std::mem::take).collect())
+    }
+
+    /// Whether to arm the beat timer: a cast shows a hidden window and none is
+    /// armed.
+    pub fn start_beating(&mut self) -> bool {
+        let start = !self.beating && self.any_cast_hidden();
+        self.beating |= start;
+        start
+    }
+
+    /// The callbacks held by hidden windows a cast shows, to send now. `None`
+    /// once a cast shows none: the timer stops, until
+    /// [`start_beating`](Self::start_beating) arms it again.
+    pub fn beat(&mut self) -> Option<Vec<C>> {
+        self.beating = self.any_cast_hidden();
+        let cast = &self.cast;
+        self.beating.then(|| {
+            self.hidden
+                .iter_mut()
+                .filter(|(window, _)| cast.contains(*window))
+                .flat_map(|(_, held)| std::mem::take(held))
+                .collect()
+        })
+    }
+
+    fn any_cast_hidden(&self) -> bool {
+        self.hidden.keys().any(|window| self.cast.contains(window))
     }
 
     /// The callbacks held for `window`, to send before it is closed. It stays
@@ -319,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_window_draws_while_a_cast_shows_it() {
+    fn a_hidden_window_draws_on_the_beat_while_a_cast_shows_it() {
         let mut held = HeldFrames::new();
         held.hide("term");
         held.pass("term", vec![1]);
@@ -327,7 +367,10 @@ mod tests {
         let recast = held.cast(HashSet::from(["term".to_string()]));
         assert_eq!(recast.released, vec![("term".to_string(), vec![1])]);
         assert!(recast.held.is_empty());
-        assert_eq!(held.pass("term", vec![2]), vec![2]);
+        // Not as the engine takes its frames, which is at once: on the beat.
+        assert_eq!(held.pass("term", vec![2]), Vec::<u32>::new());
+        assert_eq!(held.beat(), Some(vec![2]));
+        assert_eq!(held.beat(), Some(vec![]));
         // Input still finds no box for it.
         assert!(held.is_hidden("term"));
 
@@ -335,19 +378,57 @@ mod tests {
         assert!(recast.released.is_empty());
         assert_eq!(recast.held, vec!["term".to_string()]);
         assert_eq!(held.pass("term", vec![3]), Vec::<u32>::new());
+        assert_eq!(held.beat(), None, "no cast shows a hidden window");
     }
 
     #[test]
-    fn a_cast_window_hidden_and_shown_holds_nothing() {
+    fn the_beat_sends_only_what_cast_windows_hold() {
+        let mut held = HeldFrames::new();
+        held.hide("term");
+        held.hide("editor");
+        held.cast(HashSet::from(["term".to_string()]));
+        held.pass("term", vec![1]);
+        held.pass("editor", vec![2]);
+        assert_eq!(held.beat(), Some(vec![1]));
+        assert_eq!(held.show("editor"), Some(vec![2]));
+    }
+
+    #[test]
+    fn the_beat_starts_once_a_cast_shows_a_hidden_window_and_stops_after() {
+        let mut held = HeldFrames::<u32>::new();
+        held.cast(HashSet::from(["term".to_string()]));
+        assert!(!held.start_beating(), "the cast window is shown");
+        held.hide("term");
+        assert!(held.start_beating());
+        // One timer, however many windows.
+        held.hide("editor");
+        held.cast(HashSet::from(["term".to_string(), "editor".to_string()]));
+        assert!(!held.start_beating());
+
+        held.show("term");
+        held.show("editor");
+        assert_eq!(held.beat(), None);
+        held.hide("term");
+        assert!(held.start_beating());
+    }
+
+    #[test]
+    fn a_cast_window_hidden_and_shown_is_never_suspended() {
         let mut held = HeldFrames::new();
         held.cast(HashSet::from(["term".to_string()]));
 
         assert!(!held.hide("term"), "a cast window is not suspended");
         assert!(held.is_hidden("term"));
-        assert_eq!(held.pass("term", vec![1]), vec![1]);
-        assert_eq!(held.show("term"), None);
+        assert_eq!(held.pass("term", vec![1]), Vec::<u32>::new());
+        assert_eq!(held.show("term"), Some(vec![1]));
         assert!(!held.is_hidden("term"));
+        assert_eq!(held.pass("term", vec![2]), vec![2]);
         // A cast that ends on a shown window holds nothing.
         assert!(held.cast(HashSet::new()).held.is_empty());
+    }
+
+    #[test]
+    fn the_beat_is_as_fast_as_the_fastest_cast() {
+        assert_eq!(BEAT, Duration::from_secs(1) / MAX_FRAMERATE);
     }
 }

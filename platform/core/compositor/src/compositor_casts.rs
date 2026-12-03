@@ -104,8 +104,8 @@ impl DomicileCompositor {
         }
     }
 
-    /// Let a hidden window draw while a cast shows it, and hold it again once
-    /// none does. See [`crate::held_frames`].
+    /// Let a hidden window draw, on the beat, while a cast shows it, and hold
+    /// it again once none does. See [`crate::held_frames`].
     fn follow_the_casts(&mut self) {
         let recast = self.held_frames.cast(self.casting.windows());
         for (app_id, held) in recast.released {
@@ -120,6 +120,7 @@ impl DomicileCompositor {
         if self.held_frames.start_trickling() {
             self.start_trickling();
         }
+        self.beat_if_cast_hidden();
     }
 
     /// The toplevel of `app_id`, which the page hides.

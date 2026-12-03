@@ -233,6 +233,29 @@ wait_for_title() { # prefix seconds
   done
   return 1
 }
+focused() { "$D" list-windows --json 2>/dev/null | "$JQ" -r 'first(.[] | select(.focused) | .title) // empty'; }
+# Waits for the shell to focus the window titled `$1`: it has placed it. A
+# window the compositor lists may not be placed yet, and a loaded runner's
+# shell can place windows opened back to back in either order.
+wait_for_focus() { # title seconds
+  for _ in $(seq 1 $(($2 * 2))); do
+    [ "$(focused)" = "$1" ] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+# Waits for the compositor to hold the frames of app `$1` because the page
+# hides it: the last word on it is "hidden", not "shown". The page draws a tab
+# under the window that arrives over it until that one is in, which takes a
+# loaded runner's shell a while.
+wait_until_hidden() { # app id seconds
+  for _ in $(seq 1 $(($2 * 2))); do
+    grep -aE "(hidden: frames held|shown: frames released) app_id=$1\b" "$LOG" | tail -1 |
+      grep -aq "hidden: frames held" && return 0
+    sleep 0.5
+  done
+  return 1
+}
 
 SESSION="$(ls "$XDG_RUNTIME_DIR"/domicile-*/session.json 2>/dev/null | head -1)"
 [ -n "$SESSION" ] || fail "FAIL: the desk published no session in $XDG_RUNTIME_DIR"
@@ -241,11 +264,20 @@ WAYLAND_DISPLAY="$("$JQ" -r .wayland_display "$SESSION")" \
 STARTED+=($!)
 wait_for_title Hidden 60 || fail "FAIL: the test client's window never opened" \
   "  It said: $(tail -5 "$WORK/hidden.log")" "  Windows: $(titles | tr '\n' '|')"
+wait_for_focus Hidden 60 || fail "FAIL: the shell never focused the test client's window" \
+  "  Focused: $(focused)"
+# The compositor's id for it: the desk's first toplevel.
+HIDDEN_APP="$(grep -aom1 "Windows::app_created app_id=[^ ]*" "$LOG" | cut -d= -f2)"
+[ -n "$HIDDEN_APP" ] || fail "FAIL: the compositor never logged the window's app id"
 WAYLAND_DISPLAY="$("$JQ" -r .wayland_display "$SESSION")" \
   "$TEST_CLIENT" --title Front >"$WORK/front.log" 2>&1 &
 STARTED+=($!)
 wait_for_title Front 60 || fail "FAIL: the second test client's window never opened" \
   "  It said: $(tail -5 "$WORK/front.log")" "  Windows: $(titles | tr '\n' '|')"
+wait_for_focus Front 60 || fail "FAIL: the shell never focused the second window" \
+  "  Focused: $(focused)"
+wait_until_hidden "$HIDDEN_APP" 30 ||
+  fail "FAIL: the page still draws the window behind the other's tab"
 passed "a window is up, hidden behind another's tab"
 
 "$D" open "http://127.0.0.1:$PORT/share.html" >"$WORK/sharer.log" 2>&1 \
@@ -293,6 +325,11 @@ pick() {
   # shellcheck disable=SC2086 # "x y"
   click $share || fail "FAIL: the click on Share did not go through"
 }
+# The sharer's tab arrives over the front one, and the shell redraws the
+# tabs: the window must be hidden when the share starts.
+wait_for_title shar 60 || fail "FAIL: the sharer's page never opened. Windows: $(titles | tr '\n' '|')"
+wait_until_hidden "$HIDDEN_APP" 30 ||
+  fail "FAIL: the page draws the window since the sharer's tab arrived"
 pick
 passed "picked the hidden window in the share picker"
 

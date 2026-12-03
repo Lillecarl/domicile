@@ -4,14 +4,15 @@ name: Publish packages
 #
 # - A push to main publishes every public `@domicile-desktop/*` package to npm
 #   as `0.0.0-alpha-<sha>` under `next` (.github/scripts/publish-packages.sh).
-# - Dispatched with `release`, promotes `stable`, or `branch` for a patch
-#   release, to `release`. It builds and installs the distribution packages
+# - Dispatched with `release`, promotes `stable`, or `branch` (on main),
+#   to `release`. It builds and installs the distribution packages
 #   at the versions changesets gave them,
 #   publishes npm under `latest`, the signed repositories on R2 and the AUR's
 #   `domicile-bin`, then tags each new version, moves `release` and syncs
 #   `site` (site.yml). Every step skips what is already published, so a
 #   failed release is rerun as it is. `dry_run`, on by default, builds and
-#   checks everything and publishes nothing.
+#   checks everything and publishes nothing. Only a commit on main is
+#   released (release-gated.sh): patch releases wait on their own design.
 # - With `prerelease` too, publishes `stable` as a prerelease of `domicile`'s
 #   version to the repositories and the AUR, for testing the installs: no npm,
 #   no tags, `release` stays. The release replaces it.
@@ -46,7 +47,7 @@ on:
         type: boolean
         default: false
       branch:
-        description: With release, the branch to release; a patch branch off `release` for a patch release
+        description: With release, the branch to release; its commit must be on main
         type: string
         default: stable
 
@@ -85,10 +86,24 @@ jobs:
     outputs:
       commit: ${{ steps.check.outputs.commit || steps.precheck.outputs.commit }}
     steps:
+      # The branch's scripts run with the publishing keys, so its commit is
+      # checked first, with this workflow's own scripts (release-gated.sh), and
+      # built by SHA.
+      - uses: actions/checkout@v7
+      - id: gated
+        # Assigned first: a failing substitution inside `echo` doesn't stop
+        # the step, and an empty ref would check out main's tip.
+        run: |
+          commit="$(.github/scripts/release-gated.sh "$BRANCH")"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit to release: $commit" >&2; exit 1; }
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+        env:
+          BRANCH: ${{ inputs.branch }}
+          GH_TOKEN: ${{ github.token }}
       # The whole history, so release can be checked as an ancestor.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ steps.gated.outputs.commit }}
           fetch-depth: 0
       - id: check
         if: ${{ !inputs.prerelease }}

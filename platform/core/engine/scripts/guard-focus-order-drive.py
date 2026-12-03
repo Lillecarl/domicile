@@ -21,6 +21,9 @@ Cases:
   stale-app     a press on `term` and the key `a`; with --guest a press in
                 the page next; then the shell closes the browser window, and
                 the key `a` again.
+  touch-scroll  a press on `term`, then one in the page; then a finger drags
+                200 px over the shell's background. With --tap the finger
+                touches and lifts at one point instead.
 """
 
 import argparse
@@ -31,6 +34,8 @@ from guard_webview_devtools import command, connect, receive, send, shell_target
 
 ON_TERM = (200, 100)
 IN_THE_PAGE = (750, 200)
+# Under `term`, left of the page: the shell's own background.
+ON_THE_SHELL = (200, 600)
 # Long enough for the shell's renderer and the browser to settle a focus
 # change on a loaded `crux`; the guards read the state after it.
 SETTLE_SECONDS = 1.0
@@ -156,19 +161,53 @@ def stale_app(driver, guest):
     driver.settled("typed")
 
 
+def touch(kind, point=None):
+    return (
+        "Input.dispatchTouchEvent",
+        {
+            "type": kind,
+            "touchPoints": [] if point is None else [{"x": point[0], "y": point[1]}],
+        },
+    )
+
+
+def touch_on_shell(driver, tap):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(press(IN_THE_PAGE))
+    driver.settled("page-pressed")
+    start = ON_THE_SHELL
+    if tap:
+        driver.run([touch("touchStart", start), touch("touchEnd")])
+    else:
+        # Far past the slop a tap allows, in steps, as a finger moves.
+        steps = [(start[0], start[1] - 20 * step) for step in range(1, 11)]
+        driver.run(
+            [touch("touchStart", start)]
+            + [touch("touchMove", point) for point in steps]
+            + [touch("touchEnd")]
+        )
+    driver.settled("touched")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--case", choices=["app-then-key", "stale-app"], required=True)
+    parser.add_argument(
+        "--case", choices=["app-then-key", "stale-app", "touch-scroll"], required=True
+    )
     parser.add_argument("--at-once", action="store_true", help="app-then-key only")
     parser.add_argument("--guest", action="store_true", help="stale-app only")
+    parser.add_argument("--tap", action="store_true", help="touch-scroll only")
     arguments = parser.parse_args()
 
     driver = Driver(connect(shell_target(arguments.port)))
     if arguments.case == "app-then-key":
         app_then_key(driver, arguments.at_once)
-    else:
+    elif arguments.case == "stale-app":
         stale_app(driver, arguments.guest)
+    else:
+        touch_on_shell(driver, arguments.tap)
     driver.connection.close()
 
 

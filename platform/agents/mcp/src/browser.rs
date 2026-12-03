@@ -1411,7 +1411,8 @@ fn text_of<D: FnMut(&[String]) -> io::Result<Ran>>(
 
 /// Each laid out element's CSS display in DOMSnapshot.captureSnapshot's
 /// answer, by its backend node id, or why it can't be read. An element left
-/// out, such as one not shown, has none.
+/// out, such as one not shown or one the engine computed no display for, has
+/// none.
 fn displays(snapshot: &Value) -> Result<HashMap<u64, String>, String> {
     let unreadable = |what: &str| {
         format!("the page answered a DOM snapshot with {what}, so its layout can't be read")
@@ -1439,11 +1440,19 @@ fn displays(snapshot: &Value) -> Result<HashMap<u64, String>, String> {
                 .ok_or_else(|| {
                     unreadable(&format!("layout node {index} it holds no element for"))
                 })?;
-            let display = style[0]
-                .as_u64()
-                .and_then(|index| strings.get(usize::try_from(index).ok()?))
-                .and_then(Value::as_str)
-                .ok_or_else(|| unreadable(&format!("a style it can't read: {style}")))?;
+            // The engine sends no styles for a node whose element has no
+            // computed style, and -1 for a display it can't compute: its
+            // display isn't known, as for one not laid out.
+            let cant_read = || unreadable(&format!("a style it can't read: {style}"));
+            let display = match style.as_array().ok_or_else(cant_read)?.first() {
+                None => continue,
+                Some(index) if index.as_i64() == Some(-1) => continue,
+                Some(index) => index
+                    .as_u64()
+                    .and_then(|index| strings.get(usize::try_from(index).ok()?))
+                    .and_then(Value::as_str)
+                    .ok_or_else(cant_read)?,
+            };
             displays.insert(element, display.to_string());
         }
     }

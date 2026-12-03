@@ -3010,6 +3010,42 @@ fn browser_text_runs_inline_elements_on_within_their_line_whatever_their_role() 
 }
 
 #[test]
+fn browser_text_reads_a_page_laying_out_nodes_the_engine_computed_no_display_for() {
+    // The engine sends no styles for a laid out node whose element has no
+    // computed style, as on Wikipedia, and -1 for a display it can't compute.
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2", "4"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "paragraph"}, "childIds": ["3"], "backendDOMNodeId": 2},
+        {"nodeId": "3", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "one"}, "childIds": [], "backendDOMNodeId": 3},
+        {"nodeId": "4", "ignored": false, "role": {"value": "paragraph"}, "childIds": ["5"], "backendDOMNodeId": 4},
+        {"nodeId": "5", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "two"}, "childIds": [], "backendDOMNodeId": 5}
+    ]});
+    let snapshot = json!({
+        "strings": ["block"],
+        "documents": [{
+            "nodes": {"backendNodeId": [1, 2, 3, 4, 5]},
+            "layout": {
+                "nodeIndex": [0, 1, 2, 3, 4],
+                "styles": [[0], [], [], [-1], []],
+            },
+        }],
+    });
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("browser_text", json!({"window": "w1"}))],
+        page(
+            &[
+                ("Accessibility.getFullAXTree", tree),
+                ("DOMSnapshot.captureSnapshot", snapshot),
+            ],
+            &mut ran,
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(replies[0]["result"]["content"][0]["text"], "one\ntwo\n");
+}
+
+#[test]
 fn browser_text_of_a_long_page_is_cut_at_a_line_and_says_how_to_read_on() {
     // A hundred lines of 1,000 characters and a line break each.
     let lines: Vec<String> = (0..100)

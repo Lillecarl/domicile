@@ -124,6 +124,7 @@ TOGETHER=(
   guard-agent-input-keeps-focus
   guard-webview-press-keeps-focus
   guard-focus-app-then-key
+  guard-focus-page-then-key
   guard-focus-stale-app
   guard-focus-touch-scroll
   guard-focus-chrome-button

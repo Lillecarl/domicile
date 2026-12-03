@@ -1,0 +1,111 @@
+// The shell the focus-order guards drive: a native window `term` and a
+// browser window side by side, nothing else.
+//
+//   `<app app-id="term">`  0,0 400x200; its client drew 400x200, so a point
+//                          on it is the same point on the client
+//   `<webview>`            500,0 500x400, showing `?src=`
+//
+// The shell routes nothing itself: the engine sends what lands on `term` to
+// its client and forwards the keys this document hears to the window that has
+// the keyboard.
+//
+// Console lines, which the engine writes to its log:
+//
+//   GUARD ready               `term` is on the desk and the page has loaded
+//   GUARD keydown <code>      a key reached this document
+//   GUARD focusin <element>   an element of this document took the focus
+//   GUARD closed              the driver took the `<webview>` off the page
+//
+// The engine's document calls `HostShell` once the module loads.
+
+export const HostShell = (_root, desktop) => {
+  if (desktop === null || desktop === undefined) {
+    throw new Error(
+      "guard-focus-order: no desktop was handed to Shell, so this document" +
+        " was not served by the forked engine",
+    );
+  }
+  const source = new URLSearchParams(location.search).get("src");
+  if (source === null) {
+    throw new Error("guard-focus-order: ?src= is required");
+  }
+  const say = (what) => {
+    console.log(`GUARD ${what}`);
+  };
+
+  const term = document.createElement("app");
+  term.setAttribute("app-id", "term");
+  Object.assign(term.style, {
+    background: "#336",
+    blockSize: "200px",
+    inlineSize: "400px",
+    insetBlockStart: "0",
+    insetInlineStart: "0",
+    margin: "0",
+    position: "fixed",
+  });
+
+  // An explicit size: a replaced element with `auto` size takes its intrinsic
+  // 300x150.
+  const view = document.createElement("webview");
+  Object.assign(view.style, {
+    blockSize: "400px",
+    border: "0",
+    inlineSize: "500px",
+    insetBlockStart: "0",
+    insetInlineStart: "500px",
+    margin: "0",
+    position: "fixed",
+  });
+
+  // A busy shell: its renderer answers a press on `term` 300 ms late. A key
+  // the driver writes right after the press then reaches the browser before
+  // the renderer has handled the press, as on a loaded machine. Without it the
+  // renderer answers between two DevTools commands, and no key ever races it.
+  term.addEventListener(
+    "pointerdown",
+    () => {
+      const until = performance.now() + 300;
+      while (performance.now() < until) {
+        // Busy on purpose: a timer would give the renderer back.
+      }
+    },
+    { capture: true },
+  );
+
+  document.addEventListener("keydown", (event) => {
+    say(`keydown ${event.code}`);
+  });
+  document.addEventListener("focusin", (event) => {
+    say(`focusin ${event.target.localName}`);
+  });
+  // The driver closes the window through the page, as a shell does when its
+  // close button is pressed, but with no press: a press on the shell moves
+  // the keyboard on its own.
+  window.closeBrowserWindow = () => {
+    view.remove();
+    say("closed");
+  };
+
+  let loaded = false;
+  let said = false;
+  const ready = () => {
+    const ids = desktop.windows.map((window) => window.appId);
+    if (!said && loaded && ids.includes("term")) {
+      said = true;
+      say("ready");
+    }
+  };
+  view.addEventListener("domicile-loading-change", () => {
+    if (!view.loading && view.url !== "") {
+      loaded = true;
+      ready();
+    }
+  });
+  desktop.addEventListener("windowschanged", ready);
+
+  document.body.style.margin = "0";
+  document.body.append(term, view);
+  view.setAttribute("src", source);
+  ready();
+};

@@ -65,5 +65,6 @@ pkgs.writeShellApplication {
   runtimeInputs = [ pkgs.gh pkgs.git pkgs.gnupg pkgs.gnused pkgs.jq pkgs.less ];
   text = ''
     export DOMICILE_GATE_FINDINGS=${findings}/bin/gate-findings
+    DOMICILE_AUTH_LIB=${root + "/tools/auth/lib/auth.sh"}
   '' + builtins.readFile ./scripts/approve.sh;
 }

@@ -18,6 +18,15 @@ describe("sensitivePathFindings", () => {
     ]);
   });
 
+  it("flags a change to the login library approve and the npm tools run", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "tools/auth/lib/auth.sh" },
+        { path: "tools/npm-claim/bin/npm-claim.sh" },
+      ]).map((finding) => finding.path),
+    ).toEqual(["tools/auth/lib/auth.sh"]);
+  });
+
   it("flags a change to what configures CI, installs or updates", () => {
     expect(
       sensitivePathFindings([

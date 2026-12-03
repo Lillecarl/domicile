@@ -67,6 +67,8 @@ export DOMICILE_GATE_FINDINGS="$WORK/bin/gate-findings"
 cat > "$WORK/bin/gh" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
+  ("auth status") [ ! -e "$WORK/logged-out" ] ;;
+  ("auth login") echo "\$*" > "$WORK/login"; rm -f "$WORK/logged-out" ;;
   ("pr view") printf '{"headRefOid":"%s","baseRefName":"%s","title":"Add a \\\\u001b[8mthing","body":"It adds the thing.\\\\r","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" "\$(cat "$WORK/base-ref" 2>/dev/null || echo main)" ;;
   ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n'
     # A diff longer than a pipe holds, for a pager quit before its end.
@@ -79,7 +81,15 @@ STUB
 chmod +x "$WORK/bin/gh"
 
 export PAGER=cat
+# gh_login refuses a token GitHub refuses, rather than log in over it.
+unset GH_TOKEN GITHUB_TOKEN
+touch "$WORK/logged-out"
 printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
+expect "it logs gh in to GitHub when it isn't" "auth login --hostname github.com --git-protocol https --web" \
+  "$(cat "$WORK/login" 2>/dev/null)"
+rm -f "$WORK/login"
+printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 > /dev/null 2>&1
+expect "and not again" "no" "$([ -e "$WORK/login" ] && echo yes || echo no)"
 expect "declining posts nothing" "no" "$([ -e "$WORK/comment" ] && echo yes || echo no)"
 expect "it shows the diff from the merge base to exactly the signed head" "yes" \
   "$(grep -qx "api -H Accept: application/vnd.github.diff repos/cprussin/domicile/compare/main...$HEAD_SHA" "$WORK/diffs" && echo yes || echo no)"
@@ -150,9 +160,10 @@ expect "a fetch that fails says what git answered, and it still shows the diff" 
 expect "run from a checkout without the flake's gate checks, it runs the checkout's" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" env -u DOMICILE_GATE_FINDINGS "$ROOT/scripts/approve.sh" 7 2>/dev/null |
     sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
-# The script alone, outside a checkout.
-mkdir -p "$WORK/lone/test/security/scripts"
+# The script alone, outside a checkout, with the library it sources.
+mkdir -p "$WORK/lone/test/security/scripts" "$WORK/lone/tools/auth/lib"
 cp "$ROOT/scripts/approve.sh" "$WORK/lone/test/security/scripts/"
+cp "$ROOT/../../tools/auth/lib/auth.sh" "$WORK/lone/tools/auth/lib/"
 expect "run outside a checkout without the flake's gate checks, it says how to get them" "yes" \
   "$(not_available_from "$WORK/lone/test/security/scripts/approve.sh" env -u DOMICILE_GATE_FINDINGS |
     grep -q 'run it with nix run, or from a checkout with bun' && echo yes || echo no)"

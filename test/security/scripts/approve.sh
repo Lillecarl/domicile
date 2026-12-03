@@ -18,6 +18,10 @@ set -euo pipefail
 pr="$1"
 repo="${DOMICILE_GATE_REPOSITORY:-cprussin/domicile}"
 
+# shellcheck source=/dev/null # tools/auth/lib/auth.sh, in the tree or the store
+source "${DOMICILE_AUTH_LIB:-$(dirname "${BASH_SOURCE[0]}")/../../../tools/auth/lib/auth.sh}"
+gh_login
+
 pr_json="$(gh pr view "$pr" --repo "$repo" --json headRefOid,baseRefName,title,body,author)"
 head="$(jq -r .headRefOid <<< "$pr_json")"
 base_ref="$(jq -r .baseRefName <<< "$pr_json")"

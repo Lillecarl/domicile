@@ -124,12 +124,16 @@ test/security/scripts/approve.sh <pull request>
 - It lasts as long as what the findings judged (`src/held-fingerprint.ts`):
   each finding's rule and path, and its subject, which is exactly what it
   judged, such as the new dependency names or a package's policy keys before
-  and after, or else the file's contents at the merge base and at the head.
-  Merging the base branch in, fixing a conflict elsewhere, refreshing a hash or
-  changing code that no finding is about keeps it. A change to anything a
-  finding judged ends it, on either side: so does carrying the same change onto
-  a base where that file differs. The fingerprint names neither the head nor
-  the base, but the signature names the pull request, so it can't be reused on
+  and after, or else the file's change as it would land: from main's tip to
+  the head merged onto it, a diff with three lines of context but no line
+  numbers, each hunk with as much more context as makes its old lines unique in
+  main (a binary file: its contents on both sides; a head that
+  conflicts: that, by its head), read as bytes. Main changing the same file
+  elsewhere, with or without a rebase, fixing a conflict elsewhere, refreshing a
+  hash or changing code that no finding is about keeps it. A change to anything
+  a finding judged ends it, as does main changing lines within three of the
+  change, or the edit landing on another identical block. The fingerprint
+  names neither the head nor the base, but the signature names the pull request, so it can't be reused on
   another. A signature of a head, as approvals were signed before, still
   approves that head, or a write-back on it: see below.
 - `approvers.txt` lists the primary key fingerprints that may approve. Their

@@ -36,6 +36,7 @@ FIRST=(
   guard-shader-image
   guard-app-3d-transform
   guard-scrolling-bubble
+  guard-resized-bubble
   guard-webview-permissions
   guard-electron-permissions
   guard-app-survives-load-shell
@@ -254,6 +255,7 @@ UNDER_WAYLAND=(
   guard-buffer-formats
   guard-buffer-transform
   guard-client-window
+  guard-resized-bubble
   guard-scrolling-bubble
   guard-shader-effect
   guard-shader-image

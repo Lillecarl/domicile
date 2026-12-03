@@ -72,6 +72,12 @@ extension popups and other bubbles as them.
 - **A change without a parent buffer** (a desync subsurface resized, hidden or
   destroyed) sends the parent's last frame again (`domicile_surface_redraw`).
   That frame answers no `frame_done` or `presented`.
+- **A new size is a new box.** A subsurface sizes itself (its buffer or
+  viewport), so its frame goes up at the box it is embedded at, and its parent
+  then embeds it at a new one. No client answers that box's `configure`, so
+  the compositor sends the subsurface's last frame again at it
+  (`domicile_surface_redraw`); a popup's too. Otherwise the frame stays
+  stretched or squeezed into the new box until the client commits again.
 - **Sync subsurfaces** show with their parent's commit: Smithay applies the
   transaction's commits children first, and the parent's frame embeds them.
 - **Nesting:** a subsurface's own subsurfaces are its children in turn.
@@ -95,6 +101,10 @@ extension popups and other bubbles as them.
   subsurface on `crux` and reads a monitor cast: each frame shows the
   subsurface at the window's content. Its control moves the subsurface a
   frame late (`test-client --late-bubble`) and shows it off.
+- **Check:** `guard-resized-bubble.sh` cuts a desync subsurface short by its
+  viewport alone, then draws it tall again, committing nothing between, and
+  reads a monitor cast: each settles at its new size. Its control cuts it
+  short with a stretched band (`test-client --stretched-bubble`).
 
 ## Synced frames
 

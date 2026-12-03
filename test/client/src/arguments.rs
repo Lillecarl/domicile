@@ -162,6 +162,18 @@ pub struct Arguments {
     /// of `guard-scrolling-bubble.sh`.
     pub late_bubble: bool,
 
+    /// Whether to open a bubble that changes height every
+    /// [`crate::window::RESIZED_BUBBLE_HOLDS_FOR`] and commits
+    /// nothing in between: cut short by its viewport alone, then drawn tall
+    /// again in a new buffer, as Chromium resizes its address bar's
+    /// suggestions. See [`crate::window::RESIZED_BUBBLE`].
+    pub resized_bubble: bool,
+
+    /// Whether a `--resized-bubble` is cut short by drawing a short buffer
+    /// with its band stretched, as a stale frame shows it. The control of
+    /// `guard-resized-bubble.sh`.
+    pub stretched_bubble: bool,
+
     /// Whether to open a second toplevel once the window is up, and make it
     /// the window's dialog (`xdg_toplevel.set_parent`) after it first draws.
     ///
@@ -367,6 +379,8 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut redrawn_bubble = None;
     let mut scrolling_bubble = None;
     let mut late_bubble = None;
+    let mut resized_bubble = None;
+    let mut stretched_bubble = None;
     let mut dialog = None;
     let mut min_size = None;
     let mut max_size = None;
@@ -505,6 +519,12 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             "--late-bubble" => {
                 take(&mut late_bubble, &flag, true)?;
             }
+            "--resized-bubble" => {
+                take(&mut resized_bubble, &flag, true)?;
+            }
+            "--stretched-bubble" => {
+                take(&mut stretched_bubble, &flag, true)?;
+            }
             "--dialog" => {
                 take(&mut dialog, &flag, true)?;
             }
@@ -580,6 +600,8 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
         redrawn_bubble: redrawn_bubble.unwrap_or(false),
         scrolling_bubble: scrolling_bubble.unwrap_or(false),
         late_bubble: late_bubble.unwrap_or(false),
+        resized_bubble: resized_bubble.unwrap_or(false),
+        stretched_bubble: stretched_bubble.unwrap_or(false),
         dialog: dialog.unwrap_or(false),
         min_size,
         max_size,

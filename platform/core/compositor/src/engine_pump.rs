@@ -154,6 +154,7 @@ impl DomicileCompositor {
                         .engine
                         .as_mut()
                         .map(|session| session.show_what_was_waiting(surface, Instant::now()));
+                    let showed_what_waited = matches!(waited, Some(Ok(Some(_))));
                     match waited {
                         Some(Ok(Some(frame))) => {
                             self.frame_shown(&app_id);
@@ -167,10 +168,18 @@ impl DomicileCompositor {
                         Some(Ok(None)) | None => {}
                     }
                     // A popup's size comes from its positioner, not the page,
-                    // and a subsurface's from its own buffer.
+                    // and a subsurface's from its own buffer. No client
+                    // answers the new box, so its last frame goes up again at
+                    // it: shown at the old box, it stays stretched or squeezed
+                    // into the new one until the client commits again.
                     if self.popups.iter().any(|(id, _)| *id == app_id)
                         || self.subsurfaces.iter().any(|sub| sub.app_id == app_id)
                     {
+                        if !showed_what_waited {
+                            if let Some(session) = self.engine.as_ref() {
+                                session.redraw(&app_id);
+                            }
+                        }
                         continue;
                     }
                     let Some(toplevel) = self.toplevel_for(&app_id) else {

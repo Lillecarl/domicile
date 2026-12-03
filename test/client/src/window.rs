@@ -108,6 +108,22 @@ pub const BUBBLE: (i32, i32, i32, i32) = (40, 30, 100, 60);
 /// extension popup does once its page has laid out.
 pub const BUBBLE_GROWN: (i32, i32, i32, i32) = (30, 25, 150, 90);
 
+/// The `--resized-bubble` as `(x, y, width)` in window surface pixels. It
+/// opens [`RESIZED_BUBBLE_TALL`] tall, and its viewport alone cuts it to
+/// [`RESIZED_BUBBLE_SHORT`]. Public because `guard-resized-bubble.sh` checks
+/// it.
+pub const RESIZED_BUBBLE: (i32, i32, i32) = (40, 30, 120);
+pub const RESIZED_BUBBLE_TALL: i32 = 120;
+pub const RESIZED_BUBBLE_SHORT: i32 = 60;
+
+/// The rows of [`POPUP_COLOR`] at a `--resized-bubble`'s top; the rest are
+/// [`STRIPE_COLOR`]. Shown stretched or squeezed, the band is another height.
+pub const RESIZED_BUBBLE_BAND: i32 = 40;
+
+/// How long a `--resized-bubble` keeps each height. By the clock, not by
+/// frames: a check reads a cast, whose frames come at their own rate.
+pub const RESIZED_BUBBLE_HOLDS_FOR: Duration = Duration::from_secs(8);
+
 /// The `--scrolling-bubble` bubble as `(x, width, height)` in window surface
 /// pixels. Its `y` is the stripe's, [`scrolled_to`] the frame.
 pub const SCROLLING_BUBBLE: (i32, i32, i32) = (200, 80, 40);
@@ -369,6 +385,10 @@ struct Client {
     scrolls: bool,
     /// See [`crate::arguments::Arguments::late_bubble`].
     late_bubble: bool,
+    /// See [`crate::arguments::Arguments::resized_bubble`].
+    resizes_bubble: bool,
+    /// See [`crate::arguments::Arguments::stretched_bubble`].
+    stretched_bubble: bool,
     /// See [`crate::arguments::Arguments::bubble_without_input`].
     bubble_without_input: bool,
     /// See [`crate::arguments::Arguments::redrawn_bubble`].
@@ -600,6 +620,11 @@ struct Bubble {
     subsurface: Option<wl_subsurface::WlSubsurface>,
     /// Its buffers and backing files, kept until the client exits.
     drawn: Vec<(wl_buffer::WlBuffer, std::fs::File)>,
+    /// A `--resized-bubble`'s viewport, which cuts it short.
+    viewport: Option<wp_viewport::WpViewport>,
+    /// When a `--resized-bubble` last changed height, and whether it is short.
+    resized_at: std::time::Instant,
+    short: bool,
 }
 
 /// User data for `--cursor-surface`'s objects. See [`PopupRole`].
@@ -757,10 +782,13 @@ impl Client {
             wants_bubble: asked.bubble
                 || asked.bubble_without_input
                 || asked.redrawn_bubble
-                || asked.scrolling_bubble,
+                || asked.scrolling_bubble
+                || asked.resized_bubble,
             bubble: None,
             scrolls: asked.scrolling_bubble,
             late_bubble: asked.late_bubble,
+            resizes_bubble: asked.resized_bubble,
+            stretched_bubble: asked.stretched_bubble,
             bubble_without_input: asked.bubble_without_input,
             redraws_bubble: asked.redrawn_bubble,
             wants_dialog: asked.dialog,
@@ -1801,15 +1829,25 @@ fn solid_or_stop<Role: Send + Sync + 'static>(
 where
     Client: Dispatch<wl_buffer::WlBuffer, Role>,
 {
-    let bytes = (width * height * 4) as usize;
-    let pixels: Vec<u8> = POPUP_COLOR
-        .to_ne_bytes()
-        .iter()
-        .copied()
-        .cycle()
-        .take(bytes)
-        .collect();
-    let file = anonymous(bytes).and_then(|file| file.write_all_at(&pixels, 0).map(|()| file));
+    let pixels = POPUP_COLOR.to_ne_bytes().repeat((width * height) as usize);
+    buffer_or_stop(shm, handle, (width, height), &pixels, role)
+}
+
+/// An opaque buffer of `size` holding `pixels`, or exit with the error.
+///
+/// Returns its backing file too, which must outlive the buffer.
+fn buffer_or_stop<Role: Send + Sync + 'static>(
+    shm: &wl_shm::WlShm,
+    handle: &QueueHandle<Client>,
+    (width, height): (i32, i32),
+    pixels: &[u8],
+    role: Role,
+) -> (wl_buffer::WlBuffer, std::fs::File)
+where
+    Client: Dispatch<wl_buffer::WlBuffer, Role>,
+{
+    let bytes = pixels.len();
+    let file = anonymous(bytes).and_then(|file| file.write_all_at(pixels, 0).map(|()| file));
     let file = match file {
         Ok(file) => file,
         Err(err) => {
@@ -1916,11 +1954,33 @@ fn open_bubble(client: &mut Client, handle: &QueueHandle<Client>) {
     }
     // Traced with its surface, which input events name.
     crate::say!(subsurface.id(), "opened({})", surface.id());
+    let viewport = client.resizes_bubble.then(|| {
+        client
+            .globals
+            .viewporter
+            .as_ref()
+            .expect("--resized-bubble needs a compositor that advertises wp_viewporter")
+            .get_viewport(&surface, handle, ())
+    });
     client.bubble = Some(Bubble {
         surface,
         subsurface: Some(subsurface),
         drawn: Vec::new(),
+        viewport,
+        resized_at: std::time::Instant::now(),
+        short: false,
     });
+    if client.resizes_bubble {
+        let (x, y, width) = RESIZED_BUBBLE;
+        draw_banded_bubble(
+            client,
+            handle,
+            (x, y),
+            (width, RESIZED_BUBBLE_TALL),
+            RESIZED_BUBBLE_BAND,
+        );
+        return;
+    }
     let placed = if client.scrolls {
         let (x, width, height) = SCROLLING_BUBBLE;
         (x, scrolled_to(client.frame), width, height)
@@ -1938,7 +1998,7 @@ fn grow_bubble(client: &mut Client, handle: &QueueHandle<Client>) {
         .bubble
         .as_ref()
         .is_some_and(|bubble| bubble.drawn.len() > 1);
-    if !grown_already && !client.scrolls {
+    if !grown_already && !client.scrolls && !client.resizes_bubble {
         draw_bubble(client, handle, BUBBLE_GROWN);
     } else if let (true, Some(bubble)) = (client.redraws_bubble, &client.bubble) {
         let (buffer, _) = bubble.drawn.last().expect("it has grown");
@@ -1979,6 +2039,108 @@ fn draw_bubble(
     bubble.drawn.push((buffer, file));
 }
 
+/// Place a `--resized-bubble` at `(x, y)` and draw it `(width, height)`,
+/// `band` rows of [`POPUP_COLOR`] over [`STRIPE_COLOR`], with its viewport
+/// unset.
+fn draw_banded_bubble(
+    client: &mut Client,
+    handle: &QueueHandle<Client>,
+    (x, y): (i32, i32),
+    (width, height): (i32, i32),
+    band: i32,
+) {
+    let shm = client
+        .globals
+        .shm
+        .as_ref()
+        .expect("open() refuses a compositor without wl_shm");
+    let bubble = client
+        .bubble
+        .as_mut()
+        .expect("only a bubble this client opened is drawn");
+    let pixels: Vec<u8> = (0..height)
+        .flat_map(|row| {
+            let color = if row < band {
+                POPUP_COLOR
+            } else {
+                STRIPE_COLOR
+            };
+            color.to_ne_bytes().repeat(width as usize)
+        })
+        .collect();
+    let (buffer, file) = buffer_or_stop(shm, handle, (width, height), &pixels, BubbleRole);
+    if let Some(subsurface) = &bubble.subsurface {
+        subsurface.set_position(x, y);
+    }
+    let viewport = bubble
+        .viewport
+        .as_ref()
+        .expect("a --resized-bubble has a viewport");
+    viewport.set_source(-1.0, -1.0, -1.0, -1.0);
+    bubble.surface.attach(Some(&buffer), 0, 0);
+    bubble.surface.damage(0, 0, width, height);
+    bubble.surface.commit();
+    crate::say!(bubble.surface.id(), "drawn({width}x{height}, band {band})");
+    bubble.drawn.push((buffer, file));
+}
+
+/// Change a `--resized-bubble`'s height every [`RESIZED_BUBBLE_HOLDS_FOR`],
+/// checked as the window draws, and commit nothing in between: cut it short by its viewport
+/// alone, without a buffer, then draw it tall again. A `--stretched-bubble`
+/// is cut short by a short buffer with its band stretched instead.
+fn resize_bubble(client: &mut Client, handle: &QueueHandle<Client>) {
+    let Some(bubble) = client.bubble.as_mut() else {
+        return;
+    };
+    if !client.resizes_bubble || bubble.resized_at.elapsed() < RESIZED_BUBBLE_HOLDS_FOR {
+        return;
+    }
+    bubble.resized_at = std::time::Instant::now();
+    bubble.short = !bubble.short;
+    let short = bubble.short;
+    let (x, y, width) = RESIZED_BUBBLE;
+    let height = if short {
+        RESIZED_BUBBLE_SHORT
+    } else {
+        RESIZED_BUBBLE_TALL
+    };
+    // What `guard-resized-bubble.sh` waits for.
+    crate::say!(bubble.surface.id(), "resized_to({height})");
+    match (short, client.stretched_bubble) {
+        (true, false) => {
+            let viewport = bubble
+                .viewport
+                .as_ref()
+                .expect("a --resized-bubble has a viewport");
+            viewport.set_source(0.0, 0.0, f64::from(width), f64::from(RESIZED_BUBBLE_SHORT));
+            bubble.surface.commit();
+            crate::say!(
+                bubble.surface.id(),
+                "cut_short({width}x{RESIZED_BUBBLE_SHORT})"
+            );
+        }
+        (true, true) => {
+            let stretched = RESIZED_BUBBLE_BAND * RESIZED_BUBBLE_TALL / RESIZED_BUBBLE_SHORT;
+            draw_banded_bubble(
+                client,
+                handle,
+                (x, y),
+                (width, RESIZED_BUBBLE_SHORT),
+                stretched,
+            );
+        }
+        (false, _) => {
+            draw_banded_bubble(
+                client,
+                handle,
+                (x, y),
+                (width, RESIZED_BUBBLE_TALL),
+                RESIZED_BUBBLE_BAND,
+            );
+        }
+    }
+}
+
 /// Hide the bubble as Chromium does: destroy its `wl_subsurface` and keep
 /// the surface.
 fn hide_bubble(client: &mut Client) {
@@ -2005,6 +2167,7 @@ fn draw_or_stop(client: &mut Client, handle: &QueueHandle<Client>) {
             eprintln!("test-client: {err}");
             std::process::exit(1);
         }
+        resize_bubble(client, handle);
     }
 }
 

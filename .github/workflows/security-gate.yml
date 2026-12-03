@@ -72,6 +72,13 @@ jobs:
 
   # Not named security-gate: GitHub counts this job's check run under the same
   # name as the required status, and a comment's run can't update it.
+  #
+  # Without the gate's key: this job parses the pull request's code, with
+  # native and wasm parsers, so one exploited can't take the key. Its status
+  # can only be this pull request's at its head: `post` holds the key and
+  # trusts nothing from here but that verdict, in its narrow form. It still
+  # runs on main's ref, with what any such job can reach, such as main's
+  # Actions cache.
   run:
     name: Run the security gate
     needs: find
@@ -80,7 +87,9 @@ jobs:
       group: security-gate-${{ needs.find.outputs.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    environment: gate
+    outputs:
+      head: ${{ steps.pr.outputs.head }}
+      verdict: ${{ steps.gate.outputs.verdict }}
     steps:
       # main: the default for every event.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -152,6 +161,51 @@ jobs:
             --keys-url "https://pgp.mit.edu/pks/lookup?op=get&options=mr&search=0x$KEY" \
             --summary "$GITHUB_STEP_SUMMARY")"
           echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+
+  # Posts the verdict with the gate's key. Runs nothing from the pull request
+  # or the checkout: no code, no install. The verdict and head come from `run`,
+  # which parsed the pull request's code, so both are checked here: the head
+  # must still be the pull request's, and the verdict only a state and a short
+  # plain description.
+  post:
+    needs: [find, run]
+    # Same group as `run`: a newer run cancels this one before it posts a stale
+    # verdict.
+    concurrency:
+      group: security-gate-${{ needs.find.outputs.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    environment: gate
+    steps:
+      - name: Check what `run` found
+        id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.find.outputs.number }}
+          HEAD: ${{ needs.run.outputs.head }}
+          VERDICT: ${{ needs.run.outputs.verdict }}
+        run: |
+          [[ "$HEAD" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::run's head is not a commit" >&2
+            exit 1
+          }
+          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)"
+          [ "$current" = "$HEAD" ] || {
+            echo "the pull request moved since it was checked; its next run checks it" >&2
+            exit 1
+          }
+          state="$(jq -er '.state | select(. == "success" or . == "failure")' <<< "$VERDICT")" || {
+            echo "::error::run's verdict has no state" >&2
+            exit 1
+          }
+          description="$(jq -er '.description | select(type == "string" and test("^[A-Za-z0-9 :,.]{1,140}$"))' <<< "$VERDICT")" || {
+            echo "::error::run's verdict has no plain description" >&2
+            exit 1
+          }
+          {
+            echo "state=$state"
+            echo "description=$description"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app
         with:
@@ -161,11 +215,12 @@ jobs:
       - name: Post the status
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          HEAD: ${{ steps.pr.outputs.head }}
-          VERDICT: ${{ steps.gate.outputs.verdict }}
+          HEAD: ${{ needs.run.outputs.head }}
+          STATE: ${{ steps.verdict.outputs.state }}
+          DESCRIPTION: ${{ steps.verdict.outputs.description }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" \
             -f context=security-gate \
-            -f state="$(jq -r .state <<< "$VERDICT")" \
-            -f description="$(jq -r .description <<< "$VERDICT")" \
+            -f state="$STATE" \
+            -f description="$DESCRIPTION" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

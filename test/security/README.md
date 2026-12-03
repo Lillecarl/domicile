@@ -31,7 +31,14 @@ bun run turbo test --filter=@domicile-desktop/test-security
 - The `domicile-gate` GitHub App posts the `security-gate` commit status. Main's
   ruleset requires it from that app, with no bypass. The app's key is in the
   `gate` environment, which only main may use.
-- The workflow's own job passes whenever the gate ran: the verdict is only in
+- The job that parses the pull request's code has no key, so a parser
+  exploited can't take it, and its status can only be that pull request's at
+  its head. A second job, with the key and nothing from the checkout, posts
+  the verdict only if the head is still the pull request's and the verdict is
+  just a state and a short plain description. The parsing job still runs on
+  main's ref, with what any such job can reach, such as main's Actions cache:
+  nothing that publishes may restore from it.
+- The workflow's own jobs pass whenever the gate ran: the verdict is only in
   the status. A job that shares the status's name would hold a stale failure,
   since a comment's run reports its check on main, not on the pull request.
 

@@ -72,6 +72,7 @@ const DATA_INPUTS = new Set([
   "actions/upload-artifact name",
   "actions/upload-artifact path",
   "changesets/action github-token",
+  "oven-sh/setup-bun no-cache",
 ]);
 
 const DOCKER = /^docker:\/\/\S+$/;

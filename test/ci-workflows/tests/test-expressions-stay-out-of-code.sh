@@ -60,6 +60,9 @@ jobs:
       - uses: Actions/Cache@v6
         with:
           KEY: ${{ inputs.x }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          no-cache: ${{ inputs.x }}
   call:
     uses: ./.github/workflows/w.yml
     with:

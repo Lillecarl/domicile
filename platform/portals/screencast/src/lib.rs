@@ -36,12 +36,13 @@ use tracing::{debug, info, warn};
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-use crate::casting::Heard;
-use domicile_casting::{Candidate, Casting, CursorMode, Event, Region, Source, StreamId};
+use domicile_casting::{Candidate, Casting, CursorMode, Event, Heard, Region, Source, StreamId};
 use domicile_portal::queue::{ask, Queue};
 use domicile_portal::reply::{reply, Replier, Reply};
 use domicile_portal::session;
 use domicile_portal_screenshot::{frozen, Shoot};
+
+pub mod recording;
 
 /// The `org.freedesktop.impl.portal.ScreenCast` version implemented.
 const INTERFACE_VERSION: u32 = 5;
@@ -153,7 +154,7 @@ struct CastSession {
 
 /// What an application asked for in `SelectSources`.
 #[derive(Clone)]
-pub(super) struct Selected {
+pub(crate) struct Selected {
     /// The source types asked for.
     types: u32,
     multiple: bool,
@@ -166,7 +167,7 @@ pub(super) struct Selected {
 impl Selected {
     /// One source of any type, with the pointer drawn in, kept nowhere: what
     /// the shell's own screen recording asks for.
-    pub(super) fn one_of_anything() -> Selected {
+    pub(crate) fn one_of_anything() -> Selected {
         Selected {
             types: SOURCE_TYPES,
             multiple: false,
@@ -207,7 +208,7 @@ impl ScreenCast {
 /// Says what a running stream's node shows. The engine asks it for a page's
 /// `getDisplayMedia()`, which webrtc's portal capturer gives the node alone:
 /// the answer names the display surface, a browser window to capture as a
-/// tab, and the sound node (see `crate::casting::audio`). Start's results
+/// tab, and the sound node (see the compositor's `casting/audio.rs`). Start's results
 /// carry none of the last two.
 pub struct CastPicks {
     picks: Picks,
@@ -792,7 +793,7 @@ impl Ending {
 
 /// The frame of the desk the picker previews on, taken by `shoot`. The
 /// picker draws icons in its place when the desk cannot be shot.
-pub(super) async fn preview(shoot: &Shoot) -> Option<FrozenDesk> {
+pub(crate) async fn preview(shoot: &Shoot) -> Option<FrozenDesk> {
     match shoot().await {
         Ok(desk) => Some(frozen(&desk)),
         Err(why) => {
@@ -803,7 +804,7 @@ pub(super) async fn preview(shoot: &Shoot) -> Option<FrozenDesk> {
 }
 
 /// The source picker for `open`, previewed on `desk`.
-pub(super) fn dialog(
+pub(crate) fn dialog(
     selected: &Selected,
     open: &[Candidate],
     desk: Option<FrozenDesk>,
@@ -965,7 +966,7 @@ fn restore_token(data: &OwnedVariant) -> Option<String> {
 /// The sources the shell picked, or `None` for one not open, of a type not
 /// asked for, an empty region, or more than one when the application asked
 /// for one.
-pub(super) fn chosen(
+pub(crate) fn chosen(
     picks: &[CastPick],
     open: &[Candidate],
     selected: &Selected,
@@ -1112,7 +1113,7 @@ fn placed(listed: &[Candidate]) -> Vec<Placed> {
 
 /// What the shell's indicator lists for `candidate`. A region is named by
 /// the monitors of `screens` it covers.
-pub(super) fn captured(candidate: &Candidate, screens: &[Candidate]) -> Captured {
+pub(crate) fn captured(candidate: &Candidate, screens: &[Candidate]) -> Captured {
     match &candidate.source {
         Source::Window(id) => Captured::Window {
             id: id.clone(),
@@ -1220,26 +1221,26 @@ fn fresh_token() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fixture::options;
     use super::*;
+    use domicile_portal::testing::options;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{channel, Receiver};
     use std::thread;
     use std::time::Duration;
     use zbus::export::ordered_stream::OrderedStreamExt;
 
+    use calloop::channel::{channel as calloop_channel, Event as Heard};
+    use calloop::EventLoop;
     use domicile_protocol::{
         Captured, CapturedMonitor, Capturing, CapturingKind, CastPick, CastSource, PortalAnswer,
         PortalKind, PortalRequest, ScreenCastDialog,
     };
-    use smithay::reexports::calloop::channel::{channel as calloop_channel, Event as Heard};
-    use smithay::reexports::calloop::EventLoop;
     use zbus::{ObjectPath, OwnedVariant, Variant};
 
-    use crate::portals::OBJECT_PATH;
     use domicile_casting::{Candidate, Desk, Ended, Event, Region, Request, Source};
     use domicile_host::screenshot::Shot;
     use domicile_portal::testing::connected;
+    use domicile_portal::OBJECT_PATH;
     use domicile_portal_screenshot::{Shoot, Shots};
 
     const INTERFACE: &str = "org.freedesktop.impl.portal.ScreenCast";

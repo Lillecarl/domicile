@@ -135,7 +135,8 @@ engine or Smithay:
   compositor, if at all, through a trait of their own (as the Notification
   portal's `History`): `access`, `account`, `app-chooser`, `background`,
   `dynamic-launcher`, `email`, `file-chooser`, `inhibit`, `lockdown`,
-  `notification`, `print`, `screenshot` (through `domicile-casting`),
+  `notification`, `print`, `screencast` and `screenshot` (through
+  `domicile-casting`; `screencast` also records the screen for the shell),
   `settings`, `usb` and `wallpaper`. The
   compositor's `portals/` serves them on its bus name. `print` also holds
   the printing beneath its dialog: CUPS over IPP, the dialog's options in

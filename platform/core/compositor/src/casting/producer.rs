@@ -33,7 +33,7 @@ use smithay::reexports::calloop::channel::Sender;
 use spa::pod::Pod;
 use tracing::{debug, info, warn};
 
-use crate::casting::audio::{self, Graph, Heard, Holders};
+use crate::casting::audio::{self, Graph, Holders};
 use crate::casting::cursor::{arrow, within, Plan, Sprite};
 use crate::casting::lifecycle::{Lifecycle, Phase, Step};
 use crate::casting::memory::Mapping;
@@ -45,6 +45,7 @@ use crate::gbm::Gbm;
 use crate::uploads::Shape;
 use domicile_casting::CursorMode;
 use domicile_casting::Ended;
+use domicile_casting::Heard;
 use domicile_casting::Rect;
 use domicile_casting::{Event, Listener, StreamId};
 

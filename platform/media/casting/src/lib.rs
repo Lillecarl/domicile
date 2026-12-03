@@ -60,6 +60,39 @@ pub type Developed = Box<dyn FnOnce(Result<Desk, String>) + Send>;
 /// thread, so it must not block.
 pub type DevelopedWindow = Box<dyn FnOnce(Result<Shot, String>) + Send>;
 
+/// Whose sound a cast carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Heard {
+    /// Every app's, for a monitor or a region.
+    Everything,
+    /// Window `id`'s client process's, and its children's.
+    Window { id: String, process: u32 },
+}
+
+impl Heard {
+    /// The sound node's name: `domicile-sound-desk`, or
+    /// `domicile-sound-window-<id>` with the portal stream's `id`, each byte
+    /// outside `[A-Za-z0-9._-]` an `_`.
+    pub fn node_name(&self) -> String {
+        match self {
+            Self::Everything => "domicile-sound-desk".to_string(),
+            Self::Window { id, .. } => {
+                let id: String = id
+                    .chars()
+                    .map(|c| {
+                        if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                            c
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect();
+                format!("domicile-sound-window-{id}")
+            }
+        }
+    }
+}
+
 /// What a stream shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -302,7 +335,20 @@ impl Source {
 
 #[cfg(test)]
 mod tests {
-    use super::{Region, Source};
+    use super::{Heard, Region, Source};
+
+    #[test]
+    fn a_node_is_named_by_its_source() {
+        assert_eq!(Heard::Everything.node_name(), "domicile-sound-desk");
+        assert_eq!(
+            Heard::Window {
+                id: "app 3/x".into(),
+                process: 1
+            }
+            .node_name(),
+            "domicile-sound-window-app_3_x"
+        );
+    }
 
     #[test]
     fn a_desk_source_is_a_region_when_it_spells_one_and_a_monitor_otherwise() {

@@ -2,7 +2,7 @@
 //! it.
 //!
 //! A cast that hears anything shares a sound node, a PipeWire
-//! `Audio/Source/Virtual` named by its source ([`Heard::node_name`]). The
+//! `Audio/Source/Virtual` named by its source (`Heard::node_name`). The
 //! PipeWire thread links the output ports of the audio streams it hears into
 //! it. A window's cast hears its client's process and that process's
 //! children, by the process of each stream's PipeWire client; a monitor's or a
@@ -21,40 +21,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use domicile_casting::StreamId;
-
-/// Whose sound a cast carries.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Heard {
-    /// Every app's, for a monitor or a region.
-    Everything,
-    /// Window `id`'s client process's, and its children's.
-    Window { id: String, process: u32 },
-}
-
-impl Heard {
-    /// The sound node's name: `domicile-sound-desk`, or
-    /// `domicile-sound-window-<id>` with the portal stream's `id`, each byte
-    /// outside `[A-Za-z0-9._-]` an `_`.
-    pub fn node_name(&self) -> String {
-        match self {
-            Self::Everything => "domicile-sound-desk".to_string(),
-            Self::Window { id, .. } => {
-                let id: String = id
-                    .chars()
-                    .map(|c| {
-                        if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                            c
-                        } else {
-                            '_'
-                        }
-                    })
-                    .collect();
-                format!("domicile-sound-window-{id}")
-            }
-        }
-    }
-}
+use domicile_casting::{Heard, StreamId};
 
 /// How long a sound node outlives its last cast and consumer.
 pub const GRACE: Duration = Duration::from_secs(5);
@@ -346,19 +313,6 @@ mod tests {
         } else {
             3
         })));
-    }
-
-    #[test]
-    fn a_node_is_named_by_its_source() {
-        assert_eq!(Heard::Everything.node_name(), "domicile-sound-desk");
-        assert_eq!(
-            Heard::Window {
-                id: "app 3/x".into(),
-                process: 1
-            }
-            .node_name(),
-            "domicile-sound-window-app_3_x"
-        );
     }
 
     #[test]

@@ -63,6 +63,7 @@ domicile-portal-inhibit = { path = "../../portals/inhibit" }
 domicile-portal-lockdown = { path = "../../portals/lockdown" }
 domicile-portal-notification = { path = "../../portals/notification" }
 domicile-portal-print = { path = "../../portals/print" }
+domicile-portal-screencast = { path = "../../portals/screencast" }
 domicile-portal-screenshot = { path = "../../portals/screenshot" }
 domicile-portal-settings = { path = "../../portals/settings" }
 domicile-portal-usb = { path = "../../portals/usb" }
@@ -96,7 +97,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing = "0.1"
 # Spawns and waits on zbus's runtime in the portals (see
-# `src/portals/screencast.rs`). Adds no crates: zbus already runs on it.
+# `src/portals/global_shortcuts.rs`). Adds no crates: zbus already runs on it.
 zruntime = { version = "0.2", default-features = false, features = ["helper"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Tracing as journal entries with priorities, when stdout is the journal (see

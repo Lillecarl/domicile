@@ -52,7 +52,6 @@ mod global_shortcuts;
 mod input_capture;
 mod recording;
 mod remote_desktop;
-mod screencast;
 
 pub use clipboard::Selection;
 use clipboard::{Clipboard, Transfers};
@@ -69,15 +68,15 @@ use domicile_portal_inhibit::{Inhibit, Inhibitors};
 use domicile_portal_lockdown::Lockdown;
 use domicile_portal_notification::Notification;
 use domicile_portal_print::Print;
+use domicile_portal_screencast::recording::Recordings;
+use domicile_portal_screencast::ScreenCast;
 use domicile_portal_screenshot::{Screenshot, Shoot, Shots};
 use domicile_portal_settings::{color_scheme, Appearance, Settings};
 use domicile_portal_usb::Usb;
 use domicile_portal_wallpaper::{Pictures, Wallpaper};
 use global_shortcuts::{GlobalShortcuts, Shortcuts};
 use input_capture::{InputCapture, Inputs, Zones};
-use recording::Recordings;
 use remote_desktop::{RemoteDesktop, Remotes};
-use screencast::ScreenCast;
 
 use domicile_portal::OBJECT_PATH;
 
@@ -176,7 +175,7 @@ impl Portals {
             agents: domicile_agents::Door::new(
                 backends.queue.clone(),
                 None,
-                recording::system_clock(),
+                domicile_portal_screencast::recording::system_clock(),
                 domicile_agents::PATIENCE,
                 domicile_agents::Accessibility {
                     enabled: Box::new(|| true),
@@ -333,13 +332,14 @@ impl Portals {
     }
 
     /// Records what the shell picks until it stops the recording, and
-    /// returns the file. Blocks until then. See [`recording::for_the_shell`].
+    /// returns the file. Blocks until then. See
+    /// [`domicile_portal_screencast::recording::for_the_shell`].
     pub fn screen_record(&self) -> Result<PathBuf, SystemError> {
         let recordings = self.recordings.as_ref().ok_or_else(|| SystemError {
             kind: domicile_protocol::SystemErrorKind::Other,
             message: "this desktop casts nothing to record".into(),
         })?;
-        recording::for_the_shell(&self.backends.queue, recordings)
+        domicile_portal_screencast::recording::for_the_shell(&self.backends.queue, recordings)
     }
 
     /// The agents the desk lets in. See [`domicile_agents::Door`].
@@ -556,7 +556,7 @@ pub fn serve(
         agents: domicile_agents::Door::new(
             backends.queue.clone(),
             domicile_agents::path(state),
-            recording::system_clock(),
+            domicile_portal_screencast::recording::system_clock(),
             domicile_agents::PATIENCE,
             domicile_agents::accessibility::on_the_session_bus(),
         ),
@@ -566,9 +566,9 @@ pub fn serve(
         recordings: Some(Recordings {
             casting: casting.casting.clone(),
             shoot: shots.shoot.clone(),
-            file: recording::in_videos(),
+            file: domicile_portal_screencast::recording::in_videos(),
             start: recording::beside_the_compositor(),
-            clock: recording::system_clock(),
+            clock: domicile_portal_screencast::recording::system_clock(),
         }),
     };
     let appearance = Appearance::from(look);

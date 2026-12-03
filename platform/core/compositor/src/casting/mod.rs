@@ -41,7 +41,6 @@ mod shots;
 mod streams;
 mod test_pattern;
 
-pub use audio::Heard;
 pub use captures::Capturer;
 pub use cursor::Sprite;
 pub use negotiation::{Offered, Pixel, MAX_FRAMERATE};

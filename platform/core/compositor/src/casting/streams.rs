@@ -36,7 +36,6 @@ use smithay::utils::Transform;
 use tracing::debug;
 
 use crate::buffer_transform::Sampled;
-use crate::casting::audio::Heard;
 use crate::casting::captured::{self, Kept};
 use crate::casting::captures::{Capturer, Captures, Frame};
 use crate::casting::cursor::{arrow, at_density, embed, plan, Plan, Sprite};
@@ -51,6 +50,7 @@ use crate::engine::{BrowserView, BrowserWindow, CaptureId, CapturedFrame};
 use crate::engine_session::Child;
 use domicile_casting::CursorMode;
 use domicile_casting::Ended;
+use domicile_casting::Heard;
 use domicile_casting::Rect;
 use domicile_casting::{Candidate, Consumer, Event, Listener, Region, Request, Source, StreamId};
 use domicile_casting::{Desk, Developed, DevelopedWindow};
@@ -2384,7 +2384,6 @@ mod tests {
         Remapped, Shot, Shows, Streams,
     };
     use crate::buffer_transform::Sampled;
-    use crate::casting::audio::Heard;
     use crate::casting::captures::Capturer;
     use crate::casting::cursor::Sprite;
     use crate::casting::gpu::{FillError, Snapshot};
@@ -2401,6 +2400,7 @@ mod tests {
     use domicile_casting::CursorMode;
     use domicile_casting::Desk;
     use domicile_casting::Ended;
+    use domicile_casting::Heard;
     use domicile_casting::Rect;
     use domicile_casting::{Candidate, Consumer, Region, Request, Source, StreamId};
 

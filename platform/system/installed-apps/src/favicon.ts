@@ -45,10 +45,10 @@ export type Fetch = (url: string) => Promise<Result<Option<Page>, SystemError>>;
  */
 export const favicon = async (
   url: string,
-  fetch: Fetch,
+  fetchPage: Fetch,
 ): Promise<Result<Option<string>, SystemError>> => {
   const asked = new URL(url);
-  return (await fetch(url)).andThenAsync((page) =>
+  return (await fetchPage(url)).andThenAsync((page) =>
     firstPicture(
       [
         ...page.match({
@@ -60,7 +60,7 @@ export const favicon = async (
         }),
         new URL("/favicon.ico", asked).href,
       ],
-      fetch,
+      fetchPage,
     ),
   );
 };
@@ -68,10 +68,10 @@ export const favicon = async (
 /** The first of `urls` that answers with a picture. */
 const firstPicture = async (
   urls: readonly string[],
-  fetch: Fetch,
+  fetchPage: Fetch,
 ): Promise<Result<Option<string>, SystemError>> => {
   for (const url of urls) {
-    const found = (await fetch(url)).map((page) =>
+    const found = (await fetchPage(url)).map((page) =>
       page.andThen((answer) => picture(answer)),
     );
     if (found.mapOr(true, (icon) => icon.isSome())) {

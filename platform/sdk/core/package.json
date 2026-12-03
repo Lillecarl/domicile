@@ -318,10 +318,32 @@
   "license": "MIT",
   "name": "@domicile-desktop/sdk",
   "policy": {
-    "layer": "sdk",
     "capabilities": {
       "network": "Loads a shader effect's source from the URL a shell gives it.",
       "process": "Launches the program a key binding names; its codegen scripts run biome and cargo at build time."
+    },
+    "layer": "sdk",
+    "programs": {
+      "cargo": {
+        "files": {
+          "codegen/generate-config.ts": 1
+        },
+        "why": "Codegen only: runs cargo to dump the config schema from the Rust types."
+      },
+      "{}": {
+        "files": {
+          "codegen/biome.ts": 1,
+          "src/bind-keys.ts": 1,
+          "src/desktop/desktop.ts": 1
+        },
+        "why": "The SDK's processes API and key bindings start the programs a shell names (desktop.ts, bind-keys.ts). Codegen only: codegen/biome.ts runs the workspace's own biome at node_modules/.bin/biome to format generated files."
+      }
+    },
+    "network": {
+      "files": {
+        "src/desktop/effects.ts": 1
+      },
+      "why": "Fetches the images a shader effect samples, from any URL the shell gives it."
     },
     "endpoints": {
       "https://json-schema.org/draft/2020-12/schema": {

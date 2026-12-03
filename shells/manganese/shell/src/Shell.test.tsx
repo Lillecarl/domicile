@@ -4600,8 +4600,8 @@ describe("the launcher", () => {
   });
 
   it("opens a file nothing claims with xdg-open and puts the panel away", async () => {
-    // The spawned shell resolves `$HOME`; the page cannot. See
-    // `launcher/open-command.ts`.
+    // The compositor starts it in the home, which the path is relative to.
+    // See window management's `open-command.ts`.
     await renderShell();
     press("space");
     await homeHolds("Notes/today.org");
@@ -4615,13 +4615,7 @@ describe("the launcher", () => {
 
     expect(domicile.calls).toContainEqual([
       "spawn",
-      [
-        "sh",
-        "-c",
-        'case $1 in /*) exec xdg-open "$1" ;; *) exec xdg-open "$HOME/$1" ;; esac',
-        "domicile-launcher",
-        "Notes/today.org",
-      ],
+      ["xdg-open", "./Notes/today.org"],
     ]);
     expect(launcherBox()).toBeNull();
   });

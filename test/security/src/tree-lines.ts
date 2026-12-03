@@ -1,8 +1,36 @@
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import type { AddedLine } from "./added-line";
+import { rootsOf } from "./package-uses";
 import { runCommand } from "./run-command";
+import type { PlacedUse } from "./uses";
+import { readsUses, usesInFile } from "./uses";
+
+/** The checkout's root and its tracked files. */
+const tracked = async (): Promise<{ root: string; files: string[] }> => {
+  const root = (
+    await runCommand(["git", "rev-parse", "--show-toplevel"])
+  ).trim();
+  const files = (await runCommand(["git", "-C", root, "ls-files", "-z"]))
+    .split("\0")
+    .filter((file) => file !== "");
+  return { files, root };
+};
+
+/** Every use in the checkout's tracked files that a reader in ./uses parses. */
+export const treeUses = async (): Promise<PlacedUse[]> => {
+  const { files, root } = await tracked();
+  return (
+    await Promise.all(
+      files
+        .filter((file) => readsUses(file))
+        .map(async (path) =>
+          usesInFile(path, await readFile(join(root, path), "utf8")),
+        ),
+    )
+  ).flat();
+};
 
 /**
  * Every line of the checkout's tracked files that `read` matches, and the
@@ -12,12 +40,7 @@ import { runCommand } from "./run-command";
 export const treeLines = async (
   read: RegExp,
 ): Promise<{ lines: AddedLine[]; roots: string[] }> => {
-  const root = (
-    await runCommand(["git", "rev-parse", "--show-toplevel"])
-  ).trim();
-  const files = (await runCommand(["git", "-C", root, "ls-files", "-z"]))
-    .split("\0")
-    .filter((file) => file !== "");
+  const { files, root } = await tracked();
   const lines = await Promise.all(
     files
       .filter((file) => read.test(file))
@@ -29,11 +52,6 @@ export const treeLines = async (
   );
   return {
     lines: lines.flat(),
-    roots: files
-      .filter(
-        (file) =>
-          file.endsWith("/package.json") || file.endsWith("/Cargo.toml"),
-      )
-      .map((file) => dirname(file)),
+    roots: rootsOf(files),
   };
 };

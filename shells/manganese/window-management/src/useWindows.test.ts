@@ -739,10 +739,9 @@ describe("a command", () => {
   it("opens a file the launcher chose with what opens it", () => {
     const host = client();
     const displays = [LEFT, RIGHT];
-    const openFile = (path: string) => ["pager", `/home/me/${path}`];
     const rules = floatingRulesSchema.parse([]);
     const { result } = renderHook(() =>
-      useWindows(host.domicile, displays, rules, undefined, openFile),
+      useWindows(host.domicile, displays, rules),
     );
 
     act(() => {
@@ -750,7 +749,7 @@ describe("a command", () => {
     });
 
     expect(result.current.launcherOpen).toBe(false);
-    expect(host.spawned).toEqual([["pager", "/home/me/Notes/today.txt"]]);
+    expect(host.spawned).toEqual([["xdg-open", "./Notes/today.txt"]]);
   });
 
   it("opens a window on the screen the keyboard is on", () => {

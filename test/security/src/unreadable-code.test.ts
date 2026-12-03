@@ -27,8 +27,8 @@ describe("unreadableCodeFindings", () => {
   it("flags code that is built at runtime or hidden in encodings", () => {
     expect(
       flagged([
-        { line: "const f = new Function(body);", path: "a.ts" },
-        { line: "eval(code)", path: "b.js" },
+        { line: 'eval "$code"', path: "a.sh" },
+        { line: "eval(code)", path: "b.py" },
         { line: "const s = String.fromCharCode(104, 105);", path: "c.ts" },
         { line: "const s = atob(x);", path: "d.ts" },
         { line: 'const host = "\\x65vil";', path: "e.ts" },
@@ -37,8 +37,8 @@ describe("unreadableCodeFindings", () => {
         { line: "x ".repeat(501), path: "h.mjs" },
       ]),
     ).toEqual([
-      "dynamic-code a.ts",
-      "dynamic-code b.js",
+      "dynamic-code a.sh",
+      "dynamic-code b.py",
       "encoded-text c.ts",
       "encoded-text d.ts",
       "encoded-text e.ts",
@@ -48,9 +48,11 @@ describe("unreadableCodeFindings", () => {
     ]);
   });
 
-  it("passes ordinary code, and escapes in a shell script", () => {
+  it("passes ordinary code, escapes in a shell script, and code a policy lists", () => {
     expect(
       flagged([
+        { line: "const f = new Function(body);", path: "x.ts" },
+        { line: "eval(code)", path: "y.js" },
         { line: "const evaluate = (x: number) => x;", path: "a.ts" },
         { line: "printf '\\x1b[0m'", path: "b.sh" },
         { line: "A page never calls `eval(code)`.", path: "docs/CLI.md" },
@@ -83,9 +85,9 @@ describe("unreadableCodeFindings", () => {
   it("reports a file once per rule", () => {
     expect(
       flagged([
-        { line: "eval(a)", path: "a.ts" },
-        { line: "eval(b)", path: "a.ts" },
+        { line: "eval $a", path: "a.sh" },
+        { line: "eval $b", path: "a.sh" },
       ]),
-    ).toEqual(["dynamic-code a.ts"]);
+    ).toEqual(["dynamic-code a.sh"]);
   });
 });

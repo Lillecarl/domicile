@@ -758,7 +758,7 @@ export const WindowAction = {
    *
    * Only closes the launcher; the app's window arrives from the host. `path`
    * is relative to the home directory or absolute (see
-   * `launcher/open-command.ts`).
+   * `open-command.ts`).
    */
   FileOpened: (path: string) => ({
     kind: WindowActionKind.FileOpened as const,

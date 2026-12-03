@@ -46,7 +46,15 @@
         "why": "Settings' permissions page: turns a site the user typed into its origin by parsing it as a URL. Never fetched or opened."
       }
     },
-    "layer": "app"
+    "layer": "app",
+    "programs": {
+      "domicile-app-host": {
+        "files": {
+          "src/index.tsx": 1
+        },
+        "why": "Starts the app host that serves Settings' data over stdin and stdout."
+      }
+    }
   },
   "private": true,
   "scripts": {

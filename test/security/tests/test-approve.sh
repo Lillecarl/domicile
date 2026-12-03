@@ -34,9 +34,9 @@ git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q --allow-empty -m b
 mkdir -p "$WORK/src/.github"
 echo 'on: push' > "$WORK/src/.github/x.yml"
 echo 'on: pull_request' > "$WORK/src/.github/y.yml"
-echo 'eval(x);' > "$WORK/src/e.ts"
+echo 'eval "$x"' > "$WORK/src/e.sh"
 mkdir "$WORK/src/pkg"
-printf '{"name":"pkg","policy":{"capabilities":{"process":"Runs git to read the merge base."},"programs":{"git":{"why":"Reads the merge base."}}}}\n' > "$WORK/src/pkg/package.json"
+printf '{"name":"pkg","policy":{"programs":{"git":{"files":{"a.ts":1,"b.ts":1},"why":"Reads the merge base."}}}}\n' > "$WORK/src/pkg/package.json"
 printf 'Bun.spawn(["git"]);\n' > "$WORK/src/pkg/a.ts"
 # Code the change doesn't touch, which approve still shows beside the entry.
 printf 'export const log = () =>\n  Bun.spawn([\n    "git",\n    "log",\n  ]);\n' > "$WORK/src/pkg/b.ts"
@@ -101,19 +101,14 @@ expect "it shows the title, author and description, with their escapes as text" 
     && grep -qxF '  It adds the thing.^M' <<< "$text" && echo yes || echo no)"
 index="$(sed -n '/^── Why it needs/,/^  Approving says/p' <<< "$text")"
 expect "it lists the findings, a policy change by what it allows" "yes" \
-  "$(grep -q '^── Why it needs your approval (2 policy changes, 3 other findings) ─' <<< "$index" \
-    && grep -qx '  capability      pkg: may run programs (process)' <<< "$index" \
-    && grep -qx '  program         pkg: may start the program git' <<< "$index" \
+  "$(grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' <<< "$index" \
+    && grep -qx '  program         pkg: may start the program git, in a.ts (1), b.ts (1)' <<< "$index" \
     && grep -qx '  sensitive-path  .github/x.yml' <<< "$index" && grep -qx '  sensitive-path  .github/y.yml' <<< "$index" \
-    && grep -qx '  dynamic-code    e.ts' <<< "$index" && ! grep -q '^── What fails' <<< "$text" \
+    && grep -qx '  dynamic-code    e.sh' <<< "$index" && ! grep -q '^── What fails' <<< "$text" \
     && echo yes || echo no)"
 policy="$(sed -n '/^── Policy · pkg /,/^── /p' <<< "$text")"
-expect "it reads the policy change as a sentence, with its why and where it is used" "yes" \
-  "$(grep -qx '  + May run programs (process)' <<< "$policy" \
-    && grep -qx '      Why: "Runs git to read the merge base."' <<< "$policy" \
-    && grep -qx '      Where: pkg/a.ts:1  Bun.spawn(\["git"\]);' <<< "$policy" && echo yes || echo no)"
 expect "it reads a list entry by name, with every place the package's code uses it" "yes" \
-  "$(program="$(sed -n '/^  + May start the program git$/,/^$/p' <<< "$policy")"
+  "$(program="$(sed -n '/^  + May start the program git, in a.ts (1), b.ts (1)$/,/^$/p' <<< "$policy")"
     grep -qx '      Why: "Reads the merge base."' <<< "$program" \
     && grep -qx '      Where: pkg/a.ts:1  Bun.spawn(\["git"\]);' <<< "$program" \
     && grep -qx '      Where: pkg/b.ts:2  Bun.spawn(\[' <<< "$program" && echo yes || echo no)"
@@ -127,10 +122,10 @@ expect "it keeps its clone, holding no file contents but those the checks read" 
   "$(git -C "$XDG_CACHE_HOME/domicile-approve/cprussin-domicile.git" config remote.origin.partialclonefilter | grep -qx blob:none && echo yes || echo no)"
 expect "it colors each section's heading, each rule and each added policy entry" "yes" \
   "$(grep -q $'^\e\\[1;36m── Why it needs' <<< "$shown" && grep -q $'\e\\[1;33msensitive-path\e\\[0m' <<< "$shown" \
-    && grep -q $'\e\\[1;32m+\e\\[0m \e\\[1mMay run programs' <<< "$shown" && echo yes || echo no)"
+    && grep -q $'\e\\[1;32m+\e\\[0m \e\\[1mMay start the program git' <<< "$shown" && echo yes || echo no)"
 expect "the policy and the findings come before the rest of the diff" "yes" \
   "$([ "$(line_of '── Policy · pkg')" -lt "$(line_of '── .github/x.yml')" ] \
-    && [ "$(line_of '── e.ts')" -lt "$(line_of '── Everything else')" ] && echo yes || echo no)"
+    && [ "$(line_of '── e.sh')" -lt "$(line_of '── Everything else')" ] && echo yes || echo no)"
 
 not_available() {
   not_available_from "$ROOT/scripts/approve.sh" "$@"
@@ -152,7 +147,7 @@ expect "a fetch that fails says what git answered, and it still shows the diff" 
   "$(not_available env DOMICILE_GATE_REMOTE="file://$WORK/nowhere.git" | grep -q "Couldn't fetch the pull request from file://$WORK/nowhere.git" && echo yes || echo no)"
 expect "run from a checkout without the flake's gate checks, it runs the checkout's" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" env -u DOMICILE_GATE_FINDINGS "$ROOT/scripts/approve.sh" 7 2>/dev/null |
-    sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── Why it needs your approval (2 policy changes, 3 other findings) ─' && echo yes || echo no)"
+    sed -e 's/\x1b\[[0-9;]*m//g' | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
 # The script alone, outside a checkout.
 mkdir -p "$WORK/lone/test/security/scripts"
 cp "$ROOT/scripts/approve.sh" "$WORK/lone/test/security/scripts/"

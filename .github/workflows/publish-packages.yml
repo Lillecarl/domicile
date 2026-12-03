@@ -66,6 +66,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+        # Not from the Actions cache: any job on main can write it, and the
+        # scriptlets build runs uBlock Origin's code (scriptlets.yml).
+        with:
+          no-cache: true
       # npm 11.5.1 is the first that publishes with an OIDC token.
       - uses: actions/setup-node@v7
         with:
@@ -163,6 +167,10 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
       - uses: oven-sh/setup-bun@v2
+        # Not from the Actions cache: any job on main can write it, and the
+        # scriptlets build runs uBlock Origin's code (scriptlets.yml).
+        with:
+          no-cache: true
       - uses: actions/setup-node@v7
         with:
           node-version: 26

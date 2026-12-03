@@ -1,12 +1,15 @@
 /**
  * What a package's shipped code can do beyond computing: reach the network,
  * start processes, read the environment, or reach a global by a computed name
- * (which hides the other three). Each package's package.json policy gives it
- * the ones it may use; the gate holds a change that uses one its package
- * lacks.
+ * (which hides the other three): the values of the policy's old
+ * `capabilities` key, which the gate no longer reads. Kept only to name them
+ * until that key goes.
  */
 
+import { COMMENT, NOT_DESKTOP, NOT_SHIPPED } from "./package-of";
 import { isGenerated } from "./unreadable-code";
+
+export { inPackage, packageOf } from "./package-of";
 
 export const CAPABILITIES = [
   "network",
@@ -21,16 +24,6 @@ const SCRIPT = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/u;
 const RUST = /\.rs$/u;
 const CPP = /\.(?:cc|cpp|h|mm)$/u;
 const GN = /(?:^|\/)BUILD\.gn$|\.gni$/u;
-
-/** Tests, stories, fixtures and benchmarks: run by CI, not shipped. */
-export const NOT_SHIPPED =
-  /(?:\.(?:test|spec|stories|fixture|bench)\.[a-z]+$|(?:^|\/)(?:tests?|__tests__|benches|fixtures|examples)\/|(?:^|\/)[a-z_]*unittest[a-z_]*\.cc$|_browsertest\.cc$)/u;
-
-/** The website: it runs on visitors' browsers and Vercel, never on a desktop. */
-export const NOT_DESKTOP = /^site\//u;
-
-/** A line that is only a comment: `//`, `#` in GN, or a block comment's `/*` or `*`. */
-export const COMMENT = /^\s*(?:\/\/|\/\*|\*|#(?!include))/u;
 
 const PATTERNS: Readonly<
   Record<"cpp" | "gn" | "rust" | "script", Readonly<Record<Capability, RegExp>>>
@@ -85,19 +78,6 @@ export const capabilitiesOf = (path: string, line: string): Capability[] => {
     ? []
     : CAPABILITIES.filter((capability) => patterns[capability].test(line));
 };
-
-/** The package a file belongs to: the nearest of `roots` above it, or `.` for none. */
-export const packageOf = (path: string, roots: readonly string[]): string =>
-  roots
-    .filter((root) => path.startsWith(`${root}/`))
-    .reduce(
-      (nearest, root) => (root.length > nearest.length ? root : nearest),
-      ".",
-    );
-
-/** `path`'s path from the root of its package, `root`. */
-export const inPackage = (path: string, root: string): string =>
-  root === "." ? path : path.slice(root.length + 1);
 
 const patternsFor = (
   path: string,

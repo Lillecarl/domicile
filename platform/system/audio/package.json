@@ -52,9 +52,24 @@
     "react": "catalog:"
   },
   "policy": {
-    "layer": "system",
     "capabilities": {
       "process": "Runs pactl and its meters to read and change sound devices and levels."
+    },
+    "layer": "system",
+    "programs": {
+      "pactl": {
+        "files": {
+          "src/pactl.ts": 1,
+          "src/watch-audio.ts": 1
+        },
+        "why": "Reads and sets volumes and devices, and follows their changes, through PulseAudio's pactl."
+      },
+      "parec": {
+        "files": {
+          "src/meters.ts": 1
+        },
+        "why": "Reads audio levels for the sound panel's meters."
+      }
     }
   },
   "private": false,

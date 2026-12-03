@@ -20,10 +20,133 @@
         "why": "A link in the notifications that report an engine or desktop crash, opened only when the user presses it."
       }
     },
+    "env": {
+      "CARGO_MANIFEST_DIR": {
+        "files": {
+          "build.rs": 1
+        },
+        "why": "Build script only: finds the crate's own sources."
+      },
+      "CUPS_SERVER": {
+        "files": {
+          "src/portals/mod.rs": 1
+        },
+        "why": "Honors the user's choice of print server for the print portal."
+      },
+      "DOMICILE_CAST_MONITOR": {
+        "files": {
+          "src/main.rs": 1
+        },
+        "why": "Development switch: casts a named monitor without the picker, for cast tests. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_CAST_TEST_PATTERN": {
+        "files": {
+          "src/main.rs": 1
+        },
+        "why": "Development switch: casts a test pattern instead of the screen, for cast tests. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_CAST_WINDOW": {
+        "files": {
+          "src/main.rs": 1
+        },
+        "why": "Development switch: casts a named window without the picker, for cast tests. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_PNP_IDS": {
+        "files": {
+          "src/pnp_ids.rs": 1
+        },
+        "why": "Finds the monitor vendor list the distro installs, to name displays."
+      },
+      "DOMICILE_SPIKE_CENTER": {
+        "files": {
+          "src/spike_probes.rs": 1
+        },
+        "why": "Development switch for the frame-spike probes: centers the probe window. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_SPIKE_FIND": {
+        "files": {
+          "src/spike_probes.rs": 1
+        },
+        "why": "Development switch for the frame-spike probes: picks which spike to look for. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_SPIKE_LATENCY": {
+        "files": {
+          "src/latency_run.rs": 1
+        },
+        "why": "Development switch: runs the latency measurement the guards use. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_SPIKE_LATENCY_BUDGET": {
+        "files": {
+          "src/latency_run.rs": 1
+        },
+        "why": "Development switch: the latency budget the latency guard checks against. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_SPIKE_LATENCY_FRAME_MS": {
+        "files": {
+          "src/latency_run.rs": 1
+        },
+        "why": "Development switch: the frame length the latency guard assumes. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "DOMICILE_SPIKE_PROBE": {
+        "files": {
+          "src/spike_probes.rs": 1
+        },
+        "why": "Development switch for the frame-spike probes: which probe to run. Read only in a debug build (dev_switches.rs): a release build, which ships, never reads it."
+      },
+      "HOME": {
+        "files": {
+          "src/portals/mod.rs": 1,
+          "src/portals/screenshot.rs": 1,
+          "src/spawning.rs": 1
+        },
+        "why": "Finds where to save screenshots and recordings, and the user's home for programs it starts."
+      },
+      "LD_LIBRARY_PATH": {
+        "files": {
+          "src/chrome_connection.rs": 1,
+          "src/main.rs": 1,
+          "src/spawning.rs": 1
+        },
+        "why": "Passes the library path on to the engine and programs it starts, so they load the same libraries."
+      },
+      "OUT_DIR": {
+        "files": {
+          "build.rs": 1
+        },
+        "why": "Build script only: where cargo wants generated files."
+      },
+      "PATH": {
+        "files": {
+          "src/spawning.rs": 1
+        },
+        "why": "Finds a program the user asked to start on the PATH."
+      },
+      "RUST_LOG": {
+        "files": {
+          "src/main.rs": 1
+        },
+        "why": "Honors the log level the user set."
+      },
+      "WAYLAND_DISPLAY": {
+        "files": {
+          "src/main.rs": 1
+        },
+        "why": "Tells whether it runs nested in another compositor's window."
+      }
+    },
     "layer": "platform",
     "layerExceptions": {
       "test-chrome": "The ScreenCast check's binary, a [[bin]] of the compositor for the same reason, answers its source picker as the shell.",
       "test-client": "The integration tests' Wayland client is a [[bin]] of the compositor, since cargo cannot depend on another package's binary without -Z bindeps, and a [[bin]] cannot use dev-dependencies."
+    },
+    "programs": {
+      "{}": {
+        "files": {
+          "src/portals/recording.rs": 1,
+          "src/spawning.rs": 1
+        },
+        "why": "spawning.rs starts what the user launches (apps, the engine, helpers named in the desktop's config), each in the user's home. portals/recording.rs starts domicile-recorder from beside the compositor's own executable, never from PATH."
+      }
     }
   },
   "private": true,

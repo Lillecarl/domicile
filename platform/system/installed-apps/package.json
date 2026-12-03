@@ -43,7 +43,22 @@
       "process": "Runs curl for web app icons, env for the session's environment, and domicile open --which and a shell query to find what opens a file."
     },
     "clusterReason": "What a launcher knows of the desk's applications: which are installed and how each is drawn, how one is found by a query, and which the launcher leaves out.",
-    "layer": "system"
+    "layer": "system",
+    "programs": {
+      "curl": {
+        "files": {
+          "src/curl.ts": 1
+        },
+        "why": "Fetches the page of a web app the user installs, and its icons, to find the app's icon. Only http and https, redirects included, since the page names its icons' addresses; that still lets a page point an icon at any http host, loopback and the LAN included, which curl fetches as a GET and reads only as an image. This is the package's only network access: a page can't fetch other sites, so it goes through curl."
+      },
+      "domicile": {
+        "files": {
+          "src/opener.ts": 1,
+          "src/opens.ts": 1
+        },
+        "why": "Asks the desktop which app opens a file or link."
+      }
+    }
   },
   "private": false,
   "publishConfig": {

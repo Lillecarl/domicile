@@ -203,6 +203,12 @@ pub fn client_command(
     let (program, args) = words.split_first().expect("both start with a program");
     let mut child = Command::new(program);
     child.args(args);
+    // In the home, as the shell's own processes run (`domicile_host::system`),
+    // so a path relative to the home, such as a file the launcher opens, means
+    // the same to both.
+    if let Some(home) = home_directory() {
+        child.current_dir(home);
+    }
     for (name, value) in desktop_environment(wayland_display, library_path)
         .into_iter()
         .chain([terminal_variable()])
@@ -513,6 +519,17 @@ mod tests {
                 "{name}: {child:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_client_starts_in_the_home() {
+        let child = client_command(&kitty(), OsStr::new("wayland-7"), None, None, 0, None)
+            .expect("a command with a program builds");
+        assert_eq!(
+            child.get_current_dir(),
+            super::home_directory().as_deref(),
+            "{child:?}"
+        );
     }
 
     #[test]

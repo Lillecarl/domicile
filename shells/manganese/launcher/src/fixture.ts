@@ -88,10 +88,9 @@ const requestSchema = z.discriminatedUnion("call", [
   z.looseObject({
     // `opens` asking `domicile open --which`.
     argv: z.tuple([
-      z.literal("sh"),
-      z.literal("-c"),
-      z.string(),
-      z.literal("domicile-opens"),
+      z.literal("domicile"),
+      z.literal("open"),
+      z.literal("--which"),
       z.string(),
     ]),
     call: z.literal("spawn"),

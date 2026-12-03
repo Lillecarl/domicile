@@ -9,7 +9,15 @@
     "capabilities": {
       "process": "Runs the programs the shell asks for through its system calls, at a lower priority with nice."
     },
-    "layer": "platform"
+    "layer": "platform",
+    "programs": {
+      "{}": {
+        "files": {
+          "src/system.rs": 1
+        },
+        "why": "Runs the program a shell asks for through the processes API. Nothing limits which program at run time yet: the gate holds each shell's own policy to the programs its code starts, and the per-package runtime check is part of the lockdown plan."
+      }
+    }
   },
   "private": true,
   "version": "0.0.0"

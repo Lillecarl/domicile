@@ -15,7 +15,9 @@ const USER_AGENT =
 
 /**
  * Fetches with the `curl` on the desktop's `PATH`, following redirects. Sends
- * no cookies. A site that does not answer, or answers with an error, is
+ * no cookies. Only http and https, redirects included: a page's icon address
+ * is the page's to pick, and `file:` or another scheme would let it read
+ * what curl can. A site that does not answer, or answers with an error, is
  * nothing.
  */
 export const curlFetch =
@@ -27,6 +29,10 @@ export const curlFetch =
         "--silent",
         "--fail",
         "--location",
+        "--proto",
+        "=http,https",
+        "--proto-redir",
+        "=http,https",
         "--max-time",
         PATIENCE,
         "--user-agent",
@@ -34,6 +40,7 @@ export const curlFetch =
         // After the body, on stderr: where it landed, then its type.
         "--write-out",
         "%{stderr}%{url_effective}\n%{content_type}",
+        "--",
         url,
       ])
     ).andThenAsync(async (curl) => {

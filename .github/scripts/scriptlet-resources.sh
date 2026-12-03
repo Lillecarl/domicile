@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # Build uBlock Origin's scriptlets and redirect stand-ins as the resources
 # file the engine fetches,
-# check it is the one the config pins, and with `--publish` put it on a release
-# in the builds repository.
+# check it is the one the config pins, and put it on a release in the builds
+# repository.
 #
-#   .github/scripts/scriptlet-resources.sh [--publish]
+#   .github/scripts/scriptlet-resources.sh [--out <file>]
+#   .github/scripts/scriptlet-resources.sh --publish <file>
+#
+# - With no arguments, or `--out`, it builds and checks the build is the pin;
+#   `--out` keeps the build at <file>. It never needs or reads a token.
+# - `--publish` builds nothing and runs nothing of uBlock Origin's: it checks
+#   <file>, an earlier `--out`, is the pin, and puts it on the release. The
+#   build runs in a job of its own, with no secrets, so code from uBlock
+#   Origin never shares a runner with the token.
 #
 # The config's default `browser.scriptlet_resources`
 # (DEFAULT_SCRIPTLET_RESOURCES in platform/core/config/src/lib.rs) names
@@ -33,14 +41,17 @@ UBO_VERSION=1.77.2
 UBO_COMMIT=f1fa299dc5ef105f2ae3759e0f3ae7bf9fd796cf
 UBO_REPO=https://github.com/gorhill/uBlock
 
-PUBLISH=0
+usage() {
+  echo "usage: scriptlet-resources.sh [--out <file>] | --publish <file>" >&2
+  exit 2
+}
+OUT=""
+PUBLISH=""
 case "${1:-}" in
-  ("") ;;
-  (--publish) PUBLISH=1 ;;
-  (*)
-    echo "usage: scriptlet-resources.sh [--publish]" >&2
-    exit 2
-    ;;
+  ("") [ "$#" -eq 0 ] || usage ;;
+  (--out) [ "$#" -eq 2 ] && OUT="$2" || usage ;;
+  (--publish) [ "$#" -eq 2 ] && PUBLISH="$2" || usage ;;
+  (*) usage ;;
 esac
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -95,6 +106,31 @@ if [ -f "$work/published.json" ]; then
   exit 0
 fi
 
+if [ -n "$PUBLISH" ]; then
+  : "${GH_TOKEN:?a token with Contents: write on $BUILDS_REPO is required}"
+  [ -f "$PUBLISH" ] || {
+    echo "no build at $PUBLISH to publish" >&2
+    exit 1
+  }
+  BUILT="$(sha256sum "$PUBLISH" | cut -d' ' -f1)"
+  [ "$BUILT" = "$PIN" ] || {
+    echo "$PUBLISH is $BUILT, not the pinned $PIN: nothing is published" >&2
+    exit 1
+  }
+  cat >"$work/notes.md" <<NOTES
+uBlock Origin $UBO_VERSION's scriptlets ($UBO_REPO/tree/$UBO_COMMIT/src/js/resources) and redirect stand-ins ($UBO_REPO/tree/$UBO_COMMIT/src/web_accessible_resources), as the resources file Domicile's engine runs for filter lists' \`##+js(...)\` rules and answers their \`\$redirect\` rules with.
+
+They are uBlock Origin's, under the GPL-3.0 (https://github.com/gorhill/uBlock/blob/$UBO_COMMIT/LICENSE.txt), built by .github/scripts/scriptlet-resources.ts in cprussin/domicile at ${GITHUB_SHA:-a local checkout}. Those that need a trusted list are left out, and those uBlock Origin runs in its isolated world run in the page's.
+
+sha256: $PIN
+NOTES
+  cp "$PUBLISH" "$work/resources.json"
+  gh release create "$TAG" "$work/resources.json" --repo "$BUILDS_REPO" \
+    --title "uBlock Origin $UBO_VERSION scriptlets and stand-ins" --notes-file "$work/notes.md"
+  echo "published $URL"
+  exit 0
+fi
+
 CHECKOUT="${UBO_CHECKOUT:-}"
 if [ -z "$CHECKOUT" ]; then
   CHECKOUT="$work/uBlock"
@@ -116,20 +152,5 @@ echo "built $TAG/resources.json, sha256 $BUILT"
   echo "the build's sha256 is $BUILT, but DEFAULT_SCRIPTLET_RESOURCES pins $PIN: pin $URL#sha256=$BUILT" >&2
   exit 1
 }
-
-if [ "$PUBLISH" = 0 ]; then
-  echo "$TAG is not published yet; a push to main publishes it"
-  exit 0
-fi
-: "${GH_TOKEN:?a token with Contents: write on $BUILDS_REPO is required}"
-
-cat >"$work/notes.md" <<NOTES
-uBlock Origin $UBO_VERSION's scriptlets ($UBO_REPO/tree/$UBO_COMMIT/src/js/resources) and redirect stand-ins ($UBO_REPO/tree/$UBO_COMMIT/src/web_accessible_resources), as the resources file Domicile's engine runs for filter lists' \`##+js(...)\` rules and answers their \`\$redirect\` rules with.
-
-They are uBlock Origin's, under the GPL-3.0 (https://github.com/gorhill/uBlock/blob/$UBO_COMMIT/LICENSE.txt), built by .github/scripts/scriptlet-resources.ts in cprussin/domicile at ${GITHUB_SHA:-a local checkout}. Those that need a trusted list are left out, and those uBlock Origin runs in its isolated world run in the page's.
-
-sha256: $PIN
-NOTES
-gh release create "$TAG" "$work/out/resources.json" --repo "$BUILDS_REPO" \
-  --title "uBlock Origin $UBO_VERSION scriptlets and stand-ins" --notes-file "$work/notes.md"
-echo "published $URL"
+[ -z "$OUT" ] || cp "$work/out/resources.json" "$OUT"
+echo "$TAG is not published yet; a push to main publishes it"

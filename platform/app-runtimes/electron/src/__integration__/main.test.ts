@@ -6,10 +6,10 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { writeAsar } from "../asar-fixture";
-import { startFakeDesktopBus } from "../desktop-bus-fixture";
+import { startFakeDesktopBus } from "../desktop-bus.fixture";
 import { ELECTRON_VERSION } from "../electron/version";
-import type { FakeEngine } from "../engine-fixture";
-import { answerAsDefault, startFakeEngine } from "../engine-fixture";
+import type { FakeEngine } from "../engine.fixture";
+import { answerAsDefault, startFakeEngine } from "../engine.fixture";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 

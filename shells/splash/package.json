@@ -39,7 +39,21 @@
         "why": "The SVG namespace of the splash screen's logo. Never fetched."
       }
     },
-    "layer": "app"
+    "layer": "app",
+    "network": {
+      "files": {
+        "src/follow-progress.ts": 1
+      },
+      "why": "Reads progress.json from its own page to show how far startup is."
+    },
+    "programs": {
+      "kill": {
+        "files": {
+          "src/Splash.tsx": 1
+        },
+        "why": "Stops the install supervisor when the user presses a key after the install failed."
+      }
+    }
   },
   "private": true,
   "productName": "domicile-shell-splash",

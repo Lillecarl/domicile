@@ -1,11 +1,13 @@
 /**
  * Checks every package's policy, the `policy` key of its package.json, against
- * the checkout this runs in: every package has one, which holds exactly the capabilities its shipped code
- * uses, each with why, and the network addresses it names, each with a kind and
- * a reason, and no address whose host is built at run time may be `fetched`.
+ * the checkout this runs in: every package has one, which lists exactly what
+ * its code uses (each environment variable, program, eval and computed global,
+ * and the network), each with why, and the network addresses it names, each
+ * with a kind and a reason; no address whose host is built at run time may be
+ * `fetched`.
  * Each file it pins exists, has the pinned sha256 and says why.
  * With `--write`, rewrites them instead, keeping what was written by hand; a
- * new capability's or address's is empty, to fill in.
+ * new entry's why, or address's kind, is empty, to fill in.
  *
  *   bun test/security/src/tree-capabilities.ts --write
  */
@@ -18,7 +20,9 @@ import { policyMap } from "./policy";
 import { POLICY_FILE, readPolicy } from "./policy-file";
 import { runCommand } from "./run-command";
 import { sortedKeys } from "./sorted-keys";
-import { treeLines } from "./tree-lines";
+import { treeLines, treeUses } from "./tree-lines";
+import { COMPUTED } from "./use";
+import { LISTS, whyOf } from "./use-findings";
 
 /** What git hashes for a pinned file: its bytes, or a symlink's target. */
 async function pinnedContents(file: string): Promise<Uint8Array | undefined> {
@@ -44,7 +48,7 @@ const { lines, roots } = await treeLines(
   new RegExp(`${CODE.source}|${READ.source}`, "u"),
 );
 const listed = await readPolicy(repository, roots);
-const wanted = policyMap(lines, roots, listed);
+const wanted = policyMap(lines, await treeUses(), roots, listed);
 // A package.json with `policy` set to `policy`, its keys in biome's order.
 const withPolicy = (manifest: string, policy: PackagePolicy): string => {
   const keys: Record<string, unknown> = {
@@ -91,14 +95,20 @@ if (process.argv.includes("--write")) {
         `the policy in ${root}/${POLICY_FILE} differs from the code:\n  code: ${want}\n  file: ${have}`,
       );
     }
-    for (const [capability, why] of Object.entries(
-      listed[root]?.capabilities ?? {},
-    )) {
-      if (why.trim() === "") {
-        problems.push(
-          `${capability} in ${root}: say what the package uses it for`,
-        );
+    for (const key of LISTS) {
+      for (const [entry, { why }] of Object.entries(
+        listed[root]?.[key] ?? {},
+      )) {
+        if (why.trim() === "") {
+          problems.push(
+            `${key} ${entry} in ${root}: say why the package needs it${entry === COMPUTED ? ", and what names it can be" : ""}`,
+          );
+        }
       }
+    }
+    const network = listed[root]?.network;
+    if (network !== undefined && whyOf(network).trim() === "") {
+      problems.push(`network in ${root}: say what the package uses it for`);
     }
     for (const [path, { sha256, why }] of Object.entries(
       listed[root]?.files ?? {},

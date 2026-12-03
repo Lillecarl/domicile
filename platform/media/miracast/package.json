@@ -10,7 +10,29 @@
       "network": "Miracast: dials a TV's MICE port and serves the RTSP stream it plays.",
       "process": "Runs GStreamer's gst-launch and gst-inspect to encode the screen for a TV."
     },
-    "layer": "platform"
+    "layer": "platform",
+    "network": {
+      "files": {
+        "src/cast.rs": 5,
+        "src/mice.rs": 3,
+        "src/session.rs": 3
+      },
+      "why": "Miracast: dials a TV's MICE port and serves the RTSP stream it plays."
+    },
+    "programs": {
+      "gst-inspect-1.0": {
+        "files": {
+          "src/stream.rs": 1
+        },
+        "why": "Checks the GStreamer encoders that casting needs are installed."
+      },
+      "gst-launch-1.0": {
+        "files": {
+          "src/stream.rs": 1
+        },
+        "why": "Runs the GStreamer pipeline that encodes and streams the screen to a TV."
+      }
+    }
   },
   "private": true,
   "version": "0.0.0"

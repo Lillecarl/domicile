@@ -88,7 +88,7 @@ use domicile_launch::notification;
 use domicile_launch::open::{app_opening, claimable, opener, opening, AppOpening, Opening, Places};
 use domicile_launch::paint::{Paint, Style};
 use domicile_launch::platform::platform;
-use domicile_launch::power::{confirmed, Power};
+use domicile_launch::power::{confirmed, Power, Program};
 use domicile_launch::profile_claim::claim;
 use domicile_launch::profile_path::profile_directory;
 use domicile_launch::recent_log::{self, from_the_journal};
@@ -686,11 +686,12 @@ fn powered(power: Power) -> Result<ExitCode, String> {
     let (program, args) = power.command(session.as_deref())?;
     let bus = zbus::block_on(zbus::Connection::session())
         .map_err(|why| format!("cannot reach the session bus: {why}"))?;
+    let (name, mut command) = match program {
+        Program::Systemctl => ("systemctl", Command::new("systemctl")),
+        Program::Loginctl => ("loginctl", Command::new("loginctl")),
+    };
     match confirmed(&bus, power)? {
-        true => Err(format!(
-            "cannot run {program}: {}",
-            Command::new(program).args(args).exec()
-        )),
+        true => Err(format!("cannot run {name}: {}", command.args(args).exec())),
         false => Ok(ExitCode::SUCCESS),
     }
 }
@@ -714,10 +715,13 @@ fn uninstalled(url: &str) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Fetches `url` with the `curl` on `PATH`, following redirects.
+/// Fetches `url` with the `curl` on `PATH`, following redirects. Only http and
+/// https, redirects included: the site picks its icons' addresses, and `file:`
+/// or another scheme would let it read what curl can.
 fn curl(url: &str) -> Result<Fetched, String> {
     let answer = Command::new("curl")
         .args(["--silent", "--show-error", "--fail", "--location"])
+        .args(["--proto", "=http,https", "--proto-redir", "=http,https"])
         .args(["--max-time", FETCH_WITHIN])
         // After the body, on its own line: where it landed.
         .args(["--write-out", "\\n%{url_effective}", "--", url])

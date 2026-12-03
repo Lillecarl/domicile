@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { MessageBus } from "dbus-next";
 import { sessionBus, Variant } from "dbus-next";
 
-import { startFakeDesktopBus } from "../desktop-bus-fixture";
+import { startFakeDesktopBus } from "../desktop-bus.fixture";
 import { encodePng } from "../png";
 import { createMenu } from "./menu";
 import { nativeImage } from "./native-image";

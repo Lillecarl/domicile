@@ -19,7 +19,8 @@
   },
   "files": [
     "src/**",
-    "!src/**/*.test.ts"
+    "!src/**/*.test.ts",
+    "!src/**/*.fixture.ts"
   ],
   "license": "MIT",
   "name": "@domicile-desktop/app-host-electron",
@@ -30,10 +31,6 @@
       "process": "Electron's utilityProcess, relaunch and child processes that apps start, the desktop's helpers it runs (session bus, inhibitor, domicile subscribe), and a maintenance script's tar."
     },
     "endpoints": {
-      "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd": {
-        "kind": "not-fetched",
-        "why": "The DOCTYPE of a D-Bus config the Electron runtime's desktop bus writes. dbus-daemon never fetches it."
-      },
       "https://registry.npmjs.org/electron": {
         "kind": "build-only",
         "why": "Build-time only: the Electron surface refresh script reads the latest Electron version. Not in the desktop."
@@ -43,7 +40,223 @@
         "why": "Build-time only: the Electron surface refresh script downloads that version's typings. Not in the desktop."
       }
     },
-    "layer": "platform"
+    "env": {
+      "{}": {
+        "files": {
+          "src/electron/browser-window.ts": 1,
+          "src/electron/utility-process.ts": 1,
+          "src/main.ts": 1
+        },
+        "why": "Hands an Electron app its environment: the app's own process.env, passed whole to the windows and utility processes it starts, as Electron does (browser-window.ts, utility-process.ts, main.ts)."
+      },
+      "DBUS_SESSION_BUS_ADDRESS": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "The session bus, where the desktop serves the portals an app's file dialogs and secrets use."
+      },
+      "DOMICILE_ELECTRON_MODULE_HOOKS": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "In a utility process: the app's scripts that register module hooks, set by the host that started it."
+      },
+      "DOMICILE_ELECTRON_SOCK": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "The engine's Electron socket, which the desktop names to its apps."
+      },
+      "JOURNAL_STREAM": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "Whether stderr is the systemd journal, to log with priorities."
+      },
+      "LANG": {
+        "files": {
+          "src/electron/app.ts": 1
+        },
+        "why": "The app's locale, for app.getLocale, as Chromium reads it on Linux."
+      },
+      "LANGUAGE": {
+        "files": {
+          "src/electron/app.ts": 1
+        },
+        "why": "The app's preferred languages, for app.getPreferredSystemLanguages."
+      },
+      "LC_ALL": {
+        "files": {
+          "src/electron/app.ts": 1
+        },
+        "why": "The app's locale, for app.getLocale, as Chromium reads it on Linux."
+      },
+      "LC_MESSAGES": {
+        "files": {
+          "src/electron/app.ts": 1
+        },
+        "why": "The app's locale, for app.getLocale, as Chromium reads it on Linux."
+      },
+      "WAYLAND_DISPLAY": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "The compositor's socket, where shell.beep rings the bell."
+      },
+      "XDG_CACHE_HOME": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "Where the app's cache directory is, for app.getPath."
+      },
+      "XDG_CONFIG_HOME": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "Where the app's data directory is, for app.getPath."
+      },
+      "XDG_CURRENT_DESKTOP": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "The desktop's name, by which Chromium picks where safeStorage keeps its key."
+      },
+      "XDG_DATA_HOME": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "Where the home trash is, for shell.trashItem."
+      },
+      "XDG_RUNTIME_DIR": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "Where the compositor's socket is, with WAYLAND_DISPLAY."
+      },
+      "XDG_STATE_HOME": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "Where the apps' own URL schemes are kept for the desktop's next start."
+      }
+    },
+    "eval": {
+      "0, eval": {
+        "files": {
+          "src/__integration__/preload-coverage.test.ts": 1
+        },
+        "why": "Test only: runs the preload bootstrap's source to check which Electron APIs it covers."
+      },
+      "expect.any(Function)": {
+        "files": {
+          "src/electron/page-events.test.ts": 1
+        },
+        "why": "Test only: a matcher that a value is a function; nothing is run."
+      },
+      "Function.prototype": {
+        "files": {
+          "src/__integration__/preload-coverage.test.ts": 1
+        },
+        "why": "Test only: reads a function's source text with Function.prototype.toString; nothing is run."
+      },
+      "import(modulePath)": {
+        "files": {
+          "src/utility-process-child.ts": 1
+        },
+        "why": "Loads the module an Electron app names for a utility process, from the app's own files, as Electron does."
+      },
+      "import(pkg.main)": {
+        "files": {
+          "src/main.ts": 1
+        },
+        "why": "Loads the Electron app's main script, named by its package.json, from the app's own files."
+      },
+      "window.webContents.executeJavaScript(\"1\")": {
+        "files": {
+          "src/electron/browser-window.test.ts": 1
+        },
+        "why": "Test only: checks executeJavaScript waits for the page, with a fixed string."
+      },
+      "window.webContents.executeJavaScript(\"document.title\", true)": {
+        "files": {
+          "src/electron/browser-window.test.ts": 1
+        },
+        "why": "Test only: checks executeJavaScript returns a value, with a fixed string."
+      },
+      "window.webContents.mainFrame.executeJavaScript(\"throw 1\")": {
+        "files": {
+          "src/electron/browser-window.test.ts": 1
+        },
+        "why": "Test only: checks executeJavaScript rejects on a throw, with a fixed string."
+      }
+    },
+    "layer": "platform",
+    "network": {
+      "files": {
+        "scripts/electron-surface.ts": 2,
+        "src/electron/net.ts": 3,
+        "src/electron/protocol.ts": 1,
+        "src/electron/session.ts": 1,
+        "src/electron/web-socket.ts": 1,
+        "src/engine.ts": 1,
+        "src/main.ts": 2,
+        "src/wayland-bell.ts": 1
+      },
+      "why": "src/electron/net.ts, session.ts, web-socket.ts and protocol.ts, and src/main.ts handing them WebSocket, are Electron's net, session.fetch and WebSocket APIs, which an app calls to reach its own servers. src/engine.ts and src/wayland-bell.ts connect to local Unix sockets: the engine's and the compositor's. scripts/electron-surface.ts is a maintenance script that reads Electron's release list from npm."
+    },
+    "programs": {
+      "{}": {
+        "files": {
+          "src/desktop.ts": 2,
+          "src/electron/utility-process.ts": 1,
+          "src/main.ts": 1
+        },
+        "why": "Always this runtime's own executable (process.execPath, which is bun), never a program the app picks: src/main.ts starts the runtime again on relaunch; src/desktop.ts runs two of this package's own scripts, choose-file.ts (the file-chooser portal) and safe-storage-password.ts (the app's safeStorage password from the Secret Service); src/electron/utility-process.ts runs an app's utility-process script in it, as Electron does."
+      },
+      "domicile": {
+        "files": {
+          "src/desktop.ts": 2,
+          "src/main.ts": 2
+        },
+        "why": "Asks the desktop to open links, inhibit idle and report displays, through the domicile command."
+      },
+      "systemd-inhibit": {
+        "files": {
+          "src/login-manager.ts": 1
+        },
+        "why": "Holds off sleep while an Electron app asks for it, as Electron's powerSaveBlocker does."
+      },
+      "tar": {
+        "files": {
+          "scripts/electron-surface.ts": 1
+        },
+        "why": "Build script only: unpacks Electron's published type definitions to list its API surface."
+      },
+      "wl-copy": {
+        "files": {
+          "src/desktop.ts": 1
+        },
+        "why": "Writes the clipboard for Electron's clipboard API."
+      },
+      "wl-paste": {
+        "files": {
+          "src/desktop.ts": 1
+        },
+        "why": "Reads the clipboard for Electron's clipboard API."
+      },
+      "xdg-mime": {
+        "files": {
+          "src/desktop.ts": 1
+        },
+        "why": "Answers Electron's default-protocol-client queries."
+      },
+      "xdg-settings": {
+        "files": {
+          "src/desktop.ts": 1
+        },
+        "why": "Sets and reads the default handler for whatever URL scheme the app names, http, https and mailto included, for Electron's setAsDefaultProtocolClient."
+      }
+    }
   },
   "private": true,
   "scripts": {

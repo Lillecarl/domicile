@@ -27,7 +27,37 @@ const schema = z.object({
 
 export type Environment = z.infer<typeof schema>;
 
+/** The variables above from the host's own environment, each by name. */
+const processEnvironment = () => {
+  const {
+    DBUS_SESSION_BUS_ADDRESS,
+    DOMICILE_ELECTRON_MODULE_HOOKS,
+    DOMICILE_ELECTRON_SOCK,
+    JOURNAL_STREAM,
+    WAYLAND_DISPLAY,
+    XDG_CACHE_HOME,
+    XDG_CONFIG_HOME,
+    XDG_CURRENT_DESKTOP,
+    XDG_DATA_HOME,
+    XDG_RUNTIME_DIR,
+    XDG_STATE_HOME,
+    // biome-ignore lint/style/noProcessEnv: the one place the host reads its environment
+  } = process.env;
+  return {
+    DBUS_SESSION_BUS_ADDRESS,
+    DOMICILE_ELECTRON_MODULE_HOOKS,
+    DOMICILE_ELECTRON_SOCK,
+    JOURNAL_STREAM,
+    WAYLAND_DISPLAY,
+    XDG_CACHE_HOME,
+    XDG_CONFIG_HOME,
+    XDG_CURRENT_DESKTOP,
+    XDG_DATA_HOME,
+    XDG_RUNTIME_DIR,
+    XDG_STATE_HOME,
+  };
+};
+
 export const readEnvironment = (
-  // biome-ignore lint/style/noProcessEnv: the one place the host reads its environment
-  source: Readonly<Record<string, string | undefined>> = process.env,
+  source: Readonly<Record<string, string | undefined>> = processEnvironment(),
 ): Environment => schema.parse(source);

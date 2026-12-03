@@ -160,7 +160,7 @@ unallowed="$(commit "fetch, not in the policy")"
 expect "code its package's policy does not allow fails, even signed" \
   '{"description":"1 problem to fix: no signature passes it","state":"failure"}' \
   "$(gate "$unallowed" "$(signed "$unallowed")" 2>/dev/null)"
-policy '{"capabilities": {"network": "It fetches."}}'
+policy '{"network": {"files": {"a.ts": 1}, "why": "It fetches."}}'
 allowed="$(commit "fetch, in the policy")"
 expect "the same code with its policy entry needs only the policy signed" \
   '{"description":"1 finding needs a signed approval","state":"failure"}' \

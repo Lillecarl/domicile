@@ -8,27 +8,22 @@ import type { AppsDesktop } from "./apps-desktop";
 /**
  * Whether an installed application opens `path`, as `domicile open` would:
  * `domicile open --which` names one. `path` is relative to home, as every
- * system call's path is, or absolute.
+ * system call's path is, or absolute. A process runs in the home, so a
+ * relative path goes as `./path`, which a name starting with `-` can't turn
+ * into an option. See `open-command.ts` in window management.
  */
 export const opens = async (
   domicile: Pick<AppsDesktop, "processes">,
   path: string,
 ): Promise<Result<boolean, SystemError>> =>
-  (await domicile.processes.run(["sh", "-c", WHICH, NAME, path])).map(
-    ({ code, stdout }) => code === 0 && stdout.trim() !== "",
-  );
-
-/**
- * Asks `domicile open --which` of `$1`, prefixing `$HOME` to a relative path,
- * since the page cannot read `$HOME`. `$1` is quoted, never interpolated, so
- * a file name cannot inject a command. See `open-command.ts` in window
- * management.
- */
-const WHICH =
-  'case $1 in /*) exec domicile open --which "$1" ;; *) exec domicile open --which "$HOME/$1" ;; esac';
-
-/** `$0` for the script, which prefixes `sh` error messages. */
-const NAME = "domicile-opens";
+  (
+    await domicile.processes.run([
+      "domicile",
+      "open",
+      "--which",
+      path.startsWith("/") ? path : `./${path}`,
+    ])
+  ).map(({ code, stdout }) => code === 0 && stdout.trim() !== "");
 
 /**
  * That no app opens the file `name`, for a shell to say so, naming the kind

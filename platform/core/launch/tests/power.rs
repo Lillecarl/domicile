@@ -5,7 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
 use domicile_launch::notification::connected;
-use domicile_launch::power::{confirmed, Power};
+use domicile_launch::power::{confirmed, Power, Program};
 use domicile_protocol::SHELL_APP_ID;
 use zbus::{OwnedObjectPath, OwnedVariant};
 
@@ -150,11 +150,17 @@ fn an_unknown_answer_is_an_error() {
 fn power_runs_systemctl_ignoring_inhibitors() {
     assert_eq!(
         Power::Off.command(None),
-        Ok(("systemctl", vec!["poweroff".to_string(), "-i".to_string()]))
+        Ok((
+            Program::Systemctl,
+            vec!["poweroff".to_string(), "-i".to_string()]
+        ))
     );
     assert_eq!(
         Power::Reboot.command(None),
-        Ok(("systemctl", vec!["reboot".to_string(), "-i".to_string()]))
+        Ok((
+            Program::Systemctl,
+            vec!["reboot".to_string(), "-i".to_string()]
+        ))
     );
 }
 
@@ -163,7 +169,7 @@ fn log_out_terminates_this_login_session() {
     assert_eq!(
         Power::LogOut.command(Some("4")),
         Ok((
-            "loginctl",
+            Program::Loginctl,
             vec!["terminate-session".to_string(), "4".to_string()]
         ))
     );

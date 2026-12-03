@@ -16,6 +16,7 @@ describe("curlFetch", () => {
       fakeDesktop({}, (argv) => {
         expect(argv[0]).toBe("curl");
         expect(argv).toContain("--location");
+        expect(argv.at(-2)).toBe("--");
         expect(argv.at(-1)).toBe("https://a.example/");
         return {
           code: 0,
@@ -32,6 +33,19 @@ describe("curlFetch", () => {
         url: "https://www.a.example/home",
       }),
     );
+  });
+
+  it("fetches only http and https, redirects included", async () => {
+    // A page names its own icon address, so `file:` would read a local file.
+    const fetch = curlFetch(
+      fakeDesktop({}, (argv) => {
+        expect(argv[argv.indexOf("--proto") + 1]).toBe("=http,https");
+        expect(argv[argv.indexOf("--proto-redir") + 1]).toBe("=http,https");
+        return { code: 1, stderr: "\n", stdout: "" };
+      }),
+    );
+
+    expect(await fetch("file:///etc/passwd")).toStrictEqual(Ok(None()));
   });
 
   it("reads an answer with no type as untyped", async () => {

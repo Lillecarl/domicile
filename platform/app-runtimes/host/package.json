@@ -10,7 +10,35 @@
       "environment": "Finds the desktop's runtime directory and the user's home and session to reach the desktop.",
       "process": "Runs domicile to start the app it hosts."
     },
-    "layer": "platform"
+    "env": {
+      "HOME": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Finds the user's data directories for the app it hosts."
+      },
+      "XDG_DOWNLOAD_DIR": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Finds the user's Downloads folder, where a hosted app's downloads go, as xdg-user-dirs says."
+      },
+      "XDG_RUNTIME_DIR": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Finds the desktop agents' web status file (domicile_mcp::web), to show whether agents can reach the browser."
+      }
+    },
+    "layer": "platform",
+    "programs": {
+      "{}": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Runs the domicile command, found next to its own executable, to reach the desktop."
+      }
+    }
   },
   "private": true,
   "version": "0.0.0"

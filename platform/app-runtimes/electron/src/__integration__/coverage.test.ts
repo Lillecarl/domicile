@@ -11,10 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { env } from "node:process";
 import { writeAsar } from "../asar-fixture";
-import { startFakeDesktopBus } from "../desktop-bus-fixture";
+import { startFakeDesktopBus } from "../desktop-bus.fixture";
 import { ELECTRON_INSTANCES, ELECTRON_SURFACE } from "../electron/surface";
-import type { FakeEngine } from "../engine-fixture";
-import { startFakeEngine } from "../engine-fixture";
+import type { FakeEngine } from "../engine.fixture";
+import { startFakeEngine } from "../engine.fixture";
 import { CONSTANT, decidedStubs } from "./stubs";
 
 const MAIN = join(import.meta.dir, "../main.ts");

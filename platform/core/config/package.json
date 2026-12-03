@@ -35,6 +35,14 @@
         "why": "Default ad-blocking list, downloaded by the engine again when the list's Expires says, or daily."
       }
     },
+    "env": {
+      "HOME": {
+        "files": {
+          "src/lib.rs": 1
+        },
+        "why": "Expands a leading ~ in config values to the user's home."
+      }
+    },
     "layer": "platform"
   },
   "private": true,

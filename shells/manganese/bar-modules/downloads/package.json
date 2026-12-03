@@ -40,7 +40,15 @@
     "capabilities": {
       "process": "Opens a finished download, or its folder, with xdg-open."
     },
-    "layer": "manganese"
+    "layer": "manganese",
+    "programs": {
+      "xdg-open": {
+        "files": {
+          "src/bar-item.tsx": 2
+        },
+        "why": "Opens a finished download, or its folder, when the user clicks it."
+      }
+    }
   },
   "private": false,
   "publishConfig": {

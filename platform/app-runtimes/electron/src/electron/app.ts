@@ -59,7 +59,7 @@ export type ChildProcessGoneDetails = {
  */
 export const createApp = ({
   appPath,
-  env = processEnv,
+  env = localeEnvironment(),
   exit = (code) => process.exit(code),
   pkg,
   paths,
@@ -459,6 +459,12 @@ export class ElectronApp extends EventEmitter {
 
   readonly whenReady = () => this.#ready.promise;
 }
+
+/** The variables an app's locale comes from, read by name. */
+const localeEnvironment = () => {
+  const { LANG, LANGUAGE, LC_ALL, LC_MESSAGES } = processEnv;
+  return { LANG, LANGUAGE, LC_ALL, LC_MESSAGES };
+};
 
 /** Chromium's locale from the environment: `en_US.UTF-8` is `en-US`. */
 const localeOf = (env: Readonly<Record<string, string | undefined>>) => {

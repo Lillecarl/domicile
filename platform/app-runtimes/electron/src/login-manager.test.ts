@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 
 import type { MessageBus } from "dbus-next";
 import { sessionBus } from "dbus-next";
-import { startFakeDesktopBus } from "./desktop-bus-fixture";
+import { startFakeDesktopBus } from "./desktop-bus.fixture";
 import { followLogind } from "./login-manager";
 
 describe(followLogind, () => {

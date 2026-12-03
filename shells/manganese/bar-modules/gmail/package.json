@@ -69,8 +69,8 @@
         "why": "The Gmail bar item: the user's From addresses for a reply."
       },
       "https://mail.google.com": {
-        "kind": "fetched",
-        "why": "The Gmail bar item: the origin its signed-in requests and the Gmail window use."
+        "kind": "opened",
+        "why": "The Gmail bar item: opens the inbox and a new message in Gmail windows, and tells its own windows apart by this origin. It fetches nothing from it."
       },
       "https://oauth2.googleapis.com/token": {
         "kind": "fetched",
@@ -89,7 +89,14 @@
         "why": "An OAuth scope name the Gmail bar item asks for. Never fetched."
       }
     },
-    "layer": "manganese"
+    "layer": "manganese",
+    "network": {
+      "files": {
+        "src/gmail-api.ts": 1,
+        "src/google-token.ts": 1
+      },
+      "why": "Calls Gmail's API and Google's token endpoint through the browser for the unread count and replies."
+    }
   },
   "private": false,
   "publishConfig": {

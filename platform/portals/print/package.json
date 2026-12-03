@@ -9,7 +9,13 @@
     "capabilities": {
       "network": "Talks IPP to the CUPS server to list printers and print."
     },
-    "layer": "platform"
+    "layer": "platform",
+    "network": {
+      "files": {
+        "src/cups.rs": 2
+      },
+      "why": "Talks IPP to the CUPS server to list printers and print."
+    }
   },
   "private": true,
   "version": "0.0.0"

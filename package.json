@@ -59,6 +59,22 @@
   "license": "MIT",
   "name": "domicile-monorepo",
   "packageManager": "bun@1.4.4",
+  "policy": {
+    "eval": {
+      "import( pathToFileURL(redirectsAt).href )": {
+        "files": {
+          ".github/scripts/scriptlet-resources.ts": 1
+        },
+        "why": "CI's scriptlet build loads uBlock Origin's redirect list from a temporary git clone it just checked out and verified against the pinned commit. It runs in the workflow's build job, which has no secrets; the publish job only hashes the uploaded file against the config's pin and runs gh release create."
+      },
+      "import(pathToFileURL(at).href)": {
+        "files": {
+          ".github/scripts/scriptlet-resources.ts": 1
+        },
+        "why": "CI's scriptlet build loads uBlock Origin's scriptlet list from a temporary git clone it just checked out and verified against the pinned commit. It runs in the workflow's build job, which has no secrets; the publish job only hashes the uploaded file against the config's pin and runs gh release create."
+      }
+    }
+  },
   "private": true,
   "scripts": {
     "build:install-modules": "[ $CI$CLAUDE_CODE_REMOTE ] && true || bun install",

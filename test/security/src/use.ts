@@ -1,5 +1,15 @@
 /** One use of something beyond computing, as ./uses reads it. */
 
+/** The files each reader in ./uses parses, by language. */
+export const SCRIPT = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/u;
+export const RUST = /\.rs$/u;
+export const CPP = /\.(?:cc|cpp|h|mm)$/u;
+export const GN = /(?:^|\/)BUILD\.gn$|\.gni$/u;
+
+/** Whether one of the readers in ./uses parses `path`. */
+export const parsed = (path: string): boolean =>
+  [SCRIPT, RUST, CPP, GN].some((pattern) => pattern.test(path));
+
 /** The policy lists that name what a package uses. */
 export type List = "env" | "programs" | "eval" | "globals";
 

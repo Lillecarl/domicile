@@ -54,6 +54,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        # Not from the Actions cache: any job on main can write it, and the
+        # scriptlets build runs uBlock Origin's code (scriptlets.yml).
+        with:
+          no-cache: true
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Read the pull request
         id: pr

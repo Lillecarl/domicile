@@ -42,15 +42,45 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: .github/scripts/scriptlet-resources.sh
 
-  publish:
+  # Builds with no secrets: the build runs uBlock Origin's code, so it never
+  # shares a runner with the publish token.
+  build:
     if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - id: build
+        run: |
+          .github/scripts/scriptlet-resources.sh --out "$RUNNER_TEMP/resources.json"
+          if [ -f "$RUNNER_TEMP/resources.json" ]; then
+            echo built=true >>"$GITHUB_OUTPUT"
+          fi
+      - if: steps.build.outputs.built == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: scriptlet-resources
+          path: ${{ runner.temp }}/resources.json
+          if-no-files-found: error
+
+  # Puts the build on its release once its sha256 is the pin. Runs nothing
+  # the build made: the file is only hashed and uploaded.
+  publish:
+    needs: build
+    if: needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # DOMICILE_BUILDS_TOKEN is only in `publish`, which only main may use.
     environment: publish
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-      - run: .github/scripts/scriptlet-resources.sh --publish
+      - uses: actions/download-artifact@v8
+        with:
+          name: scriptlet-resources
+          path: ${{ runner.temp }}/built
+      - run: .github/scripts/scriptlet-resources.sh --publish "$RUNNER_TEMP/built/resources.json"
         env:
           GH_TOKEN: ${{ secrets.DOMICILE_BUILDS_TOKEN }}

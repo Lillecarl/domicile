@@ -42,7 +42,7 @@ const wireSchema = z.discriminatedUnion("state", [
   z.object({ ended: z.string(), state: z.literal("built") }),
   z.object({
     state: z.literal("failed"),
-    supervisor: z.number().int(),
+    supervisor: z.number().int().positive(),
     why: z.string(),
   }),
 ]);

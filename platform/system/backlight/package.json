@@ -76,9 +76,17 @@
     "react": "catalog:"
   },
   "policy": {
-    "layer": "system",
     "capabilities": {
       "process": "Runs udevadm monitor to hear brightness changes."
+    },
+    "layer": "system",
+    "programs": {
+      "udevadm": {
+        "files": {
+          "src/watch-brightness.ts": 1
+        },
+        "why": "Follows brightness changes from the kernel."
+      }
     }
   },
   "private": false,

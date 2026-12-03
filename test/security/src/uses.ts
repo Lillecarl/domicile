@@ -9,9 +9,10 @@
  * constant holding it, an alias it is imported under, a formatter's line
  * break. A use the reader can't pin to a literal is `{}`, never left out.
  */
-import { NOT_DESKTOP, NOT_SHIPPED } from "./capabilities";
+import { NOT_DESKTOP, NOT_SHIPPED } from "./package-of";
 import { isGenerated } from "./unreadable-code";
 import type { Use } from "./use";
+import { CPP, GN, RUST, SCRIPT } from "./use";
 import { cppUses, gnUses } from "./uses-cpp";
 import { rustUses } from "./uses-rust";
 import { scriptUses } from "./uses-script";
@@ -24,11 +25,6 @@ export type PlacedUse = Use & {
   /** That line's text, trimmed. */
   readonly text: string;
 };
-
-const SCRIPT = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/u;
-const RUST = /\.rs$/u;
-const CPP = /\.(?:cc|cpp|h|mm)$/u;
-const GN = /(?:^|\/)BUILD\.gn$|\.gni$/u;
 
 /** The reader for `path`'s language, or `undefined` for a file none reads. */
 const readerOf = (

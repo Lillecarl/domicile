@@ -1,5 +1,6 @@
 import type { AddedLine } from "./added-line";
 import type { Finding } from "./finding";
+import { parsed } from "./use";
 
 /** Images, videos and fonts: binary, but read only by their decoders. */
 const MEDIA = new Bun.Glob(
@@ -48,8 +49,10 @@ const LINE_RULES: readonly {
   readonly why: string;
 }[] = [
   {
-    applies: () => true,
-    pattern: /\beval\s*\(|\bnew\s+Function\s*\(/u,
+    // A parsed file's code run from a string is a policy `eval` entry.
+    applies: (path) => !parsed(path),
+    // And a shell's `eval`, as a command.
+    pattern: /\beval\s*\(|\bnew\s+Function\s*\(|(?:^|[;&|(]\s*)eval\s/u,
     rule: "dynamic-code",
     why: "It runs code built at runtime, which no check can read.",
   },

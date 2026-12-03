@@ -15,6 +15,20 @@
         "why": "The $schema id of the JSON Schemas the control protocol and config publish. Never fetched."
       }
     },
+    "env": {
+      "DOMICILE_SOCK": {
+        "files": {
+          "src/socket.rs": 2
+        },
+        "why": "Finds the desktop it runs inside: the control socket the desktop exports to its children (advertised_in_env, this_desktop), which the CLI, the log and the app host share."
+      },
+      "XDG_RUNTIME_DIR": {
+        "files": {
+          "src/socket.rs": 1
+        },
+        "why": "Finds the desktops' control sockets, which live in the runtime directory, when DOMICILE_SOCK names none."
+      }
+    },
     "layer": "platform"
   },
   "private": true,

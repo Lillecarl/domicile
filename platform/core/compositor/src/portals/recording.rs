@@ -272,14 +272,15 @@ pub fn system_clock() -> Arc<dyn Fn() -> u64 + Send + Sync> {
 }
 
 /// [`Recordings::start`] running `domicile-recorder` from beside the
-/// compositor, or from the `PATH` when it is not there.
+/// compositor. Never from the `PATH`: the recorder sees the screen, so it is
+/// the one built with the compositor or none.
 pub fn beside_the_compositor() -> StartRecorder {
     Arc::new(|recorded, died| {
         let binary = std::env::current_exe()
-            .ok()
-            .and_then(|exe| Some(exe.parent()?.join(RECORDER)))
-            .filter(|binary| binary.exists())
-            .unwrap_or_else(|| PathBuf::from(RECORDER));
+            .map_err(|why| format!("cannot find the compositor's own binary: {why}"))?
+            .parent()
+            .map(|dir| dir.join(RECORDER))
+            .ok_or("the compositor's binary has no directory")?;
         let mut command = Command::new(&binary);
         command.arg("--video").arg(recorded.video.to_string());
         if let Some(sound) = &recorded.sound {

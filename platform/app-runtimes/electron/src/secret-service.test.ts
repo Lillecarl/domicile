@@ -4,7 +4,7 @@ import type { MessageBus } from "dbus-next";
 import { sessionBus } from "dbus-next";
 
 import { safeStoragePasswordCommand } from "./desktop";
-import { startFakeDesktopBus } from "./desktop-bus-fixture";
+import { startFakeDesktopBus } from "./desktop-bus.fixture";
 import { readSafeStoragePassword } from "./secret-service";
 
 describe("readSafeStoragePassword", () => {

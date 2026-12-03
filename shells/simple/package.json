@@ -34,7 +34,15 @@
     "capabilities": {
       "process": "Opens a terminal on Meta+Enter."
     },
-    "layer": "app"
+    "layer": "app",
+    "programs": {
+      "kitty": {
+        "files": {
+          "src/Shell.tsx": 1
+        },
+        "why": "Opens a terminal, the simple shell's one launcher."
+      }
+    }
   },
   "private": true,
   "productName": "domicile-shell-simple",

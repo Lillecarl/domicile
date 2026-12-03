@@ -156,6 +156,14 @@
     "react-dom": "catalog:"
   },
   "policy": {
+    "eval": {
+      "import(join(root, path))": {
+        "files": {
+          "src/pandacss-preset.test.ts": 1
+        },
+        "why": "Test only: loads each package's panda config from the checkout to check it uses the preset."
+      }
+    },
     "layer": "ui-kit"
   },
   "private": false,

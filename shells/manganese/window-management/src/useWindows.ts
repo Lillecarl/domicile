@@ -19,7 +19,7 @@ import type { FloatingRules } from "./floating/floating-rules";
 import type { HandedDrag } from "./handed-drag";
 import { followPresses } from "./handed-drag";
 import { heldByAnAgent } from "./held-by-an-agent";
-import { openCommand } from "./open-command";
+import { pathArgument } from "./open-command";
 import type { PlacedScreen } from "./screens/screen-toward";
 import { appIdOf, appWindowId, browserIdOf } from "./window";
 import { windowChanges } from "./window-changes";
@@ -74,14 +74,12 @@ const NO_BACKGROUND_APPS: readonly string[] = [];
  * @param backgroundApps - the app ids whose app windows run in the
  *   background: they open hidden and hide when closed. See
  *   `WindowState.background`.
- * @param openFile - the argv that opens a file the launcher chose.
  */
 export const useWindows = (
   domicile: Domicile,
   displays: readonly Display[] | undefined,
   floating: FloatingRules,
   backgroundApps: readonly string[] = NO_BACKGROUND_APPS,
-  openFile: typeof openCommand = openCommand,
 ): Windows => {
   const [state, dispatchUnlogged] = useReducer(reduceWindows, NO_WINDOWS);
   // Every action, so `domicile set-log-level debug shell` says what the desk
@@ -133,7 +131,9 @@ export const useWindows = (
         openTerminal(domicile);
       }
       if (action.kind === WindowActionKind.FileOpened) {
-        domicile.processes.launch(openFile(action.path));
+        // `xdg-open` picks the application from the user's MIME
+        // associations; in a desktop it is `domicile open`.
+        domicile.processes.launch(["xdg-open", pathArgument(action.path)]);
       }
       if (action.kind === WindowActionKind.AppLaunched) {
         domicile.processes.launch(action.command);
@@ -193,7 +193,7 @@ export const useWindows = (
         );
       }
     },
-    [domicile, openFile, dispatch],
+    [domicile, dispatch],
   );
 
   // The host's last window list, diffed against the next. A ref, not

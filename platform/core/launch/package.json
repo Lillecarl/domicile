@@ -31,7 +31,201 @@
         "why": "Help text telling the user where to open a trace file. Never fetched."
       }
     },
-    "layer": "platform"
+    "env": {
+      "{}": {
+        "files": {
+          "src/electron_wrapper.rs": 1
+        },
+        "why": "electron_wrapper.rs records the whole environment of the Electron app it wraps (std::env::vars_os) into its own 0700 launch directory, so the app starts again on the engine with the environment it was given; nothing leaves the machine."
+      },
+      "DISPLAY": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Tells whether it starts nested inside an X11 session."
+      },
+      "DOMICILE_APP_MODULES": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Swaps in another app module directory for the installed one (components.rs), read in every build, not only development ones: the engine's guards, the VM tests and a checkout's dev scripts point it at what they built. Whoever sets the launcher's environment can already run any code as the user (PATH, LD_PRELOAD), so it gives them nothing new."
+      },
+      "DOMICILE_BUILDER": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Swaps in another shell builder for the installed one (components.rs), read in every build, not only development ones: the engine's guards, the VM tests and a checkout's dev scripts point it at what they built. Whoever sets the launcher's environment can already run any code as the user (PATH, LD_PRELOAD), so it gives them nothing new."
+      },
+      "DOMICILE_COMPOSITOR": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Swaps in another compositor binary for the installed one (components.rs), read in every build, not only development ones: the engine's guards, the VM tests and a checkout's dev scripts point it at what they built. Whoever sets the launcher's environment can already run any code as the user (PATH, LD_PRELOAD), so it gives them nothing new."
+      },
+      "DOMICILE_ELECTRON_BASH": {
+        "files": {
+          "src/electron_wrapper.rs": 1
+        },
+        "why": "The bash that runs a recorded Electron wrapper script. Only the FOLLOW script this crate writes into its own 0700 launch directory sets it (electron_wrapper.rs)."
+      },
+      "DOMICILE_ELECTRON_HOST": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Swaps in another Electron host for the installed one (components.rs), read in every build, not only development ones: the engine's guards, the VM tests and a checkout's dev scripts point it at what they built. Whoever sets the launcher's environment can already run any code as the user (PATH, LD_PRELOAD), so it gives them nothing new."
+      },
+      "DOMICILE_ELECTRON_LAUNCH": {
+        "files": {
+          "src/electron_wrapper.rs": 1
+        },
+        "why": "Where an Electron app's wrapper records its launch; only the wrapper sets it."
+      },
+      "DOMICILE_ENGINE": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Swaps in another engine build for the installed one (components.rs), read in every build, not only development ones: the engine's guards, the VM tests and a checkout's dev scripts point it at what they built. Whoever sets the launcher's environment can already run any code as the user (PATH, LD_PRELOAD), so it gives them nothing new."
+      },
+      "DOMICILE_ENGINE_ARGS": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Passes any Chromium switch the user sets on to the engine and its log, in every build, including ones that weaken it such as --no-sandbox or --remote-debugging-port. The VM tests and the engine's guards set it for logging and test switches. Like the other overrides, whoever sets the launcher's environment can already run any code as the user."
+      },
+      "DOMICILE_PAGE": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "The shell module a packaged desktop session names, read like the command's own argument."
+      },
+      "DOMICILE_PERFETTO": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Swaps in another perfetto binary, which records a trace when the user asks for one, for the installed one (components.rs), read in every build, not only development ones: the engine's guards, the VM tests and a checkout's dev scripts point it at what they built. Whoever sets the launcher's environment can already run any code as the user (PATH, LD_PRELOAD), so it gives them nothing new."
+      },
+      "DOMICILE_SHELLS": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Swaps in another shells directory for the installed one (components.rs), read in every build, not only development ones: the engine's guards, the VM tests and a checkout's dev scripts point it at what they built. Whoever sets the launcher's environment can already run any code as the user (PATH, LD_PRELOAD), so it gives them nothing new."
+      },
+      "DOMICILE_SOFTWARE_COMPOSITING": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Tells the desktop to composite in software, for a machine whose GPU can't (software_compositing.rs)."
+      },
+      "LD_LIBRARY_PATH": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Passes the library path on to the services it starts, so they load the same libraries (spawn.rs)."
+      },
+      "NO_COLOR": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Leaves color out of its output when the user asks (paint.rs)."
+      },
+      "OZONE": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Picks the engine's display backend when the user overrides it."
+      },
+      "PATH": {
+        "files": {
+          "src/bin/domicile.rs": 2,
+          "src/electron_wrapper.rs": 2,
+          "src/environment.rs": 1
+        },
+        "why": "Finds programs the user names, and passes PATH on to them."
+      },
+      "RUST_LOG": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Passes the user's log filter on to the services it starts (spawn.rs)."
+      },
+      "TERM": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Leaves color out of its output on a terminal that can't show it (paint.rs)."
+      },
+      "WAYLAND_DISPLAY": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Tells whether it starts nested inside another Wayland compositor."
+      },
+      "XDG_RUNTIME_DIR": {
+        "files": {
+          "src/bin/domicile.rs": 3,
+          "src/environment.rs": 1
+        },
+        "why": "Finds the desktop's sockets."
+      },
+      "XDG_SESSION_ID": {
+        "files": {
+          "src/bin/domicile.rs": 1
+        },
+        "why": "Tells which login session it starts the desktop in."
+      },
+      "XDG_VTNR": {
+        "files": {
+          "src/environment.rs": 1
+        },
+        "why": "Tells which virtual terminal it starts the desktop on."
+      }
+    },
+    "layer": "platform",
+    "network": {
+      "files": {
+        "src/bin/domicile.rs": 3
+      },
+      "why": "domicile serves its agents' MCP endpoint on a local port, or the address the user configures."
+    },
+    "programs": {
+      "{}": {
+        "files": {
+          "src/bin/domicile-xdg-email.rs": 1,
+          "src/bin/domicile-xdg-open.rs": 1,
+          "src/bin/domicile.rs": 9,
+          "src/components.rs": 1,
+          "src/electron_wrapper.rs": 3,
+          "src/idle_inhibit.rs": 1,
+          "src/supervise.rs": 1
+        },
+        "why": "Programs named at run time, each from where the desktop's own setup says: the services and recorder the user's config names (domicile.rs's service and recorder, supervise.rs); the builder, Electron host and perfetto from components.rs's installed paths or their overrides (domicile.rs's builder runs and Electron host); the domicile command beside its own executable, for links, agents and MCP (domicile-xdg-open.rs, domicile-xdg-email.rs, components.rs, domicile.rs's agent and MCP runs); an Electron app's own command when it can't run on the engine, and the app's wrappers it follows (domicile.rs's fallback, electron_wrapper.rs); and the program a screen-awake hold runs (idle_inhibit.rs)."
+      },
+      "curl": {
+        "files": {
+          "src/bin/domicile.rs": 1
+        },
+        "why": "Fetches a site's page to install it as an app, for domicile install. Only http and https, redirects included; the page may name any http host for its icons, loopback and the LAN included, fetched as a GET and saved only as the app's icon."
+      },
+      "journalctl": {
+        "files": {
+          "src/bin/domicile.rs": 1,
+          "src/recent_log.rs": 1
+        },
+        "why": "Reads the desktop's recent log for domicile log and bug reports."
+      },
+      "loginctl": {
+        "files": {
+          "src/bin/domicile.rs": 1
+        },
+        "why": "Logs out (loginctl terminate-session with this login session) once the user says yes in the desktop's dialog."
+      },
+      "systemctl": {
+        "files": {
+          "src/bin/domicile.rs": 1
+        },
+        "why": "Powers off or reboots (systemctl poweroff -i, systemctl reboot -i) once the user says yes in the desktop's dialog; -i because the user just chose it."
+      }
+    }
   },
   "private": true,
   "version": "0.0.0"

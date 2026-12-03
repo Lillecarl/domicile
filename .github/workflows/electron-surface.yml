@@ -26,6 +26,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
+        # Not from the Actions cache: any job on main can write it, and the
+        # scriptlets build runs uBlock Origin's code (scriptlets.yml).
+        with:
+          no-cache: true
       - run: bun install --frozen-lockfile
       - name: Open a pull request for any new Electron
         env:

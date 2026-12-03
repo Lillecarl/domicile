@@ -24,9 +24,15 @@ describe(opens, () => {
     expect((await opens(domicile, "/home/me/a.pdf")).unwrapOrElse(fail)).toBe(
       true,
     );
-    expect(asked.map((argv) => [argv[0], argv.at(-1)])).toEqual([
-      ["sh", "/home/me/a.pdf"],
-    ]);
+    expect(asked).toEqual([["domicile", "open", "--which", "/home/me/a.pdf"]]);
+  });
+
+  it("asks of a path under home from the home, where processes run", async () => {
+    const { asked, domicile } = desktop(0, "viewer.desktop\n");
+
+    await opens(domicile, "-a.pdf");
+
+    expect(asked).toEqual([["domicile", "open", "--which", "./-a.pdf"]]);
   });
 
   it("is false when domicile open finds none", async () => {

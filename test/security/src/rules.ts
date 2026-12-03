@@ -6,7 +6,7 @@ export const VERIFY: Readonly<Record<string, string>> = {
   "build-script":
     "Read the whole build script: it runs on every build, with the builder's access to the network and files.",
   "dynamic-code":
-    "Find what string is evaluated and where it comes from. It must never come from the network, a page, a file or user input.",
+    "Find what string is evaluated and where it comes from. It must never come from the network, a page, a file or user input. This file has no syntax reader, so no policy can list it.",
   "engine-footprint":
     "Check the patch needs that Chromium directory, and that the new entry in engine-footprint.json is no wider than that.",
   "engine-network":
@@ -44,10 +44,18 @@ export const FIX: Readonly<Record<string, string>> = {
     "Write the host in ASCII (its punycode form if it really is an international domain). Nothing may allow one.",
   minified:
     "Break the line up, or generate the file from source with a check that proves it (GENERATED), or pin it in its package's policy `files` with its sha256 and why.",
-  "new-capability":
-    "Remove the call, or add the capability to its package's policy with why it needs it. That policy change is what gets signed.",
   "new-endpoint":
     "Remove the address, or add it to its package's policy `endpoints` with its kind and why. That policy change is what gets signed.",
+  "new-env":
+    "Remove the read, or list the variable in its package's policy `env` with why (bun test/security/src/tree-capabilities.ts --write lists it, by file). A name built at run time is `{}`. That policy change is what gets signed.",
+  "new-eval":
+    "Remove the call, or list it in its package's policy `eval`, by its exact text and file, with where its string comes from and why. That policy change is what gets signed.",
+  "new-global":
+    "Name the global plainly, or list the access in its package's policy `globals`, by its exact text and file, with why. That policy change is what gets signed.",
+  "new-network":
+    "Remove the call, or list the file in its package's policy `network`, with why it uses the network (the generator lists it); each address goes in `endpoints`. That policy change is what gets signed.",
+  "new-program":
+    "Remove the call, or list the program in its package's policy `programs` with why (the generator lists it, by file). A program named at run time is `{}`. That policy change is what gets signed.",
   submodule:
     "Vendor the code, or depend on it through a lockfile or a flake input, which the supply-chain rules read. Nothing may allow a submodule.",
   symlink:

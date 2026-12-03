@@ -11,8 +11,6 @@ import { join } from "node:path";
 
 import { z } from "zod";
 import { addedLines, binaryFiles } from "./added-lines";
-import { inPackage, packageOf } from "./capabilities";
-import { capabilityFindings } from "./capability-findings";
 import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
 import { endpointFindings } from "./endpoints";
@@ -20,9 +18,10 @@ import { engineFootprintFindings } from "./engine-footprint";
 import { fileModes } from "./file-modes";
 import type { Finding, Findings } from "./finding";
 import { hiddenTextFindings } from "./hidden-text";
+import { inPackage, packageOf } from "./package-of";
 import { packageRoots } from "./package-uses";
 import type { Policy } from "./policy";
-import { capabilitiesIn, endpointsIn } from "./policy";
+import { endpointsIn } from "./policy";
 import { readPolicyAt } from "./policy-file";
 import { fixFor, verifyFor } from "./rules";
 import {
@@ -32,6 +31,8 @@ import {
 } from "./sensitive-paths";
 import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
+import { useFindings } from "./use-findings";
+import { readsUses, usesInFile } from "./uses";
 
 const footprint = z.object({ directories: z.array(z.string()) });
 
@@ -62,8 +63,9 @@ const PINNABLE = new Set([
 ]);
 
 /**
- * Content rules still held for a signature rather than refused, until the
- * package policy lists each such call.
+ * Content rules held for a signature rather than refused: code run from a
+ * string in a file no reader parses, such as a shell script's `eval`, which no
+ * policy can list.
  */
 const HELD_CONTENT = new Set(["dynamic-code"]);
 
@@ -137,7 +139,19 @@ export const findingsBetween = async (
         ({ path, rule }) =>
           !HELD_CONTENT.has(rule) && !(PINNABLE.has(rule) && pinned.has(path)),
       ),
-      ...capabilityFindings(added, roots, capabilitiesIn(policy)),
+      ...useFindings(
+        (
+          await changedContents(
+            from,
+            to,
+            files.filter(({ path }) => readsUses(path)),
+          )
+        ).flatMap(({ after, path }) =>
+          after === undefined ? [] : usesInFile(path, after),
+        ),
+        roots,
+        policy,
+      ),
       ...endpointFindings(added, roots, endpointsIn(policy)),
     ],
   };

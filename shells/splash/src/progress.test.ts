@@ -23,6 +23,16 @@ describe("progressSchema", () => {
     ]);
   });
 
+  it("refuses a supervisor that is not one process", () => {
+    // `kill -TERM -1` stops every process the user owns, and 0 the group.
+    for (const supervisor of [-1, 0]) {
+      expect(
+        progressSchema.safeParse({ state: "failed", supervisor, why: "x" })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it("refuses a state it does not know", () => {
     expect(progressSchema.safeParse({ state: "linking" }).success).toBe(false);
   });

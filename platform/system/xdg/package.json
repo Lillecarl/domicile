@@ -9,6 +9,56 @@
     "capabilities": {
       "environment": "Reads the XDG base directory variables."
     },
+    "env": {
+      "DOMICILE_TERMINAL": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "The terminal the desk opens a terminal app in, which the desktop sets for the programs it starts (desk_terminal.rs)."
+      },
+      "HOME": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds the user's home, which the XDG base directories default under."
+      },
+      "XDG_CACHE_HOME": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds the user's cache directory, as the XDG base directory spec says."
+      },
+      "XDG_CONFIG_DIRS": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds the system's config directories, as the XDG base directory spec says."
+      },
+      "XDG_CONFIG_HOME": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds the user's config directory, as the XDG base directory spec says."
+      },
+      "XDG_DATA_DIRS": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds the system's data directories (desktop entries, icons), as the XDG base directory spec says."
+      },
+      "XDG_DATA_HOME": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds the user's data directory, as the XDG base directory spec says."
+      },
+      "XDG_STATE_HOME": {
+        "files": {
+          "src/base_dirs.rs": 1
+        },
+        "why": "Finds the user's state directory, as the XDG base directory spec says."
+      }
+    },
     "layer": "platform"
   },
   "private": true,

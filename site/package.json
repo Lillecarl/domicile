@@ -39,6 +39,14 @@
   "license": "MIT",
   "name": "@domicile-desktop/site",
   "policy": {
+    "eval": {
+      "new Function(\"require\", \"exports\", compiled)": {
+        "files": {
+          "src/make/compile.ts": 1
+        },
+        "why": "Build only: runs the site's own compiled MDX module to render a docs page."
+      }
+    },
     "layer": "app"
   },
   "private": true,

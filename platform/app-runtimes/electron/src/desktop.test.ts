@@ -8,7 +8,7 @@ import {
   ranSync,
   runCommandSync,
 } from "./desktop";
-import { startFakeDesktopBus } from "./desktop-bus-fixture";
+import { startFakeDesktopBus } from "./desktop-bus.fixture";
 
 describe("the file chooser", () => {
   let desktopBus: Awaited<ReturnType<typeof startFakeDesktopBus>>;

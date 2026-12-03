@@ -18,6 +18,8 @@
 #   - the same checkout builds the same file.
 #   - a build that is not the pin fails, and says the hash to pin.
 #   - a pin of another version fails before it builds.
+#   - `--out` keeps the build; `--publish` builds nothing, publishes only a
+#     file that is the pin, and is the only mode that needs the token.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -162,6 +164,24 @@ PUBLISHED="$WORK/out/a.json" refused "a published file that is not the pin fails
 pin "$VERSION" "$HASH"
 check "a published file that is the pin passes, unbuilt" \
   bash -c "$(declare -f run); UBO_CHECKOUT=/nonexistent PUBLISHED='$WORK/out/a.json' run | grep -q 'is published, and is the pin'"
+check "--out keeps the build that is the pin" \
+  bash -c "$(declare -f run); run --out '$WORK/out/kept.json' >/dev/null && cmp -s '$WORK/out/kept.json' '$WORK/out/a.json'"
+
+# A gh that records what it was asked, in place of the real one.
+mkdir "$WORK/bin"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >"%s/gh-called"\n' "$WORK" >"$WORK/bin/gh"
+chmod +x "$WORK/bin/gh"
+check "--publish without a token fails" \
+  bash -c "$(declare -f run); ! env -u GH_TOKEN PATH='$WORK/bin:$PATH' bash -c '$(declare -f run); run --publish $WORK/out/a.json' >/dev/null 2>&1 && [ ! -e '$WORK/gh-called' ]"
+check "--publish of the pin creates the release, building nothing" \
+  bash -c "$(declare -f run); GH_TOKEN=t PATH='$WORK/bin:$PATH' UBO_CHECKOUT=/nonexistent run --publish '$WORK/out/a.json' >/dev/null && grep -q '^release create ublock-origin-resources-$VERSION ' '$WORK/gh-called'"
+rm -f "$WORK/gh-called"
+printf 'other' >"$WORK/out/other.json"
+check "--publish of a file that is not the pin publishes nothing" \
+  bash -c "$(declare -f run); ! GH_TOKEN=t PATH='$WORK/bin:$PATH' run --publish '$WORK/out/other.json' >/dev/null 2>&1 && [ ! -e '$WORK/gh-called' ]"
+check "an argument it does not know fails" \
+  bash -c "$(declare -f run); ! run --nope >/dev/null 2>&1"
+
 pin "0.0.1" "$HASH"
 refused "a pin of another version fails" "bump UBO_VERSION"
 check "the repository's pin is this version's" \

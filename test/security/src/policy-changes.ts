@@ -8,15 +8,9 @@
 import { z } from "zod";
 
 import type { AddedLine } from "./added-line";
-import type { Capability } from "./capabilities";
-import {
-  CAPABILITIES,
-  capabilitiesOf,
-  inPackage,
-  packageOf,
-} from "./capabilities";
 import type { ChangedContent } from "./changed-content";
 import { endpointsIn as endpointsOnLine } from "./endpoints";
+import { inPackage, packageOf } from "./package-of";
 import { PACKAGE_POLICY } from "./policy-file";
 import type { List } from "./use";
 import { COMPUTED } from "./use";
@@ -32,7 +26,7 @@ const MANIFEST = z.object({ policy: PACKAGE_POLICY.optional() });
 
 /** One entry of a package's policy, added, removed or changed. */
 export type PolicyChange = {
-  /** The policy key the entry is under, such as `capabilities`. */
+  /** The policy key the entry is under, such as `env`. */
   readonly key: string;
   readonly op: "added" | "removed" | "changed";
   /** What the package may now do, or no longer does, as a sentence. */
@@ -70,21 +64,6 @@ type Describer = (
   after: PackagePolicy,
   context: Context,
 ) => PolicyChange[];
-
-const CAPABILITY_TITLES: Readonly<
-  Record<Capability, { readonly may: string; readonly not: string }>
-> = {
-  "dynamic-global": {
-    may: "May reach globals by a computed name",
-    not: "No longer reaches globals by a computed name",
-  },
-  environment: {
-    may: "May read environment variables",
-    not: "No longer reads environment variables",
-  },
-  network: { may: "May use the network", not: "No longer uses the network" },
-  process: { may: "May run programs", not: "No longer runs programs" },
-};
 
 const KIND_TITLES: Readonly<Record<string, string>> = {
   "": "Names an address, whose kind nobody has picked yet",
@@ -140,49 +119,6 @@ const keyed = <T>(
             },
           ];
     });
-
-const capabilities: Describer = (before, after, context) =>
-  CAPABILITIES.flatMap((capability): PolicyChange[] => {
-    const was = before.capabilities?.[capability];
-    const is = after.capabilities?.[capability];
-    const titles = CAPABILITY_TITLES[capability];
-    if (was === is) {
-      return [];
-    } else if (was === undefined) {
-      return [
-        {
-          check: "Is the why true, and does the package need it?",
-          key: "capabilities",
-          op: "added",
-          title: `${titles.may} (${capability})`,
-          where: whereIn(context, ({ line, path }) =>
-            capabilitiesOf(path, line).includes(capability),
-          ),
-          why: is ?? "",
-        },
-      ];
-    } else if (is === undefined) {
-      return [
-        {
-          key: "capabilities",
-          op: "removed",
-          title: `${titles.not} (${capability})`,
-          was,
-        },
-      ];
-    } else {
-      return [
-        {
-          check: "Is the new why true?",
-          key: "capabilities",
-          op: "changed",
-          title: `${titles.may} (${capability}), for a new reason`,
-          was,
-          why: is,
-        },
-      ];
-    }
-  });
 
 /** Where the package's code uses what `wanted` picks, as `path:line  text`. */
 const using = (
@@ -504,7 +440,8 @@ const files: Describer = (before, after) =>
 const DESCRIBERS: {
   readonly [K in keyof Required<PackagePolicy>]: Describer | undefined;
 } = {
-  capabilities,
+  // The old format's, no longer read: the next change removes it.
+  capabilities: undefined,
   clusterReason: undefined,
   endpoints,
   env: list("env"),

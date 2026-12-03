@@ -83,7 +83,6 @@ const OPS: Readonly<Record<PolicyChange["op"], string>> = {
 
 /** A policy key's name in the list of findings. */
 const LABELS: Readonly<Record<string, string>> = {
-  capabilities: "capability",
   endpoints: "endpoint",
   env: "environment variable",
   eval: "code run from a string",

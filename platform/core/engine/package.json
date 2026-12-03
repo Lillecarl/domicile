@@ -19,7 +19,83 @@
         "why": "A link in the notifications that report an engine or desktop crash, opened only when the user presses it."
       }
     },
-    "layer": "platform"
+    "env": {
+      "DOMICILE_GUARD_NODE": {
+        "files": {
+          "scripts/guard-electron-node-app/preload.js": 1
+        },
+        "why": "Guard fixture only: tells the test Electron app which check to run."
+      },
+      "XCURSOR_PATH": {
+        "files": {
+          "src/ui/ozone/platform/drm/domicile/drm_cursor_factory.cc": 1
+        },
+        "why": "Finds the user's cursor themes, as other Linux desktops do."
+      },
+      "XDG_DATA_DIRS": {
+        "files": {
+          "src/ui/ozone/platform/drm/domicile/drm_cursor_factory.cc": 1
+        },
+        "why": "Finds cursor themes installed system-wide."
+      },
+      "XDG_DATA_HOME": {
+        "files": {
+          "src/ui/ozone/platform/drm/domicile/drm_cursor_factory.cc": 1
+        },
+        "why": "Finds cursor themes installed for the user."
+      }
+    },
+    "layer": "platform",
+    "network": {
+      "files": {
+        "scripts/guard-app-module-app/app.js": 1,
+        "scripts/guard-domicile-fetch.js": 2,
+        "scripts/guard-shell-web-apis.js": 1,
+        "scripts/guard-webview-app-window-extension/background.js": 1,
+        "src/chrome/browser/domicile/BUILD.gn": 3,
+        "src/chrome/browser/domicile/domicile_ad_blocking.cc": 30,
+        "src/chrome/browser/domicile/domicile_command_socket.cc": 5,
+        "src/chrome/browser/domicile/domicile_electron_certificates.cc": 7,
+        "src/chrome/browser/domicile/domicile_electron_certificates.h": 1,
+        "src/chrome/browser/domicile/domicile_electron_loader.cc": 17,
+        "src/chrome/browser/domicile/domicile_electron_loader.h": 1,
+        "src/chrome/browser/domicile/domicile_electron_network.cc": 21,
+        "src/chrome/browser/domicile/domicile_electron_page.cc": 2,
+        "src/chrome/browser/domicile/domicile_electron_socket.cc": 5,
+        "src/chrome/browser/domicile/domicile_electron_storage.cc": 12,
+        "src/chrome/browser/domicile/domicile_electron_web_request.cc": 16,
+        "src/chrome/browser/domicile/domicile_electron_web_request.h": 3,
+        "src/chrome/browser/domicile/domicile_history.cc": 1,
+        "src/chrome/browser/domicile/domicile_page_unloading.cc": 1,
+        "src/chrome/browser/domicile/domicile_prompts.cc": 4,
+        "src/chrome/browser/domicile/domicile_shell_fetch.cc": 16,
+        "src/chrome/browser/domicile/domicile_sign_in.cc": 1,
+        "src/components/domicile/ad_blocking/ad_blocker.cc": 1,
+        "src/components/domicile/ad_blocking/ad_blocker.h": 1,
+        "src/components/domicile/ad_blocking/BUILD.gn": 3,
+        "src/components/domicile/ad_blocking/domains.cc": 1,
+        "src/components/domicile/BUILD.gn": 15,
+        "src/components/domicile/browser/app_channel.cc": 2,
+        "src/components/domicile/browser/app_channel.h": 2,
+        "src/components/domicile/browser/control_channel.cc": 1,
+        "src/components/domicile/browser/control_channel.h": 2,
+        "src/components/domicile/browser/electron_protocol.cc": 1,
+        "src/components/domicile/browser/file_choice.cc": 1,
+        "src/components/domicile/browser/link_tracking_throttle.cc": 1,
+        "src/components/domicile/browser/popup_blocking.cc": 1,
+        "src/components/domicile/browser/portal_file_chooser.cc": 1,
+        "src/components/domicile/browser/shell_dev_server.cc": 10,
+        "src/components/domicile/browser/shell_dev_server.h": 3,
+        "src/components/domicile/browser/shell_fetch.cc": 3,
+        "src/components/domicile/browser/shell_url_loader_factory.cc": 5,
+        "src/components/domicile/browser/shell_url_loader_factory.h": 4,
+        "src/components/domicile/browser/site_privacy.cc": 1,
+        "src/components/domicile/browser/web_view_guest.cc": 5,
+        "src/components/domicile/renderer/cosmetic_filters.cc": 1,
+        "src/content/browser/domicile/domicile_code_cache.cc": 1
+      },
+      "why": "The engine is Chromium: it loads the pages, apps and shell the desktop shows, and its own code makes the requests the network policy lists."
+    }
   },
   "private": true,
   "scripts": {

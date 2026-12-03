@@ -3,7 +3,7 @@
  * objects without checking it out: what `approve` shows beside each policy
  * entry, so an approver reads every place a package uses what it lists.
  */
-import { packageOf } from "./capabilities";
+import { packageOf } from "./package-of";
 import { runCommand } from "./run-command";
 import type { PlacedUse } from "./uses";
 import { readsUses, usesInFile } from "./uses";
@@ -22,8 +22,10 @@ export const rootsOf = (files: readonly string[]): string[] => [
   ...new Set(
     files
       .filter((file) => /(?:^|\/)(?:package\.json|Cargo\.toml)$/u.test(file))
-      .filter((file) => file.includes("/"))
-      .map((file) => file.slice(0, file.lastIndexOf("/"))),
+      // The repository's own manifest makes `.` a package like any other.
+      .map((file) =>
+        file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".",
+      ),
   ),
 ];
 

@@ -4,8 +4,8 @@ import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import type { Engine } from "./engine";
 import { connectEngine, connectEngineWhenUp } from "./engine";
-import type { FakeEngine } from "./engine-fixture";
-import { startFakeEngine } from "./engine-fixture";
+import type { FakeEngine } from "./engine.fixture";
+import { startFakeEngine } from "./engine.fixture";
 
 let fake: FakeEngine | undefined;
 

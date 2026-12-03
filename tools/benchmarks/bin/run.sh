@@ -17,8 +17,10 @@ esac
 
 mkdir -p "$out"
 # The driver keeps each VM's disk and store image under XDG_RUNTIME_DIR, a
-# tmpfs too small for a desktop's store; this puts them on disk.
-machines="$out/.machines"
+# tmpfs too small for a desktop's store; this puts them on disk. Its sockets
+# (virtiofsd's, the VNC one) must fit a socket path's ~108 bytes, so the
+# directory's name doesn't grow with the desktop's.
+machines=$(mktemp -d -p "$(dirname "$out")" .m.XXXX)
 
 # Slack's sign-in fails here, minutes in, rather than after the rest runs.
 if [[ " ${workloads[*]} " == *" chat-"* ]]; then

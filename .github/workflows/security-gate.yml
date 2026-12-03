@@ -3,18 +3,25 @@ name: Security gate
 # Fails a pull request whose changes a person must approve, until that person
 # signs an approval of its head. See test/security/README.md.
 #
-# Safe to run on `pull_request_target`: GitHub runs this file and the checkout
-# from main, never the pull request's copy. The pull request is only read as
-# data (its diff and its comments); nothing from it is installed, built or run.
+# Runs from main on every event: GitHub runs this file and the checkout from
+# main, never the pull request's copy. The pull request is only read as data
+# (its diff and its comments); nothing from it is installed, built or run.
 # Never check out or run the pull request's head here.
+#
+# A push reaches it through security-gate-trigger.yml, a pull request run with
+# no secrets, as `workflow_run`. Not `pull_request_target`, which GitHub blocks
+# on public repositories by default. Nothing from the trigger's run is
+# trusted: only which branch moved, which GitHub reports.
 #
 # The status is posted by the `domicile-gate` GitHub App, and main's ruleset
 # requires `security-gate` from that app. Its key is in the `gate`
 # environment, which only main may use, so a pull request's own workflow
 # cannot post the status.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  # A push to a pull request (security-gate-trigger.yml).
+  workflow_run:
+    workflows: [Security gate trigger]
+    types: [requested]
   # A signed approval arrives as a comment.
   issue_comment:
     types: [created]
@@ -26,28 +33,56 @@ on:
         required: true
         type: number
 
-concurrency:
-  group: security-gate-${{ github.event.pull_request.number || github.event.issue.number || inputs.pull-request }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
   pull-requests: read
   statuses: read
 
 jobs:
+  # Which pull request, without the gate's key. For `workflow_run` GitHub only
+  # names the branch: a fork's pull request isn't listed on the event.
+  find:
+    if: >-
+      github.event_name == 'workflow_run'
+      || github.event_name == 'workflow_dispatch'
+      || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.find.outputs.number }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # From the event, as data: never put these in the script itself.
+          NUMBER: ${{ github.event.issue.number || inputs.pull-request }}
+          OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ -z "$NUMBER" ]; then
+            NUMBER="$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f head="$OWNER:$BRANCH" -f per_page=100 |
+              jq -r --arg sha "$SHA" '[.[] | select(.head.sha == $sha)][0].number // empty')"
+          fi
+          if [ -z "$NUMBER" ]; then
+            # Moved on (that push has its own run) or closed.
+            echo "no open pull request has $OWNER:$BRANCH at $SHA" >&2
+          fi
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+
   # Not named security-gate: GitHub counts this job's check run under the same
   # name as the required status, and a comment's run can't update it.
   run:
     name: Run the security gate
-    if: >-
-      github.event_name == 'pull_request_target'
-      || github.event_name == 'workflow_dispatch'
-      || github.event.issue.pull_request
+    needs: find
+    if: needs.find.outputs.number != ''
+    concurrency:
+      group: security-gate-${{ needs.find.outputs.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     environment: gate
     steps:
-      # main: the default for both events.
+      # main: the default for every event.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history, so the pull request's merge base with main is there.
@@ -63,7 +98,7 @@ jobs:
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pull-request }}
+          PR: ${{ needs.find.outputs.number }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr.json
           head="$(jq -r .head.sha pr.json)"

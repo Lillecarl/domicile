@@ -1,0 +1,23 @@
+name: Security gate trigger
+
+# Starts the security gate (security-gate.yml) for a pull request's push.
+#
+# This run is the pull request's own: it runs the pull request's copy of this
+# file, with no secrets. It does nothing; its start is the signal. The gate
+# runs from main on `workflow_run`, reads the pull request from the API, and
+# trusts nothing from this run but which branch moved.
+#
+# Not `pull_request_target`, which GitHub blocks on public repositories by
+# default: kept blocked, no workflow here can run with secrets on a pull
+# request's event.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "the security gate runs from main, started with this run"

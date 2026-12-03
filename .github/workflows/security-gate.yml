@@ -87,6 +87,9 @@ jobs:
         with:
           # The whole history, so the pull request's merge base with main is there.
           fetch-depth: 0
+          # Without file contents: git fetches those the gate reads as it reads
+          # them. The full 4 GB clone took 1-18 min; this one about 10 s.
+          filter: blob:none
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         # Not from the Actions cache: any job on main can write it, and the

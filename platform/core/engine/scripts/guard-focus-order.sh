@@ -4,8 +4,10 @@
 #
 #   guard-focus-order.sh /build/chromium/src app-then-key
 #   guard-focus-order.sh /build/chromium/src stale-app
+#   guard-focus-order.sh /build/chromium/src touch-scroll
 #
-# guard-focus-app-then-key.sh and guard-focus-stale-app.sh call this; their
+# guard-focus-app-then-key.sh, guard-focus-stale-app.sh and
+# guard-focus-touch-scroll.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
 # the control.
 #
@@ -35,7 +37,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | stale-app) ;;
+  app-then-key | stale-app | touch-scroll) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -138,6 +140,8 @@ if [ "$CASE" = "app-then-key" ] && [ "$NEGATIVE" != "1" ]; then
   DRIVE+=(--at-once)
 elif [ "$CASE" = "stale-app" ] && [ "$NEGATIVE" != "1" ]; then
   DRIVE+=(--guest)
+elif [ "$CASE" = "touch-scroll" ] && [ "$NEGATIVE" = "1" ]; then
+  DRIVE+=(--tap)
 fi
 python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 || {
   annotate_from "$NAME: the input could not be driven" "$DRIVE_LOG"
@@ -190,6 +194,19 @@ if case == "app-then-key":
         verdict(None, "with a second between the press and the key, the key still did not reach term alone (%s), so a failing positive run proves nothing" % said)
     else:
         verdict(None, "A KEY TYPED AS TERM WAS PRESSED WENT ELSEWHERE: %s. The browser kept the page focused until the shell's renderer answered the press" % said)
+elif case == "touch-scroll":
+    touched = drive.get("touched", "")
+    if drive.get("page-pressed") != "false webview":
+        verdict(None, "the press in the page did not give it the focus (%s), so there was no focus for the touch to take" % said)
+    elif control:
+        if touched.split(" ")[0] == "true":
+            verdict("a tap on the shell's background gave the shell's document the focus (%s)" % said, None)
+        else:
+            verdict(None, "a tap on the shell's background left the shell without the focus (%s), so a quiet positive run proves nothing" % said)
+    elif touched == "false webview":
+        verdict("a finger dragged over the shell's background left the focus in the page (%s)" % said, None)
+    else:
+        verdict(None, "A SCROLL TOOK THE FOCUS FROM THE PAGE: after a finger dragged over the shell's background the shell's document says %s. The browser moved the focus at the touch's start, before anything knew it was no tap" % touched)
 else:
     if drive.get("closed", "").split(" ")[0] != "true":
         verdict(None, "closing the browser window did not leave the shell's document with the focus (%s), so the last key had no way to be forwarded" % said)

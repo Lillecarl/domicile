@@ -18,6 +18,7 @@
 //   GUARD answer group=…       `ok` when the popup grouped the tab, found it
 //                              by its group and ungrouped it
 //   GUARD answer debugger=…    the tab's address, read through chrome.debugger
+//                              after it reloaded the tab
 //   GUARD answer removed=…     `gone` when tabs.query no longer listed the
 //                              other window once tabs.remove resolved
 //   GUARD closed name=…        window `a` or `b` was asked to close, and was

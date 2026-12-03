@@ -469,6 +469,11 @@ tab and its frames are still checked, and the shell is never attached to:
 the DevTools target is the guest's own. Off a desk, and for any WebContents
 that is not a desk tab, the checks are Chrome's.
 
+The walk stops at any main frame of the tab, not only the primary one.
+DevTools checks the attach again for a navigation's new main frame before it
+commits, and a refusal there detaches the debugger, so the debugger stays
+attached as the tab navigates.
+
 ### Captures
 
 `tabs.captureVisibleTab` copies the desk's active tab. Chrome's copy waits

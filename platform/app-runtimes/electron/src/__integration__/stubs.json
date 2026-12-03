@@ -36,7 +36,6 @@
     "BaseWindow.setSize": "the desktop sizes windows",
     "BaseWindow.setTitleBarOverlay": "the shell draws the title bar",
     "BaseWindow.setVisibleOnAllWorkspaces": "the desktop owns workspaces",
-    "BrowserView.setBackgroundColor": "the shell draws views",
     "BrowserWindow.blurWebView": "the desktop owns focus",
     "BrowserWindow.setOpacity": "the shell draws windows",
     "crashReporter.getLastCrashReport": "the host sends no crash reports",
@@ -74,7 +73,6 @@
     "WebContents.stopPainting": "no window is offscreen: one that asks is refused, and Electron's answer for a window that isn't",
     "WebContents.toggleDevTools": "the desktop has no devtools for apps",
     "WebContentsView.setBackgroundBlur": "the shell draws views",
-    "WebContentsView.setBackgroundColor": "the shell draws views",
     "WebContentsView.setBorderRadius": "the shell draws views"
   },
   "lies": {

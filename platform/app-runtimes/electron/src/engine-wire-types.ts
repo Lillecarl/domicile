@@ -916,6 +916,20 @@ export type ElectronRequest =
       window: number;
     }
   | {
+      /** A CSS color, such as #RRGGBBAA or rgba(0, 0, 0, 0). One the engine can't read leaves the color as it was, as Electron does. */
+      color: string;
+      type: "set_background_color";
+      /** The window. */
+      window: number;
+    }
+  | {
+      /** The zoom level: 0 is 100%, and each step of 1 zooms by 20% more or less. */
+      level: number;
+      type: "set_zoom_level";
+      /** The window. */
+      window: number;
+    }
+  | {
       type: "enable_preferred_size_mode";
       /** The window. */
       window: number;

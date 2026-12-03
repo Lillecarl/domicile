@@ -109,18 +109,21 @@ describe("a page's navigations", () => {
     say({
       http_response_code: 200,
       http_status_text: "OK",
+      origin: "https://notes.test",
       type: "navigation_committed",
       ...navigation("https://notes.test/b"),
     });
     say({
       http_response_code: -1,
       http_status_text: "",
+      origin: "https://notes.test",
       type: "navigation_committed",
       ...navigation("https://notes.test/b#c", { sameDocument: true }),
     });
     say({
       http_response_code: 404,
       http_status_text: "Not Found",
+      origin: "https://ads.test",
       type: "navigation_committed",
       ...navigation("https://ads.test/", { frame: sub }),
     });
@@ -155,6 +158,7 @@ describe("a page's navigations", () => {
     say({
       http_response_code: 200,
       http_status_text: "OK",
+      origin: "https://ads.test",
       type: "navigation_committed",
       ...navigation("https://ads.test/", { frame: sub }),
     });
@@ -170,12 +174,42 @@ describe("a page's navigations", () => {
     say({
       http_response_code: 200,
       http_status_text: "OK",
+      origin: "https://notes.test",
       type: "navigation_committed",
       ...navigation("https://notes.test/next"),
     });
     expect(
       (frame as unknown as { isDestroyed: () => boolean }).isDestroyed(),
     ).toBe(true);
+  });
+
+  it("gives each frame the origin the engine committed, file:// a file's", () => {
+    const { say, window } = opened();
+    const frames: { origin: string }[] = [];
+    window.webContents.on(
+      "frame-created",
+      (_event: unknown, details: { frame: (typeof frames)[number] }) =>
+        frames.push(details.frame),
+    );
+    say({ frame: sub, main_frame: false, type: "frame_created", window: 1 });
+
+    say({
+      http_response_code: -1,
+      http_status_text: "",
+      origin: "file://",
+      type: "navigation_committed",
+      ...navigation("file:///app/find.html"),
+    });
+    say({
+      http_response_code: -1,
+      http_status_text: "",
+      origin: "null",
+      type: "navigation_committed",
+      ...navigation("data:text/html,a", { frame: sub }),
+    });
+
+    expect(window.webContents.mainFrame.origin).toBe("file://");
+    expect(frames[0]?.origin).toBe("null");
   });
 
   it("reports a frame's load, and the main frame's before did-finish-load", () => {

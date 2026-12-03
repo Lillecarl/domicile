@@ -307,6 +307,20 @@ describe("WebContentsView", () => {
     expect(changes).toBe(2);
   });
 
+  it("gives its page the background color asked, from before it opens", () => {
+    const { sent, WebContentsView } = setUp();
+    const view = new WebContentsView();
+
+    view.setBackgroundColor("#00000000");
+    load(view.webContents, "https://notes.test/find");
+    view.setBackgroundColor("#FFFFFF");
+
+    expect(sent.filter(({ type }) => type === "set_background_color")).toEqual([
+      { color: "#00000000", type: "set_background_color", window: 1 },
+      { color: "#FFFFFF", type: "set_background_color", window: 1 },
+    ]);
+  });
+
   it("hears its own page's IPC, as its webContents", () => {
     const { ipcMain, say, WebContentsView } = setUp();
     const view = new WebContentsView();

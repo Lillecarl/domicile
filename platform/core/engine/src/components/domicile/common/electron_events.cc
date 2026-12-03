@@ -510,6 +510,7 @@ base::DictValue FieldsOf(const EventNavigationCommitted& value) {
     dict.Set("initiator", ValueOf(*value.initiator));
   }
   dict.Set("main_frame", ValueOf(value.main_frame));
+  dict.Set("origin", ValueOf(value.origin));
   dict.Set("same_document", ValueOf(value.same_document));
   dict.Set("url", ValueOf(value.url));
   dict.Set("window", ValueOf(value.window));

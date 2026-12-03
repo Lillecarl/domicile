@@ -1507,10 +1507,12 @@ TEST(ElectronProtocolTest, NavigationEventsAreOneLineEach) {
                 ElectronNavigationCommit{
                     .navigation = {.url = GURL("https://a.test/#b"),
                                    .same_document = true},
+                    .origin = "https://a.test",
                     .http_response_code = 200,
                     .http_status_text = "OK"}),
             R"({"http_response_code":200,"http_status_text":"OK",)"
-            R"("main_frame":false,"same_document":true,)"
+            R"("main_frame":false,"origin":"https://a.test",)"
+            R"("same_document":true,)"
             R"("type":"navigation_committed","url":"https://a.test/#b",)"
             R"("window":2})"
             "\n");

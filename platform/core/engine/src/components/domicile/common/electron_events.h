@@ -376,6 +376,9 @@ struct EventNavigationCommitted {
   // The frame that started the navigation; left out for none.
   std::optional<Frame> initiator;
   bool main_frame = false;
+  // The frame's committed origin, as Chromium serializes it: file:// for a
+  // file, null for an opaque one.
+  std::string origin;
   bool same_document = false;
   std::string url;
   // The window, numbered by the host from 1.

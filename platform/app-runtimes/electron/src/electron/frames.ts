@@ -15,6 +15,8 @@ export type IdentifiedFrame = {
 /** A frame of a page but its main frame, as Electron's events give one. */
 export class SubFrame<Top> {
   url = "";
+  /** Its document's origin, as the engine committed it. */
+  origin = "null";
   /** Its document went with the main frame's, and it with it. */
   #gone = false;
 
@@ -24,9 +26,6 @@ export class SubFrame<Top> {
     readonly top: Top,
   ) {}
 
-  get origin() {
-    return URL.canParse(this.url) ? new URL(this.url).origin : "";
-  }
   get detached() {
     return this.#gone;
   }

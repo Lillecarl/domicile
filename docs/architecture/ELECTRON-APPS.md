@@ -175,7 +175,9 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     into the window's `set_views`, bottom first, each at its holders'
     corners added up and hidden while any holder is. A plain `View` has no
     page and only places what it holds; the shell draws its background,
-    corners and blur (`setBackgroundColor` and kin do nothing). A view isn't
+    corners and blur (`setBackgroundColor` and kin do nothing). A
+    `WebContentsView`'s `setBackgroundColor` is its page's base background
+    color, so a transparent overlay shows what is under it. A view isn't
     clipped to its holder's bounds. A view can't hold itself, a view that
     holds it, or a window's content view.
   - **Content view:** a `BrowserWindow`'s `contentView` is a `View` for its

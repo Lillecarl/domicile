@@ -154,6 +154,8 @@ expect "a tab the debugger cannot read is a failure" "fail" \
   "$(verdict "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0 1")"
 expect "and names the walk up into the shell" "yes" \
   "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0 1" "domicile_desk::IsDeskTab")"
+expect "and names the attach checked again as the tab navigates" "yes" \
+  "$(says "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 0 1" "OutermostFrameOfTab")"
 expect "in the control too" "fail" \
   "$(verdict "control 1 1 1 1 1 0 1 0 1 1 1 1 1 0 1")"
 
@@ -232,6 +234,9 @@ expect "and groups the tab it found in its window, as Claude in Chrome does" "ye
     "$FIXTURE/popup.js" && echo yes || echo no)"
 expect "and refuses a group id of 0, which Chrome never gives" "yes" \
   "$(grep -qF 'if (!(id > 0))' "$FIXTURE/popup.js" && echo yes || echo no)"
+expect "and reloads the tab with the debugger attached, as Claude in Chrome navigates" "yes" \
+  "$(grep -qF 'expression: "location.reload()"' "$FIXTURE/popup.js" &&
+    grep -qF 'devtools.onDetach.addListener' "$FIXTURE/popup.js" && echo yes || echo no)"
 expect "and may read the answer's url and frames, name a group and attach the debugger" "yes" \
   "$(grep -qF '"permissions": ["debugger", "tabGroups", "tabs", "webNavigation"]' \
     "$FIXTURE/manifest.json" && echo yes || echo no)"

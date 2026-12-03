@@ -253,6 +253,8 @@ bool Read(const base::Value& value, SyntheticInput& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestSendInputEvent& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestSetAudioMuted& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestSetIgnoreMenuShortcuts& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetBackgroundColor& out, Path& at);
+bool ReadFields(const base::DictValue& dict, RequestSetZoomLevel& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestEnablePreferredSizeMode& out, Path& at);
 bool ReadFields(const base::DictValue& dict, RequestSetPageUserAgent& out, Path& at);
 bool Named(std::string_view name, LoginAction& out);
@@ -1832,6 +1834,16 @@ bool ReadFields(const base::DictValue& dict, RequestSetIgnoreMenuShortcuts& out,
          Required(dict, "window", out.window, at);
 }
 
+bool ReadFields(const base::DictValue& dict, RequestSetBackgroundColor& out, Path& at) {
+  return Required(dict, "color", out.color, at) &&
+         Required(dict, "window", out.window, at);
+}
+
+bool ReadFields(const base::DictValue& dict, RequestSetZoomLevel& out, Path& at) {
+  return Required(dict, "level", out.level, at) &&
+         Required(dict, "window", out.window, at);
+}
+
 bool ReadFields(const base::DictValue& dict, RequestEnablePreferredSizeMode& out, Path& at) {
   return Required(dict, "window", out.window, at);
 }
@@ -2047,6 +2059,12 @@ bool ReadFields(const base::DictValue& dict, Request& out, Path& at) {
   }
   if (*tag == "set_ignore_menu_shortcuts") {
     return ReadFields(dict, out.emplace<RequestSetIgnoreMenuShortcuts>(), at);
+  }
+  if (*tag == "set_background_color") {
+    return ReadFields(dict, out.emplace<RequestSetBackgroundColor>(), at);
+  }
+  if (*tag == "set_zoom_level") {
+    return ReadFields(dict, out.emplace<RequestSetZoomLevel>(), at);
   }
   if (*tag == "enable_preferred_size_mode") {
     return ReadFields(dict, out.emplace<RequestEnablePreferredSizeMode>(), at);
@@ -2395,6 +2413,8 @@ bool ReadsRequest(std::string_view type) {
          type == "send_input_event" ||
          type == "set_audio_muted" ||
          type == "set_ignore_menu_shortcuts" ||
+         type == "set_background_color" ||
+         type == "set_zoom_level" ||
          type == "enable_preferred_size_mode" ||
          type == "set_page_user_agent" ||
          type == "login_answer" ||

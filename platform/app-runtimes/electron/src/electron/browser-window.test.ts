@@ -1025,9 +1025,20 @@ describe(createBrowserWindow, () => {
   });
 
   it("gives its main frame, the page's one frame, as a WebFrameMain", () => {
-    const { BrowserWindow, sent } = setUp();
+    const { BrowserWindow, say, sent } = setUp();
     const window = new BrowserWindow();
     void window.loadURL("https://a.test/path");
+    say({
+      frame: { process: 4, routing: 1 },
+      http_response_code: 200,
+      http_status_text: "OK",
+      main_frame: true,
+      origin: "https://a.test",
+      same_document: false,
+      type: "navigation_committed",
+      url: "https://a.test/path",
+      window: 1,
+    });
     sent.length = 0;
     const frame = window.webContents.mainFrame;
 

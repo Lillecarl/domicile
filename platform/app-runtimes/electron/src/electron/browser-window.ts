@@ -383,7 +383,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
       return this.page.url;
     }
     get origin() {
-      return URL.canParse(this.page.url) ? new URL(this.page.url).origin : "";
+      return this.page.origin;
     }
     get top() {
       return this;
@@ -911,8 +911,18 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     readonly goForward = this.navigationHistory.goForward;
     readonly goToIndex = this.navigationHistory.goToIndex;
     readonly goToOffset = this.navigationHistory.goToOffset;
-    zoomFactor = 1;
-    zoomLevel = 0;
+    get zoomFactor() {
+      return this.getZoomFactor();
+    }
+    set zoomFactor(factor: number) {
+      this.setZoomFactor(factor);
+    }
+    get zoomLevel() {
+      return this.getZoomLevel();
+    }
+    set zoomLevel(level: number) {
+      this.setZoomLevel(level);
+    }
     zoomMode: ZoomMode = "default";
     readonly isFocused = () => this.#state?.focused ?? false;
     readonly isLoading = () => this.#state?.loading ?? false;
@@ -996,8 +1006,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
       this.setUserAgent(userAgent);
     }
     readonly isCurrentlyAudible = () => this.pageEvents.isCurrentlyAudible();
-    // The shell zooms pages: the app's zoom is kept, not applied.
-    readonly getZoomFactor = () => this.zoomFactor;
+    readonly getZoomFactor = () => this.pageEvents.getZoomFactor();
     readonly getZoomMode = () => this.zoomMode;
     readonly setZoomMode = (mode: ZoomMode) => {
       if (ZOOM_MODES.includes(mode)) {
@@ -1006,13 +1015,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
         throw new TypeError(`Invalid zoom mode: ${mode}`);
       }
     };
-    readonly getZoomLevel = () => this.zoomLevel;
-    readonly setZoomFactor = (factor: number) => {
-      this.zoomFactor = factor;
-    };
-    readonly setZoomLevel = (level: number) => {
-      this.zoomLevel = level;
-    };
+    readonly getZoomLevel = () => this.pageEvents.getZoomLevel();
+    readonly setZoomFactor = (factor: number) =>
+      this.pageEvents.setZoomFactor(factor);
+    readonly setZoomLevel = (level: number) =>
+      this.pageEvents.setZoomLevel(level);
     readonly setVisualZoomLevelLimits = async (_min: number, _max: number) =>
       undefined;
     readonly setIgnoreMenuShortcuts = (ignore: boolean) =>
@@ -1083,6 +1090,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     abstract readonly isShowing: () => boolean;
     readonly webContents = new WebContents(this);
     url = "";
+    /**
+     * Its document's origin, as the engine committed it. `null`, an opaque
+     * origin's, until a document commits.
+     */
+    origin = "null";
     /** Its page's session. */
     readonly session: Session;
     protected title: string;
@@ -1586,14 +1598,16 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
         case "will_prevent_unload": {
           takeNavigation(
             {
-              committed: (frame, main, url, sameDocument) => {
+              committed: (frame, main, url, origin, sameDocument) => {
                 if (main) {
                   this.url = url;
+                  this.origin = origin;
                   if (!sameDocument) {
                     this.webContents.frames.clear();
                   }
                 } else if (frame instanceof SubFrame) {
                   frame.url = url;
+                  frame.origin = origin;
                 }
               },
               emit: (name, ...args) => this.webContents.emit(name, ...args),
@@ -1856,8 +1870,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
         ? this.#window?.isShowing() === true
         : this.#parent.isShowing());
 
-    /** The shell draws views; the app's color and corners are its own look. */
-    readonly setBackgroundColor = (_color: string) => undefined;
+    /**
+     * The shell draws views; the app's color and corners are its own look. A
+     * view showing a page gives the page the color.
+     */
+    readonly setBackgroundColor = (_color: string): void => undefined;
     readonly setBorderRadius = (_radius: number) => undefined;
     readonly setBackgroundBlur = (_blur: number) => undefined;
 
@@ -2037,6 +2054,11 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     get id() {
       return this.#page.id;
     }
+
+    /** The page's own: what shows where it draws nothing. */
+    override readonly setBackgroundColor = (color: string) => {
+      this.#page.webContents.pageEvents.setBackgroundColor(color);
+    };
 
     protected override placed(at: Rectangle, hidden: boolean) {
       return this.#page.placement(at, hidden);

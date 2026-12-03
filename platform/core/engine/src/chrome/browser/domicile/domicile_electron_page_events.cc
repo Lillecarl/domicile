@@ -20,10 +20,12 @@
 #include "base/time/time.h"
 #include "components/domicile/browser/electron_input.h"
 #include "components/domicile/common/electron_events.h"
+#include "content/public/browser/host_zoom_map.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_view_host.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/common/color_parser.h"
 #include "third_party/blink/public/mojom/devtools/console_message.mojom-shared.h"
 #include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -101,6 +103,21 @@ std::optional<std::string> ElectronPageEvents::Ask(ElectronPageAction action) {
           [&](const ElectronSetIgnoreMenuShortcuts& ignore)
               -> std::optional<std::string> {
             ignore_menu_shortcuts_ = ignore.ignore;
+            return std::nullopt;
+          },
+          [&](const ElectronSetBackgroundColor& background)
+              -> std::optional<std::string> {
+            // As Electron: a color it can't read changes nothing.
+            SkColor color;
+            if (content::ParseCssColorString(
+                    ElectronCssColor(background.color), &color)) {
+              web_contents()->SetPageBaseBackgroundColor(color);
+            }
+            return std::nullopt;
+          },
+          [&](const ElectronSetZoomLevel& zoom) -> std::optional<std::string> {
+            // As Electron: the site's zoom, which its other pages share.
+            content::HostZoomMap::SetZoomLevel(web_contents(), zoom.level);
             return std::nullopt;
           },
           [&](const ElectronEnablePreferredSizeMode&)

@@ -390,6 +390,7 @@ export const electronEventSchema = z.union([
     http_status_text: z.string(),
     initiator: frameSchema.optional(),
     main_frame: z.boolean(),
+    origin: z.string(),
     same_document: z.boolean(),
     type: z.literal("navigation_committed"),
     url: z.string(),

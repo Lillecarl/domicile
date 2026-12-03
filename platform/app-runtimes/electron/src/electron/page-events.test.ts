@@ -153,6 +153,34 @@ describe(PageEvents, () => {
     ]);
   });
 
+  it("zooms the page by level or factor, from before it opens", () => {
+    const { BrowserWindow, sent } = setUp();
+    const window = new BrowserWindow();
+
+    window.webContents.setZoomLevel(1);
+    void window.loadURL("https://notes.test/");
+    window.webContents.zoomFactor = 1.2 ** -2;
+
+    expect(window.webContents.getZoomLevel()).toBeCloseTo(-2);
+    expect(window.webContents.zoomFactor).toBeCloseTo(1.2 ** -2);
+    expect(sent.slice(1)).toEqual([
+      { level: 1, type: "set_zoom_level", window: window.id },
+      {
+        level: expect.closeTo(-2) as unknown as number,
+        type: "set_zoom_level",
+        window: window.id,
+      },
+    ]);
+  });
+
+  it("refuses a zoom factor that isn't above 0, as Electron does", () => {
+    const { window } = opened();
+
+    expect(() => window.webContents.setZoomFactor(0)).toThrow(
+      "'zoomFactor' must be a double greater than 0.0",
+    );
+  });
+
   it("passes on the page's favicons, link, zoom and theme color", () => {
     const { say, window } = opened();
     const heard: unknown[][] = [];

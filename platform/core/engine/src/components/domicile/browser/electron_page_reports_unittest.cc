@@ -163,17 +163,31 @@ TEST(ElectronPageReportsTest, ASentEventIsOneOfElectronsKinds) {
             "send_input_event: `event.x` is not a number");
 }
 
-TEST(ElectronPageReportsTest, ThePagesSoundMenuAndSizeRequests) {
+TEST(ElectronPageReportsTest, ThePagesSoundMenuColorZoomAndSizeRequests) {
   EXPECT_EQ(ActionIn(R"({"type":"set_audio_muted","window":1,"muted":true})"),
             ElectronPageAction(ElectronSetAudioMuted{.muted = true}));
   EXPECT_EQ(ActionIn(R"({"type":"set_ignore_menu_shortcuts","window":1,)"
                      R"("ignore":true})"),
             ElectronPageAction(ElectronSetIgnoreMenuShortcuts{.ignore = true}));
+  EXPECT_EQ(ActionIn(R"({"type":"set_background_color","window":1,)"
+                     R"("color":"#00000000"})"),
+            ElectronPageAction(
+                ElectronSetBackgroundColor{.color = "#00000000"}));
+  EXPECT_EQ(ActionIn(R"({"type":"set_zoom_level","window":1,"level":-0.5})"),
+            ElectronPageAction(ElectronSetZoomLevel{.level = -0.5}));
   EXPECT_EQ(ActionIn(R"({"type":"enable_preferred_size_mode","window":1})"),
             ElectronPageAction(ElectronEnablePreferredSizeMode{}));
   EXPECT_EQ(ActionIn(R"({"type":"set_page_user_agent","window":1,)"
                      R"("user_agent":"Mine/1"})"),
             ElectronPageAction(ElectronSetPageUserAgent{.user_agent = "Mine/1"}));
+}
+
+TEST(ElectronPageReportsTest, AnElectronColorPutsItsAlphaLastForCss) {
+  EXPECT_EQ(ElectronCssColor("#80112233"), "#11223380");
+  EXPECT_EQ(ElectronCssColor("#8123"), "#1238");
+  EXPECT_EQ(ElectronCssColor("#112233"), "#112233");
+  EXPECT_EQ(ElectronCssColor("#123"), "#123");
+  EXPECT_EQ(ElectronCssColor("rgba(0, 0, 0, 0)"), "rgba(0, 0, 0, 0)");
 }
 
 TEST(ElectronPageReportsTest, APageRequestNamesItsWindow) {

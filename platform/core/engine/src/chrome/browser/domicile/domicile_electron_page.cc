@@ -57,6 +57,7 @@
 #include "third_party/blink/public/mojom/frame/find_in_page.mojom.h"
 #include "ui/gfx/geometry/point_conversions.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 
 namespace domicile {
 namespace {
@@ -450,8 +451,11 @@ void ElectronPage::DidFinishNavigation(content::NavigationHandle* navigation) {
     return;
   }
   const net::HttpResponseHeaders* headers = navigation->GetResponseHeaders();
+  const url::Origin& origin =
+      navigation->GetRenderFrameHost()->GetLastCommittedOrigin();
   calls_.navigation_committed.Run(ElectronNavigationCommit{
       .navigation = std::move(navigated),
+      .origin = origin.Serialize(),
       .http_response_code = headers ? headers->response_code() : -1,
       .http_status_text = headers ? headers->GetStatusText() : std::string()});
 }

@@ -34,10 +34,11 @@
 # with `tabs.query({groupId})` and ungroups it, as Claude in Chrome keeps its
 # tabs. Chrome's own find no group on a desk.
 #
-# And it attaches chrome.debugger to the tab and reads the tab's address with
-# Runtime.evaluate, as Claude in Chrome takes screenshots, clicks and types.
-# Chrome's checks walk up from a <webview> to its embedder, the shell, which no
-# extension may attach to (patch 0305).
+# And it attaches chrome.debugger to the tab, reloads the tab and reads its
+# address with Runtime.evaluate, as Claude in Chrome navigates, takes
+# screenshots, clicks and types. Chrome's checks walk up from a <webview> to
+# its embedder, the shell, which no extension may attach to (patch 0305). They
+# run again for a navigation's new page before it is the tab's primary one.
 #
 # Last, it closes the other window with tabs.remove, which the shell answers
 # by removing the element, and asks tabs.query for every tab. As in Chrome,
@@ -49,8 +50,8 @@
 # (WebViewGuestClient.ZoomChanged, as `domicile-zoom-change`); that getZoom
 # read back 1.5; that getAllFrames' top frame is `a`'s address; that
 # detectLanguage was refused; that the popup's group answer is `ok`; that
-# the debugger read the focused window's address; and that the closed window
-# was not listed once tabs.remove resolved.
+# the debugger stayed attached through a reload and read the focused window's
+# address; and that the closed window was not listed once tabs.remove resolved.
 #
 # HOW IT CAN FAIL. NEGATIVE=1 runs the control: the same run, focusing window
 # `b` instead. The answer must be `b`'s and NOT `a`'s, and so must the zoom.
@@ -279,8 +280,8 @@ case "$MEASURED" in
 the <webview> the shell focused, its tabs.setZoom zoomed that window and no \
 other, tabs.getZoom read it back, webNavigation.getAllFrames listed its page, \
 tabs.detectLanguage was refused, the tab was grouped, found by its group and \
-ungrouped, chrome.debugger read its address, and tabs.remove resolved only \
-once the other window was gone"
+ungrouped, chrome.debugger stayed attached through a reload and read its \
+address, and tabs.remove resolved only once the other window was gone"
   ;;
 "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1")
   PASSED="the control is sharp: with the other window focused, the same \
@@ -379,8 +380,10 @@ own tabs.group or tabGroups function still registered over the desk's \
   FAILURE="chrome.debugger did not read the named tab's address -- the GUARD \
 answer debugger= line says what it answered: Cannot access contents of url \
 domicile://shell is Chrome's attach checks walking up from the tab into the \
-shell that embeds it (patch 0305, domicile_desk::IsDeskTab); another address \
-is the debugger attached to some other page"
+shell that embeds it (patch 0305, domicile_desk::IsDeskTab); detached-… is \
+the same walk for the reload's new page, which is not yet the tab's primary \
+main frame (OutermostFrameOfTab); another address is the debugger attached to \
+some other page"
   ;;
 # The debugger is right. What is left is the removal.
 "tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 0" | "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 0")

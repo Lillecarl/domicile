@@ -911,6 +911,10 @@
             "main_frame": {
               "type": "boolean"
             },
+            "origin": {
+              "description": "The frame's committed origin, as Chromium serializes it: file:// for a file, null for an opaque one.",
+              "type": "string"
+            },
             "same_document": {
               "type": "boolean"
             },
@@ -933,6 +937,7 @@
             "url",
             "same_document",
             "main_frame",
+            "origin",
             "http_response_code",
             "http_status_text"
           ],
@@ -4612,6 +4617,46 @@
             }
           },
           "required": ["type", "window", "ignore"],
+          "type": "object"
+        },
+        {
+          "description": "WebContentsView.setBackgroundColor: what shows where the page draws nothing, as its base background color.",
+          "properties": {
+            "color": {
+              "description": "A CSS color, such as #RRGGBBAA or rgba(0, 0, 0, 0). One the engine can't read leaves the color as it was, as Electron does.",
+              "type": "string"
+            },
+            "type": {
+              "const": "set_background_color",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "color"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setZoomLevel: the page's zoom, which Chromium keeps for its site as a tab's.",
+          "properties": {
+            "level": {
+              "description": "The zoom level: 0 is 100%, and each step of 1 zooms by 20% more or less.",
+              "type": "number"
+            },
+            "type": {
+              "const": "set_zoom_level",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "level"],
           "type": "object"
         },
         {

@@ -1478,6 +1478,31 @@ struct RequestSetIgnoreMenuShortcuts {
                          const RequestSetIgnoreMenuShortcuts&) = default;
 };
 
+// WebContentsView.setBackgroundColor: what shows where the page draws nothing,
+// as its base background color.
+struct RequestSetBackgroundColor {
+  // A CSS color, such as #RRGGBBAA or rgba(0, 0, 0, 0). One the engine can't
+  // read leaves the color as it was, as Electron does.
+  std::string color;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const RequestSetBackgroundColor&,
+                         const RequestSetBackgroundColor&) = default;
+};
+
+// webContents.setZoomLevel: the page's zoom, which Chromium keeps for its site
+// as a tab's.
+struct RequestSetZoomLevel {
+  // The zoom level: 0 is 100%, and each step of 1 zooms by 20% more or less.
+  double level = 0;
+  // The window.
+  int32_t window = 0;
+
+  friend bool operator==(const RequestSetZoomLevel&,
+                         const RequestSetZoomLevel&) = default;
+};
+
 // webPreferences.enablePreferredSizeMode: the page says preferred_size from now
 // on.
 struct RequestEnablePreferredSizeMode {
@@ -1601,6 +1626,8 @@ using Request = std::variant<
     RequestSendInputEvent,
     RequestSetAudioMuted,
     RequestSetIgnoreMenuShortcuts,
+    RequestSetBackgroundColor,
+    RequestSetZoomLevel,
     RequestEnablePreferredSizeMode,
     RequestSetPageUserAgent,
     RequestLoginAnswer,
@@ -1798,6 +1825,12 @@ inline constexpr std::string_view kTypeOf<RequestSetAudioMuted> =
 template <>
 inline constexpr std::string_view kTypeOf<RequestSetIgnoreMenuShortcuts> =
     "set_ignore_menu_shortcuts";
+template <>
+inline constexpr std::string_view kTypeOf<RequestSetBackgroundColor> =
+    "set_background_color";
+template <>
+inline constexpr std::string_view kTypeOf<RequestSetZoomLevel> =
+    "set_zoom_level";
 template <>
 inline constexpr std::string_view kTypeOf<RequestEnablePreferredSizeMode> =
     "enable_preferred_size_mode";

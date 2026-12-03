@@ -1097,6 +1097,9 @@ struct ElectronNavigation {
 // A navigation that committed a document: Electron's did-navigate and kin.
 struct ElectronNavigationCommit {
   ElectronNavigation navigation;
+  // The frame's committed origin, serialized: `file://` for a file, `null`
+  // for an opaque origin. Electron's WebFrameMain.origin.
+  std::string origin;
   // The response's status; -1 and empty when there was none, as for a
   // same-document navigation or a page the app serves without headers.
   int http_response_code = -1;

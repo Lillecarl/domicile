@@ -13,6 +13,7 @@
 
 #include "base/check.h"
 #include "base/json/json_writer.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/types/expected.h"
 #include "base/values.h"
@@ -145,6 +146,15 @@ base::DictValue Written(int window, const ElectronInputEvent& input) {
 }
 
 }  // namespace
+
+std::string ElectronCssColor(std::string_view color) {
+  if (!color.starts_with('#') || (color.size() != 5 && color.size() != 9)) {
+    return std::string(color);
+  }
+  // The alpha digits move from the front to the end.
+  const size_t alpha = (color.size() - 1) / 4;
+  return base::StrCat({"#", color.substr(1 + alpha), color.substr(1, alpha)});
+}
 
 std::string ElectronPageReported(int window, const ElectronPageReport& report) {
   return Line(std::visit(

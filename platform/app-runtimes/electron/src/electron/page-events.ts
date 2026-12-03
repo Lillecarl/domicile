@@ -57,6 +57,8 @@ export type PageEventAction =
         | "send_input_event"
         | "set_audio_muted"
         | "set_ignore_menu_shortcuts"
+        | "set_zoom_level"
+        | "set_background_color"
         | "enable_preferred_size_mode"
         | "set_page_user_agent";
     }
@@ -65,6 +67,9 @@ export type PageEventAction =
       ? Omit<Line, "window">
       : never
     : never;
+
+/** How much each zoom level zooms by, as Chromium's levels go. */
+const ZOOM_STEP = 1.2;
 
 /** console-message's numbers for the levels, Electron's deprecated argument. */
 const LEVELS = { debug: 0, error: 3, info: 1, warning: 2 } as const;
@@ -187,6 +192,9 @@ export class PageEvents {
   #muted = false;
   #audible = false;
   #ignoreMenuShortcuts = false;
+  #zoomLevel = 0;
+  /** The view's background color the app asked for, if it asked. */
+  #backgroundColor: string | undefined;
   #preferredSizeMode = false;
   /** Whether it has each of LISTENED's listeners, as the engine was told. */
   #listening = { events: false, keys: false, mouse: false };
@@ -241,6 +249,15 @@ export class PageEvents {
     if (this.#preferredSizeMode) {
       this.#owner.send({ type: "enable_preferred_size_mode" });
     }
+    if (this.#zoomLevel !== 0) {
+      this.#owner.send({ level: this.#zoomLevel, type: "set_zoom_level" });
+    }
+    if (this.#backgroundColor !== undefined) {
+      this.#owner.send({
+        color: this.#backgroundColor,
+        type: "set_background_color",
+      });
+    }
   };
 
   readonly #toPage = (action: PageEventAction) => {
@@ -276,6 +293,28 @@ export class PageEvents {
   readonly setIgnoreMenuShortcuts = (ignore: boolean) => {
     this.#ignoreMenuShortcuts = ignore;
     this.#toPage({ ignore, type: "set_ignore_menu_shortcuts" });
+  };
+  /**
+   * What shows where a view's page draws nothing, such as a transparent
+   * overlay's padding. The engine reads `color` as Electron does.
+   */
+  readonly setBackgroundColor = (color: string) => {
+    this.#backgroundColor = color;
+    this.#toPage({ color, type: "set_background_color" });
+  };
+  readonly getZoomLevel = () => this.#zoomLevel;
+  /** The engine zooms the page's site, as Chromium zooms a tab's. */
+  readonly setZoomLevel = (level: number) => {
+    this.#zoomLevel = level;
+    this.#toPage({ level, type: "set_zoom_level" });
+  };
+  readonly getZoomFactor = () => ZOOM_STEP ** this.#zoomLevel;
+  readonly setZoomFactor = (factor: number) => {
+    if (factor > 0) {
+      this.setZoomLevel(Math.log(factor) / Math.log(ZOOM_STEP));
+    } else {
+      throw new Error("'zoomFactor' must be a double greater than 0.0");
+    }
   };
   /** webPreferences.enablePreferredSizeMode: preferred-size-changed's. */
   readonly enablePreferredSizeMode = () => {

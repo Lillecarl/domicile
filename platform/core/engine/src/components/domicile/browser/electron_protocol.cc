@@ -1004,6 +1004,18 @@ Read Convert(electron_wire::RequestSetIgnoreMenuShortcuts line) {
       .action = ElectronSetIgnoreMenuShortcuts{.ignore = line.ignore}};
 }
 
+Read Convert(electron_wire::RequestSetBackgroundColor line) {
+  return ElectronPageRequest{
+      .window = line.window,
+      .action = ElectronSetBackgroundColor{.color = std::move(line.color)}};
+}
+
+Read Convert(electron_wire::RequestSetZoomLevel line) {
+  return ElectronPageRequest{
+      .window = line.window,
+      .action = ElectronSetZoomLevel{.level = line.level}};
+}
+
 Read Convert(electron_wire::RequestEnablePreferredSizeMode line) {
   return ElectronPageRequest{.window = line.window,
                              .action = ElectronEnablePreferredSizeMode{}};
@@ -1237,6 +1249,7 @@ std::string ElectronNavigationCommitted(
     const ElectronNavigationCommit& commit) {
   auto event = NavigationEvent<electron_wire::EventNavigationCommitted>(
       window, commit.navigation);
+  event.origin = commit.origin;
   event.http_response_code = commit.http_response_code;
   event.http_status_text = commit.http_status_text;
   return LineOf(event);

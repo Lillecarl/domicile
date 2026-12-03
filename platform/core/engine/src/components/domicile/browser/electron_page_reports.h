@@ -263,6 +263,28 @@ struct ElectronSetIgnoreMenuShortcuts {
                          const ElectronSetIgnoreMenuShortcuts&) = default;
 };
 
+// WebContentsView.setBackgroundColor: the page's base background color, as
+// the app wrote it.
+struct ElectronSetBackgroundColor {
+  std::string color;
+
+  friend bool operator==(const ElectronSetBackgroundColor&,
+                         const ElectronSetBackgroundColor&) = default;
+};
+
+// Electron's CSS color `color` as CSS writes it. Electron's four- and
+// eight-digit hex colors put alpha first (#ARGB, #AARRGGBB); CSS's put it
+// last. Any other color is the same in both.
+std::string ElectronCssColor(std::string_view color);
+
+// webContents.setZoomLevel.
+struct ElectronSetZoomLevel {
+  double level = 0;
+
+  friend bool operator==(const ElectronSetZoomLevel&,
+                         const ElectronSetZoomLevel&) = default;
+};
+
 struct ElectronEnablePreferredSizeMode {
   friend bool operator==(const ElectronEnablePreferredSizeMode&,
                          const ElectronEnablePreferredSizeMode&) = default;
@@ -281,6 +303,8 @@ using ElectronPageAction = std::variant<ElectronListenInput,
                                         ElectronSendInputEvent,
                                         ElectronSetAudioMuted,
                                         ElectronSetIgnoreMenuShortcuts,
+                                        ElectronSetBackgroundColor,
+                                        ElectronSetZoomLevel,
                                         ElectronEnablePreferredSizeMode,
                                         ElectronSetPageUserAgent>;
 

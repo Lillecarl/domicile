@@ -18,9 +18,14 @@ frames against is the tab's. The shell above is no page of the tab's,
 and nothing an extension attaches to through the tab reaches it. Every
 check still applies to the tab and its frames, and off a desk, or for
 any WebContents that is not a desk tab, nothing changes.
+
+Any main frame of the desk tab stops the walk, not only its primary one.
+DevTools checks a navigation's new main frame at ReadyToCommitNavigation,
+before it is primary, and a refusal there detaches the debugger, so the
+debugger stays attached as the tab navigates.
 ---
- .../extensions/api/debugger/debugger_api.cc   | 36 +++++++++++++++----
- 1 file changed, 30 insertions(+), 6 deletions(-)
+ .../extensions/api/debugger/debugger_api.cc   | 39 ++++++++++++++++----
+ 1 file changed, 33 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/extensions/api/debugger/debugger_api.cc b/chrome/browser/extensions/api/debugger/debugger_api.cc
 index e8f6283..e67247f 100644
@@ -34,7 +39,7 @@ index e8f6283..e67247f 100644
  #include "chrome/browser/extensions/extension_service.h"
  #include "chrome/browser/extensions/extension_tab_util.h"
  #include "chrome/browser/lifetime/termination_notification.h"
-@@ -322,16 +323,39 @@ bool ExtensionMayAttachToEmbedderFrame(const Extension& extension,
+@@ -322,16 +323,42 @@ bool ExtensionMayAttachToEmbedderFrame(const Extension& extension,
                                             &page_url, error);
  }
  
@@ -44,12 +49,15 @@ index e8f6283..e67247f 100644
 +// that embeds it is no page of the tab's, and an extension never reaches it
 +// through the tab. Off a desk, or outside a desk tab, this is
 +// GetOutermostMainFrameOrEmbedder().
++//
++// Any main frame of the tab counts, not only its primary one: DevTools
++// checks a navigation's new main frame at ReadyToCommitNavigation, before it
++// is primary, and a refusal there detaches the debugger.
 +content::RenderFrameHost* OutermostFrameOfTab(content::RenderFrameHost* frame) {
 +  for (;;) {
-+    content::WebContents* contents =
-+        content::WebContents::FromRenderFrameHost(frame);
-+    if (frame == contents->GetPrimaryMainFrame() &&
-+        domicile_desk::IsDeskTab(*contents)) {
++    if (frame->GetParentOrOuterDocument() == nullptr &&
++        domicile_desk::IsDeskTab(
++            *content::WebContents::FromRenderFrameHost(frame))) {
 +      return frame;
 +    }
 +    content::RenderFrameHost* up = frame->GetParentOrOuterDocumentOrEmbedder();
@@ -79,7 +87,7 @@ index e8f6283..e67247f 100644
      if (!ExtensionMayAttachToEmbedderFrame(extension, extension_profile, frame,
                                             page_url, error)) {
        return false;
-@@ -419,7 +443,7 @@ bool ExtensionMayAttachToWebContents(const Extension& extension,
+@@ -419,7 +446,7 @@ bool ExtensionMayAttachToWebContents(const Extension& extension,
                                       WebContents& web_contents,
                                       std::string* error) {
    content::RenderFrameHost* main = web_contents.GetPrimaryMainFrame();

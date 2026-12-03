@@ -23,11 +23,15 @@ export type NavigatingPage<Frame> = {
   readonly emit: (name: string, ...args: unknown[]) => void;
   /** The frame the engine names, or null when it names none. */
   readonly frame: (frame: WireFrame | undefined, main: boolean) => Frame | null;
-  /** `frame` committed `url`, in a new document unless `sameDocument`. */
+  /**
+   * `frame` committed `url`, whose origin is `origin`, in a new document unless
+   * `sameDocument`.
+   */
   readonly committed: (
     frame: Frame | null,
     main: boolean,
     url: string,
+    origin: string,
     sameDocument: boolean,
   ) => void;
   /** The main frame failed to load `url`, as did-fail-load says. */
@@ -220,7 +224,13 @@ const committed = <Frame>(
   event: Extract<NavigationEvent, { type: "navigation_committed" }>,
 ) => {
   const frame = page.frame(event.frame, event.main_frame);
-  page.committed(frame, event.main_frame, event.url, event.same_document);
+  page.committed(
+    frame,
+    event.main_frame,
+    event.url,
+    event.origin,
+    event.same_document,
+  );
   const process = event.frame?.process ?? -1;
   const routing = event.frame?.routing ?? -1;
   if (event.same_document) {

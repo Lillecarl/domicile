@@ -3,8 +3,9 @@
 // for its page's language, which a desk refuses. Then it groups the tab, as
 // Claude in Chrome keeps its tabs, finds it by its group and ungroups it, and
 // attaches chrome.debugger to it and reads its address, as Claude in Chrome
-// takes screenshots, clicks and types. Last, it closes the other window with
-// tabs.remove and checks tabs.query no longer lists it.
+// takes screenshots, clicks and types. With the debugger attached it reloads
+// the tab's page, as Claude in Chrome navigates a tab. Last, it closes the
+// other window with tabs.remove and checks tabs.query no longer lists it.
 //
 // The result goes into this page's own address,
 // `?active=<url>&debugger=<url>&frames=<url>&group=<ok>&language=<error>&removed=<gone>&zoom=<f>`,
@@ -143,21 +144,76 @@ const groupAnswer = (found) =>
 
 /**
  * Attaches chrome.debugger to `tab`, reads its page's address with
- * Runtime.evaluate and detaches. Returns the address, or `error-<message>`:
- * a desk tab's embedder is the shell, which the extension may not attach to.
+ * Runtime.evaluate, reloads the page with the debugger attached and detaches.
+ * Returns the address, or `error-<message>`: a desk tab's embedder is the
+ * shell, which the extension may not attach to, and `detached-<reason>` is the
+ * debugger dropped as the tab navigated.
  */
 const debugged = async (tab) => {
   const target = { tabId: tab.id };
   await devtools.attach(target, "1.3");
-  try {
-    const { result } = await devtools.sendCommand(target, "Runtime.evaluate", {
-      expression: "location.href",
-    });
-    return result.value;
-  } finally {
-    await devtools.detach(target);
-  }
+  const { result } = await devtools.sendCommand(target, "Runtime.evaluate", {
+    expression: "location.href",
+  });
+  await reloaded(target);
+  await devtools.detach(target);
+  return result.value;
 };
+
+/**
+ * Reloads the debugged tab's page, as Claude in Chrome navigates a tab, and
+ * resolves once the session hears the new page's script context made. Rejects
+ * with `detached-<reason>` when the debugger is detached first: Chrome checks
+ * the attach again for the new page before it commits.
+ *
+ * The page reloads itself: Page.reload reloads the outermost page, which for a
+ * desk tab is the shell. Nothing is sent to the tab after the reload, so a
+ * later navigation, such as the page's own refresh, cannot cut a reply short.
+ */
+const reloaded = (target) =>
+  new Promise((resolve, reject) => {
+    let navigated = false;
+    const heard = (source, method, params) => {
+      if (source.tabId === target.tabId) {
+        if (method === "Runtime.executionContextsCleared") {
+          navigated = true;
+        }
+        if (
+          navigated &&
+          method === "Runtime.executionContextCreated" &&
+          params.context.auxData.isDefault
+        ) {
+          stop();
+          resolve();
+        }
+      }
+    };
+    const detached = (source, reason) => {
+      if (source.tabId === target.tabId) {
+        stop();
+        reject(new Error(`detached-${reason}`));
+      }
+    };
+    const stop = () => {
+      devtools.onEvent.removeListener(heard);
+      devtools.onDetach.removeListener(detached);
+    };
+    devtools.onEvent.addListener(heard);
+    devtools.onDetach.addListener(detached);
+    // Runtime.enable reports the current page's contexts before it answers,
+    // so a context heard after the reload's clearing is the new page's.
+    devtools
+      .sendCommand(target, "Runtime.enable")
+      .then(() =>
+        devtools.sendCommand(target, "Runtime.evaluate", {
+          expression: "location.reload()",
+        }),
+      )
+      .catch((error) => {
+        stop();
+        reject(error);
+      });
+  });
 
 const debuggerAnswer = (found) =>
   found.length === 1
@@ -196,8 +252,11 @@ if (!new URLSearchParams(location.search).has("active")) {
         framesAnswer(found),
         languageAnswer(found),
         groupAnswer(found),
-        debuggerAnswer(found),
       ])
+        // After the others: the debugger reloads the tab under them.
+        .then((answers) =>
+          debuggerAnswer(found).then((debugged) => [...answers, debugged]),
+        )
         // Last: it closes the other window, which the zoom is checked on.
         .then((answers) =>
           removedAnswer(found).then((gone) => [...answers, gone]),

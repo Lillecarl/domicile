@@ -52,6 +52,10 @@ jobs:
             experimental-features = nix-command flakes
             system-features = nixos-test benchmark big-parallel kvm
             accept-flake-config = true
+            # A download from Domicile's cache sometimes stalls. Resume it after 30 s
+            # without data, not nix's default 300 (seen costing 5-10 min a run).
+            stalled-download-timeout = 30
+            download-attempts = 10
 
       # The assertions are packages' `test:nix`, so they can also be run
       # from a checkout. Bun is here only to run turbo; a nix build has its own

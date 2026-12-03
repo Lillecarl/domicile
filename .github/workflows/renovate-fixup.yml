@@ -38,6 +38,10 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
             accept-flake-config = true
+            # A download from Domicile's cache sometimes stalls. Resume it after 30 s
+            # without data, not nix's default 300 (seen costing 5-10 min a run).
+            stalled-download-timeout = 30
+            download-attempts = 10
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json

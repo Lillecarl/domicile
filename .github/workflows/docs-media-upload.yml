@@ -4,9 +4,12 @@ name: Docs media upload
 # media.domicile-desktop.com (.github/scripts/docs-media-upload.sh).
 #
 # - On a pull request, so its media is there before the site that names it
-#   deploys. As `pull_request_target`, so main's script uploads the pull
-#   request's media files as data; nothing from the pull request runs, and
-#   the R2 keys stay in the `publish` environment, which only main may use.
+#   deploys. Started by docs-media-upload-trigger.yml, a pull request run with
+#   no secrets, as `workflow_run`: main's script uploads the pull request's
+#   media files as data; nothing from the pull request runs, and the R2 keys
+#   stay in the `publish` environment, which only main may use. Not
+#   `pull_request_target`, which GitHub blocks on public repositories by
+#   default.
 # - On a push to main, for media that reached it another way. (Stable only
 #   ever moves to a main commit.)
 # - On dispatch, to fill a new bucket.
@@ -14,9 +17,9 @@ name: Docs media upload
 # Keys are content hashes, so an upload never touches what a deployed site
 # reads.
 on:
-  pull_request_target:
-    paths:
-      - docs/media/**
+  workflow_run:
+    workflows: [Docs media upload trigger]
+    types: [requested]
   push:
     branches: [main]
     paths:
@@ -24,7 +27,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: docs-media-upload-${{ github.event.pull_request.number || github.ref }}
+  group: docs-media-upload-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -35,11 +38,11 @@ jobs:
     runs-on: ubuntu-latest
     # A fork's pull request has no R2 credentials.
     if: >-
-      ${{ github.event_name != 'pull_request_target'
-          || github.event.pull_request.head.repo.full_name == github.repository }}
+      ${{ github.event_name != 'workflow_run'
+          || github.event.workflow_run.head_repository.full_name == github.repository }}
     environment: publish
     steps:
-      # Main's checkout for `pull_request_target`.
+      # Main's checkout for `workflow_run`.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -48,9 +51,10 @@ jobs:
       # it is checked out or run.
       - name: The pull request's media
         id: media
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'workflow_run'
         env:
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          # As GitHub reports it: nothing from the trigger's run is read.
+          HEAD: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           git fetch -q --no-tags --depth=1 origin "$HEAD"

@@ -1,0 +1,20 @@
+name: Docs media upload trigger
+
+# Starts the upload of a pull request's docs/media (docs-media-upload.yml).
+#
+# This run is the pull request's own: it runs the pull request's copy of this
+# file, with no secrets. It does nothing; its start is the signal. The upload
+# runs from main on `workflow_run` and trusts nothing from this run but which
+# commit it was for.
+on:
+  pull_request:
+    paths:
+      - docs/media/**
+
+permissions: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "docs-media-upload.yml uploads from main, started with this run"

@@ -12,8 +12,8 @@
 set -euo pipefail
 
 [ "$#" -gt 0 ] || { echo "usage: npm-claim @domicile-desktop/<name>..." >&2; exit 1; }
-# shellcheck source=/dev/null # npm-otp.sh, beside this or in the store
-source "${NPM_OTP_LIB:-$(dirname "$0")/npm-otp.sh}"
+# shellcheck source=/dev/null # tools/auth/lib/auth.sh, in the tree or the store
+source "${DOMICILE_AUTH_LIB:-$(dirname "$0")/../../auth/lib/auth.sh}"
 npm_login
 # npm reserves `0.0.0-stage` for staged publishes.
 PLACEHOLDER=0.0.0-0

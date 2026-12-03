@@ -18,9 +18,9 @@ lib.genAttrs [ "npm-claim" "npm-claim-cleanup" "npm-trust-env" ] (name:
     # npm: bun has no `dist-tag`, `unpublish` or `trust`. npm 11.10 is the
     # first with `trust`.
     runtimeInputs = [ pkgs.nodejs_latest pkgs.jq ];
-    # The scripts source it beside them when run from the tree.
+    # From the tree, the scripts find it beside their package.
     text = ''
-      NPM_OTP_LIB=${./bin/npm-otp.sh}
+      DOMICILE_AUTH_LIB=${../auth/lib/auth.sh}
       export NPM_TRUST_PACKAGES=${lib.escapeShellArg (lib.concatStringsSep " " published)}
     '' + builtins.readFile ./bin/${name}.sh;
   })

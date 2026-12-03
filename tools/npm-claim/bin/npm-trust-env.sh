@@ -9,11 +9,11 @@
 #   nix run .#npm-trust-env                 every published package
 #   nix run .#npm-trust-env -- @domicile-desktop/<name>...
 # It asks for an npm one-time code, uses it until npm turns it down, then asks
-# for a fresh one (npm-otp.sh).
+# for a fresh one (tools/auth).
 set -euo pipefail
 
-# shellcheck source=/dev/null # npm-otp.sh, beside this or in the store
-source "${NPM_OTP_LIB:-$(dirname "$0")/npm-otp.sh}"
+# shellcheck source=/dev/null # tools/auth/lib/auth.sh, in the tree or the store
+source "${DOMICILE_AUTH_LIB:-$(dirname "$0")/../../auth/lib/auth.sh}"
 
 REPO=cprussin/domicile
 FILE=publish-packages.yml

@@ -2049,6 +2049,13 @@
         "react": "catalog:",
       },
     },
+    "tools/auth": {
+      "name": "@domicile-desktop/auth",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@domicile-desktop/test-runner": "workspace:*",
+      },
+    },
     "tools/benchmarks": {
       "name": "@domicile-desktop/benchmarks",
       "version": "0.0.0",
@@ -2262,6 +2269,8 @@
     "@domicile-desktop/app-settings": ["@domicile-desktop/app-settings@workspace:apps/settings"],
 
     "@domicile-desktop/atspi": ["@domicile-desktop/atspi@workspace:platform/system/atspi"],
+
+    "@domicile-desktop/auth": ["@domicile-desktop/auth@workspace:tools/auth"],
 
     "@domicile-desktop/benchmarks": ["@domicile-desktop/benchmarks@workspace:tools/benchmarks"],
 

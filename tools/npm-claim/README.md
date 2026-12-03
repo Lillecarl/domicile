@@ -18,9 +18,8 @@ nix run github:cprussin/domicile#npm-trust-env [-- @domicile-desktop/<name>...]
 - `bin/npm-trust-env.sh` makes `publish-packages.yml` in the `publish`
   environment the only trusted publisher of each package, every published one
   by default, revoking any other. It skips a package already set.
-- Each runs `npm login` if needed, then writes through `bin/npm-otp.sh`: it
-  asks for an npm one-time code, uses it for every call while npm takes it,
-  and asks for a fresh one only when npm turns it down, until it is done.
+- Each logs in and asks for npm one-time codes through
+  [`tools/auth`](/tools/auth/README.md).
 
 ## Test
 

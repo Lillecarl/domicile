@@ -684,7 +684,9 @@ class WebViewGuest : public mojom::WebViewGuest,
   //   `domicile-focus-request`.
   // - Close: the browser closes a browser window; a shell's own page fires
   //   `domicile-close`.
-  // - New window: the browser opens one.
+  // - New window: the browser opens one in this page's profile and its own
+  //   storage, not this page's partition: an app's partition is the app's,
+  //   and no extension's content scripts run there.
   // See //chrome/browser/domicile/domicile_desk.h.
   void RequestFocus();
   void RequestClose();

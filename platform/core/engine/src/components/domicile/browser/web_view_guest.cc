@@ -3893,7 +3893,17 @@ void WebViewGuest::RequestClose() {
 }
 
 void WebViewGuest::RequestWindow(const GURL& url) {
-  ReportNewWindow(url);
+  // An extension's tab or options page, or DevTools': the asker is only the
+  // desk's active tab, so its partition, an app's when an app has the focus,
+  // is no part of the request. guard-extension-tab-partition.sh checks it.
+  if (!url.is_valid()) {
+    LOG(WARNING) << "domicile: a browser window was asked for with no address "
+                    "to open; refused, and no window is opened.";
+    return;
+  }
+  LOG(INFO) << "domicile: opened a browser window at "
+            << url.possibly_invalid_spec() << " in the profile's own storage.";
+  Host().Open(*guest_contents_->GetBrowserContext(), url, std::nullopt);
 }
 
 void WebViewGuest::RequestPopupWindow(int window_id,

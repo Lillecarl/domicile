@@ -417,7 +417,7 @@ Mutations:
 
 | Call | Handled by |
 |---|---|
-| `tabs.create({url})` | The browser opens a browser window (`domicile_browser_windows.h`). Resolves with the next new tab. |
+| `tabs.create({url})` | The browser opens a browser window (`domicile_browser_windows.h`) in the profile's own storage, never the active tab's partition, which is an app's when an app has the focus. Resolves with the next new tab. |
 | `tabs.update(id, {url})`, `{muted}` | The guest |
 | `tabs.update(id, {active: true})`, `windows.update(id, {focused: true})` | The shell, as `domicile-focus-request` on that element |
 | `tabs.remove(id)` | The browser closes that browser window. A shell's own `<webview src>` gets `domicile-close`. Resolves once every tab is gone, as in Chrome, so a `tabs.query` after it no longer lists them. |

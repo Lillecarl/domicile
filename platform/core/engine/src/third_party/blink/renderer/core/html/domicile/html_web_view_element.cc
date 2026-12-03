@@ -394,12 +394,11 @@ void HTMLWebViewElement::SetFocused(bool received,
   LOG(INFO) << "domicile: <webview> SetFocused received=" << received;
 
   // The embedder's page took the focus back, and the guest did not take it.
-  // The browser focuses the embedder before the renderer sees a press on it
-  // (FocusOwningWebContents) or after its window.focus(), and Blink then
+  // The browser focuses the embedder after its window.focus(), and Blink then
   // restores the focused element, which for a frame owner focuses its frame.
-  // Here that would hand the focus straight back to the guest, under a press
-  // meant for something else. The guest is another WebContents, and the
-  // browser focuses it when it should. guard-webview-page-focus.sh checks this.
+  // Here that would hand the focus straight back to the guest. The guest is
+  // another WebContents, and the browser focuses it when it should.
+  // guard-webview-page-focus.sh checks this.
   if (received && type == mojom::blink::FocusType::kPage) {
     // What HTMLFrameElementBase::SetFocused does before it focuses the frame.
     HTMLFrameOwnerElement::SetFocused(received, type, blur_event_behavior);

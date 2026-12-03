@@ -548,7 +548,10 @@ let
 in
 {
   drivers = builtins.mapAttrs (driver false) (desktops false);
-  # For a host with a GPU, such as crux.
-  gpuDrivers = builtins.mapAttrs (driver true) (desktops true);
+  # For a host with a GPU, such as crux. `domicile-overview` is Domicile under
+  # the `overview` workload alone (see bin/run.sh).
+  gpuDrivers = builtins.mapAttrs (driver true) (
+    desktops true // { domicile-overview = (desktops true).domicile; }
+  );
   inherit run slackMagicLink;
 }

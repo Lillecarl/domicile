@@ -2,16 +2,18 @@
 # Usage: benchmark <desktop> <driver> <output directory> [runs]
 # Writes <output directory>/<desktop>-<workload>-<run>.run.json and each
 # run's screenshots. Slack's workloads need BENCH_SLACK_WORKSPACE and
-# BENCH_SLACK_COOKIE.
+# BENCH_SLACK_COOKIE. `domicile-overview` is Domicile under the `overview`
+# workload alone, which no other desktop runs.
 desktop=$1
 driver=$2
 out=$(realpath -m "$3")
 runs=${4:-3}
 
 workloads=(rest chat-and-web chat-web-and-editor)
-if [ "$desktop" = console ]; then
-  workloads=(rest)
-fi
+case $desktop in
+  console) workloads=(rest) ;;
+  domicile-overview) workloads=(overview) ;;
+esac
 
 mkdir -p "$out"
 # The driver keeps each VM's disk and store image under XDG_RUNTIME_DIR, a
@@ -19,7 +21,7 @@ mkdir -p "$out"
 machines="$out/.machines"
 
 # Slack's sign-in fails here, minutes in, rather than after the rest runs.
-if [ "$desktop" != console ]; then
+if [[ " ${workloads[*]} " == *" chat-"* ]]; then
   slack-magic-link >/dev/null
 fi
 

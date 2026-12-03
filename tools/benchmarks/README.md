@@ -27,6 +27,12 @@ doesn't redraw every second or minute at rest.
 - **rest**: the desktop alone.
 - **chat-and-web**: Slack signed in, and a browser on three pages.
 - **chat-web-and-editor**: the same, plus VSCodium on a project.
+- **overview** (only on `domicile-overview`, a GPU driver for crux:
+  `desktops: ["domicile-overview"]`): six local pages on workspaces 1–3, then a
+  `domicile trace` while the overview opens and closes four times, its first
+  opening included. Writes `overview.pftrace`, a screenshot of the overview
+  and `<run>.overview.json` with each action's time. Measures nothing, so
+  the workflow's summary job fails on such a run.
 
 On Domicile, the pages are browser windows of its engine, and Slack and
 VSCodium run on the engine through `electron-host`. Elsewhere, Chromium,

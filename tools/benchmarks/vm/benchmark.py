@@ -24,6 +24,9 @@ WORKLOADS = {
     "rest": [],
     "chat-and-web": ["slack", "browser"],
     "chat-web-and-editor": ["slack", "browser", "editor"],
+    # Domicile only: a trace of the overview opening and closing over six
+    # windows on three workspaces. See `overview_trace`.
+    "overview": [],
 }
 
 
@@ -413,49 +416,109 @@ def measure():
     return samples, threads
 
 
+# Overview cycles traced, each opening and closing it with a pause between.
+OVERVIEW_CYCLES = 4
+
+
+def overview_trace():
+    """Records the engine with `domicile trace` while the overview opens and
+    closes over six local pages on workspaces 1-3, the first open included.
+    Writes `overview.pftrace`, a screenshot of the overview and each
+    action's seconds from the first to the run's output."""
+    machine.succeed("mkdir -p /tmp/pages")
+    for page in range(6):
+        lines = "".join(f"<p>Line {line} of page {page}, text to raster.</p>" for line in range(120))
+        local = os.path.join(os.path.dirname(RESULT), f"page-{page}.html")
+        with open(local, "w") as file:
+            file.write(f"<title>page {page}</title><body style='background:hsl({page * 60},60%,70%)'>{lines}")
+        machine.copy_from_host(local, f"/tmp/pages/{page}.html")
+    machine.succeed("chmod -R a+rX /tmp/pages")
+
+    def shell(*words):
+        return machine.succeed(session_command(["domicile", "send-shell", *words]))
+
+    for workspace in (1, 2, 3):
+        shell("workspace", str(workspace))
+        for page in (2 * workspace - 2, 2 * workspace - 1):
+            machine.succeed(session_command(["domicile", "open", f"file:///tmp/pages/{page}.html"]))
+            machine.sleep(3)
+    shell("workspace", "1")
+    machine.sleep(30)
+    print(machine.succeed(session_command(["domicile", "list-windows"])))
+    print(shell("get-workspaces"))
+    # It waits 31 s for the engine's processes to attach, then records.
+    recording = OVERVIEW_CYCLES * 6 + 10
+    machine.succeed(
+        f"{session_command(['domicile', 'trace', '--seconds', str(recording), '/tmp/overview.pftrace'])}"
+        " >/tmp/trace.log 2>&1 & echo $! >/tmp/trace.pid"
+    )
+    machine.wait_until_succeeds("grep -q Recording /tmp/trace.log", timeout=dt.timedelta(seconds=90))
+    machine.sleep(3)
+    actions = []
+    started = time.monotonic()
+    for _ in range(OVERVIEW_CYCLES):
+        for action in ("show", "hide"):
+            actions.append({"action": action, "seconds": round(time.monotonic() - started, 3)})
+            shell("overview", action)
+            machine.sleep(3)
+    machine.wait_until_succeeds("! kill -0 $(cat /tmp/trace.pid)", timeout=dt.timedelta(seconds=recording + 60))
+    print(machine.succeed("cat /tmp/trace.log; ls -la /tmp/overview.pftrace"))
+    machine.copy_from_machine("/tmp/overview.pftrace")
+    # Proof of what it drew: the overview open, after the trace.
+    shell("overview", "show")
+    machine.sleep(3)
+    screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-open")
+    shell("overview", "hide")
+    with open(RESULT.replace(".run.json", ".overview.json"), "w") as file:
+        json.dump({"actions": actions}, file, indent=2)
+
+
 machine.start()
 try:
     the_desktop_is_up()
     machine.sleep(SETTLE_SECONDS)
-    for app in WORKLOADS[WORKLOAD]:
-        STARTS[app]()
-    if WORKLOADS[WORKLOAD]:
-        machine.sleep(SETTLE_SECONDS)
-    if WORKLOAD == "rest":
-        # Everything the VM has: the desktop and the same apps on each.
-        MEASURED["storeMib"] = int(machine.succeed("du -sm /nix/store").split()[0])
-    if WORKLOAD == "chat-and-web":
-        # Before the window, so its work isn't measured.
-        smoothness()
-    if DESKTOP["gpu"]:
-        # Proof the desktop draws on the card and not in software: the
-        # guest's GL renderer, and the engines' GPU processes' flags.
-        print(machine.execute("eglinfo -B -p surfaceless 2>&1 | grep -i renderer")[1])
-        print(machine.execute("ps -u alice -o args= | grep -- --type=gpu-process | grep -o -- '--use-[^ ]*\\|--disable-gpu[^ ]*\\|--ozone-platform=[^ ]*' | sort | uniq -c")[1])
-    if DESKTOP["split"] is not None:
-        # Proof of the layout: each group and the windows in it.
-        print(machine.succeed(session_command(["domicile", "send-shell", "get-tree"])))
-    screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}")
-    # Let the screenshot's own work finish before measuring.
-    machine.sleep(INTERVAL_SECONDS)
-    samples, threads = measure()
-    screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-end")
-    result = {
-        "cores": int(machine.succeed("nproc").strip()),
-        "desktop": DESKTOP["name"],
-        "measures": MEASURED,
-        **({"hostTicksPerSecond": os.sysconf("SC_CLK_TCK")} if DESKTOP["gpu"] else {}),
-        "processes": machine.succeed(PROCESSES),
-        "run": RUN,
-        "samples": samples,
-        "threads": threads,
-        "top": json.loads(machine.succeed("bench-top")),
-        "workload": WORKLOAD,
-    }
-    with open(RESULT, "w") as file:
-        json.dump(result, file, indent=2)
-    # The run in the job's log too, readable without the artifact.
-    print(f"result: {json.dumps({**result, 'processes': None})}")
+    if WORKLOAD == "overview":
+        overview_trace()
+    else:
+        for app in WORKLOADS[WORKLOAD]:
+            STARTS[app]()
+        if WORKLOADS[WORKLOAD]:
+            machine.sleep(SETTLE_SECONDS)
+        if WORKLOAD == "rest":
+            # Everything the VM has: the desktop and the same apps on each.
+            MEASURED["storeMib"] = int(machine.succeed("du -sm /nix/store").split()[0])
+        if WORKLOAD == "chat-and-web":
+            # Before the window, so its work isn't measured.
+            smoothness()
+        if DESKTOP["gpu"]:
+            # Proof the desktop draws on the card and not in software: the
+            # guest's GL renderer, and the engines' GPU processes' flags.
+            print(machine.execute("eglinfo -B -p surfaceless 2>&1 | grep -i renderer")[1])
+            print(machine.execute("ps -u alice -o args= | grep -- --type=gpu-process | grep -o -- '--use-[^ ]*\\|--disable-gpu[^ ]*\\|--ozone-platform=[^ ]*' | sort | uniq -c")[1])
+        if DESKTOP["split"] is not None:
+            # Proof of the layout: each group and the windows in it.
+            print(machine.succeed(session_command(["domicile", "send-shell", "get-tree"])))
+        screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}")
+        # Let the screenshot's own work finish before measuring.
+        machine.sleep(INTERVAL_SECONDS)
+        samples, threads = measure()
+        screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-end")
+        result = {
+            "cores": int(machine.succeed("nproc").strip()),
+            "desktop": DESKTOP["name"],
+            "measures": MEASURED,
+            **({"hostTicksPerSecond": os.sysconf("SC_CLK_TCK")} if DESKTOP["gpu"] else {}),
+            "processes": machine.succeed(PROCESSES),
+            "run": RUN,
+            "samples": samples,
+            "threads": threads,
+            "top": json.loads(machine.succeed("bench-top")),
+            "workload": WORKLOAD,
+        }
+        with open(RESULT, "w") as file:
+            json.dump(result, file, indent=2)
+        # The run in the job's log too, readable without the artifact.
+        print(f"result: {json.dumps({**result, 'processes': None})}")
 except Exception:
     # The failure first: a failing step below would hide it.
     traceback.print_exc()

@@ -36,12 +36,12 @@ use tracing::{debug, info, warn};
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-use super::screenshot::{frozen, Shoot};
 use crate::casting::Heard;
 use domicile_casting::{Candidate, Casting, CursorMode, Event, Region, Source, StreamId};
 use domicile_portal::queue::{ask, Queue};
 use domicile_portal::reply::{reply, Replier, Reply};
 use domicile_portal::session;
+use domicile_portal_screenshot::{frozen, Shoot};
 
 /// The `org.freedesktop.impl.portal.ScreenCast` version implemented.
 const INTERFACE_VERSION: u32 = 5;
@@ -1236,11 +1236,11 @@ mod tests {
     use smithay::reexports::calloop::EventLoop;
     use zbus::{ObjectPath, OwnedVariant, Variant};
 
-    use crate::portals::screenshot::{Shoot, Shots};
     use crate::portals::OBJECT_PATH;
     use domicile_casting::{Candidate, Desk, Ended, Event, Region, Request, Source};
     use domicile_host::screenshot::Shot;
     use domicile_portal::testing::connected;
+    use domicile_portal_screenshot::{Shoot, Shots};
 
     const INTERFACE: &str = "org.freedesktop.impl.portal.ScreenCast";
     const SESSION: &str = "/org/freedesktop/portal/desktop/session/1_7/s";

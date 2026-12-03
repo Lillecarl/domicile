@@ -92,7 +92,6 @@
       "HOME": {
         "files": {
           "src/portals/mod.rs": 1,
-          "src/portals/screenshot.rs": 1,
           "src/spawning.rs": 1
         },
         "why": "Finds where to save screenshots and recordings, and the user's home for programs it starts."

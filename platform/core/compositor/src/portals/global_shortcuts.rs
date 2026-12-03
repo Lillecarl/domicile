@@ -522,7 +522,7 @@ mod tests {
                 ),
                 backends,
                 shots: crate::portals::Shots::none(),
-                shell_dialog: crate::portals::screenshot::ShellDialog::default(),
+                shell_dialog: domicile_portal_screenshot::ShellDialog::default(),
                 recordings: None,
             },
             dialogs,

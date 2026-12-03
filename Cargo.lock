@@ -550,6 +550,7 @@ dependencies = [
  "domicile-portal-lockdown",
  "domicile-portal-notification",
  "domicile-portal-print",
+ "domicile-portal-screenshot",
  "domicile-portal-settings",
  "domicile-portal-usb",
  "domicile-portal-wallpaper",
@@ -832,6 +833,23 @@ dependencies = [
  "domicile-protocol",
  "tempfile",
  "thiserror",
+ "tracing",
+ "zbus",
+]
+
+[[package]]
+name = "domicile-portal-screenshot"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "domicile-casting",
+ "domicile-host",
+ "domicile-portal",
+ "domicile-protocol",
+ "domicile-xdg",
+ "libc",
+ "png",
+ "tempfile",
  "tracing",
  "zbus",
 ]

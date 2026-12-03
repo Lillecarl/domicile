@@ -58,7 +58,7 @@ pub struct Shots {
 
 impl Shots {
     /// Shots of a desk that cannot be shot, for tests that take none.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn none() -> Shots {
         Shots {
             shoot: Arc::new(|| Box::pin(async { Err("no desk here".into()) })),
@@ -603,8 +603,9 @@ pub fn in_pictures() -> Save {
 }
 
 /// The contents of `user-dirs.dirs`, if there is one, and the home folder.
-pub(super) fn user_dirs() -> (Option<String>, PathBuf) {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/".into()));
+pub fn user_dirs() -> (Option<String>, PathBuf) {
+    let home =
+        PathBuf::from(domicile_xdg::base_dirs::process_env("HOME").unwrap_or_else(|| "/".into()));
     let config = domicile_xdg::base_dirs::home(
         domicile_xdg::base_dirs::BaseDir::Config,
         &domicile_xdg::base_dirs::process_env,
@@ -623,7 +624,7 @@ fn saving_into(dir: impl Fn() -> PathBuf + Send + Sync + 'static) -> Save {
 }
 
 /// The local time now.
-pub(super) fn now() -> Taken {
+pub fn now() -> Taken {
     // SAFETY: `time` with a null argument only returns the time.
     let seconds = unsafe { libc::time(std::ptr::null_mut()) };
     // SAFETY: all-zero is a valid `tm`, filled below.
@@ -641,7 +642,7 @@ pub(super) fn now() -> Taken {
 }
 
 /// `desk` as the shell's picker shows it.
-pub(super) fn frozen(desk: &Desk) -> FrozenDesk {
+pub fn frozen(desk: &Desk) -> FrozenDesk {
     FrozenDesk {
         frame: data_url("image/png", &encode(&desk.shot)),
         width: desk.shot.width,
@@ -695,8 +696,8 @@ mod tests {
     use zbus::Connection;
     use zbus::{ObjectPath, Variant};
 
-    use crate::portals::OBJECT_PATH;
     use domicile_portal::testing::connected_both;
+    use domicile_portal::OBJECT_PATH;
 
     const INTERFACE: &str = "org.freedesktop.impl.portal.Screenshot";
     const HANDLE: &str = "/org/freedesktop/portal/desktop/request/1_7/s";

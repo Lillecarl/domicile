@@ -63,6 +63,7 @@ domicile-portal-inhibit = { path = "../../portals/inhibit" }
 domicile-portal-lockdown = { path = "../../portals/lockdown" }
 domicile-portal-notification = { path = "../../portals/notification" }
 domicile-portal-print = { path = "../../portals/print" }
+domicile-portal-screenshot = { path = "../../portals/screenshot" }
 domicile-portal-settings = { path = "../../portals/settings" }
 domicile-portal-usb = { path = "../../portals/usb" }
 domicile-portal-wallpaper = { path = "../../portals/wallpaper" }
@@ -132,6 +133,8 @@ features = [
 [dev-dependencies]
 # Names streams by number in tests.
 domicile-casting = { path = "../../media/casting", features = ["testing"] }
+# Shots of a desk that cannot be shot, in tests.
+domicile-portal-screenshot = { path = "../../portals/screenshot", features = ["testing"] }
 # Serves interfaces over a socket pair in tests.
 domicile-portal = { path = "../../portals/core", features = ["testing"] }
 # `p2p` serves the portal interfaces over a socket pair in tests, without a

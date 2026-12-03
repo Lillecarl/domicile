@@ -53,7 +53,6 @@ mod input_capture;
 mod recording;
 mod remote_desktop;
 mod screencast;
-mod screenshot;
 
 pub use clipboard::Selection;
 use clipboard::{Clipboard, Transfers};
@@ -70,6 +69,7 @@ use domicile_portal_inhibit::{Inhibit, Inhibitors};
 use domicile_portal_lockdown::Lockdown;
 use domicile_portal_notification::Notification;
 use domicile_portal_print::Print;
+use domicile_portal_screenshot::{Screenshot, Shoot, Shots};
 use domicile_portal_settings::{color_scheme, Appearance, Settings};
 use domicile_portal_usb::Usb;
 use domicile_portal_wallpaper::{Pictures, Wallpaper};
@@ -78,7 +78,6 @@ use input_capture::{InputCapture, Inputs, Zones};
 use recording::Recordings;
 use remote_desktop::{RemoteDesktop, Remotes};
 use screencast::ScreenCast;
-use screenshot::{Screenshot, Shoot, Shots};
 
 use domicile_portal::OBJECT_PATH;
 
@@ -112,7 +111,7 @@ pub struct Portals {
     backends: Backends,
     shots: Shots,
     /// The shell's own screenshot dialog, while one is up.
-    shell_dialog: screenshot::ShellDialog,
+    shell_dialog: domicile_portal_screenshot::ShellDialog,
     /// `None` in unit tests that cast nothing.
     recordings: Option<Recordings>,
     agents: Arc<domicile_agents::Door>,
@@ -186,7 +185,7 @@ impl Portals {
             ),
             backends,
             shots: Shots::none(),
-            shell_dialog: screenshot::ShellDialog::default(),
+            shell_dialog: domicile_portal_screenshot::ShellDialog::default(),
             recordings: None,
         }
     }
@@ -302,10 +301,10 @@ impl Portals {
     /// Takes a screenshot the shell asked for itself, and returns where it
     /// went. Blocks until then, the dialog included. One asked for while the
     /// shell's dialog is up answers as that dialog does; see
-    /// [`screenshot::ShellDialog`] and [`screenshot::for_the_shell`].
+    /// [`domicile_portal_screenshot::ShellDialog`] and [`domicile_portal_screenshot::for_the_shell`].
     pub fn screenshot(&self, file: Option<PathBuf>) -> Result<Kept, SystemError> {
         let take = || {
-            zbus::block_on(screenshot::for_the_shell(
+            zbus::block_on(domicile_portal_screenshot::for_the_shell(
                 &self.backends.queue,
                 &self.shots,
                 file.clone(),
@@ -318,14 +317,19 @@ impl Portals {
     }
 
     /// Writes a PNG of the desk for an agent. Blocks until then. See
-    /// [`screenshot::for_an_agent`].
+    /// [`domicile_portal_screenshot::for_an_agent`].
     pub fn shoot_desk(
         &self,
         file: PathBuf,
         fit: u32,
         area: Option<domicile_protocol::DeskRect>,
     ) -> Result<domicile_protocol::DeskShot, String> {
-        zbus::block_on(screenshot::for_an_agent(&self.shots, file, fit, area))
+        zbus::block_on(domicile_portal_screenshot::for_an_agent(
+            &self.shots,
+            file,
+            fit,
+            area,
+        ))
     }
 
     /// Records what the shell picks until it stops the recording, and
@@ -344,9 +348,9 @@ impl Portals {
     }
 
     /// Draws a window for the shell's picker to preview. Blocks until it is
-    /// drawn. See [`screenshot::preview`].
+    /// drawn. See [`domicile_portal_screenshot::preview`].
     pub fn preview(&self, window: PreviewedWindow) -> Result<String, SystemError> {
-        zbus::block_on(screenshot::preview(&self.shots, window))
+        zbus::block_on(domicile_portal_screenshot::preview(&self.shots, window))
     }
 
     fn tell(&self, told: Told) {
@@ -529,10 +533,12 @@ pub fn serve(
     backends.pictures = Arc::new(Pictures::load(kept.join("wallpaper")));
     backends.config_home = home(BaseDir::Config, &process_env);
     let shots = Shots {
-        shoot: screenshot::shooting(casting.casting.clone()),
-        shoot_window: screenshot::shooting_windows(casting.casting.clone()),
-        shoot_browser_window: screenshot::shooting_browser_windows(casting.casting.clone()),
-        save: screenshot::in_pictures(),
+        shoot: domicile_portal_screenshot::shooting(casting.casting.clone()),
+        shoot_window: domicile_portal_screenshot::shooting_windows(casting.casting.clone()),
+        shoot_browser_window: domicile_portal_screenshot::shooting_browser_windows(
+            casting.casting.clone(),
+        ),
+        save: domicile_portal_screenshot::in_pictures(),
         copy: {
             let backends = backends.clone();
             Arc::new(move |png| {
@@ -556,7 +562,7 @@ pub fn serve(
         ),
         backends: backends.clone(),
         shots: shots.clone(),
-        shell_dialog: screenshot::ShellDialog::default(),
+        shell_dialog: domicile_portal_screenshot::ShellDialog::default(),
         recordings: Some(Recordings {
             casting: casting.casting.clone(),
             shoot: shots.shoot.clone(),

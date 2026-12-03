@@ -1,0 +1,32 @@
+[package]
+name = "domicile-portal-screenshot"
+description = "The Screenshot portal: a PNG of the desk or one pixel's color, and the shell's and agents' own screenshots, through the casting handle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Shots of a desk that cannot be shot, for another crate's tests.
+testing = []
+
+[dependencies]
+domicile-casting = { path = "../../media/casting" }
+domicile-host = { path = "../../core/host" }
+domicile-portal = { path = "../core" }
+domicile-protocol = { path = "../../core/protocol" }
+domicile-xdg = { path = "../../system/xdg" }
+# The local time a screenshot is named for.
+libc = "0.2"
+tracing = "0.1"
+zbus.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+domicile-portal = { path = "../core", features = ["testing"] }
+png.workspace = true
+tempfile.workspace = true
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

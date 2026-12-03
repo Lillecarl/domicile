@@ -26,10 +26,10 @@ use domicile_protocol::{
 use tracing::debug;
 
 use super::screencast::{captured, chosen, dialog, preview, Selected};
-use super::screenshot::{now, user_dirs, Shoot};
 use domicile_casting::{Candidate, Casting, CursorMode, Event, Source, StreamId};
 use domicile_portal::queue::{ask_unbidden, Queue};
 use domicile_portal::reply::reply;
+use domicile_portal_screenshot::{now, user_dirs, Shoot};
 
 /// The recorder's binary, beside the compositor's.
 const RECORDER: &str = "domicile-recorder";
@@ -386,8 +386,8 @@ mod tests {
     use smithay::reexports::calloop::channel::{channel as calloop_channel, Event as Arrived};
     use smithay::reexports::calloop::EventLoop;
 
-    use crate::portals::screenshot::Shots;
     use domicile_casting::{Ended, Region, Request};
+    use domicile_portal_screenshot::Shots;
 
     const WAIT: Duration = Duration::from_secs(10);
 

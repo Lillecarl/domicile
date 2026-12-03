@@ -256,6 +256,10 @@
       "name": "@domicile-desktop/portal-print",
       "version": "0.0.0",
     },
+    "platform/portals/screenshot": {
+      "name": "@domicile-desktop/portal-screenshot",
+      "version": "0.0.0",
+    },
     "platform/portals/settings": {
       "name": "@domicile-desktop/portal-settings",
       "version": "0.0.0",
@@ -2429,6 +2433,8 @@
     "@domicile-desktop/portal-notification": ["@domicile-desktop/portal-notification@workspace:platform/portals/notification"],
 
     "@domicile-desktop/portal-print": ["@domicile-desktop/portal-print@workspace:platform/portals/print"],
+
+    "@domicile-desktop/portal-screenshot": ["@domicile-desktop/portal-screenshot@workspace:platform/portals/screenshot"],
 
     "@domicile-desktop/portal-settings": ["@domicile-desktop/portal-settings@workspace:platform/portals/settings"],
 

@@ -135,7 +135,8 @@ engine or Smithay:
   compositor, if at all, through a trait of their own (as the Notification
   portal's `History`): `access`, `account`, `app-chooser`, `background`,
   `dynamic-launcher`, `email`, `file-chooser`, `inhibit`, `lockdown`,
-  `notification`, `print`, `settings`, `usb` and `wallpaper`. The
+  `notification`, `print`, `screenshot` (through `domicile-casting`),
+  `settings`, `usb` and `wallpaper`. The
   compositor's `portals/` serves them on its bus name. `print` also holds
   the printing beneath its dialog: CUPS over IPP, the dialog's options in
   GTK's and IPP's names, and Save to PDF.

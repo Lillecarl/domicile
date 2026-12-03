@@ -5,14 +5,12 @@ name: Nix cache
 # promotes, so a config pinned to `stable` substitutes Domicile instead of
 # building it, and nix-build.yml for each push to main, so a pull request
 # substitutes what it left unchanged.
+#
+# No `workflow_dispatch`: a dispatch from main passes `publish`'s branch rule
+# and would then run any commit's scripts with the signing key. To cache again
+# after a failure, re-run the calling run's job.
 on:
   workflow_call:
-    inputs:
-      ref:
-        description: The commit to cache
-        type: string
-        required: true
-  workflow_dispatch:
     inputs:
       ref:
         description: The commit to cache

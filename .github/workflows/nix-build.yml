@@ -58,3 +58,16 @@ jobs:
       - name: Build the desktops
         run: nix build -L --no-link .#manganese .#simple
       - run: bun run turbo run test:nix
+
+  # Adds main's build to Domicile's Nix cache, so a pull request that leaves
+  # the Rust alone substitutes the compositor's release build here and in
+  # e2e.yml instead of repeating it. Only a push: a pull request's run must
+  # never write the cache its own builds are trusted from.
+  cache:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/nix-cache.yml
+    with:
+      ref: ${{ github.sha }}
+    # As stable.yml calls it. The `publish` environment's own secrets reach the
+    # job from its `environment:`; `inherit` covers a key kept at repository level.
+    secrets: inherit

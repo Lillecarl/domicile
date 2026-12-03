@@ -3,7 +3,8 @@ name: Nix cache
 # Add the flake's packages at a commit to Domicile's Nix binary cache
 # (.github/scripts/nix-cache-push.sh). stable.yml calls this for each commit it
 # promotes, so a config pinned to `stable` substitutes Domicile instead of
-# building it.
+# building it, and nix-build.yml for each push to main, so a pull request
+# substitutes what it left unchanged.
 on:
   workflow_call:
     inputs:

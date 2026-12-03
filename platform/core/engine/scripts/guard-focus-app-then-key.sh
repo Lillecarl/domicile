@@ -13,15 +13,23 @@
 #
 # The driver presses in the page first, and the shell's activeElement must then
 # be the `<webview>`. It then writes the press on `term` and the key `a`
-# before it reads any answer. The shell spends 300 ms in its own handler of
-# that press, so the key reaches the browser before the renderer answers.
-# Without that wait the renderer answers between two DevTools commands, and
-# the run passes with or without the race (measured). It asserts that the compositor stand-in was sent
-# the key for `term` once, and that the page heard no `a`.
+# before it reads any answer. The shell spends a while in its own handler of
+# that press: 0, 5, 50 and 300 ms, one engine run each. With a delay the key
+# reaches the browser before the renderer answers. The guard fails if any run
+# fails: a key must not depend on how fast the shell is.
 #
-# Control: NEGATIVE=1 waits a second between the press and the key. The key
-# must then reach `term` alone. That shows the harness sees a key reach `term`,
-# so the positive run differs from it only in the timing.
+# It asserts that the compositor stand-in was sent the key for `term` once,
+# and that the page heard no `a`.
+#
+# Control: NEGATIVE=1 waits a second between the press and the key, at each
+# delay. The key must then reach `term` alone. That shows the harness sees a
+# key reach `term`, so the positive run differs from it only in the timing.
 #
 # See guard-focus-order.sh for the run itself.
-exec "$(cd "$(dirname "$0")" && pwd)/guard-focus-order.sh" "${1:-}" app-then-key
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
+STATUS=0
+for BUSY_MS in 0 5 50 300; do
+  echo "the shell answers a press $BUSY_MS ms late:"
+  BUSY_MS="$BUSY_MS" "$SCRIPTS/guard-focus-order.sh" "${1:-}" app-then-key || STATUS=1
+done
+exit "$STATUS"

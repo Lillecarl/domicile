@@ -3,15 +3,16 @@
 # moves the focus between a native window and a browser window's page.
 #
 #   guard-focus-order.sh /build/chromium/src app-then-key
+#   guard-focus-order.sh /build/chromium/src page-then-key
 #   guard-focus-order.sh /build/chromium/src stale-app
 #   guard-focus-order.sh /build/chromium/src touch-scroll
 #   guard-focus-order.sh /build/chromium/src chrome-button
 #
-# guard-focus-app-then-key.sh, guard-focus-stale-app.sh,
-# guard-focus-touch-scroll.sh and guard-focus-chrome-button.sh call this; their
-# headers say what each case asserts and what its control is. NEGATIVE=1 runs
-# the control. BUSY_MS sets how long the shell takes to answer a press on
-# `term` (300 when not set).
+# guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
+# guard-focus-stale-app.sh, guard-focus-touch-scroll.sh and
+# guard-focus-chrome-button.sh call this; their headers say what each case
+# asserts and what its control is. NEGATIVE=1 runs the control. BUSY_MS sets
+# how long the shell takes to answer a press (300 when not set).
 #
 # The shell is guard-focus-order.js, the input is guard-focus-order-drive.py,
 # and the compositor's end of the control socket is the stand-in
@@ -39,7 +40,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | stale-app | touch-scroll | chrome-button) ;;
+  app-then-key | page-then-key | stale-app | touch-scroll | chrome-button) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -92,6 +93,11 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
   return 1
 }
 
+# Only page-then-key rounds the page's corners: its press must wait on the
+# shell's renderer.
+ROUND=0
+[ "$CASE" = "page-then-key" ] && ROUND=1
+
 python3 "$SCRIPTS/guard-webview-guest-page.py" --port 0 >"$HTTP_LOG" 2>&1 &
 STARTED+=($!)
 wait_for_line 240 "serving" "$HTTP_LOG" || {
@@ -114,7 +120,7 @@ wait_for_line 240 "listening on" "$SOCKET_LOG" || {
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
-  --app="domicile://shell/?busy=${BUSY_MS:-300}&src=http://127.0.0.1:$PORT/page" \
+  --app="domicile://shell/?busy=${BUSY_MS:-300}&round=$ROUND&src=http://127.0.0.1:$PORT/page" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-focus-order.js" \
   --domicile-control-socket="$CONTROL" \
@@ -140,6 +146,9 @@ DEBUG_PORT="$(devtools_port "$PROFILE" "$TRIES")" || {
 DRIVE=(--port "$DEBUG_PORT" --case "$CASE")
 if [ "$CASE" = "app-then-key" ] && [ "$NEGATIVE" != "1" ]; then
   DRIVE+=(--at-once)
+elif [ "$CASE" = "page-then-key" ]; then
+  DRIVE+=(--busy "${BUSY_MS:-300}")
+  [ "$NEGATIVE" != "1" ] && DRIVE+=(--at-once)
 elif [ "$CASE" = "stale-app" ] && [ "$NEGATIVE" != "1" ]; then
   DRIVE+=(--guest)
 elif [ "$CASE" = "touch-scroll" ] && [ "$NEGATIVE" = "1" ]; then
@@ -198,6 +207,15 @@ if case == "app-then-key":
         verdict(None, "with a second between the press and the key, the key still did not reach term alone (%s), so a failing positive run proves nothing" % said)
     else:
         verdict(None, "A KEY TYPED AS TERM WAS PRESSED WENT ELSEWHERE: %s. The browser kept the page focused until the shell's renderer answered the press" % said)
+elif case == "page-then-key":
+    if drive.get("term-pressed", "").split(" ")[0] != "true":
+        verdict(None, "the press on term did not leave the shell's document with the focus (%s), so the page had no focus to take" % said)
+    elif guest_keys == 1 and keys_to_term == 0 and shell_keys == 0:
+        verdict("the key after a press in the rounded page reached the page alone (%s)" % said, None)
+    elif control:
+        verdict(None, "with a second between the press and the key, the key still did not reach the page alone (%s), so a failing positive run proves nothing" % said)
+    else:
+        verdict(None, "A KEY TYPED AS THE PAGE WAS PRESSED WENT ELSEWHERE: %s. The key reached the browser while the shell's renderer still had to say where the press landed, and went to the old focus" % said)
 elif case == "touch-scroll":
     touched = drive.get("touched", "")
     if drive.get("page-pressed") != "false webview":

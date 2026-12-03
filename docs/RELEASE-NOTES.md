@@ -77,6 +77,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Fixes
 
+- A page your shell loads before the compositor's browser profiles reach the engine, as at the desk's start, is blocked as any other: its requests wait for the config's block lists. Its ads loaded. [Ad and tracker blocking](architecture/AD-BLOCKING.md)
 - `chrome.debugger` attaches to a desk tab as to a Chrome tab, and stays attached as the tab navigates. It refused every one with `Cannot access contents of url "domicile://shell/"`, so Claude in Chrome could not take screenshots, click, type or run script. [Extensions](architecture/EXTENSIONS.md#the-debugger)
 - `Page.reload` from `chrome.debugger` on a desk tab reloads the tab. It reloaded the whole shell. [Extensions](architecture/EXTENSIONS.md#the-debugger)
 - `tabs.group` on a desk answers group ids from 1, as Chrome does: Claude in Chrome took the first group's id, 0, as a failure ("Failed to create Chrome tab group"). [Extensions](architecture/EXTENSIONS.md#tab-groups)

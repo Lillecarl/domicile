@@ -3,8 +3,8 @@
 guard-extension-in-private.sh and guard-extension-reload.sh.
 
 It answers the browser's `hello` with a `welcome`, the `browser_profiles` it
-was given as JSON if any, and one `extensions` message naming the directories
-it was given as `unpacked` -- none, for the installer guard's control -- and
+was given as JSON or a desk's defaults (guard_browser_profiles.py), and one
+`extensions` message naming the directories it was given as `unpacked` -- none, for the installer guard's control -- and
 the `settings` it was given, as JSON. A profile's `protections` default to
 all on, as `domicile-config`'s do. That is what the real compositor sends
 at the handshake from a desk's `[browser]` and `[extensions]`, spelled as
@@ -20,30 +20,9 @@ import json
 import os
 import socket
 import sys
+import time
 
-# What `domicile-config` gives a profile whose config names no protections:
-# every one on, and ads blocked on standard, or strict in a private profile.
-# The real compositor always sends them, so a guard's profile that leaves them
-# out gets these, as a desk's would.
-PROTECTIONS = {
-    "block_third_party_cookies": True,
-    "global_privacy_control": True,
-    "hide_local_ip_address": True,
-    "remove_tracking_from_links": True,
-    "hide_device_details": True,
-    "hide_cookie_banners": True,
-    "block_popups": True,
-}
-
-# Unlike a desk's, no filter lists unless the guard names some, so a guard
-# that is not about blocking fetches none.
-BLOCKING = {
-    "block_lists": [],
-    "block_rules": [],
-    "cookie_banner_lists": [],
-    "scriptlet_resources": None,
-    "block_in_electron_apps": False,
-}
+import guard_browser_profiles
 
 
 def send(connection, message):
@@ -53,12 +32,13 @@ def send(connection, message):
     print("sent: %s" % line.strip(), flush=True)
 
 
-def greet(connection, unpacked, settings, profiles):
-    """Send the welcome, the profiles and the list."""
+def greet(connection, unpacked, settings, profiles, profiles_after):
+    """Send the welcome, the profiles `profiles_after` seconds later, and the
+    list."""
     send(connection, {"type": "welcome", "protocol_version": 1})
-    if profiles is not None:
-        send(connection, dict({"type": "browser_profiles"}, **profiles))
-        print("sent the browser profiles", flush=True)
+    time.sleep(profiles_after)
+    send(connection, guard_browser_profiles.message(profiles))
+    print("sent the browser profiles", flush=True)
     send(
         connection,
         {
@@ -80,7 +60,7 @@ def is_hello(line):
     return json.loads(line).get("type") == "hello"
 
 
-def serve(path, unpacked, settings, profiles):
+def serve(path, unpacked, settings, profiles, profiles_after):
     """Accept on `path`, send the welcome and the list on `hello`, and read
     until EOF."""
     if os.path.exists(path):
@@ -106,7 +86,9 @@ def serve(path, unpacked, settings, profiles):
                     line, remainder = remainder.split(b"\n", 1)
                     print("said: %s" % line.decode("utf-8", "replace"), flush=True)
                     if is_hello(line):
-                        greet(connection, unpacked, settings, profiles)
+                        greet(
+                            connection, unpacked, settings, profiles, profiles_after
+                        )
         print("the channel went away", flush=True)
 
 
@@ -128,31 +110,28 @@ def main():
         "--browser-profiles",
         default=None,
         help="the desk's browser profiles, as the message's JSON without its "
-        "type; none sent by default",
+        "type; a desk's defaults, without filter lists, by default",
+    )
+    parser.add_argument(
+        "--profiles-after",
+        type=float,
+        default=0,
+        help="seconds between the welcome and the browser profiles, as a "
+        "compositor slower than the shell's first page; none by default",
     )
     arguments = parser.parse_args()
     profiles = (
         None
         if arguments.browser_profiles is None
-        else json.loads(arguments.browser_profiles)
+        else guard_browser_profiles.completed(json.loads(arguments.browser_profiles))
     )
-    if profiles is not None:
-        profiles = dict(BLOCKING, **profiles)
-    for profile in [] if profiles is None else profiles["profiles"]:
-        ads = "strict" if profile.get("private") else "standard"
-        # A literal, not `dict(..., **given)`: a guard that names
-        # `block_ads_and_trackers` itself would pass it twice.
-        profile["protections"] = {
-            **PROTECTIONS,
-            "block_ads_and_trackers": ads,
-            **profile.get("protections", {}),
-        }
     try:
         serve(
             arguments.socket,
             arguments.unpacked,
             json.loads(arguments.settings),
             profiles,
+            arguments.profiles_after,
         )
     except KeyboardInterrupt:
         return 0

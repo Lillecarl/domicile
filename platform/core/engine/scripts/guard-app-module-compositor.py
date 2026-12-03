@@ -20,6 +20,8 @@ import socket
 import sys
 import threading
 
+import guard_browser_profiles
+
 
 def say(what):
     print(what, flush=True)
@@ -47,6 +49,9 @@ def serve(connection):
         else:
             continue
         connection.sendall((json.dumps(answer) + "\n").encode())
+        if kind == "hello":
+            profiles = guard_browser_profiles.message()
+            connection.sendall((json.dumps(profiles) + "\n").encode())
 
 
 def main():

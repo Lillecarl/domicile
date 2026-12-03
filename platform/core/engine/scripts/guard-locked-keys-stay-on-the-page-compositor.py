@@ -15,6 +15,8 @@ import socket
 import sys
 import time
 
+import guard_browser_profiles
+
 
 def send(connection, message):
     connection.sendall((json.dumps(message) + "\n").encode("utf-8"))
@@ -23,6 +25,7 @@ def send(connection, message):
 
 def greet(connection, locked):
     send(connection, {"type": "welcome", "protocol_version": 1})
+    send(connection, guard_browser_profiles.message())
     for message in [
         {
             "type": "app_appeared",

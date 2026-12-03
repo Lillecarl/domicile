@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "base/byte_size.h"
+#include "base/command_line.h"
 #include "base/files/file_util.h"
 #include "base/files/important_file_writer.h"
 #include "base/functional/bind.h"
@@ -33,6 +34,7 @@
 #include "components/domicile/browser/page_privacy.h"
 #include "components/domicile/browser/popup_blocking.h"
 #include "components/domicile/browser/site_privacy.h"
+#include "components/domicile/common/domicile_scheme.h"
 #include "components/domicile/mojom/cosmetic_filters.mojom.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
@@ -190,7 +192,12 @@ AdBlocking& AdBlocking::Get() {
   return *ad_blocking;
 }
 
-AdBlocking::AdBlocking() {
+AdBlocking::AdBlocking()
+    // A desk's engine, which has a compositor, blocks with what the
+    // compositor's `browser_profiles` name, and its shell can load a page
+    // before they arrive: that page's requests wait for them.
+    : ready_(!base::CommandLine::ForCurrentProcess()->HasSwitch(
+          kDomicileControlSocketSwitch)) {
   base::FilePath user_data;
   CHECK(base::PathService::Get(chrome::DIR_USER_DATA, &user_data));
   kept_dir_ = user_data.AppendASCII("domicile-block-lists");
@@ -645,6 +652,28 @@ std::optional<CheckedIn> CheckedInFor(content::GlobalRenderFrameHostId frame_id,
   return checked;
 }
 
+// Whether `request`, from the frame `frame_id`, can be checked once a blocker
+// is up: a website's request from a website's page, as CheckedInFor reads
+// them. Only these wait for the blocker. The shell's own loads never do: the
+// config they would wait for comes over the channel its page opens.
+bool MayBeChecked(content::GlobalRenderFrameHostId frame_id,
+                  const network::ResourceRequest& request) {
+  if (!(request.url.SchemeIsHTTPOrHTTPS() || request.url.SchemeIsWSOrWSS())) {
+    return false;
+  }
+  content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_id);
+  if (frame == nullptr) {
+    return false;
+  }
+  const GURL page =
+      request.destination == network::mojom::RequestDestination::kDocument
+          ? request.url
+          : content::WebContents::FromRenderFrameHost(frame)
+                ->GetPrimaryMainFrame()
+                ->GetLastCommittedURL();
+  return page.SchemeIsHTTPOrHTTPS();
+}
+
 bool IsDocument(const network::ResourceRequest& request) {
   using network::mojom::RequestDestination;
   return request.destination == RequestDestination::kDocument ||
@@ -1054,6 +1083,11 @@ class AdBlockingURLLoaderFactory final
       mojo::PendingRemote<network::mojom::URLLoaderClient> client,
       const net::MutableNetworkTrafficAnnotationTag& traffic_annotation)
       override {
+    if (!MayBeChecked(frame_, request)) {
+      Start(std::move(loader), request_id, options, request, std::move(client),
+            traffic_annotation);
+      return;
+    }
     AdBlocking::Get().WhenReady(base::BindOnce(
         &AdBlockingURLLoaderFactory::Start, weak_factory_.GetWeakPtr(),
         std::move(loader), request_id, options, request, std::move(client),

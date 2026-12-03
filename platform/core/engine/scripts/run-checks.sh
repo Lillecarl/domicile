@@ -89,6 +89,7 @@ TOGETHER=(
   guard-extension-tray
   guard-webview-history-menu
   guard-ad-blocking
+  guard-ad-blocking-before-config
   guard-webview-history-new-window
   guard-webview-click
   guard-notification-server-late

@@ -29,6 +29,8 @@ import os
 import socket
 import sys
 
+import guard_browser_profiles
+
 # The keyboard, as the compositor's `shell_config` describes it: each keysym
 # and the evdev key it is on. Then `idle`, on the same socket, which tells the
 # page the keyboard has reached it: a chord claimed before that is matched only
@@ -74,7 +76,7 @@ def serve(path):
                     line, remainder = remainder.split(b"\n", 1)
                     print("said: %s" % line.decode("utf-8", "replace"), flush=True)
                     if is_hello(line):
-                        for message in ANSWER:
+                        for message in ANSWER + [guard_browser_profiles.message()]:
                             text = json.dumps(message)
                             connection.sendall((text + "\n").encode("utf-8"))
                             print("sent: %s" % text, flush=True)

@@ -77,7 +77,7 @@ except socket.timeout:
 print(",".join(types))
 EOF
 )"
-expect "the stand-in says idle after the keyboard" "shell_config,idle" "$SAID"
+expect "the stand-in says idle after the keyboard" "shell_config,idle,browser_profiles" "$SAID"
 
 # The page against a fake host and document. Prints when the claim came,
 # relative to the keyboard reaching the page, and when the page said so.

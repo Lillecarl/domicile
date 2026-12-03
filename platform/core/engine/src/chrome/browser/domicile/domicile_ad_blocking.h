@@ -157,8 +157,8 @@ class AdBlocking {
   // an older build, of fewer lists, can finish last.
   int build_ = 0;
   // Whether the blocker is for the config: false from a change until its
-  // first build is up.
-  bool ready_ = true;
+  // first build is up, and in a desk's engine until the first config's is.
+  bool ready_;
   std::vector<base::OnceClosure> waiting_;
   std::map<std::string, std::string> texts_;
   std::map<std::string, base::Time> kept_;

@@ -124,7 +124,7 @@ expect "the wire's browser_profiles line turns extensions on by id" "yes" \
     echo yes || echo no)"
 expect "and the stand-in sends them as that type" "yes" \
   "$(grep -q '"type": "browser_profiles"' \
-    "$SCRIPTS/guard-extension-installer-compositor.py" 2>/dev/null &&
+    "$SCRIPTS/guard_browser_profiles.py" 2>/dev/null &&
     echo yes || echo no)"
 expect "and the guard spells a profile as the wire does" "yes" \
   "$(grep -qF '\"default_private_profile\": \"private\"' "$GUARD" &&

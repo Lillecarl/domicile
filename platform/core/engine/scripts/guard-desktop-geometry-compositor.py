@@ -13,6 +13,8 @@ import os
 import socket
 import sys
 
+import guard_browser_profiles
+
 
 def is_hello(line):
     """Whether `line` is the browser's `hello`.
@@ -50,6 +52,8 @@ def serve(path):
                     if is_hello(line):
                         welcome = {"type": "welcome", "protocol_version": 1}
                         connection.sendall((json.dumps(welcome) + "\n").encode("utf-8"))
+                        profiles = guard_browser_profiles.message()
+                        connection.sendall((json.dumps(profiles) + "\n").encode("utf-8"))
         print("the channel went away", flush=True)
 
 

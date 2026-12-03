@@ -43,6 +43,8 @@ import socket
 import sys
 import time
 
+import guard_browser_profiles
+
 SEQUENCE = [
     {
         "type": "app_appeared",
@@ -147,6 +149,7 @@ def send(connection, message):
 
 def greet(connection):
     send(connection, {"type": "welcome", "protocol_version": 1})
+    send(connection, guard_browser_profiles.message())
     for message in SEQUENCE:
         time.sleep(0.05)
         send(connection, message)

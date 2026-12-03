@@ -14,6 +14,8 @@ import socket
 import sys
 import time
 
+import guard_browser_profiles
+
 # The page listens three seconds in; the first request lands well before that
 # and the second well after.
 SEQUENCE = [
@@ -29,6 +31,7 @@ def send(connection, message):
 
 def greet(connection):
     send(connection, {"type": "welcome", "protocol_version": 1})
+    send(connection, guard_browser_profiles.message())
     for delay, message in SEQUENCE:
         time.sleep(delay)
         send(connection, message)

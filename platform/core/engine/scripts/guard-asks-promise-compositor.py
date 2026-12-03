@@ -13,6 +13,8 @@ import os
 import socket
 import sys
 
+import guard_browser_profiles
+
 def answer(ask):
     if ask.get("type") == "search_files":
         query = ask["query"]
@@ -58,6 +60,7 @@ def serve(path):
                     print("said: %s" % line.decode("utf-8", "replace"), flush=True)
                     if is_hello(line):
                         send(connection, {"type": "welcome", "protocol_version": 1})
+                        send(connection, guard_browser_profiles.message())
                     reply = answer(json.loads(line))
                     if reply is not None:
                         send(connection, reply)

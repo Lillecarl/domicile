@@ -125,8 +125,13 @@ A list is read as uBlock Origin reads it:
 Building is off the UI thread. The lists' rules, about 100,000, build in
 under 100 ms, and a check takes about 2 µs, so there is no cache of the built
 engine. Requests that start while a config's lists are first read and built
-wait for the build, so a page restored at start is blocked like any other. A
-rebuild after a fetch keeps the old blocker until the new one is up.
+wait for the build, so a page restored at start is blocked like any other. In
+a desk's engine (one with `--domicile-control-socket`), a website page's
+requests also wait from the engine's start for the compositor's first
+`browser_profiles`, which name the lists: a shell can load a page before they
+arrive. The shell's own loads never wait, as its page opens the channel the
+config comes over. A rebuild after a fetch keeps the old blocker until the new
+one is up.
 
 ## What is checked
 

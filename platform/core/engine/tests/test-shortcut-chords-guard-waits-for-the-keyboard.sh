@@ -77,7 +77,7 @@ except socket.timeout:
 print(",".join(types))
 EOF
 )"
-expect "the stand-in says idle after the keyboard and the window" "welcome,shell_config,app_appeared,app_inhibits_shortcuts,idle" "$SAID"
+expect "the stand-in says idle after the keyboard and the window" "welcome,browser_profiles,shell_config,app_appeared,app_inhibits_shortcuts,idle" "$SAID"
 
 # The page against a fake host. Prints when the first grab came, relative to
 # the keyboard reaching the page.

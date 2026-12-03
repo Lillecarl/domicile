@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Asserts every engine guard's compositor stand-in says nothing until the
-# browser's `hello`, and answers it.
+# browser's `hello`, and answers it, with `browser_profiles` among its answers.
 #
 # The real compositor waits for `hello`. A stand-in that writes first races the
 # page binding its end of the channel, and the browser drops page-bound lines
-# that win that race.
+# that win that race. A desk's engine holds its pages' requests until the
+# first `browser_profiles` (AdBlocking in domicile_ad_blocking.cc), which the
+# real compositor sends at every handshake.
 #
 # STAND_INS overrides the directory, so the test can run against another copy.
 set -u
@@ -47,14 +49,28 @@ if early:
     sys.exit()
 connection.sendall(b'{"checked":false,"protocol_version":1,"type":"hello"}\n')
 connection.settimeout(5)
-first = connection.makefile("rb").readline()
-print(json.loads(first)["type"] if first else "no answer to hello")
+lines = connection.makefile("rb")
+first = lines.readline()
+if not first:
+    print("no answer to hello")
+    sys.exit()
+profiles = "no-browser-profiles"
+try:
+    line = first
+    while line:
+        if json.loads(line)["type"] == "browser_profiles":
+            profiles = "browser-profiles"
+            break
+        line = lines.readline()
+except socket.timeout:
+    pass
+print("%s %s" % (json.loads(first)["type"], profiles))
 EOF
   )"
   kill "$pid" 2>/dev/null
   wait "$pid" 2>/dev/null
-  want="welcome"
-  [ "$name" = "guard-webview-keyboard-socket.py" ] && want="shell_config"
+  want="welcome browser-profiles"
+  [ "$name" = "guard-webview-keyboard-socket.py" ] && want="shell_config browser-profiles"
   if [ "$got" = "$want" ]; then
     printf '  ok    %s\n' "$name"
   else
@@ -67,8 +83,8 @@ if [ "$COUNT" -lt 2 ]; then
   echo "found $COUNT stand-ins in $STAND_INS" >&2
   exit 1
 elif [ "$FAILED" -eq 0 ]; then
-  echo "every stand-in waits for hello"
+  echo "every stand-in waits for hello and sends browser_profiles"
 else
-  echo "$FAILED stand-ins did not wait for hello" >&2
+  echo "$FAILED stand-ins spoke before hello or sent no browser_profiles" >&2
   exit 1
 fi

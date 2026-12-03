@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+import guard_browser_profiles
+
 
 def send(connection, message):
     connection.sendall((json.dumps(message) + "\n").encode("utf-8"))
@@ -32,6 +34,7 @@ def turn_when_asked(connection, trigger):
 
 def greet(connection, trigger):
     send(connection, {"type": "welcome", "protocol_version": 1})
+    send(connection, guard_browser_profiles.message())
     send(connection, {"type": "theme", "theme": "light"})
     send(connection, {"type": "windows_theme", "theme": "light"})
     if trigger is not None:

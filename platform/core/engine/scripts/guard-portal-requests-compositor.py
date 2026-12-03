@@ -14,6 +14,8 @@ import os
 import socket
 import sys
 
+import guard_browser_profiles
+
 
 def requests():
     return {
@@ -35,6 +37,7 @@ def send(connection, message):
 
 def greet(connection):
     send(connection, {"type": "welcome", "protocol_version": 1})
+    send(connection, guard_browser_profiles.message())
     send(connection, requests())
     send(connection, {"type": "idle", "idle": True})
 

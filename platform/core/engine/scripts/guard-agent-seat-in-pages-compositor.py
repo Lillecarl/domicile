@@ -23,6 +23,8 @@ import sys
 import threading
 import time
 
+import guard_browser_profiles
+
 # The desk's keymap: the keys qwerty has a and b on type b and a. The agent's
 # keys are chosen on it, as the compositor chooses them on the desk's, and the
 # engine's own layout engine, headless, is a qwerty stub that refuses it, as a
@@ -93,6 +95,7 @@ def hear_browser(connection):
             said = json.loads(line)
             if said.get("type") == "hello":
                 send(connection, {"type": "welcome", "protocol_version": 1})
+                send(connection, guard_browser_profiles.message())
                 send(connection, {"type": "keymap", "keymap": KEYMAP})
                 try:
                     CHANNEL.put_nowait(connection)

@@ -4,8 +4,9 @@
 // Claude in Chrome keeps its tabs, finds it by its group and ungroups it, and
 // attaches chrome.debugger to it and reads its address, as Claude in Chrome
 // takes screenshots, clicks and types. With the debugger attached it reloads
-// the tab's page, as Claude in Chrome navigates a tab. Last, it closes the
-// other window with tabs.remove and checks tabs.query no longer lists it.
+// the tab with Page.reload, as Claude in Chrome navigates a tab. Last, it
+// closes the other window with tabs.remove and checks tabs.query no longer
+// lists it.
 //
 // The result goes into this page's own address,
 // `?active=<url>&debugger=<url>&frames=<url>&group=<ok>&language=<error>&removed=<gone>&zoom=<f>`,
@@ -144,7 +145,7 @@ const groupAnswer = (found) =>
 
 /**
  * Attaches chrome.debugger to `tab`, reads its page's address with
- * Runtime.evaluate, reloads the page with the debugger attached and detaches.
+ * Runtime.evaluate, reloads the tab with the debugger attached and detaches.
  * Returns the address, or `error-<message>`: a desk tab's embedder is the
  * shell, which the extension may not attach to, and `detached-<reason>` is the
  * debugger dropped as the tab navigated.
@@ -161,21 +162,24 @@ const debugged = async (tab) => {
 };
 
 /**
- * Reloads the debugged tab's page, as Claude in Chrome navigates a tab, and
- * resolves once the session hears the new page's script context made. Rejects
- * with `detached-<reason>` when the debugger is detached first: Chrome checks
- * the attach again for the new page before it commits.
+ * Reloads the debugged tab with Page.reload, as Claude in Chrome navigates a
+ * tab, and resolves once the session hears the new page's script context
+ * made. Rejects with `detached-<reason>` when the debugger is detached first:
+ * Chrome checks the attach again for the new page before it commits, and a
+ * Page.reload that reloaded the shell destroys the tab.
  *
- * The page reloads itself: Page.reload reloads the outermost page, which for a
- * desk tab is the shell. Nothing is sent to the tab after the reload, so a
- * later navigation, such as the page's own refresh, cannot cut a reply short.
+ * Only a clearing after Page.reload answers counts: it answers once the
+ * reload has started, so an earlier one is the page's own refresh. Nothing is
+ * sent to the tab after the reload, so a later navigation cannot cut a reply
+ * short.
  */
 const reloaded = (target) =>
   new Promise((resolve, reject) => {
+    let reloading = false;
     let navigated = false;
     const heard = (source, method, params) => {
       if (source.tabId === target.tabId) {
-        if (method === "Runtime.executionContextsCleared") {
+        if (reloading && method === "Runtime.executionContextsCleared") {
           navigated = true;
         }
         if (
@@ -204,11 +208,10 @@ const reloaded = (target) =>
     // so a context heard after the reload's clearing is the new page's.
     devtools
       .sendCommand(target, "Runtime.enable")
-      .then(() =>
-        devtools.sendCommand(target, "Runtime.evaluate", {
-          expression: "location.reload()",
-        }),
-      )
+      .then(() => devtools.sendCommand(target, "Page.reload"))
+      .then(() => {
+        reloading = true;
+      })
       .catch((error) => {
         stop();
         reject(error);

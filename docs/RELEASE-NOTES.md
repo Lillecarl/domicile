@@ -78,6 +78,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 ### Fixes
 
 - `chrome.debugger` attaches to a desk tab as to a Chrome tab, and stays attached as the tab navigates. It refused every one with `Cannot access contents of url "domicile://shell/"`, so Claude in Chrome could not take screenshots, click, type or run script. [Extensions](architecture/EXTENSIONS.md#the-debugger)
+- `Page.reload` from `chrome.debugger` on a desk tab reloads the tab. It reloaded the whole shell. [Extensions](architecture/EXTENSIONS.md#the-debugger)
 - `tabs.group` on a desk answers group ids from 1, as Chrome does: Claude in Chrome took the first group's id, 0, as a failure ("Failed to create Chrome tab group"). [Extensions](architecture/EXTENSIONS.md#tab-groups)
 - `tabs.remove` on a desk resolves once the tab is gone, as in Chrome, so a `tabs.query` right after no longer lists it. Your shell's own `<webview src>` must remove itself on `domicile-close` for it to resolve. [Extensions](architecture/EXTENSIONS.md)
 - `tabs.captureVisibleTab` answers for an idle desk tab. It waited for a frame the tab never drew, so Claude in Chrome's GIF recorder hung each action for a minute and recorded nothing. [Extensions](architecture/EXTENSIONS.md#captures)

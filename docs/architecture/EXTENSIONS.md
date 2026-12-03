@@ -474,6 +474,13 @@ DevTools checks the attach again for a navigation's new main frame before it
 commits, and a refusal there detaches the debugger, so the debugger stays
 attached as the tab navigates.
 
+`Page.reload` on a desk tab reloads the tab. Chrome reloads a guest's
+embedder, since a GuestView such as a PDF cannot reload by itself, and a desk
+tab's embedder is the shell. Patch 0309 reloads any inner WebContents' own
+main frame, a `<webview>`'s or an Electron view's, as patch 0276 treats them
+as pages of their own. `Page.navigate` and the history commands already act on
+the tab's own frame tree.
+
 ### Captures
 
 `tabs.captureVisibleTab` copies the desk's active tab. Chrome's copy waits

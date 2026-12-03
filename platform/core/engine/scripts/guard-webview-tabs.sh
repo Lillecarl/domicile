@@ -34,11 +34,14 @@
 # with `tabs.query({groupId})` and ungroups it, as Claude in Chrome keeps its
 # tabs. Chrome's own find no group on a desk.
 #
-# And it attaches chrome.debugger to the tab, reloads the tab and reads its
-# address with Runtime.evaluate, as Claude in Chrome navigates, takes
-# screenshots, clicks and types. Chrome's checks walk up from a <webview> to
-# its embedder, the shell, which no extension may attach to (patch 0305). They
-# run again for a navigation's new page before it is the tab's primary one.
+# And it attaches chrome.debugger to the tab, reads its address with
+# Runtime.evaluate and reloads it with Page.reload, as Claude in Chrome
+# navigates, takes screenshots, clicks and types. Chrome's checks walk up from
+# a <webview> to its embedder, the shell, which no extension may attach to
+# (patch 0305). They run again for a navigation's new page before it is the
+# tab's primary one. Chrome's Page.reload reloads a guest's embedder, here the
+# shell, so the guard counts the shell's loads: one, or something reloaded it
+# (patch 0309).
 #
 # Last, it closes the other window with tabs.remove, which the shell answers
 # by removing the element, and asks tabs.query for every tab. As in Chrome,
@@ -51,7 +54,8 @@
 # read back 1.5; that getAllFrames' top frame is `a`'s address; that
 # detectLanguage was refused; that the popup's group answer is `ok`; that
 # the debugger stayed attached through a reload and read the focused window's
-# address; and that the closed window was not listed once tabs.remove resolved.
+# address; that the closed window was not listed once tabs.remove resolved;
+# and that the shell loaded once.
 #
 # HOW IT CAN FAIL. NEGATIVE=1 runs the control: the same run, focusing window
 # `b` instead. The answer must be `b`'s and NOT `a`'s, and so must the zoom.
@@ -259,9 +263,14 @@ else
   DEBUGGED=$(saw "\"GUARD answer debugger=$B\"")
 fi
 REMOVED=$(saw '"GUARD answer removed=gone"')
+# The shell says it is listening once per load.
+LOADS=$(grep -cF '"GUARD listening"' "$ENGINE_LOG" 2>/dev/null)
+RELOADED=0
+[ "${LOADS:-0}" -gt 1 ] && RELOADED=1
 
 MEASURED="$LEG $SENT $TRAY $SHOWN $FOCUSED $ANSWERED $NAMED_A $NAMED_B \
-$ZOOMED_A $ZOOMED_B $READ $FRAMED $REFUSED $GROUPED $DEBUGGED $REMOVED"
+$ZOOMED_A $ZOOMED_B $READ $FRAMED $REFUSED $GROUPED $DEBUGGED $REMOVED \
+$RELOADED"
 echo
 echo "measured: $MEASURED"
 echo "what the popup answered, and the zoom the windows heard:"
@@ -271,19 +280,27 @@ grep -F -e '"GUARD answer ' -e '"GUARD zoom ' -e '"GUARD closed ' \
 # WHICH END TO BLAME. `platform/core/engine/tests/test-webview-tabs-guard.sh` runs this block
 # directly. MEASURED is "<leg> <sent> <tray> <shown> <focused> <answered>
 # <named-a> <named-b> <zoomed-a> <zoomed-b> <read> <framed> <refused>
-# <grouped> <debugged> <removed>".
+# <grouped> <debugged> <removed> <reloaded>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1")
+# First, whatever else was read: a shell that reloaded opened the popup again,
+# so its readings are not one run's.
+"tabs "*" 1" | "control "*" 1")
+  FAILURE="the shell loaded more than once: the popup's Page.reload on the \
+desk tab reloaded the tab's embedder, the shell, as Chrome's does for a guest \
+(patch 0309, DomicileReloadedFrame), and each new shell opened the popup again"
+  ;;
+"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1 0")
   PASSED="the popup's tabs.query({active: true, currentWindow: true}) named \
 the <webview> the shell focused, its tabs.setZoom zoomed that window and no \
 other, tabs.getZoom read it back, webNavigation.getAllFrames listed its page, \
 tabs.detectLanguage was refused, the tab was grouped, found by its group and \
-ungrouped, chrome.debugger stayed attached through a reload and read its \
-address, and tabs.remove resolved only once the other window was gone"
+ungrouped, chrome.debugger stayed attached through Page.reload and read its \
+address, tabs.remove resolved only once the other window was gone, and the \
+shell loaded once"
   ;;
-"control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1")
+"control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1 0")
   PASSED="the control is sharp: with the other window focused, the same \
 popup named and zoomed that one and not the claim's -- so the claim's answer \
 is focus's, not the first window's or the last's, and its zoom the named tab's"
@@ -382,11 +399,12 @@ answer debugger= line says what it answered: Cannot access contents of url \
 domicile://shell is Chrome's attach checks walking up from the tab into the \
 shell that embeds it (patch 0305, domicile_desk::IsDeskTab); detached-… is \
 the same walk for the reload's new page, which is not yet the tab's primary \
-main frame (OutermostFrameOfTab); another address is the debugger attached to \
-some other page"
+main frame (OutermostFrameOfTab), and detached-target_closed with the shell \
+loaded twice is Page.reload reloading the shell (patch 0309); another address \
+is the debugger attached to some other page"
   ;;
 # The debugger is right. What is left is the removal.
-"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 0" | "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 0")
+"tabs 1 1 1 1 1 1 0 1 0 1 1 1 1 1 0 0" | "control 1 1 1 1 1 0 1 0 1 1 1 1 1 1 0 0")
   FAILURE="tabs.query still listed the other window once tabs.remove \
 resolved, or the removal failed -- the GUARD answer removed= line says what: \
 listed is DeskTabsRemoveFunction answering before the tab is destroyed; \

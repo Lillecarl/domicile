@@ -328,6 +328,30 @@ A client may draw its buffer turned to match a rotated monitor and say so with
   and `e2e-a-window-casts-to-pipewire.sh` casts one upright. No check covers a
   turned dmabuf, because none has a render node.
 
+## Opaque windows
+
+A window's quad is drawn opaque when its buffer has no alpha, or when its
+client declared the whole window opaque (`wl_surface.set_opaque_region`).
+Otherwise viz blends it, and draws the page's tiles under it in every frame
+the window changes.
+
+- **Compositor:** at each commit, `opaque_region.rs` checks the committed
+  region covers the window: its geometry clipped to the surface, as the crop
+  takes it. Its rectangles apply in order, so a subtracted one leaves a hole.
+  `domicile_surface_set_opaque` tells the engine of a change, and again when a
+  surface is brokered, as after an engine restart.
+- **Engine:** each submit keeps the answer set before it, as it keeps the
+  subsurfaces, and `SubmitNow` draws the quad with `contents_opaque` and no
+  blending.
+- **Why:** terminals draw into ARGB buffers and declare them opaque. Measured
+  on an Arc A380 at 2560x1440 (2026-12-01), with one character of a kitty
+  window changing ten times a second: viz drew the window's area three times a
+  frame (`--show-overdraw-feedback`), and the engine's GPU time per update was
+  ten times niri's for the same window (2.6% against 0.26% of the render
+  engine).
+- **Older engines** lack the symbol. The compositor logs an error and the
+  window blends.
+
 ## What is open
 
 ### A sibling submitted before a move
@@ -376,6 +400,12 @@ GBM buffer and submits that (`uploads.rs`, `shm_upload.rs`).
   previous commit in the same format, only the client's damage is uploaded.
   Smithay keeps a cached texture's format, so a new format at the same size
   skips the cache.
+- **Only what a GBM buffer misses is copied into it.** Each of a window's
+  buffers keeps the box that changed since it was last drawn (`Stale` in
+  `uploads.rs`), and a commit draws its damage plus that box. A new buffer,
+  unknown damage or a failed copy draws it whole. Copying the whole buffer
+  for a one-cell change cost 0.44 % of an Arc A380's render engine for foot at
+  10 Hz (2026-12-01).
 - **The copy is fenced, not waited for.** The compositor submits with the
   draw's sync_file (`domicile_surface_submit_fenced`). The browser gives the
   fence to the SharedImage (`FenceBuffer`, `UpdateSharedImage`) and returns a

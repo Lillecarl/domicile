@@ -104,6 +104,28 @@ TEST(DeskGeometryTest, ALayoutWhereEveryDisplaySleepsKeepsTheDesk) {
             std::vector<DeskPlace>({kLaptop, kRight}));
 }
 
+TEST(DeskGeometryTest, OnlyALayoutThatLightsNoDisplayIsABlank) {
+  DeskPlace asleep = kRight;
+  asleep.lit = false;
+  EXPECT_TRUE(IsBlank(std::vector<DeskPlace>({asleep})));
+  EXPECT_TRUE(IsBlank(std::vector<DeskPlace>()));
+  EXPECT_FALSE(IsBlank(std::vector<DeskPlace>({kLaptop, asleep})));
+  // An empty layout lights every display where the hardware put it.
+  EXPECT_FALSE(IsBlank(std::nullopt));
+}
+
+TEST(DeskGeometryTest, ABlankHidesTheShellAtEveryReconcile) {
+  // A shell window opened during the blank sleeps too.
+  EXPECT_EQ(ShellSleepFor(/*blank=*/true, /*asleep=*/true), ShellSleep::kHide);
+  EXPECT_EQ(ShellSleepFor(/*blank=*/true, /*asleep=*/false), ShellSleep::kHide);
+}
+
+TEST(DeskGeometryTest, TheFirstLitLayoutAfterABlankShowsTheShell) {
+  EXPECT_EQ(ShellSleepFor(/*blank=*/false, /*asleep=*/true), ShellSleep::kShow);
+  EXPECT_EQ(ShellSleepFor(/*blank=*/false, /*asleep=*/false),
+            ShellSleep::kNothing);
+}
+
 TEST(DeskGeometryTest, NoDisplaysIsNoDesk) {
   EXPECT_EQ(DeskGeometryOf({}), std::nullopt);
 }

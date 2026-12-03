@@ -19,6 +19,10 @@
 //! display draws at once, so a client paced by that draws as fast as it can,
 //! hundreds of frames a second, for a cast that reads at most
 //! [`MAX_FRAMERATE`]. That load stalls the engine, the compositor and the cast.
+//!
+//! While every screen is dark, every window holds its callbacks as a hidden
+//! one does ([`HeldFrames::set_dark`]), and the trickle runs. A shown window a
+//! cast shows draws on.
 
 use std::time::Duration;
 
@@ -46,6 +50,9 @@ pub struct Recast<C> {
     pub released: Vec<(String, Vec<C>)>,
     /// Hidden windows no cast shows any more. They are suspended again.
     pub held: Vec<String>,
+    /// What shown windows a cast started showing held through the dark, to
+    /// send now.
+    pub drawn: Vec<C>,
 }
 
 /// The callbacks held for each hidden window, by app id.
@@ -58,6 +65,9 @@ pub struct HeldFrames<C> {
     trickling: bool,
     /// Whether the beat timer is armed.
     beating: bool,
+    /// While every screen is dark, each window's held callbacks, by app id.
+    /// `None` while a screen is lit.
+    dark: Option<HashMap<String, Vec<C>>>,
 }
 
 impl<C> HeldFrames<C> {
@@ -67,6 +77,7 @@ impl<C> HeldFrames<C> {
             cast: HashSet::new(),
             trickling: false,
             beating: false,
+            dark: None,
         }
     }
 
@@ -76,16 +87,37 @@ impl<C> HeldFrames<C> {
         match self.hidden.entry(window.to_string()) {
             Entry::Occupied(_) => false,
             Entry::Vacant(vacant) => {
-                vacant.insert(Vec::new());
+                // What it held through the dark now waits for it to be shown.
+                let held = self
+                    .dark
+                    .as_mut()
+                    .and_then(|dark| dark.remove(window))
+                    .unwrap_or_default();
+                vacant.insert(held);
                 !self.cast.contains(window)
             }
         }
     }
 
     /// The page draws `window` again: the callbacks held for it, or `None`
-    /// when it was not hidden.
+    /// when it was not hidden. While every screen is dark they keep waiting,
+    /// for a screen to light, unless a cast shows it.
     pub fn show(&mut self, window: &str) -> Option<Vec<C>> {
-        self.hidden.remove(window)
+        let held = self.hidden.remove(window)?;
+        Some(self.keep_in_the_dark(window, held))
+    }
+
+    /// `held`, for `window`, to send now; while every screen is dark and no
+    /// cast shows it, nothing: they wait with its other callbacks for a screen
+    /// to light.
+    fn keep_in_the_dark(&mut self, window: &str, held: Vec<C>) -> Vec<C> {
+        match self.dark.as_mut() {
+            Some(dark) if !self.cast.contains(window) => {
+                dark.entry(window.to_string()).or_default().extend(held);
+                Vec::new()
+            }
+            _ => held,
+        }
     }
 
     pub fn is_hidden(&self, window: &str) -> bool {
@@ -115,9 +147,17 @@ impl<C> HeldFrames<C> {
     }
 
     /// The page draws every window again, as after a new page's hello: each
-    /// hidden window and its held callbacks.
+    /// hidden window and its held callbacks, which keep waiting while every
+    /// screen is dark.
     pub fn show_all(&mut self) -> Vec<(String, Vec<C>)> {
-        self.hidden.drain().collect()
+        let hidden: Vec<_> = self.hidden.drain().collect();
+        hidden
+            .into_iter()
+            .map(|(window, held)| {
+                let held = self.keep_in_the_dark(&window, held);
+                (window, held)
+            })
+            .collect()
     }
 
     /// The callbacks a commit by `window`, or by a popup or subsurface of it, may
@@ -125,31 +165,62 @@ impl<C> HeldFrames<C> {
     /// first: the rest wait for [`show`](Self::show), the
     /// [`trickle`](Self::trickle), or the [`beat`](Self::beat) while a cast
     /// shows it.
+    ///
+    /// While every screen is dark, a shown window holds them too, unless a cast
+    /// shows it.
     pub fn pass(&mut self, window: &str, callbacks: Vec<C>) -> Vec<C> {
-        match self.hidden.get_mut(window) {
-            Some(held) => {
-                held.extend(callbacks);
-                let over = held.len().saturating_sub(HELD_AT_MOST);
-                held.drain(..over).collect()
+        let held = match (self.hidden.get_mut(window), self.dark.as_mut()) {
+            (Some(held), _) => held,
+            (None, Some(dark)) if !self.cast.contains(window) => {
+                dark.entry(window.to_string()).or_default()
             }
-            _ => callbacks,
+            _ => return callbacks,
+        };
+        held.extend(callbacks);
+        let over = held.len().saturating_sub(HELD_AT_MOST);
+        held.drain(..over).collect()
+    }
+
+    /// Whether every screen is dark. While it is, every window's callbacks
+    /// wait as a hidden window's do: nobody sees them draw. Returns the
+    /// callbacks held through the dark, to send now, when a screen lights.
+    pub fn set_dark(&mut self, dark: bool) -> Vec<C> {
+        match (dark, self.dark.is_some()) {
+            (true, false) => {
+                self.dark = Some(HashMap::new());
+                Vec::new()
+            }
+            (false, true) => self
+                .dark
+                .take()
+                .into_iter()
+                .flat_map(HashMap::into_values)
+                .flatten()
+                .collect(),
+            _ => Vec::new(),
         }
     }
 
-    /// Whether to arm the trickle timer: a window is hidden and none is armed.
+    /// Whether to arm the trickle timer: a window is hidden or every screen is
+    /// dark, and none is armed.
     pub fn start_trickling(&mut self) -> bool {
-        let start = !self.trickling && !self.hidden.is_empty();
+        let start = !self.trickling && (!self.hidden.is_empty() || self.dark.is_some());
         self.trickling |= start;
         start
     }
 
     /// Every callback held, to send now. The windows stay hidden. `None` once
-    /// no window is hidden: the timer stops, until
+    /// no window is hidden and a screen is lit: the timer stops, until
     /// [`start_trickling`](Self::start_trickling) arms it again.
     pub fn trickle(&mut self) -> Option<Vec<C>> {
-        self.trickling = !self.hidden.is_empty();
-        self.trickling
-            .then(|| self.hidden.values_mut().flat_map(std::mem::take).collect())
+        self.trickling = !self.hidden.is_empty() || self.dark.is_some();
+        self.trickling.then(|| {
+            self.hidden
+                .values_mut()
+                .chain(self.dark.iter_mut().flat_map(HashMap::values_mut))
+                .flat_map(std::mem::take)
+                .collect()
+        })
     }
 
     /// Whether to arm the beat timer: a cast shows a hidden window and none is
@@ -182,15 +253,25 @@ impl<C> HeldFrames<C> {
     /// The callbacks held for `window`, to send before it is closed. It stays
     /// hidden.
     pub fn take(&mut self, window: &str) -> Vec<C> {
-        self.hidden
+        let mut taken = self
+            .hidden
             .get_mut(window)
             .map(std::mem::take)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if let Some(held) = self.dark.as_mut().and_then(|dark| dark.get_mut(window)) {
+            taken.append(held);
+        }
+        taken
     }
 
     /// The windows a cast shows: hidden, they draw on. What changes for the
     /// hidden ones among them, and those no cast shows any more.
     pub fn cast(&mut self, windows: HashSet<String>) -> Recast<C> {
+        let drawn = windows
+            .difference(&self.cast)
+            .filter_map(|window| self.dark.as_mut()?.remove(window))
+            .flatten()
+            .collect();
         let released = windows
             .difference(&self.cast)
             .filter_map(|window| {
@@ -205,18 +286,128 @@ impl<C> HeldFrames<C> {
             .cloned()
             .collect();
         self.cast = windows;
-        Recast { released, held }
+        Recast {
+            released,
+            held,
+            drawn,
+        }
     }
 
     /// `window` closed. Its held callbacks go with its client's surface.
     pub fn forget(&mut self, window: &str) {
         self.hidden.remove(window);
+        if let Some(dark) = self.dark.as_mut() {
+            dark.remove(window);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dark_desk_holds_every_windows_callbacks() {
+        let mut held = HeldFrames::new();
+        assert!(held.set_dark(true).is_empty());
+        assert!(held.pass("term", vec![1, 2]).is_empty());
+        let mut released = held.set_dark(false);
+        released.sort_unstable();
+        assert_eq!(released, vec![1, 2]);
+        assert_eq!(held.pass("term", vec![3]), vec![3], "lit again, it draws");
+    }
+
+    #[test]
+    fn a_dark_desk_trickles_and_keeps_trickling() {
+        let mut held = HeldFrames::new();
+        held.set_dark(true);
+        assert!(
+            held.start_trickling(),
+            "nothing is hidden, but the desk is dark"
+        );
+        held.pass("term", vec![1]);
+        assert_eq!(held.trickle(), Some(vec![1]));
+        assert_eq!(held.trickle(), Some(vec![]), "still dark, still armed");
+        held.set_dark(false);
+        assert_eq!(held.trickle(), None, "lit, the timer stops");
+    }
+
+    #[test]
+    fn a_cast_window_draws_through_the_dark() {
+        let mut held = HeldFrames::new();
+        held.cast(HashSet::from(["term".to_string()]));
+        held.set_dark(true);
+        assert_eq!(held.pass("term", vec![1]), vec![1]);
+    }
+
+    #[test]
+    fn a_window_hidden_before_the_dark_stays_hidden_after_it() {
+        let mut held = HeldFrames::new();
+        held.hide("term");
+        held.set_dark(true);
+        held.pass("term", vec![1]);
+        assert!(
+            held.set_dark(false).is_empty(),
+            "its callbacks wait for show"
+        );
+        assert_eq!(held.show("term"), Some(vec![1]));
+    }
+
+    #[test]
+    fn a_cast_started_in_the_dark_sends_what_a_shown_window_held() {
+        let mut held = HeldFrames::new();
+        held.set_dark(true);
+        held.pass("term", vec![1]);
+        let recast = held.cast(HashSet::from(["term".to_string()]));
+        assert_eq!(recast.drawn, vec![1]);
+        assert!(held.set_dark(false).is_empty(), "nothing is left to send");
+    }
+
+    #[test]
+    fn a_window_hidden_in_the_dark_keeps_what_it_held_until_shown() {
+        let mut held = HeldFrames::new();
+        held.set_dark(true);
+        held.pass("term", vec![1]);
+        held.hide("term");
+        held.pass("term", vec![2]);
+        assert!(held.set_dark(false).is_empty(), "still hidden when lit");
+        assert_eq!(held.show("term"), Some(vec![1, 2]));
+    }
+
+    #[test]
+    fn a_window_shown_in_the_dark_waits_for_a_screen_to_light() {
+        let mut held = HeldFrames::new();
+        held.hide("term");
+        held.hide("web");
+        held.pass("term", vec![1]);
+        held.pass("web", vec![2]);
+        held.set_dark(true);
+        assert_eq!(held.show("term"), Some(vec![]));
+        assert_eq!(held.show_all(), vec![("web".to_string(), vec![])]);
+        let mut released = held.set_dark(false);
+        released.sort_unstable();
+        assert_eq!(released, vec![1, 2]);
+    }
+
+    #[test]
+    fn a_window_closed_in_the_dark_hands_back_what_it_held() {
+        let mut held = HeldFrames::new();
+        held.set_dark(true);
+        held.pass("term", vec![1]);
+        assert_eq!(held.take("term"), vec![1]);
+    }
+
+    #[test]
+    fn a_hidden_window_a_cast_shows_keeps_the_beat_in_the_dark() {
+        let mut held = HeldFrames::new();
+        held.cast(HashSet::from(["term".to_string()]));
+        held.hide("term");
+        held.set_dark(true);
+        held.pass("term", vec![1]);
+        assert_eq!(held.beat(), Some(vec![1]));
+        held.pass("term", vec![2]);
+        assert_eq!(held.show("term"), Some(vec![2]), "cast, it draws on");
+    }
 
     #[test]
     fn a_window_shown_all_along_sends_its_callbacks_at_once() {

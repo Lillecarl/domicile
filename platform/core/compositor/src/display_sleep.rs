@@ -48,6 +48,18 @@ impl DisplaySleep {
         &self.named
     }
 
+    /// Whether every one of the monitors `named` sleeps: all at once, or
+    /// each by name. No monitor is not every one asleep.
+    pub fn sleeps_every(&self, mut named: impl Iterator<Item = String>) -> bool {
+        self.asleep() || {
+            let mut any = false;
+            named.all(|name| {
+                any = true;
+                self.named.contains(&name)
+            }) && any
+        }
+    }
+
     /// Put the monitor named `name` to sleep until it is woken by name or
     /// with every other. Returns whether it was awake.
     pub fn sleep_one(&mut self, name: &str) -> bool {
@@ -184,6 +196,20 @@ mod tests {
         assert!(!sleep.stirred(now + GRACE));
         assert!(!sleep.asleep());
         assert_eq!(sleep.sleeping(), ["DP-1"]);
+    }
+
+    #[test]
+    fn every_display_slept_by_name_is_every_display_asleep() {
+        let mut sleep = DisplaySleep::default();
+        let names = || ["DP-1", "eDP-1"].map(String::from).into_iter();
+        sleep.sleep_one("DP-1");
+        assert!(!sleep.sleeps_every(names()), "eDP-1 is lit");
+        sleep.sleep_one("eDP-1");
+        assert!(sleep.sleeps_every(names()));
+        assert!(!sleep.sleeps_every(std::iter::empty()), "no display");
+        sleep.wake();
+        sleep.sleep(Instant::now());
+        assert!(sleep.sleeps_every(names()), "all at once");
     }
 
     #[test]

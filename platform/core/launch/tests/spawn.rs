@@ -829,6 +829,7 @@ fn a_machine_that_enables_features_keeps_libinput() {
             "LibinputHandleTouchpad",
             "LibinputHandleMouse",
             "EnablePerfettoSystemTracing",
+            "DrawQuadSplitLimit:num_of_splits/15",
             "Vulkan",
             "DefaultANGLEVulkan",
         ]

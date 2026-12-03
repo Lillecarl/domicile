@@ -41,12 +41,48 @@ pub struct Taken {
     pub dropped: Vec<UploadId>,
 }
 
+/// A rectangle of a buffer, `(x, y, width, height)` in its pixels.
+pub type Area = (i32, i32, i32, i32);
+
+/// The part of a buffer that no longer holds its window's latest frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stale {
+    /// It holds the latest frame.
+    Nothing,
+    /// Only this box changed since it was last drawn.
+    Area(Area),
+    /// It must be drawn whole: new, or what changed is unknown.
+    Whole,
+}
+
+impl Stale {
+    /// This and `changed` together; `None` changed the whole buffer.
+    #[must_use]
+    pub fn with(self, changed: Option<Area>) -> Stale {
+        match (self, changed) {
+            (Stale::Whole, _) | (_, None) => Stale::Whole,
+            (Stale::Nothing, Some(area)) => Stale::Area(area),
+            (Stale::Area(had), Some(area)) => Stale::Area(bounds(had, area)),
+        }
+    }
+}
+
+/// The box around `a` and `b`.
+fn bounds(a: Area, b: Area) -> Area {
+    let left = a.0.min(b.0);
+    let top = a.1.min(b.1);
+    let right = (a.0 + a.2).max(b.0 + b.2);
+    let bottom = (a.1 + a.3).max(b.1 + b.3);
+    (left, top, right - left, bottom - top)
+}
+
 #[derive(Debug)]
 struct Slot<B> {
     id: UploadId,
     shape: Shape,
     buffer: B,
     out: bool,
+    stale: Stale,
 }
 
 /// Every window's buffers, by window, so a commit looks only at its own.
@@ -103,6 +139,7 @@ impl<B> Uploads<B> {
                         shape,
                         buffer,
                         out: true,
+                        stale: Stale::Whole,
                     });
                 id
             }
@@ -122,6 +159,43 @@ impl<B> Uploads<B> {
     /// The buffer behind `id`, to copy into.
     pub fn get_mut(&mut self, id: UploadId) -> Option<&mut B> {
         self.slot_mut(id).map(|slot| &mut slot.buffer)
+    }
+
+    /// What of `id` must be drawn for a commit that `changed`: what went
+    /// stale since it was last drawn, and the commit's change. `None`
+    /// changed the whole buffer.
+    pub fn to_draw(&self, id: UploadId, changed: Option<Area>) -> Stale {
+        self.owners
+            .get(&id)
+            .and_then(|app_id| self.windows.get(app_id))
+            .and_then(|slots| slots.iter().find(|slot| slot.id == id))
+            .expect("only a taken buffer is drawn")
+            .stale
+            .with(changed)
+    }
+
+    /// Records that `id` now holds its window's latest frame, a commit that
+    /// `changed`: its window's other buffers miss that change.
+    pub fn drew(&mut self, id: UploadId, changed: Option<Area>) {
+        let slots = self
+            .owners
+            .get(&id)
+            .and_then(|app_id| self.windows.get_mut(app_id))
+            .expect("only a taken buffer is drawn");
+        for slot in slots {
+            slot.stale = if slot.id == id {
+                Stale::Nothing
+            } else {
+                slot.stale.with(changed)
+            };
+        }
+    }
+
+    /// Records that `id` holds nothing known, so it is next drawn whole.
+    pub fn spoil(&mut self, id: UploadId) {
+        self.slot_mut(id)
+            .expect("only a taken buffer is drawn")
+            .stale = Stale::Whole;
     }
 
     /// Marks `id` free: viz released it, or its frame never reached viz. A
@@ -183,7 +257,7 @@ impl<B> Uploads<B> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Shape, Taken, Uploads};
+    use super::{Shape, Stale, Taken, Uploads};
 
     const SMALL: Shape = Shape {
         width: 64,
@@ -223,6 +297,65 @@ mod tests {
         uploads.give_back(first.id);
 
         assert_eq!(take(&mut uploads, "a", SMALL).id, first.id);
+    }
+
+    #[test]
+    fn a_new_buffer_is_drawn_whole() {
+        let mut uploads = Uploads::default();
+        let taken = take(&mut uploads, "a", SMALL);
+        assert_eq!(uploads.to_draw(taken.id, Some((0, 0, 4, 4))), Stale::Whole);
+    }
+
+    #[test]
+    fn a_buffer_drawn_last_takes_only_the_new_damage() {
+        let mut uploads = Uploads::default();
+        let taken = take(&mut uploads, "a", SMALL);
+        uploads.drew(taken.id, None);
+        assert_eq!(
+            uploads.to_draw(taken.id, Some((1, 2, 3, 4))),
+            Stale::Area((1, 2, 3, 4))
+        );
+    }
+
+    #[test]
+    fn a_buffer_behind_takes_what_it_missed_too() {
+        let mut uploads = Uploads::default();
+        let first = take(&mut uploads, "a", SMALL);
+        let second = take(&mut uploads, "a", SMALL);
+        uploads.drew(first.id, None);
+        // A commit that changed nothing brings the second up to date and
+        // leaves the first current.
+        uploads.drew(second.id, Some((0, 0, 0, 0)));
+        // A commit drawn into the second leaves the first behind by its damage.
+        uploads.drew(second.id, Some((0, 0, 2, 2)));
+        assert_eq!(
+            uploads.to_draw(first.id, Some((10, 10, 2, 2))),
+            Stale::Area((0, 0, 12, 12))
+        );
+    }
+
+    #[test]
+    fn unknown_damage_leaves_the_other_buffers_whole() {
+        let mut uploads = Uploads::default();
+        let first = take(&mut uploads, "a", SMALL);
+        let second = take(&mut uploads, "a", SMALL);
+        uploads.drew(first.id, None);
+        uploads.drew(second.id, None);
+        assert_eq!(uploads.to_draw(first.id, Some((0, 0, 1, 1))), Stale::Whole);
+    }
+
+    #[test]
+    fn one_windows_damage_leaves_anothers_buffers_alone() {
+        let mut uploads = Uploads::default();
+        let a = take(&mut uploads, "a", SMALL);
+        let b = take(&mut uploads, "b", SMALL);
+        uploads.drew(a.id, None);
+        uploads.drew(b.id, None);
+        uploads.drew(a.id, Some((0, 0, 5, 5)));
+        assert_eq!(
+            uploads.to_draw(b.id, Some((1, 1, 1, 1))),
+            Stale::Area((1, 1, 1, 1))
+        );
     }
 
     #[test]

@@ -647,6 +647,7 @@ class FakeDelegate : public display::NativeDisplayDelegate {
       display::ConfigureCallback callback,
       display::ModesetFlags modeset_flags) override {
     asked_.push_back(config_requests);
+    flags_.push_back(modeset_flags);
     if (inline_answer_.has_value()) {
       std::move(callback).Run(config_requests, *inline_answer_);
       return;
@@ -688,6 +689,7 @@ class FakeDelegate : public display::NativeDisplayDelegate {
   const std::vector<display::DisplayConfigurationParams>& last_ask() const {
     return asked_.back();
   }
+  display::ModesetFlags last_flags() const { return flags_.back(); }
 
   void SetSnapshots(
       std::vector<raw_ptr<display::DisplaySnapshot, DanglingUntriaged>> s) {
@@ -747,6 +749,7 @@ class FakeDelegate : public display::NativeDisplayDelegate {
  private:
   std::vector<raw_ptr<display::DisplaySnapshot, DanglingUntriaged>> snapshots_;
   std::vector<std::vector<display::DisplayConfigurationParams>> asked_;
+  std::vector<display::ModesetFlags> flags_;
   display::ConfigureCallback pending_;
   std::optional<bool> inline_answer_;
   std::vector<std::pair<int64_t, display::GammaCurve>> gamma_;
@@ -791,6 +794,21 @@ TEST(DrmModesetTest, AnAskThatReachedNothingDoesNotSuppressTheNextOne) {
   drm.modeset->OnConfigurationChanged();
   EXPECT_EQ(drm.fake->asks(), 2u)
       << "an ask nothing confirmed must not suppress the ask that follows it";
+}
+
+// The test step is what gives the scanout buffers a tiled modifier; a
+// commit alone allocates them with none.
+TEST(DrmModesetTest, AModesetIsTestedBeforeItIsCommitted) {
+  std::vector<std::unique_ptr<display::DisplaySnapshot>> snapshots;
+  snapshots.push_back(
+      SnapshotBuilder().Id(11).NativeMode(gfx::Size(2880, 1920), 120.f).Build());
+  Driven drm(std::move(snapshots));
+
+  drm.modeset->Start();
+  ASSERT_EQ(drm.fake->asks(), 1u);
+  EXPECT_TRUE(drm.fake->last_flags().Has(display::ModesetFlag::kTestModeset));
+  EXPECT_TRUE(
+      drm.fake->last_flags().Has(display::ModesetFlag::kCommitModeset));
 }
 
 // After a confirmed modeset, the hotplug it causes must not modeset again.

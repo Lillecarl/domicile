@@ -38,6 +38,7 @@ use crate::engine::NEWEST_BOX;
 use crate::engine_damage;
 use crate::frame_pacing::Paced;
 use crate::frame_publishing::{Commit, Published};
+use crate::opaque_region::declared_opaque;
 use crate::scale::logical_size;
 use crate::viewport::{source_pixels, surface_size, Viewport};
 use crate::window_geometry::window_size;
@@ -401,6 +402,25 @@ impl DomicileCompositor {
         if let (None, Committer::App(app_id)) = (&attached, &committer) {
             if damage.is_some() || unmapped {
                 self.shown.missed(app_id);
+            }
+        }
+
+        // Before either submit, a new buffer's or the last one mapped anew,
+        // which draws by it: a new geometry moves the crop over the buffer.
+        if let (true, Committer::App(app_id)) = (draws, &committer) {
+            let opaque = buffer_size.is_some_and(|size| {
+                declared_opaque(
+                    surface,
+                    geometry,
+                    surface_size(
+                        upright_size(size, buffer_transform),
+                        buffer_scale,
+                        viewport.size,
+                    ),
+                )
+            });
+            if let Some(session) = self.engine.as_mut() {
+                session.set_opaque(app_id, opaque);
             }
         }
 

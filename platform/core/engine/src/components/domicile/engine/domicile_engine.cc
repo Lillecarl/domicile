@@ -236,6 +236,10 @@ class Surface : public mojom::SurfaceObserver,
     children_ = std::move(children);
   }
 
+  // Its frames from the next submit on are drawn opaque, or by the buffer's
+  // own alpha, as for SetChildren.
+  void SetOpaque(bool opaque) { opaque_ = opaque; }
+
   // Sends the last frame again, to show the subsurfaces set since. A frame
   // still on its way keeps the subsurfaces of its own commit, so the redraw
   // waits for it to go up and then goes, unless a newer submit shows them.
@@ -318,6 +322,7 @@ class Surface : public mojom::SurfaceObserver,
     SurfaceSubmit stamped = submit;
     stamped.frame = frame_;
     stamped.children = children_;
+    stamped.opaque = opaque_;
     return stamped;
   }
 
@@ -391,7 +396,7 @@ class Surface : public mojom::SurfaceObserver,
     const Box& shown = boxes_.front();
     const gfx::Rect rect(shown.size);
     // Blend buffers with alpha, such as a menu's transparent rounded corners.
-    const bool opaque = !iter->second.has_alpha;
+    const bool opaque = DrawnOpaque(iter->second.has_alpha, submit.opaque);
 
     // A frame whose subsurfaces moved or changed redraws all of itself.
     const bool children_changed =
@@ -715,6 +720,7 @@ class Surface : public mojom::SurfaceObserver,
 
   // The subsurfaces its next submit embeds, bottom to top.
   std::vector<Subsurface> children_;
+  bool opaque_ = false;
   // A Redraw came while a frame was on its way (RedrawIfOwed).
   bool redraw_owed_ = false;
   // The last frame sent, for Redraw.
@@ -1652,6 +1658,13 @@ struct DomicileEngine {
                        base::Unretained(this), surface, std::move(children)));
   }
 
+  // Posted like the submits, so it applies between the ones around it.
+  void SetOpaque(DomicileSurfaceId surface, bool opaque) {
+    thread_.task_runner()->PostTask(
+        FROM_HERE, base::BindOnce(&DomicileEngine::SetOpaqueOnThread,
+                                  base::Unretained(this), surface, opaque));
+  }
+
   // Posted like the submits, so it follows the ones before it.
   void Redraw(DomicileSurfaceId surface) {
     thread_.task_runner()->PostTask(
@@ -2320,6 +2333,13 @@ struct DomicileEngine {
     }
   }
 
+  void SetOpaqueOnThread(DomicileSurfaceId surface, bool opaque) {
+    auto iter = surfaces_.find(surface);
+    if (iter != surfaces_.end()) {
+      iter->second->SetOpaque(opaque);
+    }
+  }
+
   void RedrawOnThread(DomicileSurfaceId surface) {
     auto iter = surfaces_.find(surface);
     if (iter != surfaces_.end()) {
@@ -2766,6 +2786,14 @@ void domicile_surface_redraw(DomicileEngine* engine,
                              DomicileSurfaceId surface) {
   if (engine) {
     engine->Redraw(surface);
+  }
+}
+
+void domicile_surface_set_opaque(DomicileEngine* engine,
+                                 DomicileSurfaceId surface,
+                                 uint8_t opaque) {
+  if (engine) {
+    engine->SetOpaque(surface, opaque != 0);
   }
 }
 

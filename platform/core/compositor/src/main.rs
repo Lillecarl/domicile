@@ -129,6 +129,7 @@ mod modifiers;
 mod night_light;
 mod notifications;
 mod once_per_window;
+mod opaque_region;
 mod outbound;
 mod outputs;
 mod pam;

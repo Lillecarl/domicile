@@ -10,7 +10,8 @@
 # guard-focus-app-then-key.sh, guard-focus-stale-app.sh,
 # guard-focus-touch-scroll.sh and guard-focus-chrome-button.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
-# the control.
+# the control. BUSY_MS sets how long the shell takes to answer a press on
+# `term` (300 when not set).
 #
 # The shell is guard-focus-order.js, the input is guard-focus-order-drive.py,
 # and the compositor's end of the control socket is the stand-in
@@ -113,7 +114,7 @@ wait_for_line 240 "listening on" "$SOCKET_LOG" || {
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
-  --app="domicile://shell/?src=http://127.0.0.1:$PORT/page" \
+  --app="domicile://shell/?busy=${BUSY_MS:-300}&src=http://127.0.0.1:$PORT/page" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-focus-order.js" \
   --domicile-control-socket="$CONTROL" \

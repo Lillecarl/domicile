@@ -95,21 +95,6 @@ describe("useFindings", () => {
     ]);
   });
 
-  it("counts no file for an entry in the old format, a sentence or no files", () => {
-    const fetched: PlacedUse = {
-      at: 0,
-      key: "network",
-      line: 1,
-      path: "pkg/a.ts",
-      text: "",
-    };
-    expect(
-      rules([fetched, env("pkg/a.ts", "HOME")], {
-        pkg: { env: { HOME: { why: "w" } }, network: "Fetches." },
-      }),
-    ).toEqual(["new-network pkg network ", "new-env pkg env HOME"]);
-  });
-
   it("holds every eval to its file", () => {
     const run: PlacedUse = {
       at: 0,

@@ -6,9 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/config",
   "policy": {
-    "capabilities": {
-      "environment": "Reads HOME to find the user's config file."
-    },
     "endpoints": {
       "https://easylist.to/easylist/easylist.txt": {
         "kind": "fetched",

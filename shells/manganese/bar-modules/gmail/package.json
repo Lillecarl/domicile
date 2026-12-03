@@ -44,9 +44,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-gmail",
   "policy": {
-    "capabilities": {
-      "network": "Calls Gmail's API and Google's token endpoint through the browser for the unread count and replies."
-    },
     "endpoints": {
       "https://accounts.google.com/o/oauth2/v2/auth": {
         "kind": "opened",

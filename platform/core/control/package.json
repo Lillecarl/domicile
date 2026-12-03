@@ -6,9 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/control",
   "policy": {
-    "capabilities": {
-      "environment": "Reads DOMICILE_SOCK, and only that name (socket.rs's VARIABLE), to find the desktop it runs inside: advertised_in_env and this_desktop, which the CLI, the log and the app host share."
-    },
     "endpoints": {
       "https://json-schema.org/draft/2020-12/schema": {
         "kind": "not-fetched",

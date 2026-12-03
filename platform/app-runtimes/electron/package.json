@@ -25,11 +25,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/app-host-electron",
   "policy": {
-    "capabilities": {
-      "environment": "Electron apps read process.env, so the runtime hands them the desktop's environment and sets the variables they expect.",
-      "network": "Electron's net, session.fetch and WebSocket, which apps call to reach their servers; and a maintenance script that reads Electron's release list from npm.",
-      "process": "Electron's utilityProcess, relaunch and child processes that apps start, the desktop's helpers it runs (session bus, inhibitor, domicile subscribe), and a maintenance script's tar."
-    },
     "endpoints": {
       "https://registry.npmjs.org/electron": {
         "kind": "build-only",

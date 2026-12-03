@@ -18,8 +18,8 @@ import type { PlacedUse } from "./uses";
 
 type PackagePolicy = z.infer<typeof PACKAGE_POLICY>;
 
-/** One entry of a list, or the network in the format replacing its sentence. */
-type ListEntry = Exclude<NonNullable<PackagePolicy["network"]>, string>;
+/** One entry of a list, or the network. */
+type ListEntry = NonNullable<PackagePolicy["network"]>;
 
 /** What this reads of a package.json: its policy, if it has one. */
 const MANIFEST = z.object({ policy: PACKAGE_POLICY.optional() });
@@ -215,7 +215,7 @@ const entryChanges = (
         check: titles.check,
         key,
         op: "added",
-        title: `${titles.may}${is.files === undefined ? "" : `, in ${filesText(is.files)}`}`,
+        title: `${titles.may}, in ${filesText(is.files)}`,
         where: using(context, isUse),
         why: is.why,
       },
@@ -251,7 +251,7 @@ const entryChanges = (
                 context,
                 (use) =>
                   isUse(use) &&
-                  is.files?.[inPackage(use.path, context.root)] !== undefined,
+                  is.files[inPackage(use.path, context.root)] !== undefined,
               ),
               why: filesText(is.files),
             },
@@ -284,15 +284,6 @@ const list =
       );
     });
 
-/**
- * The network as an entry: a sentence, the format the entry replaces, is an
- * entry counting no files.
- */
-const networkEntry = (
-  network: PackagePolicy["network"],
-): ListEntry | undefined =>
-  typeof network === "string" ? { why: network } : network;
-
 const network: Describer = (before, after, context) =>
   JSON.stringify(before.network) === JSON.stringify(after.network)
     ? []
@@ -307,8 +298,8 @@ const network: Describer = (before, after, context) =>
         },
         (use) => use.key === "network",
         context,
-        networkEntry(before.network),
-        networkEntry(after.network),
+        before.network,
+        after.network,
       );
 
 const filesText = (files: Readonly<Record<string, number>> | undefined) =>
@@ -440,8 +431,6 @@ const files: Describer = (before, after) =>
 const DESCRIBERS: {
   readonly [K in keyof Required<PackagePolicy>]: Describer | undefined;
 } = {
-  // The old format's, no longer read: the next change removes it.
-  capabilities: undefined,
   clusterReason: undefined,
   endpoints,
   env: list("env"),

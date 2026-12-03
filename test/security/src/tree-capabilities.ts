@@ -22,7 +22,7 @@ import { runCommand } from "./run-command";
 import { sortedKeys } from "./sorted-keys";
 import { treeLines, treeUses } from "./tree-lines";
 import { COMPUTED } from "./use";
-import { LISTS, whyOf } from "./use-findings";
+import { LISTS } from "./use-findings";
 
 /** What git hashes for a pinned file: its bytes, or a symlink's target. */
 async function pinnedContents(file: string): Promise<Uint8Array | undefined> {
@@ -106,8 +106,7 @@ if (process.argv.includes("--write")) {
         }
       }
     }
-    const network = listed[root]?.network;
-    if (network !== undefined && whyOf(network).trim() === "") {
+    if (listed[root]?.network?.why.trim() === "") {
       problems.push(`network in ${root}: say what the package uses it for`);
     }
     for (const [path, { sha256, why }] of Object.entries(

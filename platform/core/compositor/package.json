@@ -6,10 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/compositor",
   "policy": {
-    "capabilities": {
-      "environment": "Reads XDG and session variables, its own DOMICILE_* debugging switches and RUST_LOG, and passes LD_LIBRARY_PATH on to the engine; its build script reads Cargo's variables.",
-      "process": "Starts the engine, the apps the shell launches, screen recording's encoder and agents' helpers, and runs id to learn the user for the lock screen."
-    },
     "endpoints": {
       "https://domicile-desktop.com/docs/install": {
         "kind": "opened",

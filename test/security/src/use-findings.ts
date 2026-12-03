@@ -74,17 +74,13 @@ export const useMap = (
       if (files !== undefined) {
         kept.network = {
           files: counts(files),
-          why: whyOf(listed[root]?.network),
+          why: listed[root]?.network?.why ?? "",
         };
       }
       return [root, kept];
     }),
   );
 };
-
-/** The network's why, from an entry or the sentence it replaces. */
-export const whyOf = (network: PackagePolicy["network"]): string =>
-  typeof network === "string" ? network : (network?.why ?? "");
 
 /** The finding's rule for each list, and what its entries are called. */
 const RULES: Readonly<
@@ -105,12 +101,9 @@ const allowed = (
   policy: PackagePolicy | undefined,
   use: PlacedUse,
   file: string,
-): number | undefined => {
-  const entry =
-    use.key === "network" ? policy?.network : policy?.[use.key]?.[use.entry];
-  // A sentence, or an entry without files, counts none.
-  return typeof entry === "string" ? undefined : entry?.files?.[file];
-};
+): number | undefined =>
+  (use.key === "network" ? policy?.network : policy?.[use.key]?.[use.entry])
+    ?.files[file];
 
 /**
  * Flags each use among `uses` (every use in the changed files, at the head)

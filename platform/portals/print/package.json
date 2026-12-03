@@ -6,9 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/portal-print",
   "policy": {
-    "capabilities": {
-      "network": "Talks IPP to the CUPS server to list printers and print."
-    },
     "layer": "platform",
     "network": {
       "files": {

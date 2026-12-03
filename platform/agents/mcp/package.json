@@ -6,9 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/mcp",
   "policy": {
-    "capabilities": {
-      "network": "The agents' MCP server: listens for agents over HTTP, and dials the relay over TLS so agents elsewhere can reach this desk."
-    },
     "endpoints": {
       "https://{}/mcp": {
         "files": {

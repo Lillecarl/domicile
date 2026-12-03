@@ -76,9 +76,6 @@
     "react": "catalog:"
   },
   "policy": {
-    "capabilities": {
-      "process": "Runs udevadm monitor to hear brightness changes."
-    },
     "layer": "system",
     "programs": {
       "udevadm": {

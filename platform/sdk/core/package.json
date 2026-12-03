@@ -318,10 +318,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/sdk",
   "policy": {
-    "capabilities": {
-      "network": "Loads a shader effect's source from the URL a shell gives it.",
-      "process": "Launches the program a key binding names; its codegen scripts run biome and cargo at build time."
-    },
     "layer": "sdk",
     "programs": {
       "cargo": {

@@ -6,9 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/xdg",
   "policy": {
-    "capabilities": {
-      "environment": "Reads the XDG base directory variables."
-    },
     "env": {
       "DOMICILE_TERMINAL": {
         "files": {

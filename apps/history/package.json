@@ -33,9 +33,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/app-history",
   "policy": {
-    "capabilities": {
-      "process": "Starts its host, the helper the History app reads and changes the browser's history through."
-    },
     "layer": "app",
     "programs": {
       "domicile-app-host": {

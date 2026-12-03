@@ -6,10 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/miracast",
   "policy": {
-    "capabilities": {
-      "network": "Miracast: dials a TV's MICE port and serves the RTSP stream it plays.",
-      "process": "Runs GStreamer's gst-launch and gst-inspect to encode the screen for a TV."
-    },
     "layer": "platform",
     "network": {
       "files": {

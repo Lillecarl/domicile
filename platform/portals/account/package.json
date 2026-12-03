@@ -6,9 +6,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/portal-account",
   "policy": {
-    "capabilities": {
-      "process": "Runs id to learn the user's name for an app that asks who is signed in."
-    },
     "layer": "platform"
   },
   "private": true,

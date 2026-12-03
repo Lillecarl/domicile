@@ -89,9 +89,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/manganese-window-management",
   "policy": {
-    "capabilities": {
-      "process": "Launches what the user starts: apps, files, and the Settings and History apps from a browser window."
-    },
     "clusterReason": "The windows and the icons their clients name are one window manager.",
     "layer": "manganese",
     "programs": {

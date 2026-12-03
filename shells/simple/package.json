@@ -31,9 +31,6 @@
   "license": "MIT",
   "name": "@domicile-desktop/shell-simple",
   "policy": {
-    "capabilities": {
-      "process": "Opens a terminal on Meta+Enter."
-    },
     "layer": "app",
     "programs": {
       "kitty": {

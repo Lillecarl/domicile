@@ -105,6 +105,7 @@ TOGETHER=(
   guard-webview-press-keeps-focus
   guard-focus-app-then-key
   guard-focus-stale-app
+  guard-focus-touch-scroll
   guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script

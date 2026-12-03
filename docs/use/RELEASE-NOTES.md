@@ -371,6 +371,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - A floating video shows the right time after you unlock, instead of the time it was locked at.
 - A site you let see your monitors no longer counts the one it is on twice, so "present on another screen" is offered only when there is another.
 - Clearing the address bar lists the pages you visited in that window, instead of nothing until you press Down.
+- Clicking a browser window's Reload or Back button keeps the focus in its page, instead of leaving no window with the focus.
 
 #### Windows
 

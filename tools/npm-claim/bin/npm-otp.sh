@@ -1,29 +1,25 @@
 # shellcheck shell=bash
 # Sourced by `npm-claim.sh`, `npm-claim-cleanup.sh` and `npm-trust-env.sh`.
 #
-# npm_write <npm args>: run an npm command that needs a one-time code. Asks
-# for one on stdin the first time, keeps it while npm takes it, and asks again
-# whenever npm turns it down (it lives about 30 s), then retries. npm gets no
-# terminal, so it fails rather than asking for a code itself.
-#
-# With NPM_OTP_COMMAND set, runs it for each code instead of asking, such as
-# `op item get npm --otp` or `oathtool --totp -b "$(pass show npm/totp)"`.
-# After a code is turned down it waits, up to a minute, for a new one.
+# npm_write <npm args>: run an npm command that needs a one-time code. Every
+# npm tool here writes through this, so they all ask the same way: for a code
+# on stdin the first time, then that code for every call while npm takes it,
+# and a fresh one only once npm turns it down (it lives about 30 s), retrying
+# the call. A fresh code that is the one just turned down is asked for again.
+# npm gets no terminal, so it fails rather than asking for a code itself.
 NPM_OTP=
 NPM_OTP_REFUSED=
 npm_otp_next() {
-  if [ -z "${NPM_OTP_COMMAND:-}" ]; then
-    printf 'npm one-time code: ' >&2
-    read -r NPM_OTP
-    return
-  fi
-  local tries=0
   while true; do
-    NPM_OTP="$(bash -c "$NPM_OTP_COMMAND")" || return 1
-    [ -n "$NPM_OTP" ] && [ "$NPM_OTP" != "$NPM_OTP_REFUSED" ] && return 0
-    tries=$((tries + 1))
-    [ "$tries" -le 30 ] || return 1
-    sleep "${NPM_OTP_WAIT:-2}"
+    printf 'npm one-time code: ' >&2
+    read -r NPM_OTP || return 1
+    if [ -z "$NPM_OTP" ]; then
+      continue
+    fi
+    if [ "$NPM_OTP" != "$NPM_OTP_REFUSED" ]; then
+      return 0
+    fi
+    echo "that is the code npm just turned down; wait for the next one" >&2
   done
 }
 npm_write() {

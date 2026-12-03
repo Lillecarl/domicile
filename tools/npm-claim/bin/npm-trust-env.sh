@@ -8,8 +8,8 @@
 # Run as an owner of the scope; it runs `npm login` if you are not logged in:
 #   nix run .#npm-trust-env                 every published package
 #   nix run .#npm-trust-env -- @domicile-desktop/<name>...
-# It asks for an npm one-time code, and a fresh one whenever npm turns the last
-# down, unless NPM_OTP_COMMAND prints them (npm-otp.sh).
+# It asks for an npm one-time code, uses it until npm turns it down, then asks
+# for a fresh one (npm-otp.sh).
 set -euo pipefail
 
 # shellcheck source=/dev/null # npm-otp.sh, beside this or in the store

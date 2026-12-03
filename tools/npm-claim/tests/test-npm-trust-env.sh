@@ -69,10 +69,10 @@ esac
 EOF
 chmod +x "$WORK/bin/npm"
 export NPM_STAND_IN="$WORK" PATH="$WORK/bin:$PATH"
-unset NPM_CONFIG_OTP npm_config_otp NPM_OTP_COMMAND NPM_TRUST_PACKAGES
+unset NPM_CONFIG_OTP npm_config_otp NPM_TRUST_PACKAGES
 
 reset() {
-  rm -rf "$WORK/trust" "$WORK/expired" "$WORK/deaf" "$WORK/codes" "$WORK/next"
+  rm -rf "$WORK/trust" "$WORK/expired" "$WORK/deaf"
   mkdir -p "$WORK/trust"
   : >"$WORK/calls"
   : >"$WORK/otps"
@@ -107,8 +107,6 @@ check "leaves only the one, revoking every other" only-right "$PKG"
 reset
 trust "$PKG" "$OLD"
 trust "$OTHER" "$OLD"
-printf '111111\n111111\n222222\n' >"$WORK/codes"
-export NPM_OTP_COMMAND="code=\$(head -1 '$WORK/codes'); [ \"\$(wc -l <'$WORK/codes')\" -gt 1 ] && sed -i 1d '$WORK/codes'; echo \"\$code\"" NPM_OTP_WAIT=0
 # Expire the first code after three calls.
 cat >"$WORK/bin/expire" <<EOF
 #!/usr/bin/env bash
@@ -118,12 +116,13 @@ EOF
 mv "$WORK/bin/npm" "$WORK/bin/npm-real"
 mv "$WORK/bin/expire" "$WORK/bin/npm"
 chmod +x "$WORK/bin/npm"
-"$SCRIPT" "$PKG" "$OTHER" </dev/null >"$WORK/log" 2>&1
-check "with NPM_OTP_COMMAND, asks nothing" bash -c "! grep -q 'one-time code:' '$WORK/log'"
-check "and waits past a turned-down code for the next" bash -c "grep -qx 222222 '$WORK/otps'"
+printf '111111\n111111\n222222\n' | "$SCRIPT" "$PKG" "$OTHER" >"$WORK/log" 2>&1
+check "uses one code for every call until npm turns it down" \
+  bash -c "head -3 '$WORK/otps' | grep -qvx 111111 && exit 1; [ \"\$(wc -l <'$WORK/otps')\" -ge 3 ]"
+check "then asks for another, refusing the one turned down" \
+  bash -c "[ \"\$(grep -o 'one-time code:' '$WORK/log' | wc -l)\" -eq 3 ] && grep -q 'just turned down' '$WORK/log' && grep -qx 222222 '$WORK/otps'"
 check "doing every package" bash -c "$(declare -f only-right); WORK='$WORK'; only-right $PKG && only-right $OTHER"
 mv "$WORK/bin/npm-real" "$WORK/bin/npm"
-unset NPM_OTP_COMMAND NPM_OTP_WAIT
 
 reset
 trust "$PKG" "$OLD"

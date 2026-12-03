@@ -310,9 +310,11 @@ restores its default.
 - `scroll_acceleration` applies to pages only. Native apps always get
   libinput's distance times `scroll_factor`, because they run their own
   momentum scrolling.
-- `scroll_acceleration: false` with `scroll_factor: 1` preserves libinput's
-  scrolling distance, as in Sway. The multiplier is independent of pointer
-  speed and acceleration.
+- A page scrolls 2.5 pixels per unit of libinput's distance, as Chrome on
+  Wayland does, times `scroll_factor`. With `scroll_acceleration: false` and
+  `scroll_factor: 1`, two-finger scrolling and flicks match Chrome on
+  Wayland's. The multiplier is independent of pointer speed and
+  acceleration.
 - `disable_while_typing: "libinput"` uses libinput's native keyboard pairing,
   contact tracking and physical button handling, as in Sway. It applies to
   touchpads with native typing suppression; external pads such as a Magic

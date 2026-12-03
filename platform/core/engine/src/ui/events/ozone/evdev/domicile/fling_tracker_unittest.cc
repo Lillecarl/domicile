@@ -33,11 +33,26 @@ TEST(FlingTrackerTest, OnlyTheMotionJustBeforeTheLiftCounts) {
   EXPECT_FLOAT_EQ(fling.Release(At(230)).y(), 1000);
 }
 
+TEST(FlingTrackerTest, AnAcceleratingFlickGlidesAtItsSpeedAtTheLift) {
+  FlingTracker fling;
+  for (int ms = 0; ms <= 40; ms += 10) {
+    fling.Scroll(gfx::Vector2dF(0, ms / 5 + 2), At(ms));
+  }
+  EXPECT_FLOAT_EQ(fling.Release(At(45)).y(), 900);
+}
+
+TEST(FlingTrackerTest, ABriefPauseBeforeTheLiftStillGlides) {
+  FlingTracker fling;
+  fling.Scroll(gfx::Vector2dF(0, 10), At(0));
+  fling.Scroll(gfx::Vector2dF(0, 10), At(10));
+  EXPECT_FLOAT_EQ(fling.Release(At(160)).y(), 1000);
+}
+
 TEST(FlingTrackerTest, FingersThatRestBeforeLiftingDoNotGlide) {
   FlingTracker fling;
   fling.Scroll(gfx::Vector2dF(0, 10), At(0));
   fling.Scroll(gfx::Vector2dF(0, 10), At(10));
-  EXPECT_TRUE(fling.Release(At(200)).IsZero());
+  EXPECT_TRUE(fling.Release(At(250)).IsZero());
 }
 
 TEST(FlingTrackerTest, OneEventHasNoSpeed) {

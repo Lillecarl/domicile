@@ -47,9 +47,10 @@ import sys
 added = "\n".join(line[1:] for patch in sorted(Path(sys.argv[1]).glob("*.patch"))
                   for line in patch.read_text().splitlines()
                   if line.startswith("+") and not line.startswith("+++"))
+# The fling tracker's input, as the last patch to change it left it.
 linear = re.search(
-    r"fling_tracker_\.Scroll\(\s*gfx::Vector2dF\(ScaleScrollAxis\(raw_delta\.x\(\), scroll_factor_\),\s*"
-    r"ScaleScrollAxis\(raw_delta\.y\(\), scroll_factor_\)\)", added)
+    r"gfx::Vector2dF\(ScaleScrollAxis\(raw_delta\.x\(\), page_scroll_factor_\),\s*"
+    r"ScaleScrollAxis\(raw_delta\.y\(\), page_scroll_factor_\)\),", added)
 sys.exit(0 if linear else 1)
 CHECK
 then

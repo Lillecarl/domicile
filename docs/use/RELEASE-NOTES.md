@@ -75,6 +75,7 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - An Electron app's keyboard shortcuts, such as Claude's Ctrl+F, follow your keyboard layout. Before, on Dvorak and other layouts they went by where the key sits on a US keyboard, so Ctrl+, in Claude closed its window.
 - A bar panel easing to a new height, such as when notifications arrive or are cleared, no longer fills the desktop's log with errors.
 - Electron apps that start as you log in, such as Slack and Element, find their saved data even before the desktop has finished loading.
+- Claude desktop 18.19841.1 and later open again. Before, their window never appeared.
 - The desktop's log no longer shows an error each time the network drops or changes, a site probes for a video-call server that doesn't exist, or a touchpad reports a glitch it already ignored.
 - A headset's play button, such as squeezing an AirPod, now plays and pauses, as the keyboard's play/pause key does.
 - The clipboard history's Remove button has a trash icon, so it reads as a button, as Forget does on saved Wi-Fi networks. [Clipboard](CLIPBOARD.md)

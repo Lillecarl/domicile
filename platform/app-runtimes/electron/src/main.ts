@@ -495,7 +495,10 @@ const main = async ([resources, ...args]: string[]) => {
       ),
     );
     Object.assign(process, electronProcess(mirror));
-    Object.assign(process.versions, { electron: ELECTRON_VERSION });
+    Object.assign(process.versions, {
+      chrome: engine.browser.chromeVersion,
+      electron: ELECTRON_VERSION,
+    });
     process.argv = [process.execPath, ...args];
     // Electron's Chromium has made it before the app's main runs, and apps
     // write there at once: Slack's first local settings did not save.

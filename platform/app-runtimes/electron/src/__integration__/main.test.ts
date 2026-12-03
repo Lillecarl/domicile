@@ -17,6 +17,8 @@ const MAIN_JS = `
 const { app, nativeTheme, session } = require("electron");
 // Electron has made it before the app's main runs.
 const userDataMade = require("node:fs").existsSync(app.getPath("userData"));
+// Claude reads it as its main starts.
+const chrome = process.versions.chrome;
 app.whenReady().then(() => {
   const userAgent = app.userAgentFallback;
   const sessionUserAgent = session.defaultSession.getUserAgent();
@@ -27,6 +29,7 @@ app.whenReady().then(() => {
     setUserAgent: session.defaultSession.getUserAgent(),
     appPath: app.getAppPath(),
     argv: process.argv.slice(1),
+    chrome,
     dark: nativeTheme.shouldUseDarkColors,
     electron: process.versions.electron,
     name: app.getName(),
@@ -151,6 +154,7 @@ describe("electron-host", () => {
     });
     expect(seen).toMatchObject({
       argv: ["--open", "x.txt"],
+      chrome: "160.0.8155.0",
       dark: true,
       electron: "45.2.1",
       name: "Notes",

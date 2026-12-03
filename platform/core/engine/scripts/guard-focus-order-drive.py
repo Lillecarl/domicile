@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Drive the presses and keys of the focus-order guards at the shell.
+
+The shell is guard-focus-order.js: `term` at 0,0 400x200 and a browser window
+at 500,0 500x400. Input goes in over the DevTools protocol; see
+guard_webview_devtools.py for why that is the platform's own path.
+
+Each step prints one line, which the guards read:
+
+  DRIVE <step> <what the shell's activeElement was a second later>
+
+Cases:
+
+  app-then-key  a press on `term`, then one in the page, so the page has the
+                focus; then a press on `term` and the key `a`
+                right after it. With --at-once the four events are written
+                before any answer is read, as a person who clicks and types at
+                once sends them: the key does not wait for the shell's
+                renderer to handle the press. Without it the key waits a
+                second.
+  stale-app     a press on `term` and the key `a`; with --guest a press in
+                the page next; then the shell closes the browser window, and
+                the key `a` again.
+"""
+
+import argparse
+import sys
+import time
+
+from guard_webview_devtools import command, connect, receive, send, shell_target
+
+ON_TERM = (200, 100)
+IN_THE_PAGE = (750, 200)
+# Long enough for the shell's renderer and the browser to settle a focus
+# change on a loaded `crux`; the guards read the state after it.
+SETTLE_SECONDS = 1.0
+
+
+def mouse(kind, point):
+    held = 1 if kind == "mousePressed" else 0
+    return (
+        "Input.dispatchMouseEvent",
+        {
+            "type": kind,
+            "x": point[0],
+            "y": point[1],
+            "button": "left",
+            "buttons": held,
+            "clickCount": 1,
+        },
+    )
+
+
+def press(point):
+    return [mouse("mousePressed", point), mouse("mouseReleased", point)]
+
+
+def key_a():
+    def one(kind):
+        return (
+            "Input.dispatchKeyEvent",
+            {
+                "type": kind,
+                "code": "KeyA",
+                "key": "a",
+                "windowsVirtualKeyCode": 65,
+                # evdev 30 + 8: see guard-webview-keyboard-key.py.
+                "nativeVirtualKeyCode": 38,
+            },
+        )
+
+    return [one("rawKeyDown"), one("keyUp")]
+
+
+class Driver:
+    def __init__(self, connection):
+        self.connection = connection
+        self.next_id = 1
+
+    def run(self, events):
+        """Send each event and wait for its answer before the next."""
+        for method, params in events:
+            self.check(command(self.connection, self.take_id(), method, params))
+
+    def run_at_once(self, events):
+        """Write every event, then read every answer."""
+        waiting = set()
+        for method, params in events:
+            identifier = self.take_id()
+            send(
+                self.connection,
+                {"id": identifier, "method": method, "params": params},
+            )
+            waiting.add(identifier)
+        while waiting:
+            answer = receive(self.connection)
+            if answer.get("id") in waiting:
+                waiting.discard(answer["id"])
+                self.check(answer)
+
+    def evaluate(self, expression):
+        answer = command(
+            self.connection,
+            self.take_id(),
+            "Runtime.evaluate",
+            {"expression": expression, "returnByValue": True},
+        )
+        self.check(answer)
+        return answer["result"]["result"].get("value")
+
+    def settled(self, step):
+        time.sleep(SETTLE_SECONDS)
+        active = self.evaluate(
+            "`${document.hasFocus()} ${document.activeElement?.localName}`"
+        )
+        print("DRIVE %s %s" % (step, active), flush=True)
+
+    def take_id(self):
+        identifier = self.next_id
+        self.next_id += 1
+        return identifier
+
+    @staticmethod
+    def check(answer):
+        if "error" in answer:
+            raise SystemExit("the engine refused a command: %s" % answer["error"])
+
+
+def app_then_key(driver, at_once):
+    # The first press a new window gets leaves the focus in the shell's
+    # document even inside the page (measured), so `term` takes it first.
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(press(IN_THE_PAGE))
+    driver.settled("page-pressed")
+    if at_once:
+        driver.run_at_once(press(ON_TERM) + key_a())
+    else:
+        driver.run(press(ON_TERM))
+        time.sleep(SETTLE_SECONDS)
+        driver.run(key_a())
+    driver.settled("typed")
+
+
+def stale_app(driver, guest):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(key_a())
+    driver.settled("typed-on-term")
+    if guest:
+        driver.run(press(IN_THE_PAGE))
+        driver.settled("page-pressed")
+    driver.evaluate("closeBrowserWindow()")
+    driver.settled("closed")
+    driver.run(key_a())
+    driver.settled("typed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--case", choices=["app-then-key", "stale-app"], required=True)
+    parser.add_argument("--at-once", action="store_true", help="app-then-key only")
+    parser.add_argument("--guest", action="store_true", help="stale-app only")
+    arguments = parser.parse_args()
+
+    driver = Driver(connect(shell_target(arguments.port)))
+    if arguments.case == "app-then-key":
+        app_then_key(driver, arguments.at_once)
+    else:
+        stale_app(driver, arguments.guest)
+    driver.connection.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except OSError as failure:
+        sys.exit("could not reach the engine's debugging port: %s" % failure)

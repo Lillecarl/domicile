@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests that every workflow reading Domicile's Nix cache (`accept-flake-config`)
-# resumes a stalled download after 30 s: a stall there has cost a run 5-10 min
-# at nix's default of 300.
+# resumes a stalled download after 30 s, on a new connection: a stall there has
+# cost a run 5-10 min at nix's default of 300, and over HTTP/2 a retry stalls
+# on the same wedged connection.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -16,6 +17,12 @@ for workflow in "$ROOT"/.github/workflows/*.yml; do
     printf '  ok    %s resumes a stalled download after 30 s\n' "$name"
   else
     printf '  FAIL  %s resumes a stalled download after 30 s\n    it has no stalled-download-timeout = 30\n' "$name"
+    FAILED=$((FAILED + 1))
+  fi
+  if grep -qE '^ +http2 = false$' "$workflow"; then
+    printf '  ok    %s resumes it on a new connection\n' "$name"
+  else
+    printf '  FAIL  %s resumes it on a new connection\n    it has no http2 = false\n' "$name"
     FAILED=$((FAILED + 1))
   fi
 done

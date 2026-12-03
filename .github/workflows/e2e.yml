@@ -44,6 +44,10 @@ jobs:
             # without data, not nix's default 300 (seen costing 5-10 min a run).
             stalled-download-timeout = 30
             download-attempts = 10
+            # A stalled download stays stalled across its retries (same offset, no
+            # bytes) though the file downloads fine elsewhere: over HTTP/2 a retry can
+            # share the connection that stalled. Over HTTP/1.1 it gets its own.
+            http2 = false
 
       # The runner's graphics stack, not the flake's: under `nix develop .#full`
       # the compositor finds no EGL renderer and the pixel checks fail. A likely

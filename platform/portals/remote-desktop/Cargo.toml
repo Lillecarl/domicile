@@ -1,0 +1,24 @@
+[package]
+name = "domicile-portal-remote-desktop"
+description = "The RemoteDesktop and Clipboard portals: an application controls the desk's input over EIS, and shares the clipboard, after the user grants it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-eis = { path = "../../core/eis" }
+domicile-host = { path = "../../core/host" }
+domicile-portal = { path = "../core" }
+domicile-protocol = { path = "../../core/protocol" }
+tracing = "0.1"
+zbus.workspace = true
+
+[dev-dependencies]
+# Real libei clients and a recorded compositor behind the server.
+domicile-eis = { path = "../../core/eis", features = ["testing"] }
+domicile-portal = { path = "../core", features = ["testing"] }
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

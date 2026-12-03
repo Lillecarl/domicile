@@ -122,7 +122,7 @@ rec {
     dontFixup = true;
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-+TphU/l5e0T1yNoAYKevePGw6K1k6WuV9FSfvUIAc+A=";
+    outputHash = "sha256-EuDw7ORu8n7p0YG9oaETAdVxROoQqhMbxNKCwuPlKWk=";
   };
 
   # Puts `nodeModules` in place in a checkout, as `bun install` would, so

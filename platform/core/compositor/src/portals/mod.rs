@@ -43,18 +43,11 @@ use zbus::{OwnedObjectPath, OwnedVariant};
 
 use crate::notifications::NotificationServer;
 use domicile_eis::barriers::Zone;
-use domicile_eis::{Captured, Eis};
+use domicile_eis::Eis;
 
-mod clipboard;
-#[cfg(test)]
-mod fixture;
 mod global_shortcuts;
-mod input_capture;
 mod recording;
-mod remote_desktop;
 
-pub use clipboard::Selection;
-use clipboard::{Clipboard, Transfers};
 use domicile_portal::queue::Queue;
 use domicile_portal::restore::Tokens;
 use domicile_portal_access::Access;
@@ -65,9 +58,12 @@ use domicile_portal_dynamic_launcher::DynamicLauncher;
 use domicile_portal_email::{Email, Open};
 use domicile_portal_file_chooser::FileChooser;
 use domicile_portal_inhibit::{Inhibit, Inhibitors};
+use domicile_portal_input_capture::InputCapture;
 use domicile_portal_lockdown::Lockdown;
 use domicile_portal_notification::Notification;
 use domicile_portal_print::Print;
+use domicile_portal_remote_desktop::Remoting;
+pub use domicile_portal_remote_desktop::Selection;
 use domicile_portal_screencast::recording::Recordings;
 use domicile_portal_screencast::ScreenCast;
 use domicile_portal_screenshot::{Screenshot, Shoot, Shots};
@@ -75,8 +71,6 @@ use domicile_portal_settings::{color_scheme, Appearance, Settings};
 use domicile_portal_usb::Usb;
 use domicile_portal_wallpaper::{Pictures, Wallpaper};
 use global_shortcuts::{GlobalShortcuts, Shortcuts};
-use input_capture::{InputCapture, Inputs, Zones};
-use remote_desktop::{RemoteDesktop, Remotes};
 
 use domicile_portal::OBJECT_PATH;
 
@@ -87,12 +81,6 @@ use domicile_casting::Casting;
 /// Owns the backend name, not the frontend's `org.freedesktop.portal.Desktop`,
 /// so other portal interfaces still reach their own backends.
 const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.domicile";
-
-/// The Clipboard interface, for its signals.
-const CLIPBOARD: &str = "org.freedesktop.impl.portal.Clipboard";
-
-/// The InputCapture interface, for its signals.
-const INPUT_CAPTURE: &str = "org.freedesktop.impl.portal.InputCapture";
 
 /// This desktop's `XDG_CURRENT_DESKTOP` value.
 ///
@@ -126,29 +114,10 @@ enum Told {
     Screensaver(bool),
     /// The config's new `lockdown`.
     Lockdown(LockdownConfig),
-    /// End the session at this handle, as when the shell stops it.
-    End(OwnedObjectPath),
-    /// The clipboard now offers `mime_types`, from `owner` if a session set
-    /// it.
-    SelectionChanged {
-        mime_types: Vec<String>,
-        owner: Option<OwnedObjectPath>,
-    },
-    /// A client is pasting `session`'s offer as `mime_type` into `fd`.
-    Transfer {
-        session: OwnedObjectPath,
-        mime_type: String,
-        fd: std::os::fd::OwnedFd,
-    },
-    /// The displays changed to zone set `set`.
-    Rezoned {
-        set: u32,
-    },
-    /// An InputCapture session's capture says something.
-    Captured {
-        session: OwnedObjectPath,
-        captured: Captured,
-    },
+    /// What RemoteDesktop or Clipboard asked.
+    Remoting(domicile_portal_remote_desktop::Told),
+    /// What InputCapture asked.
+    InputCapture(domicile_portal_input_capture::Told),
     /// `GetAppState`'s answer changed.
     RunningApps,
 }
@@ -284,17 +253,17 @@ impl Portals {
     /// The seat's clipboard now offers `mime_types`; `owner` is the session
     /// that set it, if one did.
     pub fn selection_changed(&self, mime_types: Vec<String>, owner: Option<OwnedObjectPath>) {
-        self.backends.selection_changed(mime_types, owner);
+        self.backends.remoting.selection_changed(mime_types, owner);
     }
 
     /// The displays, as InputCapture zones, in desktop logical units.
     pub fn displays(&self, zones: Vec<Zone>) {
-        self.backends.displays(zones);
+        self.backends.input_capture.displays(zones);
     }
 
     /// A client is pasting `session`'s offer into `fd`.
     pub fn transfer(&self, session: OwnedObjectPath, mime_type: String, fd: std::os::fd::OwnedFd) {
-        self.backends.transfer(session, mime_type, fd);
+        self.backends.remoting.transfer(session, mime_type, fd);
     }
 
     /// Takes a screenshot the shell asked for itself, and returns where it
@@ -368,22 +337,16 @@ struct Backends {
     told: Sender<Told>,
     /// Set once the Wayland loop serves EIS; see [`Portals::attach`].
     eis: Arc<OnceLock<Eis>>,
-    remotes: Arc<Remotes>,
-    tokens: Arc<Mutex<Tokens>>,
-    /// Where clipboard requests go on the Wayland thread. Set with `eis`.
-    selections: Arc<OnceLock<Box<Select>>>,
-    transfers: Arc<Mutex<Transfers>>,
-    inputs: Arc<Inputs>,
-    zones: Arc<Mutex<Zones>>,
+    /// RemoteDesktop's and Clipboard's sessions, and the Wayland thread's
+    /// clipboard.
+    remoting: Remoting,
+    input_capture: InputCapture,
     shortcuts: Arc<Shortcuts>,
     apps: Arc<RunningApps>,
     pictures: Arc<Pictures>,
     /// `$XDG_CONFIG_HOME`, for autostart entries.
     config_home: Option<PathBuf>,
 }
-
-/// Hands a [`Selection`] to the Wayland thread.
-type Select = dyn Fn(Selection) + Send + Sync;
 
 impl Backends {
     /// Backends posting notifications to `notifications`, keeping grants in
@@ -395,18 +358,30 @@ impl Backends {
         shortcuts: Shortcuts,
     ) -> (Backends, Receiver<Told>) {
         let (told, telling) = channel();
+        let queue: Arc<Queue> = Arc::default();
+        let eis: Arc<OnceLock<Eis>> = Arc::default();
+        let remoting = {
+            let told = told.clone();
+            Remoting::new(Arc::clone(&queue), Arc::clone(&eis), tokens, move |asked| {
+                // A closed channel means the service stopped and already
+                // logged why.
+                let _ = told.send(Told::Remoting(asked));
+            })
+        };
+        let input_capture = {
+            let told = told.clone();
+            InputCapture::new(Arc::clone(&queue), Arc::clone(&eis), move |asked| {
+                let _ = told.send(Told::InputCapture(asked));
+            })
+        };
         let backends = Backends {
-            queue: Arc::default(),
+            queue,
             inhibitors: Arc::default(),
             notifications,
             told,
-            eis: Arc::default(),
-            remotes: Arc::default(),
-            tokens: Arc::new(Mutex::new(tokens)),
-            selections: Arc::default(),
-            transfers: Arc::default(),
-            inputs: Arc::default(),
-            zones: Arc::default(),
+            eis,
+            remoting,
+            input_capture,
             shortcuts: Arc::new(shortcuts),
             apps: Arc::default(),
             // `serve` loads the user's; this is for tests.
@@ -419,46 +394,10 @@ impl Backends {
     }
 
     fn attach(&self, eis: Eis, selections: impl Fn(Selection) + Send + Sync + 'static) {
-        if self.eis.set(eis).is_err() || self.selections.set(Box::new(selections)).is_err() {
+        if self.eis.set(eis).is_err() {
             panic!("the portals are attached to one desktop");
         }
-    }
-
-    /// The input server, or an error for the application before it is up.
-    fn eis(&self) -> zbus::fdo::Result<&Eis> {
-        self.eis
-            .get()
-            .ok_or_else(|| zbus::fdo::Error::Failed("the desktop takes no input yet".into()))
-    }
-
-    /// Hand `selection` to the Wayland thread, or fail before it is up.
-    fn select(&self, selection: Selection) -> zbus::fdo::Result<()> {
-        let select = self
-            .selections
-            .get()
-            .ok_or_else(|| zbus::fdo::Error::Failed("the desktop has no clipboard yet".into()))?;
-        select(selection);
-        Ok(())
-    }
-
-    /// The displays are now `zones`.
-    fn displays(&self, zones: Vec<Zone>) {
-        let mut held = self.zones.lock().unwrap();
-        if held.replace(zones) {
-            self.tell(Told::Rezoned { set: held.set });
-        }
-    }
-
-    fn selection_changed(&self, mime_types: Vec<String>, owner: Option<OwnedObjectPath>) {
-        self.tell(Told::SelectionChanged { mime_types, owner });
-    }
-
-    fn transfer(&self, session: OwnedObjectPath, mime_type: String, fd: std::os::fd::OwnedFd) {
-        self.tell(Told::Transfer {
-            session,
-            mime_type,
-            fd,
-        });
+        self.remoting.attach(selections);
     }
 
     fn tell(&self, told: Told) {
@@ -543,6 +482,7 @@ pub fn serve(
             let backends = backends.clone();
             Arc::new(move |png| {
                 backends
+                    .remoting
                     .select(Selection::Hold {
                         contents: Contents::image("image/png", png),
                     })
@@ -705,78 +645,8 @@ fn heard(connection: &zbus::Connection, backends: &Backends, told: Told) -> zbus
             )?);
             Ok(())
         }
-        Told::End(handle) => zbus::block_on(domicile_portal::session::end(
-            connection.object_server(),
-            &handle,
-        )),
-        Told::SelectionChanged { mime_types, owner } => {
-            for session in backends.remotes.sharing_sessions() {
-                let is_owner = owner.as_ref() == Some(&session);
-                zbus::block_on(connection.emit_signal(
-                    None::<&str>,
-                    OBJECT_PATH,
-                    CLIPBOARD,
-                    "SelectionOwnerChanged",
-                    &(&session, clipboard::owner_changed(&mime_types, is_owner)),
-                ))?;
-            }
-            Ok(())
-        }
-        Told::Transfer {
-            session,
-            mime_type,
-            fd,
-        } => match backends.remotes.sharing(&session) {
-            Ok(()) => {
-                let serial = Transfers::hold(&backends.transfers, session.clone(), fd);
-                zbus::block_on(connection.emit_signal(
-                    None::<&str>,
-                    OBJECT_PATH,
-                    CLIPBOARD,
-                    "SelectionTransfer",
-                    &(&session, mime_type, serial),
-                ))
-            }
-            // The session ended after the client asked: dropping the pipe
-            // pastes nothing.
-            Err(why) => {
-                debug!(%why, "a paste of a portal session's offer found no session");
-                Ok(())
-            }
-        },
-        Told::Rezoned { set } => {
-            for session in backends.inputs.rezoned() {
-                zbus::block_on(connection.emit_signal(
-                    None::<&str>,
-                    OBJECT_PATH,
-                    INPUT_CAPTURE,
-                    "ZonesChanged",
-                    &(
-                        &session,
-                        HashMap::from([("zone_set", zbus::Variant::from(set))]),
-                    ),
-                ))?;
-            }
-            Ok(())
-        }
-        Told::Captured {
-            session,
-            captured:
-                Captured::Activated {
-                    activation_id,
-                    cursor,
-                    barrier_id,
-                },
-        } => zbus::block_on(connection.emit_signal(
-            None::<&str>,
-            OBJECT_PATH,
-            INPUT_CAPTURE,
-            "Activated",
-            &(
-                &session,
-                input_capture::activated(activation_id, (cursor.x, cursor.y), barrier_id),
-            ),
-        )),
+        Told::Remoting(asked) => backends.remoting.heard(connection, asked),
+        Told::InputCapture(asked) => backends.input_capture.heard(connection, asked),
     }
 }
 
@@ -844,24 +714,9 @@ fn export<'a>(
                 home: home.clone(),
             },
         )
-        .serve_at(
-            OBJECT_PATH,
-            RemoteDesktop {
-                backends: backends.clone(),
-            },
-        )
-        .serve_at(
-            OBJECT_PATH,
-            Clipboard {
-                backends: backends.clone(),
-            },
-        )
-        .serve_at(
-            OBJECT_PATH,
-            InputCapture {
-                backends: backends.clone(),
-            },
-        )
+        .serve_at(OBJECT_PATH, backends.remoting.remote_desktop())
+        .serve_at(OBJECT_PATH, backends.remoting.clipboard())
+        .serve_at(OBJECT_PATH, backends.input_capture.clone())
         .serve_at(
             OBJECT_PATH,
             Account {

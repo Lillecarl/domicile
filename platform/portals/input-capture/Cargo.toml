@@ -1,0 +1,22 @@
+[package]
+name = "domicile-portal-input-capture"
+description = "The InputCapture portal: an application takes the desk's input once the pointer reaches a barrier it placed on a screen edge, as a software KVM does."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-eis = { path = "../../core/eis" }
+domicile-portal = { path = "../core" }
+domicile-protocol = { path = "../../core/protocol" }
+zbus.workspace = true
+
+[dev-dependencies]
+# Real libei clients and a recorded compositor behind the server.
+domicile-eis = { path = "../../core/eis", features = ["testing"] }
+domicile-portal = { path = "../core", features = ["testing"] }
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

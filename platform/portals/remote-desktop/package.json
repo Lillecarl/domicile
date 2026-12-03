@@ -1,0 +1,13 @@
+{
+  "description": "The RemoteDesktop and Clipboard portals: an application controls the desk's input over EIS, and shares the clipboard, after the user grants it.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-remote-desktop",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

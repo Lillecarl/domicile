@@ -176,8 +176,7 @@ Outside the default members (needs Smithay and native Wayland; build in
     need the compositor's casting, input or notifications:
     `Settings`, so GTK, Qt, Electron and Firefox apps follow the desktop's
     theme; `Notification`, `Inhibit`, `Email` and `Lockdown`; dialogs such as
-    `Access` and `AppChooser`, which the shell draws; RemoteDesktop,
-    Clipboard and InputCapture sessions; `ScreenCast`, which casts the
+    `Access` and `AppChooser`, which the shell draws; `ScreenCast`, which casts the
     windows, monitors or region the shell's picker chose; and `Print`, which sends jobs to CUPS
     over IPP through `domicile_portal_print::cups`. See [PORTALS.md](../PORTALS.md).
   - `casting/` produces PipeWire video streams of windows for screen

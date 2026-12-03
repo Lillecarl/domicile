@@ -561,7 +561,7 @@ now. See [AGENTS.md](AGENTS.md).
 | ScreenCast | windows, browser windows, monitors, region; cursor embedded/metadata/hidden; PipeWire streams; restore tokens | source picker, sharing indicator |
 | Screenshot | one frame from the same sources, PNG to `$XDG_PICTURES_DIR`; `PickColor` | region picker, color picker |
 | RemoteDesktop | EIS socket; legacy `Notify*` methods use the same path | device grant |
-| Clipboard | selection to/from a RemoteDesktop session through `clipboard.rs` | part of that grant |
+| Clipboard | selection to/from a RemoteDesktop session, in `domicile-portal-remote-desktop` | part of that grant |
 | InputCapture | pointer barriers at screen edges; EIS | grant |
 | GlobalShortcuts | binds into the shell's keymap; `Activated`/`Deactivated` | review and rebind |
 | Background | autostart entries (`EnableAutostart`); `GetAppState` from windows and focus; `NotifyBackground` as a notification | via Access |

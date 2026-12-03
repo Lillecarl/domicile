@@ -3,7 +3,7 @@
 //!
 //! The Wayland thread owns the selection. It hears a [`Selection`] from here,
 //! and tells the portal thread when the selection changes and when a client
-//! pastes the session's offer (see [`super::Told`]). A paste hands the
+//! pastes the session's offer (see [`crate::Told`]). A paste hands the
 //! application the pasting client's pipe, so the data never passes through
 //! the compositor.
 
@@ -16,7 +16,7 @@ use domicile_host::clipboard::Contents;
 use zbus::fdo;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-use super::Backends;
+use crate::Remoting;
 
 /// The `org.freedesktop.impl.portal.Clipboard` version implemented.
 const INTERFACE_VERSION: u32 = 1;
@@ -41,7 +41,7 @@ pub enum Selection {
 const TRANSFER_DEADLINE: Duration = Duration::from_secs(15);
 
 /// Pastes of a session's offer, waiting for the application to write them.
-pub struct Transfers {
+pub(crate) struct Transfers {
     next_serial: u32,
     pending: HashMap<u32, (OwnedObjectPath, OwnedFd)>,
     /// When a paste the application has not taken is dropped.
@@ -87,7 +87,7 @@ impl Transfers {
 
 /// The `Clipboard` backend object.
 pub struct Clipboard {
-    pub backends: Backends,
+    pub(crate) remoting: Remoting,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Clipboard")]
@@ -98,7 +98,7 @@ impl Clipboard {
         session_handle: OwnedObjectPath,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<()> {
-        self.backends.remotes.ask_for_the_clipboard(&session_handle)
+        self.remoting.remotes.ask_for_the_clipboard(&session_handle)
     }
 
     /// Offer the application's data as the clipboard.
@@ -107,12 +107,12 @@ impl Clipboard {
         session_handle: OwnedObjectPath,
         options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<()> {
-        self.backends.remotes.sharing(&session_handle)?;
+        self.remoting.remotes.sharing(&session_handle)?;
         let mime_types = options
             .get("mime_types")
             .and_then(|value| Vec::<String>::try_from(value.try_clone().ok()?).ok())
             .ok_or_else(|| fdo::Error::InvalidArgs("no mime_types".into()))?;
-        self.backends.select(Selection::Offer {
+        self.remoting.select(Selection::Offer {
             session: session_handle,
             mime_types,
         })
@@ -124,7 +124,7 @@ impl Clipboard {
         session_handle: OwnedObjectPath,
         serial: u32,
     ) -> fdo::Result<zbus::OwnedFd> {
-        let mut transfers = self.backends.transfers.lock().unwrap();
+        let mut transfers = self.remoting.transfers.lock().unwrap();
         match transfers.pending.remove(&serial) {
             Some((session, fd)) if session == session_handle => Ok(fd.into()),
             Some(other) => {
@@ -145,7 +145,7 @@ impl Clipboard {
         serial: u32,
         _success: bool,
     ) -> fdo::Result<()> {
-        let mut transfers = self.backends.transfers.lock().unwrap();
+        let mut transfers = self.remoting.transfers.lock().unwrap();
         if transfers
             .pending
             .get(&serial)
@@ -162,14 +162,14 @@ impl Clipboard {
         session_handle: OwnedObjectPath,
         mime_type: String,
     ) -> fdo::Result<zbus::OwnedFd> {
-        self.backends.remotes.sharing(&session_handle)?;
-        let (read, write) = crate::clipboard::pipe()
-            .map_err(|why| fdo::Error::Failed(format!("no pipe: {why}")))?;
-        self.backends.select(Selection::Read {
+        self.remoting.remotes.sharing(&session_handle)?;
+        let (read, write) =
+            std::io::pipe().map_err(|why| fdo::Error::Failed(format!("no pipe: {why}")))?;
+        self.remoting.select(Selection::Read {
             mime_type,
-            into: write,
+            into: write.into(),
         })?;
-        Ok(read.into())
+        Ok(OwnedFd::from(read).into())
     }
 
     #[zbus(property(emits_changed_signal = "const"))]
@@ -179,7 +179,10 @@ impl Clipboard {
 }
 
 /// The `SelectionOwnerChanged` options for one session.
-pub fn owner_changed(mime_types: &[String], is_owner: bool) -> HashMap<String, OwnedVariant> {
+pub(crate) fn owner_changed(
+    mime_types: &[String],
+    is_owner: bool,
+) -> HashMap<String, OwnedVariant> {
     HashMap::from([
         (
             "mime_types".to_string(),
@@ -200,9 +203,7 @@ mod tests {
     use zbus::MatchRule;
     use zbus::MessageStream;
 
-    use crate::portals::fixture::{
-        call, next, options, path, served, starting, Results, Served, SESSION,
-    };
+    use crate::fixture::{call, next, options, path, served, starting, Results, Served, SESSION};
     use domicile_portal::restore::Tokens;
 
     const CLIPBOARD: &str = "org.freedesktop.impl.portal.Clipboard";
@@ -223,7 +224,7 @@ mod tests {
                 clipboard: true,
             })
         );
-        served.backends.queue.answer(
+        served.remoting.queue.answer(
             items[0].id,
             PortalAnswer::RemoteDesktop {
                 devices: Devices {
@@ -283,7 +284,7 @@ mod tests {
         sharing(&served, false);
 
         let refused = call(
-            &served,
+            &served.client,
             CLIPBOARD,
             "SetSelection",
             &(
@@ -300,7 +301,7 @@ mod tests {
     fn pasting(served: &Served) -> (OwnedFd, u32) {
         let mut transfers = signals(served, "SelectionTransfer");
         call(
-            served,
+            &served.client,
             CLIPBOARD,
             "SetSelection",
             &(
@@ -322,8 +323,8 @@ mod tests {
         );
 
         // The Wayland thread hands over the client's pipe.
-        let (pasted, paste) = crate::clipboard::pipe().expect("a pipe");
-        served.backends.transfer(session, TEXT.into(), paste);
+        let (pasted, paste) = std::io::pipe().expect("a pipe");
+        served.remoting.transfer(session, TEXT.into(), paste.into());
         let signal = std::iter::from_fn(|| zbus::block_on(transfers.next()))
             .next()
             .expect("a signal")
@@ -331,7 +332,7 @@ mod tests {
         let (_, mime_type, serial): (OwnedObjectPath, String, u32) =
             signal.body().deserialize().expect("its arguments");
         assert_eq!(mime_type, TEXT);
-        (pasted, serial)
+        (pasted.into(), serial)
     }
 
     /// Whether `pasted` reaches its end, empty, within ten seconds.
@@ -347,7 +348,7 @@ mod tests {
         sharing(&served, true);
         let (pasted, serial) = pasting(&served);
         let write = call(
-            &served,
+            &served.client,
             CLIPBOARD,
             "SelectionWrite",
             &(path(SESSION), serial),
@@ -358,7 +359,7 @@ mod tests {
             .write_all(b"from afar")
             .expect("it writes");
         call(
-            &served,
+            &served.client,
             CLIPBOARD,
             "SelectionWriteDone",
             &(path(SESSION), serial, true),
@@ -396,7 +397,7 @@ mod tests {
     fn a_paste_the_application_never_took_ends_at_its_deadline() {
         let served = served(Tokens::load(None));
         sharing(&served, true);
-        served.backends.transfers.lock().unwrap().deadline = Duration::from_millis(10);
+        served.remoting.transfers.lock().unwrap().deadline = Duration::from_millis(10);
         let (pasted, _) = pasting(&served);
 
         assert!(ends_empty(pasted));
@@ -408,7 +409,7 @@ mod tests {
         sharing(&served, true);
         let mut changes = signals(&served, "SelectionOwnerChanged");
 
-        served.backends.selection_changed(vec![TEXT.into()], None);
+        served.remoting.selection_changed(vec![TEXT.into()], None);
         let signal = std::iter::from_fn(|| zbus::block_on(changes.next()))
             .next()
             .expect("a signal")
@@ -418,8 +419,13 @@ mod tests {
         assert_eq!(session.as_str(), SESSION);
         assert_eq!(changed, owner_changed(&[TEXT.into()], false));
 
-        let read = call(&served, CLIPBOARD, "SelectionRead", &(path(SESSION), TEXT))
-            .expect("SelectionRead answered");
+        let read = call(
+            &served.client,
+            CLIPBOARD,
+            "SelectionRead",
+            &(path(SESSION), TEXT),
+        )
+        .expect("SelectionRead answered");
         let read: zbus::OwnedFd = read.body().deserialize().expect("a pipe");
         let Selection::Read { mime_type, into } = selected(&served) else {
             panic!("a read")

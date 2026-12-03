@@ -63,9 +63,11 @@ domicile-portal-dynamic-launcher = { path = "../../portals/dynamic-launcher" }
 domicile-portal-email = { path = "../../portals/email" }
 domicile-portal-file-chooser = { path = "../../portals/file-chooser" }
 domicile-portal-inhibit = { path = "../../portals/inhibit" }
+domicile-portal-input-capture = { path = "../../portals/input-capture" }
 domicile-portal-lockdown = { path = "../../portals/lockdown" }
 domicile-portal-notification = { path = "../../portals/notification" }
 domicile-portal-print = { path = "../../portals/print" }
+domicile-portal-remote-desktop = { path = "../../portals/remote-desktop" }
 domicile-portal-screencast = { path = "../../portals/screencast" }
 domicile-portal-screenshot = { path = "../../portals/screenshot" }
 domicile-portal-settings = { path = "../../portals/settings" }

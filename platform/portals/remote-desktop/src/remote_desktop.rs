@@ -3,7 +3,8 @@
 //!
 //! Input arrives over EIS (`ConnectToEIS`) or the legacy `Notify*` methods.
 //! Both take [`domicile_eis`]'s path, so the lock refuses them. A running
-//! session is listed for the shell until it ends; see [`super::queue`].
+//! session is listed for the shell until it ends; see
+//! [`domicile_portal::queue`].
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -13,7 +14,7 @@ use zbus::fdo;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-use super::{Backends, Told};
+use crate::{Remoting, Told};
 use domicile_eis::{self as eis, Capabilities, Emulated, Emulator};
 use domicile_portal::queue::{ask, Listed};
 use domicile_portal::restore::Grant;
@@ -34,12 +35,12 @@ const RESTORE_VERSION: u32 = 1;
 
 /// The `RemoteDesktop` backend object.
 pub struct RemoteDesktop {
-    pub backends: Backends,
+    pub(crate) remoting: Remoting,
 }
 
 /// Every RemoteDesktop session, by handle. Clipboard reads them too.
 #[derive(Default)]
-pub struct Remotes(Mutex<HashMap<OwnedObjectPath, Remote>>);
+pub(crate) struct Remotes(Mutex<HashMap<OwnedObjectPath, Remote>>);
 
 /// One session, from `CreateSession` until it closes.
 struct Remote {
@@ -74,7 +75,7 @@ impl RemoteDesktop {
         _app_id: String,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<(u32, HashMap<String, OwnedVariant>)> {
-        self.backends.remotes.0.lock().unwrap().insert(
+        self.remoting.remotes.0.lock().unwrap().insert(
             session_handle.clone(),
             Remote {
                 asked: devices(KEYBOARD | POINTER | TOUCHSCREEN),
@@ -84,8 +85,8 @@ impl RemoteDesktop {
                 started: None,
             },
         );
-        let remotes = std::sync::Arc::clone(&self.backends.remotes);
-        let transfers = std::sync::Arc::clone(&self.backends.transfers);
+        let remotes = std::sync::Arc::clone(&self.remoting.remotes);
+        let transfers = std::sync::Arc::clone(&self.remoting.transfers);
         let closing = session_handle.clone();
         session::open(server, &session_handle, move || {
             remotes.0.lock().unwrap().remove(&closing);
@@ -103,7 +104,7 @@ impl RemoteDesktop {
         _app_id: String,
         options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<(u32, HashMap<String, OwnedVariant>)> {
-        self.backends.remotes.with(&session_handle, |remote| {
+        self.remoting.remotes.with(&session_handle, |remote| {
             if let Some(types) = number(&options, "types") {
                 remote.asked = devices(types);
             }
@@ -125,7 +126,7 @@ impl RemoteDesktop {
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<(u32, HashMap<String, OwnedVariant>)> {
         let (asked, clipboard_asked, persist_mode, restore) =
-            self.backends.remotes.with(&session_handle, |remote| {
+            self.remoting.remotes.with(&session_handle, |remote| {
                 (
                     remote.asked,
                     remote.clipboard_asked,
@@ -134,7 +135,7 @@ impl RemoteDesktop {
                 )
             })?;
         let restored =
-            restore.and_then(|token| self.backends.tokens.lock().unwrap().take(&app_id, &token));
+            restore.and_then(|token| self.remoting.tokens.lock().unwrap().take(&app_id, &token));
         let granted = match restored {
             Some(grant) => Ok(grant),
             None => {
@@ -143,7 +144,7 @@ impl RemoteDesktop {
                     clipboard: clipboard_asked,
                 });
                 match ask(
-                    &self.backends.queue,
+                    &self.remoting.queue,
                     server,
                     handle,
                     app_id.clone(),
@@ -322,8 +323,8 @@ impl RemoteDesktop {
         _app_id: String,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<zbus::OwnedFd> {
-        let eis = self.backends.eis()?;
-        self.backends.remotes.started(&session_handle, |started| {
+        let eis = self.remoting.eis()?;
+        self.remoting.remotes.started(&session_handle, |started| {
             let (socket, context) = eis
                 .connect(capabilities(started.devices))
                 .map_err(|why| fdo::Error::Failed(format!("no EIS socket: {why}")))?;
@@ -352,22 +353,21 @@ impl RemoteDesktop {
         grant: Grant,
         persist_mode: u32,
     ) -> fdo::Result<HashMap<String, OwnedVariant>> {
-        let emulator = self.backends.eis()?.emulate();
-        let told = self.backends.told.clone();
+        let emulator = self.remoting.eis()?.emulate();
+        let tell = std::sync::Arc::clone(&self.remoting.tell);
         let stopping = session_handle.clone();
-        let id = self.backends.queue.begin(
+        let id = self.remoting.queue.begin(
             grant.app_id.clone(),
             CapturingKind::RemoteDesktop {
                 devices: grant.devices,
                 clipboard: grant.clipboard,
             },
             move || {
-                // A closed channel means the service stopped.
-                let _ = told.send(Told::End(stopping));
+                tell(Told::End(stopping));
             },
         );
-        let listed = Listed::new(id, &self.backends.queue);
-        self.backends.remotes.with(session_handle, |remote| {
+        let listed = Listed::new(id, &self.remoting.queue);
+        self.remoting.remotes.with(session_handle, |remote| {
             remote.started = Some(Started {
                 devices: grant.devices,
                 clipboard: grant.clipboard,
@@ -387,7 +387,7 @@ impl RemoteDesktop {
             ),
         ]);
         if let Some(token) = self
-            .backends
+            .remoting
             .tokens
             .lock()
             .unwrap()
@@ -437,7 +437,7 @@ impl RemoteDesktop {
         device: u32,
         act: impl FnOnce(&mut Started) -> T,
     ) -> fdo::Result<T> {
-        self.backends.remotes.started(session_handle, |started| {
+        self.remoting.remotes.started(session_handle, |started| {
             if bits(started.devices) & device == device {
                 Ok(act(started))
             } else {
@@ -579,7 +579,7 @@ mod tests {
 
     use zbus::Variant;
 
-    use crate::portals::fixture::{
+    use crate::fixture::{
         call, next, options, path, served, starting, Results, Served, APP, SESSION,
     };
     use domicile_eis::recorded::{a_client, Saw};
@@ -611,7 +611,7 @@ mod tests {
                 clipboard: false,
             })
         );
-        served.backends.queue.answer(
+        served.remoting.queue.answer(
             items[0].id,
             PortalAnswer::RemoteDesktop {
                 devices: Devices {
@@ -629,7 +629,7 @@ mod tests {
 
     fn keycode(served: &Served, pressed: u32) -> zbus::Result<zbus::message::Message> {
         call(
-            served,
+            &served.client,
             REMOTE_DESKTOP,
             "NotifyKeyboardKeycode",
             &(path(SESSION), Results::new(), 30i32, pressed),
@@ -656,7 +656,7 @@ mod tests {
         );
         assert!(
             call(
-                &served,
+                &served.client,
                 REMOTE_DESKTOP,
                 "NotifyPointerMotion",
                 &(path(SESSION), Results::new(), 1.0, 1.0)
@@ -672,7 +672,7 @@ mod tests {
         a_keyboard_session(&served);
 
         let socket = call(
-            &served,
+            &served.client,
             REMOTE_DESKTOP,
             "ConnectToEIS",
             &(path(SESSION), APP, Results::new()),
@@ -713,7 +713,7 @@ mod tests {
         keycode(&served, 1).expect("a granted key");
 
         served
-            .backends
+            .remoting
             .queue
             .answer(capturing[0].id, PortalAnswer::Stop);
 
@@ -739,7 +739,7 @@ mod tests {
                 false,
             );
             let (items, _) = next(&served);
-            served.backends.queue.answer(
+            served.remoting.queue.answer(
                 items[0].id,
                 PortalAnswer::RemoteDesktop {
                     devices: Devices {
@@ -786,7 +786,7 @@ mod tests {
         a_session(&served, POINTER);
 
         let refused = call(
-            &served,
+            &served.client,
             REMOTE_DESKTOP,
             "NotifyPointerMotionAbsolute",
             &(path(SESSION), Results::new(), 0u32, 1.0, 1.0),

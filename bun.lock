@@ -248,6 +248,10 @@
       "name": "@domicile-desktop/portal-inhibit",
       "version": "0.0.0",
     },
+    "platform/portals/input-capture": {
+      "name": "@domicile-desktop/portal-input-capture",
+      "version": "0.0.0",
+    },
     "platform/portals/lockdown": {
       "name": "@domicile-desktop/portal-lockdown",
       "version": "0.0.0",
@@ -258,6 +262,10 @@
     },
     "platform/portals/print": {
       "name": "@domicile-desktop/portal-print",
+      "version": "0.0.0",
+    },
+    "platform/portals/remote-desktop": {
+      "name": "@domicile-desktop/portal-remote-desktop",
       "version": "0.0.0",
     },
     "platform/portals/screencast": {
@@ -2438,11 +2446,15 @@
 
     "@domicile-desktop/portal-inhibit": ["@domicile-desktop/portal-inhibit@workspace:platform/portals/inhibit"],
 
+    "@domicile-desktop/portal-input-capture": ["@domicile-desktop/portal-input-capture@workspace:platform/portals/input-capture"],
+
     "@domicile-desktop/portal-lockdown": ["@domicile-desktop/portal-lockdown@workspace:platform/portals/lockdown"],
 
     "@domicile-desktop/portal-notification": ["@domicile-desktop/portal-notification@workspace:platform/portals/notification"],
 
     "@domicile-desktop/portal-print": ["@domicile-desktop/portal-print@workspace:platform/portals/print"],
+
+    "@domicile-desktop/portal-remote-desktop": ["@domicile-desktop/portal-remote-desktop@workspace:platform/portals/remote-desktop"],
 
     "@domicile-desktop/portal-screencast": ["@domicile-desktop/portal-screencast@workspace:platform/portals/screencast"],
 

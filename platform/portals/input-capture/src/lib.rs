@@ -6,19 +6,21 @@
 //! [`domicile_eis`], which sends the input to the application's receiving EIS
 //! client. See `docs/PORTALS.md`.
 
+#[cfg(test)]
+mod fixture;
+
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use domicile_protocol::{CapturingKind, Devices, InputCaptureDialog, PortalAnswer, PortalKind};
 use zbus::fdo;
 use zbus::object_server::ObjectServer;
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-use super::{Backends, Told};
 use domicile_eis::barriers::{placed, Barrier, Zone};
-use domicile_eis::{self as eis, Capabilities};
-use domicile_portal::queue::{ask, Listed};
-use domicile_portal::session;
+use domicile_eis::{self as eis, Capabilities, Captured, Eis};
+use domicile_portal::queue::{ask, Listed, Queue};
+use domicile_portal::{session, OBJECT_PATH};
 
 /// The `org.freedesktop.impl.portal.InputCapture` version implemented.
 const INTERFACE_VERSION: u32 = 1;
@@ -30,16 +32,34 @@ const POINTER: u32 = 2;
 /// What can be captured. The engine forwards no touch, so no touchscreen.
 const SUPPORTED: u32 = KEYBOARD | POINTER;
 
+/// The interface, for its signals.
+const INPUT_CAPTURE: &str = "org.freedesktop.impl.portal.InputCapture";
+
+/// What the backend asks the portal thread to do, through
+/// [`InputCapture::heard`].
+#[derive(Debug)]
+pub enum Told {
+    /// End the session at this handle, as when the shell stops it.
+    End(OwnedObjectPath),
+    /// The displays changed to zone set `set`.
+    Rezoned { set: u32 },
+    /// A session's capture says something.
+    Captured {
+        session: OwnedObjectPath,
+        captured: Captured,
+    },
+}
+
 /// The displays as zones, and the serial of that arrangement.
 #[derive(Debug, Default)]
-pub struct Zones {
-    pub set: u32,
-    pub zones: Vec<Zone>,
+struct Zones {
+    set: u32,
+    zones: Vec<Zone>,
 }
 
 impl Zones {
     /// Take `zones`, and say whether they changed.
-    pub fn replace(&mut self, zones: Vec<Zone>) -> bool {
+    fn replace(&mut self, zones: Vec<Zone>) -> bool {
         let changed = zones != self.zones;
         if changed {
             self.set += 1;
@@ -51,7 +71,7 @@ impl Zones {
 
 /// Every InputCapture session, by handle.
 #[derive(Default)]
-pub struct Inputs(Mutex<HashMap<OwnedObjectPath, Input>>);
+struct Inputs(Mutex<HashMap<OwnedObjectPath, Input>>);
 
 /// One session, granted at `CreateSession`.
 struct Input {
@@ -63,9 +83,86 @@ struct Input {
     _listed: Listed,
 }
 
-/// The `InputCapture` backend object.
+/// The `InputCapture` backend object. Cheap to clone: clones share the
+/// sessions.
+#[derive(Clone)]
 pub struct InputCapture {
-    pub backends: Backends,
+    queue: Arc<Queue>,
+    /// Set once the Wayland loop serves EIS.
+    eis: Arc<OnceLock<Eis>>,
+    inputs: Arc<Inputs>,
+    zones: Arc<Mutex<Zones>>,
+    tell: Arc<dyn Fn(Told) + Send + Sync>,
+}
+
+impl InputCapture {
+    /// Sessions asked through `queue`'s dialogs, capturing through `eis`
+    /// once it is set, and telling the portal thread through `tell`.
+    pub fn new(
+        queue: Arc<Queue>,
+        eis: Arc<OnceLock<Eis>>,
+        tell: impl Fn(Told) + Send + Sync + 'static,
+    ) -> InputCapture {
+        InputCapture {
+            queue,
+            eis,
+            inputs: Arc::default(),
+            zones: Arc::default(),
+            tell: Arc::new(tell),
+        }
+    }
+
+    /// The displays are now `zones`.
+    pub fn displays(&self, zones: Vec<Zone>) {
+        let mut held = self.zones.lock().unwrap();
+        if held.replace(zones) {
+            (self.tell)(Told::Rezoned { set: held.set });
+        }
+    }
+
+    /// Do what the backend asked, on the portal thread's `connection`.
+    pub fn heard(&self, connection: &zbus::Connection, told: Told) -> zbus::Result<()> {
+        match told {
+            Told::End(handle) => zbus::block_on(session::end(connection.object_server(), &handle)),
+            Told::Rezoned { set } => {
+                for session in self.inputs.rezoned() {
+                    zbus::block_on(connection.emit_signal(
+                        None::<&str>,
+                        OBJECT_PATH,
+                        INPUT_CAPTURE,
+                        "ZonesChanged",
+                        &(&session, HashMap::from([("zone_set", Variant::from(set))])),
+                    ))?;
+                }
+                Ok(())
+            }
+            Told::Captured {
+                session,
+                captured:
+                    Captured::Activated {
+                        activation_id,
+                        cursor,
+                        barrier_id,
+                    },
+            } => zbus::block_on(connection.emit_signal(
+                None::<&str>,
+                OBJECT_PATH,
+                INPUT_CAPTURE,
+                "Activated",
+                &(
+                    &session,
+                    activated(activation_id, (cursor.x, cursor.y), barrier_id),
+                ),
+            )),
+        }
+    }
+
+    /// The input server, or an error for the application before it is up.
+    fn eis(&self) -> fdo::Result<&Eis> {
+        self.eis
+            .get()
+            .ok_or_else(|| fdo::Error::Failed("the desktop takes no input yet".into()))
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.InputCapture")]
@@ -89,7 +186,7 @@ impl InputCapture {
         let devices = devices(asked);
         let kind = PortalKind::InputCapture(InputCaptureDialog { devices });
         match ask(
-            &self.backends.queue,
+            &self.queue,
             server,
             handle,
             app_id.clone(),
@@ -118,8 +215,8 @@ impl InputCapture {
         _app_id: String,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<(u32, HashMap<String, OwnedVariant>)> {
-        self.backends.inputs.with(&session_handle, |_| ())?;
-        let zones = self.backends.zones.lock().unwrap();
+        self.inputs.with(&session_handle, |_| ())?;
+        let zones = self.zones.lock().unwrap();
         let listed: Vec<(u32, u32, i32, i32)> = zones
             .zones
             .iter()
@@ -148,14 +245,14 @@ impl InputCapture {
     ) -> fdo::Result<(u32, HashMap<String, OwnedVariant>)> {
         let asked: Vec<(u32, [i32; 4])> = barriers.iter().filter_map(barrier).collect();
         let (accepted, failed) = {
-            let zones = self.backends.zones.lock().unwrap();
+            let zones = self.zones.lock().unwrap();
             if zones.set == zone_set {
                 placed(&zones.zones, &asked)
             } else {
                 (Vec::new(), asked.iter().map(|(id, _)| *id).collect())
             }
         };
-        self.backends.inputs.with(&session_handle, |input| {
+        self.inputs.with(&session_handle, |input| {
             if let Some(capture) = &input.capture {
                 capture.barriers(accepted.clone());
             }
@@ -173,7 +270,7 @@ impl InputCapture {
         _app_id: String,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<()> {
-        self.backends.inputs.enable(&session_handle, true)
+        self.inputs.enable(&session_handle, true)
     }
 
     async fn disable(
@@ -182,7 +279,7 @@ impl InputCapture {
         _app_id: String,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<()> {
-        self.backends.inputs.enable(&session_handle, false)
+        self.inputs.enable(&session_handle, false)
     }
 
     /// Give the input back. The pointer stays where it is: the compositor
@@ -193,7 +290,7 @@ impl InputCapture {
         _app_id: String,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<()> {
-        self.backends.inputs.with(&session_handle, |input| {
+        self.inputs.with(&session_handle, |input| {
             if let Some(capture) = &input.capture {
                 capture.release();
             }
@@ -208,10 +305,10 @@ impl InputCapture {
         _app_id: String,
         _options: HashMap<String, OwnedVariant>,
     ) -> fdo::Result<zbus::OwnedFd> {
-        let eis = self.backends.eis()?;
-        let told = self.backends.told.clone();
+        let eis = self.eis()?;
+        let told = Arc::clone(&self.tell);
         let session = session_handle.clone();
-        self.backends.inputs.with(&session_handle, |input| {
+        self.inputs.with(&session_handle, |input| {
             let granted = Capabilities {
                 pointer: input.devices.pointer,
                 keyboard: input.devices.keyboard,
@@ -219,8 +316,7 @@ impl InputCapture {
             };
             let (socket, capture) = eis
                 .capture(granted, move |captured| {
-                    // A closed channel means the service stopped.
-                    let _ = told.send(Told::Captured {
+                    told(Told::Captured {
                         session: session.clone(),
                         captured,
                     });
@@ -253,26 +349,24 @@ impl InputCapture {
         app_id: String,
         devices: Devices,
     ) -> fdo::Result<()> {
-        let told = self.backends.told.clone();
+        let told = Arc::clone(&self.tell);
         let stopping = session_handle.clone();
-        let id =
-            self.backends
-                .queue
-                .begin(app_id, CapturingKind::InputCapture { devices }, move || {
-                    // A closed channel means the service stopped.
-                    let _ = told.send(Told::End(stopping));
-                });
-        self.backends.inputs.0.lock().unwrap().insert(
+        let id = self
+            .queue
+            .begin(app_id, CapturingKind::InputCapture { devices }, move || {
+                told(Told::End(stopping));
+            });
+        self.inputs.0.lock().unwrap().insert(
             session_handle.clone(),
             Input {
                 devices,
                 barriers: Vec::new(),
                 enabled: false,
                 capture: None,
-                _listed: Listed::new(id, &self.backends.queue),
+                _listed: Listed::new(id, &self.queue),
             },
         );
-        let inputs = std::sync::Arc::clone(&self.backends.inputs);
+        let inputs = Arc::clone(&self.inputs);
         let closing = session_handle.clone();
         session::open(server, &session_handle, move || {
             inputs.0.lock().unwrap().remove(&closing);
@@ -307,7 +401,7 @@ impl Inputs {
 
     /// The zones changed: every session's barriers are gone. Returns the
     /// sessions, to tell.
-    pub fn rezoned(&self) -> Vec<OwnedObjectPath> {
+    fn rezoned(&self) -> Vec<OwnedObjectPath> {
         self.0
             .lock()
             .unwrap()
@@ -324,7 +418,7 @@ impl Inputs {
 }
 
 /// The `Activated` options for a capture.
-pub fn activated(
+fn activated(
     activation_id: u32,
     cursor: (f64, f64),
     barrier_id: u32,
@@ -370,14 +464,9 @@ mod tests {
     use zbus::MatchRule;
     use zbus::MessageStream;
 
-    use crate::portals::fixture::{
-        call, next, options, path, reply, served, Results, Served, APP, SESSION,
-    };
+    use crate::fixture::{call, next, options, path, reply, served, Results, Served, APP, SESSION};
     use domicile_eis::recorded::{a_receiver, Got};
     use domicile_eis::SeatInput;
-    use domicile_portal::restore::Tokens;
-
-    const INPUT_CAPTURE: &str = "org.freedesktop.impl.portal.InputCapture";
 
     /// One 1280x800 display.
     const DISPLAY: Zone = Zone {
@@ -389,12 +478,12 @@ mod tests {
 
     /// A session that asked for everything, granted.
     fn granted(served: &Served) -> Results {
-        served.backends.displays(vec![DISPLAY]);
+        served.input_capture.displays(vec![DISPLAY]);
         let client = served.client.clone();
         let creating = thread::spawn(move || {
             let created = zbus::block_on(client.call_method(
                 None::<&str>,
-                crate::portals::OBJECT_PATH,
+                OBJECT_PATH,
                 Some(INPUT_CAPTURE),
                 "CreateSession",
                 &(
@@ -420,7 +509,7 @@ mod tests {
             })
         );
         served
-            .backends
+            .input_capture
             .queue
             .answer(items[0].id, PortalAnswer::InputCapture);
         let (response, results) = creating.join().expect("CreateSession returned");
@@ -436,7 +525,7 @@ mod tests {
             ])
         };
         let set = call(
-            served,
+            &served.client,
             INPUT_CAPTURE,
             "SetPointerBarriers",
             &(
@@ -455,7 +544,7 @@ mod tests {
 
     #[test]
     fn a_granted_session_captures_what_the_seat_can_give_and_is_listed() {
-        let served = served(Tokens::load(None));
+        let served = served();
 
         let results = granted(&served);
 
@@ -476,11 +565,11 @@ mod tests {
 
     #[test]
     fn barriers_go_on_the_outer_edges_of_the_current_zones() {
-        let served = served(Tokens::load(None));
+        let served = served();
         granted(&served);
 
         let zones = call(
-            &served,
+            &served.client,
             INPUT_CAPTURE,
             "GetZones",
             &(path("/r/3"), path(SESSION), APP, Results::new()),
@@ -499,7 +588,7 @@ mod tests {
 
     #[test]
     fn reaching_a_barrier_activates_the_capture() {
-        let served = served(Tokens::load(None));
+        let served = served();
         granted(&served);
         let mut activations = zbus::block_on(MessageStream::for_match_rule(
             MatchRule::builder()
@@ -513,7 +602,7 @@ mod tests {
         ))
         .expect("listening");
         let socket = call(
-            &served,
+            &served.client,
             INPUT_CAPTURE,
             "ConnectToEIS",
             &(path(SESSION), APP, Results::new()),
@@ -527,7 +616,7 @@ mod tests {
         );
         assert_eq!(barriers(&served, 1), [8]);
         call(
-            &served,
+            &served.client,
             INPUT_CAPTURE,
             "Enable",
             &(path(SESSION), APP, Results::new()),

@@ -548,9 +548,11 @@ dependencies = [
  "domicile-portal-email",
  "domicile-portal-file-chooser",
  "domicile-portal-inhibit",
+ "domicile-portal-input-capture",
  "domicile-portal-lockdown",
  "domicile-portal-notification",
  "domicile-portal-print",
+ "domicile-portal-remote-desktop",
  "domicile-portal-screencast",
  "domicile-portal-screenshot",
  "domicile-portal-settings",
@@ -820,6 +822,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "domicile-portal-input-capture"
+version = "0.0.0"
+dependencies = [
+ "domicile-eis",
+ "domicile-portal",
+ "domicile-protocol",
+ "zbus",
+]
+
+[[package]]
 name = "domicile-portal-lockdown"
 version = "0.0.0"
 dependencies = [
@@ -847,6 +859,18 @@ dependencies = [
  "domicile-protocol",
  "tempfile",
  "thiserror",
+ "tracing",
+ "zbus",
+]
+
+[[package]]
+name = "domicile-portal-remote-desktop"
+version = "0.0.0"
+dependencies = [
+ "domicile-eis",
+ "domicile-host",
+ "domicile-portal",
+ "domicile-protocol",
  "tracing",
  "zbus",
 ]

@@ -7,6 +7,7 @@ import {
   popupLeft,
   undrawPopups,
 } from "@domicile-desktop/test-support/popup-layout";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import {
   act,
   render,
@@ -16,7 +17,6 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { restOn } from "../__test__/rest-on";
 import { springTransition } from "../__test__/spring-transition";
 import { Button } from "../Button/Button";
 import { Select } from "../Select/Select";

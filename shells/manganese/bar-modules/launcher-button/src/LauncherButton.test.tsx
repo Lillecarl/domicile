@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-
 import { css } from "../styled-system/css";
 import { LauncherButton } from "./LauncherButton";
 
@@ -23,10 +22,8 @@ describe("LauncherButton", () => {
 
   it("names itself on hover", async () => {
     render(<LauncherButton onOpen={() => undefined} />);
-    await userEvent.hover(screen.getByRole("button", { name: "Launcher" }));
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Launcher");
+    await restOn(screen.getByRole("button", { name: "Launcher" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Launcher");
   });
 
   // A negative margin shrinks the width its bar slot measures, which then

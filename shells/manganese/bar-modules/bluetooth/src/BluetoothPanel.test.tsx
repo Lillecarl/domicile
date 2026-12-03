@@ -7,9 +7,9 @@ import type {
   Bluetooth,
   Device,
 } from "@domicile-desktop/system-bluetooth/bluetooth";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { BluetoothPanel } from "./BluetoothPanel";
 import type { Asked } from "./held-actions.fixture";
 import { heldActions } from "./held-actions.fixture";
@@ -241,12 +241,8 @@ describe("BluetoothPanel", () => {
 
     it("forgets a paired device", async () => {
       const panel = shown(reading());
-      await userEvent.hover(
-        screen.getByRole("button", { name: "Forget MX Master 3" }),
-      );
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("Forget");
+      await restOn(screen.getByRole("button", { name: "Forget MX Master 3" }));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Forget");
 
       await userEvent.click(
         screen.getByRole("button", { name: "Forget MX Master 3" }),

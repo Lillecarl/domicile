@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
@@ -20,10 +21,8 @@ describe("IdleInhibitorToggle", () => {
     );
     const toggle = screen.getByRole("button", { name: OFF });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await userEvent.hover(toggle);
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent(OFF);
+    await restOn(toggle);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(OFF);
     expect(toggle.className).toContain(
       css({ "& > svg": { opacity: "inactive" } }),
     );

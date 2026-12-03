@@ -10,6 +10,7 @@
   "description": "Shared bun test setup: happy-dom globals, jest-dom matchers, Testing Library cleanup, and the lock screen's recorded system requests.",
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-runner": "workspace:*",
     "@types/bun": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
@@ -28,7 +29,8 @@
     "./lock-screen-readouts": "./src/lock-screen-readouts.ts",
     "./popup-layout": "./src/popup-layout.ts",
     "./preload": "./src/preload.ts",
-    "./recorded-requests": "./src/recorded-requests.ts"
+    "./recorded-requests": "./src/recorded-requests.ts",
+    "./rest-on": "./src/rest-on.ts"
   },
   "files": [
     "matchers.d.ts",
@@ -44,6 +46,7 @@
   },
   "private": true,
   "scripts": {
+    "test:shell": "test-runner tests/*.sh",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

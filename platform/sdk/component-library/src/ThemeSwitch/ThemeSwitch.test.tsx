@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
-import { restOn } from "../__test__/rest-on";
 import { standaloneThemeSource } from "./standalone-theme-source";
 import { ThemeProvider } from "./ThemeProvider";
 import { ThemeSwitch } from "./ThemeSwitch";

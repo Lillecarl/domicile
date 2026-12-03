@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { Keymaps } from "@domicile-desktop/sdk/keymap-choice";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { Keymap } from "./Keymap";
 
 /** A test-controlled keymap list. */
@@ -77,10 +77,8 @@ describe("Keymap", () => {
     expect(
       screen.getByRole("button", { name: "Keymap: us" }),
     ).toHaveTextContent("us");
-    await userEvent.hover(screen.getByRole("button", { name: "Keymap: us" }));
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Keymap: us");
+    await restOn(screen.getByRole("button", { name: "Keymap: us" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Keymap: us");
   });
 
   it("presses the keyboard's keys when the keymap changes", () => {

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
-import { restOn } from "../__test__/rest-on";
 import { QuickToggle } from "./QuickToggle";
 
 describe(QuickToggle, () => {

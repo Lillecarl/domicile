@@ -5,9 +5,9 @@ import {
   fakeDesktop,
   installedApp,
 } from "@domicile-desktop/system-apps/fake-desktop";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { Sharing } from "./Sharing";
 
 // Created outside render, since a new domicile reads again.
@@ -146,10 +146,8 @@ describe("Sharing", () => {
         name: "Sharing screen",
       });
       expect(button).toHaveTextContent("Sharing screen");
-      await userEvent.hover(button);
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("Shared with Zoom");
+      await restOn(button);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Shared with Zoom");
     });
 
     it("names a region over every screen as all of them", async () => {
@@ -192,10 +190,10 @@ describe("Sharing", () => {
       const button = await screen.findByRole("button", {
         name: "Sharing 2 things",
       });
-      await userEvent.hover(button);
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("Shared with Zoom and Meet");
+      await restOn(button);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "Shared with Zoom and Meet",
+      );
     });
   });
 

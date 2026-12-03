@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { Gmail } from "./Gmail";
 import type { Inbox as InboxReading } from "./inbox";
@@ -162,10 +162,8 @@ describe("Gmail", () => {
       const button = screen.getByRole("button", {
         name: "Work: could not read the inbox",
       });
-      await userEvent.hover(button);
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent(
+      await restOn(button);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
         "Work: could not read the inbox: Gmail's page answered 500",
       );
     });

@@ -8,9 +8,9 @@ import type {
   Cast as Running,
 } from "@domicile-desktop/sdk/cast";
 import { CastMode } from "@domicile-desktop/sdk/cast";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { Cast } from "./Cast";
 
 const tv = (id: string, name: string, unreachable?: string): CastTarget => ({
@@ -134,10 +134,8 @@ describe("Cast", () => {
     render(<Cast backends={[backend]} casting={heldCasting().casting} />);
     report([LIVING_ROOM]);
 
-    await userEvent.hover(screen.getByRole("button", { name: "Cast to a TV" }));
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Cast to a TV");
+    await restOn(screen.getByRole("button", { name: "Cast to a TV" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Cast to a TV");
   });
 
   it("is a panel titled Cast", async () => {

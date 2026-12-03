@@ -3,8 +3,8 @@ import type { Result } from "@cprussin/option-result";
 import { Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { Battery } from "./Battery";
 import { heldBattery } from "./held-battery.fixture";
@@ -78,12 +78,10 @@ describe("Battery", () => {
     ).toContain(css({ opacity: "inactive" }));
 
     battery.absent();
-    await userEvent.hover(
-      screen.getByRole("img", { name: "Battery unavailable" }),
+    await restOn(screen.getByRole("img", { name: "Battery unavailable" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Battery unavailable",
     );
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Battery unavailable");
   });
 
   it("shows the charge as a percent and as a meter", () => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { idleInhibitor } from "./idle-inhibitor";
 import { KeptAwake } from "./KeptAwake";
 import type { Release } from "./portal-inhibit";
@@ -39,11 +39,11 @@ describe(KeptAwake, () => {
     const eye = screen.getByRole("button", { name: "Kept awake by Firefox" });
     expect(eye.textContent).toBe("");
 
-    await userEvent.hover(eye);
+    await restOn(eye);
 
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Kept awake by Firefox");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Kept awake by Firefox",
+    );
   });
 
   it("counts several apps, and lists them when opened", async () => {

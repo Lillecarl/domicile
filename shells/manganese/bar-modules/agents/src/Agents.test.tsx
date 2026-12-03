@@ -4,9 +4,9 @@ import type { PortalsHost } from "@domicile-desktop/sdk/desktop/portals";
 import { portals } from "@domicile-desktop/sdk/desktop/portals";
 import type { DomicileSeat } from "@domicile-desktop/sdk/domicile-host";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { Agents } from "./Agents";
 
 /** A desktop that pushes `portal_requests` lines and records answers. */
@@ -121,10 +121,8 @@ describe("Agents", () => {
       expect(
         screen.queryByRole("button", { name: "Sharing screen" }),
       ).not.toBeInTheDocument();
-      await userEvent.hover(pill);
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent(
+      await restOn(pill);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
         "Claude Code can see and use Notes and Pull requests",
       );
     });
@@ -340,12 +338,12 @@ describe("Agents", () => {
           (button) => button.textContent,
         ),
       ).toEqual(["Claude Code2"]);
-      await userEvent.hover(
+      await restOn(
         screen.getByRole("button", { name: "2 Claude Code sessions" }),
       );
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("2 Claude Code sessions are in control");
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "2 Claude Code sessions are in control",
+      );
     });
 
     it("name the pill Agents when the agents differ", async () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-
 import { OverviewButton } from "./OverviewButton";
 
 describe("OverviewButton", () => {
@@ -30,9 +29,7 @@ describe("OverviewButton", () => {
 
   it("names itself on hover", async () => {
     render(<OverviewButton onToggle={() => undefined} open={false} />);
-    await userEvent.hover(screen.getByRole("button", { name: "Overview" }));
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Overview");
+    await restOn(screen.getByRole("button", { name: "Overview" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Overview");
   });
 });

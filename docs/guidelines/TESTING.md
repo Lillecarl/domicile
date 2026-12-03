@@ -224,6 +224,10 @@ either way.
   rerun. That includes a real timing bug in the code under test.
 - Don't add retries, longer waits or skips to make a test pass. Make it wait
   on the event it checks for.
+- Run a delay the code sets, such as a tooltip's or a long press's, on fake
+  timers: `restOn` from `@domicile-desktop/test-support/rest-on`, or
+  `jest.useFakeTimers()`. A Testing Library query or `waitFor` given its own
+  `timeout` fails `test/support/tests/test-no-test-waits-on-a-longer-timeout.sh`.
 - A run whose tests never started (GitHub created no jobs, a runner died
   before the job's steps) has no test result, so starting it again is not a
   retry.

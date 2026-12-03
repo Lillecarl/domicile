@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { idleInhibitor } from "./idle-inhibitor";
@@ -38,10 +39,10 @@ describe(KeepAwakeTile, () => {
       />,
     );
 
-    await userEvent.hover(screen.getByRole("button", { name: "Keep awake" }));
+    await restOn(screen.getByRole("button", { name: "Keep awake" }));
 
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Kept on by Slack, mpv, and youtube.com");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Kept on by Slack, mpv, and youtube.com",
+    );
   });
 });

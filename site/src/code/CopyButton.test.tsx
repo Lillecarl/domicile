@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, jest, test } from "bun:test";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { CopyButton } from "./CopyButton";
@@ -31,15 +31,26 @@ describe("CopyButton", () => {
     ).toBeInTheDocument();
   });
 
-  test("goes back to Copy, so it can be pressed again", async () => {
-    render(<CopyButton text="ls" write={() => Promise.resolve()} />);
+  // On fake timers, so the test waits on no clock.
+  test("goes back to Copy after two seconds, so it can be pressed again", async () => {
+    jest.useFakeTimers();
+    try {
+      render(<CopyButton text="ls" write={() => Promise.resolve()} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy" }));
-    await screen.findByRole("button", { name: "Copied" });
+      await userEvent
+        .setup({ advanceTimers: jest.advanceTimersByTime })
+        .click(screen.getByRole("button", { name: "Copy" }));
+      // The write resolves in a promise.
+      await act(() => Promise.resolve());
+      expect(screen.getByRole("button", { name: "Copied" })).toBeVisible();
 
-    expect(
-      await screen.findByRole("button", { name: "Copy" }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(screen.getByRole("button", { name: "Copy" })).toBeVisible();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("says when the clipboard refused", async () => {

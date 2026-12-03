@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { Err, Ok } from "@cprussin/option-result";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
@@ -175,14 +176,14 @@ describe("Bluetooth", () => {
       reading(true, ["WH-1000XM4", "MX Master 3"], { "WH-1000XM4": 80 }),
     );
 
-    await userEvent.hover(
+    await restOn(
       screen.getByRole("button", {
         name: "Bluetooth: WH-1000XM4 (80%), MX Master 3",
       }),
     );
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Bluetooth: WH-1000XM4 (80%), MX Master 3");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Bluetooth: WH-1000XM4 (80%), MX Master 3",
+    );
   });
 
   it("only shows what is connected on a locked desk", async () => {
@@ -201,12 +202,12 @@ describe("Bluetooth", () => {
     bluetooth.report(reading(true, ["WH-1000XM4"], { "WH-1000XM4": 80 }));
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    await userEvent.hover(
+    await restOn(
       screen.getByRole("img", { name: "Bluetooth: WH-1000XM4 (80%)" }),
     );
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Bluetooth: WH-1000XM4 (80%)");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Bluetooth: WH-1000XM4 (80%)",
+    );
 
     bluetooth.report(reading(false, []));
     expect(

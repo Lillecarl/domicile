@@ -1,6 +1,7 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import type { SitePermission } from "@domicile-desktop/manganese-page-requests/site-permissions";
 import type { PermissionRequest } from "@domicile-desktop/manganese-page-requests/usePermissionRequest";
+import { choose } from "@domicile-desktop/test-support/choose";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MediaDeviceChoice, MediaDevices } from "./media-devices";
@@ -93,8 +94,7 @@ describe("SitePermissions", () => {
         screen.getByRole("combobox", { name: "Microphone device" }),
       ).toHaveTextContent("Default");
 
-      await userEvent.click(camera);
-      await userEvent.click(screen.getByRole("option", { name: "USB Camera" }));
+      await choose(userEvent, "Camera device", "USB Camera");
 
       expect(preferred).toStrictEqual(["camera /dev/video2"]);
       expect(
@@ -156,8 +156,7 @@ describe("SitePermissions", () => {
       );
       await userEvent.click(button());
 
-      await userEvent.click(screen.getByRole("combobox", { name: "Camera" }));
-      await userEvent.click(screen.getByRole("option", { name: "Block" }));
+      await choose(userEvent, "Camera", "Block");
 
       expect(set).toStrictEqual(["camera block"]);
     });

@@ -4,9 +4,9 @@ import {
   createHandle,
   Popover,
 } from "@domicile-desktop/sdk-component-library/Popover";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { NotificationBell } from "./NotificationBell";
 
 /** A bell on `left` with `unread`, and the drawer it opens. */
@@ -53,12 +53,12 @@ describe("NotificationBell", () => {
     expect(
       screen.getByRole("button", { name: "Notifications, 3 unread" }),
     ).toHaveTextContent("3");
-    await userEvent.hover(
+    await restOn(
       screen.getByRole("button", { name: "Notifications, 3 unread" }),
     );
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Notifications, 3 unread");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Notifications, 3 unread",
+    );
   });
 
   it("says while notifications are paused", () => {

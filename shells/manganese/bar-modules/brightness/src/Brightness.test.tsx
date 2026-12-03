@@ -3,6 +3,7 @@ import type { Result } from "@cprussin/option-result";
 import { Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import {
   act,
   fireEvent,
@@ -11,7 +12,6 @@ import {
   waitForElementToBeRemoved,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { css } from "../styled-system/css";
 import { Brightness } from "./Brightness";
 import { heldBacklight } from "./held-backlight.fixture";
@@ -112,12 +112,10 @@ describe("Brightness", () => {
     expect(
       screen.getByRole("img", { name: "Brightness unavailable" }).className,
     ).toContain(css({ opacity: "inactive" }));
-    await userEvent.hover(
-      screen.getByRole("img", { name: "Brightness unavailable" }),
+    await restOn(screen.getByRole("img", { name: "Brightness unavailable" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      "Brightness unavailable",
     );
-    expect(
-      await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-    ).toHaveTextContent("Brightness unavailable");
   });
 
   it("opens a slider at the level the desk is at", async () => {

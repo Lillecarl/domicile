@@ -1,6 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, jest } from "bun:test";
 import { ConnectionSafety } from "@domicile-desktop/manganese-address/connection-safety";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { AddressBar } from "./AddressBar";
@@ -516,12 +516,26 @@ describe("AddressBar", () => {
     });
 
     const menuItems = async (): Promise<string[]> => {
-      const menu = await screen.findByRole("menu", undefined, {
-        timeout: 2000,
-      });
+      const menu = await screen.findByRole("menu");
       return within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent ?? "");
+    };
+
+    /**
+     * Holds the primary button down on `control` past a long press (Chrome's
+     * 500ms), on fake timers, so the test waits on no clock.
+     */
+    const holdDown = (control: Element) => {
+      jest.useFakeTimers();
+      try {
+        fireEvent.pointerDown(control, { button: 0 });
+        act(() => {
+          jest.advanceTimersByTime(500);
+        });
+      } finally {
+        jest.useRealTimers();
+      }
     };
 
     it("lists the pages behind on a right click on Back, nearest first", async () => {
@@ -571,7 +585,7 @@ describe("AddressBar", () => {
 
       // Found first: the open menu hides the rest of the page from queries.
       const back = control("Back");
-      fireEvent.pointerDown(back, { button: 0 });
+      holdDown(back);
       expect(await menuItems()).toStrictEqual(["One", "Show full history"]);
       fireEvent.pointerUp(back, { button: 0 });
       fireEvent.click(back, { detail: 1 });
@@ -594,14 +608,14 @@ describe("AddressBar", () => {
         />,
       );
       const back = control("Back");
-      fireEvent.pointerDown(back, { button: 0 });
+      holdDown(back);
       await menuItems();
       fireEvent.click(back, { detail: 0 });
 
       expect(calls).toStrictEqual(["back"]);
     });
 
-    it("goes back on a slow click from an engine without history entries", async () => {
+    it("goes back on a slow click from an engine without history entries", () => {
       const calls: string[] = [];
       render(
         <AddressBar
@@ -613,10 +627,7 @@ describe("AddressBar", () => {
         />,
       );
       const back = control("Back");
-      fireEvent.pointerDown(back, { button: 0 });
-      await new Promise((resolve) => {
-        setTimeout(resolve, 600);
-      });
+      holdDown(back);
       fireEvent.pointerUp(back, { button: 0 });
       fireEvent.click(back, { detail: 1 });
 

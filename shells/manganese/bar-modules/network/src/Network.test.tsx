@@ -18,6 +18,7 @@ import {
   WifiBackend,
   WifiSecurity,
 } from "@domicile-desktop/system-network/wifi";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
@@ -166,10 +167,10 @@ describe("Network", () => {
       network.report(online(Link.Wifi("Home", 0.72)));
 
       expect(screen.queryByText("Home")).not.toBeInTheDocument();
-      await userEvent.hover(screen.getByRole("button"));
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("Wi-Fi, strong signal: Home");
+      await restOn(screen.getByRole("button"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "Wi-Fi, strong signal: Home",
+      );
     });
 
     it("marks a wired link", () => {

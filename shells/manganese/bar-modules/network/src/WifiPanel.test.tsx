@@ -15,9 +15,9 @@ import {
   WifiBackend,
   WifiSecurity,
 } from "@domicile-desktop/system-network/wifi";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
 import { heldWifiActions } from "./held-wifi-actions.fixture";
 import { WifiPanel } from "./WifiPanel";
 
@@ -276,10 +276,8 @@ describe("WifiPanel", () => {
     it("scans when shown, and again on request", async () => {
       const panel = await shown(Ok(Some(WIFI)));
       expect(panel.asked).toStrictEqual([["scan", DEVICE]]);
-      await userEvent.hover(screen.getByRole("button", { name: "Scan" }));
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("Scan");
+      await restOn(screen.getByRole("button", { name: "Scan" }));
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Scan");
 
       await userEvent.click(screen.getByRole("button", { name: "Scan" }));
 

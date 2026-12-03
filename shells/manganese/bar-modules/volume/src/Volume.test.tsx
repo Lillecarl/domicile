@@ -4,6 +4,7 @@ import { Err, Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { sharedWatch } from "@domicile-desktop/sdk-react/shared-watch";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
@@ -87,12 +88,10 @@ describe("Volume", () => {
           screen.getByRole("img", { name: "Sound unavailable" }).className,
         ).toContain(css({ opacity: "inactive" }));
       }
-      await userEvent.hover(
-        screen.getByRole("img", { name: "Sound unavailable" }),
+      await restOn(screen.getByRole("img", { name: "Sound unavailable" }));
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "Sound unavailable",
       );
-      expect(
-        await screen.findByRole("tooltip", {}, { timeout: 2000 }),
-      ).toHaveTextContent("Sound unavailable");
     });
 
     it("says the default output's volume, and dims when it is muted", () => {

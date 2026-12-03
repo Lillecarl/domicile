@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Drilldown } from "@domicile-desktop/sdk-component-library/Drilldown";
+import { choose } from "@domicile-desktop/test-support/choose";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -24,16 +25,15 @@ const mixer = (
   };
 };
 
-/** Pick `name` from the `Select` called `label`. */
-const choose = async (label: string, name: string) => {
-  await userEvent.click(screen.getByRole("combobox", { name: label }));
-  await userEvent.click(screen.getByRole("option", { name }));
-};
-
-/** The names of the options in the `Select` called `label`. */
+/**
+ * The names of the options in the `Select` called `label`. Base UI opens a
+ * select on the animation frame after the press, so this waits for them.
+ */
 const options = async (label: string) => {
   await userEvent.click(screen.getByRole("combobox", { name: label }));
-  return screen.getAllByRole("option").map((option) => option.textContent);
+  return (await screen.findAllByRole("option")).map(
+    (option) => option.textContent,
+  );
 };
 
 /** Two microphones: the laptop's and a headset's. */
@@ -149,7 +149,7 @@ describe("Mixer", () => {
       const sound = heldSound();
       mixer(sound);
 
-      await choose("Play sound on", "HDMI");
+      await choose(userEvent, "Play sound on", "HDMI");
 
       expect(sound.asked).toEqual([["setDefault", "output:hdmi"]]);
     });
@@ -164,7 +164,7 @@ describe("Mixer", () => {
         })),
       });
 
-      await choose("Play sound on", "Headphones");
+      await choose(userEvent, "Play sound on", "Headphones");
 
       expect(sound.asked).toEqual([
         ["setPort", "output:speakers", "analog-output-headphones"],
@@ -175,7 +175,7 @@ describe("Mixer", () => {
       const sound = heldSound();
       mixer(sound, withHeadset);
 
-      await choose("Record from", "Headset");
+      await choose(userEvent, "Record from", "Headset");
 
       expect(sound.asked).toEqual([["setDefault", "input:headset"]]);
     });
@@ -240,7 +240,7 @@ describe("Mixer", () => {
 
       await userEvent.click(screen.getByRole("button", { name: /^Firefox/ }));
       expect(screen.getByRole("heading", { name: "Firefox" })).toBeVisible();
-      await choose("Plays on", "HDMI");
+      await choose(userEvent, "Plays on", "HDMI");
 
       expect(sound.asked).toEqual([
         ["moveStream", "playback:42", "output:hdmi"],
@@ -265,7 +265,7 @@ describe("Mixer", () => {
       mixer(sound);
 
       await userEvent.click(screen.getByRole("button", { name: /^Recorder/ }));
-      await choose("Records from", "Monitor of Speakers");
+      await choose(userEvent, "Records from", "Monitor of Speakers");
 
       expect(sound.asked).toEqual([
         ["moveStream", "recording:7", "input:speakers.monitor"],

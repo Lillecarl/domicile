@@ -29,7 +29,9 @@ export const HostShell = (_root, desktop) => {
         " was not served by the forked engine",
     );
   }
-  const source = new URLSearchParams(location.search).get("src");
+  const parameters = new URLSearchParams(location.search);
+  const source = parameters.get("src");
+  const busy = Number(parameters.get("busy") ?? "300");
   if (source === null) {
     throw new Error("guard-focus-order: ?src= is required");
   }
@@ -62,14 +64,15 @@ export const HostShell = (_root, desktop) => {
     position: "fixed",
   });
 
-  // A busy shell: its renderer answers a press on `term` 300 ms late. A key
-  // the driver writes right after the press then reaches the browser before
-  // the renderer has handled the press, as on a loaded machine. Without it the
-  // renderer answers between two DevTools commands, and no key ever races it.
+  // A busy shell: its renderer answers a press on `term` `?busy=` ms late
+  // (300 when not given). A key the driver writes right after the press then
+  // reaches the browser before the renderer has handled the press, as on a
+  // loaded machine. With 0 the renderer answers between two DevTools commands,
+  // and no key races it. A design that cannot race passes at every delay.
   term.addEventListener(
     "pointerdown",
     () => {
-      const until = performance.now() + 300;
+      const until = performance.now() + busy;
       while (performance.now() < until) {
         // Busy on purpose: a timer would give the renderer back.
       }

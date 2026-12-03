@@ -16,6 +16,12 @@
 //   GUARD focusin <element>   an element of this document took the focus
 //   GUARD closed              the driver took the `<webview>` off the page
 //
+// `?round=1` puts the `<webview>` in a tile with rounded corners, as a real
+// shell does (domicile-svelte's `.tile`). A rounded clip makes the router ask
+// this renderer which widget a press in the page hit, so the press waits on
+// this renderer. `window.busyFor(ms)` keeps this renderer busy for `ms` from
+// its next task, so that answer comes late.
+//
 // Under `term`, the shell's chrome at y 600, 40 high: a plain button at x 0,
 // a button inside a focusable toolbar at x 150 and a text field at x 300, each
 // 100 wide.
@@ -32,6 +38,7 @@ export const HostShell = (_root, desktop) => {
   const parameters = new URLSearchParams(location.search);
   const source = parameters.get("src");
   const busy = Number(parameters.get("busy") ?? "300");
+  const round = parameters.get("round") === "1";
   if (source === null) {
     throw new Error("guard-focus-order: ?src= is required");
   }
@@ -54,7 +61,7 @@ export const HostShell = (_root, desktop) => {
   // An explicit size: a replaced element with `auto` size takes its intrinsic
   // 300x150.
   const view = document.createElement("webview");
-  Object.assign(view.style, {
+  const place = {
     blockSize: "400px",
     border: "0",
     inlineSize: "500px",
@@ -62,7 +69,16 @@ export const HostShell = (_root, desktop) => {
     insetInlineStart: "500px",
     margin: "0",
     position: "fixed",
-  });
+  };
+  let tile = view;
+  if (round) {
+    tile = document.createElement("div");
+    Object.assign(tile.style, place, { borderRadius: "8px", overflow: "hidden" });
+    Object.assign(view.style, { blockSize: "100%", border: "0", inlineSize: "100%" });
+    tile.append(view);
+  } else {
+    Object.assign(view.style, place);
+  }
 
   // A busy shell: its renderer answers a press on `term` `?busy=` ms late
   // (300 when not given). A key the driver writes right after the press then
@@ -86,6 +102,14 @@ export const HostShell = (_root, desktop) => {
   document.addEventListener("focusin", (event) => {
     say(`focusin ${event.target.localName}`);
   });
+  window.busyFor = (ms) => {
+    setTimeout(() => {
+      const until = performance.now() + ms;
+      while (performance.now() < until) {
+        // Busy on purpose, as on `term` above.
+      }
+    });
+  };
   // The driver closes the window through the page, as a shell does when its
   // close button is pressed, but with no press: a press on the shell moves
   // the keyboard on its own.
@@ -137,7 +161,7 @@ export const HostShell = (_root, desktop) => {
   const field = at(document.createElement("input"), 300);
 
   document.body.style.margin = "0";
-  document.body.append(term, view, button, toolbar, field);
+  document.body.append(term, tile, button, toolbar, field);
   view.setAttribute("src", source);
   ready();
 };

@@ -154,6 +154,22 @@ def app_then_key(driver, at_once):
     driver.settled("typed")
 
 
+def page_then_key(driver, at_once, busy_ms):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    if at_once:
+        # The shell's renderer is busy from its next task, so its answer to
+        # where the press in the rounded page landed comes `busy_ms` late, and
+        # the key reaches the browser first.
+        driver.evaluate("busyFor(%d)" % busy_ms)
+        driver.run_at_once(press(IN_THE_PAGE) + key_a())
+    else:
+        driver.run(press(IN_THE_PAGE))
+        time.sleep(SETTLE_SECONDS)
+        driver.run(key_a())
+    driver.settled("typed")
+
+
 def stale_app(driver, guest):
     driver.run(press(ON_TERM))
     driver.settled("term-pressed")
@@ -219,10 +235,21 @@ def main():
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument(
         "--case",
-        choices=["app-then-key", "stale-app", "touch-scroll", "chrome-button"],
+        choices=[
+            "app-then-key",
+            "page-then-key",
+            "stale-app",
+            "touch-scroll",
+            "chrome-button",
+        ],
         required=True,
     )
-    parser.add_argument("--at-once", action="store_true", help="app-then-key only")
+    parser.add_argument(
+        "--at-once", action="store_true", help="app-then-key and page-then-key"
+    )
+    parser.add_argument(
+        "--busy", type=int, default=300, help="page-then-key: ms the shell is busy"
+    )
     parser.add_argument("--guest", action="store_true", help="stale-app only")
     parser.add_argument("--tap", action="store_true", help="touch-scroll only")
     parser.add_argument("--field", action="store_true", help="chrome-button only")
@@ -231,6 +258,8 @@ def main():
     driver = Driver(connect(shell_target(arguments.port)))
     if arguments.case == "app-then-key":
         app_then_key(driver, arguments.at_once)
+    elif arguments.case == "page-then-key":
+        page_then_key(driver, arguments.at_once, arguments.busy)
     elif arguments.case == "stale-app":
         stale_app(driver, arguments.guest)
     elif arguments.case == "touch-scroll":

@@ -216,6 +216,17 @@ expect "a head far behind main still gets its report" "yes" \
   "$(printf 'n\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>/dev/null | sed -e 's/\x1b\[[0-9;]*m//g' \
     | grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' && echo yes || echo no)"
 
+# Main then adds the same file the head adds, differently: they conflict.
+echo 'echo main' > "$WORK/ahead/e.sh"
+git -C "$WORK/ahead" add -A
+git -C "$WORK/ahead" -c user.name=t -c user.email=t@t commit -q -m "main's own e.sh"
+git -C "$WORK/ahead" push -q origin HEAD:main
+out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
+expect "a head that conflicts with main fails, signing nothing, saying to merge main in" "1 no yes" \
+  "$? $([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q "^Not signing: #7 doesn't merge cleanly into main" <<< "$out" && echo yes || echo no)"
+git -C "$WORK/ahead" reset -q --hard HEAD~1
+git -C "$WORK/ahead" push -q -f origin HEAD:main
+
 echo evil > "$WORK/base-ref"
 out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
 expect "a pull request into another branch than main fails, signing nothing, saying why" "1 no yes" \

@@ -92,7 +92,12 @@ report() {
     return 1
   }
   out="$(GIT_DIR="$cache" "${findings[@]}" --base refs/gate/base --head "$head" --view 2>&1)" || {
-    echo "The gate's checks failed: $(tail -n 3 <<< "$out")"
+    # Said wherever bun puts its trace.
+    if grep -q "doesn't merge cleanly into" <<< "$out"; then
+      echo "It doesn't merge cleanly into main."
+    else
+      echo "The gate's checks failed: $(tail -n 3 <<< "$out")"
+    fi
     return 1
   }
   printf '%s\n' "$out"
@@ -119,6 +124,12 @@ if found="$(report)"; then
   refused="$(jq '.refused | length' <<< "$found")"
 else
   reported=no
+  # It has no findings to sign yet, only this head, which the push fixing the
+  # conflict replaces.
+  if [ "$found" = "It doesn't merge cleanly into main." ]; then
+    echo "Not signing: #$pr doesn't merge cleanly into main. Merge main into it, then approve the new head." >&2
+    exit 1
+  fi
 fi
 
 echo "Pull request: https://github.com/$repo/pull/$pr"

@@ -111,7 +111,8 @@ test/security/scripts/approve.sh <pull request>
   doesn't know stops the report rather than go unshown. Text from the pull
   request is shown with its control, bidi and zero-width characters as text.
   While anything is refused it offers nothing to sign, since no signature
-  passes it. Otherwise it signs `domicile-gate approve`, the repository, the pull request and
+  passes it, nor while the pull request doesn't merge cleanly into main,
+  since merging main in makes a new head. Otherwise it signs `domicile-gate approve`, the repository, the pull request and
   the findings' fingerprint with your GPG key, and posts the signature as a
   comment.
 - It finds them itself, without waiting on the gate's run: it fetches the pull

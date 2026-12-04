@@ -804,6 +804,24 @@ TEST_F(ControlChannelTest, TheBrowserProfilesReachTheBrowserWithThePage) {
   SetBrowserProfilesSink(BrowserProfilesSink());
 }
 
+// The shell page's focus owner hears the lock with the page it came for, so
+// it can take the keys from a browser window's page before one hears the
+// passphrase.
+TEST_F(ControlChannelTest, TheLockReachesTheBrowserWithThePage) {
+  base::test::TestFuture<Page, bool> heard;
+  SetDeskLockedSink(heard.GetRepeatingCallback<const Page&, bool>());
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  Say("{\"type\":\"locked\",\"locked\":true}\n");
+
+  const auto [page, locked] = heard.Take();
+  EXPECT_EQ(page, Page{});
+  EXPECT_TRUE(locked);
+  EXPECT_TRUE(client_.locked_.Wait());
+  SetDeskLockedSink(DeskLockedSink());
+}
+
 // A compositor that exits takes its windows and the page's system calls with
 // it. The page hears each window close and each call end, then dials the next
 // compositor and hears that it changed. See "A compositor restart" in

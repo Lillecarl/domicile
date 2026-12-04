@@ -12,7 +12,8 @@
 #   guard-focus-order.sh /build/chromium/src overlay-keeps
 #
 # guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
-# guard-focus-stale-app.sh, guard-focus-app-gone.sh, guard-focus-touch-scroll.sh,
+# guard-focus-stale-app.sh, guard-focus-app-gone.sh,
+# guard-focus-release-then-key.sh, guard-focus-touch-scroll.sh,
 # guard-focus-chrome-button.sh, guard-focus-field-keeps.sh,
 # guard-focus-locked-page.sh and guard-focus-overlay-keeps.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
@@ -45,7 +46,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | page-then-key | stale-app | app-gone | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps) ;;
+  app-then-key | page-then-key | stale-app | app-gone | release-then-key | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -158,6 +159,9 @@ elif [ "$CASE" = "stale-app" ] && [ "$NEGATIVE" != "1" ]; then
   DRIVE+=(--guest)
 elif [ "$CASE" = "app-gone" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--keep)
+elif [ "$CASE" = "release-then-key" ]; then
+  DRIVE+=(--busy "${BUSY_MS:-300}")
+  [ "$NEGATIVE" = "1" ] && DRIVE+=(--keep)
 elif [ "$CASE" = "touch-scroll" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--tap)
 elif [ "$CASE" = "chrome-button" ] && [ "$NEGATIVE" = "1" ]; then
@@ -299,6 +303,18 @@ elif case == "chrome-button":
             verdict(None, "A PRESS ON A SHELL BUTTON TOOK THE FOCUS FROM THE PAGE: %s. Blink focused the shell on the press, so the page lost the text it waited for" % ", ".join("%s: %s" % (step, drive.get(step)) for step in took))
         else:
             verdict("presses on the shell's buttons left the focus in the page (%s)" % drive, None)
+elif case == "release-then-key":
+    if keys_to_term + shell_keys != 2:
+        verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))
+    elif control:
+        if keys_to_term == 2:
+            verdict("with the shell keeping term, the key typed with the press reached term (%s)" % said, None)
+        else:
+            verdict(None, "the shell kept term but term was sent %d of the two keys (%s), so a quiet positive run proves nothing" % (keys_to_term, said))
+    elif keys_to_term == 1:
+        verdict("the key typed with a press that released term stayed on the page (%s)" % said, None)
+    else:
+        verdict(None, "A KEY WENT TO THE WINDOW A PRESS RELEASED: %s. The press on the shell's background let term go, and the key typed with it still reached term" % said)
 elif case == "app-gone":
     if keys_to_term + shell_keys != 2:
         verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))

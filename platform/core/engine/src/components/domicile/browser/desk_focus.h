@@ -150,11 +150,16 @@ class DeskFocus {
   bool CompositorMoveWaits() const;
 
   // `window` left the desk. If it has the keys, the shell takes them, for the
-  // keys that wait too. A window id is never reused, so no press, request or
-  // compositor line gives it the keys again.
+  // keys that wait too. A compositor never reuses a window id, so no press,
+  // request or compositor line gives it the keys again.
   void WindowClosed(const std::string& window);
 
-  // The shell's page stopped showing `window`. Its keys go back to the shell.
+  // A new compositor took over. It numbers its windows afresh, so the ids of
+  // the windows that closed with the old one are free again.
+  void CompositorReplaced();
+
+  // The shell's page stopped showing `window`. Its keys go back to the shell,
+  // and a move of the compositor's to it that still waits moves nothing.
   void WindowLeftPage(const std::string& window);
 
   // Whether the desk is locked, as the compositor last said. While it is, a

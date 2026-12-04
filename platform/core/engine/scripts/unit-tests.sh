@@ -55,8 +55,14 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # AdBlocker 31, AdBlockRequestType 1, AgentClipboards 6, CosmeticStylesheet 3, SitePrivacy 7,
 # LinkTracking 4, DeviceDetails 4, AdBlockerScriptlets 3, AdBlockerDecide 7,
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3,
-# BeginFrameTime 5, WindowFrame 2, FenceWaits 4, DeskFocus 43, DeskFocusInterleaving 6, DeskFocusOwner 11, WindowKeys 13.
+# BeginFrameTime 5, WindowFrame 2, FenceWaits 4, DeskFocus 45, DeskFocusInterleaving 7, DeskFocusOwner 15, WindowKeys 13.
 #
+# 1358, and it was 1351 — the second review of the desk's focus is two
+# DeskFocus cases (a new compositor's window ids, a waiting focus of a window
+# off the page), four DeskFocusOwner cases (a key held behind a press when
+# the page lost focus, a new compositor, a new channel, a move of the
+# compositor's own that overtook a send) and one DeskFocusInterleaving case
+# (the owner and a compositor that reads late agree once quiet). Before that
 # 1351, and it was 1307 — the desk's review round is five DeskFocus cases
 # (one serial counter for every desk, a closed window kept shut, a press
 # landed out of order), eight DeskFocusOwner cases (the compositor's word of
@@ -480,7 +486,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1351
+FLOOR=1358
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

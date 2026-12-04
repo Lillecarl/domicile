@@ -67,7 +67,11 @@ import { useModifiers } from "@domicile-desktop/manganese-window-management/keyb
 import { OverviewBackdrop } from "@domicile-desktop/manganese-window-management/overview/OverviewBackdrop";
 import { OverviewPicker } from "@domicile-desktop/manganese-window-management/overview/OverviewPicker";
 import { screenOverviewsOf } from "@domicile-desktop/manganese-window-management/overview/overview";
-import { sightOf } from "@domicile-desktop/manganese-window-management/overview/sight";
+import type { HiddenSeen } from "@domicile-desktop/manganese-window-management/overview/sight";
+import {
+  restingOf,
+  sightOf,
+} from "@domicile-desktop/manganese-window-management/overview/sight";
 import { steeredInOverview } from "@domicile-desktop/manganese-window-management/overview/steering";
 import { useOverviewPhase } from "@domicile-desktop/manganese-window-management/overview/useOverviewPhase";
 import { useOverviewPinch } from "@domicile-desktop/manganese-window-management/overview/useOverviewPinch";
@@ -173,6 +177,7 @@ import { deskVirtualMonitors } from "./virtual-monitors";
 
 /** No photographs, while the config's folders are listed. */
 const NO_WALLPAPERS: Wallpapers = { dark: [], light: [] };
+const NOT_RESTING: ReadonlyMap<string, HiddenSeen> = new Map();
 
 /** A workspace with no screen, which never shows: see `shown` below. */
 const NOWHERE: Rect = { height: 0, width: 0, x: 0, y: 0 };
@@ -428,6 +433,15 @@ export const Desktop = ({
     () =>
       overviews === undefined ? undefined : sightOf(overviews, overviewPinch),
     [overviewPinch, overviews],
+  );
+  // While it is shut, the hidden workspaces' windows rest laid out, so it
+  // opens without laying them out. See `restingOf`.
+  const resting = useMemo(
+    () =>
+      overviewPhase === undefined
+        ? restingOf(screenOverviewsOf(windows, screens, false))
+        : NOT_RESTING,
+    [overviewPhase, screens, windows],
   );
   // A screenshot or cast of a window on another workspace needs its page laid
   // out to draw. So do the pages an agent drives on a workspace nobody is
@@ -943,6 +957,7 @@ export const Desktop = ({
             {...stageActions}
             overview={sight}
             popups={windows.popups}
+            resting={resting}
             scratchpad={windows.scratchpad}
             screens={screens}
             shut={shut}

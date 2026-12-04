@@ -12,6 +12,7 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useContext } from "react";
+import { seenStyles } from "./overview/seen-styles";
 import type { Seen } from "./overview/sight";
 import type { Point } from "./settle";
 import { SlidingScreen } from "./sliding-screen";
@@ -41,6 +42,33 @@ const noHover = () => {
 
 const noReach = () => {
   // Nothing in the case presses the window.
+};
+
+/** A hidden workspace's window while the overview is shut. */
+const RESTING: Seen = {
+  arriving: undefined,
+  fading: false,
+  resting: true,
+  shut: true,
+  view: { scale: 1, x: 3000, y: 0 },
+};
+
+/** Selects a resting window's box by the classes only it has. */
+const restingClass = (): string => {
+  const others = new Set(seenStyles({ resting: false }).split(" "));
+  return seenStyles({ resting: true })
+    .split(" ")
+    .filter((name) => !others.has(name))
+    .map((name) => CSS.escape(name))
+    .join(".");
+};
+
+/** The same window as the overview opens and shows it. */
+const SHOWN: Seen = {
+  arriving: { scale: 1, x: 3000, y: 0 },
+  fading: false,
+  shut: true,
+  view: { scale: 0.1, x: 400, y: 50 },
 };
 
 describe("WindowFrame", () => {
@@ -319,5 +347,66 @@ describe("WindowFrame", () => {
     }
 
     expect(reaches).toBe(2);
+  });
+
+  it("keeps a resting window's pages hidden, as on any hidden workspace", () => {
+    // Laid out for the overview to open on, not drawn; a page with no layout
+    // box is hidden and idle.
+    const { container } = render(
+      <WindowFrame
+        depth={0}
+        fillsScreen={false}
+        frame={{ height: 800, width: 400, x: 0, y: 0 }}
+        motion="resting"
+        onHover={noHover}
+        onReach={noReach}
+        revealedFrom={undefined}
+        rewound={0}
+        screen={{ height: 1080, width: 1920, x: 0, y: 0 }}
+        seen={RESTING}
+        travel={undefined}
+      >
+        <webview />
+        <app app-id="kitty" />
+      </WindowFrame>,
+    );
+    // The rules themselves are `seenStyles`'s `resting`: see its tests.
+    expect(
+      container
+        .querySelector(`.${restingClass()}`)
+        ?.getAttribute("aria-hidden"),
+    ).toBe("true");
+    expect(
+      container
+        .querySelector(`.${restingClass()}`)
+        ?.contains(container.querySelector("webview")),
+    ).toBe(true);
+    expect(
+      container
+        .querySelector(`.${restingClass()}`)
+        ?.contains(container.querySelector("app")),
+    ).toBe(true);
+  });
+
+  it("shows a resting window's pages once the overview sees it", () => {
+    const { container } = render(
+      <WindowFrame
+        depth={0}
+        fillsScreen={false}
+        frame={{ height: 800, width: 400, x: 0, y: 0 }}
+        motion="resting"
+        onHover={noHover}
+        onReach={noReach}
+        revealedFrom={undefined}
+        rewound={0}
+        screen={{ height: 1080, width: 1920, x: 0, y: 0 }}
+        seen={SHOWN}
+        travel={undefined}
+      >
+        <webview />
+      </WindowFrame>,
+    );
+
+    expect(container.querySelector(`.${restingClass()}`)).toBeNull();
   });
 });

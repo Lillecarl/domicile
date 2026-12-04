@@ -108,6 +108,7 @@ export const WindowFrame = ({
   travel,
 }: Props) => {
   const element = useRef<HTMLDivElement>(null);
+  const resting = seen?.resting ?? false;
   const reached = useEffectEvent(() => {
     onReach();
   });
@@ -155,12 +156,17 @@ export const WindowFrame = ({
       }}
     >
       <div
+        // Out of view beside its screen, so out of the accessibility tree too.
+        aria-hidden={resting ? true : undefined}
         className={seenStyles({
           arriving: seen?.arriving !== undefined,
           placed: frame !== undefined,
-          seen: seen !== undefined,
+          resting: seen?.resting ?? false,
+          seen: seen !== undefined && seen.resting === undefined,
           shut: seen?.shut ?? false,
         })}
+        // Exposes a resting window on the element for tests and debugging.
+        data-resting={resting ? "" : undefined}
         style={seenAt(seen, screen)}
       >
         <SlidingScreen

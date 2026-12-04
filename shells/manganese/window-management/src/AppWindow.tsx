@@ -136,6 +136,12 @@ type Props = {
    * the client to draw at it.
    */
   resizing: boolean;
+  /**
+   * Laid out on a hidden workspace for the overview to open on, but not
+   * shown: the compositor is told no box, so the client is hidden and
+   * suspended as on any hidden workspace. See `restingOf`.
+   */
+  resting: boolean;
   /** The restack shuffle in progress, if any. See `shuffledBy`. */
   restack?: Restack | undefined;
   /** Eases the window into a new box; see `useSettling`. */
@@ -177,6 +183,7 @@ export const AppWindow = ({
   popups,
   rect,
   resizing,
+  resting,
   restack,
   settler,
   syncedFrame,
@@ -236,7 +243,8 @@ export const AppWindow = ({
   // Tells the compositor where the window is, so the client draws at the
   // scale of the monitor under it. Keyed on the numbers, since `rect` is a new
   // object on every render.
-  const { x, y, width, height } = rect ?? OFF_SCREEN;
+  const shown = resting ? undefined : rect;
+  const { x, y, width, height } = shown ?? OFF_SCREEN;
   useEffect(() => {
     domicile.windows.setBounds(appId, { height, width, x, y });
   }, [appId, domicile, height, width, x, y]);
@@ -246,7 +254,7 @@ export const AppWindow = ({
   usePointerConfinement(
     domicile,
     appId,
-    rect,
+    shown,
     hasKeyboard && !behindPanel && !leaving,
   );
 

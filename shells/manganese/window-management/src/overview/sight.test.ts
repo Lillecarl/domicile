@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import type { Placement } from "../placement";
 import type { StageScreen } from "../screens/stage-screens";
 import type { ScreenOverview } from "./overview";
-import { sightOf } from "./sight";
+import { restingOf, sightOf } from "./sight";
 
 const SCREEN_BOX = { height: 1000, width: 2000, x: 0, y: 0 };
 
@@ -121,5 +121,40 @@ describe("sightOf", () => {
     expect(
       sightOf([overviewOf(true)], undefined).hidden.get("app:kitty")?.seen.shut,
     ).toBe(true);
+  });
+});
+
+describe("restingOf", () => {
+  it("rests each hidden workspace's window laid out where it arrives from, so opening only moves it", () => {
+    // The overview starts the window where it sits beside the shown
+    // workspace; resting there, the opening eases it into its tile from
+    // there with no new layout.
+    const resting = restingOf([overviewOf(false)]);
+
+    expect(resting.get("app:kitty")).toStrictEqual({
+      placement: KITTY,
+      screen: "left",
+      seen: {
+        arriving: undefined,
+        fading: false,
+        resting: true,
+        shut: true,
+        view: { scale: 1, x: 3000, y: 0 },
+      },
+    });
+  });
+
+  it("rests the same layout the overview shows it in, so opening lays out nothing", () => {
+    const shown = sightOf([overviewOf(false)], undefined).hidden.get(
+      "app:kitty",
+    );
+
+    expect(restingOf([overviewOf(false)]).get("app:kitty")?.placement).toBe(
+      shown?.placement,
+    );
+  });
+
+  it("rests no window of a shown workspace", () => {
+    expect(restingOf([{ ...overviewOf(false), others: [] }]).size).toBe(0);
   });
 });

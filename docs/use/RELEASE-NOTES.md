@@ -61,6 +61,7 @@ An agent that needs a window you're using asks for it on the window, saying why:
 
 ### Fixes
 
+- The overview opens sooner, the first time too: the other workspaces' windows stay laid out while it's closed, so opening only moves them into their tiles. Their pages stay idle as before. [#2458](https://github.com/cprussin/domicile/issues/2458)
 - Google Chrome and other apps that wait for every buffer back before drawing again no longer freeze when a new frame of theirs can't be shown, such as one whose buffer the desktop can't use. Before, the window stayed frozen until you reopened it. [#2458](https://github.com/cprussin/domicile/issues/2458)
 - Two-finger scrolling a page, Settings among them, goes as far as in Chrome, and a flick glides at the speed your fingers lifted at. Before, a page moved less than half as far and flicks died early.
 - Holding Meta over the part of a floating window that hangs onto another monitor no longer moves focus to the window under it, so Meta+drag moves the float and Meta+right-drag resizes it there too.

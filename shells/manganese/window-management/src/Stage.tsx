@@ -30,7 +30,7 @@ import type { HandedDrag } from "./handed-drag";
 import { holdableWindows } from "./holdable-windows";
 import type { Modifiers } from "./keyboard/useModifiers";
 import { seenAt, seenClip, seenStyles } from "./overview/seen-styles";
-import type { OverviewSight, Seen } from "./overview/sight";
+import type { HiddenSeen, OverviewSight, Seen } from "./overview/sight";
 import type {
   Geometry,
   PlacedFocusBox,
@@ -169,6 +169,11 @@ type Props = {
   overview: OverviewSight | undefined;
   /** Client popups, drawn over their parent windows. */
   popups: readonly Popup[];
+  /**
+   * Where each hidden workspace's window rests while the overview is shut.
+   * See `restingOf`.
+   */
+  resting: ReadonlyMap<string, HiddenSeen>;
   /** Every screen and what it shows. */
   screens: readonly StageScreen[];
   /**
@@ -235,6 +240,7 @@ export const Stage = memo(
     onStretch,
     overview,
     popups,
+    resting,
     scratchpad,
     screens,
     shut,
@@ -284,8 +290,11 @@ export const Stage = memo(
     );
     // Every window, with a hidden workspace's laid out in its overview tile.
     const drawn = useMemo(
-      () => motions.drawn.map((window) => seenIn(window, overview, unseen)),
-      [motions.drawn, overview, unseen],
+      () =>
+        motions.drawn.map((window) =>
+          seenIn(window, overview, unseen, resting),
+        ),
+      [motions.drawn, overview, resting, unseen],
     );
     const travels = useTravels(motions.drawn, workspaceOf);
     // A tab's parts travel with the windows of its group.
@@ -1158,6 +1167,7 @@ const WindowContents = memo(
             rect={contents?.rect}
             resizing={unheld}
             restack={restack}
+            resting={seen?.resting ?? false}
             syncedFrame={window.syncedFrame}
             tab={placement?.bar}
           />
@@ -1564,7 +1574,8 @@ const Sliding = ({
     <div
       className={seenStyles({
         arriving: seen?.arriving !== undefined,
-        seen: seen !== undefined,
+        resting: seen?.resting ?? false,
+        seen: seen !== undefined && seen.resting === undefined,
         shut: seen?.shut ?? false,
       })}
       style={seenAt(seen, on?.geometry.screen)}
@@ -1887,16 +1898,18 @@ type SeenWindow = DrawnWindow & { seen: Seen | undefined };
  * Window `drawn` as the overview shows it: a shown one through its screen's
  * tile, a hidden workspace's one laid out in its own tile. Outside the
  * overview, a captured or agent's window on a hidden workspace is laid out
- * `unseen`.
+ * `unseen`, and any other `resting`.
  */
 const seenIn = (
   drawn: DrawnWindow,
   overview: OverviewSight | undefined,
   unseen: ReadonlyMap<string, Unseen>,
+  resting: ReadonlyMap<string, HiddenSeen>,
 ): SeenWindow => {
+  const { id } = drawn.window;
   const hidden =
     drawn.placement === undefined
-      ? (overview?.hidden.get(drawn.window.id) ?? unseen.get(drawn.window.id))
+      ? (overview?.hidden.get(id) ?? unseen.get(id) ?? resting.get(id))
       : undefined;
   if (hidden === undefined) {
     return {

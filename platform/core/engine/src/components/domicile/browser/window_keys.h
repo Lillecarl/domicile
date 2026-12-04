@@ -7,6 +7,8 @@
 #include <stdint.h>
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "components/domicile/common/forwarded_keys.h"
 
@@ -65,6 +67,10 @@ class WindowKeys {
   // window only. A repeat is never claimed: the registry matches a chord on
   // its first press.
   Decision Decide(const Key& key, const std::string& window, bool claimed);
+
+  // Every key held for a window, by keycode, with its window. Their releases
+  // will not come: the caller sends each one, once.
+  std::vector<std::pair<uint32_t, std::string>> LetGo();
 
  private:
   ForwardedKeys<std::string> forwarded_;

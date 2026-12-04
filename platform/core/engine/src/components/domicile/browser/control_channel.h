@@ -135,6 +135,11 @@ struct DeskFocusLine {
     kInhibits,
     // `window` left the desk.
     kClosed,
+    // A new compositor took over from one that hung up.
+    kCompositorReplaced,
+    // The page bound a new channel, which knows nothing the owner told the
+    // one before.
+    kChannelBound,
   };
   Kind kind = Kind::kRequested;
   std::string window;

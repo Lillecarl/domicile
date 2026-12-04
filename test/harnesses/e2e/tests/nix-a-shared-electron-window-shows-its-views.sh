@@ -246,6 +246,18 @@ cp "$DOMICILE/share/xdg-desktop-portal/domicile-portals.conf" "$XDG_CONFIG_HOME/
 XDG_DESKTOP_PORTAL_DIR="$DOMICILE/share/xdg-desktop-portal/portals" \
   "$PORTAL/libexec/xdg-desktop-portal" --replace --verbose >"$WORK/portal.log" 2>&1 &
 STARTED+=($!)
+# Up once it owns its name: the Electron host reads the settings portal as it
+# starts, and fails if the name has no owner yet.
+portal_up() {
+  "$DBUS/bin/dbus-send" --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null |
+    grep -q "boolean true"
+}
+for _ in $(seq 1 120); do
+  portal_up && break
+  sleep 0.5
+done
+portal_up || fail "FAIL: the portal frontend never took its name on the bus"
 
 D="$DOMICILE/bin/domicile"
 titles() { "$D" list-windows --json 2>/dev/null | "$JQ" -r '.[].title'; }

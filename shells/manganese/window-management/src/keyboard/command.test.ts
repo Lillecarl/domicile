@@ -194,12 +194,24 @@ const alternativesOf = (word: string): string[] =>
     }
   });
 
+/** `command` parsed as it runs: from an agent, for a command an agent runs on its own desk. */
+const running = (command: string, agent: boolean) =>
+  agent
+    ? parseAgentCommand(command.split(" "), "agent-3", "app:app-3")
+    : parsing(command);
+
+/** The actions of the commands an agent runs on its own desk. */
+const ON_AN_AGENTS_DESK: ReadonlySet<WindowActionKind> = new Set([
+  WindowActionKind.AgentStaysWithUser,
+  WindowActionKind.AgentWorkspaceChosen,
+]);
+
 describe("COMMAND_HELP", () => {
-  it.each(COMMAND_HELP.map(({ usage }) => usage))(
-    "describes `%s`, which parses",
-    (usage) => {
+  it.each(COMMAND_HELP)(
+    "describes `$usage`, which parses",
+    ({ agent = false, usage }) => {
       for (const command of commandsOf(usage)) {
-        expect([command, parsing(command).isOk()]).toStrictEqual([
+        expect([command, running(command, agent).isOk()]).toStrictEqual([
           command,
           true,
         ]);
@@ -209,11 +221,11 @@ describe("COMMAND_HELP", () => {
 
   it.each(COMMAND_HELP)(
     "says whether `$usage` acts on a window, as it runs",
-    ({ usage, window = false }) => {
+    ({ agent = false, usage, window = false }) => {
       for (const command of commandsOf(usage)) {
         expect([
           command,
-          parsing(command).map(({ kind }) => ON_A_WINDOW.has(kind)),
+          running(command, agent).map(({ kind }) => ON_A_WINDOW.has(kind)),
         ]).toStrictEqual([command, Ok(window)]);
       }
     },
@@ -227,7 +239,7 @@ describe("COMMAND_HELP", () => {
           command,
           parseAgentCommand(command.split(" "), "agent-3", "app:app-3").mapOr(
             false,
-            ({ kind }) => kind === WindowActionKind.AgentWorkspaceChosen,
+            ({ kind }) => ON_AN_AGENTS_DESK.has(kind),
           ),
         ]).toStrictEqual([command, agent]);
       }
@@ -340,6 +352,18 @@ describe("parseAgentCommand", () => {
       Ok(WindowAction.AgentWorkspaceChosen("agent-3", "7")),
     ]);
   });
+
+  it.each([
+    ["with_user", true],
+    ["own", false],
+  ] as const)(
+    "says whether the agent's windows open beside the user's for `workspace %s`",
+    (word, withUser) => {
+      expect(
+        parseAgentCommand(["workspace", word], "agent-3", undefined),
+      ).toStrictEqual(Ok(WindowAction.AgentStaysWithUser("agent-3", withUser)));
+    },
+  );
 
   it("runs a command on a window on the agent's window", () => {
     expect(parseAgentCommand(["kill"], "agent-3", "app:app-3")).toStrictEqual(

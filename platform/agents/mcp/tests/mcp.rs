@@ -135,12 +135,11 @@ fn initialize_names_the_server_and_offers_tools() {
         instructions.contains("Before you wait on anything else"),
         "{instructions}"
     );
-    // Agents choose a workspace of their own first, so the windows they open
-    // never open under the user. It leads, for clients that cut or skim it.
+    // Where an agent's windows open leads, for clients that cut or skim it.
     assert!(
-        instructions.starts_with("Before you open a window")
+        instructions.starts_with("What you open opens on a workspace of your own")
             && instructions.contains("send_shell [\"workspace\", \"<name>\"]")
-            && instructions.contains("stay on their workspace instead"),
+            && instructions.contains("pass show_to_user"),
         "{instructions}"
     );
 }
@@ -148,7 +147,7 @@ fn initialize_names_the_server_and_offers_tools() {
 /// Clients that load tools late may show a tool's description before, or
 /// instead of, the server's instructions.
 #[test]
-fn each_tool_that_opens_or_moves_a_window_says_to_leave_the_user_s_workspace_first() {
+fn each_tool_that_opens_or_moves_a_window_says_where_it_opens() {
     let replies = served(
         &[json!({"jsonrpc": "2.0", "id": 0, "method": "tools/list"})],
         never_run,
@@ -158,8 +157,8 @@ fn each_tool_that_opens_or_moves_a_window_says_to_leave_the_user_s_workspace_fir
         let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
         let description = tool["description"].as_str().unwrap();
         assert!(
-            description.contains("first make a workspace the user isn't on your own")
-                && description.contains("send_shell [\"workspace\", \"<name>\"]"),
+            description.contains("on a workspace of your own, one the user isn't on")
+                && description.contains("pass show_to_user"),
             "{name}: {description}"
         );
     }
@@ -352,33 +351,105 @@ fn send_shell_on_a_window_the_agent_cant_take_says_why() {
     );
 }
 
+/// Every run of `domicile` a call to tool `name` makes, as each succeeds.
+fn runs_for(name: &str, arguments: Value) -> Vec<String> {
+    let mut ran = Vec::new();
+    served(&[call(name, arguments)], |args| {
+        if args[0] == "idle-time" {
+            return idle_for(AWAY);
+        }
+        ran.push(args.join(" "));
+        printed("")
+    });
+    ran
+}
+
+/// What `domicile` runs to open an agent's windows on its own workspace.
+const OWN: &str = "send-shell --agent 7 workspace own";
+
 #[test]
-fn exec_runs_its_argv_for_the_agents_seat() {
+fn exec_runs_its_argv_for_the_agents_seat_on_its_own_workspace() {
     assert_eq!(
-        ran_for("exec", json!({"argv": ["kitty", "--hold", "btop"]})),
-        ["exec", "--agent", "7", "kitty", "--hold", "btop"]
+        runs_for("exec", json!({"argv": ["kitty", "--hold", "btop"]})),
+        [OWN, "exec --agent 7 kitty --hold btop"]
     );
+}
+
+#[test]
+fn open_and_exec_show_what_they_open_to_the_user_when_asked() {
+    // Every open says where, so one shown never leaves the next with the user.
+    assert_eq!(
+        runs_for("exec", json!({"argv": ["kitty"], "show_to_user": true})),
+        [
+            "send-shell --agent 7 workspace with_user",
+            "exec --agent 7 kitty"
+        ]
+    );
+    assert_eq!(
+        runs_for(
+            "open",
+            json!({"target": "/home/me/notes.txt", "show_to_user": false})
+        ),
+        [OWN, "open --agent 7 /home/me/notes.txt"]
+    );
+}
+
+#[test]
+fn open_refuses_a_show_to_user_that_is_not_true_or_false() {
+    let replies = served(
+        &[call(
+            "open",
+            json!({"target": "/home/me/notes.txt", "show_to_user": "yes"}),
+        )],
+        |args: &[String]| match args[0].as_str() {
+            "idle-time" => idle_for(AWAY),
+            other => panic!("ran {other} for a wrong show_to_user"),
+        },
+    );
+    assert_eq!(replies[0]["result"]["isError"], true);
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "show_to_user is true or false, and was given \"yes\""
+    );
+}
+
+#[test]
+fn exec_runs_and_says_so_where_the_shell_has_no_workspace_of_an_agents_own() {
+    // Such a shell places the windows its own way.
+    let mut ran = Vec::new();
+    let replies = served(
+        &[call("exec", json!({"argv": ["kitty"]}))],
+        |args: &[String]| match args[0].as_str() {
+            "idle-time" => idle_for(AWAY),
+            "send-shell" => refused("the shell runs no agent's command on its own desk"),
+            _ => {
+                ran.push(args.join(" "));
+                printed("")
+            }
+        },
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "The shell opens it where it chooses: the shell runs no agent's command on its own desk\n"
+    );
+    assert_eq!(ran, ["exec --agent 7 kitty"]);
 }
 
 #[test]
 fn open_takes_an_app_flag_and_a_profile_for_the_agents_seat() {
     assert_eq!(
-        ran_for("open", json!({"target": "/home/me/notes.txt"})),
-        ["open", "--agent", "7", "/home/me/notes.txt"]
+        runs_for("open", json!({"target": "/home/me/notes.txt"})),
+        [OWN, "open --agent 7 /home/me/notes.txt"]
     );
     assert_eq!(
-        ran_for(
+        runs_for(
             "open",
             json!({"target": "https://example.com", "app": true, "profile": "work"})
         ),
         [
-            "open",
-            "--agent",
-            "7",
-            "--app",
-            "--profile",
-            "work",
-            "https://example.com"
+            OWN,
+            "open --agent 7 --app --profile work https://example.com"
         ]
     );
 }
@@ -395,6 +466,7 @@ fn opening<'a>(ran: &'a mut Vec<String>) -> impl FnMut(&[String]) -> io::Result<
                 opened = true;
                 printed("")
             }
+            "send-shell" => printed(""),
             "list-windows" if !opened => printed("[]\n"),
             "list-windows" => {
                 listed += 1;
@@ -430,6 +502,7 @@ fn opening_an_address_answers_once_its_window_loads_with_its_id_and_title() {
     assert_eq!(
         ran,
         [
+            OWN,
             "list-windows --json",
             "open --agent 7 https://example.com/",
             "list-windows --json",

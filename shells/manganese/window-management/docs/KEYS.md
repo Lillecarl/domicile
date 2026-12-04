@@ -58,7 +58,8 @@ can't. The rest use sway's names:
 | `move left/right/up/down` | Move the window, or the `focus parent` selection: along its tabs, then out of its group. A window alone in its group, or a selected group, joins the next group that way as a tab. |
 | `move scratchpad` / `scratchpad show` | Hide the window / show the oldest hidden one, or hide the shown one, so presses rotate through them. |
 | `move container to workspace <name>` | Send the window, or the `focus parent` selection, to workspace `1`–`10`. |
-| `workspace <name>` | Go to workspace `1`–`10`, or back to the previous one if it is already shown. From an agent, the workspace becomes the agent's own: the windows it opens open there, and no screen changes. |
+| `workspace <name>` | Go to workspace `1`–`10`, or back to the previous one if it is already shown. From an agent, the workspace becomes the agent's own: the windows it opens open there, and no screen changes. An agent that chose none gets the last empty workspace no screen shows. |
+| `workspace with_user` / `workspace own` | From an agent only: open its windows beside yours, on the workspace you're on, or back on its own. |
 | `split h` / `split v` | Move the window, or the `focus parent` selection, out of its tab group to the group's right / below it. |
 | `layout stacking/tabbed/toggle split` | Set the container's layout. A split turned into tabs or a stack merges its groups; tabs turned into a split each get a group. A group already tabbed or stacking passes `layout tabbed` or `layout stacking` to the split around it. |
 | `fullscreen toggle [global]` | Fullscreen on this screen, or every screen. |

@@ -182,6 +182,12 @@ export const COMMAND_HELP: readonly ShellCommandHelp[] = [
     usage: "workspace <name>",
   },
   {
+    agent: true,
+    description:
+      "From an agent: open its windows beside the user's, wherever they are, or back on its own workspace, one the user isn't on (the default).",
+    usage: "workspace with_user|own",
+  },
+  {
     description: "Go to the next or previous workspace on this screen.",
     usage: "workspace next_on_output|prev_on_output",
   },
@@ -370,14 +376,34 @@ export const parseWindowCommand = (
         ),
   );
 
+/** The agent's commands that say where its windows open: whether beside the user's. */
+const AGENT_PLACEMENTS: ReadonlyMap<string, boolean> = new Map([
+  ["workspace with_user", true],
+  ["workspace own", false],
+]);
+
 /**
  * Parse the words of a command agent `agent` (a seat id) sent. `window` is
  * the window it acts on: the one its `--window` named, or the agent's own
  * focus. `workspace <name>` makes that workspace the agent's own, where its
- * windows open, and changes no screen. A command on a window acts on
- * `window`. Every other command acts on the user's desk, so it is refused.
+ * windows open, and changes no screen; `workspace with_user` opens them
+ * beside the user's instead, and `workspace own` back on its own. A command
+ * on a window acts on `window`. Every other command acts on the user's desk,
+ * so it is refused.
  */
 export const parseAgentCommand = (
+  args: readonly string[],
+  agent: string,
+  window: string | undefined,
+): Result<Action, string> => {
+  const placed = AGENT_PLACEMENTS.get(args.join(" "));
+  return placed === undefined
+    ? parseOtherAgentCommand(args, agent, window)
+    : Ok(WindowAction.AgentStaysWithUser(agent, placed));
+};
+
+/** {@link parseAgentCommand} for a command anybody can send. */
+const parseOtherAgentCommand = (
   args: readonly string[],
   agent: string,
   window: string | undefined,

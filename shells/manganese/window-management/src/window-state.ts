@@ -215,6 +215,11 @@ export type WindowState = {
    */
   agentWorkspaces: Readonly<Partial<Record<string, string>>>;
   /**
+   * The agents, by seat id, whose windows open beside the user's wherever
+   * they are, rather than on a workspace of the agent's own.
+   */
+  agentsWithUser: readonly string[];
+  /**
    * The previously shown workspace, for `workspaceAutoBackAndForth`.
    */
   previous: string | undefined;
@@ -243,6 +248,7 @@ export type WindowState = {
 
 /** The initial state: no windows open. */
 export const NO_WINDOWS: WindowState = {
+  agentsWithUser: [],
   agentWorkspaces: {},
   background: [],
   clipboardOpen: false,
@@ -437,6 +443,7 @@ export const activeIsPrivate = (state: WindowState): boolean => {
 };
 
 export enum WindowActionKind {
+  AgentStaysWithUser,
   AgentWorkspaceChosen,
   AppAppeared,
   AppAppearedFloating,
@@ -534,6 +541,17 @@ export enum WindowActionKind {
 }
 
 export const WindowAction = {
+  /**
+   * Agent `agent` (a seat id) asked for the windows it opens to open beside
+   * the user's, wherever they are (`withUser`), or back on a workspace of its
+   * own.
+   */
+  AgentStaysWithUser: (agent: string, withUser: boolean) => ({
+    agent,
+    kind: WindowActionKind.AgentStaysWithUser as const,
+    withUser,
+  }),
+
   /**
    * Agent `agent` (a seat id) chose workspace `name` as its own: the windows
    * it opens open there, and the user's screens stay as they are.
@@ -1458,9 +1476,21 @@ const reduceAction = (
   action: WindowAction,
 ): WindowState => {
   switch (action.kind) {
+    case WindowActionKind.AgentStaysWithUser: {
+      const others = state.agentsWithUser.filter(
+        (agent) => agent !== action.agent,
+      );
+      return {
+        ...state,
+        agentsWithUser: action.withUser ? [...others, action.agent] : others,
+      };
+    }
     case WindowActionKind.AgentWorkspaceChosen: {
       return {
         ...state,
+        agentsWithUser: state.agentsWithUser.filter(
+          (agent) => agent !== action.agent,
+        ),
         agentWorkspaces: {
           ...state.agentWorkspaces,
           [action.agent]: action.name,
@@ -2067,9 +2097,12 @@ const actedOn = (
 };
 
 // A window agent `agent` opened opens on the workspace it chose as its own,
-// taking that workspace's focus. One the user opened, or an agent with no
-// workspace of its own or the user's, opens where the user is (`focusKept`).
-// `open` opens it on the workspace it names.
+// taking that workspace's focus. An agent that chose none gets one the user
+// isn't on (`unseenWorkspace`), which stays its own: an agent that forgets to
+// choose one still keeps out of the user's way. One the user opened, an
+// agent's that asked to stay with the user, or one with no workspace left,
+// opens where the user is (`focusKept`). `open` opens it on the workspace it
+// names.
 const openedFor = (
   before: WindowState,
   agent: string | undefined,
@@ -2077,10 +2110,36 @@ const openedFor = (
   apart = false,
 ): WindowState => {
   const here = currentHere(before);
-  const own = agent === undefined ? undefined : before.agentWorkspaces[agent];
-  return own === undefined || own === here
-    ? focusKept(before, open(here), agent !== undefined, apart)
-    : open(own);
+  const chosen =
+    agent === undefined ? undefined : before.agentWorkspaces[agent];
+  const own =
+    agent === undefined || before.agentsWithUser.includes(agent)
+      ? undefined
+      : (chosen ?? unseenWorkspace(before));
+  if (agent === undefined || own === undefined || own === here) {
+    return focusKept(before, open(here), agent !== undefined, apart);
+  }
+  const opened = open(own);
+  return chosen !== undefined || opened === before
+    ? opened
+    : {
+        ...opened,
+        agentWorkspaces: { ...opened.agentWorkspaces, [agent]: own },
+      };
+};
+
+// The workspace an agent that chose none works on: the last one no screen
+// shows, preferring an empty one so the agent's windows don't mix with the
+// user's; `undefined` when every workspace is shown.
+const unseenWorkspace = (state: WindowState): string | undefined => {
+  const unseen = WORKSPACES.toReversed().filter(
+    (name) => screenShowing(state, name) === undefined,
+  );
+  return (
+    unseen.find(
+      (name) => windowsOn(workspaceNamed(state, name)).length === 0,
+    ) ?? unseen[0]
+  );
 };
 
 // A window an agent holds opens without taking the user's focus: the window

@@ -346,10 +346,21 @@ fn initialized(params: &Value) -> Value {
 /// without them.
 macro_rules! out_of_the_way {
     () => {
-        "Unless the user should see it, first make a workspace the user isn't on your own \
-        with send_shell [\"workspace\", \"<name>\"], <name> being one list_shell_commands \
-        takes, such as \"9\" in manganese: the windows you open then open there, not on \
-        the user's workspace."
+        "What you open opens on a workspace of your own, one the user isn't on, where it \
+        keeps working unseen: the shell picks one, or send_shell [\"workspace\", \"<name>\"] \
+        chooses it, <name> being one list_shell_commands takes, such as \"9\" in manganese. \
+        Only when what the user asked clearly belongs in front of them, such as showing \
+        them something, pass show_to_user to open or exec."
+    };
+}
+
+/// The rule for when an agent is done, for the tools an agent starts and ends
+/// its work with: clients that load tools late may never show the
+/// instructions.
+macro_rules! let_go_when_done {
+    () => {
+        "Call stop_using_desktop as soon as you are done with the desktop, and before you \
+        wait on anything else, such as an approval or the user."
     };
 }
 
@@ -357,11 +368,8 @@ macro_rules! out_of_the_way {
 /// as text takes fewer steps and tokens than looking at the desk. Where its
 /// windows open leads, for clients that cut or skim it.
 const INSTRUCTIONS: &str = concat!(
-    "Before you open a window: ",
     out_of_the_way!(),
-    " They keep working there while unseen. When what the user asked clearly belongs \
-    in front of them, such as showing them something, stay on their workspace instead. \
-    Read and act on windows as text first: list_windows, then \
+    " Read and act on windows as text first: list_windows, then \
     browser_snapshot or app_snapshot, then the browser_ and app_ tools by ref. To read \
     a page's words, such as an article or results, take browser_text: a fraction of a \
     snapshot's size. To search a site, load its search address with browser_navigate \
@@ -530,9 +538,13 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
     let native = json!({"type": "string", "description": "A native window's id, from list_windows. Left out, the window your keyboard is in."});
     let app_element =
         json!({"type": "string", "description": "An element's ref, from app_snapshot."});
+    let show_to_user = json!({"type": "boolean", "description": "Open it beside the user's windows, on their workspace, rather than on your own. Only when what the user asked clearly belongs in front of them, such as showing them something."});
     match tool {
         Tool::Listing("list-windows") => (
-            "List the windows, native and browser, as JSON: id, kind, title, app, pid, size, focused, url, private (with no title or url), held_by (the agent seat whose pointer or keyboard is in it, absent when it is the user's), and the views a browser window holds.",
+            concat!(
+                "List the windows, native and browser, as JSON: id, kind, title, app, pid, size, focused, url, private (with no title or url), held_by (the agent seat whose pointer or keyboard is in it, absent when it is the user's), and the views a browser window holds. Then read and act on them as text, with browser_text, browser_snapshot or app_snapshot and the browser_ and app_ tools by ref, rather than with screenshot. ",
+                let_go_when_done!()
+            ),
             json!({}),
             vec![],
         ),
@@ -563,7 +575,7 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
         ),
         Tool::SendShell => (
             concat!(
-                "Run a shell command, as a keybinding does, on a window of yours, and answer what it printed. list_shell_commands lists them; those that act on a window take --window <id> after their first word. It acts on the window your keyboard is in, or on the one --window names, which it takes with your keyboard first, as focus_window does. Never on the user's focus: refused in a window the user is in. A command that acts on no window acts on your own desk where the shell allows it, such as workspace <name>, which opens your windows there; others are refused. Before you open a window: ",
+                "Run a shell command, as a keybinding does, on a window of yours, and answer what it printed. list_shell_commands lists them; those that act on a window take --window <id> after their first word. It acts on the window your keyboard is in, or on the one --window names, which it takes with your keyboard first, as focus_window does. Never on the user's focus: refused in a window the user is in. A command that acts on no window acts on your own desk where the shell allows it, such as workspace <name>, which opens your windows there; others are refused. ",
                 out_of_the_way!()
             ),
             json!({
@@ -576,7 +588,10 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
                 "Start a program as the desktop starts apps, without a shell, its name found on the desktop's PATH. Its windows open held by your own pointer and keyboard, with your keyboard in them, and never take the user's. Fails saying why when it does not start. ",
                 out_of_the_way!()
             ),
-            json!({"argv": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "The program and its arguments, such as [\"kitty\", \"--hold\", \"btop\"]."}}),
+            json!({
+                "argv": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "The program and its arguments, such as [\"kitty\", \"--hold\", \"btop\"]."},
+                "show_to_user": show_to_user,
+            }),
             vec!["argv"],
         ),
         Tool::Open => (
@@ -588,6 +603,7 @@ fn described(tool: Tool) -> (&'static str, Value, Vec<&'static str>) {
                 "target": {"type": "string", "description": "An absolute path or a URL."},
                 "app": {"type": "boolean", "description": "Open a site as an app, with no address bar."},
                 "profile": {"type": "string", "description": "The browser profile a URL opens in."},
+                "show_to_user": show_to_user,
             }),
             vec!["target"],
         ),
@@ -1216,6 +1232,22 @@ fn called(
             run.splice(1..1, ["--agent".to_string(), seat.to_string()]);
         }
     }
+    // A shell with no workspaces of an agent's own refuses to place its
+    // windows: they open where the shell puts them, and the answer says so.
+    let mut printed = String::new();
+    if let Some(placing) = placing(tool, arguments, seat) {
+        let placing = match placing {
+            Ok(placing) => placing,
+            Err(why) => return Ok(said(false, why)),
+        };
+        let placed = domicile(&placing)?;
+        if !placed.success {
+            printed.push_str(&format!(
+                "The shell opens it where it chooses: {}\n",
+                placed.stderr.trim_end()
+            ));
+        }
+    }
     // The windows before a page opens, to tell its own from them.
     let before = match matches!(tool, Tool::Open) && opens_a_page(arguments) {
         true => match browser::listed(domicile)? {
@@ -1230,7 +1262,6 @@ fn called(
         false => None,
     };
     // Each run in turn, up to the first that fails.
-    let mut printed = String::new();
     for args in runs {
         let ran = domicile(&args)?;
         if !ran.success {
@@ -1253,6 +1284,40 @@ fn called(
         _ => {}
     }
     holding(tool, arguments, seat, domicile, said(true, printed))
+}
+
+/// The `domicile` run that tells the shell where the windows `tool` opens for
+/// agent `seat` go, before it opens them: beside the user's when `arguments`
+/// ask to show them to the user, else on the agent's own workspace. Sent with
+/// each open, so a window shown once never leaves the next one with the user.
+/// `None` for a tool that opens no window, or why `show_to_user` is wrong.
+fn placing(
+    tool: Tool,
+    arguments: &Map<String, Value>,
+    seat: u32,
+) -> Option<Result<Vec<String>, String>> {
+    if !matches!(tool, Tool::Open | Tool::Exec) {
+        return None;
+    }
+    let shown = match arguments.get("show_to_user") {
+        None => false,
+        Some(Value::Bool(shown)) => *shown,
+        Some(other) => {
+            return Some(Err(format!(
+                "show_to_user is true or false, and was given {other}"
+            )))
+        }
+    };
+    let place = if shown { "with_user" } else { "own" };
+    Some(Ok([
+        "send-shell",
+        "--agent",
+        &seat.to_string(),
+        "workspace",
+        place,
+    ]
+    .map(str::to_string)
+    .to_vec()))
 }
 
 /// Whether `open` with `arguments` opens a page in a new browser window of

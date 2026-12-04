@@ -228,8 +228,11 @@ domicile.seats.answer(seatId, windowId, handOver); // an agent's `asking`
   no window, only a page with a command marked `agent` hears it.
 - An agent keeps its windows off the user's workspace with a workspace of its
   own: manganese takes an agent's `workspace <name>` as that, and opens every
-  window the agent's seat opens there without changing any screen. The MCP
-  instructions tell agents to choose one first.
+  window the agent's seat opens there without changing any screen. An agent
+  that chose none gets the last empty workspace no screen shows, so one that
+  never read the MCP instructions keeps out of the way too. `workspace
+  with_user` opens its windows beside the user's instead; the MCP's `open`
+  and `exec` send it for `show_to_user`, and `workspace own` otherwise.
 - `list_windows` adds `heldBy` and `focusedBy`.
 
 ## Key decisions

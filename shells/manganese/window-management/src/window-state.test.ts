@@ -1018,6 +1018,7 @@ describe("the workspaces", () => {
   it("opens a window an agent holds without taking the user's focus", () => {
     const state = reduce(
       desktop("kitty"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
       WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
     );
 
@@ -1032,6 +1033,7 @@ describe("the workspaces", () => {
     // Not a tab behind the user's, where nobody could watch the agent.
     const state = reduce(
       desktop("kitty"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
       WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
     );
 
@@ -1047,6 +1049,7 @@ describe("the workspaces", () => {
   it("leaves the user's floating window whole when an agent's window opens", () => {
     const before = reduce(
       desktop("kitty"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
       WindowAction.ContainerSplit(Axis.Vertical),
       WindowAction.AppAppeared("notes", "notes"),
       WindowAction.ParentFocused(),
@@ -1069,6 +1072,7 @@ describe("the workspaces", () => {
   it("opens a browser window an agent opened beside the user's, keeping their focus", () => {
     const state = reduce(
       desktop("kitty"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
       WindowAction.BrowserWindowsListed([
         { ...listed("1", "https://example.com/"), agent: "agent-3" },
       ]),
@@ -1087,6 +1091,7 @@ describe("the workspaces", () => {
   it("keeps the user's focus when an agent's browser window is listed again", () => {
     const opened = reduce(
       desktop("kitty"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
       WindowAction.BrowserWindowsListed([
         { ...listed("1", "https://example.com/"), agent: "agent-3" },
       ]),
@@ -1105,6 +1110,7 @@ describe("the workspaces", () => {
   it("opens a floating window an agent holds without taking the user's focus", () => {
     const state = reduce(
       desktop("kitty"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
       WindowAction.AppAppearedFloating(
         "dialog",
         "dialog",
@@ -1123,6 +1129,7 @@ describe("the workspaces", () => {
     // The user's keyboard has nowhere else to be.
     const state = reduce(
       desktop(),
+      WindowAction.AgentStaysWithUser("agent-3", true),
       WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
     );
 
@@ -1279,16 +1286,119 @@ describe("an agent's own workspace", () => {
     expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
   });
 
-  it("opens another agent's windows beside the user's", () => {
+  it("opens another agent's windows on a workspace of its own", () => {
     const state = reduce(
       pinned(),
       WindowAction.AppAppeared("browser", "browser", undefined, "agent-4"),
     );
 
+    expect(windowsOn(workspaceNamed(state, "10"))).toEqual([APP("browser")]);
+    expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
+  });
+});
+
+describe("an agent that chose no workspace", () => {
+  it("opens its windows on the last empty one the user isn't on", () => {
+    // An agent that forgets to choose one still keeps out of the user's way.
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "10"))).toEqual([APP("browser")]);
+    expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
+    expect(currentHere(state)).toBe("1");
+    expect(activeIdOf(state)).toBe(APP("kitty"));
+  });
+
+  it("keeps opening them on that workspace", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+      WindowAction.AppAppeared("editor", "editor", undefined, "agent-3"),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "10"))).toEqual([
+      APP("browser"),
+      APP("editor"),
+    ]);
+  });
+
+  it("opens the browser windows it opened there", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.BrowserWindowsListed([
+        { ...listed("1", "https://example.com/"), agent: "agent-3" },
+      ]),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "10"))).toEqual([BROWSER("1")]);
+    expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
+  });
+
+  it("passes over a workspace with the user's windows on it", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.WorkspaceSelected("10"),
+      WindowAction.AppAppeared("notes", "notes"),
+      WindowAction.WorkspaceSelected("1"),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "10"))).toEqual([APP("notes")]);
+    expect(windowsOn(workspaceNamed(state, "9"))).toEqual([APP("browser")]);
+  });
+
+  it("passes over another agent's workspace", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+      WindowAction.AppAppeared("editor", "editor", undefined, "agent-4"),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "10"))).toEqual([APP("browser")]);
+    expect(windowsOn(workspaceNamed(state, "9"))).toEqual([APP("editor")]);
+  });
+
+  it("opens them beside the user's once it asks to stay with the user", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
+      WindowAction.AppAppeared("editor", "editor", undefined, "agent-3"),
+    );
+
     expect(windowsOn(workspaceHere(state))).toEqual([
       APP("kitty"),
-      APP("browser"),
+      APP("editor"),
     ]);
+    expect(activeIdOf(state)).toBe(APP("kitty"));
+  });
+
+  it("opens them on its own workspace again once it leaves the user", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
+      WindowAction.AgentStaysWithUser("agent-3", false),
+      WindowAction.AppAppeared("editor", "editor", undefined, "agent-3"),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "10"))).toEqual([
+      APP("browser"),
+      APP("editor"),
+    ]);
+  });
+
+  it("leaves the user once it chooses a workspace", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.AgentStaysWithUser("agent-3", true),
+      WindowAction.AgentWorkspaceChosen("agent-3", "7"),
+      WindowAction.AppAppeared("browser", "browser", undefined, "agent-3"),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "7"))).toEqual([APP("browser")]);
   });
 });
 

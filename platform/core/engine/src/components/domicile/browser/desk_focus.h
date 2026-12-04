@@ -42,6 +42,22 @@ class DeskFocus {
   // A key, by an id the caller keeps.
   using KeyId = uint64_t;
 
+  // The order of an input: each press and each key gets one, larger than
+  // every one before. A focus request carries the serial of the newest input
+  // its sender had handled, as an xdg-activation token does.
+  using Serial = uint64_t;
+
+  // What became of a focus request.
+  struct Grant {
+    // The window asked for, or empty for the shell's own document.
+    std::string window;
+    // False when a press that focused came after the request's serial, or
+    // the desk is locked: the keys stay where that press put them.
+    bool granted = false;
+
+    bool operator==(const Grant&) const = default;
+  };
+
   // What the shell's document did with a press on it, by its own hit test:
   // what was drawn on top where the press landed.
   struct ShellAnswer {
@@ -62,6 +78,8 @@ class DeskFocus {
     // The keys that waited on those presses, oldest first. They go after the
     // focus moved.
     std::vector<KeyId> released;
+    // The focus requests decided, oldest first.
+    std::vector<Grant> grants;
 
     bool operator==(const Settled&) const = default;
   };
@@ -71,8 +89,12 @@ class DeskFocus {
   DeskFocus& operator=(const DeskFocus&) = delete;
   ~DeskFocus();
 
-  // A press began targeting. Keys after it wait until it settles.
-  void PressStarted();
+  // A number for a key, in order with the presses.
+  Serial Stamp();
+
+  // A press began targeting. Keys after it wait until it settles. Returns its
+  // serial.
+  Serial PressStarted();
 
   // The oldest press still being targeted landed. A press on the shell
   // settles once the shell answers it, and every press after it waits.
@@ -91,6 +113,12 @@ class DeskFocus {
 
   // The shell gives `window` the keys, or its own document (empty).
   void FocusWindow(std::string window);
+
+  // The shell asks to give `window` the keys, or its own document (empty),
+  // having handled every input up to `serial`. Granted unless a press that
+  // focused settled after that input. A request for a press still settling
+  // is decided right after that press, before any input after it.
+  Settled Request(std::string window, Serial serial);
 
   // The compositor moved its keyboard to `window`, or to the shell (empty),
   // on its own: a window opened, or the one with the keys closed. A page that
@@ -114,6 +142,12 @@ class DeskFocus {
     State state = State::kTargeting;
     Landed where = Landed::kNowhere;
     ShellAnswer answer;
+    Serial serial = 0;
+  };
+
+  struct RequestMark {
+    std::string window;
+    Serial serial = 0;
   };
 
   // Moves the presses at the front that settled, and the keys behind them,
@@ -121,11 +155,15 @@ class DeskFocus {
   Settled Drain();
   // What the settled press `press` does to the focus.
   bool Apply(const PressMark& press);
+  Grant Decide(const RequestMark& request);
   void Hold(Holder holder, std::string window);
 
-  // Unsettled presses and the keys behind them, oldest first. Empty or
-  // starting with a press.
-  std::deque<std::variant<PressMark, KeyId>> waiting_;
+  // Unsettled presses, the keys and requests behind them, oldest first.
+  // Empty or starting with a press.
+  std::deque<std::variant<PressMark, KeyId, RequestMark>> waiting_;
+  Serial next_serial_ = 1;
+  // The serial of the newest press that settled and focused.
+  Serial focused_by_ = 0;
   bool locked_ = false;
   Holder holder_ = Holder::kShell;
   // The window that holds the keys while `holder_` is kWindow.

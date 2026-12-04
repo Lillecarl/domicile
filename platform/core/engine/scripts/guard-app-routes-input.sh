@@ -57,7 +57,8 @@
 #
 # and the page heard `domicile-focus-requested`, cancelable and bubbling, for
 # `term` four times, and `domicile-key-delivered`, bubbling, for `term` twice:
-# the keys, not their releases.
+# the keys, not their releases. The page itself hears no `keydown`: the engine
+# sends a window's keys.
 #
 # The page also makes input up: before the drive it dispatches every kind of
 # pointer input an `<app>` passes on at `term`, it sends the first key and the
@@ -282,8 +283,8 @@ wanted = [
     "focus_app term",
 ]
 asked = page.count('"GUARD focus-requested term bubbles=true cancelable=true"')
-if '"GUARD keydown KeyA"' not in page:
-    print("the page never heard the key (%s), so the harness delivered no key event and the key lines decide nothing" % page)
+if '"GUARD keydown KeyA"' in page:
+    print("the page heard the key that term had the keyboard for (%s): the engine sends a window's keys, and the page must not see them" % page)
 elif asked != 4:
     print("the page heard %d cancelable, bubbling `domicile-focus-requested` for term where the four presses owed four (%s)" % (asked, page))
 elif page.count('"GUARD key-delivered') != 2 or page.count('"GUARD key-delivered term bubbles=true"') != 2:

@@ -96,6 +96,11 @@ class DeskFocusOwner {
   // nothing more, so the presses waiting on it settle unanswered.
   void AnswersGone();
 
+  // The browser's focus left the shell's page, for a dialog or another
+  // top-level window. The releases of the keys held for a window will not
+  // come, so each window hears them now.
+  void FocusLeft();
+
  private:
   // Takes the compositor's keyboard back from a window a press took the keys
   // from.

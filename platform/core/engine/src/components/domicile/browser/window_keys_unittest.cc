@@ -3,6 +3,12 @@
 
 #include "components/domicile/browser/window_keys.h"
 
+#include <stdint.h>
+
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace domicile {
@@ -122,6 +128,17 @@ TEST(WindowKeysTest, AKeyHeldForTheWindowKeepsItsRelease) {
 TEST(WindowKeysTest, AChordOnThePageIsThePages) {
   WindowKeys keys;
   EXPECT_EQ(keys.Decide(Down(kA), "", true), Decision());
+}
+
+// The shell's page lost the browser's focus: no release comes for what is
+// held, so each goes now.
+TEST(WindowKeysTest, LettingGoReleasesWhatIsHeldOnce) {
+  WindowKeys keys;
+  keys.Decide(Down(kA), "term", false);
+  EXPECT_EQ(keys.LetGo(), (std::vector<std::pair<uint32_t, std::string>>{
+                              {kA, "term"}}));
+  EXPECT_EQ(keys.LetGo(), (std::vector<std::pair<uint32_t, std::string>>()));
+  EXPECT_EQ(keys.Decide(Up(kA), "term", false), Decision());
 }
 
 }  // namespace

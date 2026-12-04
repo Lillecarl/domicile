@@ -16,6 +16,7 @@
 //   GUARD focusin <element>   an element of this document took the focus
 //   GUARD closed              the driver took the `<webview>` off the page
 //   GUARD field-keydown       a key reached the shell's text field
+//   GUARD locked <bool>       the desk's lock changed
 //
 // `?round=1` puts the `<webview>` in a tile with rounded corners, as a real
 // shell does (domicile-svelte's `.tile`). A rounded clip makes the router ask
@@ -111,6 +112,13 @@ export const HostShell = (_root, desktop) => {
       }
     });
   };
+  // The driver locks the desk through the page, as a shell's lock button does.
+  window.lockDesk = () => {
+    desktop.lock();
+  };
+  desktop.addEventListener("lockedchanged", () => {
+    say(`locked ${desktop.locked}`);
+  });
   // The driver closes the window through the page, as a shell does when its
   // close button is pressed, but with no press: a press on the shell moves
   // the keyboard on its own.

@@ -114,6 +114,14 @@ using BrowserProfilesSink =
     base::RepeatingCallback<void(const Page&, const BrowserProfiles&)>;
 void SetBrowserProfilesSink(BrowserProfilesSink sink);
 
+// How the desk's lock reaches the shell page's focus owner, with the shell
+// frame whose channel heard it, before the page hears it. Process-wide as
+// BrowserProfilesSink: //chrome sets it once with SetDeskLockedSink, before
+// any channel; a test sets one and gives it back with a null sink. See
+// chrome/browser/domicile/domicile_desk_focus.h.
+using DeskLockedSink = base::RepeatingCallback<void(const Page&, bool)>;
+void SetDeskLockedSink(DeskLockedSink sink);
+
 // How the desk's spell checking reaches the browser's profiles. Process-wide
 // as BrowserProfilesSink: //chrome sets it once with SetSpellcheckSink, before
 // any channel; a test sets one and gives it back with a null sink. See

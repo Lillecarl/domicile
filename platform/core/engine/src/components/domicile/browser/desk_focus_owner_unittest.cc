@@ -113,10 +113,22 @@ class World : public DeskFocusOwner::Client {
     return locked_sends_;
   }
   int waited() const { return waited_; }
+  const std::vector<std::string>& told() const { return told_; }
+  int told_twice() const { return told_twice_; }
+
+  // The compositor moved its keyboard: telling it the same window again is
+  // news to it.
+  void CompositorMoved() { last_told_.reset(); }
 
   // DeskFocusOwner::Client:
   Page ShellPage() const override { return kShellPage; }
-  void SendFocus(const std::string& window) override {}
+  void SendFocus(const std::string& window) override {
+    if (last_told_ == window) {
+      ++told_twice_;
+    }
+    last_told_ = window;
+    told_.push_back(window);
+  }
   void TellFocusRefused(const std::string& window) override {}
   void SendKey(const std::string& window,
                uint32_t keycode,
@@ -158,6 +170,9 @@ class World : public DeskFocusOwner::Client {
   std::vector<size_t> order_;
   std::vector<std::string> locked_sends_;
   int waited_ = 0;
+  std::vector<std::string> told_;
+  std::optional<std::string> last_told_;
+  int told_twice_ = 0;
 };
 
 // One thing in the order the person and the shell made it: an input, or a
@@ -546,6 +561,7 @@ class Interleaving {
     Line(Step{.kind = Step::Kind::kCompositorFocused, .window = window},
          inputs_);
     Log() << "the compositor focuses \"" << window << "\"";
+    world_.CompositorMoved();
     world_.owner().CompositorFocused(window);
   }
 
@@ -558,6 +574,7 @@ class Interleaving {
       case 0:
         Line(Step{.kind = Step::Kind::kClosed, .window = window}, AtOnce());
         Log() << window << " closes";
+        world_.CompositorMoved();
         world_.owner().Closed(window);
         break;
       case 1:
@@ -583,6 +600,7 @@ class Interleaving {
       locked_ = !locked_;
       Line(Step{.kind = Step::Kind::kLock, .flag = locked_}, AtOnce());
       Log() << (locked_ ? "the desk locks" : "the desk opens");
+      world_.CompositorMoved();
       world_.Lock(locked_);
       return;
     }
@@ -694,6 +712,57 @@ TEST(DeskFocusInterleavingTest, ALockedDeskSendsNoKeyToAWindow) {
       return;
     }
   }
+}
+
+// The owner alone tells the compositor whose the keyboard is, and only news:
+// a press on an <app> and the shell's ask for its window are one move.
+TEST(DeskFocusInterleavingTest, TheCompositorHearsNoMoveTwice) {
+  for (uint64_t seed = 1; seed <= kRuns; ++seed) {
+    Interleaving run(seed);
+    Play(run);
+    EXPECT_EQ(run.world().told_twice(), 0);
+    if (testing::Test::HasFailure()) {
+      ADD_FAILURE() << "seed " << seed << ":" << run.Trace();
+      return;
+    }
+  }
+}
+
+TEST(DeskFocusOwnerTest, APressOnAnAppTellsTheCompositorOnce) {
+  World world;
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(Landed::kShell);
+  world.owner().PressAnswered(number, /*takes=*/true, "term");
+  // The <app>'s own ask, and the shell's from its `focusrequested` handler.
+  world.owner().Requested("term", press);
+  world.owner().Requested("term", press);
+  world.owner().PressAcked(number);
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+}
+
+// A press on the background with the release granted answers that it takes
+// the keys to the shell, and the shell asks for them too.
+TEST(DeskFocusOwnerTest, AReleasingPressTellsTheCompositorOnce) {
+  World world;
+  world.owner().Requested("term", 0);
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(Landed::kShell);
+  world.owner().PressAnswered(number, /*takes=*/true, "");
+  world.owner().Requested("", press);
+  world.owner().PressAcked(number);
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term", ""}));
+}
+
+// A window the compositor focused while a press settled has the keyboard
+// once that line's turn comes: the owner takes nothing from it before then.
+TEST(DeskFocusOwnerTest, ACompositorFocusThatWaitsIsNotUndone) {
+  World world;
+  world.owner().PressStarted();
+  const uint64_t number = world.Land(Landed::kShell);
+  world.owner().CompositorFocused("term");
+  world.owner().PressAnswered(number, /*takes=*/false, "");
+  world.owner().PressAcked(number);
+  EXPECT_EQ(world.told(), std::vector<std::string>());
 }
 
 // The runs above are worth something only if keys do wait.

@@ -18,8 +18,13 @@
 //! it. The compositor's copy of an shm frame stays with viz past the deadline
 //! and is reported once instead: [`crate::uploads`] allocates another copy
 //! when every one is out, so taking it back frees nothing, and copying the
-//! next frame into it while viz still shows it tears the window. A viz
-//! stalled past the deadline does just that.
+//! next frame into it while viz still shows it tears the window.
+//!
+//! A copy's deadline runs from viz taking a newer frame of its window
+//! (`Event::FrameDone`), not from the commit: viz cannot let go of the copy
+//! before it shows the newer frame, and a machine under load can take longer
+//! than the deadline to get there. Kept past the deadline after that, the copy
+//! is leaked or viz stalled between frames, and only that is reported.
 //!
 //! The cost is memory while viz is stuck. A stalled viz leaves out a copy for
 //! each frame the window commits meanwhile, which come back when viz catches
@@ -45,18 +50,35 @@ pub const HOLD_DEADLINE: Duration = Duration::from_millis(500);
 #[derive(Debug)]
 struct Held<B> {
     buffer: B,
-    /// When a newer submission for the same surface replaced this one. The
-    /// deadline starts here. `None` while it is the frame on screen.
+    /// The number its surface's frame went up by, as
+    /// `crate::engine_surfaces::Surfaces::submitted` counts them.
+    frame: u64,
+    /// When a newer commit for the same surface replaced this one. A client
+    /// buffer's deadline starts here. `None` while it is the frame on screen.
     superseded: Option<Instant>,
+    /// When viz reported taking a newer frame of its surface. A copy's
+    /// deadline starts here.
+    outdrawn: Option<Instant>,
     /// Whether [`HeldBuffers::overstayed`] has reported it.
     reported: bool,
 }
 
-impl<B> Held<B> {
-    /// Whether a newer frame replaced it at least `deadline` before `now`.
+impl<B: AtTheDeadline> Held<B> {
+    /// When its deadline started, if it has: for a client's buffer, the
+    /// commit that replaced it, since its client waits from then; for a copy,
+    /// viz taking a newer frame, since viz shows the copy until then.
+    fn deadline_from(&self) -> Option<Instant> {
+        if self.buffer.taken_back() {
+            self.superseded
+        } else {
+            self.outdrawn
+        }
+    }
+
+    /// Whether its deadline started at least `deadline` before `now`.
     fn overdue(&self, now: Instant, deadline: Duration) -> bool {
-        self.superseded
-            .is_some_and(|superseded| now.duration_since(superseded) >= deadline)
+        self.deadline_from()
+            .is_some_and(|from| now.duration_since(from) >= deadline)
     }
 }
 
@@ -123,13 +145,20 @@ impl<B> HeldBuffers<B> {
         self.held.is_empty()
     }
 
-    /// Holds `buffer` as the frame on screen for `surface` and starts the
-    /// deadline of every other hold on `surface` at `now`.
+    /// Holds `buffer` as `surface`'s frame number `frame`, on screen, and
+    /// marks every other hold on `surface` replaced at `now`.
     ///
     /// Resubmitting a held id returns the previous entry. It is the same
     /// buffer, which viz now holds, so the caller must drop it without
     /// releasing it.
-    pub fn hold(&mut self, surface: SurfaceId, id: BufferId, buffer: B, now: Instant) -> Option<B> {
+    pub fn hold(
+        &mut self,
+        surface: SurfaceId,
+        id: BufferId,
+        frame: u64,
+        buffer: B,
+        now: Instant,
+    ) -> Option<B> {
         self.replaced(surface, now);
         self.held
             .entry(surface)
@@ -138,7 +167,9 @@ impl<B> HeldBuffers<B> {
                 id,
                 Held {
                     buffer,
+                    frame,
                     superseded: None,
+                    outdrawn: None,
                     reported: false,
                 },
             )
@@ -156,6 +187,22 @@ impl<B> HeldBuffers<B> {
         {
             if held.superseded.is_none() {
                 held.superseded = Some(now);
+            }
+        }
+    }
+
+    /// Viz took `surface`'s frame number `frame` at `now`
+    /// (`Event::FrameDone`): it shows no older one, so the copies of older
+    /// frames' deadlines start.
+    pub fn frame_done(&mut self, surface: SurfaceId, frame: u64, now: Instant) {
+        for held in self
+            .held
+            .get_mut(&surface)
+            .into_iter()
+            .flat_map(HashMap::values_mut)
+        {
+            if held.frame < frame && held.outdrawn.is_none() {
+                held.outdrawn = Some(now);
             }
         }
     }
@@ -240,7 +287,7 @@ impl<B: AtTheDeadline> HeldBuffers<B> {
         expired
     }
 
-    /// Every superseded buffer past its deadline that stays with viz, each
+    /// Every copy viz kept past its deadline after taking a newer frame, each
     /// reported only the first time. The caller logs each one. Viz's
     /// release still hands it back.
     pub fn overstayed(&mut self, now: Instant) -> Vec<(SurfaceId, BufferId)> {
@@ -264,9 +311,9 @@ impl<B: AtTheDeadline> HeldBuffers<B> {
             .values()
             .flat_map(HashMap::values)
             .filter(|held| !held.reported)
-            .filter_map(|held| held.superseded)
+            .filter_map(Held::deadline_from)
             .min()
-            .map(|superseded| superseded + self.deadline)
+            .map(|from| from + self.deadline)
     }
 }
 
@@ -299,8 +346,9 @@ mod tests {
     fn a_superseded_copy_stays_with_viz_and_is_reported_once() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, Copied("old"), now);
-        held.hold(SURFACE, 2, Copied("new"), at(now, 100));
+        held.hold(SURFACE, 1, 1, Copied("old"), now);
+        held.hold(SURFACE, 2, 2, Copied("new"), at(now, 50));
+        held.frame_done(SURFACE, 2, at(now, 100));
 
         assert_eq!(held.next_expiry(), Some(at(now, 600)));
         assert!(
@@ -330,15 +378,61 @@ mod tests {
         let now = Instant::now();
         let mut held: HeldBuffers<Result<&str, Copied>> =
             HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, Err(Copied("copy")), now);
-        held.hold(SURFACE, 2, Ok("client"), at(now, 10));
-        held.hold(SURFACE, 3, Ok("on screen"), at(now, 20));
+        held.hold(SURFACE, 1, 1, Err(Copied("copy")), now);
+        held.hold(SURFACE, 2, 2, Ok("client"), at(now, 10));
+        held.frame_done(SURFACE, 2, at(now, 10));
+        held.hold(SURFACE, 3, 3, Ok("on screen"), at(now, 20));
 
         assert_eq!(
             held.expired(at(now, 600)),
             vec![((SURFACE, 2), Ok("client"))]
         );
         assert_eq!(held.overstayed(at(now, 600)), vec![(SURFACE, 1)]);
+    }
+
+    // A loaded machine can take longer than the deadline to draw the newer
+    // frame, and viz shows the copy until it does: that is no leak.
+    #[test]
+    fn a_copys_deadline_runs_from_viz_taking_a_newer_frame() {
+        let now = Instant::now();
+        let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
+        held.hold(SURFACE, 1, 1, Copied("old"), now);
+        held.hold(SURFACE, 2, 2, Copied("new"), at(now, 100));
+
+        assert_eq!(held.next_expiry(), None, "viz still shows the old one");
+        assert!(held.overstayed(at(now, 5_000)).is_empty());
+
+        held.frame_done(SURFACE, 2, at(now, 5_000));
+
+        assert_eq!(held.next_expiry(), Some(at(now, 5_500)));
+        assert!(held.overstayed(at(now, 5_499)).is_empty());
+        assert_eq!(held.overstayed(at(now, 5_500)), vec![(SURFACE, 1)]);
+    }
+
+    // Viz taking a frame says nothing of newer ones, which it may show yet.
+    #[test]
+    fn a_frame_done_starts_only_older_frames_deadlines() {
+        let now = Instant::now();
+        let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
+        held.hold(SURFACE, 1, 1, Copied("oldest"), now);
+        held.hold(SURFACE, 2, 2, Copied("older"), at(now, 10));
+        held.hold(SURFACE, 3, 3, Copied("on screen"), at(now, 20));
+        held.hold(SURFACE + 1, 1, 2, Copied("another window's"), now);
+        held.hold(
+            SURFACE + 1,
+            2,
+            3,
+            Copied("another window's newer"),
+            at(now, 20),
+        );
+
+        held.frame_done(SURFACE, 2, at(now, 100));
+
+        assert_eq!(held.overstayed(at(now, 600)), vec![(SURFACE, 1)]);
+
+        held.frame_done(SURFACE, 3, at(now, 700));
+
+        assert_eq!(held.overstayed(at(now, 1_200)), vec![(SURFACE, 2)]);
     }
 
     impl AtTheDeadline for Result<&str, Copied> {
@@ -356,7 +450,7 @@ mod tests {
         let now = Instant::now();
         let mut held = HeldBuffers::default();
 
-        assert!(held.hold(SURFACE, 7, "buffer", now).is_none());
+        assert!(held.hold(SURFACE, 7, 7, "buffer", now).is_none());
         assert!(!held.is_empty());
         assert_eq!(held.release(SURFACE, 7), Some("buffer"));
         assert!(held.is_empty());
@@ -374,7 +468,7 @@ mod tests {
     fn the_latest_submission_is_never_overdue() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 7, "on screen", now);
+        held.hold(SURFACE, 7, 7, "on screen", now);
 
         assert!(
             held.expired(at(now, 5_000)).is_empty(),
@@ -389,8 +483,8 @@ mod tests {
     fn a_superseded_buffer_viz_never_releases_is_taken_back() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, "old", now);
-        held.hold(SURFACE, 2, "new", at(now, 2_600));
+        held.hold(SURFACE, 1, 1, "old", now);
+        held.hold(SURFACE, 2, 2, "new", at(now, 2_600));
 
         assert!(
             held.expired(at(now, 3_099)).is_empty(),
@@ -412,7 +506,7 @@ mod tests {
     fn a_frame_a_commit_replaced_is_taken_back_though_the_commit_never_went_up() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, "on screen", now);
+        held.hold(SURFACE, 1, 1, "on screen", now);
 
         held.replaced(SURFACE, at(now, 100));
 
@@ -428,12 +522,12 @@ mod tests {
     fn the_next_expiry_is_the_soonest_superseded_deadline() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, "on screen", now);
+        held.hold(SURFACE, 1, 1, "on screen", now);
         assert_eq!(held.next_expiry(), None, "nothing is superseded");
 
-        held.hold(SURFACE, 2, "newer", at(now, 100));
-        held.hold(SURFACE + 1, 1, "other", now);
-        held.hold(SURFACE + 1, 2, "other newer", at(now, 50));
+        held.hold(SURFACE, 2, 2, "newer", at(now, 100));
+        held.hold(SURFACE + 1, 1, 1, "other", now);
+        held.hold(SURFACE + 1, 2, 2, "other newer", at(now, 50));
         assert_eq!(held.next_expiry(), Some(at(now, 550)));
 
         held.release(SURFACE + 1, 1);
@@ -445,8 +539,8 @@ mod tests {
     fn a_surface_whose_holds_all_expire_is_dropped() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, "old", now);
-        held.hold(SURFACE, 2, "new", now);
+        held.hold(SURFACE, 1, 1, "old", now);
+        held.hold(SURFACE, 2, 2, "new", now);
         held.release(SURFACE, 2);
 
         assert_eq!(held.expired(at(now, 500)), vec![((SURFACE, 1), "old")]);
@@ -459,8 +553,8 @@ mod tests {
         const OTHER: SurfaceId = 99;
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, "mine", now);
-        held.hold(OTHER, 1, "theirs", at(now, 10));
+        held.hold(SURFACE, 1, 1, "mine", now);
+        held.hold(OTHER, 1, 1, "theirs", at(now, 10));
 
         assert!(held.expired(at(now, 5_000)).is_empty());
     }
@@ -471,9 +565,12 @@ mod tests {
     fn resubmitting_a_buffer_hands_the_previous_hold_back() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 7, "first", now);
+        held.hold(SURFACE, 7, 7, "first", now);
 
-        assert_eq!(held.hold(SURFACE, 7, "second", at(now, 400)), Some("first"));
+        assert_eq!(
+            held.hold(SURFACE, 7, 7, "second", at(now, 400)),
+            Some("first")
+        );
         assert!(
             held.expired(at(now, 5_000)).is_empty(),
             "and what is left is the surface's only hold, which is the frame \
@@ -489,9 +586,9 @@ mod tests {
         let mut held = HeldBuffers::default();
         assert_eq!(held.on_screen(SURFACE), None);
 
-        held.hold(SURFACE, 1, "superseded", now);
-        held.hold(SURFACE, 2, "on screen", now);
-        held.hold(SURFACE + 1, 3, "the other window", now);
+        held.hold(SURFACE, 1, 1, "superseded", now);
+        held.hold(SURFACE, 2, 2, "on screen", now);
+        held.hold(SURFACE + 1, 3, 3, "the other window", now);
 
         assert_eq!(held.on_screen(SURFACE), Some((2, &"on screen")));
         held.release(SURFACE, 2);
@@ -507,8 +604,8 @@ mod tests {
     fn a_lost_surface_gives_its_buffers_back_at_once() {
         let now = Instant::now();
         let mut held = HeldBuffers::default();
-        held.hold(SURFACE, 1, "mine", now);
-        held.hold(SURFACE + 1, 2, "theirs", now);
+        held.hold(SURFACE, 1, 1, "mine", now);
+        held.hold(SURFACE + 1, 2, 2, "theirs", now);
 
         assert_eq!(held.abandon(SURFACE), vec![((SURFACE, 1), "mine")]);
         assert_eq!(
@@ -524,9 +621,9 @@ mod tests {
     fn a_new_engine_takes_every_hold_and_says_which_was_on_screen() {
         let now = Instant::now();
         let mut held = HeldBuffers::default();
-        held.hold(SURFACE, 1, "superseded", now);
-        held.hold(SURFACE, 2, "on screen", at(now, 10));
-        held.hold(SURFACE + 1, 1, "the other window", at(now, 5));
+        held.hold(SURFACE, 1, 1, "superseded", now);
+        held.hold(SURFACE, 2, 2, "on screen", at(now, 10));
+        held.hold(SURFACE + 1, 1, 1, "the other window", at(now, 5));
 
         let mut taken = held.take_all();
         taken.on_screen.sort_by_key(|(key, _)| *key);
@@ -551,8 +648,8 @@ mod tests {
     fn two_frames_stamped_the_same_instant_leave_one_on_screen() {
         let now = Instant::now();
         let mut held = HeldBuffers::default();
-        held.hold(SURFACE, 1, "first", now);
-        held.hold(SURFACE, 2, "second", now);
+        held.hold(SURFACE, 1, 1, "first", now);
+        held.hold(SURFACE, 2, 2, "second", now);
 
         let taken = held.take_all();
 
@@ -567,9 +664,9 @@ mod tests {
         let now = Instant::now();
         let mut held = HeldBuffers::default();
 
-        assert!(held.hold(SURFACE, 1, "first window", now).is_none());
+        assert!(held.hold(SURFACE, 1, 1, "first window", now).is_none());
         assert!(
-            held.hold(SURFACE + 1, 1, "second window", now).is_none(),
+            held.hold(SURFACE + 1, 1, 1, "second window", now).is_none(),
             "the second window's buffer 1 is not the first window's"
         );
 
@@ -587,9 +684,9 @@ mod tests {
     fn each_surfaces_hold_has_its_own_deadline() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
-        held.hold(SURFACE, 1, "leaked", now);
-        held.hold(SURFACE, 2, "on screen", at(now, 10));
-        held.hold(SURFACE + 1, 1, "second window", at(now, 400));
+        held.hold(SURFACE, 1, 1, "leaked", now);
+        held.hold(SURFACE, 2, 2, "on screen", at(now, 10));
+        held.hold(SURFACE + 1, 1, 1, "second window", at(now, 400));
 
         assert_eq!(
             held.expired(at(now, 600)),

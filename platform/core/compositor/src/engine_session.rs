@@ -676,11 +676,12 @@ impl EngineSession {
             fence.as_ref().map(OwnedFd::as_fd),
         );
         self.mapped.insert(app_id.to_owned(), mapping);
+        let frame = self.surfaces.submitted(surface);
         // A replaced hold is the same buffer, since `imports` is keyed on the
         // surface and the object. Drop it without releasing: viz holds it
         // again.
-        drop(self.held.hold(surface, id, buffer, now));
-        self.surfaces.submitted(surface)
+        drop(self.held.hold(surface, id, frame, buffer, now));
+        frame
     }
 
     /// Maps `app_id`'s newest frame anew, for a commit that changed how its
@@ -768,6 +769,9 @@ impl EngineSession {
                 // A page embedded this surface, so `submit` may now hold
                 // buffers for it. See `engine_surfaces`.
                 Event::Configure { surface, .. } => self.surfaces.embedded(*surface),
+                // Viz shows no older frame, so their copies' deadlines start.
+                // See `engine_buffers`.
+                Event::FrameDone { surface, frame } => self.held.frame_done(*surface, *frame, now),
                 Event::Imported {
                     request, buffer, ..
                 } => self.import_finished(*request, *buffer, now, &mut dispatched),
@@ -776,7 +780,6 @@ impl EngineSession {
                 | Event::GammaSizes(_)
                 | Event::Captured { .. }
                 | Event::CaptureEnded { .. }
-                | Event::FrameDone { .. }
                 | Event::Presented { .. }
                 | Event::Disconnected
                 | Event::Compositing { .. }
@@ -833,8 +836,9 @@ impl EngineSession {
     /// Client buffers viz kept past the deadline, taken back so the client
     /// can draw. Each one is an engine bug, and the caller logs it.
     ///
-    /// The compositor's copies of shm frames viz kept past the deadline stay
-    /// with viz until it releases them, and each is logged here once.
+    /// The compositor's copies of shm frames viz kept past the deadline after
+    /// taking a newer frame stay with viz until it releases them, and each is
+    /// logged here once.
     pub fn overdue(&mut self, now: Instant) -> Vec<Release> {
         for (surface, id) in self.held.overstayed(now) {
             // Separate messages so `app_id` only ever holds an app id.
@@ -842,14 +846,14 @@ impl EngineSession {
                 Some(app_id) => tracing::error!(
                     app_id,
                     buffer = id,
-                    "viz kept a copy of this window's frame past the deadline after a newer \
-                     one replaced it: viz is stalled or leaking it. It stays with viz, since \
+                    "viz kept a copy of this window's frame past the deadline after it took a \
+                     newer one: viz is leaking it or stalled. It stays with viz, since \
                      copying a frame into it while viz shows it would tear the window"
                 ),
                 None => tracing::error!(
                     buffer = id,
-                    "viz kept a copy of a frame past the deadline after a newer one \
-                     replaced it, for a window that has since gone. It stays with viz"
+                    "viz kept a copy of a frame past the deadline after it took a newer \
+                     one, for a window that has since gone. It stays with viz"
                 ),
             }
         }

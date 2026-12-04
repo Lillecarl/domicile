@@ -40,6 +40,9 @@
 //
 //   GUARD popup-keydown       a key reached the popup's field
 //
+// Below them, a taskbar entry for `term` at 0,700 100x40. A click on it gives
+// `term` the keyboard with `focusApp("term")`, as a shell's taskbar does.
+//
 // The engine's document calls `HostShell` once the module loads.
 
 export const HostShell = (_root, desktop) => {
@@ -241,6 +244,13 @@ export const HostShell = (_root, desktop) => {
     return trigger;
   };
 
+  const entry = at(document.createElement("button"), 0);
+  entry.textContent = "term";
+  entry.style.insetBlockStart = "700px";
+  entry.addEventListener("click", () => {
+    desktop.focusApp("term");
+  });
+
   document.body.style.margin = "0";
   document.body.append(
     term,
@@ -253,6 +263,7 @@ export const HostShell = (_root, desktop) => {
     opener(450, true),
     opener(560, false),
     popup,
+    entry,
   );
   view.setAttribute("src", source);
   ready();

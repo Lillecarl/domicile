@@ -360,6 +360,8 @@ elif case == "popup-key":
 elif case == "stale-request":
     if drive.get("page-pressed") != "false webview":
         verdict(None, "the press in the page did not give it the focus (%s), so there was no focus to keep" % said)
+    elif "asked term" not in engine:
+        verdict(None, "the taskbar entry's click never asked for term (%s), so there was no request to refuse" % said)
     elif keys_to_term + guest_keys != 1:
         verdict(None, "the one key reached term %d times and the page %d times (%s), so the harness lost or doubled it" % (keys_to_term, guest_keys, said))
     elif control:

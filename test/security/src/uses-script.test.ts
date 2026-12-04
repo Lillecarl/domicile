@@ -9,6 +9,31 @@ const read = (text: string, path = "a.ts") =>
     .map((use) => ("entry" in use ? `${use.key} ${use.entry}` : use.key));
 
 describe(scriptUses, () => {
+  it("reads an import whose attributes could run its file as code as eval", () => {
+    const evals = (text: string) =>
+      scriptUses("a.ts", text)
+        .filter(({ key }) => key === "eval")
+        .map((use) => ("entry" in use ? use.entry : ""));
+    for (const text of [
+      'import x from "./a.md" with { type: "ts" };',
+      'export * from "./a.json" with { type: "js" };',
+      'export { x } from "./a" with { type: "tsx" };',
+      'await import("./a.md", { with: { type: "jsx" } });',
+      'await import("./a.md", options);',
+      'await import("./a.md", { with: attributes });',
+    ]) {
+      expect(evals(text)).toHaveLength(1);
+    }
+    for (const text of [
+      'import x from "./a.json" with { type: "json" };',
+      'import x from "./a.txt" with { type: "text" };',
+      'await import("./a.toml", { with: { type: "toml" } });',
+      'import x from "./a";',
+    ]) {
+      expect(evals(text)).toEqual([]);
+    }
+  });
+
   it("names each environment variable read, and {} for one named at run time", () => {
     expect(
       read(

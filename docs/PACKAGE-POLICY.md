@@ -94,7 +94,15 @@ are. The code is read from its syntax tree
 ([test/security/src/uses.ts](/test/security/src/uses.ts): oxc for TS and JS,
 tree-sitter for Rust and C++), so a name is found through a constant holding
 it, an alias it was imported under or a line break, and quoted text, comments
-and types are not uses. Tests and the website count only for `eval`, since CI
+and types are not uses. Any file but what bun and vite load as data (JSON,
+TOML, YAML, CSS, HTML, text, XML) is read as TS, JS and CommonJS too, since an
+import or a loader can run it as a script whatever its name. What the parser
+recovers is read even from text it reports errors in, and when no dialect
+parses cleanly, so is what bun's own transpiler (macros refused) makes of it,
+since bun runs some text oxc rejects; a macro call in such text fails the gate,
+since bun runs it as it loads the file and the gate can't read past it. An
+import whose `with { type }` could run its file as
+code counts under `eval`. Tests and the website count only for `eval`, since CI
 runs them; the rest counts in what a desktop ships. A name the reader can't pin
 to a literal, one built at run time or a desktop's `processes` handed on, is
 the entry `{}`. A use in a file an entry doesn't count, or one more in a file

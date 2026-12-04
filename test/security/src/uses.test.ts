@@ -36,12 +36,117 @@ describe(usesInFile, () => {
     }
   });
 
-  it("reads Rust, C++ and GN, and nothing else", () => {
+  it("reads a file with no or an unknown extension as a script", () => {
+    const text = 'import { writeFileSync } from "node:fs";\nfetch(url);\n';
+    for (const path of [
+      "pkg/src/setup",
+      "pkg/src/entry.dat",
+      "pkg/.postcssrc",
+      "pkg/src/helper.py",
+      "pkg/src/icons.md",
+      "pkg/src/a.png",
+    ]) {
+      expect(readsUses(path)).toBe(true);
+      expect(usesInFile(path, text).map(({ key }) => key)).toEqual(["network"]);
+    }
+    expect(
+      usesInFile(
+        "pkg/src/view",
+        "const a = <div>{process.env.HOME}</div>;\n",
+      ).map(({ key }) => key),
+    ).toEqual(["env"]);
+    expect(usesInFile("LICENSE", "MIT License\n\nCopyright (c) you\n")).toEqual(
+      [],
+    );
+  });
+
+  it("reads a file with no extension as the CommonJS bun runs it as", () => {
+    for (const text of [
+      "return;\nfetch(url);\n",
+      "new.target;\nfetch(url);\n",
+    ]) {
+      expect(usesInFile("pkg/src/ret", text).map(({ key }) => key)).toEqual([
+        "network",
+      ]);
+    }
+  });
+
+  it("reads what a file with no extension uses though no dialect accepts it", () => {
+    for (const last of [
+      "class A { declare x = 1 }",
+      "abstract class A { abstract x = 1 }",
+      "class A { x?: number = 1; y!: number = 2 }",
+      "class A { constructor(): void {} }",
+      "function f(a?: number = 1) {}",
+      "function f(...a?: number[]) {}",
+      "class A { get x(): number { return 1 } set x(v): void {} }",
+      "class A { private private x }",
+      "let x!: number = 1;",
+      "function f(): asserts { }",
+      "class A { abstract m() {} }",
+    ]) {
+      expect(
+        usesInFile(
+          "pkg/src/boot",
+          `process.env.HOME;\nfetch(url);\n${last}\n`,
+        ).map(({ key }) => key),
+      ).toEqual(["env", "network"]);
+    }
+  });
+
+  it("reads what bun's transpiler runs of text oxc can't parse", () => {
+    for (const last of [
+      "class A { n!() {} }",
+      "class A { static n!() {} }",
+      "class A { constructor!() {} }",
+      "class A { #p!() {} }",
+      "class A { [k]!() {} }",
+      "abstract class A { abstract n!(): void }",
+      "class A { m?() {} n!() {} }",
+    ]) {
+      expect(
+        usesInFile(
+          "pkg/src/boot",
+          `process.env.HOME;\nfetch(url);\n${last}\n`,
+        ).map(({ key, line }) => [key, line]),
+      ).toEqual([
+        ["env", 1],
+        ["network", 1],
+      ]);
+    }
+  });
+
+  it("refuses a macro call in text oxc can't parse, and never runs it", () => {
+    const one = 'import { m } from "./mac.ts" with { type: "macro" };\n';
+    const two = 'import { m as n } from "./mac.ts" with { type: "macro" };\n';
+    for (const text of [
+      `${one}m();\nfetch(url);\nclass A { n!() {} }\n`,
+      `${one}${two}m();\nn();\nfetch(url);\nclass A { n!() {} }\n`,
+    ]) {
+      expect(() => usesInFile("pkg/src/boot", text)).toThrow(
+        "calls a macro in text oxc can't parse",
+      );
+    }
+  });
+
+  it("reads Rust, C++ and GN, and not what bun and vite load as data", () => {
     expect(readsUses("a.rs")).toBe(true);
     expect(readsUses("a.cc")).toBe(true);
     expect(readsUses("BUILD.gn")).toBe(true);
     expect(readsUses("a.tsx")).toBe(true);
-    expect(readsUses("a.md")).toBe(false);
-    expect(usesInFile("a.md", "process.env.HOME")).toEqual([]);
+    for (const data of [
+      "a.json",
+      "a.jsonc",
+      "a.toml",
+      "a.yaml",
+      "a.yml",
+      "a.css",
+      "a.html",
+      "a.txt",
+      "a.xml",
+    ]) {
+      expect(readsUses(data)).toBe(false);
+      expect(usesInFile(data, "process.env.HOME")).toEqual([]);
+    }
   });
 });

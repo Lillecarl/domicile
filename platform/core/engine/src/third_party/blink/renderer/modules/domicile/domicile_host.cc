@@ -50,6 +50,7 @@
 #include "third_party/blink/renderer/core/events/message_event.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
+#include "third_party/blink/renderer/core/html/domicile/domicile_focus_policy.h"
 #include "third_party/blink/renderer/core/html_names.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_app_event.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_clipboard_entry.h"
@@ -1573,9 +1574,18 @@ void DomicileHost::AppPressed(HTMLAppElement& app, const String& app_id) {
   // A popup's window rather than the popup: a click on a menu is a click on
   // the window it belongs to.
   const String window = WindowOf(app_id);
-  if (Ask(app, kFocusRequested, window, std::nullopt)) {
+  const bool takes = Ask(app, kFocusRequested, window, std::nullopt);
+  // The browser holds the keys typed after the press until it hears this.
+  if (LocalFrame* frame = window_ ? window_->GetFrame() : nullptr) {
+    DomicileAnswerPress(*frame, takes, takes ? window : String());
+  }
+  if (takes) {
     FocusAppKeyboard(window);
   }
+}
+
+String DomicileHost::KeyboardWindowOf(const String& app_id) const {
+  return WindowOf(app_id);
 }
 
 gfx::PointF DomicileHost::IntoClient(const String& app_id,

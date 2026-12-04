@@ -806,9 +806,9 @@ fn placed(popup: &Popup) -> HostMessage {
     }
 }
 
-/// Messages announcing a window, then its size limits, parent, urgency, any
-/// shortcuts inhibitor, its anchor and the launch it answered. Those come
-/// second because a chrome needs the window first.
+/// Messages announcing a window with its parent, then its size limits,
+/// urgency, any shortcuts inhibitor, its anchor and the launch it answered.
+/// Those come second because a chrome needs the window first.
 fn announced(app: &App, mapped: Mapped) -> Vec<HostMessage> {
     let appeared = HostMessage::AppAppeared {
         app_id: app.app_id.clone(),
@@ -820,6 +820,7 @@ fn announced(app: &App, mapped: Mapped) -> Vec<HostMessage> {
         owner: app.owner.clone(),
         toplevel_id: app.toplevel_id.clone(),
         frame: app.frame,
+        transient_for: app.transient_for.clone(),
     };
     let min = (app.min_size != NO_LIMIT).then(|| HostMessage::AppMinSize {
         app_id: app.app_id.clone(),
@@ -829,7 +830,6 @@ fn announced(app: &App, mapped: Mapped) -> Vec<HostMessage> {
         app_id: app.app_id.clone(),
         size: wire_size(app.max_size),
     });
-    let parent = app.transient_for.is_some().then(|| parentage(app));
     let urgent = app.urgent.then(|| urgency(app));
     let inhibits = app
         .inhibits_shortcuts
@@ -842,7 +842,6 @@ fn announced(app: &App, mapped: Mapped) -> Vec<HostMessage> {
     std::iter::once(appeared)
         .chain(min)
         .chain(max)
-        .chain(parent)
         .chain(urgent)
         .chain(inhibits)
         .chain(anchor)

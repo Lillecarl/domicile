@@ -1,0 +1,136 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+#ifndef COMPONENTS_DOMICILE_BROWSER_DESK_FOCUS_OWNER_H_
+#define COMPONENTS_DOMICILE_BROWSER_DESK_FOCUS_OWNER_H_
+
+#include <stdint.h>
+
+#include <deque>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "base/functional/callback.h"
+#include "base/memory/raw_ref.h"
+#include "components/domicile/browser/desk_focus.h"
+#include "components/domicile/browser/shortcut_registry.h"
+#include "components/domicile/browser/window_keys.h"
+
+namespace domicile {
+
+// The owner of a shell page's focus, as content asks it (see
+// content/public/browser/domicile_focus_owner.h), with no browser in it: the
+// page, its renderer and its channel are the `Client`'s. DeskFocus orders the
+// presses and keys; this ties them to content's presses, the shell's answers
+// and acks, and the compositor.
+//
+// One per shell page, on the UI thread.
+class DeskFocusOwner {
+ public:
+  // What the owner tells the shell and the compositor, in the order it
+  // decides.
+  class Client {
+   public:
+    virtual ~Client() = default;
+    // The shell's main frame, as its channel knows it.
+    virtual Page ShellPage() const = 0;
+    // The compositor gives `window` its keyboard, or takes it (empty).
+    virtual void SendFocus(const std::string& window) = 0;
+    // The shell's ask for `window` was refused.
+    virtual void TellFocusRefused(const std::string& window) = 0;
+    // `window` hears a key. `delivered`: the shell hears that it typed.
+    virtual void SendKey(const std::string& window,
+                         uint32_t keycode,
+                         bool down,
+                         bool delivered) = 0;
+  };
+
+  // A key as content received it.
+  struct KeyEvent {
+    enum class Kind { kPress, kRelease, kChar };
+    Kind kind = Kind::kPress;
+    // The Linux evdev code, or 0: no window can hear the key.
+    uint32_t evdev = 0;
+    Modifiers held;
+    // A press the platform repeats while the key is held.
+    bool repeat = false;
+    // Whether the layout makes the key a modifier.
+    bool modifier = false;
+  };
+
+  DeskFocusOwner(Client& client, ShortcutRegistry& registry, bool locked);
+  DeskFocusOwner(const DeskFocusOwner&) = delete;
+  DeskFocusOwner& operator=(const DeskFocusOwner&) = delete;
+  ~DeskFocusOwner();
+
+  void SetLocked(bool locked);
+
+  // What the shell's channel heard: the shell asks for `window`'s keys,
+  // having handled every input up to `serial`.
+  void Requested(const std::string& window, DeskFocus::Serial serial);
+  // The compositor moved its keyboard on its own.
+  void CompositorFocused(const std::string& window);
+  void Closed(const std::string& window);
+  void Inhibits(const std::string& window, bool inhibits);
+
+  // The shell's page shows `window` nowhere any more.
+  void LeftPage(const std::string& window);
+
+  // content::DomicileFocusOwner, with the landed WebContents already told
+  // apart.
+  DeskFocus::Serial PressStarted();
+  uint64_t PressLanded(DeskFocus::Landed where, base::OnceClosure focus);
+  void PressFinished();
+  void PressAnswered(uint64_t press, bool takes, const std::string& window);
+  void PressAcked(uint64_t press);
+  bool KeyMustWait();
+  void HoldKey(base::OnceClosure send);
+  bool TakeKey(const KeyEvent& event);
+
+  // The shell's renderer went away, or its document was replaced: it answers
+  // nothing more, so the presses waiting on it settle unanswered.
+  void AnswersGone();
+
+ private:
+  // Takes the compositor's keyboard back from a window a press took the keys
+  // from.
+  void TellCompositor();
+  void Answer(const DeskFocus::Grant& grant);
+  void Settle(DeskFocus::Settled settled);
+  void Send(const std::vector<DeskFocus::KeyId>& released);
+
+  const raw_ref<Client> client_;
+  const raw_ref<ShortcutRegistry> registry_;
+  DeskFocus desk_;
+  // The serials of the presses still targeting, oldest first.
+  std::deque<DeskFocus::Serial> targeting_;
+  // The key `KeyMustWait` just held, until `HoldKey` hands it over.
+  std::optional<DeskFocus::KeyId> waiting_key_;
+  std::map<DeskFocus::KeyId, base::OnceClosure> held_;
+  // How to focus where each unsettled press landed, in press order.
+  std::deque<base::OnceClosure> focuses_;
+  // The keys presses that settled during PressLanded released.
+  std::vector<DeskFocus::KeyId> after_landing_;
+  bool landing_ = false;
+  // The presses on the shell that wait for its renderer, in press order, and
+  // what is known of them.
+  std::deque<uint64_t> answering_;
+  std::map<uint64_t, DeskFocus::ShellAnswer> answers_;
+  std::set<uint64_t> acked_;
+  WindowKeys keys_;
+  bool locked_ = false;
+  // Whether the last key press went past the page, so its character does.
+  bool char_taken_ = false;
+  // The window the compositor last gave its keyboard, as far as the owner
+  // knows, or empty for the shell.
+  std::string compositor_window_;
+  // The windows that hold a shortcuts inhibitor.
+  std::set<std::string> inhibiting_;
+};
+
+}  // namespace domicile
+
+#endif  // COMPONENTS_DOMICILE_BROWSER_DESK_FOCUS_OWNER_H_

@@ -11,6 +11,11 @@ import { settleTiming, useSettling } from "./useSettling";
 const WAS = { height: 400, width: 600, x: 100, y: 50 };
 const NOW = { height: 800, width: 1200, x: 0, y: 30 };
 const CORNER = { x: 0, y: 0 };
+/** Two strips side by side, the box of the two merged, and one far below. */
+const LEFT = { height: 30, width: 500, x: 0, y: 0 };
+const RIGHT = { height: 30, width: 500, x: 600, y: 0 };
+const BOTH = { height: 30, width: 1000, x: 0, y: 0 };
+const BELOW = { height: 30, width: 500, x: 0, y: 500 };
 
 type Props = {
   dragged?: boolean;
@@ -294,6 +299,33 @@ describe("useSettling", () => {
           [{ name: "two", rect: NOW, shared: ["b", "c"] }],
         ]),
       ).toStrictEqual([{ scaleX: 0.5, scaleY: 0.5, x: 100, y: 20 }]);
+    });
+
+    // Two tab groups merged: their strips become one, which would otherwise
+    // grow out of one of them and leave the other's place bare meanwhile.
+    it("eases from the span of the elements it replaces under its box", () => {
+      expect(
+        swapped([
+          [
+            { name: "left", rect: LEFT, shared: ["a"] },
+            { name: "right", rect: RIGHT, shared: ["b"] },
+          ],
+          [{ name: "both", rect: BOTH, shared: ["a", "b"] }],
+        ]),
+      ).toStrictEqual([{ scaleX: 1.1, scaleY: 1, x: 0, y: 0 }]);
+    });
+
+    // A window joining a group far away: its old strip is not the new one's.
+    it("eases from the first element it replaces when none is under its box", () => {
+      expect(
+        swapped([
+          [
+            { name: "left", rect: LEFT, shared: ["a"] },
+            { name: "right", rect: RIGHT, shared: ["b"] },
+          ],
+          [{ name: "below", rect: BELOW, shared: ["b", "a"] }],
+        ]),
+      ).toStrictEqual([{ scaleX: 1, scaleY: 1, x: 600, y: -500 }]);
     });
 
     // A drop indicator's box grows out of the tab line it replaces, but a

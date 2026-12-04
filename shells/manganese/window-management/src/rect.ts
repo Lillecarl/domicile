@@ -62,6 +62,13 @@ export const sameRect = (one: Rect, other: Rect): boolean =>
   one.width === other.width &&
   one.height === other.height;
 
+/** Whether the two rects overlap. */
+export const overlaps = (one: Rect, other: Rect): boolean =>
+  one.x < other.x + other.width &&
+  other.x < one.x + one.width &&
+  one.y < other.y + other.height &&
+  other.y < one.y + one.height;
+
 /** The smallest box holding both. */
 export const spanning = (one: Rect, other: Rect): Rect => {
   const x = Math.min(one.x, other.x);

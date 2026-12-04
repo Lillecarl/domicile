@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { token } from "../styled-system/tokens";
 import type { Rect } from "./rect";
+import { overlaps, spanning } from "./rect";
 import { useHandoffs } from "./SettleHandoffs";
 import type { Offset, Point } from "./settle";
 import { drawnAt, offsetFrom, partway, uprightAlong } from "./settle";
@@ -79,7 +80,8 @@ type Options = {
   /**
    * Keys of the part the element draws. An element new in a commit that
    * removed one sharing a key eases from where that one was drawn, as when a
-   * tab switch hands a strip to the newly open tab. See `SettleHandoffs`.
+   * tab switch hands a strip to the newly open tab, or from the span of those
+   * under its box, as when two groups merge. See `SettleHandoffs`.
    */
   shared?: readonly string[] | undefined;
   /**
@@ -145,7 +147,7 @@ export const useSettling = ({
     last.current = now;
     if (shown !== null && now !== undefined) {
       if (was === undefined) {
-        const from = takenOver(handoffs, taken);
+        const from = takenOver(handoffs, taken, now.rect);
         if (from !== undefined && !still) {
           settle(
             settler,
@@ -251,14 +253,30 @@ const uprightIn = (element: Element): readonly Element[] => [
 const keysIn = (keys: string): readonly string[] =>
   keys === "" ? [] : keys.split("\n");
 
-/** Where a part that shared one of `keys` was drawn, if one just went. */
+/**
+ * Where the parts that shared one of `keys` were drawn, if any just went, for
+ * a part placed at `rect` to ease from: the span of those under its box, as
+ * when two groups merge and their strips become one, else the first.
+ */
 const takenOver = (
   handoffs: ReadonlyMap<string, Rect> | undefined,
   keys: string,
-): Rect | undefined =>
-  keysIn(keys)
-    .map((key) => handoffs?.get(key))
-    .find((drawn) => drawn !== undefined);
+  rect: Rect,
+): Rect | undefined => {
+  // A part leaves the same rect under each of its keys, so it counts once.
+  const drawn = [
+    ...new Set(
+      keysIn(keys).flatMap((key) => {
+        const was = handoffs?.get(key);
+        return was === undefined ? [] : [was];
+      }),
+    ),
+  ];
+  const [first, ...rest] = drawn.filter((was) => overlaps(was, rect));
+  return first === undefined
+    ? drawn[0]
+    : rest.reduce<Rect>((span, was) => spanning(span, was), first);
+};
 
 /** The row, or `undefined` for none. */
 const rowOf = ({ height, width, x, y }: Unknown<Rect>): Rect | undefined =>

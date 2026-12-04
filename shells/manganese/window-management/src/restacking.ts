@@ -8,7 +8,7 @@
 import type { Placement } from "./placement";
 import { FULLSCREEN, TILED } from "./placement";
 import type { Rect } from "./rect";
-import { spanning } from "./rect";
+import { overlaps, spanning } from "./rect";
 import type { Shown } from "./shown";
 
 /**
@@ -127,10 +127,3 @@ const awayFrom = (
 /** Whether `depth` is a float's: above the tiling, below fullscreen. */
 const isFloating = (depth: number): boolean =>
   depth > TILED && depth < FULLSCREEN;
-
-/** Whether the two rects overlap. */
-const overlaps = (one: Rect, other: Rect): boolean =>
-  one.x < other.x + other.width &&
-  other.x < one.x + one.width &&
-  one.y < other.y + other.height &&
-  other.y < one.y + one.height;

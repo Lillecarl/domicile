@@ -197,7 +197,15 @@ class World : public DeskFocusOwner::Client {
     if (locked_ && down) {
       locked_sends_.push_back(window);
     }
+    if (!down) {
+      released_.emplace_back(window, keycode);
+    }
     sent_to_ = window;
+  }
+
+  // Each key a window heard come up, in order.
+  const std::vector<std::pair<std::string, uint32_t>>& released() const {
+    return released_;
   }
 
  private:
@@ -236,6 +244,7 @@ class World : public DeskFocusOwner::Client {
   std::optional<std::string> last_told_;
   int told_twice_ = 0;
   std::vector<DeskFocus::Serial> chord_serials_;
+  std::vector<std::pair<std::string, uint32_t>> released_;
   // Where the compositor's keyboard is, the moves it owes the pages word of,
   // and the windows gone from it.
   std::string compositor_focus_;
@@ -910,6 +919,20 @@ TEST(DeskFocusOwnerTest, AKeyAPressReleasesGoesOnceThePressWent) {
   EXPECT_TRUE(world.delivered().empty());
   world.owner().PressFinished();
   EXPECT_EQ(world.delivered().size(), 1u);
+}
+
+// Aura's focus left the shell's page, for a dialog or another top-level
+// window: the release of a key held for a window never reaches the owner, so
+// the window would repeat it. The owner lets go of it at once.
+TEST(DeskFocusOwnerTest, AKeyHeldForAWindowComesUpWhenThePageLosesFocus) {
+  World world;
+  world.owner().Requested("term", 0);
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  ASSERT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  world.owner().FocusLeft();
+  EXPECT_EQ(world.released(),
+            (std::vector<std::pair<std::string, uint32_t>>{{"term", kA + 1}}));
 }
 
 // The runs above are worth something only if keys do wait.

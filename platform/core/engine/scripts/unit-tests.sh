@@ -32,7 +32,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DomicileDisplayRegions 28, DomicileDeskTargeter 4, PlaceholderStage 3,
 # SystemCall 10, PortalRequest 5, FileChoice 15, DisplayCapture 12,
 # CapturedFourcc 1, DisplayCaptureTarget 4, HeldChords 6, ForwardedKeys 5,
-# FocusAsks 6, SitePermissions 10, ControlChannel 54, DeviceChoices 10,
+# FocusAsks 6, SitePermissions 10, ControlChannel 55, DeviceChoices 10,
 # SurfaceFrames 11,
 # SurfaceHolds 8, SinkRemakes 3, GuestDialogs 6, SurfaceSubmits 5,
 # SurfaceBacklog 7, PrivatePages 3, ShellOrigin 6, AppRoots 4, AppChannel 5,
@@ -74,6 +74,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # LoginPage 4, HistoryImport 4, FileAccessAsks 3, DeskDownloads 3,
 # PointerButtons 4, DeskFocus 32, WindowKeys 12.
 #
+# 1792, and it was 1791 — a chord reaching the shell with the serial it was
+# matched at is one ControlChannel case. Before that
 # 1791, and it was 1788 — the shell's asks for the keys going to the focus
 # owner, which refuses a stale one, are three ControlChannel cases. Before that
 # 1788, and it was 1777 — a focus request decided by the serial of the input
@@ -560,7 +562,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1791
+FLOOR=1792
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

@@ -190,6 +190,7 @@ class World : public DeskFocusOwner::Client {
     }
   }
   void TellFocusRefused(const std::string& window) override {}
+  void TellInhibits(bool inhibits) override { inhibits_.push_back(inhibits); }
   void SendKey(const std::string& window,
                uint32_t keycode,
                bool down,
@@ -202,6 +203,9 @@ class World : public DeskFocusOwner::Client {
     }
     sent_to_ = window;
   }
+
+  // Each word the channel had of whether the keys' window inhibits.
+  const std::vector<bool>& inhibits() const { return inhibits_; }
 
   // Each key a window heard come up, in order.
   const std::vector<std::pair<std::string, uint32_t>>& released() const {
@@ -245,6 +249,7 @@ class World : public DeskFocusOwner::Client {
   int told_twice_ = 0;
   std::vector<DeskFocus::Serial> chord_serials_;
   std::vector<std::pair<std::string, uint32_t>> released_;
+  std::vector<bool> inhibits_;
   // Where the compositor's keyboard is, the moves it owes the pages word of,
   // and the windows gone from it.
   std::string compositor_focus_;
@@ -933,6 +938,24 @@ TEST(DeskFocusOwnerTest, AKeyHeldForAWindowComesUpWhenThePageLosesFocus) {
   world.owner().FocusLeft();
   EXPECT_EQ(world.released(),
             (std::vector<std::pair<std::string, uint32_t>>{{"term", kA + 1}}));
+}
+
+// Gestures and modifier taps follow the window the owner gives the keys, as
+// chords do: the channel hears whether that window inhibits as it changes.
+TEST(DeskFocusOwnerTest, TheChannelHearsWhetherTheKeysWindowInhibits) {
+  World world;
+  world.owner().Inhibits("term", true);
+  EXPECT_EQ(world.inhibits(), std::vector<bool>());
+  world.owner().Requested("term", 0);
+  EXPECT_EQ(world.inhibits(), std::vector<bool>({true}));
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(press, Landed::kShell);
+  world.owner().PressAnswered(number, /*takes=*/true, "");
+  world.owner().PressAcked(number);
+  EXPECT_EQ(world.inhibits(), std::vector<bool>({true, false}));
+  world.owner().Requested("term", press);
+  world.owner().Inhibits("term", false);
+  EXPECT_EQ(world.inhibits(), std::vector<bool>({true, false, true, false}));
 }
 
 // The runs above are worth something only if keys do wait.

@@ -29,10 +29,4 @@
 # no mark, the press leaves `term` the keys until the click handler runs.
 #
 # See guard-focus-order.sh for the run itself.
-SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
-STATUS=0
-for BUSY_MS in 0 5 50 300; do
-  echo "the shell answers a press $BUSY_MS ms late:"
-  BUSY_MS="$BUSY_MS" "$SCRIPTS/guard-focus-order.sh" "${1:-}" popup-key || STATUS=1
-done
-exit "$STATUS"
+SWEEP="0 5 50 300" exec "$(cd "$(dirname "$0")" && pwd)/guard-focus-order.sh" "${1:-}" popup-key

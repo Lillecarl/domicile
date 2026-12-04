@@ -24,10 +24,4 @@
 # a press there take the keys from the page.
 #
 # See guard-focus-order.sh for the run itself.
-SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
-STATUS=0
-for BUSY_MS in 0 5 50 300; do
-  echo "the shell answers a press $BUSY_MS ms late:"
-  BUSY_MS="$BUSY_MS" "$SCRIPTS/guard-focus-order.sh" "${1:-}" overlay-keeps || STATUS=1
-done
-exit "$STATUS"
+SWEEP="0 5 50 300" exec "$(cd "$(dirname "$0")" && pwd)/guard-focus-order.sh" "${1:-}" overlay-keeps

@@ -82,6 +82,12 @@ void DomicileAnswerPress(LocalFrame& frame,
 void DomicileAnswerPress(LocalFrame& frame, Element* taker) {
   String window;
   if (auto* app = DynamicTo<HTMLAppElement>(taker)) {
+    // A tap is a press of its own, after the touch whose first finger asked
+    // the shell. The shell's answer to that ask holds for the tap.
+    if (!app->PressedTakes()) {
+      DomicileAnswerPress(frame, false, String());
+      return;
+    }
     const AtomicString& app_id = app->FastGetAttribute(html_names::kAppIdAttr);
     LocalDOMWindow* dom_window = frame.DomWindow();
     AppInputClient* client =

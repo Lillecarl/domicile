@@ -79,6 +79,12 @@ class DeskFocusOwner {
   void CompositorFocused(const std::string& window);
   void Closed(const std::string& window);
   void Inhibits(const std::string& window, bool inhibits);
+  // A new compositor took over: its keyboard is on the shell, it owes no word
+  // of the old one's moves, and it numbers its windows afresh.
+  void CompositorReplaced();
+  // The page bound a new channel: it hears again whether the keys' window
+  // inhibits.
+  void ChannelBound();
 
   // The shell's page shows `window` nowhere any more.
   void LeftPage(const std::string& window);
@@ -100,6 +106,9 @@ class DeskFocusOwner {
   void HoldKey(base::OnceClosure send);
   bool TakeKey(const KeyEvent& event);
 
+  // The window whose keys leave from the browser, or empty.
+  const std::string& KeyWindow() const { return desk_.KeyWindow(); }
+
   // The shell's renderer went away, or its document was replaced: it answers
   // nothing more, so the presses waiting on it settle unanswered.
   void AnswersGone();
@@ -116,11 +125,14 @@ class DeskFocusOwner {
   // from.
   void TellCompositor();
   void TellInhibits();
+  bool KeyWindowInhibits() const;
   void Answer(const DeskFocus::Grant& grant);
   // Takes every step DeskFocus has, in order: a key goes before a step after
   // it moves the focus. A press still landing stops it at the first key.
   void Pump();
   void Send(DeskFocus::KeyId key);
+  // Each window hears every key it holds come up.
+  void LetGo();
 
   const raw_ref<Client> client_;
   const raw_ref<ShortcutRegistry> registry_;
@@ -133,6 +145,9 @@ class DeskFocusOwner {
   std::map<DeskFocus::KeyId, base::OnceClosure> held_;
   // How to focus where each press that landed and has not settled landed.
   std::map<DeskFocus::Serial, base::OnceClosure> focuses_;
+  // The keys held behind a press when the page lost focus: their releases
+  // went elsewhere, so each comes up as soon as its press goes.
+  std::set<DeskFocus::KeyId> left_behind_;
   // The first key a press released while it landed. It and every step after
   // it wait for PressFinished.
   std::optional<DeskFocus::KeyId> after_landing_;
@@ -153,6 +168,8 @@ class DeskFocusOwner {
   // word of one of these is no move of its own. A send that changed nothing
   // is never told of: the word of a later one drops it.
   std::deque<std::string> unechoed_;
+  // The compositor's last word of where its keyboard is.
+  std::string heard_;
   // The windows that hold a shortcuts inhibitor.
   std::set<std::string> inhibiting_;
   // What the channel last heard from TellInhibits.

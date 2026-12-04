@@ -201,7 +201,15 @@ void DeskFocus::WindowClosed(const std::string& window) {
   WindowLeftPage(window);
 }
 
+void DeskFocus::CompositorReplaced() {
+  closed_.clear();
+}
+
 void DeskFocus::WindowLeftPage(const std::string& window) {
+  std::erase_if(waiting_, [&](const auto& entry) {
+    const auto* line = std::get_if<CompositorMark>(&entry);
+    return line && line->window == window;
+  });
   if (holder_ == Holder::kWindow && key_window_ == window) {
     Hold(Holder::kShell, std::string());
   }

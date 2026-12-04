@@ -651,6 +651,7 @@ fn wire_shape_is_pinned() {
         },
         toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".into(),
         frame: 0,
+        transient_for: None,
     })
     .unwrap();
     assert_eq!(v["size"], serde_json::json!([640.0, 480.0]));
@@ -872,11 +873,41 @@ fn a_window_appears_at_its_synced_frame() {
             },
             toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".into(),
             frame,
+            transient_for: None,
         })
         .unwrap()
     };
     assert_eq!(at(0).get("frame"), None);
     assert_eq!(at(7)["frame"], 7);
+}
+
+/// A dialog whose client named its parent before drawing is announced with
+/// it; a window with none says nothing of one.
+#[test]
+fn a_dialog_appears_with_its_parent() {
+    let appeared = |transient_for| {
+        serde_json::to_value(HostMessage::AppAppeared {
+            app_id: "app-2".into(),
+            title: None,
+            desktop_id: None,
+            size: [240.0, 236.0],
+            dialog: true,
+            client_frame: false,
+            owner: Owner {
+                pid: 1,
+                uid: 1000,
+                gid: 1000,
+                pidfd_inode: None,
+                sandbox: None,
+            },
+            toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".into(),
+            frame: 0,
+            transient_for,
+        })
+        .unwrap()
+    };
+    assert_eq!(appeared(None).get("transient_for"), None);
+    assert_eq!(appeared(Some("app-1".into()))["transient_for"], "app-1");
 }
 
 /// A page that renders `<app frame>` asks for synced frames with the tag

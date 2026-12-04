@@ -505,7 +505,8 @@ class MODULES_EXPORT DomicileHost final
                    bool client_frame,
                    domicile::mojom::blink::WindowOwnerPtr owner,
                    const String& toplevel_id,
-                   uint32_t frame) override;
+                   uint32_t frame,
+                   const String& transient_for) override;
   void AppResized(const String& app_id, double width, double height) override;
   void AppMinSize(const String& app_id, double width, double height) override;
   void AppMaxSize(const String& app_id, double width, double height) override;

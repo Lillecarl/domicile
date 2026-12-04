@@ -4228,6 +4228,13 @@
               "description": "The window's identifier on `ext-foreign-toplevel-list-v1`, which a\ncapture tool such as `grim -T` takes to name it. Fixed for the\nwindow's life.",
               "type": "string"
             },
+            "transient_for": {
+              "description": "The window this one is a dialog for, when the client set one\nbefore drawing (`xdg_toplevel.set_parent`). Here and not in a\n[`HostMessage::AppTransientFor`] after this message: a chrome hears\neach message on its own, and would place the dialog before it\nheard of the parent.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "type": {
               "type": "string",
               "const": "app_appeared"
@@ -4562,7 +4569,7 @@
           ]
         },
         {
-          "description": "The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or\n`None` for none, sent whenever it changes.\n\nSent right after [`HostMessage::AppAppeared`] when set before the first\nframe. When the parent closes, its children take its own parent, as\nxdg-shell says.",
+          "description": "The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or\n`None` for none, sent whenever it changes.\n\nOne set before the first frame comes in [`HostMessage::AppAppeared`]\ninstead. When the parent closes, its children take its own parent, as\nxdg-shell says.",
           "type": "object",
           "properties": {
             "app_id": {

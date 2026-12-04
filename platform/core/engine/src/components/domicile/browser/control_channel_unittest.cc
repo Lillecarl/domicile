@@ -80,13 +80,16 @@ class FakeClient : public mojom::ControlChannelClient {
                    bool client_frame,
                    mojom::WindowOwnerPtr owner,
                    const std::string& toplevel_id,
-                   uint32_t frame) override {
+                   uint32_t frame,
+                   const std::string& transient_for) override {
     heard_.push_back(base::StringPrintf(
-        "appeared %s as %s %s %s %gx%g%s%s%s%s", app_id.c_str(),
+        "appeared %s as %s %s %s %gx%g%s%s%s%s%s", app_id.c_str(),
         toplevel_id.c_str(), title.c_str(), desktop_id.c_str(), width, height,
         dialog ? " dialog" : "",
         client_frame ? " client_frame" : "", Owned(owner).c_str(),
-        frame ? base::StringPrintf(" frame %u", frame).c_str() : ""));
+        frame ? base::StringPrintf(" frame %u", frame).c_str() : "",
+        transient_for.empty() ? ""
+                              : (" for " + transient_for).c_str()));
   }
 
   // The owner as " owner pid/uid/gid/inode", then its sandbox as
@@ -399,6 +402,26 @@ TEST_F(ControlChannelTest, AWindowReachesThePageWithItsSizeAndHints) {
             (std::vector<std::string>{
                 "appeared app-1 as t1 pinentry  400x300 dialog client_frame "
                 "owner 7/1000/1000/none",
+                "locked false"}));
+}
+
+// A dialog whose client named its parent before drawing is announced with it,
+// so the page places it by its parent from the first sight of it.
+TEST_F(ControlChannelTest, ADialogReachesThePageWithItsParent) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  Say("{\"type\":\"app_appeared\",\"app_id\":\"app-2\",\"toplevel_id\":"
+      "\"t2\",\"title\":null,\"desktop_id\":null,\"size\":[240.0,236.0],"
+      "\"dialog\":true,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000},"
+      "\"transient_for\":\"app-1\"}\n"
+      "{\"type\":\"locked\",\"locked\":false}\n");
+  EXPECT_TRUE(client_.locked_.Wait());
+
+  EXPECT_EQ(client_.heard_,
+            (std::vector<std::string>{
+                "appeared app-2 as t2   240x236 dialog owner 7/1000/1000/none "
+                "for app-1",
                 "locked false"}));
 }
 

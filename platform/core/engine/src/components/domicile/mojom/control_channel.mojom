@@ -621,10 +621,13 @@ interface ControlChannelClient {
   // `owner` is null when the compositor named none. `toplevel_id` is the
   // window's identifier on ext-foreign-toplevel-list-v1, which capture tools
   // name it by. `frame` is the window's synced frame, above 0 only for a
-  // window that appeared before this page.
+  // window that appeared before this page. `transient_for` is the window it is
+  // a dialog for, empty for none: one named before the first frame comes here,
+  // not in a later AppTransientFor, so the page places the dialog by it.
   AppAppeared(string app_id, string title, string desktop_id, double width,
               double height, bool dialog, bool client_frame,
-              WindowOwner? owner, string toplevel_id, uint32 frame);
+              WindowOwner? owner, string toplevel_id, uint32 frame,
+              string transient_for);
 
   AppResized(string app_id, double width, double height);
 

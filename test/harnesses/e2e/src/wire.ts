@@ -2849,6 +2849,10 @@ export const hostMessageSchema = z.union([
       .nullish()
       .transform((value) => value ?? undefined),
     toplevel_id: z.string(),
+    transient_for: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
     type: z.literal("app_appeared"),
   }),
   z.object({

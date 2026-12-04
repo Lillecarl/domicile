@@ -921,7 +921,8 @@ TEST_F(ControlChannelTest, ARefusedAskReachesThePage) {
 // between must not count as one the page handled before its next ask.
 TEST_F(ControlChannelTest, AChordReachesThePageWithTheSerialItWasMatchedAt) {
   control_->SetClient(client_.BindRemote());
-  control_->GrabShortcut(mojom::Shortcut::New(30, false, true, false, false));
+  control_->GrabShortcut(mojom::Shortcut::New(30, false, true, false, false),
+                         /*while_inhibited=*/false);
   control_.FlushForTesting();
 
   DeskSerial::Set(9);

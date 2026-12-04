@@ -32,7 +32,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DomicileDisplayRegions 28, DomicileDeskTargeter 4, PlaceholderStage 3,
 # SystemCall 10, PortalRequest 5, FileChoice 15, DisplayCapture 12,
 # CapturedFourcc 1, DisplayCaptureTarget 4, HeldChords 6, ForwardedKeys 5,
-# FocusAsks 6, SitePermissions 10, ControlChannel 50, DeviceChoices 10,
+# FocusAsks 6, SitePermissions 10, ControlChannel 51, DeviceChoices 10,
 # SurfaceFrames 11,
 # SurfaceHolds 8, SinkRemakes 3, GuestDialogs 6, SurfaceSubmits 5,
 # SurfaceBacklog 7, PrivatePages 3, ShellOrigin 6, AppRoots 4, AppChannel 5,
@@ -72,8 +72,11 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DebugPipeRules 23, CssSelectors 14, PageElements 10, NewestSender 3,
 # PageTargets 5, ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 5,
 # LoginPage 4, HistoryImport 4, FileAccessAsks 3, DeskDownloads 3,
-# PointerButtons 4, DeskFocus 22, WindowKeys 12.
+# PointerButtons 4, DeskFocus 32, WindowKeys 12.
 #
+# 1788, and it was 1777 — a focus request decided by the serial of the input
+# that made it is ten DeskFocus cases, and telling the page of a key the
+# browser gave a window is one more ControlChannel case. Before that
 # 1777, and it was 1774 — what moves a window's keys reaches the browser's
 # focus owner, which finds the page's channel and sends through it: three
 # ControlChannel cases. Before that
@@ -555,7 +558,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1777
+FLOOR=1788
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

@@ -4,22 +4,25 @@
 import type { Option, Result } from "@cprussin/option-result";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
 import type { Dbus } from "@domicile-desktop/sdk/desktop/dbus";
-import type {
-  DbusSignal,
-  Listened,
-  Listening,
-  SystemError,
-} from "@domicile-desktop/sdk/system";
+import type { Properties } from "@domicile-desktop/sdk/desktop/dbus-properties";
 import {
-  Bus,
-  ListenedKind,
-  SystemErrorKind,
-} from "@domicile-desktop/sdk/system";
+  allProperties,
+  propertiesSchema,
+  variant,
+  watchProperties,
+} from "@domicile-desktop/sdk/desktop/dbus-properties";
+import type { Listening, SystemError } from "@domicile-desktop/sdk/system";
+import { Bus, SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { z } from "zod";
 
 const PROXY = "net.hadess.SensorProxy";
 const PATH = "/net/hadess/SensorProxy";
-const PROPERTIES = "org.freedesktop.DBus.Properties";
+const SENSORS = {
+  bus: Bus.System,
+  destination: PROXY,
+  interface: PROXY,
+  path: PATH,
+};
 const NO_SERVICE = "org.freedesktop.DBus.Error.ServiceUnknown";
 
 /** The calls {@link watchAmbientLight} makes. */
@@ -36,72 +39,34 @@ export type SensorBus = { readonly dbus: Pick<Dbus, "call" | "match"> };
 export const watchAmbientLight = async (
   bus: SensorBus,
 ): Promise<Result<Option<Listening<number>>, SystemError>> =>
-  (
-    await bus.dbus.match({
-      bus: Bus.System,
-      interface: PROPERTIES,
-      member: "PropertiesChanged",
-      path: PATH,
-      sender: PROXY,
-    })
-  ).andThenAsync(async (changes) =>
-    (await readSensors(bus)).match({
-      Err: (error) => Promise.resolve(stopped(changes, error)),
-      Ok: async (read) => {
-        if (read.HasAmbientLight.value) {
-          return (await claimedLevel(bus)).match({
-            Err: (error) => {
-              changes.stop();
-              return Err(error);
-            },
-            Ok: (level) =>
-              Ok(
-                Some({
-                  ended: changes.ended,
-                  items: changes.items.pipeThrough(levels(bus, level)),
-                  stop: () => {
-                    changes.stop();
-                    release(bus);
-                  },
-                }),
-              ),
-          });
-        } else {
-          changes.stop();
-          return Ok(None());
-        }
-      },
-    }),
-  );
+  (await allProperties(bus.dbus, SENSORS, sensorsSchema)).match({
+    Err: (error) =>
+      Promise.resolve(
+        error.kind === SystemErrorKind.Dbus &&
+          error.message.startsWith(NO_SERVICE)
+          ? Ok(None())
+          : Err(error),
+      ),
+    Ok: async (read) =>
+      read.HasAmbientLight
+        ? (await watchProperties(bus.dbus, SENSORS, () => claimed(bus))).map(
+            (watch) =>
+              Some({
+                ended: watch.ended,
+                items: watch.items.pipeThrough(levels()),
+                stop: () => {
+                  watch.stop();
+                  release(bus);
+                },
+              }),
+          )
+        : Ok(None()),
+  });
 
-/** `changes` stopped: no sensor when iio-sensor-proxy is not there. */
-const stopped = (
-  changes: Listening<unknown>,
-  error: SystemError,
-): Result<Option<Listening<number>>, SystemError> => {
-  changes.stop();
-  return error.kind === SystemErrorKind.Dbus &&
-    error.message.startsWith(NO_SERVICE)
-    ? Ok(None())
-    : Err(error);
-};
-
-const variantSchema = z.object({ signature: z.string(), value: z.unknown() });
-
-const sensorsSchema = z.tuple([
-  z.looseObject({
-    HasAmbientLight: z.object({ value: z.boolean() }),
-    LightLevel: z.object({ value: z.number() }),
-  }),
-]);
-
-const propertiesChangedSchema = z.tuple([
-  z.string(),
-  z.record(z.string(), variantSchema),
-  z.array(z.string()),
-]);
-
-const changedLevelSchema = z.object({ value: z.number() }).optional();
+const sensorsSchema = z.looseObject({
+  HasAmbientLight: variant(z.boolean()),
+  LightLevel: variant(z.number()),
+});
 
 const call = (bus: SensorBus, member: string) =>
   bus.dbus.call({
@@ -112,25 +77,15 @@ const call = (bus: SensorBus, member: string) =>
     path: PATH,
   });
 
-const readSensors = async (bus: SensorBus) =>
-  (
-    await bus.dbus.call({
-      body: [PROXY],
-      bus: Bus.System,
-      destination: PROXY,
-      interface: PROPERTIES,
-      member: "GetAll",
-      path: PATH,
-      signature: "s",
-    })
-  ).map(({ body }) => sensorsSchema.parse(body)[0]);
-
-/** Claims the sensor, then reads the level it measured since. */
-const claimedLevel = async (
+/**
+ * Claims the sensor, then reads its properties: the level it measured since
+ * the claim. A new compositor claims it again, its bus connection being new.
+ */
+const claimed = async (
   bus: SensorBus,
-): Promise<Result<number, SystemError>> =>
-  (await call(bus, "ClaimLight")).andThenAsync(async () =>
-    (await readSensors(bus)).map((read) => read.LightLevel.value),
+): Promise<Result<Properties, SystemError>> =>
+  (await call(bus, "ClaimLight")).andThenAsync(() =>
+    allProperties(bus.dbus, SENSORS, propertiesSchema),
   );
 
 const release = (bus: SensorBus): void => {
@@ -149,41 +104,16 @@ const logRelease = (error: unknown): void => {
   console.error("could not release the ambient light sensor", error);
 };
 
-/**
- * Each level, starting from `level`. After a compositor restart the sensor is
- * claimed and read again; a claim the next restart ends waits for the restart
- * after it.
- */
-const levels = (bus: SensorBus, level: number) =>
-  new TransformStream<Listened<DbusSignal>, number>({
-    start: (controller) => {
-      controller.enqueue(level);
-    },
-    transform: async (heard, controller) => {
-      switch (heard.kind) {
-        case ListenedKind.Heard: {
-          const [iface, changed] = propertiesChangedSchema.parse(
-            heard.item.body,
-          );
-          const changedLevel = changedLevelSchema.parse(changed.LightLevel);
-          if (iface === PROXY && changedLevel !== undefined) {
-            controller.enqueue(changedLevel.value);
-          }
-          break;
-        }
-        case ListenedKind.Missed: {
-          (await claimedLevel(bus)).match({
-            Err: (error) => {
-              if (error.kind !== SystemErrorKind.CompositorGone) {
-                controller.error(error);
-              }
-            },
-            Ok: (claimed) => {
-              controller.enqueue(claimed);
-            },
-          });
-          break;
-        }
+/** Each level the sensor's properties hold, when it changes. */
+const levels = () => {
+  const reported: { last?: number } = {};
+  return new TransformStream<Properties, number>({
+    transform: (properties, controller) => {
+      const level = sensorsSchema.parse(properties).LightLevel;
+      if (level !== reported.last) {
+        reported.last = level;
+        controller.enqueue(level);
       }
     },
   });
+};

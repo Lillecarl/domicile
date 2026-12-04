@@ -132,13 +132,14 @@ const call = (member: string) => ({
 });
 
 describe("watchAmbientLight", () => {
-  it("claims the sensor and reads its level after the claim", async () => {
+  it("listens, claims the sensor, then reads its level after the claim", async () => {
     const bus = proxy(sensors(true, 0), CLAIMED, sensors(true, 312.5));
 
     const reader = watching(await watchAmbientLight(bus)).items.getReader();
 
     expect((await reader.read()).value).toBe(312.5);
     expect(bus.asked).toStrictEqual([
+      GET_ALL,
       {
         bus: Bus.System,
         interface: "org.freedesktop.DBus.Properties",
@@ -146,7 +147,6 @@ describe("watchAmbientLight", () => {
         path: PATH,
         sender: PROXY,
       },
-      GET_ALL,
       call("ClaimLight"),
       GET_ALL,
     ]);
@@ -168,6 +168,24 @@ describe("watchAmbientLight", () => {
     await reader.read();
 
     await bus.signal(changed(1, "net.hadess.SensorProxy.Compass"));
+    await bus.signal(changed(80));
+
+    expect((await reader.read()).value).toBe(80);
+  });
+
+  it("reports nothing when another of the sensor's properties changes", async () => {
+    const bus = proxy(sensors(true, 0), CLAIMED, sensors(true, 40));
+    const reader = watching(await watchAmbientLight(bus)).items.getReader();
+    await reader.read();
+
+    await bus.signal({
+      ...changed(0),
+      body: [
+        PROXY,
+        { AccelerometerOrientation: { signature: "s", value: "normal" } },
+        [],
+      ],
+    });
     await bus.signal(changed(80));
 
     expect((await reader.read()).value).toBe(80);
@@ -199,7 +217,7 @@ describe("watchAmbientLight", () => {
     const bus = proxy(sensors(false, 0));
 
     expect(await watchAmbientLight(bus)).toStrictEqual(Ok(None()));
-    expect(bus.stops.count).toBe(1);
+    expect(bus.asked).toStrictEqual([GET_ALL]);
   });
 
   it("finds no sensor without iio-sensor-proxy", async () => {
@@ -210,7 +228,7 @@ describe("watchAmbientLight", () => {
     });
 
     expect(await watchAmbientLight(bus)).toStrictEqual(Ok(None()));
-    expect(bus.stops.count).toBe(1);
+    expect(bus.asked).toStrictEqual([GET_ALL]);
   });
 
   it("passes on any other failure", async () => {

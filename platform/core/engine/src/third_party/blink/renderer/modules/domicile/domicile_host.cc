@@ -1776,7 +1776,9 @@ void DomicileHost::FocusChromeKeyboard() {
 // that was the desktop behind the windows or the title bar of the window that
 // has the keyboard. So the shell is asked, and the keyboard comes back to the
 // page unless it says no. A window whose <app> has left the page is not asked
-// and does not keep it.
+// and does not keep it. The press's answer says so, before Blink's own focus
+// step answers: the browser moves the keys with the press, in input order.
+// The ask goes too, for a press the browser did not number.
 void DomicileHost::ReleaseKeyboardOffApp(Event* event) {
   Element* pressed =
       DynamicTo<Element>(event->target() ? event->target()->ToNode() : nullptr);
@@ -1787,6 +1789,9 @@ void DomicileHost::ReleaseKeyboardOffApp(Event* event) {
   const String app_id = keyboard_app_;
   HTMLAppElement* app = AppElement(app_id);
   if (!app || Ask(*app, kFocusReleaseRequested, app_id, pressed)) {
+    if (LocalFrame* frame = window_ ? window_->GetFrame() : nullptr) {
+      DomicileAnswerPress(*frame, /*takes=*/true, String());
+    }
     FocusChromeKeyboard();
   }
 }

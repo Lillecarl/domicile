@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include <deque>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -59,6 +60,30 @@ class DeskFocus {
   // A key, by an id the caller keeps.
   using KeyId = uint64_t;
 
+  // What the shell's document did with a press on it, by its own hit test:
+  // what was drawn on top where the press landed.
+  struct ShellAnswer {
+    // Whether the press took the focus: a text field, an `<app>`, an element
+    // marked to take it.
+    bool takes = false;
+    // The window whose `<app>` was pressed, or empty.
+    std::string window;
+
+    bool operator==(const ShellAnswer&) const = default;
+  };
+
+  // What became known.
+  struct Settled {
+    // Each press that settled, oldest first: whether it moves the focus to
+    // the widget it landed in.
+    std::vector<bool> focuses;
+    // The keys that waited on those presses, oldest first. They go after the
+    // focus moved.
+    std::vector<KeyId> released;
+
+    bool operator==(const Settled&) const = default;
+  };
+
   struct Landing {
     // Whether the press moves the focus to where it landed.
     bool focuses = false;
@@ -80,6 +105,28 @@ class DeskFocus {
   // The oldest unresolved press resolved. `policy` matters only on the shell.
   Landing PressLanded(Landed where, Policy policy);
 
+  // The oldest press still being targeted landed. A press on the shell
+  // settles once the shell answers it, and every press after it waits.
+  Settled PressLanded(Landed where);
+
+  // The shell answered the oldest press on it that waits for an answer.
+  Settled PressAnswered(ShellAnswer answer);
+
+  // The window whose keys leave from the browser, or empty: then a key goes to
+  // the focused widget.
+  const std::string& KeyWindow() const;
+
+  // The shell gives `window` the keys, or its own document (empty).
+  void FocusWindow(std::string window);
+
+  // The compositor moved its keyboard to `window`, or to the shell (empty),
+  // on its own: a window opened, or the one with the keys closed. A page that
+  // has the keys keeps them.
+  void CompositorFocused(std::string window);
+
+  // `window` left the desk.
+  void WindowClosed(const std::string& window);
+
   // True if `key` goes now. False if it waits behind a press; a later
   // `PressLanded` releases it.
   bool Key(KeyId key);
@@ -99,12 +146,31 @@ class DeskFocus {
   void SetLocked(bool locked);
 
  private:
-  struct PressMark {};
+  // Who hears the keys.
+  enum class Holder { kShell, kGuest, kWindow };
+
+  struct PressMark {
+    enum class State { kTargeting, kAnswering, kSettled };
+    State state = State::kTargeting;
+    Landed where = Landed::kNowhere;
+    ShellAnswer answer;
+  };
+
+  // Moves the presses at the front that settled, and the keys behind them,
+  // out of `waiting_`, in order.
+  Settled Drain();
+  // What the settled press `press` does to the focus.
+  bool Apply(const PressMark& press);
+  void Hold(Holder holder, std::string window);
+
   // Unresolved presses and the keys behind them, oldest first. Empty or
   // starting with a press.
   std::deque<std::variant<PressMark, KeyId>> waiting_;
   std::vector<gfx::RectF> takes_;
   bool locked_ = false;
+  Holder holder_ = Holder::kShell;
+  // The window that holds the keys while `holder_` is kWindow.
+  std::string key_window_;
 };
 
 }  // namespace domicile

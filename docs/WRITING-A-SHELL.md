@@ -692,10 +692,34 @@ domicile.windows.focusShell();
   effect in `AppWindow` asks for the keyboard whenever it is elsewhere, which
   also restores it when a panel closes.
 
+### A press on your own UI
+
+A press on the shell moves the keyboard focus only when it lands on something
+that takes it:
+
+- a text field or an editable region;
+- an `<app>`;
+- an element marked `domicile-focus="takes"`, such as a list the arrow keys
+  move through, or a button whose click opens a popup to type into.
+
+A press on the background, a plain button or a toolbar leaves the focus where
+it was: in a browser window's page, or in your own text field. Mark an element
+`domicile-focus="keeps"` to stop it taking the focus, such as a text field you
+only show. The nearest element that decides, at or above the one pressed,
+decides. What is drawn on top where the press lands decides, so a press on a
+menu drawn over a window or a field gives neither the keys.
+
+Keys typed while a press is still settling wait for it, and go where it sends
+the focus. An ask for the keyboard (`domicile.windows.focus`,
+`domicile.windows.focusShell`) made before the person's newest press that moved
+the focus is refused: the keys stay where that press put them. So a click
+handler that ran late cannot take the keys from a page the person clicked into
+since.
+
 ### A click on your window decorations
 
-The engine treats a press outside every `<app>` as the page taking the
-keyboard. That is wrong for a title bar or drag handle you drew for a window.
+A press outside every `<app>` takes the keyboard from the window that holds it,
+to the page. That is wrong for a title bar or drag handle you drew for a window.
 Before taking it, the engine fires a cancelable `domicile-focus-release-requested` on the
 `<app>` that holds the keyboard. Cancel it to keep focus on the window:
 

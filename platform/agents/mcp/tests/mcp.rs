@@ -772,7 +772,9 @@ fn for_the_agent(args: &[String]) -> Vec<String> {
 }
 
 /// Stands in for `domicile devtools` on browser window `w1`: answers each
-/// method from `answers` and records every run in `ran`.
+/// method from `answers` and records every method in `ran`. The agent's
+/// keyboard takes the window, unrecorded: see
+/// [`each_act_on_a_windows_page_gives_it_the_agents_keyboard`].
 fn page<'a>(
     answers: &'a [(&'a str, Value)],
     ran: &'a mut Vec<(String, Value)>,
@@ -782,7 +784,6 @@ fn page<'a>(
             return printed("[{\"id\": \"w1\", \"kind\": \"browser\", \"title\": \"\", \"app\": null, \"pid\": null, \"size\": null, \"focused\": false, \"urgent\": false, \"url\": null, \"private\": false, \"engine_id\": \"1\", \"views\": []}]\n");
         }
         if args[0] == "focus-window" {
-            ran.push((args.join(" "), json!({})));
             return printed("");
         }
         let args = for_the_agent(args);
@@ -1097,8 +1098,6 @@ fn a_browser_click_scrolls_the_element_into_view_and_clicks_its_middle() {
             ("Domicile.fileChooser".to_string(), json!({})),
             ("Domicile.loading".to_string(), json!({})),
             ("Accessibility.getFullAXTree".to_string(), json!({})),
-            // The agent's keyboard goes where it clicked, as a hand's does.
-            ("focus-window --agent 7 w1".to_string(), json!({})),
         ]
     );
 }
@@ -1123,6 +1122,99 @@ fn a_browser_click_says_when_the_agents_keyboard_cant_follow_it() {
             "Your keyboard is not in it, so key and type_text can't type there: the user is typing in w1"
         ),
         "{replies:?}"
+    );
+}
+
+#[test]
+fn each_act_on_a_windows_page_gives_it_the_agents_keyboard() {
+    // So the shell shows the window as the agent's while it types there, as
+    // it does one the agent typed in at a desk point.
+    let mut ran = Vec::new();
+    let mut taken = Vec::new();
+    let answers = [quads()];
+    let mut acted = page(&answers, &mut ran);
+    let replies = served(
+        &[
+            call("browser_snapshot", json!({"window": "w1"})),
+            call(
+                "browser_type",
+                json!({"window": "w1", "ref": 21, "text": "hi"}),
+            ),
+            call("browser_key", json!({"window": "w1", "key": "Enter"})),
+            call(
+                "browser_navigate",
+                json!({"window": "w1", "url": "https://example.com/"}),
+            ),
+            call("browser_click", json!({"window": "w1", "ref": 12})),
+            // The shell's bars take no keyboard.
+            call("browser_click", json!({"window": "shell", "ref": 12})),
+            // An act that failed takes nothing.
+            call("browser_type", json!({"window": "w1"})),
+        ],
+        |args: &[String]| {
+            if args[0] == "focus-window" {
+                taken.push(args.join(" "));
+            }
+            // The shell's page answers as w1's does.
+            let args: Vec<String> = args
+                .iter()
+                .map(|arg| {
+                    if arg == "shell" {
+                        "w1".to_string()
+                    } else {
+                        arg.clone()
+                    }
+                })
+                .collect();
+            acted(&args)
+        },
+    );
+    assert_eq!(replies[5]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(replies[6]["result"]["isError"], true);
+    assert_eq!(taken, ["focus-window --agent 7 w1"; 4]);
+}
+
+#[test]
+fn browser_type_says_when_the_agents_keyboard_cant_take_the_window() {
+    let mut ran = Vec::new();
+    let mut typed = page(&[], &mut ran);
+    let replies = served(
+        &[call("browser_type", json!({"window": "w1", "text": "hi"}))],
+        |args: &[String]| {
+            if args[0] == "focus-window" {
+                return refused("the user is typing in w1");
+            }
+            typed(args)
+        },
+    );
+    drop(typed);
+    // Typing by ref runs anyway.
+    assert_eq!(replies[0]["result"]["isError"], false);
+    assert!(ran.iter().any(|(method, _)| method == "Input.insertText"));
+    assert!(
+        texts(&replies[0]).contains(
+            "Your keyboard is not in it, so key and type_text can't type there: the user is typing in w1"
+        ),
+        "{replies:?}"
+    );
+}
+
+#[test]
+fn an_act_in_a_view_leaves_the_agents_keyboard_where_it_is() {
+    let mut ran = Vec::new();
+    let mut acted = electron_window(&[], &mut ran);
+    served(
+        &[call(
+            "browser_key",
+            json!({"window": "w1", "view": "9", "key": "Tab"}),
+        )],
+        |args: &[String]| {
+            assert_ne!(
+                args[0], "focus-window",
+                "the seat focuses a window's own page"
+            );
+            acted(args)
+        },
     );
 }
 
@@ -1674,6 +1766,40 @@ fn app_tools_read_and_act_on_a_native_windows_accessibility_tree() {
     );
     let replies = served(&[call("app_click", json!({"window": "kD3m"}))], never_run);
     assert_eq!(replies[0]["result"]["isError"], true);
+}
+
+#[test]
+fn an_app_act_gives_the_window_the_agents_keyboard() {
+    let mut ran = Vec::new();
+    let replies = served(
+        &[
+            call("app_snapshot", json!({"window": "kD3m"})),
+            call(
+                "app_set_text",
+                json!({"window": "kD3m", "ref": ":1.7/w/1", "text": "hi"}),
+            ),
+        ],
+        |args: &[String]| {
+            ran.push(args[0].clone() + " " + &args[1..].join(" "));
+            printed("")
+        },
+    );
+    assert!(
+        replies
+            .iter()
+            .all(|reply| reply["result"]["isError"] == false),
+        "{replies:?}"
+    );
+    assert_eq!(
+        ran,
+        [
+            "accessibility --window kD3m",
+            "accessibility-act --window kD3m :1.7/w/1 set-text hi",
+            // Read again, to answer what it changed.
+            "accessibility --window kD3m",
+            "focus-window --agent 7 kD3m",
+        ]
+    );
 }
 
 /// A grant of `reach`, and what it was told the agent did. Never stopped.

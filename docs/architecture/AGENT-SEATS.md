@@ -24,7 +24,7 @@ windows listed in the bar pill.
   The compositor decides its pointer target and focus. It has no devices: the
   MCP server drives it.
 - **A seat holds windows.** An agent seat holds the windows it focused,
-  clicked or opened. The user's seat holds every other window.
+  clicked, typed in, acted on by ref or opened. The user's seat holds every other window.
 
 ### One `wl_seat` per client
 

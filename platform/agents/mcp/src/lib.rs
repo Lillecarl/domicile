@@ -1203,7 +1203,7 @@ fn called(
         Tool::Screenshot => return screenshot(arguments, domicile, view),
         Tool::Browser(browser) => {
             let answer = browser::called(browser, arguments, seat, domicile, read, titles, quiet)?;
-            return keyboard_follows_a_click(browser, arguments, seat, domicile, answer);
+            return holding(tool, arguments, seat, domicile, answer);
         }
         _ => {}
     }
@@ -1252,7 +1252,7 @@ fn called(
         }
         _ => {}
     }
-    Ok(said(true, printed))
+    holding(tool, arguments, seat, domicile, said(true, printed))
 }
 
 /// Whether `open` with `arguments` opens a page in a new browser window of
@@ -1264,27 +1264,33 @@ fn opens_a_page(arguments: &Map<String, Value>) -> bool {
         && arguments.get("app") != Some(&Value::Bool(true))
 }
 
-/// `answer` to a browser tool, after a click gives the window it landed in
-/// the agent's own keyboard, as a hand's click does, so `key` and
-/// `type_text` type there. Says so when the window can't have it, such as
-/// one the user is typing in. The shell's bars take no keyboard, and a
-/// click in a view leaves it: the seat focuses a window's own page.
-fn keyboard_follows_a_click(
-    browser: Browser,
+/// `answer` to `tool`, after an act gives the window it acted on agent
+/// `seat`'s keyboard, as a hand's click or typing there would, so the shell
+/// shows the window as the agent's while it drives it, and `key` and
+/// `type_text` type there. Says so when the window can't have it, such as one
+/// the user is typing in: an act by ref runs anyway. Reads take nothing, and
+/// nor does an act that failed, one on the shell's bars, which take no
+/// keyboard, or one in a view: the seat focuses a window's own page.
+fn holding(
+    tool: Tool,
     arguments: &Map<String, Value>,
     seat: u32,
     domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
     mut answer: Value,
 ) -> io::Result<Value> {
-    // A bad window or ref already made `answer` an error.
-    let (Ok(Some(window)), Ok((None, _))) =
-        (string(arguments, "window"), browser::aimed(arguments))
-    else {
-        return Ok(answer);
+    let acts = match tool {
+        Tool::Browser(browser) => {
+            browser::acts(browser) && matches!(browser::aimed(arguments), Ok((None, _)))
+        }
+        Tool::AppAct(_) => true,
+        _ => false,
     };
-    if browser != Browser::Click || window == browser::SHELL || answer["isError"] != false {
-        return Ok(answer);
-    }
+    let window = match string(arguments, "window") {
+        Ok(Some(window)) if acts && window != browser::SHELL && answer["isError"] == false => {
+            window
+        }
+        _ => return Ok(answer),
+    };
     let ran = domicile(&[
         "focus-window".to_string(),
         "--agent".to_string(),
@@ -1295,7 +1301,7 @@ fn keyboard_follows_a_click(
         let text = &mut answer["content"][0]["text"];
         *text = Value::String(format!(
             "{}\nYour keyboard is not in it, so key and type_text can't type there: {}",
-            text.as_str().expect("a browser tool answers text"),
+            text.as_str().expect("an act answers text"),
             ran.stderr.trim_end()
         ));
     }

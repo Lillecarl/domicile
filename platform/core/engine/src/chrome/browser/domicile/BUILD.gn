@@ -198,6 +198,7 @@ source_set("domicile") {
     "//components/domicile:desk_modifier_taps",
     # When a press moves a shell page's focus, and when a key may go.
     "//components/domicile:desk_focus",
+    "//components/domicile:desk_serial",
     # Picture-in-picture videos, which the shell lists, shows and controls.
     "//components/domicile:picture_in_picture_videos",
     "//services/media_session/public/cpp",

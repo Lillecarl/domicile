@@ -348,20 +348,23 @@ class ControlChannel : public mojom::ControlChannel {
 
   // The registry's three deliveries, on this channel's own sequence. All are
   // registered wrapped in base::BindPostTask, because a press is matched on the
-  // UI thread and `client_` is a mojo remote bound to the IO thread.
-  void DeliverShortcut(Chord chord);
+  // UI thread and `client_` is a mojo remote bound to the IO thread. A press,
+  // a gesture and a tap carry the desk's serial where they were matched.
+  void DeliverShortcut(Chord chord, uint64_t serial);
   void DeliverRelease(Chord chord);
   void DeliverModifiers(Modifiers modifiers);
   // A phase of a touchpad gesture this page took; see DeskGestures. Posted
   // here for DeliverShortcut's reason: gestures arrive on the input thread.
-  void DeliverGesture(const ui::NativeGesture& gesture);
+  void DeliverGesture(const ui::NativeGesture& gesture, uint64_t serial);
   // A phase of a swipe or hold the shell did not grab, for the compositor to
   // give the native window under the pointer. Dropped while no compositor is
   // connected: its gesture would begin on a window it never heard of.
   void ForwardGesture(const ui::NativeGesture& gesture);
   // A tap of a modifier alone this page grabbed; see DeskModifierTaps.
   // Posted here for DeliverShortcut's reason.
-  void DeliverModifierTap(TapModifier modifier, base::TimeDelta held);
+  void DeliverModifierTap(TapModifier modifier,
+                          base::TimeDelta held,
+                          uint64_t serial);
   // Somebody used the desk; see DeskActivity. Dropped while no compositor is
   // connected: the next one starts its idle clock fresh.
   void SomebodyIsHere(const std::string& input, ActivityKind kind);

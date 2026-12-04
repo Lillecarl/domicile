@@ -533,11 +533,14 @@ class MODULES_EXPORT DomicileHost final
   void AppAnchored(const String& app_id, const String& anchor) override;
   void AppLaunchedFrom(const String& app_id, const String& from) override;
   void AppUrgent(const String& app_id, bool urgent) override;
-  void ShortcutPressed(domicile::mojom::blink::ShortcutPtr shortcut) override;
+  void ShortcutPressed(domicile::mojom::blink::ShortcutPtr shortcut,
+                       uint64_t serial) override;
   void ShortcutReleased(domicile::mojom::blink::ShortcutPtr shortcut) override;
-  void GesturePerformed(domicile::mojom::blink::GesturePtr gesture) override;
+  void GesturePerformed(domicile::mojom::blink::GesturePtr gesture,
+                        uint64_t serial) override;
   void ModifierTapped(domicile::mojom::blink::TapModifier modifier,
-                      base::TimeDelta held) override;
+                      base::TimeDelta held,
+                      uint64_t serial) override;
   void Modifiers(bool alt, bool ctrl, bool shift, bool meta) override;
   void Files(const String& query,
              const Vector<String>& files,
@@ -711,6 +714,9 @@ class MODULES_EXPORT DomicileHost final
   void FocusAppKeyboard(const String& app_id);
   // And asks for it back for the page.
   void FocusChromeKeyboard();
+  // Records the serial of a chord, gesture or tap the browser sent.
+  void Handled(uint64_t serial);
+  uint64_t NewestSerial() const;
   // A press off every <app> takes the keyboard back to the page, unless the
   // shell says the press was for the window after all.
   void ReleaseKeyboardOffApp(Event* event);
@@ -904,6 +910,9 @@ class MODULES_EXPORT DomicileHost final
   // one reached for -- a press, a `focusApp()` -- or the one the compositor
   // says has the keyboard, whichever said so last.
   String keyboard_app_;
+  // The newest serial of a chord, gesture or tap the browser sent. The page
+  // asks for the keys with this or its newest press's, whichever is newer.
+  uint64_t handled_serial_ = 0;
   // What `TellWhetherTheKeyboardWindowInhibits` last told the browser.
   bool told_inhibits_ = false;
   // What RouteInput() listens with.

@@ -739,7 +739,8 @@ bool ReadFields(const base::DictValue& dict, HostLineAppAppeared& out, Path& at)
          Required(dict, "owner", out.owner, at) &&
          Required(dict, "size", out.size, at) &&
          Optional(dict, "title", out.title, at) &&
-         Required(dict, "toplevel_id", out.toplevel_id, at);
+         Required(dict, "toplevel_id", out.toplevel_id, at) &&
+         Optional(dict, "transient_for", out.transient_for, at);
 }
 
 bool ReadFields(const base::DictValue& dict, HostLineBrowserToplevelIds& out, Path& at) {

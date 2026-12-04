@@ -470,6 +470,12 @@ struct HostLineAppAppeared {
   // capture tool such as `grim -T` takes to name it. Fixed for the
   // window's life.
   std::string toplevel_id;
+  // The window this one is a dialog for, when the client set one
+  // before drawing (`xdg_toplevel.set_parent`). Here and not in a
+  // [`HostMessage::AppTransientFor`] after this message: a chrome hears
+  // each message on its own, and would place the dialog before it
+  // heard of the parent.
+  std::optional<std::string> transient_for;
 
   friend bool operator==(const HostLineAppAppeared&,
                          const HostLineAppAppeared&) = default;
@@ -559,8 +565,8 @@ struct HostLineAppResized {
 // The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or
 // `None` for none, sent whenever it changes.
 //
-// Sent right after [`HostMessage::AppAppeared`] when set before the first
-// frame. When the parent closes, its children take its own parent, as
+// One set before the first frame comes in [`HostMessage::AppAppeared`]
+// instead. When the parent closes, its children take its own parent, as
 // xdg-shell says.
 struct HostLineAppTransientFor {
   std::string app_id;

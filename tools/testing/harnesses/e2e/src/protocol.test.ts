@@ -75,6 +75,7 @@ describe("parseHostMessage", () => {
       size: [640, 480],
       title: undefined,
       toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa",
+      transient_for: undefined,
       type: "app_appeared",
     });
   });

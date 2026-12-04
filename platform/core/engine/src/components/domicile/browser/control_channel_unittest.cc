@@ -243,6 +243,9 @@ class FakeClient : public mojom::ControlChannelClient {
                          bool) override {}
   void ShellConfig(const std::string&) override {}
   void FocusChanged(const std::string&) override {}
+  void WindowKeyDelivered(const std::string& app_id) override {
+    heard_.push_back("key delivered " + app_id);
+  }
   void FocusRequested(const std::string&) override {}
   void System(const std::string& message) override {
     heard_.push_back("system " + message);
@@ -887,6 +890,21 @@ TEST_F(ControlChannelTest, TheOwnersFocusReachesTheCompositorOnly) {
   EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
   EXPECT_TRUE(heard.empty());
   SetDeskFocusSink(DeskFocusSink());
+}
+
+// The owner sends a window's keys from the browser, so the page hears from it
+// that the window got one: `domicile-key-delivered` on the window's `<app>`.
+TEST_F(ControlChannelTest, AKeyTheOwnerDeliveredReachesThePage) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->TellKeyDelivered("app-1");
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(client_.heard_,
+            (std::vector<std::string>{"key delivered app-1"}));
 }
 
 // A compositor that exits takes its windows and the page's system calls with

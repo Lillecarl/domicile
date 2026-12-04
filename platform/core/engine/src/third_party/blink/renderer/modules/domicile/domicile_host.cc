@@ -2521,6 +2521,13 @@ void DomicileHost::ShellConfig(const String& config) {
   }
 }
 
+void DomicileHost::WindowKeyDelivered(const String& app_id) {
+  // The window's `<app>` can have left the page since the key went.
+  if (HTMLAppElement* app = AppElement(app_id)) {
+    app->DispatchEvent(*Event::CreateBubble(AtomicString(kKeyDelivered)));
+  }
+}
+
 void DomicileHost::FocusChanged(const String& app_id) {
   // Empty is the shell's page holding the keyboard, which `focusedWindow`
   // says as null.

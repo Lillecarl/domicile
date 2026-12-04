@@ -6,6 +6,8 @@
 #include <optional>
 #include <utility>
 
+#include "base/check.h"
+
 namespace domicile {
 
 WindowKeys::WindowKeys() = default;
@@ -27,8 +29,9 @@ WindowKeys::Decision WindowKeys::Decide(const Key& key,
     return Decision();
   }
   if (claimed) {
+    CHECK(!key.repeat);
     forwarded_.Take(key.keycode);
-    return Decision{.route = key.repeat ? Route::kDrop : Route::kShortcut};
+    return Decision{.route = Route::kShortcut};
   }
   if (key.repeat) {
     return Decision{.route = Route::kDrop};

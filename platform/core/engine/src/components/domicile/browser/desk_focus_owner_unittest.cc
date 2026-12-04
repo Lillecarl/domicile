@@ -958,6 +958,22 @@ TEST(DeskFocusOwnerTest, TheChannelHearsWhetherTheKeysWindowInhibits) {
   EXPECT_EQ(world.inhibits(), std::vector<bool>({true, false, true, false}));
 }
 
+// The compositor says where its keyboard is as a page binds, and that word can
+// come while a press settles. Where the keyboard already is moves nothing: the
+// press gives its window the keys.
+TEST(DeskFocusOwnerTest, WordOfWhereTheKeyboardAlreadyIsMovesNothing) {
+  World world;
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(press, Landed::kShell);
+  world.owner().CompositorFocused("");
+  world.owner().PressAnswered(number, /*takes=*/true, "term");
+  world.owner().PressAcked(number);
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  EXPECT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+}
+
 // The runs above are worth something only if keys do wait.
 TEST(DeskFocusInterleavingTest, KeysWaitInTheRuns) {
   int waited = 0;

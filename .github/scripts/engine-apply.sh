@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Apply the patch series over the pin, and assert that it went on. Then put
-# Electron's Node in, with engine-node.sh, and the crates ad blocking needs,
-# with engine-crates.sh.
+# Electron's Node in, with engine-node.sh, the engine's patches to deps such as
+# WebRTC, with engine-deps.sh, and the crates ad blocking needs, with
+# engine-crates.sh.
 #
 #   .github/scripts/engine-apply.sh <path to chromium/src>
 #
@@ -40,6 +41,8 @@ echo "series applied: $(git -C "$CHROMIUM" log --oneline "$pin..HEAD" | wc -l) p
 # Electron's Node and its patches to V8 and BoringSSL, which the build reads
 # from checkouts of their own.
 .github/scripts/engine-node.sh "$CHROMIUM"
+# The engine's own patches to deps with checkouts of their own, such as WebRTC.
+.github/scripts/engine-deps.sh "$CHROMIUM"
 # The crates ad blocking builds with, from crates.io rather than this
 # repository: see platform/core/engine/crates/CRATES.
 .github/scripts/engine-crates.sh "$CHROMIUM"

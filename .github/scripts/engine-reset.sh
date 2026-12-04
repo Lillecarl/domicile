@@ -108,29 +108,39 @@ laid_down() {
 
 git -C "$CHROMIUM" reset --hard "$pin"
 
-# Deps a Node-in-the-engine branch patched (v8 and BoringSSL): engine-node.sh
-# commits Electron's patches over the pin's revision and sets
-# `submodule.<path>.ignore all`, which hides them from every status check
-# below. A branch without Node must build them as the pin has them, or V8
-# links against BoringSSL that names functions it doesn't build. A branch with
-# Node leaves them to engine-node.sh, which keeps them patched between runs.
-if [ ! -e "$ROOT/platform/core/engine/node/NODE_PIN" ]; then
-  { git -C "$CHROMIUM" config --get-regexp '^submodule\..*\.ignore$' 2>/dev/null || true; } |
-    while read -r key _; do
-      path="${key#submodule.}" path="${path%.ignore}"
-      git -C "$CHROMIUM" config --unset "$key"
-      repo="$CHROMIUM/$path"
-      [ -e "$repo/.git" ] || continue
-      base="$(git -C "$CHROMIUM" rev-parse "$pin:$path" 2>/dev/null)" || continue
-      stamp="$(git -C "$repo" rev-parse --absolute-git-dir)/domicile-node-stamp"
-      [ -e "$stamp" ] || [ "$(git -C "$repo" rev-parse HEAD)" != "$base" ] || continue
-      echo "putting $path back on $base; a branch with Node patched it"
-      git -C "$repo" am --abort >/dev/null 2>&1 || true
-      git -C "$repo" checkout -q --force --detach "$base"
-      git -C "$repo" clean -qfd
-      rm -f "$stamp"
-    done
-fi
+# Deps a branch patched in their own checkouts: engine-node.sh (V8 and
+# BoringSSL, for Node) and engine-deps.sh (the engine's own, such as WebRTC)
+# commit patches over the pin's revision and set `submodule.<path>.ignore all`,
+# which hides them from every status check below. A dep this branch doesn't
+# patch must build as the pin has it, or V8 links against BoringSSL that names
+# functions it doesn't build, or WebRTC keeps an old branch's change. A dep this
+# branch patches is left to its script, which keeps it patched between runs.
+# shellcheck source=lib-patch-checkout.sh
+. "$ROOT/.github/scripts/lib-patch-checkout.sh"
+claimed="$(
+  if [ -e "$ROOT/platform/core/engine/node/NODE_PIN" ]; then
+    for dep in $NODE_DEPS; do printf '%s\n' "${dep#*:}"; done
+  fi
+  for file in "$ROOT"/platform/core/engine/deps/*/PATH; do
+    if [ -f "$file" ]; then tr -d '[:space:]' <"$file" && echo; fi
+  done
+)"
+{ git -C "$CHROMIUM" config --get-regexp '^submodule\..*\.ignore$' 2>/dev/null || true; } |
+  while read -r key _; do
+    path="${key#submodule.}" path="${path%.ignore}"
+    ! printf '%s\n' "$claimed" | grep -Fxq -- "$path" || continue
+    git -C "$CHROMIUM" config --unset "$key"
+    repo="$CHROMIUM/$path"
+    [ -e "$repo/.git" ] || continue
+    base="$(git -C "$CHROMIUM" rev-parse "$pin:$path" 2>/dev/null)" || continue
+    stamp="$(git -C "$repo" rev-parse --absolute-git-dir)/domicile-node-stamp"
+    [ -e "$stamp" ] || [ "$(git -C "$repo" rev-parse HEAD)" != "$base" ] || continue
+    echo "putting $path back on $base; another branch patched it"
+    git -C "$repo" am --abort >/dev/null 2>&1 || true
+    git -C "$repo" checkout -q --force --detach "$base"
+    git -C "$repo" clean -qfd
+    rm -f "$stamp"
+  done
 
 # Deps the pin folds into its own tree: a dep's checkout, with its own `.git`,
 # where the pin tracks a directory. `reset --hard` writes the pin's files over

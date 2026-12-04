@@ -31,6 +31,7 @@ Domicile's Chromium fork, kept as a patch series on a pinned Chromium revision.
 | `CHROMIUM_PIN` | the Chromium revision the series applies to |
 | `src/` | new files, copied into the checkout at the same path |
 | `patches/` | `git format-patch` output for edits to Chromium's files |
+| `deps/<name>/` | patches to a dep Chromium checks out on its own (e.g. WebRTC); `PATH` names it, `.patches` orders them |
 | `upstream/` | Chromium bugs found here, written up to file upstream |
 | `scripts/apply.sh` | applies the series to a Chromium checkout |
 | `scripts/extract.sh` | writes the checkout's commits back to `patches/` |

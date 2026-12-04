@@ -58,7 +58,7 @@ gitq -C "$SCRATCH" commit -qam "embed"
 FAKE="$WORK/repo"
 P="$FAKE/platform/core/engine/node/patches"
 mkdir -p "$FAKE/.github/scripts" "$P/node" "$P/v8" "$P/boringssl"
-cp "$NODE_SH" "$FAKE/.github/scripts/"
+cp "$NODE_SH" "$ROOT/.github/scripts/lib-patch-checkout.sh" "$FAKE/.github/scripts/"
 write_patches() {
   rm -f "$P/node/"*
   git -C "$SCRATCH" format-patch -q -o "$P/node" "$pinned..HEAD"

@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: log a STUN binding error response as a warning
+
+A STUN server that answers a binding request with an error is the server
+refusing, not WebRTC failing: the port goes on to its other servers and
+candidates, and OnStunBindingOrResolveRequestFailed already reports it.
+Logging it as an error puts a line in every session that has a call with
+a strict server, which reads as a bug in the browser.
+---
+ p2p/base/stun_port.cc | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/p2p/base/stun_port.cc b/p2p/base/stun_port.cc
+index c440624..397bb6c 100644
+--- a/p2p/base/stun_port.cc
++++ b/p2p/base/stun_port.cc
+@@ -101,10 +101,10 @@ class StunBindingRequest : public StunRequest {
+     if (!attr) {
+       RTC_LOG(LS_ERROR) << "Missing binding response error code.";
+     } else {
+-      RTC_LOG(LS_ERROR) << "Binding error response:"
+-                           " class="
+-                        << attr->eclass() << " number=" << attr->number()
+-                        << " reason=" << attr->reason();
++      RTC_LOG(LS_WARNING) << "Binding error response:"
++                             " class="
++                          << attr->eclass() << " number=" << attr->number()
++                          << " reason=" << attr->reason();
+     }
+ 
+     port_->OnStunBindingOrResolveRequestFailed(
+-- 
+2.43.0
+

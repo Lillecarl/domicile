@@ -44,7 +44,8 @@ contains() {
 FAKE="$WORK/repo"
 mkdir -p "$FAKE/.github/scripts" "$FAKE/platform/core/engine/src/components/domicile"
 cp "$RESET_SH" "$FAKE/.github/scripts/engine-reset.sh"
-cp "$ROOT/.github/scripts/engine-keep-mtimes.sh" "$FAKE/.github/scripts/"
+cp "$ROOT/.github/scripts/engine-keep-mtimes.sh" \
+  "$ROOT/.github/scripts/lib-patch-checkout.sh" "$FAKE/.github/scripts/"
 cat >"$FAKE/platform/core/engine/src/components/domicile/thing.cc" <<'EOF'
 // the series' own file
 EOF

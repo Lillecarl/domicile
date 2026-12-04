@@ -53,6 +53,8 @@ PATCHES="$PACKAGE/patches"
 NODE="$PACKAGE/node"
 # The crates engine-crates.sh fetches.
 CRATES="$PACKAGE/crates"
+# The engine's patches to nested deps, which engine-deps.sh puts in.
+DEPS="$PACKAGE/deps"
 
 # Outside `src/`, as in engine-sync.sh. Tests override it because they have no
 # /build.
@@ -66,7 +68,7 @@ series_identity() {
     printf 'pin %s\n' "$(pin)"
     # A `while read` loop instead of `xargs`, which may not be on the runner's
     # PATH.
-    for dir in "$PATCHES" "$SERIES" "$NODE" "$CRATES"; do
+    for dir in "$PATCHES" "$SERIES" "$NODE" "$CRATES" "$DEPS"; do
       [ -d "$dir" ] || continue
       (cd "$dir" && find . -type f | LC_ALL=C sort |
         while IFS= read -r entry; do

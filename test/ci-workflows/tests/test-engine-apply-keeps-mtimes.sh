@@ -30,13 +30,14 @@ FAKE="$WORK/repo"
 ENGINE="$FAKE/platform/core/engine"
 mkdir -p "$FAKE/.github/scripts" "$ENGINE/scripts" "$ENGINE/patches" \
          "$ENGINE/src/components/domicile"
-for script in engine-reset.sh engine-apply.sh engine-keep-mtimes.sh; do
+for script in engine-reset.sh engine-apply.sh engine-keep-mtimes.sh \
+  lib-patch-checkout.sh; do
   cp "$ROOT/.github/scripts/$script" "$FAKE/.github/scripts/"
 done
 cp "$ROOT/platform/core/engine/scripts/apply.sh" "$ENGINE/scripts/"
-# Electron's Node and the crates have their own tests, test-engine-node.sh
-# and test-engine-crates.sh.
-for script in engine-node.sh engine-crates.sh; do
+# Electron's Node, the engine's dep patches and the crates have their own
+# tests: test-engine-node.sh, test-engine-deps.sh and test-engine-crates.sh.
+for script in engine-node.sh engine-deps.sh engine-crates.sh; do
   printf '#!/bin/sh\n' >"$FAKE/.github/scripts/$script"
   chmod +x "$FAKE/.github/scripts/$script"
 done

@@ -46,7 +46,8 @@ check_reset() {
   local chromium="$1" pin="$2" root="$work/root-$3"
   mkdir -p "$root/.github/scripts" "$root/platform/core/engine/src"
   cp "$REPO/.github/scripts/engine-reset.sh" \
-    "$REPO/.github/scripts/engine-keep-mtimes.sh" "$root/.github/scripts/"
+    "$REPO/.github/scripts/engine-keep-mtimes.sh" \
+    "$REPO/.github/scripts/lib-patch-checkout.sh" "$root/.github/scripts/"
   printf '%s\n' "$pin" > "$root/platform/core/engine/CHROMIUM_PIN"
 
   if ! "$root/.github/scripts/engine-reset.sh" "$chromium" > "$work/out" 2>&1; then

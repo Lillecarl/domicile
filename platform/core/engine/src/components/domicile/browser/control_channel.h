@@ -262,7 +262,6 @@ class ControlChannel : public mojom::ControlChannel {
                        base::TimeDelta longest) override;
   void UngrabModifierTap(mojom::TapModifier modifier) override;
   void KeyboardWindowInhibitsShortcuts(bool inhibits) override;
-  void Key(const std::string& app_id, uint32_t keycode, bool pressed) override;
 
   // The channel of shell frame `page`, or null. On this channel's sequence
   // only: the desk's focus owner posts here to reach it.

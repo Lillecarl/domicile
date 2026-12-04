@@ -576,9 +576,9 @@ interface ControlChannel {
   ShellRan(string serial);
   ShellFailed(string serial, string why);
 
-  // Input forwarding. Coordinates are surface-local and keycodes are evdev,
-  // because that is what a Wayland client expects to be handed.
-  Key(string app_id, uint32 keycode, bool pressed);
+  // Input forwarding. Coordinates are surface-local, because that is what a
+  // Wayland client expects to be handed. A window's keys go from the browser,
+  // through the desk's focus owner, never from the page.
   // `moved` is false for the move aura synthesizes under a still pointer
   // after a window changes, which the compositor does not count as somebody
   // at the desk.
@@ -896,8 +896,9 @@ interface ControlChannelClient {
   WindowKeyDelivered(string app_id);
 
   // The desk's focus owner refused the page's FocusApp for `app_id`, or its
-  // FocusChrome (empty): a press newer than the ask moved the focus. The
-  // keyboard stays where the compositor last said it was.
+  // FocusChrome (empty): a press newer than the ask moved the focus, the
+  // desk is locked, or the window closed. The keys stay where the owner put
+  // them.
   FocusRefused(string app_id);
 
   // A client asked for the keyboard and has not been given it. The shell

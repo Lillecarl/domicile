@@ -253,7 +253,7 @@ class ControlChannel : public mojom::ControlChannel {
   void ThemeCaptured(mojom::Theme theme) override;
   void ShellRan(const std::string& serial) override;
   void ShellFailed(const std::string& serial, const std::string& why) override;
-  void GrabShortcut(mojom::ShortcutPtr shortcut) override;
+  void GrabShortcut(mojom::ShortcutPtr shortcut, bool while_inhibited) override;
   void UngrabShortcut(mojom::ShortcutPtr shortcut) override;
   void GrabGesture(mojom::GestureGrabPtr grab) override;
   void UngrabGesture(mojom::GestureGrabPtr grab) override;

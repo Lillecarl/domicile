@@ -129,7 +129,11 @@ PORT="$(served_port "$HTTP_LOG")" || {
   exit 1
 }
 # 127.0.0.1, because the frame is served as `localhost`: a different site, so
-# out of process.
+# out of process. Chromium resolves `localhost` to ::1 before 127.0.0.1, and
+# the kernel picked this port without checking ::1, where another process may
+# listen on it and serve the frame. So the engine maps `localhost` to the
+# server's address. `tests/test-the-find-guards-frame-reaches-its-server.sh`
+# tests this.
 SUBJECT="http://127.0.0.1:$PORT"
 echo "serving a browser window's pages under $SUBJECT"
 
@@ -139,6 +143,7 @@ rm -f "$ENGINE_LOG"
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
+  --host-resolver-rules="MAP localhost 127.0.0.1" \
   --app="domicile://shell/?drive=$DRIVE&src=$SUBJECT&word=$WORD&matches=$MATCHES&settle=$SETTLE_MS&step=$STEP_MS&quiet=$QUIET_MS" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-webview-find.js" \

@@ -9,9 +9,15 @@ namespace domicile {
 
 namespace {
 
+std::atomic<uint64_t> g_next{1};
 std::atomic<uint64_t> g_serial{0};
 
 }  // namespace
+
+// static
+uint64_t DeskSerial::Next() {
+  return g_next.fetch_add(1, std::memory_order_relaxed);
+}
 
 // static
 uint64_t DeskSerial::Current() {

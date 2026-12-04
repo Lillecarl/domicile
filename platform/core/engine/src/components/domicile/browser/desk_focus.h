@@ -8,6 +8,7 @@
 
 #include <deque>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -46,8 +47,9 @@ class DeskFocus {
   using KeyId = uint64_t;
 
   // The order of an input: each press and each key gets one, larger than
-  // every one before. A focus request carries the serial of the newest input
-  // its sender had handled, as an xdg-activation token does.
+  // every one before on any desk (see DeskSerial). A focus request carries
+  // the serial of the newest input its sender had handled, as an
+  // xdg-activation token does.
   using Serial = uint64_t;
 
   // What became of a focus request.
@@ -137,16 +139,17 @@ class DeskFocus {
   void Request(std::string window, Serial serial);
 
   // The compositor moved its keyboard to `window`, or to the shell (empty),
-  // on its own: a window opened, or the one with the keys closed. A page that
-  // has the keys keeps them. It takes its turn after the inputs before it, so
-  // keys that wait go where the focus was. `Next` gives it.
+  // on its own: a window opened, or the one with the keys closed. A guest
+  // that has the keys keeps them. It takes its turn after the inputs before
+  // it, so keys that wait go where the focus was. `Next` gives it.
   void CompositorFocused(std::string window);
 
   // Whether a move of the compositor's own waits for its turn in `Next`.
   bool CompositorMoveWaits() const;
 
   // `window` left the desk. If it has the keys, the shell takes them, for the
-  // keys that wait too.
+  // keys that wait too. A window id is never reused, so no press, request or
+  // compositor line gives it the keys again.
   void WindowClosed(const std::string& window);
 
   // The shell's page stopped showing `window`. Its keys go back to the shell.
@@ -190,7 +193,7 @@ class DeskFocus {
   // first. Between calls to `Next`, empty or starting with an unsettled press.
   std::deque<std::variant<PressMark, KeyId, RequestMark, CompositorMark>>
       waiting_;
-  Serial next_serial_ = 1;
+  std::set<std::string> closed_;
   // The serial of the newest press that settled and focused.
   Serial focused_by_ = 0;
   bool locked_ = false;

@@ -4,7 +4,7 @@
 // Once the page has loaded, the module focuses the `<webview>`, so its guest
 // has the focus. The script then presses the button. The button cancels its
 // `mousedown`, as a shell's Reload button does to leave the focus where it is.
-// The control (`?control=1`) draws a button that does not cancel it.
+// The control (`?control=1`) draws a text field in the button's place.
 //
 // Console lines, which the engine writes to its log:
 //
@@ -30,8 +30,10 @@ export const HostShell = () => {
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 1000));
 
-  const button = document.createElement("button");
-  button.textContent = "keeps the focus";
+  const button = document.createElement(control ? "input" : "button");
+  if (!control) {
+    button.textContent = "keeps the focus";
+  }
   button.style.position = "absolute";
   button.style.insetBlockStart = "0";
   button.style.insetInlineStart = "0";

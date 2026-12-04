@@ -19,10 +19,9 @@
 #   has-focus=false   the shell's document does not have the focus
 #   active=webview    and the `<webview>` is still its focused element
 #
-# Control: NEGATIVE=1 draws a button that does not cancel its `mousedown`. The
-# press must give the shell's document the focus, as a press on the shell
-# does in Blink. That shows the positive run can see the focus move, and that
-# a press still moves it when the shell lets it.
+# Control: NEGATIVE=1 draws a text field in the button's place. The press must
+# give the field the focus. That shows the positive run can see the focus
+# move, and that a press on a control that takes text still takes it.
 #
 # Headless, with no compositor or client.
 set -u
@@ -165,10 +164,10 @@ elif [ "$READY" != "false" ]; then
 elif [ -z "$HAS_FOCUS" ]; then
   FAILURE="the button never heard the press (see $CLICK_LOG)"
 elif [ "$NEGATIVE" = "1" ]; then
-  if [ "$HAS_FOCUS" = "true" ]; then
-    PASSED="the control is sharp: a press the shell lets move the focus gives the shell's document the focus, so the positive run can see the focus move"
+  if [ "$HAS_FOCUS" = "true" ] && [ "$ACTIVE" = "input" ]; then
+    PASSED="the control is sharp: a press on the shell's text field gives it the focus, so the positive run can see the focus move"
   else
-    FAILURE="a press the shell lets move the focus left the shell without it (active=$ACTIVE), so a quiet positive run proves nothing"
+    FAILURE="a press on the shell's text field did not give it the focus (has-focus=$HAS_FOCUS, active=$ACTIVE), so a quiet positive run proves nothing"
   fi
 elif [ "$HAS_FOCUS" != "false" ] || [ "$ACTIVE" != "webview" ]; then
   FAILURE="THE PRESS TOOK THE FOCUS FROM THE PAGE: the button cancelled its mousedown, and after it the shell has the focus: $HAS_FOCUS, active=$ACTIVE. The browser focused the shell before its renderer saw the press"

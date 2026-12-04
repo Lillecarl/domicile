@@ -205,6 +205,23 @@ void HTMLAppElement::RemovedFrom(ContainerNode& insertion_point) {
   // would wait for the producer to reconnect, which a running client never
   // does.
   ScheduleShownReport();
+  // A task later, so a moved element is back by then. Bound to the window,
+  // not to this element: a removed element may be collected first.
+  if (LocalDOMWindow* window = GetDocument().domWindow()) {
+    GetDocument()
+        .GetTaskRunner(TaskType::kInternalDefault)
+        ->PostTask(FROM_HERE,
+                   BindOnce(
+                       [](LocalDOMWindow* window, const String& app_id) {
+                         AppInputClient* client =
+                             window ? AppInputClient::From(*window) : nullptr;
+                         if (client) {
+                           client->AppLeftPage(app_id);
+                         }
+                       },
+                       WrapWeakPersistent(window),
+                       FastGetAttribute(html_names::kAppIdAttr).GetString()));
+  }
   HTMLElement::RemovedFrom(insertion_point);
 }
 

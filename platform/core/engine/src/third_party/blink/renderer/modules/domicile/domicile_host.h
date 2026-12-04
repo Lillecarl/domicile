@@ -120,7 +120,7 @@ class MODULES_EXPORT DomicileHost final
   void ReportShellFailed(const String& serial, const String& why);
 
   // AppInputClient:
-  void AppPressed(HTMLAppElement& app, const String& app_id) override;
+  bool AppPressed(HTMLAppElement& app, const String& app_id) override;
   String KeyboardWindowOf(const String& app_id) const override;
   void AppPointerMotion(const String& app_id,
                         const gfx::PointF& point,

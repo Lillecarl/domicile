@@ -551,7 +551,7 @@ void HTMLAppElement::ForwardInput(AppInputClient& client,
     // Asked first: a click is the user reaching for this window, and the
     // keyboard follows it unless the shell says otherwise. Then where the
     // press is, then the press.
-    client.AppPressed(*this, app_id);
+    pressed_takes_ = client.AppPressed(*this, app_id);
     ForwardMotion(client, app_id, *pointer);
     if (const std::optional<uint32_t> button = LinuxButton(pointer->button())) {
       client.AppPointerButton(app_id, *button, true);
@@ -610,7 +610,7 @@ void HTMLAppElement::ForwardTouch(AppInputClient& client,
     if (touches_.empty()) {
       // The first finger down is the user reaching for this window, as a
       // click is.
-      client.AppPressed(*this, app_id);
+      pressed_takes_ = client.AppPressed(*this, app_id);
     }
     touches_.push_back(id);
     touch_app_id_ = app_id;

@@ -54,7 +54,7 @@ bun run turbo test --filter=@domicile-desktop/test-security
 | `dynamic-code` | An added `eval(`, `new Function(` or shell `eval` in a file no syntax reader parses, such as a shell script. In TypeScript, JavaScript, Rust and C++ the policy's `eval` list covers it instead. |
 | `new-dependency` | A package new to `bun.lock`, or a crate from crates.io or git new to `Cargo.lock`. A new version passes. |
 | `install-script` | A change to `trustedDependencies`, which lets a dependency run scripts on install. |
-| `build-script` | A new `build.rs`, or a change to a crate's `build` or `proc-macro`. |
+| `build-script` | A new `build.rs`, or a change to a crate's `build`, its `[lib]` table (`proc-macro` in either spelling, or a `proc-macro` crate type) or its old-style `[project]` table. |
 | `flake-input` | A `flake.lock` input that is new or whose origin changed. A new revision passes. |
 | `nix-fetch` | In a `.nix` file: a URL to a new place (host and first two path segments), another fetcher, or a new fixed-output derivation. |
 

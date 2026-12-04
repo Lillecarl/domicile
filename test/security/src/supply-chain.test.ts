@@ -136,8 +136,35 @@ describe("supplyChainFindings", () => {
           before: "fn main() {}",
           path: "e/build.rs",
         },
+        {
+          after: '[package]\nname = "f"\n[lib]\nproc_macro = true\n',
+          before: '[package]\nname = "f"\n',
+          path: "f/Cargo.toml",
+        },
+        {
+          after:
+            '[package]\nname = "g"\n[lib]\nproc-macro = false\ncrate-type = ["proc-macro"]\n',
+          before: '[package]\nname = "g"\n[lib]\nproc-macro = false\n',
+          path: "g/Cargo.toml",
+        },
+        {
+          after: '[project]\nname = "h"\nbuild = "b.rs"\n',
+          before: '[project]\nname = "h"\n',
+          path: "h/Cargo.toml",
+        },
+        {
+          after: '[package]\nname = "i"\nversion = "2.0.0"\n',
+          before: '[package]\nname = "i"\nversion = "1.0.0"\n',
+          path: "i/Cargo.toml",
+        },
       ]),
-    ).toEqual(["build-script c/Cargo.toml", "build-script d/build.rs"]);
+    ).toEqual([
+      "build-script c/Cargo.toml",
+      "build-script d/build.rs",
+      "build-script f/Cargo.toml",
+      "build-script g/Cargo.toml",
+      "build-script h/Cargo.toml",
+    ]);
   });
 
   it("flags a flake input that is new or comes from somewhere else", () => {

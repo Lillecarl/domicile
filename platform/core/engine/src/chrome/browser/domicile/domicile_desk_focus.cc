@@ -55,13 +55,12 @@ class ShellPageFocus : public content::DomicileFocusOwner,
     }
   }
 
-  // What the shell's channel heard. The compositor already knows each of
-  // these: the channel sent the shell's own requests itself.
+  // What the shell's channel heard. The shell's asks wait here for the owner
+  // to decide; the compositor already knows the rest.
   void Hear(const DeskFocusLine& line) {
     switch (line.kind) {
-      case DeskFocusLine::Kind::kShellFocused:
-        desk_.FocusWindow(line.window);
-        compositor_window_ = line.window;
+      case DeskFocusLine::Kind::kRequested:
+        Settle(desk_.Request(line.window, line.serial));
         break;
       case DeskFocusLine::Kind::kCompositorFocused:
         desk_.CompositorFocused(line.window);
@@ -272,8 +271,8 @@ class ShellPageFocus : public content::DomicileFocusOwner,
 
   // Takes the compositor's keyboard back from a window a press took the keys
   // from. A press that gives a window the keys needs nothing here: the shell
-  // asked for that window while it handled the press (`focusApp`), before it
-  // answered.
+  // asked for that window while it handled the press (`focusApp`), and
+  // `Answer` sends the ask once the press settles.
   void TellCompositor() {
     if (!desk_.KeyWindow().empty() || compositor_window_.empty()) {
       return;
@@ -281,6 +280,25 @@ class ShellPageFocus : public content::DomicileFocusOwner,
     compositor_window_.clear();
     ToChannel(base::BindOnce(
         [](ControlChannel* channel) { channel->SendFocus(std::string()); }));
+  }
+
+  // The compositor hears a granted ask, before the keys typed after it. The
+  // page hears a refused one, and its keys stay where the owner put them.
+  void Answer(const DeskFocus::Grant& grant) {
+    if (!grant.granted) {
+      ToChannel(base::BindOnce(
+          [](const std::string& window, ControlChannel* channel) {
+            channel->TellFocusRefused(window);
+          },
+          grant.window));
+      return;
+    }
+    compositor_window_ = grant.window;
+    ToChannel(base::BindOnce(
+        [](const std::string& window, ControlChannel* channel) {
+          channel->SendFocus(window);
+        },
+        grant.window));
   }
 
   void AckAllAnswering() {
@@ -298,6 +316,9 @@ class ShellPageFocus : public content::DomicileFocusOwner,
       if (focuses) {
         std::move(focus).Run();
       }
+    }
+    for (const DeskFocus::Grant& grant : settled.grants) {
+      Answer(grant);
     }
     TellCompositor();
     // A press still landing goes to its widget after this returns, so keys it

@@ -260,6 +260,7 @@ ControlChannel::ControlChannel(
       read_buffer_(
           base::MakeRefCounted<net::IOBufferWithSize>(kReadBufferSize)) {
   LiveChannels().push_back(this);
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kChannelBound});
   // The page going away takes this with it; nothing else owns it.
   receiver_.set_disconnect_handler(
       base::BindOnce([](ControlChannel* self) { delete self; },
@@ -369,6 +370,9 @@ void ControlChannel::OnConnect(int result) {
   // resubscribe.
   if (replacing && client_) {
     client_->CompositorReplaced();
+  }
+  if (replacing) {
+    TellDeskFocus({.kind = DeskFocusLine::Kind::kCompositorReplaced});
   }
 
   ReadLoop();

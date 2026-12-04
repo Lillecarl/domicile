@@ -35,9 +35,22 @@ void DeskFocusOwner::Requested(const std::string& window,
 }
 
 void DeskFocusOwner::CompositorFocused(const std::string& window) {
+  heard_ = window;
   if (auto sent = std::ranges::find(unechoed_, window);
       sent != unechoed_.end()) {
     unechoed_.erase(unechoed_.begin(), std::next(sent));
+    // Sends of the same window after it change nothing when the compositor
+    // reads them, so no word of them comes.
+    while (!unechoed_.empty() && unechoed_.front() == window) {
+      unechoed_.pop_front();
+    }
+    // A move of its own can come between a send and its word. The word of
+    // the newest send says where the keyboard is now; if the desk gave the
+    // keys elsewhere since, the compositor hears so.
+    if (unechoed_.empty()) {
+      compositor_now_ = window;
+      Moved();
+    }
     return;
   }
   // It says so as a page binds too. No move, so nothing for a later press to
@@ -53,11 +66,20 @@ void DeskFocusOwner::CompositorFocused(const std::string& window) {
 void DeskFocusOwner::Closed(const std::string& window) {
   desk_.WindowClosed(window);
   inhibiting_.erase(window);
+  if (heard_ == window) {
+    heard_.clear();
+  }
+  const bool waited = !unechoed_.empty();
   std::erase(unechoed_, window);
   if (compositor_now_ == window) {
     compositor_now_.clear();
   }
-  TellInhibits();
+  // The send it waited on is gone with the window, so the last word is where
+  // the compositor's keyboard is.
+  if (waited && unechoed_.empty()) {
+    compositor_now_ = heard_;
+  }
+  Moved();
 }
 
 void DeskFocusOwner::Inhibits(const std::string& window, bool inhibits) {
@@ -67,6 +89,19 @@ void DeskFocusOwner::Inhibits(const std::string& window, bool inhibits) {
     inhibiting_.erase(window);
   }
   TellInhibits();
+}
+
+void DeskFocusOwner::CompositorReplaced() {
+  desk_.CompositorReplaced();
+  unechoed_.clear();
+  compositor_now_.clear();
+  heard_.clear();
+  Moved();
+}
+
+void DeskFocusOwner::ChannelBound() {
+  told_inhibits_ = KeyWindowInhibits();
+  client_->TellInhibits(told_inhibits_);
 }
 
 void DeskFocusOwner::LeftPage(const std::string& window) {
@@ -226,6 +261,13 @@ void DeskFocusOwner::AnswersGone() {
 }
 
 void DeskFocusOwner::FocusLeft() {
+  LetGo();
+  for (const auto& [key, send] : held_) {
+    left_behind_.insert(key);
+  }
+}
+
+void DeskFocusOwner::LetGo() {
   for (const auto& [keycode, window] : keys_.LetGo()) {
     client_->SendKey(window, keycode, /*down=*/false, /*delivered=*/false);
   }
@@ -236,9 +278,13 @@ void DeskFocusOwner::Moved() {
   TellInhibits();
 }
 
-void DeskFocusOwner::TellInhibits() {
+bool DeskFocusOwner::KeyWindowInhibits() const {
   const std::string& window = desk_.KeyWindow();
-  const bool inhibits = !window.empty() && inhibiting_.contains(window);
+  return !window.empty() && inhibiting_.contains(window);
+}
+
+void DeskFocusOwner::TellInhibits() {
+  const bool inhibits = KeyWindowInhibits();
   if (inhibits == told_inhibits_) {
     return;
   }
@@ -327,6 +373,9 @@ void DeskFocusOwner::Send(DeskFocus::KeyId key) {
   DeskSerial::Set(key);
   std::move(send).Run();
   DeskSerial::Set(newest);
+  if (left_behind_.erase(key)) {
+    LetGo();
+  }
 }
 
 }  // namespace domicile

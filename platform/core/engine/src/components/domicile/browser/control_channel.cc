@@ -31,6 +31,7 @@
 #include "base/values.h"
 #include "components/domicile/browser/desk_lock.h"
 #include "components/domicile/browser/desk_pointer_hiding.h"
+#include "components/domicile/browser/desk_serial.h"
 #include "components/domicile/browser/extension_settings.h"
 #include "components/domicile/browser/input_method_lines.h"
 #include "components/domicile/browser/portal_request.h"
@@ -47,6 +48,22 @@
 
 namespace domicile {
 namespace {
+
+// `deliver`, posted to this sequence with the desk's serial read where the
+// browser matched the input, before the hop: a press numbered in between must
+// not count as handled when the page next asks for the keys.
+template <typename... Args>
+base::RepeatingCallback<void(Args...)> PostWithSerial(
+    base::RepeatingCallback<void(Args..., uint64_t)> deliver) {
+  return base::BindRepeating(
+      [](scoped_refptr<base::SequencedTaskRunner> runner,
+         const base::RepeatingCallback<void(Args..., uint64_t)>& deliver,
+         Args... args) {
+        runner->PostTask(FROM_HERE, base::BindOnce(deliver, args...,
+                                                   DeskSerial::Current()));
+      },
+      base::SequencedTaskRunner::GetCurrentDefault(), std::move(deliver));
+}
 
 // Storage for SetBrowserProfilesSink's callback.
 BrowserProfilesSink& BrowserProfilesSlot() {
@@ -253,7 +270,7 @@ ControlChannel::ControlChannel(
   // here, where `client_` is bound and where this object may be touched at all.
   channel_ = ShortcutRegistry::Get().AddChannel(
       page,
-      base::BindPostTaskToCurrentDefault(base::BindRepeating(
+      PostWithSerial<Chord>(base::BindRepeating(
           &ControlChannel::DeliverShortcut, weak_factory_.GetWeakPtr())),
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
           &ControlChannel::DeliverRelease, weak_factory_.GetWeakPtr())),
@@ -266,12 +283,12 @@ ControlChannel::ControlChannel(
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
           &ControlChannel::FaultFound, weak_factory_.GetWeakPtr())));
   gestures_ = DeskGestures::Get().AddChannel(
-      base::BindPostTaskToCurrentDefault(base::BindRepeating(
+      PostWithSerial<const ui::NativeGesture&>(base::BindRepeating(
           &ControlChannel::DeliverGesture, weak_factory_.GetWeakPtr())),
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
           &ControlChannel::ForwardGesture, weak_factory_.GetWeakPtr())));
   taps_ = DeskModifierTaps::Get().AddChannel(
-      base::BindPostTaskToCurrentDefault(base::BindRepeating(
+      PostWithSerial<TapModifier, base::TimeDelta>(base::BindRepeating(
           &ControlChannel::DeliverModifierTap, weak_factory_.GetWeakPtr())));
   pointer_ = DeskPointer::Get().AddListener(
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
@@ -1042,27 +1059,33 @@ void ControlChannel::RequeueTheLineInFlight() {
   writing_ = false;
 }
 
-void ControlChannel::DeliverShortcut(Chord chord) {
+void ControlChannel::DeliverShortcut(Chord chord, uint64_t serial) {
   if (client_) {
-    client_->ShortcutPressed(mojom::Shortcut::New(
-        chord.keycode, chord.alt, chord.ctrl, chord.shift, chord.meta));
+    client_->ShortcutPressed(
+        mojom::Shortcut::New(chord.keycode, chord.alt, chord.ctrl, chord.shift,
+                             chord.meta),
+        serial);
   }
 }
 
-void ControlChannel::DeliverGesture(const ui::NativeGesture& gesture) {
+void ControlChannel::DeliverGesture(const ui::NativeGesture& gesture,
+                                    uint64_t serial) {
   if (client_) {
-    client_->GesturePerformed(mojom::Gesture::New(
-        GestureKindToMojo(gesture.kind), GesturePhaseToMojo(gesture.phase),
-        gesture.fingers, gesture.dx, gesture.dy, gesture.scale,
-        gesture.rotation, gesture.canceled,
-        GestureEdgeToMojo(gesture.edge)));
+    client_->GesturePerformed(
+        mojom::Gesture::New(
+            GestureKindToMojo(gesture.kind), GesturePhaseToMojo(gesture.phase),
+            gesture.fingers, gesture.dx, gesture.dy, gesture.scale,
+            gesture.rotation, gesture.canceled,
+            GestureEdgeToMojo(gesture.edge)),
+        serial);
   }
 }
 
 void ControlChannel::DeliverModifierTap(TapModifier modifier,
-                                        base::TimeDelta held) {
+                                        base::TimeDelta held,
+                                        uint64_t serial) {
   if (client_) {
-    client_->ModifierTapped(TapModifierToMojo(modifier), held);
+    client_->ModifierTapped(TapModifierToMojo(modifier), held, serial);
   }
 }
 

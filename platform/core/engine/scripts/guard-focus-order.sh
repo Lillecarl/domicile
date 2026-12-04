@@ -7,12 +7,14 @@
 #   guard-focus-order.sh /build/chromium/src stale-app
 #   guard-focus-order.sh /build/chromium/src touch-scroll
 #   guard-focus-order.sh /build/chromium/src chrome-button
+#   guard-focus-order.sh /build/chromium/src field-keeps
 #
 # guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
-# guard-focus-stale-app.sh, guard-focus-touch-scroll.sh and
-# guard-focus-chrome-button.sh call this; their headers say what each case
-# asserts and what its control is. NEGATIVE=1 runs the control. BUSY_MS sets
-# how long the shell takes to answer a press (300 when not set).
+# guard-focus-stale-app.sh, guard-focus-touch-scroll.sh,
+# guard-focus-chrome-button.sh and guard-focus-field-keeps.sh call this; their
+# headers say what each case asserts and what its control is. NEGATIVE=1 runs
+# the control. BUSY_MS sets how long the shell takes to answer a press (300
+# when not set).
 #
 # The shell is guard-focus-order.js, the input is guard-focus-order-drive.py,
 # and the compositor's end of the control socket is the stand-in
@@ -40,7 +42,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | page-then-key | stale-app | touch-scroll | chrome-button) ;;
+  app-then-key | page-then-key | stale-app | touch-scroll | chrome-button | field-keeps) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -155,6 +157,9 @@ elif [ "$CASE" = "touch-scroll" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--tap)
 elif [ "$CASE" = "chrome-button" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--field)
+elif [ "$CASE" = "field-keeps" ]; then
+  DRIVE+=(--busy "${BUSY_MS:-300}")
+  [ "$NEGATIVE" = "1" ] && DRIVE+=(--term)
 fi
 python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 || {
   annotate_from "$NAME: the input could not be driven" "$DRIVE_LOG"
@@ -189,6 +194,7 @@ for line in lines(os.environ["SOCKET_LOG"]):
 
 guest_keys = sum(1 for line in engine if line.startswith("guest-keydown code=KeyA"))
 shell_keys = engine.count("keydown KeyA")
+field_keys = engine.count("field-keydown")
 control = os.environ["NEGATIVE"] == "1"
 case = os.environ["CASE"]
 
@@ -221,14 +227,26 @@ elif case == "touch-scroll":
     if drive.get("page-pressed") != "false webview":
         verdict(None, "the press in the page did not give it the focus (%s), so there was no focus for the touch to take" % said)
     elif control:
-        if touched.split(" ")[0] == "true":
-            verdict("a tap on the shell's background gave the shell's document the focus (%s)" % said, None)
+        if touched == "true input":
+            verdict("a tap on the shell's text field gave it the focus (%s)" % said, None)
         else:
-            verdict(None, "a tap on the shell's background left the shell without the focus (%s), so a quiet positive run proves nothing" % said)
+            verdict(None, "a tap on the shell's text field left it without the focus (the shell's document says %s; %s), so a quiet positive run proves nothing" % (touched, said))
     elif touched == "false webview":
         verdict("a finger dragged over the shell's background left the focus in the page (%s)" % said, None)
     else:
         verdict(None, "A SCROLL TOOK THE FOCUS FROM THE PAGE: after a finger dragged over the shell's background the shell's document says %s. The browser moved the focus at the touch's start, before anything knew it was no tap" % touched)
+elif case == "field-keeps":
+    if drive.get("field-pressed") != "true input":
+        verdict(None, "the press on the shell's text field did not give it the focus (%s), so there was no focus to keep" % drive)
+    elif control:
+        if field_keys == 0 and keys_to_term == 1:
+            verdict("a press on term took the keyboard from the shell's text field (%s)" % said, None)
+        else:
+            verdict(None, "a press on term left the key with the field (it heard %d; %s), so a quiet positive run proves nothing" % (field_keys, said))
+    elif field_keys == 3 and guest_keys == 0 and keys_to_term == 0 and drive.get("typed") == "true input":
+        verdict("three keys typed as the shell's background and buttons were pressed reached its text field (%s)" % said, None)
+    else:
+        verdict(None, "A PRESS ON THE SHELL TOOK THE KEYS FROM ITS TEXT FIELD: the field heard %d of three keys and the shell's document says %s (%s). A press that does not take the focus moved it off the field" % (field_keys, drive.get("typed"), said))
 elif case == "chrome-button":
     if drive.get("page-pressed") != "false webview":
         verdict(None, "the press in the page did not give it the focus (%s), so there was no focus for the next press to take" % said)

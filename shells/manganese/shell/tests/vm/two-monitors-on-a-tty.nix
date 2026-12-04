@@ -173,16 +173,21 @@ pkgs.testers.runNixOSTest {
 
 
         os.mkfifo("/run/pointer")
-        while True:
-            with open("/run/pointer") as moves:
-                for move in moves:
-                    if move.split() == ["meta", "pinch"]:
-                        meta_pinch()
-                        continue
-                    dx, dy = (int(each) for each in move.split())
-                    pointer.write(ecodes.EV_REL, ecodes.REL_X, dx)
-                    pointer.write(ecodes.EV_REL, ecodes.REL_Y, dy)
-                    pointer.syn()
+        # A writer of its own, never written to, so the reader never
+        # sees end of file and closes between the test's writers: a
+        # writer that opens as the reader closes gets EPIPE. The reader
+        # stays read-only text, which hands each line over as it
+        # arrives.
+        os.open("/run/pointer", os.O_RDWR | os.O_NONBLOCK)
+        with open("/run/pointer") as moves:
+            for move in moves:
+                if move.split() == ["meta", "pinch"]:
+                    meta_pinch()
+                    continue
+                dx, dy = (int(each) for each in move.split())
+                pointer.write(ecodes.EV_REL, ecodes.REL_X, dx)
+                pointer.write(ecodes.EV_REL, ecodes.REL_Y, dy)
+                pointer.syn()
       '';
     };
     fonts.enableDefaultPackages = true;

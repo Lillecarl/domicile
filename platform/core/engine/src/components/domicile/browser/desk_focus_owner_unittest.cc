@@ -80,10 +80,11 @@ class World : public DeskFocusOwner::Client {
 
   DeskFocusOwner& owner() { return owner_; }
 
-  // Content lands the oldest press and hands it to its widget.
-  uint64_t Land(Landed where) {
+  // Content lands press `press` and hands it to its widget.
+  uint64_t Land(DeskFocus::Serial press, Landed where) {
     const uint64_t number = owner_.PressLanded(
-        where, base::BindOnce(&World::Focus, base::Unretained(this), where));
+        press, where,
+        base::BindOnce(&World::Focus, base::Unretained(this), where));
     owner_.PressFinished();
     return number;
   }
@@ -371,8 +372,9 @@ class Interleaving {
     for (const Step& step : order) {
       switch (step.kind) {
         case Step::Kind::kPress: {
-          serials[step.serial] = world.owner().PressStarted();
-          const uint64_t number = world.Land(step.where);
+          const DeskFocus::Serial press = world.owner().PressStarted();
+          serials[step.serial] = press;
+          const uint64_t number = world.Land(press, step.where);
           if (number != 0) {
             if (step.answer.has_value()) {
               world.owner().PressAnswered(number, step.answer->takes,
@@ -492,8 +494,10 @@ class Interleaving {
     if (targeting_.empty()) {
       return;
     }
-    const size_t index = targeting_.front();
-    targeting_.pop_front();
+    const auto at = std::next(targeting_.begin(),
+                              static_cast<long>(Pick(targeting_.size())));
+    const size_t index = *at;
+    targeting_.erase(at);
     Press& press = presses_[index];
     const Landed where = static_cast<Landed>(Pick(3));
     script_[press.step].where = where;
@@ -501,7 +505,7 @@ class Interleaving {
           << (where == Landed::kGuest   ? "a guest"
               : where == Landed::kShell ? "the shell"
                                         : "nothing");
-    press.number = world_.Land(where);
+    press.number = world_.Land(press.serial, where);
     press.landed = true;
     EXPECT_EQ(press.number != 0, where == Landed::kShell);
     if (press.number != 0) {
@@ -820,7 +824,7 @@ TEST(DeskFocusInterleavingTest, TheCompositorHearsNoMoveTwice) {
 TEST(DeskFocusOwnerTest, APressOnAnAppTellsTheCompositorOnce) {
   World world;
   const DeskFocus::Serial press = world.owner().PressStarted();
-  const uint64_t number = world.Land(Landed::kShell);
+  const uint64_t number = world.Land(press, Landed::kShell);
   world.owner().PressAnswered(number, /*takes=*/true, "term");
   // The <app>'s own ask, and the shell's from its `focusrequested` handler.
   world.owner().Requested("term", press);
@@ -835,7 +839,7 @@ TEST(DeskFocusOwnerTest, AReleasingPressTellsTheCompositorOnce) {
   World world;
   world.owner().Requested("term", 0);
   const DeskFocus::Serial press = world.owner().PressStarted();
-  const uint64_t number = world.Land(Landed::kShell);
+  const uint64_t number = world.Land(press, Landed::kShell);
   world.owner().PressAnswered(number, /*takes=*/true, "");
   world.owner().Requested("", press);
   world.owner().PressAcked(number);
@@ -846,8 +850,8 @@ TEST(DeskFocusOwnerTest, AReleasingPressTellsTheCompositorOnce) {
 // once that line's turn comes: the owner takes nothing from it before then.
 TEST(DeskFocusOwnerTest, ACompositorFocusThatWaitsIsNotUndone) {
   World world;
-  world.owner().PressStarted();
-  const uint64_t number = world.Land(Landed::kShell);
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(press, Landed::kShell);
   world.owner().CompositorFocused("term");
   world.owner().PressAnswered(number, /*takes=*/false, "");
   world.owner().PressAcked(number);
@@ -860,8 +864,8 @@ TEST(DeskFocusOwnerTest, ACompositorFocusThatWaitsIsNotUndone) {
 TEST(DeskFocusOwnerTest, WordOfTheOwnersOwnMoveMovesNothing) {
   World world;
   world.owner().Requested("term", 0);
-  world.owner().PressStarted();
-  const uint64_t number = world.Land(Landed::kShell);
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(press, Landed::kShell);
   world.owner().PressAnswered(number, /*takes=*/true, "");
   world.owner().PressAcked(number);
   ASSERT_EQ(world.told(), std::vector<std::string>({"term", ""}));
@@ -885,13 +889,13 @@ TEST(DeskFocusOwnerTest, ALockTakesTheCompositorsKeyboardFromAWindow) {
 TEST(DeskFocusOwnerTest, AHeldChordCarriesItsOwnSerial) {
   World world;
   world.owner().Requested("term", 0);
-  world.owner().PressStarted();
+  const DeskFocus::Serial press = world.owner().PressStarted();
   world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress,
                          .evdev = kA,
                          .held = Modifiers{.ctrl = true}});
   const DeskFocus::Serial chord = DeskSerial::Current();
   world.owner().PressStarted();
-  world.Land(Landed::kNowhere);
+  world.Land(press, Landed::kNowhere);
   ASSERT_EQ(world.delivered().at(0).front(), Where{.to = Where::To::kTaken});
   EXPECT_EQ(world.chord_serials(), std::vector<DeskFocus::Serial>({chord}));
 }

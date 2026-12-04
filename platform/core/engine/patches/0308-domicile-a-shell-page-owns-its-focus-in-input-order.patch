@@ -131,7 +131,7 @@ index bd52a04f5a778..5c4511e047d81 100644
      delegate_->DispatchEventToTarget(request->GetRootView(), target,
                                       request->GetEvent(), request->GetLatency(),
                                       target_location);
-+    // The keys that waited go after the press.
++    // Keys the press released as it landed go after it.
 +    request->domicile_press.reset();
    } else {
      request->RunCallback(target, target_location);

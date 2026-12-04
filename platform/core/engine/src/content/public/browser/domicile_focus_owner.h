@@ -29,17 +29,22 @@ class CONTENT_EXPORT DomicileFocusOwner {
  public:
   virtual ~DomicileFocusOwner() = default;
 
-  // A press (mouse down, touch start, tap) began targeting.
-  virtual void PressStarted() = 0;
+  // A press (mouse down, touch start, tap) began targeting. Returns its id,
+  // which content passes to `PressLanded`.
+  virtual uint64_t PressStarted() = 0;
 
-  // The oldest press that began targeting landed in `landed`, or found
-  // nothing (`landed` null). `focus` moves the focus to the widget it landed
-  // in; the owner runs it once the press settles and takes the focus. Returns
+  // Press `press` landed in `landed`, or found nothing (`landed` null).
+  // Presses may land out of order: a tap lands at once, while an earlier
+  // press waits on a renderer's hit test. `focus` moves the focus to the
+  // widget it landed in; the owner runs it once the press settles and takes
+  // the focus. Returns
   // a number, never 0, when the press settles only once that widget's renderer
   // has handled it: content puts the number on the press, and reports
   // `PressAnswered` and `PressAcked` for it. Returns 0 when it needs nothing
   // more. Content calls `PressFinished` once the press went to its widget.
-  virtual uint64_t PressLanded(WebContents* landed, base::OnceClosure focus) = 0;
+  virtual uint64_t PressLanded(uint64_t press,
+                               WebContents* landed,
+                               base::OnceClosure focus) = 0;
 
   // The press that landed last went to its widget, or was dropped. Keys that
   // waited on presses that settled while it landed go now, after it.

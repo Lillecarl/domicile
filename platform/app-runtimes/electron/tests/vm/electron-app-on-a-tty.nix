@@ -99,6 +99,7 @@ pkgs.testers.runNixOSTest {
     import datetime as dt
     import os
     import re
+    import time
     from PIL import Image
 
     WAIT = dt.timedelta(seconds=300)
@@ -148,6 +149,22 @@ pkgs.testers.runNixOSTest {
         assert any(name.startswith("engine ") for name, _, _ in found.values()), (
             f"no process runs {ENGINE}: {sorted(set(n for n, _, _ in found.values()))}")
         return found
+
+
+    def settled():
+        """`processes()` once they hold still: the same processes in three
+        reads 2 s apart, their memory in all three within 1% of each
+        other. Each side's cost is read so, not as it is still growing."""
+        deadline = time.monotonic() + WAIT.total_seconds()
+        reads = [processes()]
+        while True:
+            machine.sleep(2)
+            reads = (reads + [processes()])[-3:]
+            totals = [sum(pss for _, pss, _ in read.values()) for read in reads]
+            if (len(reads) == 3 and all(set(read) == set(reads[-1]) for read in reads)
+                    and max(totals) - min(totals) <= max(totals) // 100):
+                return reads[-1]
+            assert time.monotonic() < deadline, f"memory never settled: {totals} KiB"
 
 
     def cost(before, after, on_the_engine):
@@ -219,7 +236,7 @@ pkgs.testers.runNixOSTest {
             "grep -l 'domicile open --electron fixture.desktop' "
             "/run/user/1000/domicile*/share/applications/fixture.desktop",
             timeout=WAIT)
-        machine.sleep(20)
+        settled()
 
 
     def a_link_starts_the_app_on_the_engine():
@@ -238,8 +255,7 @@ pkgs.testers.runNixOSTest {
             + " | grep -qx 'copied by fixture'",
             timeout=60,
         )
-        machine.sleep(15)
-        after = processes()
+        after = settled()
         host = {pid for pid in set(after) - set(before) if after[pid][0] == "electron-host"}
         assert host, "electron-host was not running when measured"
         windows = machine.execute(in_the_desk("domicile list-windows --json") + " 2>&1")[1]
@@ -265,8 +281,7 @@ pkgs.testers.runNixOSTest {
             + " >/tmp/electron.log 2>&1 &"
         )
         retry(lambda _: blue_share("on-electron") > 0.1, timeout=WAIT)
-        machine.sleep(15)
-        after = processes()
+        after = settled()
         return (*cost(before, after, on_the_engine=False), engine_renderers(before, after))
 
 

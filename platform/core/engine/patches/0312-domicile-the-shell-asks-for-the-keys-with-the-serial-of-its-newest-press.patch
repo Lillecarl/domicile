@@ -71,10 +71,10 @@ index f24b600fa3179..358c60720661c 100644
    // core/html/domicile/domicile_focus_policy.h.
    void DomicilePressAnswered(bool takes, const String& window);
  
-+  // Domicile: the serial of the newest press on the desk shell this process
-+  // handled (ui::LatencyInfo::domicile_press), or 0. Main thread only. The
-+  // shell asks for the keys with it, so the browser can refuse an ask that a
-+  // newer press made stale.
++  // Domicile: the newest press serial this process handled, or 0. One for the
++  // process: the browser numbers every desk's inputs from one counter. Main
++  // thread, as all widget input is. The shell asks for the keys with it, so
++  // the browser can refuse an ask that a newer press made stale.
 +  static uint64_t DomicileHandledSerial();
 +
    // Process the new cursor and returns true if it has changed from the last

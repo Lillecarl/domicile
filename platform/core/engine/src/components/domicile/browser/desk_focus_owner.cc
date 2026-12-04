@@ -25,7 +25,7 @@ DeskFocusOwner::~DeskFocusOwner() = default;
 void DeskFocusOwner::SetLocked(bool locked) {
   locked_ = locked;
   desk_.SetLocked(locked);
-  TellCompositor();
+  Moved();
 }
 
 void DeskFocusOwner::Requested(const std::string& window,
@@ -52,6 +52,7 @@ void DeskFocusOwner::Closed(const std::string& window) {
   if (compositor_now_ == window) {
     compositor_now_.clear();
   }
+  TellInhibits();
 }
 
 void DeskFocusOwner::Inhibits(const std::string& window, bool inhibits) {
@@ -60,11 +61,12 @@ void DeskFocusOwner::Inhibits(const std::string& window, bool inhibits) {
   } else {
     inhibiting_.erase(window);
   }
+  TellInhibits();
 }
 
 void DeskFocusOwner::LeftPage(const std::string& window) {
   desk_.WindowLeftPage(window);
-  TellCompositor();
+  Moved();
 }
 
 DeskFocus::Serial DeskFocusOwner::PressStarted() {
@@ -215,6 +217,21 @@ void DeskFocusOwner::FocusLeft() {
   }
 }
 
+void DeskFocusOwner::Moved() {
+  TellCompositor();
+  TellInhibits();
+}
+
+void DeskFocusOwner::TellInhibits() {
+  const std::string& window = desk_.KeyWindow();
+  const bool inhibits = !window.empty() && inhibiting_.contains(window);
+  if (inhibits == told_inhibits_) {
+    return;
+  }
+  told_inhibits_ = inhibits;
+  client_->TellInhibits(inhibits);
+}
+
 // The only sender of focus_app and focus_chrome for a press or an ask, so a
 // press on an <app> and the shell's asks for its window are one message. A
 // page that has the keys takes the compositor's keyboard back to the shell.
@@ -261,15 +278,15 @@ void DeskFocusOwner::Pump() {
         if (step->focuses) {
           std::move(focus).Run();
         }
-        TellCompositor();
+        Moved();
         break;
       }
       case DeskFocus::Step::Kind::kGrant:
         Answer(step->grant);
-        TellCompositor();
+        Moved();
         break;
       case DeskFocus::Step::Kind::kCompositor:
-        TellCompositor();
+        Moved();
         break;
       case DeskFocus::Step::Kind::kKey:
         // A press still landing goes to its widget after PressLanded

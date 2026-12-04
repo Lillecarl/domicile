@@ -261,7 +261,6 @@ class ControlChannel : public mojom::ControlChannel {
                        bool while_inhibited,
                        base::TimeDelta longest) override;
   void UngrabModifierTap(mojom::TapModifier modifier) override;
-  void KeyboardWindowInhibitsShortcuts(bool inhibits) override;
 
   // The channel of shell frame `page`, or null. On this channel's sequence
   // only: the desk's focus owner posts here to reach it.
@@ -277,6 +276,11 @@ class ControlChannel : public mojom::ControlChannel {
   // From the owner: tells the page that it refused its ask for `app_id`'s
   // window, or for the shell (empty).
   void TellFocusRefused(const std::string& app_id);
+  // Whether the window the desk's focus owner gave the keys holds a shortcuts
+  // inhibitor. Its grabbed gestures and modifier taps then go to the window,
+  // as its grabbed chords go to it as keys. See DeskGestures::SetInhibited
+  // and DeskModifierTaps::SetInhibited.
+  void SetKeyboardWindowInhibits(bool inhibits);
   void PointerMotion(const std::string& app_id,
                      double x,
                      double y,

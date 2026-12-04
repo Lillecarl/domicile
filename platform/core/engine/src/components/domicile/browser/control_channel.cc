@@ -856,7 +856,7 @@ void ControlChannel::UngrabModifierTap(mojom::TapModifier modifier) {
   DeskModifierTaps::Get().Ungrab(taps_, TapModifierFromMojo(modifier));
 }
 
-void ControlChannel::KeyboardWindowInhibitsShortcuts(bool inhibits) {
+void ControlChannel::SetKeyboardWindowInhibits(bool inhibits) {
   // Recorded here, for GrabGesture's reason.
   DeskGestures::Get().SetInhibited(gestures_, inhibits);
   DeskModifierTaps::Get().SetInhibited(taps_, inhibits);

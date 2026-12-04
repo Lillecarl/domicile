@@ -4,6 +4,7 @@
 #include "components/domicile/browser/desk_focus.h"
 
 #include <iterator>
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -32,43 +33,52 @@ bool DeskFocus::Key(KeyId key) {
   return false;
 }
 
-DeskFocus::Settled DeskFocus::PressLanded(Landed where) {
+void DeskFocus::PressLanded(Landed where) {
   for (auto& entry : waiting_) {
     auto* press = std::get_if<PressMark>(&entry);
     if (press && press->state == PressMark::State::kTargeting) {
       press->where = where;
       press->state = where == Landed::kShell ? PressMark::State::kAnswering
                                              : PressMark::State::kSettled;
-      return Drain();
+      return;
     }
   }
   // The router reports only presses it was told of.
   NOTREACHED();
 }
 
-DeskFocus::Settled DeskFocus::PressAnswered(ShellAnswer answer) {
+void DeskFocus::PressAnswered(ShellAnswer answer) {
   for (auto& entry : waiting_) {
     auto* press = std::get_if<PressMark>(&entry);
     if (press && press->state == PressMark::State::kAnswering) {
       press->answer = std::move(answer);
       press->state = PressMark::State::kSettled;
-      return Drain();
+      return;
     }
   }
   // Content answers only presses that landed on the shell.
   NOTREACHED();
 }
 
-DeskFocus::Settled DeskFocus::Request(std::string window, Serial serial) {
+void DeskFocus::Request(std::string window, Serial serial) {
   RequestMark request{.window = std::move(window), .serial = serial};
   for (auto at = waiting_.begin(); at != waiting_.end(); ++at) {
     const auto* press = std::get_if<PressMark>(&*at);
     if (press && press->serial == serial) {
-      waiting_.insert(std::next(at), std::move(request));
-      return Settled();
+      // After the asks for this press that came before it.
+      auto after = std::next(at);
+      while (after != waiting_.end()) {
+        const auto* earlier = std::get_if<RequestMark>(&*after);
+        if (!earlier || earlier->serial != serial) {
+          break;
+        }
+        ++after;
+      }
+      waiting_.insert(after, std::move(request));
+      return;
     }
   }
-  return Settled{.grants = {Decide(request)}};
+  waiting_.push_back(std::move(request));
 }
 
 DeskFocus::Grant DeskFocus::Decide(const RequestMark& request) {
@@ -84,28 +94,33 @@ DeskFocus::Grant DeskFocus::Decide(const RequestMark& request) {
   return grant;
 }
 
-DeskFocus::Settled DeskFocus::Drain() {
-  Settled settled;
+std::optional<DeskFocus::Step> DeskFocus::Next() {
   while (!waiting_.empty()) {
+    std::optional<Step> step;
     if (const KeyId* key = std::get_if<KeyId>(&waiting_.front())) {
-      settled.released.push_back(*key);
+      step = Step{.kind = Step::Kind::kKey, .key = *key};
     } else if (const auto* request =
                    std::get_if<RequestMark>(&waiting_.front())) {
-      settled.grants.push_back(Decide(*request));
+      step = Step{.kind = Step::Kind::kGrant, .grant = Decide(*request)};
+    } else if (auto* line = std::get_if<CompositorMark>(&waiting_.front())) {
+      Focused(std::move(line->window));
     } else {
       const PressMark& press = std::get<PressMark>(waiting_.front());
       if (press.state != PressMark::State::kSettled) {
-        break;
+        return std::nullopt;
       }
       const bool focuses = Apply(press);
       if (focuses) {
         focused_by_ = press.serial;
       }
-      settled.focuses.push_back(focuses);
+      step = Step{.kind = Step::Kind::kPress, .focuses = focuses};
     }
     waiting_.pop_front();
+    if (step.has_value()) {
+      return step;
+    }
   }
-  return settled;
+  return std::nullopt;
 }
 
 bool DeskFocus::Apply(const PressMark& press) {
@@ -156,6 +171,14 @@ void DeskFocus::FocusWindow(std::string window) {
 }
 
 void DeskFocus::CompositorFocused(std::string window) {
+  if (!waiting_.empty()) {
+    waiting_.push_back(CompositorMark{.window = std::move(window)});
+    return;
+  }
+  Focused(std::move(window));
+}
+
+void DeskFocus::Focused(std::string window) {
   if (holder_ == Holder::kGuest) {
     return;
   }

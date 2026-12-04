@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include <deque>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -24,7 +25,9 @@ namespace domicile {
 // both are known waits, so it goes where the press sent the focus.
 //
 // Presses settle in the order they started, so a key between two presses
-// follows the first.
+// follows the first. What settled comes out one step at a time (`Next`), each
+// applied as it is taken, so a key goes before anything after it moves the
+// focus.
 //
 // One per desk page, on the UI thread.
 class DeskFocus {
@@ -70,18 +73,23 @@ class DeskFocus {
     bool operator==(const ShellAnswer&) const = default;
   };
 
-  // What became known.
-  struct Settled {
-    // Each press that settled, oldest first: whether it moves the focus to
-    // the widget it landed in.
-    std::vector<bool> focuses;
-    // The keys that waited on those presses, oldest first. They go after the
-    // focus moved.
-    std::vector<KeyId> released;
-    // The focus requests decided, oldest first.
-    std::vector<Grant> grants;
+  // One thing that became known, in input order.
+  struct Step {
+    enum class Kind {
+      // A press settled. `focuses`: it moves the focus to the widget it
+      // landed in.
+      kPress,
+      // `key`, which waited, goes now.
+      kKey,
+      // A focus request was decided.
+      kGrant,
+    };
+    Kind kind = Kind::kPress;
+    bool focuses = false;
+    KeyId key = 0;
+    Grant grant;
 
-    bool operator==(const Settled&) const = default;
+    bool operator==(const Step&) const = default;
   };
 
   DeskFocus();
@@ -98,13 +106,17 @@ class DeskFocus {
 
   // The oldest press still being targeted landed. A press on the shell
   // settles once the shell answers it, and every press after it waits.
-  Settled PressLanded(Landed where);
+  void PressLanded(Landed where);
 
   // The shell answered the oldest press on it that waits for an answer.
-  Settled PressAnswered(ShellAnswer answer);
+  void PressAnswered(ShellAnswer answer);
 
-  // True if `key` goes now. False if it waits behind a press; a later
-  // `PressLanded` or `PressAnswered` releases it.
+  // The next step that became known, applied: the focus moves, or a request
+  // is decided, as it is taken. Nothing while the next thing waits for a
+  // press. The caller takes every step after each call above.
+  std::optional<Step> Next();
+
+  // True if `key` goes now. False if it waits; `Next` gives it back.
   bool Key(KeyId key);
 
   // The window whose keys leave from the browser, or empty: then a key goes to
@@ -117,15 +129,17 @@ class DeskFocus {
   // The shell asks to give `window` the keys, or its own document (empty),
   // having handled every input up to `serial`. Granted unless a press that
   // focused settled after that input. A request for a press still settling
-  // is decided right after that press, before any input after it.
-  Settled Request(std::string window, Serial serial);
+  // is decided right after that press, before any input after it; any other
+  // after the inputs that came before it. `Next` gives the grant.
+  void Request(std::string window, Serial serial);
 
   // The compositor moved its keyboard to `window`, or to the shell (empty),
   // on its own: a window opened, or the one with the keys closed. A page that
-  // has the keys keeps them.
+  // has the keys keeps them. Keys that wait go where the focus was.
   void CompositorFocused(std::string window);
 
-  // `window` left the desk.
+  // `window` left the desk. If it has the keys, the shell takes them, for the
+  // keys that wait too.
   void WindowClosed(const std::string& window);
 
   // The shell's page stopped showing `window`. Its keys go back to the shell.
@@ -133,7 +147,8 @@ class DeskFocus {
 
   // Whether the desk is locked, as the compositor last said. While it is, a
   // press on a page or a window moves nothing: the shell keeps the keys, and
-  // the lock screen takes the passphrase.
+  // the lock screen takes the passphrase. It applies at once, to keys that
+  // wait too.
   void SetLocked(bool locked);
 
  private:
@@ -153,17 +168,21 @@ class DeskFocus {
     Serial serial = 0;
   };
 
-  // Moves the presses at the front that settled, and the keys behind them,
-  // out of `waiting_`, in order.
-  Settled Drain();
+  // The compositor focused `window` while keys waited.
+  struct CompositorMark {
+    std::string window;
+  };
+
   // What the settled press `press` does to the focus.
   bool Apply(const PressMark& press);
   Grant Decide(const RequestMark& request);
+  void Focused(std::string window);
   void Hold(Holder holder, std::string window);
 
-  // Unsettled presses, the keys and requests behind them, oldest first.
-  // Empty or starting with a press.
-  std::deque<std::variant<PressMark, KeyId, RequestMark>> waiting_;
+  // Unsettled presses, and the keys, requests and lines behind them, oldest
+  // first. Between calls to `Next`, empty or starting with an unsettled press.
+  std::deque<std::variant<PressMark, KeyId, RequestMark, CompositorMark>>
+      waiting_;
   Serial next_serial_ = 1;
   // The serial of the newest press that settled and focused.
   Serial focused_by_ = 0;

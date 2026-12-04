@@ -128,6 +128,9 @@ class DeskFocus {
   // `window` left the desk.
   void WindowClosed(const std::string& window);
 
+  // The shell's page stopped showing `window`. Its keys go back to the shell.
+  void WindowLeftPage(const std::string& window);
+
   // Whether the desk is locked, as the compositor last said. While it is, a
   // press on a page or a window moves nothing: the shell keeps the keys, and
   // the lock screen takes the passphrase.

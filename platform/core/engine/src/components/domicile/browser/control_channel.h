@@ -122,6 +122,32 @@ void SetBrowserProfilesSink(BrowserProfilesSink sink);
 using DeskLockedSink = base::RepeatingCallback<void(const Page&, bool)>;
 void SetDeskLockedSink(DeskLockedSink sink);
 
+// What a shell page's channel tells the desk's focus owner, which holds which
+// window has the keys. See chrome/browser/domicile/domicile_desk_focus.h.
+struct DeskFocusLine {
+  enum class Kind {
+    // The shell gave `window` the keys (`focusApp`), or took them (empty).
+    kShellFocused,
+    // The compositor moved its keyboard to `window`, or to the shell (empty).
+    kCompositorFocused,
+    // `window` holds a shortcuts inhibitor, or let it go (`inhibits`).
+    kInhibits,
+    // `window` left the desk.
+    kClosed,
+  };
+  Kind kind = Kind::kShellFocused;
+  std::string window;
+  bool inhibits = false;
+
+  friend bool operator==(const DeskFocusLine&, const DeskFocusLine&) = default;
+};
+
+// How those words reach the owner, with the shell frame whose channel heard
+// them. Process-wide as DeskLockedSink, and set the same way.
+using DeskFocusSink =
+    base::RepeatingCallback<void(const Page&, const DeskFocusLine&)>;
+void SetDeskFocusSink(DeskFocusSink sink);
+
 // How the desk's spell checking reaches the browser's profiles. Process-wide
 // as BrowserProfilesSink: //chrome sets it once with SetSpellcheckSink, before
 // any channel; a test sets one and gives it back with a null sink. See
@@ -235,6 +261,15 @@ class ControlChannel : public mojom::ControlChannel {
   void UngrabModifierTap(mojom::TapModifier modifier) override;
   void KeyboardWindowInhibitsShortcuts(bool inhibits) override;
   void Key(const std::string& app_id, uint32_t keycode, bool pressed) override;
+
+  // The channel of shell frame `page`, or null. On this channel's sequence
+  // only: the desk's focus owner posts here to reach it.
+  static ControlChannel* ForPage(const Page& page);
+  // From the desk's focus owner, which decided it: gives `app_id` the
+  // keyboard, or the shell (empty), and does not tell the owner back.
+  void SendFocus(const std::string& app_id);
+  // From the owner: a key for `app_id`'s window.
+  void SendKey(const std::string& app_id, uint32_t keycode, bool pressed);
   void PointerMotion(const std::string& app_id,
                      double x,
                      double y,

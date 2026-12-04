@@ -822,6 +822,76 @@ TEST_F(ControlChannelTest, TheLockReachesTheBrowserWithThePage) {
   SetDeskLockedSink(DeskLockedSink());
 }
 
+// The desk's focus owner holds which window has the keys, in the browser, so
+// it hears every word that moves them: the shell's own asks, the compositor's
+// moves, an inhibitor, and a window closing, with the frame whose channel
+// heard it.
+TEST_F(ControlChannelTest, WhatMovesTheKeysReachesTheBrowserWithThePage) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page& page, const DeskFocusLine& line) {
+        EXPECT_EQ(page, Page{});
+        heard.push_back(line);
+      }));
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1");
+  control_->FocusChrome();
+  control_.FlushForTesting();
+
+  Say("{\"type\":\"focus_changed\",\"app_id\":\"app-2\"}\n"
+      "{\"type\":\"focus_changed\"}\n"
+      "{\"type\":\"app_inhibits_shortcuts\",\"app_id\":\"app-2\","
+      "\"inhibits\":true}\n"
+      "{\"type\":\"app_closed\",\"app_id\":\"app-2\"}\n"
+      "{\"type\":\"locked\",\"locked\":false}\n");
+  EXPECT_TRUE(client_.locked_.Wait());
+
+  using Kind = DeskFocusLine::Kind;
+  EXPECT_EQ(heard,
+            (std::vector<DeskFocusLine>{
+                {.kind = Kind::kShellFocused, .window = "app-1"},
+                {.kind = Kind::kShellFocused},
+                {.kind = Kind::kCompositorFocused, .window = "app-2"},
+                {.kind = Kind::kCompositorFocused},
+                {.kind = Kind::kInhibits, .window = "app-2", .inhibits = true},
+                {.kind = Kind::kClosed, .window = "app-2"},
+            }));
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// The owner sends a window's keys and focus from the browser, through the
+// channel of the page it owns, so they reach the compositor in input order.
+TEST_F(ControlChannelTest, ThePagesChannelIsFoundByItsPage) {
+  ASSERT_NE(ControlChannel::ForPage(Page{}), nullptr);
+  EXPECT_EQ(ControlChannel::ForPage(Page{.process = 1, .frame = 2}), nullptr);
+  control_.reset();
+  base::RunLoop().RunUntilIdle();
+  EXPECT_EQ(ControlChannel::ForPage(Page{}), nullptr);
+}
+
+// The owner decided the focus it sends, so it does not hear it back as the
+// shell's ask.
+TEST_F(ControlChannelTest, TheOwnersFocusReachesTheCompositorOnly) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->SendFocus("app-1");
+  channel->SendKey("app-1", 30, true);
+  channel->SendFocus("");
+
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","type":"focus_app"})");
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+  EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
+  EXPECT_TRUE(heard.empty());
+  SetDeskFocusSink(DeskFocusSink());
+}
+
 // A compositor that exits takes its windows and the page's system calls with
 // it. The page hears each window close and each call end, then dials the next
 // compositor and hears that it changed. See "A compositor restart" in

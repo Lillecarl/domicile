@@ -559,6 +559,7 @@ class MODULES_EXPORT DomicileHost final
   void ShellConfig(const String& config) override;
   void FocusChanged(const String& app_id) override;
   void WindowKeyDelivered(const String& app_id) override;
+  void FocusRefused(const String& app_id) override;
   void FocusRequested(const String& app_id) override;
   void System(const String& message) override;
   void PortalRequests(const String& message) override;

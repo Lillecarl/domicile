@@ -276,10 +276,6 @@ class ControlChannel : public mojom::ControlChannel {
                        base::TimeDelta longest) override;
   void UngrabModifierTap(mojom::TapModifier modifier) override;
   void KeyboardWindowInhibitsShortcuts(bool inhibits) override;
-  void Key(const std::string& app_id,
-           uint32_t keycode,
-           bool pressed,
-           mojom::KeyModifiersPtr modifiers) override;
 
   // The channel of shell frame `page`, or null. On this channel's sequence
   // only: the desk's focus owner posts here to reach it.
@@ -287,8 +283,8 @@ class ControlChannel : public mojom::ControlChannel {
   // From the desk's focus owner, which decided it: gives `app_id` the
   // keyboard, or the shell (empty), and does not tell the owner back.
   void SendFocus(const std::string& app_id);
-  // From the owner, or the shell's `Key`: a key for `app_id`'s window, with
-  // the modifiers the shell saw, if it says.
+  // From the owner: a key for `app_id`'s window, with the modifiers held
+  // where the compositor may not know them, if it says.
   void SendKey(const std::string& app_id,
                uint32_t keycode,
                bool pressed,

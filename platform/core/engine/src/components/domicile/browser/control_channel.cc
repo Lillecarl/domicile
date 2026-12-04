@@ -888,13 +888,6 @@ void ControlChannel::KeyboardWindowInhibitsShortcuts(bool inhibits) {
   DeskModifierTaps::Get().SetInhibited(taps_, inhibits);
 }
 
-void ControlChannel::Key(const std::string& app_id,
-                         uint32_t keycode,
-                         bool pressed,
-                         mojom::KeyModifiersPtr modifiers) {
-  SendKey(app_id, keycode, pressed, std::move(modifiers));
-}
-
 void ControlChannel::PointerMotion(const std::string& app_id,
                                    double x,
                                    double y,

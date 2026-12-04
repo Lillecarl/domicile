@@ -1087,18 +1087,20 @@ TEST_F(ControlChannelTest, AKeysModifiersReachTheCompositor) {
   control_->SetClient(client_.BindRemote());
   control_.FlushForTesting();
   EXPECT_EQ(Heard(), kHello);
-  control_->Key("app-1", 30, true,
-                mojom::KeyModifiers::New(/*alt=*/false, /*alt_gr=*/false,
-                                         /*caps_lock=*/true, /*ctrl=*/false,
-                                         /*logo=*/false, /*num_lock=*/true,
-                                         /*shift=*/true));
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->SendKey("app-1", 30, true,
+                   mojom::KeyModifiers::New(/*alt=*/false, /*alt_gr=*/false,
+                                            /*caps_lock=*/true, /*ctrl=*/false,
+                                            /*logo=*/false, /*num_lock=*/true,
+                                            /*shift=*/true));
   EXPECT_EQ(Heard(),
             "{\"app_id\":\"app-1\",\"keycode\":30,\"modifiers\":{"
             "\"alt\":false,\"alt_gr\":false,\"caps_lock\":true,"
             "\"ctrl\":false,\"logo\":false,\"num_lock\":true,"
             "\"shift\":true},\"pressed\":true,\"type\":\"key\"}");
 
-  control_->Key("app-1", 30, false, nullptr);
+  channel->SendKey("app-1", 30, false, nullptr);
   EXPECT_EQ(Heard(),
             "{\"app_id\":\"app-1\",\"keycode\":30,\"pressed\":false,"
             "\"type\":\"key\"}");

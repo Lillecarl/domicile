@@ -669,7 +669,7 @@ class FrameSinkBrokerTest : public testing::Test {
         base::BindRepeating(&FrameSinkBrokerTest::SignalSyncToken,
                             base::Unretained(this)),
         kMaxFds);
-    page_ = broker_->NewEmbedRequester();
+    page_ = broker_->NewEmbedRequester(Page());
   }
 
   // Fake for the browser's windows: display 7's window is the page's, unless
@@ -972,7 +972,7 @@ TEST_F(FrameSinkBrokerTest, ARendererEmbedsUnderItsOwnFrameSink) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
 
   base::test::TestFuture<const std::optional<viz::FrameSinkId>&> embedded;
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
@@ -988,7 +988,7 @@ TEST_F(FrameSinkBrokerTest, ARendererNamingAnotherRenderersFrameSinkIsBad) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id() + 1);
+                kPageFrameSinkId.client_id() + 1, Page());
 
   mojo::test::BadMessageObserver bad_message;
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
@@ -1005,7 +1005,7 @@ TEST_F(FrameSinkBrokerTest, ARendererSendingANonsenseZoomIsBad) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
 
   mojo::test::BadMessageObserver bad_message;
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
@@ -1036,7 +1036,7 @@ TEST_F(FrameSinkBrokerTest, ARendererHearsWhenItsProducerDisconnects) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   base::test::TestFuture<mojom::FrameSinkEnd> lost;
   page->WaitForEnd(lost_id, lost.GetCallback());
   base::test::TestFuture<mojom::FrameSinkEnd> kept;
@@ -1209,10 +1209,10 @@ TEST_F(FrameSinkBrokerTest, AWaitingEmbedIsDroppedWithItsPage) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> gone_page;
   provider.Bind(gone_page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   mojo::Remote<mojom::ExternalSurfaceProvider> kept_page;
   provider.Bind(kept_page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
 
   gone_page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
                    kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom,
@@ -1250,7 +1250,7 @@ TEST_F(FrameSinkBrokerTest, AProducerHearsWhenNoElementShowsItsSurface) {
   BrokerASink(remote, sink_client, sink, observer.BindRemote());
   RunUntilIdle();
 
-  const uint64_t other_page = broker()->NewEmbedRequester();
+  const uint64_t other_page = broker()->NewEmbedRequester(Page());
   broker()->Embed(page_, kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
                   kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom,
                   base::DoNothing());
@@ -1279,7 +1279,7 @@ TEST_F(FrameSinkBrokerTest, AnElementThatGoesNoLongerShowsItsSurface) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
               kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom, base::DoNothing());
   RunUntilIdle();
@@ -1300,7 +1300,7 @@ TEST_F(FrameSinkBrokerTest, APageSaysItsElementLeftThePage) {
   ExternalSurfaceProvider provider(broker());
   mojo::Remote<mojom::ExternalSurfaceProvider> page;
   provider.Bind(page.BindNewPipeAndPassReceiver(),
-                kPageFrameSinkId.client_id());
+                kPageFrameSinkId.client_id(), Page());
   page->Embed(kTestApp, kPageFrameSinkId, AllocateLocalSurfaceId(),
               kEmbeddedSize, kEmbeddedScale, kEmbeddedZoom, base::DoNothing());
   page->SetShown(false);

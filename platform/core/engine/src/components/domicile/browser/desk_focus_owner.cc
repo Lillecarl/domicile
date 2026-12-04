@@ -137,6 +137,9 @@ bool DeskFocusOwner::KeyMustWait() {
 
 void DeskFocusOwner::HoldKey(base::OnceClosure send) {
   CHECK(waiting_key_.has_value());
+  // The focus guards read this line: it proves a key raced a press.
+  VLOG(1) << "domicile: key " << *waiting_key_
+          << " waits for a press to settle";
   held_.emplace(*waiting_key_, std::move(send));
   waiting_key_.reset();
 }

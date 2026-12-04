@@ -1,0 +1,711 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+#include "components/domicile/browser/desk_focus_owner.h"
+
+#include <stdint.h>
+
+#include <algorithm>
+#include <array>
+#include <deque>
+#include <map>
+#include <optional>
+#include <ostream>
+#include <random>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "components/domicile/browser/desk_focus.h"
+#include "components/domicile/browser/desk_serial.h"
+#include "components/domicile/browser/shortcut_registry.h"
+#include "testing/gtest/include/gtest/gtest.h"
+
+namespace domicile {
+namespace {
+
+using Landed = DeskFocus::Landed;
+using KeyEvent = DeskFocusOwner::KeyEvent;
+using ShellAnswer = DeskFocus::ShellAnswer;
+
+constexpr Page kShellPage{1, 1};
+// evdev KEY_A. Alt+A is grabbed `whileInhibited`, Ctrl+A is not.
+constexpr uint32_t kA = 30;
+
+// Where a key went.
+struct Where {
+  enum class To { kShell, kGuest, kWindow, kTaken };
+  To to = To::kShell;
+  std::string window;
+
+  bool operator==(const Where&) const = default;
+};
+
+void PrintTo(const Where& where, std::ostream* out) {
+  switch (where.to) {
+    case Where::To::kShell:
+      *out << "the shell";
+      break;
+    case Where::To::kGuest:
+      *out << "a guest";
+      break;
+    case Where::To::kWindow:
+      *out << "window " << where.window;
+      break;
+    case Where::To::kTaken:
+      *out << "nowhere (a chord)";
+      break;
+  }
+}
+
+// A shell page as content, the shell's renderer and the compositor see it,
+// around a real owner and a real shortcut registry.
+class World : public DeskFocusOwner::Client {
+ public:
+  World()
+      : channel_(registry_.AddChannel(kShellPage, base::DoNothing(),
+                                      base::DoNothing(), base::DoNothing())),
+        owner_(*this, registry_, /*locked=*/false) {
+    registry_.Grab(channel_, Chord{.keycode = kA, .alt = true},
+                   /*while_inhibited=*/true);
+    registry_.Grab(channel_, Chord{.keycode = kA, .ctrl = true});
+  }
+
+  DeskFocusOwner& owner() { return owner_; }
+
+  // Content lands the oldest press and hands it to its widget.
+  uint64_t Land(Landed where) {
+    const uint64_t number = owner_.PressLanded(
+        where, base::BindOnce(&World::Focus, base::Unretained(this), where));
+    owner_.PressFinished();
+    return number;
+  }
+
+  // A person types key `key`. Content sends it now, or holds it.
+  void Type(size_t key, const KeyEvent& event) {
+    if (owner_.KeyMustWait()) {
+      ++waited_;
+      owner_.HoldKey(base::BindOnce(&World::Deliver, base::Unretained(this),
+                                    key, event));
+      return;
+    }
+    Deliver(key, event);
+  }
+
+  // The glue focuses the shell's page as the desk locks.
+  void Lock(bool locked) {
+    locked_ = locked;
+    owner_.SetLocked(locked);
+    if (locked) {
+      focus_ = Where::To::kShell;
+    }
+  }
+
+  const std::map<size_t, std::vector<Where>>& delivered() const {
+    return delivered_;
+  }
+  const std::vector<size_t>& delivery_order() const { return order_; }
+  const std::vector<std::string>& locked_sends() const {
+    return locked_sends_;
+  }
+  int waited() const { return waited_; }
+
+  // DeskFocusOwner::Client:
+  Page ShellPage() const override { return kShellPage; }
+  void SendFocus(const std::string& window) override {}
+  void TellFocusRefused(const std::string& window) override {}
+  void SendKey(const std::string& window,
+               uint32_t keycode,
+               bool down,
+               bool delivered) override {
+    if (locked_ && down) {
+      locked_sends_.push_back(window);
+    }
+    sent_to_ = window;
+  }
+
+ private:
+  void Focus(Landed where) {
+    focus_ = where == Landed::kGuest ? Where::To::kGuest : Where::To::kShell;
+  }
+
+  void Deliver(size_t key, const KeyEvent& event) {
+    sent_to_.reset();
+    Where where;
+    if (!owner_.TakeKey(event)) {
+      where.to = focus_;
+    } else if (sent_to_.has_value()) {
+      where = Where{.to = Where::To::kWindow, .window = *sent_to_};
+    } else {
+      where.to = Where::To::kTaken;
+    }
+    delivered_[key].push_back(where);
+    order_.push_back(key);
+  }
+
+  ShortcutRegistry registry_;
+  const ShortcutRegistry::ChannelId channel_;
+  DeskFocusOwner owner_;
+  bool locked_ = false;
+  // The widget content focused last.
+  Where::To focus_ = Where::To::kShell;
+  std::optional<std::string> sent_to_;
+  std::map<size_t, std::vector<Where>> delivered_;
+  std::vector<size_t> order_;
+  std::vector<std::string> locked_sends_;
+  int waited_ = 0;
+};
+
+// One thing in the order the person and the shell made it: an input, or a
+// line from the shell or the compositor.
+struct Step {
+  enum class Kind {
+    kPress,
+    kKey,
+    kRequest,
+    kCompositorFocused,
+    kClosed,
+    kLeftPage,
+    kInhibits,
+    kLock,
+  };
+  Kind kind = Kind::kKey;
+  // After how many inputs it falls. At the same count: the input, then the
+  // asks for that input while it still settled, then other lines, each in
+  // the order they arrived.
+  size_t after = 0;
+  int phase = 0;
+  size_t seq = 0;
+  // kPress: where it landed, and the shell's answer as the owner had it when
+  // the press settled.
+  Landed where = Landed::kNowhere;
+  std::optional<ShellAnswer> answer;
+  // kKey.
+  size_t key = 0;
+  KeyEvent event;
+  // The lines.
+  std::string window;
+  DeskFocus::Serial serial = 0;
+  bool flag = false;
+};
+
+// A random interleaving of presses, landings, the shell's answers and acks,
+// keys, and lines from the shell and the compositor, played against one
+// owner. Every press, answer and line comes late by a random amount.
+class Interleaving {
+ public:
+  // DeskSerial is process-wide: a run starts from no input, as its owner does.
+  explicit Interleaving(uint64_t seed) : random_(seed) { DeskSerial::Set(0); }
+
+  void Act() {
+    switch (Pick(15)) {
+      case 0:
+      case 1:
+        StartPress();
+        break;
+      case 2:
+      case 3:
+        LandPress();
+        break;
+      case 4:
+        AnswerPress();
+        break;
+      case 5:
+      case 6:
+        AckPress();
+        break;
+      case 7:
+        DeliverRequest();
+        break;
+      case 8:
+        requests_.push_back({Window(), DeskSerial::Current()});
+        Log() << "the shell will ask for \"" << requests_.back().first
+              << "\" at " << requests_.back().second;
+        break;
+      case 9:
+      case 10:
+        PressKey();
+        break;
+      case 11:
+        ReleaseKey();
+        break;
+      case 12:
+        CompositorFocused();
+        break;
+      case 13:
+        WindowLine();
+        break;
+      case 14:
+        Rare();
+        break;
+    }
+  }
+
+  // Everything late arrives.
+  void Flush() {
+    while (!targeting_.empty()) {
+      LandPress();
+    }
+    while (AnswerPress()) {
+    }
+    for (size_t press : answering_) {
+      if (!presses_[press].acked) {
+        Ack(press);
+      }
+    }
+    while (!requests_.empty()) {
+      DeliverRequest();
+    }
+  }
+
+  World& world() { return world_; }
+  size_t keys() const { return keys_; }
+  const std::map<size_t, size_t>& pressed_by() const { return pressed_by_; }
+  std::string Trace() const { return trace_.str(); }
+
+  // The same steps in the order the person and the shell made them, each
+  // press settled before the next input: what no delay gives.
+  std::map<size_t, Where> Replay() const {
+    std::vector<Step> order = script_;
+    std::ranges::stable_sort(order, {}, [](const Step& step) {
+      return std::tuple(step.after, step.phase, step.seq);
+    });
+    World world;
+    for (const Step& step : order) {
+      switch (step.kind) {
+        case Step::Kind::kPress: {
+          world.owner().PressStarted();
+          const uint64_t number = world.Land(step.where);
+          if (number != 0) {
+            if (step.answer.has_value()) {
+              world.owner().PressAnswered(number, step.answer->takes,
+                                          step.answer->window);
+            }
+            world.owner().PressAcked(number);
+          }
+          break;
+        }
+        case Step::Kind::kKey:
+          world.Type(step.key, step.event);
+          break;
+        case Step::Kind::kRequest:
+          world.owner().Requested(step.window, step.serial);
+          break;
+        case Step::Kind::kCompositorFocused:
+          world.owner().CompositorFocused(step.window);
+          break;
+        case Step::Kind::kClosed:
+          world.owner().Closed(step.window);
+          break;
+        case Step::Kind::kLeftPage:
+          world.owner().LeftPage(step.window);
+          break;
+        case Step::Kind::kInhibits:
+          world.owner().Inhibits(step.window, step.flag);
+          break;
+        case Step::Kind::kLock:
+          world.Lock(step.flag);
+          break;
+      }
+    }
+    EXPECT_EQ(world.waited(), 0) << "a key waited with no press settling";
+    std::map<size_t, Where> where;
+    for (const auto& [key, went] : world.delivered()) {
+      where[key] = went.front();
+    }
+    return where;
+  }
+
+ private:
+  struct Press {
+    DeskFocus::Serial serial = 0;
+    // Its index among the inputs.
+    size_t input = 0;
+    // Its index in `script_`.
+    size_t step = 0;
+    bool landed = false;
+    // Not 0 for a press on the shell: it waits for an answer and an ack.
+    uint64_t number = 0;
+    bool answered = false;
+    bool acked = false;
+  };
+
+  size_t Pick(size_t count) {
+    return std::uniform_int_distribution<size_t>(0, count - 1)(random_);
+  }
+
+  std::string Window() {
+    static constexpr std::array<const char*, 3> kWindows = {"", "term", "foot"};
+    return kWindows.at(Pick(kWindows.size()));
+  }
+
+  std::ostream& Log() {
+    trace_ << "\n  ";
+    return trace_;
+  }
+
+  bool Settled(size_t press) const {
+    return presses_[press].landed &&
+           (presses_[press].number == 0 || presses_[press].acked);
+  }
+
+  // The input before which a line the owner applies at once falls: the oldest
+  // press not yet settled, as the keys behind it still wait.
+  size_t AtOnce() const {
+    for (size_t press = 0; press < presses_.size(); ++press) {
+      if (!Settled(press)) {
+        return presses_[press].input;
+      }
+    }
+    return inputs_;
+  }
+
+  void Line(Step step, size_t after, int phase = 2) {
+    step.after = after;
+    step.phase = phase;
+    step.seq = lines_++;
+    script_.push_back(std::move(step));
+  }
+
+  void StartPress() {
+    size_t unsettled = 0;
+    for (size_t press = 0; press < presses_.size(); ++press) {
+      unsettled += Settled(press) ? 0 : 1;
+    }
+    if (unsettled >= 4) {
+      return;
+    }
+    const size_t input = inputs_++;
+    const DeskFocus::Serial serial = world_.owner().PressStarted();
+    presses_.push_back(
+        Press{.serial = serial, .input = input, .step = script_.size()});
+    script_.push_back(Step{.kind = Step::Kind::kPress, .after = input + 1});
+    targeting_.push_back(presses_.size() - 1);
+    Log() << "press " << serial << " starts";
+  }
+
+  void LandPress() {
+    if (targeting_.empty()) {
+      return;
+    }
+    const size_t index = targeting_.front();
+    targeting_.pop_front();
+    Press& press = presses_[index];
+    const Landed where = static_cast<Landed>(Pick(3));
+    script_[press.step].where = where;
+    Log() << "press " << press.serial << " lands on "
+          << (where == Landed::kGuest   ? "a guest"
+              : where == Landed::kShell ? "the shell"
+                                        : "nothing");
+    press.number = world_.Land(where);
+    press.landed = true;
+    EXPECT_EQ(press.number != 0, where == Landed::kShell);
+    if (press.number != 0) {
+      answering_.push_back(index);
+    }
+  }
+
+  // The shell's renderer answers its presses in order, or says nothing.
+  bool AnswerPress() {
+    for (size_t index : answering_) {
+      Press& press = presses_[index];
+      if (press.answered) {
+        continue;
+      }
+      press.answered = true;
+      std::optional<ShellAnswer> answer;
+      switch (Pick(4)) {
+        case 0:
+          break;
+        case 1:
+          answer = ShellAnswer{.takes = false};
+          break;
+        case 2:
+          answer = ShellAnswer{.takes = true};
+          break;
+        case 3:
+          answer = ShellAnswer{.takes = true, .window = Window()};
+          // An <app> pressed: the shell asks for its window too.
+          requests_.push_back({answer->window, press.serial});
+          break;
+      }
+      if (answer.has_value()) {
+        world_.owner().PressAnswered(press.number, answer->takes,
+                                     answer->window);
+        script_[press.step].answer = answer;
+        Log() << "the shell answers press " << press.serial
+              << (answer->takes ? " takes \"" : " keeps \"") << answer->window
+              << "\"";
+      } else {
+        Log() << "the shell says nothing of press " << press.serial;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Acks come in any order.
+  void AckPress() {
+    std::vector<size_t> ready;
+    for (size_t index : answering_) {
+      if (presses_[index].answered && !presses_[index].acked) {
+        ready.push_back(index);
+      }
+    }
+    if (!ready.empty()) {
+      Ack(ready[Pick(ready.size())]);
+    }
+  }
+
+  void Ack(size_t index) {
+    Press& press = presses_[index];
+    press.answered = true;
+    press.acked = true;
+    Log() << "press " << press.serial << " is acked";
+    world_.owner().PressAcked(press.number);
+  }
+
+  void DeliverRequest() {
+    if (requests_.empty()) {
+      return;
+    }
+    const auto [window, serial] = requests_.front();
+    requests_.pop_front();
+    // An ask for a press still settling is that press's own: it falls right
+    // after it, before the lines that came while the press settled.
+    size_t after = inputs_;
+    int phase = 2;
+    for (size_t index = 0; index < presses_.size(); ++index) {
+      bool waits = false;
+      for (size_t before = 0; before <= index; ++before) {
+        waits = waits || !Settled(before);
+      }
+      if (presses_[index].serial == serial && waits) {
+        after = presses_[index].input + 1;
+        phase = 1;
+      }
+    }
+    Line(Step{.kind = Step::Kind::kRequest, .window = window, .serial = serial},
+         after, phase);
+    Log() << "the shell asks for \"" << window << "\" at " << serial;
+    world_.owner().Requested(window, serial);
+  }
+
+  void PressKey() {
+    const uint32_t keycode = kA + static_cast<uint32_t>(Pick(3));
+    if (held_.contains(keycode)) {
+      return;
+    }
+    KeyEvent event{.kind = KeyEvent::Kind::kPress, .evdev = keycode};
+    if (keycode == kA) {
+      switch (Pick(4)) {
+        case 0:
+          event.held.alt = true;
+          break;
+        case 1:
+          event.held.ctrl = true;
+          break;
+      }
+    }
+    held_[keycode] = keys_;
+    Log() << "key " << keys_ << " presses " << keycode
+          << (event.held.alt ? " with alt" : "")
+          << (event.held.ctrl ? " with ctrl" : "");
+    Key(event);
+  }
+
+  void ReleaseKey() {
+    if (held_.empty()) {
+      return;
+    }
+    auto held = std::next(held_.begin(), static_cast<long>(Pick(held_.size())));
+    pressed_by_[keys_] = held->second;
+    const KeyEvent event{.kind = KeyEvent::Kind::kRelease,
+                         .evdev = held->first};
+    Log() << "key " << keys_ << " releases " << held->first;
+    held_.erase(held);
+    Key(event);
+  }
+
+  void Key(const KeyEvent& event) {
+    const size_t input = inputs_++;
+    script_.push_back(Step{.kind = Step::Kind::kKey,
+                           .after = input + 1,
+                           .key = keys_,
+                           .event = event});
+    world_.Type(keys_++, event);
+  }
+
+  // The compositor moved its keyboard on its own: a window opened.
+  void CompositorFocused() {
+    const std::string window = Window();
+    Line(Step{.kind = Step::Kind::kCompositorFocused, .window = window},
+         inputs_);
+    Log() << "the compositor focuses \"" << window << "\"";
+    world_.owner().CompositorFocused(window);
+  }
+
+  void WindowLine() {
+    const std::string window = Window();
+    if (window.empty()) {
+      return;
+    }
+    switch (Pick(3)) {
+      case 0:
+        Line(Step{.kind = Step::Kind::kClosed, .window = window}, AtOnce());
+        Log() << window << " closes";
+        world_.owner().Closed(window);
+        break;
+      case 1:
+        Line(Step{.kind = Step::Kind::kLeftPage, .window = window}, AtOnce());
+        Log() << window << " leaves the page";
+        world_.owner().LeftPage(window);
+        break;
+      case 2: {
+        const bool inhibits = Pick(2) == 0;
+        Line(Step{.kind = Step::Kind::kInhibits,
+                  .window = window,
+                  .flag = inhibits},
+             AtOnce());
+        Log() << window << (inhibits ? " inhibits" : " lets go");
+        world_.owner().Inhibits(window, inhibits);
+        break;
+      }
+    }
+  }
+
+  void Rare() {
+    if (Pick(2) == 0) {
+      locked_ = !locked_;
+      Line(Step{.kind = Step::Kind::kLock, .flag = locked_}, AtOnce());
+      Log() << (locked_ ? "the desk locks" : "the desk opens");
+      world_.Lock(locked_);
+      return;
+    }
+    // The shell's renderer went away: its presses settle unanswered.
+    Log() << "the shell's renderer goes away";
+    for (size_t index : answering_) {
+      presses_[index].answered = true;
+      presses_[index].acked = true;
+    }
+    world_.owner().AnswersGone();
+  }
+
+  std::mt19937_64 random_;
+  std::ostringstream trace_;
+  World world_;
+  std::vector<Step> script_;
+  std::vector<Press> presses_;
+  std::deque<size_t> targeting_;
+  // The presses on the shell, in press order.
+  std::vector<size_t> answering_;
+  // The shell's asks on their way: the window, and the serial.
+  std::deque<std::pair<std::string, DeskFocus::Serial>> requests_;
+  // The keys held down, by keycode: the key that pressed it.
+  std::map<uint32_t, size_t> held_;
+  // Each release, and the key that pressed it.
+  std::map<size_t, size_t> pressed_by_;
+  size_t inputs_ = 0;
+  size_t keys_ = 0;
+  size_t lines_ = 0;
+  bool locked_ = false;
+};
+
+constexpr uint64_t kRuns = 3000;
+constexpr int kActs = 120;
+
+void Play(Interleaving& run) {
+  for (int act = 0; act < kActs; ++act) {
+    run.Act();
+  }
+  run.Flush();
+}
+
+// However late each press, answer, ack and line comes, every key goes where
+// it would have gone had nothing come late.
+TEST(DeskFocusInterleavingTest, AKeyGoesWhereNoDelayWouldSendIt) {
+  for (uint64_t seed = 1; seed <= kRuns; ++seed) {
+    Interleaving run(seed);
+    Play(run);
+    const std::map<size_t, Where> expected = run.Replay();
+    for (const auto& [key, went] : run.world().delivered()) {
+      auto want = expected.find(key);
+      ASSERT_NE(want, expected.end());
+      EXPECT_EQ(went.front(), want->second) << "key " << key;
+    }
+    if (testing::Test::HasFailure()) {
+      ADD_FAILURE() << "seed " << seed << ":" << run.Trace();
+      return;
+    }
+  }
+}
+
+TEST(DeskFocusInterleavingTest, NoKeyIsLostOrSentTwice) {
+  for (uint64_t seed = 1; seed <= kRuns; ++seed) {
+    Interleaving run(seed);
+    Play(run);
+    for (size_t key = 0; key < run.keys(); ++key) {
+      auto went = run.world().delivered().find(key);
+      EXPECT_TRUE(went != run.world().delivered().end() &&
+                  went->second.size() == 1)
+          << "key " << key;
+    }
+    EXPECT_TRUE(std::ranges::is_sorted(run.world().delivery_order()))
+        << "the keys went out of order";
+    if (testing::Test::HasFailure()) {
+      ADD_FAILURE() << "seed " << seed << ":" << run.Trace();
+      return;
+    }
+  }
+}
+
+TEST(DeskFocusInterleavingTest, AReleaseGoesWhereItsPressWent) {
+  for (uint64_t seed = 1; seed <= kRuns; ++seed) {
+    Interleaving run(seed);
+    Play(run);
+    const auto& delivered = run.world().delivered();
+    for (const auto& [release, press] : run.pressed_by()) {
+      const Where down = delivered.at(press).front();
+      const Where up = delivered.at(release).front();
+      if (down.to == Where::To::kWindow || down.to == Where::To::kTaken) {
+        EXPECT_EQ(up, down) << "key " << release;
+      } else {
+        EXPECT_NE(up.to, Where::To::kWindow) << "key " << release;
+      }
+    }
+    if (testing::Test::HasFailure()) {
+      ADD_FAILURE() << "seed " << seed << ":" << run.Trace();
+      return;
+    }
+  }
+}
+
+TEST(DeskFocusInterleavingTest, ALockedDeskSendsNoKeyToAWindow) {
+  for (uint64_t seed = 1; seed <= kRuns; ++seed) {
+    Interleaving run(seed);
+    Play(run);
+    EXPECT_EQ(run.world().locked_sends(), std::vector<std::string>());
+    if (testing::Test::HasFailure()) {
+      ADD_FAILURE() << "seed " << seed << ":" << run.Trace();
+      return;
+    }
+  }
+}
+
+// The runs above are worth something only if keys do wait.
+TEST(DeskFocusInterleavingTest, KeysWaitInTheRuns) {
+  int waited = 0;
+  for (uint64_t seed = 1; seed <= 100; ++seed) {
+    Interleaving run(seed);
+    Play(run);
+    waited += run.world().waited();
+  }
+  EXPECT_GT(waited, 100);
+}
+
+}  // namespace
+}  // namespace domicile

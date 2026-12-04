@@ -28,7 +28,8 @@ void DeskFocusOwner::SetLocked(bool locked) {
 
 void DeskFocusOwner::Requested(const std::string& window,
                                DeskFocus::Serial serial) {
-  Settle(desk_.Request(window, serial));
+  desk_.Request(window, serial);
+  Pump();
 }
 
 void DeskFocusOwner::CompositorFocused(const std::string& window) {
@@ -77,16 +78,21 @@ uint64_t DeskFocusOwner::PressLanded(DeskFocus::Landed where,
     number = serial;
     answering_.push_back(number);
   }
+  desk_.PressLanded(where);
   landing_ = true;
-  Settle(desk_.PressLanded(where));
+  Pump();
   landing_ = false;
   return number;
 }
 
 void DeskFocusOwner::PressFinished() {
-  std::vector<DeskFocus::KeyId> released = std::move(after_landing_);
-  after_landing_.clear();
-  Send(released);
+  if (!after_landing_.has_value()) {
+    return;
+  }
+  const DeskFocus::KeyId key = *after_landing_;
+  after_landing_.reset();
+  Send(key);
+  Pump();
 }
 
 void DeskFocusOwner::PressAnswered(uint64_t press,
@@ -115,7 +121,8 @@ void DeskFocusOwner::PressAcked(uint64_t press) {
       answer = std::move(found->second);
       answers_.erase(found);
     }
-    Settle(desk_.PressAnswered(std::move(answer)));
+    desk_.PressAnswered(std::move(answer));
+    Pump();
   }
 }
 
@@ -219,38 +226,48 @@ void DeskFocusOwner::Answer(const DeskFocus::Grant& grant) {
   client_->SendFocus(grant.window);
 }
 
-void DeskFocusOwner::Settle(DeskFocus::Settled settled) {
-  for (bool focuses : settled.focuses) {
-    CHECK(!focuses_.empty());
-    base::OnceClosure focus = std::move(focuses_.front());
-    focuses_.pop_front();
-    if (focuses) {
-      std::move(focus).Run();
+void DeskFocusOwner::Pump() {
+  while (!after_landing_.has_value()) {
+    const std::optional<DeskFocus::Step> step = desk_.Next();
+    if (!step.has_value()) {
+      return;
+    }
+    switch (step->kind) {
+      case DeskFocus::Step::Kind::kPress: {
+        CHECK(!focuses_.empty());
+        base::OnceClosure focus = std::move(focuses_.front());
+        focuses_.pop_front();
+        if (step->focuses) {
+          std::move(focus).Run();
+        }
+        TellCompositor();
+        break;
+      }
+      case DeskFocus::Step::Kind::kGrant:
+        Answer(step->grant);
+        TellCompositor();
+        break;
+      case DeskFocus::Step::Kind::kKey:
+        // A press still landing goes to its widget after PressLanded
+        // returns: a key it released must not reach that renderer first.
+        if (landing_) {
+          after_landing_ = step->key;
+          return;
+        }
+        Send(step->key);
+        break;
     }
   }
-  for (const DeskFocus::Grant& grant : settled.grants) {
-    Answer(grant);
-  }
-  TellCompositor();
-  // A press still landing goes to its widget after this returns, so keys it
-  // released wait until PressFinished: they must not reach that renderer
-  // before the press does.
-  if (landing_) {
-    after_landing_.insert(after_landing_.end(), settled.released.begin(),
-                          settled.released.end());
-    return;
-  }
-  Send(settled.released);
 }
 
-void DeskFocusOwner::Send(const std::vector<DeskFocus::KeyId>& released) {
-  for (DeskFocus::KeyId key : released) {
-    auto found = held_.find(key);
-    CHECK(found != held_.end());
-    base::OnceClosure send = std::move(found->second);
-    held_.erase(found);
-    std::move(send).Run();
-  }
+// Content routes the key at once, in TakeKey, so it sees the focus as this
+// step left it.
+void DeskFocusOwner::Send(DeskFocus::KeyId key) {
+  auto found = held_.find(key);
+  CHECK(found != held_.end());
+  base::OnceClosure send = std::move(found->second);
+  held_.erase(found);
+  std::move(send).Run();
 }
 
 }  // namespace domicile

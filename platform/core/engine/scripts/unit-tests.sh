@@ -57,6 +57,9 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3,
 # BeginFrameTime 5, DeskFocus 22, WindowKeys 12.
 #
+# 1264, and it was 1261 — what moves a window's keys reaches the browser's
+# focus owner, which finds the page's channel and sends through it: three
+# ControlChannel cases. Before that
 # 1261, and it was 1249 — where a key goes while a native window may hold the
 # keyboard is twelve WindowKeys cases. Before that
 # 1249, and it was 1242 — a press on the shell settles by the shell's own hit
@@ -441,7 +444,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1261
+FLOOR=1264
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

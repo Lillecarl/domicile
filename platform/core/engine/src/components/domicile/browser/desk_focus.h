@@ -10,6 +10,12 @@
 #include <variant>
 #include <vector>
 
+#include "ui/gfx/geometry/rect_f.h"
+
+namespace gfx {
+class PointF;
+}  // namespace gfx
+
 namespace domicile {
 
 // The order and rules by which a press moves a desk's focus, and when a key
@@ -78,11 +84,21 @@ class DeskFocus {
   // `PressLanded` releases it.
   bool Key(KeyId key);
 
+  // Where on the shell a press takes the focus, in the shell widget's DIPs:
+  // the border boxes of its text fields, `<app>`s and elements marked to take
+  // it, as its document last published them. A press anywhere else on the
+  // shell keeps the focus.
+  void SetTakesRegions(std::vector<gfx::RectF> regions);
+
+  // What a press at `at` on the shell does, by the regions last set.
+  Policy ShellPolicyAt(const gfx::PointF& at) const;
+
  private:
   struct PressMark {};
   // Unresolved presses and the keys behind them, oldest first. Empty or
   // starting with a press.
   std::deque<std::variant<PressMark, KeyId>> waiting_;
+  std::vector<gfx::RectF> takes_;
 };
 
 }  // namespace domicile

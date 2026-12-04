@@ -12,7 +12,7 @@
 #   guard-focus-order.sh /build/chromium/src overlay-keeps
 #
 # guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
-# guard-focus-stale-app.sh, guard-focus-touch-scroll.sh,
+# guard-focus-stale-app.sh, guard-focus-app-gone.sh, guard-focus-touch-scroll.sh,
 # guard-focus-chrome-button.sh, guard-focus-field-keeps.sh,
 # guard-focus-locked-page.sh and guard-focus-overlay-keeps.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
@@ -45,7 +45,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | page-then-key | stale-app | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps) ;;
+  app-then-key | page-then-key | stale-app | app-gone | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -156,6 +156,8 @@ elif [ "$CASE" = "page-then-key" ]; then
   [ "$NEGATIVE" != "1" ] && DRIVE+=(--at-once)
 elif [ "$CASE" = "stale-app" ] && [ "$NEGATIVE" != "1" ]; then
   DRIVE+=(--guest)
+elif [ "$CASE" = "app-gone" ] && [ "$NEGATIVE" = "1" ]; then
+  DRIVE+=(--keep)
 elif [ "$CASE" = "touch-scroll" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--tap)
 elif [ "$CASE" = "chrome-button" ] && [ "$NEGATIVE" = "1" ]; then
@@ -297,6 +299,20 @@ elif case == "chrome-button":
             verdict(None, "A PRESS ON A SHELL BUTTON TOOK THE FOCUS FROM THE PAGE: %s. Blink focused the shell on the press, so the page lost the text it waited for" % ", ".join("%s: %s" % (step, drive.get(step)) for step in took))
         else:
             verdict("presses on the shell's buttons left the focus in the page (%s)" % drive, None)
+elif case == "app-gone":
+    if keys_to_term + shell_keys != 2:
+        verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))
+    elif control:
+        if keys_to_term == 2:
+            verdict("with term's <app> on the page, the second key reached term too (%s)" % said, None)
+        else:
+            verdict(None, "term's <app> stayed but term was sent %d of the two keys (%s), so a quiet positive run proves nothing" % (keys_to_term, said))
+    elif drive.get("removed", "").split(" ")[0] != "true":
+        verdict(None, "the shell never took term's <app> off the page (%s)" % said)
+    elif keys_to_term == 1:
+        verdict("a key after term's <app> left the page stayed on the page (%s)" % said, None)
+    else:
+        verdict(None, "A KEY WENT TO A WINDOW THE SHELL TOOK OFF THE PAGE: %s. Nothing on the page shows term, and it still got the key" % said)
 else:
     if drive.get("closed", "").split(" ")[0] != "true":
         verdict(None, "closing the browser window did not leave the shell's document with the focus (%s), so the last key had no way to be forwarded" % said)

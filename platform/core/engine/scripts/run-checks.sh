@@ -111,6 +111,7 @@ TOGETHER=(
   guard-focus-app-then-key
   guard-focus-page-then-key
   guard-focus-stale-app
+  guard-focus-app-gone
   guard-focus-touch-scroll
   guard-focus-chrome-button
   guard-focus-field-keeps

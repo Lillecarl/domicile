@@ -7,8 +7,11 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/weak_ptr.h"
 #include "base/supports_user_data.h"
+#include "components/input/render_input_router.h"
 #include "content/browser/renderer_host/frame_tree.h"
 #include "content/browser/renderer_host/frame_tree_node.h"
 #include "content/browser/renderer_host/render_frame_host_impl.h"
@@ -59,8 +62,24 @@ void FocusFrameOf(WebContentsImpl* contents, RenderWidgetHostImpl* widget) {
   }
 }
 
+void FocusLanded(base::WeakPtr<WebContents> landed,
+                 base::WeakPtr<RenderWidgetHostImpl> widget) {
+  if (!landed || !widget) {
+    return;
+  }
+  auto* contents = static_cast<WebContentsImpl*>(landed.get());
+  // What OnInputEventPreDispatch does upstream for every press.
+  contents->FocusOwningWebContents(widget.get());
+  FocusFrameOf(contents, widget.get());
+}
+
 // Lands exactly once: on `Landed`, or as dropped when it goes unlanded, which
 // every path out of the targeter that dispatches nothing does.
+//
+// A press the owner numbered waits for its widget's renderer. The number goes
+// on the press as its widget's input router takes it (RenderInputRouter::
+// SetDomicileNextPress), and rides to its ack. A press that never reached that
+// router is acknowledged here, unanswered, so no key waits for it forever.
 class Press : public input::RenderWidgetHostViewInput::DomicilePressTicket {
  public:
   explicit Press(WebContents* page) : page_(page->GetWeakPtr()) {}
@@ -69,7 +88,16 @@ class Press : public input::RenderWidgetHostViewInput::DomicilePressTicket {
     if (!landed_) {
       Land(nullptr, gfx::PointF());
     }
-    if (DomicileFocusOwner* owner = Owner()) {
+    DomicileFocusOwner* owner = Owner();
+    if (number_ != 0 && owner) {
+      const bool sent = widget_ && widget_->GetRenderInputRouter() &&
+                        widget_->GetRenderInputRouter()
+                                ->TakeDomicileNextPress() != number_;
+      if (!sent) {
+        owner->PressAcked(number_);
+      }
+    }
+    if (owner) {
       owner->PressFinished();
     }
   }
@@ -94,15 +122,26 @@ class Press : public input::RenderWidgetHostViewInput::DomicilePressTicket {
       return;
     }
     WebContentsImpl* landed = ContentsOf(widget);
-    if (owner->PressLanded(landed, at) && landed) {
-      // What OnInputEventPreDispatch does upstream for every press.
-      landed->FocusOwningWebContents(widget);
-      FocusFrameOf(landed, widget);
+    base::OnceClosure focus =
+        landed ? base::BindOnce(&FocusLanded, landed->GetWeakPtr(),
+                                widget->GetWeakPtr())
+               : base::DoNothing();
+    number_ = owner->PressLanded(landed, std::move(focus));
+    if (number_ == 0) {
+      return;
+    }
+    CHECK(widget);
+    widget_ = widget->GetWeakPtr();
+    if (widget->GetRenderInputRouter()) {
+      widget->GetRenderInputRouter()->SetDomicileNextPress(number_);
     }
   }
 
   base::WeakPtr<WebContents> page_;
   bool landed_ = false;
+  // What the owner numbered this press, or 0.
+  uint64_t number_ = 0;
+  base::WeakPtr<RenderWidgetHostImpl> widget_;
 };
 
 }  // namespace

@@ -27,7 +27,8 @@
   },
   "private": true,
   "scripts": {
-    "test:e2e": "test-runner tests/*.sh",
+    "test:e2e": "test-runner tests/e2e-*.sh tests/test-*.sh",
+    "test:nix": "test-runner tests/nix-*.sh",
     "test:types": "tsc --noEmit",
     "test:unit": "bun test"
   },

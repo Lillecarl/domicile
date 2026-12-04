@@ -4,6 +4,10 @@
     "test:e2e": {
       "cache": false,
       "passThroughEnv": ["*"]
+    },
+    "test:nix": {
+      "cache": false,
+      "passThroughEnv": ["*"]
     }
   }
 }

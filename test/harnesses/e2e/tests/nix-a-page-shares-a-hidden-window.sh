@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Checks a browser page that shares an Electron app's window, picked in
-# manganese's share picker, gets the whole window: the view the app draws over
-# its page (Claude's chat) among it, as Meet sharing Claude's window must.
+# Checks a browser page can share a native window that is hidden, picked in
+# manganese's share picker, as Meet sharing a background tab must, and that the
+# share goes on once the window is shown.
 #
-#   test/harnesses/e2e/tests/e2e-a-shared-electron-window-shows-its-views.sh
+#   test/harnesses/e2e/tests/nix-a-page-shares-a-hidden-window.sh
 #
 # Runs the real desk: this checkout's `.#manganese`, on the pinned engine, on
 # ozone headless, with its own session bus, PipeWire, WirePlumber and
 # xdg-desktop-portal, which routes ScreenCast to the desk.
 #
-# - The window: an Electron app on the engine, its page blue (#3366cc), and a
-#   `WebContentsView` over all of it, orange (#cc6633).
+# - The window: the test client, hidden behind a second one, which manganese
+#   opens as a tab over it.
 # - The sharer: a browser window's page that calls `getDisplayMedia()` and
-#   writes the middle pixel of what it gets into its title.
+#   writes how many frames it got, and their size, into its title.
+# - Then the window is shown, and the share must go on. Hidden again, it is
+#   shared twice more while each share before is live, as lyra's engine
+#   crashed doing.
 # - The pick: the radio for the window and Share, in the shell's picker,
 #   clicked through `domicile devtools --window shell`.
-#
-# A share of the window's page alone (a tab capture) shows blue; the whole
-# window shows orange.
 set -u
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 # shellcheck source=test/harnesses/e2e/lib/harness.sh
@@ -46,10 +46,14 @@ tool JQ jq^bin
 JQ="$JQ/bin/jq"
 tool PYTHON python3^out
 PYTHON="$PYTHON/bin/python3"
+# From Nix, as the VM tests take it: nix-build.yml, which runs this, has no
+# cargo.
+nix_build TEST_CLIENT "$ROOT#test-client"
+TEST_CLIENT="$TEST_CLIENT/bin/test-client"
 
 # In /tmp: the engine puts a socket beside its profile, and a deep path passes
 # the 107-byte socket path limit.
-WORK="$(mktemp -d /tmp/domicile-share-views.XXXXXX)"
+WORK="$(mktemp -d /tmp/domicile-share-hidden.XXXXXX)"
 export XDG_RUNTIME_DIR="$WORK/run"
 export HOME="$WORK/home"
 export XDG_CONFIG_HOME="$WORK/config"
@@ -143,71 +147,47 @@ STARTED+=($!)
 "$WIREPLUMBER/bin/wireplumber" >"$WORK/wireplumber.log" 2>&1 &
 STARTED+=($!)
 
-# --- The apps: an Electron app with a view over its page ---
-# Laid out as an Electron install: its program beside `resources/app`. The
-# program never runs; the desk runs the app on its engine.
-APP="$WORK/viewed"
-mkdir -p "$APP/resources/app"
-printf '#!/bin/sh\nexit 1\n' >"$APP/viewed"
-chmod +x "$APP/viewed"
-cat >"$APP/resources/app/package.json" <<'EOF'
-{"name":"viewed","productName":"Viewed","version":"1.0.0","main":"main.js"}
-EOF
-cat >"$APP/resources/app/main.js" <<'EOF'
-const { app, BrowserWindow, WebContentsView } = require("electron");
-app.whenReady().then(() => {
-  const window = new BrowserWindow({ width: 640, height: 480 });
-  window.loadFile("index.html");
-  const view = new WebContentsView();
-  window.contentView.addChildView(view);
-  const fill = () => {
-    const { width, height } = window.getContentBounds();
-    view.setBounds({ x: 0, y: 0, width, height });
-  };
-  fill();
-  window.on("resize", fill);
-  view.webContents.loadURL(
-    "data:text/html,<style>html,body{margin:0;height:100%25;background:%23cc6633}</style>",
-  );
-});
-EOF
-cat >"$APP/resources/app/index.html" <<'EOF'
-<!doctype html><title>Viewed</title>
-<style>html, body { margin: 0; height: 100%; background: #3366cc; }</style>
-EOF
-cat >"$XDG_DATA_HOME/applications/viewed.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Viewed
-Exec=$APP/viewed %U
-EOF
-echo '{"electron":{"apps":["viewed.desktop"]}}' >"$XDG_CONFIG_HOME/domicile/domicile.json"
-
 # The sharer, served on loopback: a secure context without a certificate.
 mkdir -p "$WORK/site"
 cat >"$WORK/site/share.html" <<'EOF'
 <!doctype html><title>sharing</title>
-<video autoplay muted></video><canvas width="1" height="1"></canvas>
+<button style="position: fixed; inset: 200px 0 0 0">Share again</button>
 <script>
-navigator.mediaDevices.getDisplayMedia({ video: true }).then(
-  (stream) => {
-    const video = document.querySelector("video");
-    const context = document.querySelector("canvas").getContext("2d", { willReadFrequently: true });
-    video.srcObject = stream;
-    setInterval(() => {
-      const { videoWidth: width, videoHeight: height } = video;
-      if (width === 0) {
-        return;
+// Each share's number, frames and size go in the title. A new share replaces
+// the one before once its first frame arrives, as Meet's "present something
+// else" does. Frames are read off the track, not a <video>: showing the shared
+// window puts this page behind it in the tab group, and a page in the
+// background draws no video.
+let shares = 0;
+let before;
+const share = () =>
+  navigator.mediaDevices.getDisplayMedia({ video: true }).then(
+    async (stream) => {
+      shares += 1;
+      const number = shares;
+      const [track] = stream.getVideoTracks();
+      const frames = new MediaStreamTrackProcessor({ track }).readable.getReader();
+      let counted = 0;
+      for (;;) {
+        const { value, done } = await frames.read();
+        if (done) {
+          return;
+        }
+        if (counted === 0) {
+          before?.stop();
+          before = track;
+        }
+        counted += 1;
+        document.title = `shared ${number} ${counted} ${value.displayWidth}x${value.displayHeight}`;
+        value.close();
       }
-      context.drawImage(video, width / 2, height / 2, 1, 1, 0, 0, 1, 1);
-      const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-      document.title = `shared ${r} ${g} ${b} ${width}x${height}`;
-    }, 250);
-  },
-  (error) => {
-    document.title = `refused ${error.name}: ${error.message}`;
-  },
-);
+    },
+    (error) => {
+      document.title = `refused ${error.name}: ${error.message}`;
+    },
+  );
+share();
+document.querySelector("button").addEventListener("click", share);
 </script>
 EOF
 PORT=8737
@@ -235,9 +215,6 @@ grep -aq "chrome agreed the protocol" "$LOG" || fail "FAIL: the desk never came 
 SOCK="$(ls "$XDG_RUNTIME_DIR"/domicile-ipc.*.sock 2>/dev/null | head -1)"
 [ -n "$SOCK" ] || fail "FAIL: the desk made no control socket in $XDG_RUNTIME_DIR"
 export DOMICILE_SOCK="$SOCK"
-ELECTRON_SOCK="$(ls "$XDG_RUNTIME_DIR"/domicile-*/electron.sock 2>/dev/null | head -1)"
-[ -n "$ELECTRON_SOCK" ] || fail "FAIL: the desk made no Electron socket in $XDG_RUNTIME_DIR"
-export DOMICILE_ELECTRON_SOCK="$ELECTRON_SOCK"
 passed "the desk is up"
 
 # The portal frontend, once the desk serves its backend: Domicile's portal
@@ -257,12 +234,52 @@ wait_for_title() { # prefix seconds
   done
   return 1
 }
+focused() { "$D" list-windows --json 2>/dev/null | "$JQ" -r 'first(.[] | select(.focused) | .title) // empty'; }
+# Waits for the shell to focus the window titled `$1`: it has placed it. A
+# window the compositor lists may not be placed yet, and a loaded runner's
+# shell can place windows opened back to back in either order.
+wait_for_focus() { # title seconds
+  for _ in $(seq 1 $(($2 * 2))); do
+    [ "$(focused)" = "$1" ] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+# Waits for the compositor to hold the frames of app `$1` because the page
+# hides it: the last word on it is "hidden", not "shown". The page draws a tab
+# under the window that arrives over it until that one is in, which takes a
+# loaded runner's shell a while.
+wait_until_hidden() { # app id seconds
+  for _ in $(seq 1 $(($2 * 2))); do
+    grep -aE "(hidden: frames held|shown: frames released) app_id=$1\b" "$LOG" | tail -1 |
+      grep -aq "hidden: frames held" && return 0
+    sleep 0.5
+  done
+  return 1
+}
 
-"$D" open --electron viewed.desktop >"$WORK/viewed.log" 2>&1 &
+SESSION="$(ls "$XDG_RUNTIME_DIR"/domicile-*/session.json 2>/dev/null | head -1)"
+[ -n "$SESSION" ] || fail "FAIL: the desk published no session in $XDG_RUNTIME_DIR"
+WAYLAND_DISPLAY="$("$JQ" -r .wayland_display "$SESSION")" \
+  "$TEST_CLIENT" --title Hidden >"$WORK/hidden.log" 2>&1 &
 STARTED+=($!)
-wait_for_title Viewed 120 || fail "FAIL: the Electron app's window never opened" \
-  "  It said: $(tail -5 "$WORK/viewed.log")" "  Windows: $(titles | tr '\n' '|')"
-passed "the Electron app's window is up"
+wait_for_title Hidden 60 || fail "FAIL: the test client's window never opened" \
+  "  It said: $(tail -5 "$WORK/hidden.log")" "  Windows: $(titles | tr '\n' '|')"
+wait_for_focus Hidden 60 || fail "FAIL: the shell never focused the test client's window" \
+  "  Focused: $(focused)"
+# The compositor's id for it: the desk's first toplevel.
+HIDDEN_APP="$(grep -aom1 "Windows::app_created app_id=[^ ]*" "$LOG" | cut -d= -f2)"
+[ -n "$HIDDEN_APP" ] || fail "FAIL: the compositor never logged the window's app id"
+WAYLAND_DISPLAY="$("$JQ" -r .wayland_display "$SESSION")" \
+  "$TEST_CLIENT" --title Front >"$WORK/front.log" 2>&1 &
+STARTED+=($!)
+wait_for_title Front 60 || fail "FAIL: the second test client's window never opened" \
+  "  It said: $(tail -5 "$WORK/front.log")" "  Windows: $(titles | tr '\n' '|')"
+wait_for_focus Front 60 || fail "FAIL: the shell never focused the second window" \
+  "  Focused: $(focused)"
+wait_until_hidden "$HIDDEN_APP" 30 ||
+  fail "FAIL: the page still draws the window behind the other's tab"
+passed "a window is up, hidden behind another's tab"
 
 "$D" open "http://127.0.0.1:$PORT/share.html" >"$WORK/sharer.log" 2>&1 \
   || fail "FAIL: the sharer's page would not open: $(cat "$WORK/sharer.log")"
@@ -288,26 +305,34 @@ click() { # x y
     "{\"type\":\"mouseReleased\",\"x\":$1,\"y\":$2,\"button\":\"left\",\"buttons\":0,\"clickCount\":1}" >/dev/null
 }
 
-AT=""
-for _ in $(seq 1 120); do
-  refused="$(titled refused)" && fail "FAIL: the sharer's getDisplayMedia() was $refused"
-  AT="$(spot radio Viewed)" && [ -n "$AT" ] && break
-  sleep 0.5
-done
-[ -n "$AT" ] || fail "FAIL: the share picker never offered the Electron app's window" \
-  "  The shell's radios: $("$D" devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
-    "$JQ" -c '[.nodes[] | select(.role.value == "radio") | .name.value]')"
-# shellcheck disable=SC2086 # "x y"
-click $AT || fail "FAIL: the click on the window's choice did not go through"
-SHARE=""
-for _ in $(seq 1 20); do
-  SHARE="$(spot button Share)" && [ -n "$SHARE" ] && break
-  sleep 0.5
-done
-[ -n "$SHARE" ] || fail "FAIL: the picker has no Share button"
-# shellcheck disable=SC2086 # "x y"
-click $SHARE || fail "FAIL: the click on Share did not go through"
-passed "picked the Electron app's window in the share picker"
+# Picks the hidden window in the share picker that is up or coming.
+pick() {
+  local at="" share=""
+  for _ in $(seq 1 120); do
+    refused="$(titled refused)" && fail "FAIL: the sharer's getDisplayMedia() was $refused"
+    at="$(spot radio Hidden)" && [ -n "$at" ] && break
+    sleep 0.5
+  done
+  [ -n "$at" ] || fail "FAIL: the share picker never offered the hidden window" \
+    "  The shell's radios: $("$D" devtools --window shell Accessibility.getFullAXTree '{}' 2>/dev/null |
+      "$JQ" -c '[.nodes[] | select(.role.value == "radio") | .name.value]')"
+  # shellcheck disable=SC2086 # "x y"
+  click $at || fail "FAIL: the click on the window's choice did not go through"
+  for _ in $(seq 1 20); do
+    share="$(spot button Share)" && [ -n "$share" ] && break
+    sleep 0.5
+  done
+  [ -n "$share" ] || fail "FAIL: the picker has no Share button"
+  # shellcheck disable=SC2086 # "x y"
+  click $share || fail "FAIL: the click on Share did not go through"
+}
+# The sharer's tab arrives over the front one, and the shell redraws the
+# tabs: the window must be hidden when the share starts.
+wait_for_title shar 60 || fail "FAIL: the sharer's page never opened. Windows: $(titles | tr '\n' '|')"
+wait_until_hidden "$HIDDEN_APP" 30 ||
+  fail "FAIL: the page draws the window since the sharer's tab arrived"
+pick
+passed "picked the hidden window in the share picker"
 
 wait_for_title "shared \|refused" 60 ||
   fail "FAIL: the sharer never got a frame. Windows: $(titles | tr '\n' '|')" \
@@ -316,15 +341,59 @@ wait_for_title "shared \|refused" 60 ||
       "$JQ" -c '[.nodes[] | select(.ignored != true) |
         select(.role.value == "radio" or .role.value == "button") | .name.value]')"
 refused="$(titled refused)" && fail "FAIL: the sharer's getDisplayMedia() was $refused"
-# A few frames in, so the first one's size and color have settled.
-sleep 3
-read -r _ r g b size <<<"$(titled shared)"
-# The view's orange, through the capture's YUV round trip: red high, blue low.
-# The page's blue alone is the reverse.
-if [ "$r" -gt 150 ] && [ "$b" -lt 120 ]; then
-  passed "the share shows the window's view: rgb($r, $g, $b) at its middle, $size"
-else
-  fail "FAIL: the share's middle is rgb($r, $g, $b) ($size), not the view's orange (#cc6633)." \
-    "  #3366cc is the window's page alone, as a tab capture of it shows."
-fi
-every_check_ran 4
+# The live share's number and frame count, from the sharer's title.
+share_number() { titled shared | cut -d' ' -f2; }
+frames() { titled shared | cut -d' ' -f3; }
+# Fails unless the share gets frames over the next `$1` seconds, with the desk
+# and its first engine up throughout (each engine says it agreed the
+# protocol), and viz letting go of every frame the window replaced.
+goes_on() { # seconds what
+  local before after
+  before="$(frames)"
+  for _ in $(seq 1 "$1"); do
+    kill -0 "$DESK_PID" 2>/dev/null || fail "FAIL: the desk died sharing a $2 window"
+    [ "$(grep -ac "chrome agreed the protocol" "$LOG")" -eq 1 ] ||
+      fail "FAIL: the engine died sharing a $2 window"
+    sleep 1
+  done
+  after="$(frames)"
+  ! grep -aq "viz kept a copy" "$LOG" ||
+    fail "FAIL: viz kept the frames of a $2 window: $(grep -ac "viz kept a copy" "$LOG") times, first at" \
+      "  $(grep -am1 "viz kept a copy" "$LOG" | cut -c1-240)"
+  [ "$after" -gt "$before" ] ||
+    fail "FAIL: the share of a $2 window stopped at frame $before: $(titled shared)"
+  passed "the share of a $2 window goes on: frame $before to $after, $(titled shared | cut -d' ' -f4)"
+}
+# The compositor lets a window it holds hidden draw while it is cast.
+grep -aq "hidden but cast: frames released" "$LOG" ||
+  fail "FAIL: the shared window was not hidden behind the other's tab"
+# Lyra's engine died 18 s into such a share.
+goes_on 20 hidden
+
+id_of() { # title prefix
+  "$D" list-windows --json | "$JQ" -r --arg title "$1" \
+    'first(.[] | select(.title | startswith($title)) | .id)'
+}
+"$D" focus-window "$(id_of Hidden)" || fail "FAIL: the hidden window would not be shown"
+goes_on 10 shown
+
+# Hidden again, then shared anew twice, each while the share before is live.
+"$D" focus-window "$(id_of Front)" || fail "FAIL: the front window would not be shown"
+SHARER="$(id_of shared)"
+for number in 2 3; do
+  # The page's button is below its 200 px top.
+  for type in mousePressed mouseReleased; do
+    "$D" devtools --window "$SHARER" Input.dispatchMouseEvent \
+      "{\"type\":\"$type\",\"x\":10,\"y\":210,\"button\":\"left\",\"clickCount\":1}" >/dev/null ||
+      fail "FAIL: the click on the sharer's Share again did not go through"
+  done
+  pick
+  for _ in $(seq 1 60); do
+    [ "$(share_number)" = "$number" ] && break
+    sleep 0.5
+  done
+  [ "$(share_number)" = "$number" ] ||
+    fail "FAIL: share $number of the hidden window never showed a frame: $(titled shared)"
+done
+goes_on 20 "hidden, shared again,"
+every_check_ran 6

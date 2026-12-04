@@ -26,29 +26,14 @@ jobs:
   # stack, and a real Wayland client through the compositor to the chrome.
   e2e:
     runs-on: ubuntu-latest
-    # The real-desk check builds `.#manganese` with Nix.
-    timeout-minutes: 60
+    # Its checks on the real desk, built with Nix, are the harness's `test:nix`,
+    # which nix-build.yml runs beside the desk it built.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
-      # `e2e-a-shared-electron-window-shows-its-views` builds the desk on the
-      # pinned engine, and the session's daemons, with Nix.
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            accept-flake-config = true
-            # A download from Domicile's cache sometimes stalls. Resume it after 30 s
-            # without data, not nix's default 300 (seen costing 5-10 min a run).
-            stalled-download-timeout = 30
-            download-attempts = 10
-            # A stalled download stays stalled across its retries (same offset, no
-            # bytes) though the file downloads fine elsewhere: over HTTP/2 a retry can
-            # share the connection that stalled. Over HTTP/1.1 it gets its own.
-            http2 = false
-
       # The runner's graphics stack, not the flake's: under `nix develop .#full`
       # the compositor finds no EGL renderer and the pixel checks fail. A likely
       # fix is setting `__EGL_VENDOR_LIBRARY_DIRS` and `LIBGL_DRIVERS_PATH` to

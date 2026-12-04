@@ -133,6 +133,14 @@ export const HostShell = (_root, desktop) => {
   document.addEventListener("focusin", (event) => {
     say(`focusin ${event.target.localName}`);
   });
+  // So a quiet run proves the shell heard each press, not that none landed.
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      say(`pressed ${event.target.localName}`);
+    },
+    { capture: true },
+  );
   window.busyFor = (ms) => {
     setTimeout(() => {
       const until = performance.now() + ms;

@@ -1,0 +1,256 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+#include "components/domicile/browser/desk_focus_owner.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "base/check.h"
+#include "base/logging.h"
+#include "components/domicile/browser/desk_serial.h"
+
+namespace domicile {
+
+DeskFocusOwner::DeskFocusOwner(Client& client,
+                               ShortcutRegistry& registry,
+                               bool locked)
+    : client_(client), registry_(registry), locked_(locked) {
+  desk_.SetLocked(locked);
+}
+
+DeskFocusOwner::~DeskFocusOwner() = default;
+
+void DeskFocusOwner::SetLocked(bool locked) {
+  locked_ = locked;
+  desk_.SetLocked(locked);
+}
+
+void DeskFocusOwner::Requested(const std::string& window,
+                               DeskFocus::Serial serial) {
+  Settle(desk_.Request(window, serial));
+}
+
+void DeskFocusOwner::CompositorFocused(const std::string& window) {
+  desk_.CompositorFocused(window);
+  compositor_window_ = window;
+}
+
+void DeskFocusOwner::Closed(const std::string& window) {
+  desk_.WindowClosed(window);
+  inhibiting_.erase(window);
+  if (compositor_window_ == window) {
+    compositor_window_.clear();
+  }
+}
+
+void DeskFocusOwner::Inhibits(const std::string& window, bool inhibits) {
+  if (inhibits) {
+    inhibiting_.insert(window);
+  } else {
+    inhibiting_.erase(window);
+  }
+}
+
+void DeskFocusOwner::LeftPage(const std::string& window) {
+  desk_.WindowLeftPage(window);
+  TellCompositor();
+}
+
+DeskFocus::Serial DeskFocusOwner::PressStarted() {
+  const DeskFocus::Serial serial = desk_.PressStarted();
+  targeting_.push_back(serial);
+  DeskSerial::Set(serial);
+  return serial;
+}
+
+uint64_t DeskFocusOwner::PressLanded(DeskFocus::Landed where,
+                                     base::OnceClosure focus) {
+  focuses_.push_back(std::move(focus));
+  CHECK(!targeting_.empty());
+  const DeskFocus::Serial serial = targeting_.front();
+  targeting_.pop_front();
+  // The shell's renderer reads the number as the press's serial, and asks for
+  // the keys with it.
+  uint64_t number = 0;
+  if (where == DeskFocus::Landed::kShell) {
+    number = serial;
+    answering_.push_back(number);
+  }
+  landing_ = true;
+  Settle(desk_.PressLanded(where));
+  landing_ = false;
+  return number;
+}
+
+void DeskFocusOwner::PressFinished() {
+  std::vector<DeskFocus::KeyId> released = std::move(after_landing_);
+  after_landing_.clear();
+  Send(released);
+}
+
+void DeskFocusOwner::PressAnswered(uint64_t press,
+                                   bool takes,
+                                   const std::string& window) {
+  // Only the shell's own renderer answers, and only for a press on it.
+  if (std::ranges::find(answering_, press) == answering_.end()) {
+    return;
+  }
+  answers_[press] = DeskFocus::ShellAnswer{.takes = takes, .window = window};
+}
+
+void DeskFocusOwner::PressAcked(uint64_t press) {
+  if (std::ranges::find(answering_, press) == answering_.end()) {
+    return;
+  }
+  acked_.insert(press);
+  // A mouse press and a touch can be acknowledged out of order; they settle
+  // in the order they were pressed.
+  while (!answering_.empty() && acked_.contains(answering_.front())) {
+    const uint64_t number = answering_.front();
+    answering_.pop_front();
+    acked_.erase(number);
+    DeskFocus::ShellAnswer answer;
+    if (auto found = answers_.find(number); found != answers_.end()) {
+      answer = std::move(found->second);
+      answers_.erase(found);
+    }
+    Settle(desk_.PressAnswered(std::move(answer)));
+  }
+}
+
+bool DeskFocusOwner::KeyMustWait() {
+  const DeskFocus::KeyId key = desk_.Stamp();
+  DeskSerial::Set(key);
+  if (desk_.Key(key)) {
+    return false;
+  }
+  waiting_key_ = key;
+  return true;
+}
+
+void DeskFocusOwner::HoldKey(base::OnceClosure send) {
+  CHECK(waiting_key_.has_value());
+  held_.emplace(*waiting_key_, std::move(send));
+  waiting_key_.reset();
+}
+
+bool DeskFocusOwner::TakeKey(const KeyEvent& event) {
+  // A character follows its raw press at once, and goes where it went.
+  if (event.kind == KeyEvent::Kind::kChar) {
+    return char_taken_;
+  }
+  const bool pressed = event.kind == KeyEvent::Kind::kPress;
+  if (event.evdev == 0) {
+    if (pressed) {
+      char_taken_ = false;
+    }
+    return false;
+  }
+  const Chord chord{event.evdev, event.held.alt, event.held.ctrl,
+                    event.held.shift, event.held.meta};
+  const WindowKeys::Key key{
+      .keycode = event.evdev,
+      .pressed = pressed,
+      .repeat = event.repeat,
+      .modifier = event.modifier,
+  };
+  const std::string window = desk_.KeyWindow();
+  // The compositor drops a key sent for a client while the desk is locked, so
+  // the lock screen keeps the keys. A window should not have the keyboard
+  // there at all, so say so.
+  if (locked_ && pressed && !compositor_window_.empty()) {
+    LOG(ERROR) << "domicile: the desk is locked but window \""
+               << compositor_window_
+               << "\" has the keyboard; the key stays on the page";
+  }
+  // The desktop's chords come before the window, as a Wayland compositor runs
+  // its bindings before the client, unless the window inhibits them: then
+  // only a chord grabbed `whileInhibited` does. Matched as
+  // WebViewGuest::PreHandleKeyboardEvent matches a guest's keys.
+  const bool claimed =
+      pressed && !key.repeat && !window.empty() &&
+      registry_->Press(chord, client_->ShellPage(),
+                       inhibiting_.contains(window));
+  const WindowKeys::Decision decision = keys_.Decide(key, window, claimed);
+  if (decision.route != WindowKeys::Route::kPage) {
+    registry_->SetModifiers(event.held);
+    if (!pressed) {
+      registry_->Release(chord, key.modifier, client_->ShellPage());
+    }
+  }
+  if (decision.route == WindowKeys::Route::kWindow) {
+    client_->SendKey(decision.window, key.keycode, pressed,
+                     decision.delivered);
+  }
+  const bool taken = decision.route != WindowKeys::Route::kPage;
+  if (pressed) {
+    char_taken_ = taken;
+  }
+  return taken;
+}
+
+void DeskFocusOwner::AnswersGone() {
+  const std::deque<uint64_t> waiting = answering_;
+  for (uint64_t number : waiting) {
+    PressAcked(number);
+  }
+}
+
+// A press that gives a window the keys needs nothing here: the shell asked for
+// that window while it handled the press (`focusApp`), and `Answer` sends the
+// ask once the press settles.
+void DeskFocusOwner::TellCompositor() {
+  if (!desk_.KeyWindow().empty() || compositor_window_.empty()) {
+    return;
+  }
+  compositor_window_.clear();
+  client_->SendFocus(std::string());
+}
+
+// The compositor hears a granted ask, before the keys typed after it. The
+// shell hears a refused one, and its keys stay where the owner put them.
+void DeskFocusOwner::Answer(const DeskFocus::Grant& grant) {
+  if (!grant.granted) {
+    client_->TellFocusRefused(grant.window);
+    return;
+  }
+  compositor_window_ = grant.window;
+  client_->SendFocus(grant.window);
+}
+
+void DeskFocusOwner::Settle(DeskFocus::Settled settled) {
+  for (bool focuses : settled.focuses) {
+    CHECK(!focuses_.empty());
+    base::OnceClosure focus = std::move(focuses_.front());
+    focuses_.pop_front();
+    if (focuses) {
+      std::move(focus).Run();
+    }
+  }
+  for (const DeskFocus::Grant& grant : settled.grants) {
+    Answer(grant);
+  }
+  TellCompositor();
+  // A press still landing goes to its widget after this returns, so keys it
+  // released wait until PressFinished: they must not reach that renderer
+  // before the press does.
+  if (landing_) {
+    after_landing_.insert(after_landing_.end(), settled.released.begin(),
+                          settled.released.end());
+    return;
+  }
+  Send(settled.released);
+}
+
+void DeskFocusOwner::Send(const std::vector<DeskFocus::KeyId>& released) {
+  for (DeskFocus::KeyId key : released) {
+    auto found = held_.find(key);
+    CHECK(found != held_.end());
+    base::OnceClosure send = std::move(found->second);
+    held_.erase(found);
+    std::move(send).Run();
+  }
+}
+
+}  // namespace domicile

@@ -22,6 +22,7 @@
 #include "components/domicile/browser/control_channel.h"
 #include "components/domicile/browser/desk_focus.h"
 #include "components/domicile/browser/desk_lock.h"
+#include "components/domicile/browser/desk_serial.h"
 #include "components/domicile/browser/shortcut_registry.h"
 #include "components/domicile/browser/window_keys.h"
 #include "components/input/native_web_keyboard_event.h"
@@ -84,7 +85,11 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   }
 
   // content::DomicileFocusOwner:
-  void PressStarted() override { desk_.PressStarted(); }
+  void PressStarted() override {
+    const DeskFocus::Serial serial = desk_.PressStarted();
+    targeting_.push_back(serial);
+    DeskSerial::Set(serial);
+  }
 
   uint64_t PressLanded(content::WebContents* landed,
                        base::OnceClosure focus) override {
@@ -93,9 +98,14 @@ class ShellPageFocus : public content::DomicileFocusOwner,
         : landed == page_ ? DeskFocus::Landed::kShell
                           : DeskFocus::Landed::kGuest;
     focuses_.push_back(std::move(focus));
+    CHECK(!targeting_.empty());
+    const DeskFocus::Serial serial = targeting_.front();
+    targeting_.pop_front();
+    // The shell's renderer reads the number as the press's serial, and asks
+    // for the keys with it.
     uint64_t number = 0;
     if (where == DeskFocus::Landed::kShell) {
-      number = next_press_++;
+      number = serial;
       answering_.push_back(number);
     }
     landing_ = true;
@@ -141,7 +151,8 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   }
 
   bool KeyMustWait() override {
-    const DeskFocus::KeyId key = next_key_++;
+    const DeskFocus::KeyId key = desk_.Stamp();
+    DeskSerial::Set(key);
     if (desk_.Key(key)) {
       return false;
     }
@@ -344,7 +355,8 @@ class ShellPageFocus : public content::DomicileFocusOwner,
 
   const raw_ptr<content::WebContents> page_;
   DeskFocus desk_;
-  DeskFocus::KeyId next_key_ = 1;
+  // The serials of the presses still targeting, oldest first.
+  std::deque<DeskFocus::Serial> targeting_;
   // The key `KeyMustWait` just held, until `HoldKey` hands it over.
   std::optional<DeskFocus::KeyId> waiting_key_;
   std::map<DeskFocus::KeyId, base::OnceClosure> held_;
@@ -353,7 +365,6 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   // The keys presses that settled during PressLanded released.
   std::vector<DeskFocus::KeyId> after_landing_;
   bool landing_ = false;
-  uint64_t next_press_ = 1;
   // The presses on the shell that wait for its renderer, in press order, and
   // what is known of them.
   std::deque<uint64_t> answering_;

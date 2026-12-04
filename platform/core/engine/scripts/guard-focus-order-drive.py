@@ -21,6 +21,11 @@ Cases:
   app-gone      a press on `term` and the key `a`; then the shell takes
                 `term`'s <app> off the page, and the key `a` again. With
                 --keep the <app> stays.
+  release-then-key
+                a press on `term` and the key `a`; then a press on the
+                shell's background and the key `a` written at once, the shell
+                busy --busy ms first. With --keep the shell refuses to release
+                `term` first.
   stale-app     a press on `term` and the key `a`; with --guest a press in
                 the page next; then the shell closes the browser window, and
                 the key `a` again.
@@ -217,6 +222,19 @@ def app_gone(driver, keep):
     driver.settled("typed")
 
 
+def release_then_key(driver, busy_ms, keep):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(key_a())
+    driver.settled("typed-on-term")
+    if keep:
+        driver.evaluate("keepTerm()")
+        driver.settled("keeping")
+    driver.evaluate("busyFor(%d)" % busy_ms)
+    driver.run_at_once(press(ON_THE_SHELL) + key_a())
+    driver.settled("typed")
+
+
 def touch(kind, point=None):
     return (
         "Input.dispatchTouchEvent",
@@ -310,6 +328,7 @@ def main():
             "page-then-key",
             "stale-app",
             "app-gone",
+            "release-then-key",
             "touch-scroll",
             "chrome-button",
             "field-keeps",
@@ -329,7 +348,9 @@ def main():
     )
     parser.add_argument("--under", action="store_true", help="overlay-keeps only")
     parser.add_argument("--guest", action="store_true", help="stale-app only")
-    parser.add_argument("--keep", action="store_true", help="app-gone only")
+    parser.add_argument(
+        "--keep", action="store_true", help="app-gone and release-then-key only"
+    )
     parser.add_argument("--tap", action="store_true", help="touch-scroll only")
     parser.add_argument("--field", action="store_true", help="chrome-button only")
     parser.add_argument("--term", action="store_true", help="field-keeps only")
@@ -345,6 +366,8 @@ def main():
         stale_app(driver, arguments.guest)
     elif arguments.case == "app-gone":
         app_gone(driver, arguments.keep)
+    elif arguments.case == "release-then-key":
+        release_then_key(driver, arguments.busy, arguments.keep)
     elif arguments.case == "touch-scroll":
         touch_on_shell(driver, arguments.tap)
     elif arguments.case == "field-keeps":

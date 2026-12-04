@@ -1060,7 +1060,12 @@ void DomicileHost::grabShortcut(ScriptState*,
   for (GrabbedChord& grabbed : chords_) {
     if (grabbed.written == written) {
       ++grabbed.holds;
-      grabbed.while_inhibited |= while_inhibited;
+      if (while_inhibited && !grabbed.while_inhibited) {
+        grabbed.while_inhibited = true;
+        for (const DomicilePress& press : grabbed.presses) {
+          Regrab(press);
+        }
+      }
       return;
     }
   }
@@ -1112,7 +1117,7 @@ void DomicileHost::ungrabShortcut(ScriptState*,
       const Vector<DomicilePress> presses = std::move(chords_[i].presses);
       chords_.EraseAt(i);
       for (const DomicilePress& press : presses) {
-        UngrabUnclaimed(press);
+        Regrab(press);
       }
       return;
     }
@@ -1167,10 +1172,13 @@ void DomicileHost::ungrabGesture(ScriptState*,
   }
 }
 
-void DomicileHost::UngrabUnclaimed(const DomicilePress& press) {
+void DomicileHost::Regrab(const DomicilePress& press) {
+  auto shortcut = domicile::mojom::blink::Shortcut::New(
+      press.keycode, press.alt, press.ctrl, press.shift, press.meta);
   if (ChordFor(press).IsNull()) {
-    channel_->UngrabShortcut(domicile::mojom::blink::Shortcut::New(
-        press.keycode, press.alt, press.ctrl, press.shift, press.meta));
+    channel_->UngrabShortcut(std::move(shortcut));
+  } else {
+    channel_->GrabShortcut(std::move(shortcut), StaysWhileInhibited(press));
   }
 }
 
@@ -1181,7 +1189,7 @@ void DomicileHost::ResolveChords() {
   if (!keys_ || !channel_.is_bound()) {
     return;
   }
-  Vector<DomicilePress> moved_off;
+  Vector<DomicilePress> moved;
   for (GrabbedChord& grabbed : chords_) {
     Vector<DomicilePress> presses = ResolveDomicileChord(grabbed.chord, *keys_);
     if (presses.empty() && window_) {
@@ -1192,20 +1200,21 @@ void DomicileHost::ResolveChords() {
               grabbed.chord.keysym + "\" is on no key of this keyboard"));
     }
     for (const DomicilePress& press : presses) {
-      if (!grabbed.presses.Contains(press)) {
-        channel_->GrabShortcut(domicile::mojom::blink::Shortcut::New(
-            press.keycode, press.alt, press.ctrl, press.shift, press.meta));
+      if (!grabbed.presses.Contains(press) && !moved.Contains(press)) {
+        moved.push_back(press);
       }
     }
     for (const DomicilePress& press : grabbed.presses) {
-      if (!presses.Contains(press)) {
-        moved_off.push_back(press);
+      if (!presses.Contains(press) && !moved.Contains(press)) {
+        moved.push_back(press);
       }
     }
     grabbed.presses = std::move(presses);
   }
-  for (const DomicilePress& press : moved_off) {
-    UngrabUnclaimed(press);
+  // Once every chord is resolved, so each key's grab says what all the
+  // chords on it add up to.
+  for (const DomicilePress& press : moved) {
+    Regrab(press);
   }
 }
 
@@ -1253,8 +1262,8 @@ void DomicileHost::RegrabTap(domicile::mojom::blink::TapModifier modifier) {
 
 bool DomicileHost::StaysWhileInhibited(const DomicilePress& press) const {
   for (const GrabbedChord& grabbed : chords_) {
-    if (grabbed.presses.Contains(press)) {
-      return grabbed.while_inhibited;
+    if (grabbed.presses.Contains(press) && grabbed.while_inhibited) {
+      return true;
     }
   }
   return false;

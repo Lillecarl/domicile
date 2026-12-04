@@ -45,9 +45,10 @@ CORE_EXPORT Element* DomicileFocusTaker(Node* node);
 // Tells the browser, on the ack of the press `frame` is handling, what the
 // press did: whether it took the focus and, for an `<app>`, which window gets
 // the keys (empty for none). The first answer for a press counts: an `<app>`
-// answers from its `pointerdown`, before Blink's own focus step. A press that
-// gives no answer, such as one whose `mousedown` the shell cancelled, keeps
-// the focus.
+// answers from its `pointerdown`, before Blink's own focus step. A tap on an
+// `<app>` answers what the shell said at its touch's start. A press that gives
+// no answer, such as one whose `mousedown` the shell cancelled, keeps the
+// focus.
 CORE_EXPORT void DomicileAnswerPress(LocalFrame& frame,
                                      bool takes,
                                      const String& window);

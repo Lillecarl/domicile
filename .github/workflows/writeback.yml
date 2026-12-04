@@ -24,9 +24,15 @@ jobs:
   push:
     outputs:
       commit: ${{ steps.apply.outputs.commit }}
+    # Not after a skipped run, which bundled nothing: Renovate fixup skips on
+    # every pull request but Renovate's, and each of those would otherwise
+    # take a runner here to find nothing. A canceled or failed run may still
+    # have bundled one (Engine uploads it before its last steps), so only
+    # `skipped` is passed over.
     if: >-
       github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-latest
     environment: publish
     steps:

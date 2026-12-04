@@ -42,10 +42,14 @@ jobs:
   # Which pull request, without the gate's key. For `workflow_run` GitHub only
   # names the branch: a fork's pull request isn't listed on the event.
   find:
+    # A comment changes the verdict only by carrying a signature
+    # (test/security/src/approval.ts reads nothing else from comments), so
+    # one without an armored signature starts no run.
     if: >-
       github.event_name == 'workflow_run'
       || github.event_name == 'workflow_dispatch'
-      || github.event.issue.pull_request
+      || (github.event.issue.pull_request
+          && contains(github.event.comment.body, '-----BEGIN PGP SIGNATURE-----'))
     runs-on: ubuntu-latest
     outputs:
       number: ${{ steps.find.outputs.number }}

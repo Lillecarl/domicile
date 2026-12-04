@@ -20,7 +20,8 @@ bun run turbo test --filter=@domicile-desktop/test-security
 ## How it runs
 
 - `.github/workflows/security-gate.yml` runs `src/main.ts` from main's checkout
-  on each push to a pull request, and again on each new comment. A push
+  on each push to a pull request, and again on each new comment that holds an
+  armored PGP signature (no other comment can change the verdict). A push
   reaches it as `workflow_run` of `security-gate-trigger.yml`, a pull request
   run with no secrets, so `pull_request_target` stays blocked (GitHub's
   default on public repositories). Nothing from that run is trusted.

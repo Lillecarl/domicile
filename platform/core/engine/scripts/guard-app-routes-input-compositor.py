@@ -4,7 +4,8 @@ an `<app>` routes its own input.
 
 It answers `hello` with a `welcome`, then describes two windows: `term`, whose
 surface is 400x200, and `menu`, a popup over it that grabbed the pointer. It
-answers every `focus_app` with the `focus_changed` a real compositor sends,
+answers every `focus_app` and `focus_chrome` with the `focus_changed` a real
+compositor sends,
 `lock` and `unlock` with the `locked` it sends, and
 prints every line the browser writes -- `said: {...}` -- which is what the
 guard reads: the pointer, wheel and key messages the engine sent, in the order
@@ -68,6 +69,8 @@ def answer(connection, line):
     message = json.loads(line)
     if message.get("type") == "focus_app":
         send(connection, {"type": "focus_changed", "app_id": message.get("app_id")})
+    elif message.get("type") == "focus_chrome":
+        send(connection, {"type": "focus_changed", "app_id": ""})
     elif message.get("type") in ("lock", "unlock"):
         send(connection, {"type": "locked", "locked": message["type"] == "lock"})
 

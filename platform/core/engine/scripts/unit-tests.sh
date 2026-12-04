@@ -73,9 +73,15 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 7, LoginPage 4,
 # HistoryImport 4, FileAccessAsks 3, DeskDownloads 6, PointerButtons 4,
 # DeskScroll 4, FaviconCandidates 3, InvisibleDisplayAck 4, PageScreens 2,
-# Playhead 4, AppScope 4, CastPointer 4, CastPointerChanges 3, DeskFocus 38,
-#, WindowKeys 12, DeskFocusInterleaving 6, DeskFocusOwner 3.
+# Playhead 4, AppScope 4, CastPointer 4, CastPointerChanges 3, DeskFocus 43,
+#, WindowKeys 13, DeskFocusInterleaving 6, DeskFocusOwner 8.
 #
+# 1888, and it was 1877 — the desk's review round is five DeskFocus cases
+# (one serial counter for every desk, a closed window kept shut, a press
+# landed out of order), five DeskFocusOwner cases (the compositor's word of
+# the owner's own move, a lock, a held chord's serial, a key a press
+# releases, a key held when the page loses focus) and one WindowKeys case.
+# Before that
 # 1877, and it was 1873 — the compositor hearing each move of its keyboard
 # once, from the owner alone, and in input order, is one DeskFocusInterleaving
 # case and three DeskFocusOwner cases. Before that
@@ -589,7 +595,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1877
+FLOOR=1888
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

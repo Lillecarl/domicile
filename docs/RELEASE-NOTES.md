@@ -115,6 +115,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `@domicile-desktop/system-backlight`'s `watchBrightness` needs `files.watchDevices` instead of `processes.spawn`: it no longer runs `udevadm`.
 - `@domicile-desktop/system-network`'s `watchInterfaces` and `watchAddresses` no longer take an interval: they reread when the kernel reports a change.
 - A press on your shell moves the keyboard focus only onto a text field, an editable region, an `<app>`, or an element marked `domicile-focus="takes"`; a press on the background, a button or a toolbar leaves it where it was. `domicile-focus="keeps"` stops an element taking it. What is drawn on top where the press lands decides, so a press on a menu drawn over a window or a field gives neither the keys. [Writing a shell](WRITING-A-SHELL.md)
+- The engine sends a window's keys, not your shell's page: your page hears no `keydown` for a key a window gets, so `preventDefault` can't keep it from the window. A chord your shell grabs still comes first, as `shortcut`, and `domicile-key-delivered` still fires on the window's `<app>`. Listen for `modifierschanged` to know which modifiers are held.
 
 ### Fixes
 

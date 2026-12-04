@@ -10,6 +10,7 @@
 #include <string>
 
 #include "base/functional/callback_forward.h"
+#include "components/input/native_web_keyboard_event.h"
 #include "content/common/content_export.h"
 
 namespace content {
@@ -61,6 +62,11 @@ class CONTENT_EXPORT DomicileFocusOwner {
   // Keeps `send`, a key that must wait, and runs it once the presses ahead
   // of it settled. Keys run in the order they were held.
   virtual void HoldKey(base::OnceClosure send) = 0;
+
+  // A key is about to go to the focused widget, after any wait. True if the
+  // owner took it: it went to a native window, or nowhere. Content then drops
+  // it.
+  virtual bool TakeKey(const input::NativeWebKeyboardEvent& event) = 0;
 };
 
 // Gives the page `contents`, an outermost WebContents, an owner of its focus,

@@ -168,6 +168,10 @@ void DeskFocus::WindowClosed(const std::string& window) {
   }
 }
 
+void DeskFocus::WindowLeftPage(const std::string& window) {
+  WindowClosed(window);
+}
+
 void DeskFocus::SetLocked(bool locked) {
   locked_ = locked;
   if (locked) {

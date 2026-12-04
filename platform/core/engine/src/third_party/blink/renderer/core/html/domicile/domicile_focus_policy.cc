@@ -4,21 +4,17 @@
 #include "third_party/blink/renderer/core/html/domicile/domicile_focus_policy.h"
 
 #include "base/no_destructor.h"
-#include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/dom/element.h"
 #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
 #include "third_party/blink/renderer/core/editing/editing_utilities.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
-#include "third_party/blink/renderer/core/frame/local_frame_view.h"
+#include "third_party/blink/renderer/core/frame/web_frame_widget_impl.h"
+#include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
 #include "third_party/blink/renderer/core/html/domicile/html_app_element.h"
-#include "third_party/blink/renderer/core/layout/layout_object.h"
-#include "third_party/blink/renderer/core/style/computed_style.h"
+#include "third_party/blink/renderer/core/html_names.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 #include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
-#include "ui/gfx/geometry/quad_f.h"
-#include "ui/gfx/geometry/rect_conversions.h"
-#include "ui/gfx/geometry/rect_f.h"
 
 namespace blink {
 namespace {
@@ -70,40 +66,31 @@ Element* DomicileFocusTaker(Node* node) {
   return nullptr;
 }
 
-Vector<gfx::Rect> DomicileFocusTakerBounds(Document& document) {
-  Vector<gfx::Rect> bounds;
-  LocalFrameView* view = document.View();
-  if (!view) {
-    return bounds;
+void DomicileAnswerPress(LocalFrame& frame,
+                         bool takes,
+                         const String& window) {
+  WebLocalFrameImpl* web_frame = WebLocalFrameImpl::FromFrame(&frame);
+  if (WebFrameWidgetImpl* widget =
+          web_frame ? web_frame->LocalRootFrameWidget() : nullptr) {
+    // Mojo strings are never null: a null one fails the reply's validation,
+    // and the browser closes the shell's input on it.
+    widget->DomicilePressAnswered(takes,
+                                  window.IsNull() ? g_empty_string : window);
   }
-  Node* node = FlatTreeTraversal::Next(document);
-  while (node) {
-    auto* element = DynamicTo<Element>(node);
-    const Decision decision =
-        element ? DecisionOf(*element) : Decision::kNone;
-    // A taker's inside takes with it. Inside anything else, the nearest
-    // element that decides does, as in DomicileFocusTaker.
-    if (decision != Decision::kTakes) {
-      node = FlatTreeTraversal::Next(*node);
-      continue;
-    }
-    node = FlatTreeTraversal::NextSkippingChildren(*node);
-    const LayoutObject* layout = element->GetLayoutObject();
-    if (!layout || layout->Style().Visibility() != EVisibility::kVisible ||
-        layout->Style().IsInert()) {
-      continue;
-    }
-    Vector<gfx::QuadF> quads;
-    layout->AbsoluteQuads(quads);
-    gfx::RectF box;
-    for (const gfx::QuadF& quad : quads) {
-      box.Union(quad.BoundingBox());
-    }
-    if (!box.IsEmpty()) {
-      bounds.push_back(view->FrameToViewport(gfx::ToEnclosingRect(box)));
+}
+
+void DomicileAnswerPress(LocalFrame& frame, Element* taker) {
+  String window;
+  if (auto* app = DynamicTo<HTMLAppElement>(taker)) {
+    const AtomicString& app_id = app->FastGetAttribute(html_names::kAppIdAttr);
+    LocalDOMWindow* dom_window = frame.DomWindow();
+    AppInputClient* client =
+        dom_window ? AppInputClient::From(*dom_window) : nullptr;
+    if (client && !app_id.empty()) {
+      window = client->KeyboardWindowOf(app_id);
     }
   }
-  return bounds;
+  DomicileAnswerPress(frame, taker != nullptr, window);
 }
 
 }  // namespace blink

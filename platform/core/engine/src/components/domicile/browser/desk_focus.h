@@ -11,30 +11,20 @@
 #include <variant>
 #include <vector>
 
-#include "ui/gfx/geometry/rect_f.h"
-
-namespace gfx {
-class PointF;
-}  // namespace gfx
-
 namespace domicile {
 
-// The order and rules by which a press moves a desk's focus, and when a key
-// may go.
+// The order and rules by which a press moves a desk's focus, who hears the
+// keys, and when a key may go.
 //
-// The browser picks a key's widget when the key arrives, from the WebContents
-// it has focused. The shell's renderer learns of a press later. So a press
-// moves the focus in the browser, when its target is known, by what the shell
-// published about the point it landed on. A key typed while a press is still
-// being targeted waits for it: a rounded window makes the renderer answer the
-// hit test, and a key must not overtake that.
+// The browser picks a key's target when the key arrives. A press moves the
+// focus once two things are known: where its target is, which the router may
+// have to ask a renderer, and, for a press on the shell, what the shell's
+// document did with it, which only its own hit test knows: a menu drawn over a
+// window keeps the focus, the window under it takes it. A key typed before
+// both are known waits, so it goes where the press sent the focus.
 //
-// The focus itself stays where content keeps it, the focused WebContents.
-// This decides only whether a press changes it, and holds keys meanwhile, so
-// there is no second copy to drift.
-//
-// Presses resolve in the order they started, as `RenderWidgetTargeter`
-// resolves them, so a key between two presses follows the first.
+// Presses settle in the order they started, so a key between two presses
+// follows the first.
 //
 // One per desk page, on the UI thread.
 class DeskFocus {
@@ -43,18 +33,10 @@ class DeskFocus {
   enum class Landed {
     // A `<webview>` guest. It takes the focus.
     kGuest,
-    // The shell page. `Policy` says.
+    // The shell page. Its answer says.
     kShell,
     // Nothing: the press was dropped. The focus stays.
     kNowhere,
-  };
-
-  // What a press on the shell does to the focus.
-  enum class Policy {
-    // A field, or anything else the shell marked to take the keys.
-    kTakes,
-    // Reload, a bar button, a scroll: the keys stay where they were.
-    kKeeps,
   };
 
   // A key, by an id the caller keeps.
@@ -84,26 +66,13 @@ class DeskFocus {
     bool operator==(const Settled&) const = default;
   };
 
-  struct Landing {
-    // Whether the press moves the focus to where it landed.
-    bool focuses = false;
-    // The keys that waited on the press, oldest first. They go after the
-    // focus moved.
-    std::vector<KeyId> released;
-
-    bool operator==(const Landing&) const = default;
-  };
-
   DeskFocus();
   DeskFocus(const DeskFocus&) = delete;
   DeskFocus& operator=(const DeskFocus&) = delete;
   ~DeskFocus();
 
-  // A press began targeting. Keys after it wait until it resolves.
+  // A press began targeting. Keys after it wait until it settles.
   void PressStarted();
-
-  // The oldest unresolved press resolved. `policy` matters only on the shell.
-  Landing PressLanded(Landed where, Policy policy);
 
   // The oldest press still being targeted landed. A press on the shell
   // settles once the shell answers it, and every press after it waits.
@@ -111,6 +80,10 @@ class DeskFocus {
 
   // The shell answered the oldest press on it that waits for an answer.
   Settled PressAnswered(ShellAnswer answer);
+
+  // True if `key` goes now. False if it waits behind a press; a later
+  // `PressLanded` or `PressAnswered` releases it.
+  bool Key(KeyId key);
 
   // The window whose keys leave from the browser, or empty: then a key goes to
   // the focused widget.
@@ -127,22 +100,9 @@ class DeskFocus {
   // `window` left the desk.
   void WindowClosed(const std::string& window);
 
-  // True if `key` goes now. False if it waits behind a press; a later
-  // `PressLanded` releases it.
-  bool Key(KeyId key);
-
-  // Where on the shell a press takes the focus, in the shell widget's DIPs:
-  // the border boxes of its text fields, `<app>`s and elements marked to take
-  // it, as its document last published them. A press anywhere else on the
-  // shell keeps the focus.
-  void SetTakesRegions(std::vector<gfx::RectF> regions);
-
-  // What a press at `at` on the shell does, by the regions last set.
-  Policy ShellPolicyAt(const gfx::PointF& at) const;
-
   // Whether the desk is locked, as the compositor last said. While it is, a
-  // press on a page moves nothing: the shell keeps the keys, and the lock
-  // screen takes the passphrase.
+  // press on a page or a window moves nothing: the shell keeps the keys, and
+  // the lock screen takes the passphrase.
   void SetLocked(bool locked);
 
  private:
@@ -163,10 +123,9 @@ class DeskFocus {
   bool Apply(const PressMark& press);
   void Hold(Holder holder, std::string window);
 
-  // Unresolved presses and the keys behind them, oldest first. Empty or
+  // Unsettled presses and the keys behind them, oldest first. Empty or
   // starting with a press.
   std::deque<std::variant<PressMark, KeyId>> waiting_;
-  std::vector<gfx::RectF> takes_;
   bool locked_ = false;
   Holder holder_ = Holder::kShell;
   // The window that holds the keys while `holder_` is kWindow.

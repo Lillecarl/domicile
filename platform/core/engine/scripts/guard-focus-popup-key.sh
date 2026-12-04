@@ -11,10 +11,12 @@
 # the window. The shell marks the button `domicile-focus="takes"`, and the press
 # itself takes the keys, in order with the keys after it.
 #
-# The driver presses `term` and types `a`, so `term` has the keys. It then
-# makes the shell's renderer busy, and writes a press on the marked popup
-# button and the key `a` before it reads any answer. The shell is busy for 0,
-# 5, 50 and 300 ms, one engine run each, and every run must pass.
+# The driver presses `term` and types `a`, so `term` has the keys. The shell
+# then refuses to let `term` go on a press, as it does for a window it keeps,
+# so only the mark can take the keys. The driver makes the shell's renderer
+# busy, and writes a press on the marked popup button and the key `a` before
+# it reads any answer. The shell is busy for 0, 5, 50 and 300 ms, one engine
+# run each, and every run must pass.
 #
 # It asserts that `term` heard only the first key and the popup's field the
 # second.
@@ -23,9 +25,8 @@
 # The popup's field must hear the key, so the positive run can see the popup
 # take the keys.
 #
-# PLAIN=1 presses the plain popup button at once instead. It passes today (measured
-# 2026-12-04), because a press on the shell's background or a button releases a
-# native window unless the shell refuses. The mark does not depend on that.
+# PLAIN=1 presses the plain popup button at once instead. It must fail: with
+# no mark, the press leaves `term` the keys until the click handler runs.
 #
 # See guard-focus-order.sh for the run itself.
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"

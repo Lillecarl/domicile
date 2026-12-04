@@ -399,7 +399,7 @@ index d2b12c6428f53..7a9791fe9b6e5 100644
    {
      input::ScopedDispatchToRendererCallback dispatch_callback(
          GetRenderInputRouter()->GetDispatchToRendererCallback());
-@@ -2854,10 +2859,27 @@
+@@ -2854,10 +2859,30 @@
           new_content_rendering_timeout_->IsRunning();
  }
  
@@ -407,7 +407,10 @@ index d2b12c6428f53..7a9791fe9b6e5 100644
 +                                                 bool takes,
 +                                                 const std::string& window) {
 +  if (DomicileFocusOwner* owner = DomicileFocusOwnerFor(this)) {
-+    owner->PressAnswered(press, takes, window);
++    // Only a main frame's widget names a window: the reply is the renderer's,
++    // and an iframe's or a popup's renderer must not give any window the keys.
++    owner->PressAnswered(press, takes,
++                         owner_delegate_ ? window : std::string());
 +  }
 +}
 +

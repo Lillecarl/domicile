@@ -8,13 +8,14 @@
 #   guard-focus-order.sh /build/chromium/src touch-scroll
 #   guard-focus-order.sh /build/chromium/src chrome-button
 #   guard-focus-order.sh /build/chromium/src field-keeps
+#   guard-focus-order.sh /build/chromium/src locked-page
 #
 # guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
 # guard-focus-stale-app.sh, guard-focus-touch-scroll.sh,
-# guard-focus-chrome-button.sh and guard-focus-field-keeps.sh call this; their
-# headers say what each case asserts and what its control is. NEGATIVE=1 runs
-# the control. BUSY_MS sets how long the shell takes to answer a press (300
-# when not set).
+# guard-focus-chrome-button.sh, guard-focus-field-keeps.sh and
+# guard-focus-locked-page.sh call this; their headers say what each case
+# asserts and what its control is. NEGATIVE=1 runs the control. BUSY_MS sets
+# how long the shell takes to answer a press (300 when not set).
 #
 # The shell is guard-focus-order.js, the input is guard-focus-order-drive.py,
 # and the compositor's end of the control socket is the stand-in
@@ -42,7 +43,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | page-then-key | stale-app | touch-scroll | chrome-button | field-keeps) ;;
+  app-then-key | page-then-key | stale-app | touch-scroll | chrome-button | field-keeps | locked-page) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -160,6 +161,8 @@ elif [ "$CASE" = "chrome-button" ] && [ "$NEGATIVE" = "1" ]; then
 elif [ "$CASE" = "field-keeps" ]; then
   DRIVE+=(--busy "${BUSY_MS:-300}")
   [ "$NEGATIVE" = "1" ] && DRIVE+=(--term)
+elif [ "$CASE" = "locked-page" ] && [ "$NEGATIVE" = "1" ]; then
+  DRIVE+=(--open)
 fi
 python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 || {
   annotate_from "$NAME: the input could not be driven" "$DRIVE_LOG"
@@ -247,6 +250,20 @@ elif case == "field-keeps":
         verdict("three keys typed as the shell's background and buttons were pressed reached its text field (%s)" % said, None)
     else:
         verdict(None, "A PRESS ON THE SHELL TOOK THE KEYS FROM ITS TEXT FIELD: the field heard %d of three keys and the shell's document says %s (%s). A press that does not take the focus moved it off the field" % (field_keys, drive.get("typed"), said))
+elif case == "locked-page":
+    if drive.get("page-pressed") != "false webview":
+        verdict(None, "the press in the page did not give it the focus (%s), so the lock had no focus to take" % said)
+    elif control:
+        if guest_keys == 2:
+            verdict("at an open desk both keys reached the page (%s)" % said, None)
+        else:
+            verdict(None, "at an open desk the page heard %d of two keys (%s), so a quiet positive run proves nothing" % (guest_keys, said))
+    elif "locked true" not in engine:
+        verdict(None, "the shell never heard that the desk locked (%s)" % said)
+    elif guest_keys == 0 and shell_keys == 2:
+        verdict("at a locked desk neither key reached the page, and the shell heard both (%s)" % said, None)
+    else:
+        verdict(None, "A PAGE HEARD KEYS TYPED AT A LOCKED DESK: %s. The page kept the focus the lock should have taken, or a press gave it back" % said)
 elif case == "chrome-button":
     if drive.get("page-pressed") != "false webview":
         verdict(None, "the press in the page did not give it the focus (%s), so there was no focus for the next press to take" % said)

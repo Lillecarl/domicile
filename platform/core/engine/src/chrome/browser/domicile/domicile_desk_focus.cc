@@ -13,8 +13,14 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
+#include "base/task/bind_post_task.h"
+#include "components/domicile/browser/control_channel.h"
 #include "components/domicile/browser/desk_focus.h"
+#include "components/domicile/browser/desk_lock.h"
+#include "components/domicile/browser/shortcut_registry.h"
 #include "components/domicile/mojom/shell_focus.mojom.h"
+#include "content/public/browser/browser_task_traits.h"
+#include "content/public/browser/browser_thread.h"
 #include "content/public/browser/domicile_focus_owner.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
@@ -28,7 +34,16 @@ namespace {
 class ShellPageFocus : public content::DomicileFocusOwner,
                        public mojom::ShellFocus {
  public:
-  explicit ShellPageFocus(content::WebContents* page) : page_(page) {}
+  explicit ShellPageFocus(content::WebContents* page) : page_(page) {
+    desk_.SetLocked(DeskLock::IsLocked());
+  }
+
+  void SetLocked(bool locked) {
+    desk_.SetLocked(locked);
+    if (locked) {
+      content::FocusDomicileShellPage(page_);
+    }
+  }
 
   void Bind(mojo::PendingReceiver<mojom::ShellFocus> receiver) {
     // A new document: the old one's regions are gone with it.
@@ -101,6 +116,20 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   std::vector<DeskFocus::KeyId> released_;
 };
 
+void ShellPageLocked(const Page& page, bool locked) {
+  content::RenderFrameHost* frame =
+      content::RenderFrameHost::FromID(page.process, page.frame);
+  if (frame == nullptr) {
+    return;
+  }
+  content::WebContents* contents =
+      content::WebContents::FromRenderFrameHost(frame);
+  OwnShellPageFocus(contents);
+  // Only this file sets the owner, and only to a ShellPageFocus.
+  static_cast<ShellPageFocus*>(content::GetDomicileFocusOwner(contents))
+      ->SetLocked(locked);
+}
+
 }  // namespace
 
 void OwnShellPageFocus(content::WebContents* contents) {
@@ -119,6 +148,11 @@ void BindShellFocus(content::RenderFrameHost* frame,
   // Only this file sets the owner, and only to a ShellPageFocus.
   static_cast<ShellPageFocus*>(content::GetDomicileFocusOwner(contents))
       ->Bind(std::move(receiver));
+}
+
+void StartDeskFocus() {
+  SetDeskLockedSink(base::BindPostTask(content::GetUIThreadTaskRunner({}),
+                                       base::BindRepeating(&ShellPageLocked)));
 }
 
 }  // namespace domicile

@@ -130,6 +130,12 @@ export const HostShell = (_root, desktop) => {
     view.remove();
     say("closed");
   };
+  // The shell takes `term`'s <app> off the page with the window still open,
+  // as a shell does when it switches workspace, with no press.
+  window.removeTerm = () => {
+    term.remove();
+    say("removed");
+  };
 
   let loaded = false;
   let said = false;

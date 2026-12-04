@@ -33,18 +33,33 @@ describe(IconPart, () => {
   it("replays its cue by drawing afresh on each one", () => {
     const { container, rerender } = render(
       <svg>
-        <IconPart cue={0} d="M1 1Z" name="dot" />
+        <IconPart cue={0} cueStyles="swing" d="M1 1Z" name="dot" />
       </svg>,
     );
     const first = pathOf(container);
     expect(container.querySelector("[data-cued]")).toBeNull();
     rerender(
       <svg>
-        <IconPart cue={1} d="M1 1Z" name="dot" />
+        <IconPart cue={1} cueStyles="swing" d="M1 1Z" name="dot" />
       </svg>,
     );
     expect(container.querySelector("[data-cued]")).not.toBeNull();
     expect(pathOf(container)).not.toBe(first);
+  });
+
+  it("groups only the motions it has", () => {
+    const { container, rerender } = render(
+      <svg>
+        <IconPart d="M1 1Z" name="dot" />
+      </svg>,
+    );
+    expect(container.querySelectorAll("g")).toHaveLength(1);
+    rerender(
+      <svg>
+        <IconPart cueStyles="swing" d="M1 1Z" hoverStyles="nudge" name="dot" />
+      </svg>,
+    );
+    expect(container.querySelectorAll("g")).toHaveLength(3);
   });
 
   it("gives its direction to its styles", () => {

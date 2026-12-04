@@ -357,6 +357,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - Clearing the last downloads closes the downloads panel smoothly instead of blinking it away.
 - Playing a song or scrolling a PDF in the launcher's preview, or removing a copy from the clipboard history, leaves you typing in the search box.
 - The lock screen's passphrase field keeps focus, also after you close the lid, switch monitors or click a window as it locks.
+- What you type at the lock screen goes only to the lock screen, never to a browser window's page behind it, and clicking its background or a button keeps your typing in the passphrase field.
 - A locked desktop that crashes comes back locked, and with your own wallpaper once you unlock.
 - If the system's login service fails or restarts, the desktop still locks before your computer sleeps.
 - Locking while you hold a mouse button lets go of it, so nothing is still being dragged when you unlock.

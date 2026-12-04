@@ -122,6 +122,15 @@ DomicileFocusOwner* GetDomicileFocusOwner(WebContents* contents) {
   return data ? data->owner.get() : nullptr;
 }
 
+void FocusDomicileShellPage(WebContents* page) {
+  auto* contents = static_cast<WebContentsImpl*>(page);
+  CHECK(!contents->GetOuterWebContents());
+  RenderWidgetHostImpl* widget =
+      contents->GetPrimaryMainFrame()->GetRenderWidgetHost();
+  contents->FocusOwningWebContents(widget);
+  FocusFrameOf(contents, widget);
+}
+
 DomicileFocusOwner* DomicileFocusOwnerFor(RenderWidgetHostImpl* widget) {
   WebContentsImpl* contents = ContentsOf(widget);
   return contents ? GetDomicileFocusOwner(contents->GetOutermostWebContents())

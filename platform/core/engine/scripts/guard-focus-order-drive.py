@@ -23,11 +23,16 @@ Cases:
                 the key `a` again.
   touch-scroll  a press on `term`, then one in the page; then a finger drags
                 200 px over the shell's background. With --tap the finger
-                touches and lifts at one point instead.
+                touches and lifts on the shell's text field instead.
   chrome-button a press on `term`, then one in the page; then a press on the
                 shell's plain button, one in the page, and one on the button
                 in the shell's toolbar. With --field a press on the shell's
                 text field instead.
+  field-keeps   a press on the shell's text field; then a press on the
+                shell's background, its plain button and the button in its
+                toolbar, each written at once with the key `a`, the shell busy
+                --busy ms first. With --term one press on `term` and `a`
+                instead.
 """
 
 import argparse
@@ -201,7 +206,7 @@ def touch_on_shell(driver, tap):
     driver.settled("page-pressed")
     start = ON_THE_SHELL
     if tap:
-        driver.run([touch("touchStart", start), touch("touchEnd")])
+        driver.run([touch("touchStart", ON_THE_FIELD), touch("touchEnd")])
     else:
         # Far past the slop a tap allows, in steps, as a finger moves.
         steps = [(start[0], start[1] - 20 * step) for step in range(1, 11)]
@@ -230,6 +235,18 @@ def chrome_presses(driver, field):
     driver.settled("toolbar-button-pressed")
 
 
+def field_keeps(driver, busy_ms, to_term):
+    driver.run(press(ON_THE_FIELD))
+    driver.settled("field-pressed")
+    points = (
+        [ON_TERM] if to_term else [ON_THE_SHELL, ON_THE_BUTTON, ON_THE_TOOLBAR_BUTTON]
+    )
+    for point in points:
+        driver.evaluate("busyFor(%d)" % busy_ms)
+        driver.run_at_once(press(point) + key_a())
+    driver.settled("typed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -241,6 +258,7 @@ def main():
             "stale-app",
             "touch-scroll",
             "chrome-button",
+            "field-keeps",
         ],
         required=True,
     )
@@ -248,11 +266,15 @@ def main():
         "--at-once", action="store_true", help="app-then-key and page-then-key"
     )
     parser.add_argument(
-        "--busy", type=int, default=300, help="page-then-key: ms the shell is busy"
+        "--busy",
+        type=int,
+        default=300,
+        help="page-then-key and field-keeps: ms the shell is busy",
     )
     parser.add_argument("--guest", action="store_true", help="stale-app only")
     parser.add_argument("--tap", action="store_true", help="touch-scroll only")
     parser.add_argument("--field", action="store_true", help="chrome-button only")
+    parser.add_argument("--term", action="store_true", help="field-keeps only")
     arguments = parser.parse_args()
 
     driver = Driver(connect(shell_target(arguments.port)))
@@ -264,6 +286,8 @@ def main():
         stale_app(driver, arguments.guest)
     elif arguments.case == "touch-scroll":
         touch_on_shell(driver, arguments.tap)
+    elif arguments.case == "field-keeps":
+        field_keeps(driver, arguments.busy, arguments.term)
     else:
         chrome_presses(driver, arguments.field)
     driver.connection.close()

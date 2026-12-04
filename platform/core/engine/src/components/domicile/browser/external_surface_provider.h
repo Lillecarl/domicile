@@ -39,7 +39,7 @@ class ExternalSurfaceProvider : public mojom::ExternalSurfaceProvider {
   // `renderer_client_id`, in shell frame `page`.
   void Bind(mojo::PendingReceiver<mojom::ExternalSurfaceProvider> receiver,
             uint32_t renderer_client_id,
-            const Page& page = Page());
+            const Page& page);
 
   // mojom::ExternalSurfaceProvider implementation.
   void Embed(const std::string& app_id,

@@ -173,7 +173,7 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
 
   // A new id for a page that sends Embed, so its waiting embeds can be dropped
   // with DropEmbeds. Never reused. `page` is the shell frame it is in.
-  uint64_t NewEmbedRequester(const Page& page = Page());
+  uint64_t NewEmbedRequester(const Page& page);
 
   // Run when `page` no longer shows `app_id`'s window: none of its elements
   // that embedded that window last is in the page. The desk's focus owner

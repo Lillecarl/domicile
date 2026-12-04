@@ -27,8 +27,9 @@ import { z } from "zod";
 import { isApproved, signaturesIn } from "./approval";
 import { findingsBetween, OWN_CHECKOUT } from "./findings-between";
 import { heldFingerprint } from "./held-fingerprint";
+import { mergedOnto } from "./merged-onto";
 import { runCommand } from "./run-command";
-import { intoDefaultBranch, verdict } from "./verdict";
+import { intoDefaultBranch, mergesInto, verdict } from "./verdict";
 import { coveringCommits } from "./writeback-chain";
 
 // The security gate workflow's list of the head's stamped write-backs.
@@ -88,7 +89,18 @@ const pullRequest = {
   repository: required("repository"),
 };
 const base = required("base");
-const findings = await findingsBetween(base, head, OWN_CHECKOUT);
+// What merging it lands, so its code is held to main's policy as it is now,
+// not to the one it branched from.
+const judged = await mergedOnto(base, head);
+if (judged === undefined) {
+  const conflict = mergesInto(required("default-branch"));
+  await writeFile(required("summary"), conflict.summary);
+  process.stdout.write(
+    `${JSON.stringify({ description: conflict.description, state: conflict.state })}\n`,
+  );
+  process.exit(0);
+}
+const findings = await findingsBetween(base, judged, OWN_CHECKOUT);
 const comments = commentPages
   .parse(JSON.parse(await readFile(required("comments"), "utf8")))
   .flat()
@@ -127,7 +139,7 @@ const approved =
       [
         {
           ...pullRequest,
-          held: await heldFingerprint(findings.held, base, head),
+          held: await heldFingerprint(findings.held, base, judged),
         },
         ...heads.map((covering) => ({ ...pullRequest, head: covering })),
       ],

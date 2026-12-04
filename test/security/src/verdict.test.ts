@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { intoDefaultBranch, verdict } from "./verdict";
+import { intoDefaultBranch, mergesInto, verdict } from "./verdict";
 
 const HELD = {
   path: ".github/workflows/e2e.yml",
@@ -65,6 +65,15 @@ describe("intoDefaultBranch", () => {
   it("fails a pull request into any other branch, whatever its findings", () => {
     expect(intoDefaultBranch("evil", "main")).toMatchObject({
       description: "Not into main: only pull requests into main can pass",
+      state: "failure",
+    });
+  });
+});
+
+describe("mergesInto", () => {
+  it("fails a pull request that doesn't merge cleanly, naming the branch to merge in", () => {
+    expect(mergesInto("main")).toMatchObject({
+      description: "Doesn't merge cleanly into main: merge main into it",
       state: "failure",
     });
   });

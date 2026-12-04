@@ -2,7 +2,8 @@
  * Prints what the gate finds in a change, for `approve` to show before you
  * sign, so it never waits on the gate's run. Run in a repository holding both
  * commits; the engine footprint is the one in `--checkout`, a checkout of
- * main, and the package policy is the head's.
+ * main, and the package policy is the one merging the head lands
+ * (./merged-onto).
  *
  *   bun src/findings.ts --checkout <main> --base <commit> --head <commit> [--view]
  *
@@ -19,6 +20,7 @@ import { changedContents } from "./changed-contents";
 import { changedFiles } from "./changed-files";
 import { findingsBetween, reportOf } from "./findings-between";
 import { heldFingerprint } from "./held-fingerprint";
+import { mergedOnto } from "./merged-onto";
 import { packageUses } from "./package-uses";
 import { policyChanges } from "./policy-changes";
 import { runCommand } from "./run-command";
@@ -36,27 +38,34 @@ const { base, checkout, head, view } = values;
 if (base === undefined || checkout === undefined || head === undefined) {
   throw new Error("--checkout, --base and --head are required");
 }
-const findings = await findingsBetween(base, head, { checkout });
+// What merging it lands, as the gate judges it (./merged-onto).
+const judged = await mergedOnto(base, head);
+if (judged === undefined) {
+  throw new Error(
+    `${head} doesn't merge cleanly into ${base}: merge it in and fix the conflicts`,
+  );
+}
+const findings = await findingsBetween(base, judged, { checkout });
 const report = reportOf(head, findings);
-const files = await changedFiles(base, head);
+const files = await changedFiles(base, judged);
 const manifests = files.filter(({ path }) =>
   /(?:^|\/)package\.json$/u.test(path),
 );
 process.stdout.write(
   `${JSON.stringify({
     ...report,
-    fingerprint: await heldFingerprint(findings.held, base, head),
+    fingerprint: await heldFingerprint(findings.held, base, judged),
     ...(view === true
       ? {
           view: await approveView({
             base,
             changes: policyChanges(
-              await changedContents(base, head, manifests),
-              await addedLines(base, head),
+              await changedContents(base, judged, manifests),
+              await addedLines(base, judged),
               // What each changed package's code uses, to show beside each
               // entry its policy adds.
               await packageUses(
-                head,
+                judged,
                 manifests.map(({ path }) =>
                   path.includes("/")
                     ? path.slice(0, path.lastIndexOf("/"))
@@ -66,7 +75,7 @@ process.stdout.write(
             ),
             files,
             findings: report.held,
-            head,
+            head: judged,
             refused: report.refused,
             run: runCommand,
           }),

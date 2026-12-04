@@ -43,6 +43,17 @@ export const intoDefaultBranch = (
         summary: `## Security gate\n\nThis pull request is into another branch than \`${defaultBranch}\`. The gate judges changes only against \`${defaultBranch}\`, so it passes no other.\n`,
       };
 
+/**
+ * The verdict on a pull request that doesn't merge cleanly into
+ * `defaultBranch`: the gate judges what merging it lands, and there is no such
+ * thing until its conflicts are fixed.
+ */
+export const mergesInto = (defaultBranch: string): Verdict => ({
+  description: `Doesn't merge cleanly into ${defaultBranch}: merge ${defaultBranch} into it`,
+  state: "failure",
+  summary: `## Security gate\n\nThis pull request doesn't merge cleanly into \`${defaultBranch}\`. The gate judges what merging it would land, so merge \`${defaultBranch}\` into it and fix the conflicts.\n`,
+});
+
 const plural = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 

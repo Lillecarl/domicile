@@ -1863,19 +1863,24 @@ source_set("desk_gestures") {
   deps = [ ":desk_modifier_taps" ]
 }
 
-# Where a desk's keys go: one owner of the focus, in input order.
+# Where a desk's keys go: one owner of the focus, in input order. The owner
+# needs no browser, so a test drives it as content would.
 source_set("desk_focus") {
   sources = [
     "browser/desk_focus.cc",
     "browser/desk_focus.h",
+    "browser/desk_focus_owner.cc",
+    "browser/desk_focus_owner.h",
     "browser/window_keys.cc",
     "browser/window_keys.h",
   ]
 
   public_deps = [
     ":forwarded_keys",
+    ":shortcut_registry",
     "//base",
   ]
+  deps = [ ":desk_serial" ]
 }
 
 # The lone modifier taps the shell grabs (a tap of Super alone), from aura's

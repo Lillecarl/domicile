@@ -35,10 +35,11 @@ bool DeskFocus::Key(KeyId key) {
   return false;
 }
 
-void DeskFocus::PressLanded(Landed where) {
+void DeskFocus::PressLanded(Serial serial, Landed where) {
   for (auto& entry : waiting_) {
     auto* press = std::get_if<PressMark>(&entry);
-    if (press && press->state == PressMark::State::kTargeting) {
+    if (press && press->serial == serial) {
+      CHECK(press->state == PressMark::State::kTargeting);
       press->where = where;
       press->state = where == Landed::kShell ? PressMark::State::kAnswering
                                              : PressMark::State::kSettled;
@@ -49,10 +50,11 @@ void DeskFocus::PressLanded(Landed where) {
   NOTREACHED();
 }
 
-void DeskFocus::PressAnswered(ShellAnswer answer) {
+void DeskFocus::PressAnswered(Serial serial, ShellAnswer answer) {
   for (auto& entry : waiting_) {
     auto* press = std::get_if<PressMark>(&entry);
-    if (press && press->state == PressMark::State::kAnswering) {
+    if (press && press->serial == serial) {
+      CHECK(press->state == PressMark::State::kAnswering);
       press->answer = std::move(answer);
       press->state = PressMark::State::kSettled;
       return;

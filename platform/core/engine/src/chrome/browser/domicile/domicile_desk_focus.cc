@@ -72,11 +72,13 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   void LeftPage(const std::string& window) { owner_.LeftPage(window); }
 
   // content::DomicileFocusOwner:
-  void PressStarted() override { owner_.PressStarted(); }
+  uint64_t PressStarted() override { return owner_.PressStarted(); }
 
-  uint64_t PressLanded(content::WebContents* landed,
+  uint64_t PressLanded(uint64_t press,
+                       content::WebContents* landed,
                        base::OnceClosure focus) override {
-    return owner_.PressLanded(landed == nullptr ? DeskFocus::Landed::kNowhere
+    return owner_.PressLanded(press,
+                              landed == nullptr ? DeskFocus::Landed::kNowhere
                               : landed == page_ ? DeskFocus::Landed::kShell
                                                 : DeskFocus::Landed::kGuest,
                               std::move(focus));

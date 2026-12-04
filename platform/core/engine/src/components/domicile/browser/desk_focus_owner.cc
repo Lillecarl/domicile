@@ -69,25 +69,24 @@ void DeskFocusOwner::LeftPage(const std::string& window) {
 
 DeskFocus::Serial DeskFocusOwner::PressStarted() {
   const DeskFocus::Serial serial = desk_.PressStarted();
-  targeting_.push_back(serial);
+  unsettled_.push_back(serial);
   DeskSerial::Set(serial);
   return serial;
 }
 
-uint64_t DeskFocusOwner::PressLanded(DeskFocus::Landed where,
+uint64_t DeskFocusOwner::PressLanded(DeskFocus::Serial press,
+                                     DeskFocus::Landed where,
                                      base::OnceClosure focus) {
-  focuses_.push_back(std::move(focus));
-  CHECK(!targeting_.empty());
-  const DeskFocus::Serial serial = targeting_.front();
-  targeting_.pop_front();
+  CHECK(std::ranges::find(unsettled_, press) != unsettled_.end());
+  CHECK(focuses_.emplace(press, std::move(focus)).second);
   // The shell's renderer reads the number as the press's serial, and asks for
   // the keys with it.
   uint64_t number = 0;
   if (where == DeskFocus::Landed::kShell) {
-    number = serial;
-    answering_.push_back(number);
+    number = press;
+    answering_.emplace(number, DeskFocus::ShellAnswer());
   }
-  desk_.PressLanded(where);
+  desk_.PressLanded(press, where);
   landing_ = true;
   Pump();
   landing_ = false;
@@ -107,32 +106,23 @@ void DeskFocusOwner::PressFinished() {
 void DeskFocusOwner::PressAnswered(uint64_t press,
                                    bool takes,
                                    const std::string& window) {
-  // Only the shell's own renderer answers, and only for a press on it.
-  if (std::ranges::find(answering_, press) == answering_.end()) {
-    return;
+  // Content reports answers only for the numbers it was given.
+  if (auto found = answering_.find(press); found != answering_.end()) {
+    found->second = DeskFocus::ShellAnswer{.takes = takes, .window = window};
   }
-  answers_[press] = DeskFocus::ShellAnswer{.takes = takes, .window = window};
 }
 
+// Acks can come out of order, a mouse press's and a touch's; DeskFocus
+// settles the presses in the order they started.
 void DeskFocusOwner::PressAcked(uint64_t press) {
-  if (std::ranges::find(answering_, press) == answering_.end()) {
+  auto found = answering_.find(press);
+  if (found == answering_.end()) {
     return;
   }
-  acked_.insert(press);
-  // A mouse press and a touch can be acknowledged out of order; they settle
-  // in the order they were pressed.
-  while (!answering_.empty() && acked_.contains(answering_.front())) {
-    const uint64_t number = answering_.front();
-    answering_.pop_front();
-    acked_.erase(number);
-    DeskFocus::ShellAnswer answer;
-    if (auto found = answers_.find(number); found != answers_.end()) {
-      answer = std::move(found->second);
-      answers_.erase(found);
-    }
-    desk_.PressAnswered(std::move(answer));
-    Pump();
-  }
+  DeskFocus::ShellAnswer answer = std::move(found->second);
+  answering_.erase(found);
+  desk_.PressAnswered(press, std::move(answer));
+  Pump();
 }
 
 bool DeskFocusOwner::KeyMustWait() {
@@ -207,7 +197,10 @@ bool DeskFocusOwner::TakeKey(const KeyEvent& event) {
 }
 
 void DeskFocusOwner::AnswersGone() {
-  const std::deque<uint64_t> waiting = answering_;
+  std::vector<uint64_t> waiting;
+  for (const auto& [number, answer] : answering_) {
+    waiting.push_back(number);
+  }
   for (uint64_t number : waiting) {
     PressAcked(number);
   }
@@ -250,9 +243,12 @@ void DeskFocusOwner::Pump() {
     }
     switch (step->kind) {
       case DeskFocus::Step::Kind::kPress: {
-        CHECK(!focuses_.empty());
-        base::OnceClosure focus = std::move(focuses_.front());
-        focuses_.pop_front();
+        CHECK(!unsettled_.empty());
+        auto found = focuses_.find(unsettled_.front());
+        unsettled_.pop_front();
+        CHECK(found != focuses_.end());
+        base::OnceClosure focus = std::move(found->second);
+        focuses_.erase(found);
         if (step->focuses) {
           std::move(focus).Run();
         }

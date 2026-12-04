@@ -39,6 +39,8 @@ Settled Drain(DeskFocus& desk) {
       case Step::Kind::kGrant:
         settled.grants.push_back(step->grant);
         break;
+      case Step::Kind::kCompositor:
+        break;
     }
   }
   return settled;
@@ -52,6 +54,11 @@ Settled Land(DeskFocus& desk, Landed where) {
 Settled Answer(DeskFocus& desk, ShellAnswer answer) {
   desk.PressAnswered(std::move(answer));
   return Drain(desk);
+}
+
+void Compositor(DeskFocus& desk, std::string window) {
+  desk.CompositorFocused(std::move(window));
+  Drain(desk);
 }
 
 Settled Ask(DeskFocus& desk, std::string window, DeskFocus::Serial serial) {
@@ -215,7 +222,7 @@ TEST(DeskFocusTest, AWindowLeavingThePageTakesNoKeysFromAPage) {
   Land(desk, Landed::kGuest);
   desk.WindowLeftPage("term");
   // The page still has them, so a window the compositor focuses gets none.
-  desk.CompositorFocused("foot");
+  Compositor(desk, "foot");
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
@@ -229,11 +236,11 @@ TEST(DeskFocusTest, TheShellCanTakeTheKeysBack) {
 TEST(DeskFocusTest, TheCompositorCanMoveTheKeysBetweenWindows) {
   DeskFocus desk;
   desk.FocusWindow("term");
-  desk.CompositorFocused("foot");
+  Compositor(desk, "foot");
   EXPECT_EQ(desk.KeyWindow(), "foot");
-  desk.CompositorFocused("");
+  Compositor(desk, "");
   EXPECT_EQ(desk.KeyWindow(), "");
-  desk.CompositorFocused("term");
+  Compositor(desk, "term");
   EXPECT_EQ(desk.KeyWindow(), "term");
 }
 
@@ -243,7 +250,7 @@ TEST(DeskFocusTest, TheCompositorTakesNoKeysFromAPage) {
   DeskFocus desk;
   desk.PressStarted();
   Land(desk, Landed::kGuest);
-  desk.CompositorFocused("term");
+  Compositor(desk, "term");
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
@@ -284,7 +291,7 @@ TEST(DeskFocusTest, NoWindowGetsTheKeysAtALockedDesk) {
   EXPECT_EQ(Answer(desk, ShellAnswer{.takes = true, .window = "term"}),
             (Settled{.focuses = {false}}));
   desk.FocusWindow("term");
-  desk.CompositorFocused("term");
+  Compositor(desk, "term");
   EXPECT_EQ(desk.KeyWindow(), "");
   desk.SetLocked(false);
   desk.FocusWindow("term");
@@ -464,8 +471,10 @@ TEST(DeskFocusTest, ACompositorFocusWaitsBehindTheKeysTypedBeforeIt) {
   EXPECT_EQ(desk.Next(), (Step{.kind = Step::Kind::kPress}));
   EXPECT_EQ(desk.Next(), (Step{.kind = Step::Kind::kKey, .key = 1}));
   EXPECT_EQ(desk.KeyWindow(), "");
-  EXPECT_EQ(desk.Next(), std::nullopt);
+  EXPECT_EQ(desk.Next(),
+            (Step{.kind = Step::Kind::kCompositor, .window = "term"}));
   EXPECT_EQ(desk.KeyWindow(), "term");
+  EXPECT_EQ(desk.Next(), std::nullopt);
 }
 
 TEST(DeskFocusTest, NoRequestGivesAWindowTheKeysAtALockedDesk) {

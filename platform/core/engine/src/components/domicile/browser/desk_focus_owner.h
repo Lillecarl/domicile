@@ -92,6 +92,10 @@ class DeskFocusOwner {
   void PressFinished();
   void PressAnswered(uint64_t press, bool takes, const std::string& window);
   void PressAcked(uint64_t press);
+  // The shell has not answered press `press` in the time it gets. It settles
+  // as answered so far, or as keeping the focus, so a shell that hangs holds
+  // no key for long. Nothing for a press already settled.
+  void PressOverdue(uint64_t press);
   bool KeyMustWait();
   void HoldKey(base::OnceClosure send);
   bool TakeKey(const KeyEvent& event);

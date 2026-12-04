@@ -132,6 +132,15 @@ void DeskFocusOwner::PressAcked(uint64_t press) {
   Pump();
 }
 
+void DeskFocusOwner::PressOverdue(uint64_t press) {
+  if (!answering_.contains(press)) {
+    return;
+  }
+  LOG(WARNING) << "domicile: the shell did not answer press " << press
+               << " in time; it keeps the focus";
+  PressAcked(press);
+}
+
 bool DeskFocusOwner::KeyMustWait() {
   const DeskFocus::KeyId key = desk_.Stamp();
   DeskSerial::Set(key);

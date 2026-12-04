@@ -23,6 +23,7 @@
 #include "third_party/blink/renderer/core/loader/render_blocking_resource_manager.h"
 #include "third_party/blink/renderer/core/origin_trials/origin_trial_context.h"
 #include "third_party/blink/renderer/core/script/classic_script.h"
+#include "third_party/blink/renderer/modules/domicile/domicile_focus_regions.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_host.h"
 #include "third_party/blink/renderer/modules/domicile/domicile_layer_script.h"
 #include "third_party/blink/renderer/platform/bindings/script_state.h"
@@ -252,6 +253,9 @@ void DomicileShell::Run() {
     LetTheDocumentDraw();
     return;
   }
+  // Before the shell draws, so its first frame's regions reach the browser.
+  focus_regions_ = MakeGarbageCollected<DomicileFocusRegions>(*window);
+  focus_regions_->Start();
 
   ScriptState* script_state = ToScriptStateForMainWorld(window->GetFrame());
   if (!script_state) {
@@ -295,6 +299,7 @@ void DomicileShell::Run() {
 void DomicileShell::Trace(Visitor* visitor) const {
   visitor->Trace(parsed_listener_);
   visitor->Trace(desktop_);
+  visitor->Trace(focus_regions_);
   Supplement<LocalDOMWindow>::Trace(visitor);
 }
 

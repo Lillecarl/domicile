@@ -59,6 +59,11 @@ CONTENT_EXPORT void SetDomicileFocusOwner(
 CONTENT_EXPORT DomicileFocusOwner* GetDomicileFocusOwner(
     WebContents* contents);
 
+// Focuses `page`, an outermost WebContents, itself rather than a page inside
+// it, as a press on it that takes the focus does: its keys go to its own
+// renderer from the next one on.
+CONTENT_EXPORT void FocusDomicileShellPage(WebContents* page);
+
 }  // namespace content
 
 #endif  // CONTENT_PUBLIC_BROWSER_DOMICILE_FOCUS_OWNER_H_

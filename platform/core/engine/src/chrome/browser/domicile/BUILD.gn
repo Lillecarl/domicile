@@ -241,6 +241,7 @@ source_set("domicile") {
     "//components/crx_file",
     "//components/domicile:browser_profiles",
     "//components/domicile:control_channel",
+    "//components/domicile:desk_lock",
     # An agent seat's input into the browser's pages, from the control
     # channel, as the pages' own keyboard and mouse events.
     "//components/domicile:agent_input_lines",

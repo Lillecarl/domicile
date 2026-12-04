@@ -58,6 +58,8 @@ An agent now has its own pointer, keyboard and clipboard, so it can work in any 
 ### Fixes
 
 - Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.
+- Your password at the lock screen goes only to the lock screen. Before, a browser window's page that had the keyboard when the desk locked could get what you typed first, and a click on it behind the lock screen gave it the keyboard back.
+- Clicking the lock screen's background or a button keeps your typing in the password field.
 - Clicking a window while a browser window has the focus gives that window the focus. Before, the browser window's page could take the focus back from the click, and then no window had it.
 - Clicking a browser window's Reload or Back button, or another shell button that leaves the focus where it is, keeps the focus in its page. Before, the click took the focus from the page, and then no window had it.
 - Sharing an Electron app's window, such as Claude's, from a call in Slack or a browser window shows the whole window. Before, the share showed only its frame, without the chat.

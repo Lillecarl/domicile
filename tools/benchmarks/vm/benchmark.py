@@ -453,6 +453,20 @@ def overview_trace():
         " >/tmp/trace.log 2>&1 & echo $! >/tmp/trace.pid"
     )
     machine.wait_until_succeeds("grep -q Recording /tmp/trace.log", timeout=dt.timedelta(seconds=90))
+    # The shell's JS over the first two opens and closes, which the trace
+    # can't attribute to code: `shell.cpuprofile`, for DevTools.
+    shells = [
+        target
+        for target in json.loads(cdp_targets(9222))
+        if target.get("url", "").startswith("domicile://shell")
+    ]
+    print(f"shell DevTools targets: {len(shells)}")
+    if shells:
+        address = shlex.quote(shells[0]["webSocketDebuggerUrl"])
+        machine.succeed(
+            f"bench-eval {address} --profile 14 >/tmp/shell.cpuprofile 2>/tmp/profile.log"
+            " & echo $! >/tmp/profile.pid"
+        )
     machine.sleep(3)
     actions = []
     started = time.monotonic()
@@ -464,6 +478,10 @@ def overview_trace():
     machine.wait_until_succeeds("! kill -0 $(cat /tmp/trace.pid)", timeout=dt.timedelta(seconds=recording + 60))
     print(machine.succeed("cat /tmp/trace.log; ls -la /tmp/overview.pftrace"))
     machine.copy_from_machine("/tmp/overview.pftrace")
+    if shells:
+        machine.wait_until_succeeds("! kill -0 $(cat /tmp/profile.pid)", timeout=dt.timedelta(seconds=60))
+        print(machine.succeed("cat /tmp/profile.log; ls -la /tmp/shell.cpuprofile"))
+        machine.copy_from_machine("/tmp/shell.cpuprofile")
     # Proof of what it drew: the overview open, after the trace.
     shell("overview", "show")
     machine.sleep(3)

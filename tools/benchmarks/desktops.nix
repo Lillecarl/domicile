@@ -230,7 +230,8 @@ let
   # Evaluates a JavaScript expression in a DevTools page, given its WebSocket
   # address, awaiting a promise, and prints the value as JSON. With `--front`
   # in place of the expression it instead brings the page's tab to the front
-  # and gives it the browser's own focus.
+  # and gives it the browser's own focus. With `--profile <seconds>` it prints
+  # a JS CPU profile of the page over that many seconds (a .cpuprofile).
   evaluate = pkgs.writers.writePython3Bin "bench-eval" {
     libraries = [ pkgs.python3Packages.websockets ];
   } ''
@@ -241,7 +242,32 @@ let
     from websockets.asyncio.client import connect
 
 
+    async def profile(address, seconds):
+        async with connect(address, max_size=None) as page:
+            calls = [
+                ("Profiler.enable", {}),
+                ("Profiler.setSamplingInterval", {"interval": 100}),
+                ("Profiler.start", {}),
+            ]
+            for number, (method, params) in enumerate(calls, 1):
+                await page.send(json.dumps({"id": number, "method": method, "params": params}))
+                while json.loads(await page.recv()).get("id") != number:
+                    pass
+            await asyncio.sleep(seconds)
+            await page.send(json.dumps({"id": 9, "method": "Profiler.stop"}))
+            while True:
+                answer = json.loads(await page.recv())
+                if answer.get("id") == 9:
+                    break
+        if "error" in answer:
+            raise RuntimeError(answer["error"])
+        print(json.dumps(answer["result"]["profile"]))
+
+
     async def main(address, expression):
+        if expression == "--profile":
+            await profile(address, float(sys.argv[3]))
+            return
         if expression == "--front":
             request = {"id": 1, "method": "Page.bringToFront"}
         else:

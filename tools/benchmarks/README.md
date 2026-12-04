@@ -30,7 +30,8 @@ doesn't redraw every second or minute at rest.
 - **overview** (only on `domicile-overview`, a GPU driver for crux:
   `desktops: ["domicile-overview"]`): six local pages on workspaces 1–3, then a
   `domicile trace` while the overview opens and closes four times, its first
-  opening included. Writes `overview.pftrace`, a screenshot of the overview
+  opening included. Writes `overview.pftrace`, `shell.cpuprofile` (the
+  shell's JS over the first two opens), a screenshot of the overview
   and `<run>.overview.json` with each action's time. Measures nothing, so
   the workflow's summary job fails on such a run.
 

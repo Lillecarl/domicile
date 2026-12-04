@@ -62,7 +62,8 @@ class WindowKeys {
   // Decides `key`. `window` holds the keyboard now, or empty for none.
   // `claimed` is whether the desktop claims this press as a chord, as the
   // caller found it in the shortcut registry; it is read for a press to a
-  // window only.
+  // window only. A repeat is never claimed: the registry matches a chord on
+  // its first press.
   Decision Decide(const Key& key, const std::string& window, bool claimed);
 
  private:

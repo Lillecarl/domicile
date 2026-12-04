@@ -25,6 +25,7 @@
 #include "components/domicile/browser/desk_serial.h"
 #include "components/domicile/browser/shortcut_registry.h"
 #include "components/domicile/browser/window_keys.h"
+#include "components/domicile/browser/window_left_page.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
@@ -82,6 +83,13 @@ class ShellPageFocus : public content::DomicileFocusOwner,
         }
         break;
     }
+  }
+
+  // The shell's page shows `window` nowhere any more: a switch of workspace,
+  // or a closed window's <app> taken off.
+  void LeftPage(const std::string& window) {
+    desk_.WindowLeftPage(window);
+    TellCompositor();
   }
 
   // content::DomicileFocusOwner:
@@ -403,6 +411,13 @@ void ShellPageLocked(const Page& page, bool locked) {
   }
 }
 
+void ShellPageLeft(const Page& page, const std::string& window) {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (ShellPageFocus* owner = OwnerOf(page)) {
+    owner->LeftPage(window);
+  }
+}
+
 void ShellPageHeard(const Page& page, const DeskFocusLine& line) {
   if (ShellPageFocus* owner = OwnerOf(page)) {
     owner->Hear(line);
@@ -424,6 +439,7 @@ void StartDeskFocus() {
                                        base::BindRepeating(&ShellPageLocked)));
   SetDeskFocusSink(base::BindPostTask(content::GetUIThreadTaskRunner({}),
                                       base::BindRepeating(&ShellPageHeard)));
+  SetWindowLeftPageSink(base::BindRepeating(&ShellPageLeft));
 }
 
 }  // namespace domicile

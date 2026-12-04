@@ -8,6 +8,7 @@
 #include <string>
 
 #include "base/memory/raw_ptr.h"
+#include "components/domicile/browser/shortcut_registry.h"
 #include "components/domicile/mojom/external_surface.mojom.h"
 #include "components/viz/common/surfaces/frame_sink_id.h"
 #include "components/viz/common/surfaces/local_surface_id.h"
@@ -35,9 +36,10 @@ class ExternalSurfaceProvider : public mojom::ExternalSurfaceProvider {
   ~ExternalSurfaceProvider() override;
 
   // Binds a page in the renderer whose frame sinks have client id
-  // `renderer_client_id`.
+  // `renderer_client_id`, in shell frame `page`.
   void Bind(mojo::PendingReceiver<mojom::ExternalSurfaceProvider> receiver,
-            uint32_t renderer_client_id);
+            uint32_t renderer_client_id,
+            const Page& page = Page());
 
   // mojom::ExternalSurfaceProvider implementation.
   void Embed(const std::string& app_id,
@@ -52,8 +54,8 @@ class ExternalSurfaceProvider : public mojom::ExternalSurfaceProvider {
   void SetShown(bool shown) override;
 
  private:
-  // One bound page.
-  struct Page {
+  // One bound element.
+  struct Bound {
     // Its renderer's frame sink client id.
     uint32_t renderer_client_id;
     // Its id from FrameSinkBroker::NewEmbedRequester.
@@ -65,7 +67,7 @@ class ExternalSurfaceProvider : public mojom::ExternalSurfaceProvider {
 
   const raw_ptr<FrameSinkBroker> broker_;
 
-  mojo::ReceiverSet<mojom::ExternalSurfaceProvider, Page> receivers_;
+  mojo::ReceiverSet<mojom::ExternalSurfaceProvider, Bound> receivers_;
 };
 
 }  // namespace domicile

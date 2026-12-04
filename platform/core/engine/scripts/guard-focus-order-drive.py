@@ -51,6 +51,11 @@ Cases:
                 with the key `a`, the shell busy --busy ms first. With
                 --under the presses land on the field and on `term` beside
                 the buttons instead.
+  popup-key     a press on `term` and the key `a`; then a press on the
+                shell's popup button marked to take the keys and the key `a`,
+                written at once, the shell busy --busy ms first. With --plain
+                the unmarked popup button instead. With --wait a second
+                between that press and the key.
 """
 
 import argparse
@@ -69,6 +74,9 @@ ON_THE_FIELD = (350, 620)
 # On the buttons the shell draws over `term` and over the field's left end.
 OVER_TERM = (300, 145)
 OVER_THE_FIELD = (320, 620)
+# The popup buttons: one marked `domicile-focus="takes"`, one plain.
+ON_THE_MARKED_OPENER = (500, 620)
+ON_THE_PLAIN_OPENER = (610, 620)
 # Long enough for the shell's renderer and the browser to settle a focus
 # change on a loaded `crux`; the guards read the state after it.
 SETTLE_SECONDS = 1.0
@@ -318,6 +326,22 @@ def overlay_keeps(driver, busy_ms, under):
     driver.settled("typed")
 
 
+def popup_key(driver, busy_ms, plain, wait):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(key_a())
+    driver.settled("typed-on-term")
+    opener = ON_THE_PLAIN_OPENER if plain else ON_THE_MARKED_OPENER
+    if wait:
+        driver.run(press(opener))
+        time.sleep(SETTLE_SECONDS)
+        driver.run(key_a())
+    else:
+        driver.evaluate("busyFor(%d)" % busy_ms)
+        driver.run_at_once(press(opener) + key_a())
+    driver.settled("typed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -334,6 +358,7 @@ def main():
             "field-keeps",
             "locked-page",
             "overlay-keeps",
+            "popup-key",
         ],
         required=True,
     )
@@ -344,7 +369,7 @@ def main():
         "--busy",
         type=int,
         default=300,
-        help="page-then-key, field-keeps and overlay-keeps: ms the shell is busy",
+        help="the cases that make the shell busy: ms it is busy",
     )
     parser.add_argument("--under", action="store_true", help="overlay-keeps only")
     parser.add_argument("--guest", action="store_true", help="stale-app only")
@@ -355,6 +380,8 @@ def main():
     parser.add_argument("--field", action="store_true", help="chrome-button only")
     parser.add_argument("--term", action="store_true", help="field-keeps only")
     parser.add_argument("--open", action="store_true", help="locked-page only")
+    parser.add_argument("--plain", action="store_true", help="popup-key only")
+    parser.add_argument("--wait", action="store_true", help="popup-key only")
     arguments = parser.parse_args()
 
     driver = Driver(connect(shell_target(arguments.port)))
@@ -376,6 +403,8 @@ def main():
         locked_page(driver, not arguments.open)
     elif arguments.case == "overlay-keeps":
         overlay_keeps(driver, arguments.busy, arguments.under)
+    elif arguments.case == "popup-key":
+        popup_key(driver, arguments.busy, arguments.plain, arguments.wait)
     else:
         chrome_presses(driver, arguments.field)
     driver.connection.close()

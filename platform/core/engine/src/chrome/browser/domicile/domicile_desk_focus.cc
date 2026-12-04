@@ -11,7 +11,10 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/task/bind_post_task.h"
+#include "base/task/single_thread_task_runner.h"
+#include "base/time/time.h"
 #include "components/domicile/browser/control_channel.h"
 #include "components/domicile/browser/desk_focus.h"
 #include "components/domicile/browser/desk_focus_owner.h"
@@ -78,11 +81,20 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   uint64_t PressLanded(uint64_t press,
                        content::WebContents* landed,
                        base::OnceClosure focus) override {
-    return owner_.PressLanded(press,
-                              landed == nullptr ? DeskFocus::Landed::kNowhere
-                              : landed == page_ ? DeskFocus::Landed::kShell
-                                                : DeskFocus::Landed::kGuest,
-                              std::move(focus));
+    const uint64_t number = owner_.PressLanded(
+        press,
+        landed == nullptr ? DeskFocus::Landed::kNowhere
+        : landed == page_ ? DeskFocus::Landed::kShell
+                          : DeskFocus::Landed::kGuest,
+        std::move(focus));
+    if (number != 0) {
+      content::GetUIThreadTaskRunner({})->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&ShellPageFocus::Overdue, weak_factory_.GetWeakPtr(),
+                         number),
+          kAnswerTime);
+    }
+    return number;
   }
 
   void PressFinished() override { owner_.PressFinished(); }
@@ -197,6 +209,13 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   }
 
  private:
+  // Every key waits for a press on the shell until its renderer answers, so a
+  // shell that hangs would hold every key, a browser page's too. Longer than
+  // any answer a working shell gives: a press takes it a few milliseconds.
+  static constexpr base::TimeDelta kAnswerTime = base::Seconds(1);
+
+  void Overdue(uint64_t press) { owner_.PressOverdue(press); }
+
   // Runs `send` with the shell's channel, on the channel's thread. Posted in
   // order, so the compositor hears the focus and the keys in the order the
   // owner decided them.
@@ -215,6 +234,7 @@ class ShellPageFocus : public content::DomicileFocusOwner,
 
   const raw_ptr<content::WebContents> page_;
   DeskFocusOwner owner_;
+  base::WeakPtrFactory<ShellPageFocus> weak_factory_{this};
 };
 
 // The owner of shell frame `page`'s focus, made if need be, or null once the

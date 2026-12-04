@@ -296,6 +296,9 @@ class ControlChannel : public mojom::ControlChannel {
                    bool stop_y) override;
 
  private:
+  // Tells the desk's focus owner `line`, if the browser set a sink.
+  void TellDeskFocus(const DeskFocusLine& line);
+
   // THE SOCKET IS EXPECTED TO BE MISSING AT FIRST, AND THAT IS THE LAUNCH
   // ORDER RATHER THAN A FAULT. The browser has to be running before the
   // compositor can connect to it as a producer, so the shell is loaded -- and

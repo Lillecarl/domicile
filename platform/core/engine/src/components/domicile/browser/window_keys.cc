@@ -41,4 +41,8 @@ WindowKeys::Decision WindowKeys::Decide(const Key& key,
       .route = Route::kWindow, .window = window, .delivered = !key.modifier};
 }
 
+std::vector<std::pair<uint32_t, std::string>> WindowKeys::LetGo() {
+  return forwarded_.TakeHeld();
+}
+
 }  // namespace domicile

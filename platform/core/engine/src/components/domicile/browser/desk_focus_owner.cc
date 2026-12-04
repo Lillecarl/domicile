@@ -206,6 +206,12 @@ void DeskFocusOwner::AnswersGone() {
   }
 }
 
+void DeskFocusOwner::FocusLeft() {
+  for (const auto& [keycode, window] : keys_.LetGo()) {
+    client_->SendKey(window, keycode, /*down=*/false, /*delivered=*/false);
+  }
+}
+
 // The only sender of focus_app and focus_chrome for a press or an ask, so a
 // press on an <app> and the shell's asks for its window are one message. A
 // page that has the keys takes the compositor's keyboard back to the shell.

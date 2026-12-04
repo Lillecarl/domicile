@@ -50,17 +50,6 @@ export const seenStyles = cva({
       false: { display: "none" },
       true: {},
     },
-    // A hidden workspace's window while the overview is shut: laid out
-    // beside its screen, clipped out of view, so the overview opens without
-    // laying it out. Its pages have no layout box, so they stay hidden and
-    // idle as on any hidden workspace; an `<app>`'s client is also told it has
-    // no box (see `AppWindow`). Not `content-visibility: hidden`: it holds
-    // back its pages' style too, so they could keep their box. See
-    // `restingOf`.
-    resting: {
-      false: {},
-      true: { "& :is(webview, app)": { display: "none!" } },
-    },
     // In the overview, open or closing. Only then does it ease: once the
     // overview has closed, a box still easing to no transform would be a
     // stacking context of its own, and with its wrapper's depth gone (see

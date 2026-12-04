@@ -68,7 +68,6 @@ const windowProps = {
   popups: [],
   rect: ON_SCREEN,
   resizing: false,
-  resting: false,
   syncedFrame: 0,
 } as const;
 
@@ -264,18 +263,6 @@ describe("AppWindow", () => {
   it("tells the compositor a window off screen has no box", () => {
     const { rerender } = render(<AppWindow {...windowProps} focused={false} />);
     rerender(<AppWindow {...windowProps} focused={false} rect={undefined} />);
-
-    expect(placed()).toStrictEqual([
-      ["term", ON_SCREEN],
-      ["term", NO_BOX],
-    ]);
-  });
-
-  // Laid out for the overview, a hidden workspace's window is still hidden,
-  // so its client is suspended as on any hidden workspace.
-  it("tells the compositor a resting window has no box", () => {
-    const { rerender } = render(<AppWindow {...windowProps} focused={false} />);
-    rerender(<AppWindow {...windowProps} focused={false} resting />);
 
     expect(placed()).toStrictEqual([
       ["term", ON_SCREEN],

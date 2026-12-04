@@ -18,11 +18,6 @@ export type Seen = {
   fading: boolean;
   /** Set while a pinch moves it, which it keeps up with rather than eases. */
   following?: true;
-  /**
-   * Set while the overview is shut: laid out, but not drawn. See
-   * `restingOf`.
-   */
-  resting?: true;
   shut: boolean;
   view: View;
 };
@@ -99,34 +94,6 @@ export const sightOf = (
     ]),
   ),
 });
-
-/**
- * Where each hidden workspace's window rests while the overview is shut, by
- * id: beside the shown workspace, where it arrives from as the overview opens
- * (see `sightOf`), and not drawn.
- *
- * Opening the overview once had to style and lay out every hidden workspace's
- * window from nothing, a stall before its first frame. Kept laid out, it only
- * moves. Its pages stay hidden: see `seenStyles`'s `resting`.
- */
-export const restingOf = (
-  overviews: readonly ScreenOverview[],
-): ReadonlyMap<string, HiddenSeen> =>
-  new Map(
-    [...sightOf(overviews, undefined).hidden].map(([id, hidden]) => [
-      id,
-      {
-        ...hidden,
-        seen: {
-          arriving: undefined,
-          fading: false,
-          resting: true,
-          shut: true,
-          view: hidden.seen.arriving ?? hidden.seen.view,
-        },
-      },
-    ]),
-  );
 
 /**
  * A window's view: `view`, or while a pinch moves the overview, `progress`

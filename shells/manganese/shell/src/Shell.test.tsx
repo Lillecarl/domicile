@@ -518,26 +518,12 @@ const windowsOnScreen = (container: HTMLElement): string[] =>
     ...container.querySelectorAll(
       `main :not([hidden]) > ${APP_TAG_NAME}, main section:not([hidden])`,
     ),
-  ]
-    .filter((element) => element.closest("[data-resting]") === null)
-    .map(
-      (element) =>
-        element.getAttribute("app-id") ??
-        element.getAttribute("aria-label") ??
-        "",
-    );
-
-/**
- * Whether `page`, a window's `<webview>`, is laid out, so it draws: not in a
- * hidden window, nor a resting one, whose pages are `display: none`.
- */
-const pageLaidOut = (page: Element | null): boolean => {
-  if (page === null) {
-    throw new Error("test: no page");
-  } else {
-    return page.closest("[hidden], [data-resting]") === null;
-  }
-};
+  ].map(
+    (element) =>
+      element.getAttribute("app-id") ??
+      element.getAttribute("aria-label") ??
+      "",
+  );
 
 /**
  * Whether `at` or an ancestor inside `container` turns `pointer-events` off.
@@ -2474,14 +2460,15 @@ describe("Shell", () => {
       domicile.engineOpens("https://example.com");
       press("braceright");
       motionsPlayOut(container);
-      const page = () => container.querySelector("webview[window='1']");
-      expect(pageLaidOut(page())).toBe(false);
+      const browser = () =>
+        container.querySelector("webview[window='1']")?.closest("section");
+      expect(browser()).toHaveAttribute("hidden");
 
       domicile.engineCaptures("1");
-      expect(pageLaidOut(page())).toBe(true);
+      expect(browser()).not.toHaveAttribute("hidden");
 
       domicile.engineCaptures("1", false);
-      expect(pageLaidOut(page())).toBe(false);
+      expect(browser()).toHaveAttribute("hidden");
     });
 
     // An agent opens its windows on a workspace nobody is looking at, and its
@@ -2493,9 +2480,9 @@ describe("Shell", () => {
       domicile.engineOpens("https://example.net");
       press("braceright");
       motionsPlayOut(container);
-      const laidOut = (id: string) =>
-        pageLaidOut(container.querySelector(`webview[window='${id}']`));
-      expect(laidOut("1")).toBe(false);
+      const browser = (id: string) =>
+        container.querySelector(`webview[window='${id}']`)?.closest("section");
+      expect(browser("1")).toHaveAttribute("hidden");
 
       const seat = {
         askingFor: null,
@@ -2510,17 +2497,17 @@ describe("Shell", () => {
       };
       domicile.set({ seats: [seat] });
       // The one it opened, though it holds none yet; not the user's.
-      expect(laidOut("1")).toBe(true);
-      expect(laidOut("2")).toBe(false);
+      expect(browser("1")).not.toHaveAttribute("hidden");
+      expect(browser("2")).toHaveAttribute("hidden");
 
       domicile.set({ seats: [{ ...seat, focused: "2", holds: ["2"] }] });
-      expect(laidOut("1")).toBe(true);
-      expect(laidOut("2")).toBe(true);
-      expect(laidOut("3")).toBe(false);
+      expect(browser("1")).not.toHaveAttribute("hidden");
+      expect(browser("2")).not.toHaveAttribute("hidden");
+      expect(browser("3")).toHaveAttribute("hidden");
 
       domicile.set({ seats: [] });
-      expect(laidOut("1")).toBe(false);
-      expect(laidOut("2")).toBe(false);
+      expect(browser("1")).toHaveAttribute("hidden");
+      expect(browser("2")).toHaveAttribute("hidden");
     });
 
     it("keeps a window that is on another workspace mounted and hidden", async () => {

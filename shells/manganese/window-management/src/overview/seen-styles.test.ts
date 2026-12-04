@@ -75,20 +75,6 @@ describe("seenAt", () => {
     expect(seenStyles.raw({ placed: true })).not.toHaveProperty("display");
   });
 
-  it("keeps a resting window laid out, its pages hidden as on any hidden workspace", () => {
-    // A page with no layout box is hidden and idle. A lock such as
-    // `content-visibility: hidden` would hold that style back from it.
-    expect(seenStyles.raw({ resting: true })).toMatchObject({
-      "& :is(webview, app)": { display: "none!" },
-    });
-    expect(seenStyles.raw({ resting: true })).not.toHaveProperty(
-      "contentVisibility",
-    );
-    expect(seenStyles.raw({ resting: false })).not.toHaveProperty(
-      "& :is(webview, app)",
-    );
-  });
-
   it("lets presses through a hidden workspace's window, even its tab strip's buttons", () => {
     // Once the overview's picker is gone, a press on a hidden workspace's
     // window as it fades must not go to that workspace. The strips set their

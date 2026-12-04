@@ -3,7 +3,10 @@
 
 #include "components/domicile/browser/desk_focus.h"
 
+#include <utility>
+
 #include "base/check.h"
+#include "ui/gfx/geometry/point_f.h"
 
 namespace domicile {
 
@@ -36,6 +39,19 @@ bool DeskFocus::Key(KeyId key) {
   }
   waiting_.push_back(key);
   return false;
+}
+
+void DeskFocus::SetTakesRegions(std::vector<gfx::RectF> regions) {
+  takes_ = std::move(regions);
+}
+
+DeskFocus::Policy DeskFocus::ShellPolicyAt(const gfx::PointF& at) const {
+  for (const gfx::RectF& region : takes_) {
+    if (region.Contains(at)) {
+      return Policy::kTakes;
+    }
+  }
+  return Policy::kKeeps;
 }
 
 }  // namespace domicile

@@ -12,6 +12,7 @@
 
 namespace blink {
 
+class DomicileFocusRegions;
 class DomicileHost;
 class NativeEventListener;
 
@@ -66,6 +67,8 @@ class MODULES_EXPORT DomicileShell final
   Member<NativeEventListener> parsed_listener_;
   // The desktop the shell was handed. Null until it runs.
   Member<DomicileHost> desktop_;
+  // Where a press takes the focus, for the browser. From when it runs.
+  Member<DomicileFocusRegions> focus_regions_;
   String serial_;
 };
 

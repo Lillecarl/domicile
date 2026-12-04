@@ -204,6 +204,7 @@ Every pull request passes a security gate that refuses code using more than its 
 - `PanelHeader` no longer takes `titleId`: a `Popover` takes its name from its `title`, its new `label`, or its first `Panel`'s heading.
 - A `CastBackend` says `capturesOutput`, and its `send` also gets the cast's options and output. A `MiracastDesktop` needs `session`. [Casting to TVs](CASTING-TO-TVS.md#design)
 - Many hooks, props and helpers in manganese's packages changed: if your shell imports them, type-check it to find what to move.
+- A press on your shell moves the keyboard focus only onto a text field, an editable region, an `<app>`, or an element marked `domicile-focus="takes"`; a press on the background, a button or a toolbar leaves it where it was. `domicile-focus="keeps"` stops an element taking it. [Writing a shell](WRITING-A-SHELL.md)
 
 ### Fixes
 

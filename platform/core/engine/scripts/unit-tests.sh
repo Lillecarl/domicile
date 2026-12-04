@@ -72,8 +72,10 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DebugPipeRules 23, CssSelectors 14, PageElements 10, NewestSender 3,
 # PageTargets 5, ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 5,
 # LoginPage 4, HistoryImport 4, FileAccessAsks 3, DeskDownloads 3,
-# PointerButtons 4, DeskFocus 9.
+# PointerButtons 4, DeskFocus 13.
 #
+# 1752, and it was 1748 — where on the shell a press takes the focus is four
+# more DeskFocus cases. Before that
 # 1748, and it was 1739 — when a press moves a desk's focus is nine DeskFocus
 # cases. Before that
 # 1739, and it was 1735 — a button pressed while another is held is the
@@ -543,7 +545,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1748
+FLOOR=1752
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

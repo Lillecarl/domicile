@@ -33,15 +33,16 @@ void DeskFocusOwner::Requested(const std::string& window,
 }
 
 void DeskFocusOwner::CompositorFocused(const std::string& window) {
+  compositor_now_ = window;
   desk_.CompositorFocused(window);
-  compositor_window_ = window;
+  Pump();
 }
 
 void DeskFocusOwner::Closed(const std::string& window) {
   desk_.WindowClosed(window);
   inhibiting_.erase(window);
-  if (compositor_window_ == window) {
-    compositor_window_.clear();
+  if (compositor_now_ == window) {
+    compositor_now_.clear();
   }
 }
 
@@ -166,9 +167,9 @@ bool DeskFocusOwner::TakeKey(const KeyEvent& event) {
   // The compositor drops a key sent for a client while the desk is locked, so
   // the lock screen keeps the keys. A window should not have the keyboard
   // there at all, so say so.
-  if (locked_ && pressed && !compositor_window_.empty()) {
+  if (locked_ && pressed && !compositor_now_.empty()) {
     LOG(ERROR) << "domicile: the desk is locked but window \""
-               << compositor_window_
+               << compositor_now_
                << "\" has the keyboard; the key stays on the page";
   }
   // The desktop's chords come before the window, as a Wayland compositor runs
@@ -204,26 +205,26 @@ void DeskFocusOwner::AnswersGone() {
   }
 }
 
-// A press that gives a window the keys needs nothing here: the shell asked for
-// that window while it handled the press (`focusApp`), and `Answer` sends the
-// ask once the press settles.
+// The only sender of focus_app and focus_chrome for a press or an ask, so a
+// press on an <app> and the shell's asks for its window are one message. A
+// page that has the keys takes the compositor's keyboard back to the shell.
+// Nothing while a move the compositor made on its own waits its turn: that
+// move is newer than this step, and its own turn decides.
 void DeskFocusOwner::TellCompositor() {
-  if (!desk_.KeyWindow().empty() || compositor_window_.empty()) {
+  const std::string& window = desk_.KeyWindow();
+  if (desk_.CompositorMoveWaits() || window == compositor_now_) {
     return;
   }
-  compositor_window_.clear();
-  client_->SendFocus(std::string());
+  compositor_now_ = window;
+  client_->SendFocus(window);
 }
 
-// The compositor hears a granted ask, before the keys typed after it. The
-// shell hears a refused one, and its keys stay where the owner put them.
+// The shell hears a refused ask, and its keys stay where the owner put them.
+// A granted one moved the keys, which TellCompositor sends.
 void DeskFocusOwner::Answer(const DeskFocus::Grant& grant) {
   if (!grant.granted) {
     client_->TellFocusRefused(grant.window);
-    return;
   }
-  compositor_window_ = grant.window;
-  client_->SendFocus(grant.window);
 }
 
 void DeskFocusOwner::Pump() {
@@ -245,6 +246,9 @@ void DeskFocusOwner::Pump() {
       }
       case DeskFocus::Step::Kind::kGrant:
         Answer(step->grant);
+        TellCompositor();
+        break;
+      case DeskFocus::Step::Kind::kCompositor:
         TellCompositor();
         break;
       case DeskFocus::Step::Kind::kKey:

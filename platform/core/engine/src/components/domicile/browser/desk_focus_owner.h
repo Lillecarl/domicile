@@ -41,6 +41,10 @@ class DeskFocusOwner {
     virtual void SendFocus(const std::string& window) = 0;
     // The shell's ask for `window` was refused.
     virtual void TellFocusRefused(const std::string& window) = 0;
+    // Whether the window with the keys holds a shortcuts inhibitor, when that
+    // changes. Its grabbed gestures and modifier taps then go to it, as its
+    // grabbed chords go to it as keys.
+    virtual void TellInhibits(bool inhibits) = 0;
     // `window` hears a key. `delivered`: the shell hears that it typed.
     virtual void SendKey(const std::string& window,
                          uint32_t keycode,
@@ -102,9 +106,12 @@ class DeskFocusOwner {
   void FocusLeft();
 
  private:
+  // The focus may have moved: the compositor and the channel hear of it.
+  void Moved();
   // Takes the compositor's keyboard back from a window a press took the keys
   // from.
   void TellCompositor();
+  void TellInhibits();
   void Answer(const DeskFocus::Grant& grant);
   // Takes every step DeskFocus has, in order: a key goes before a step after
   // it moves the focus. A press still landing stops it at the first key.
@@ -144,6 +151,8 @@ class DeskFocusOwner {
   std::deque<std::string> unechoed_;
   // The windows that hold a shortcuts inhibitor.
   std::set<std::string> inhibiting_;
+  // What the channel last heard from TellInhibits.
+  bool told_inhibits_ = false;
 };
 
 }  // namespace domicile

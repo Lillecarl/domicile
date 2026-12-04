@@ -164,7 +164,7 @@ wait_for_line 240 "listening on" "$SOCKET_LOG" || {
   --no-sandbox --password-store=basic --no-first-run --disable-component-update \
   --user-data-dir="$PROFILE" \
   --window-size=1024,768 \
-  --enable-logging=stderr --log-level=0 \
+  --enable-logging=stderr --log-level=0 --vmodule=desk_focus_owner=1 \
   --domicile-broker-socket="$BROKER" >"$ENGINE_LOG" 2>&1 &
 STARTED+=($!)
 
@@ -220,7 +220,8 @@ python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 |
   exit 1
 }
 
-VERDICT=$(CASE="$CASE" NEGATIVE="$NEGATIVE" ENGINE_LOG="$ENGINE_LOG" \
+VERDICT=$(CASE="$CASE" NEGATIVE="$NEGATIVE" BUSY_MS="${BUSY_MS:-300}" \
+  PLAIN="${PLAIN:-0}" ENGINE_LOG="$ENGINE_LOG" \
   SOCKET_LOG="$SOCKET_LOG" DRIVE_LOG="$DRIVE_LOG" python3 - <<'PY'
 import json, os, re
 
@@ -261,7 +262,15 @@ def verdict(passed, failed):
 said = "term was sent %d key presses, the page heard %d, the shell's document %d; the driver saw %s" % (
     keys_to_term, guest_keys, shell_keys, drive)
 
-if case == "app-then-key":
+# The cases that write a press and a key at once. With the shell that slow to
+# answer, the key must have waited for the press, or nothing raced.
+held = sum(1 for line in lines(os.environ["ENGINE_LOG"]) if "waits for a press to settle" in line)
+races = case in ("app-then-key", "page-then-key", "release-then-key", "field-keeps", "overlay-keeps") or (
+    case == "popup-key" and os.environ["PLAIN"] != "1")
+
+if races and not control and int(os.environ["BUSY_MS"]) >= 50 and held == 0:
+    verdict(None, "no key waited for a press with the shell %s ms late (%s), so the run raced nothing" % (os.environ["BUSY_MS"], said))
+elif case == "app-then-key":
     if drive.get("page-pressed") != "false webview":
         verdict(None, "the press in the page did not give it the focus (%s), so there was no focus for the next press to take" % said)
     elif keys_to_term == 1 and guest_keys == 0:

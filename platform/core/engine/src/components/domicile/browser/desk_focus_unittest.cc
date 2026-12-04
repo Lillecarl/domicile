@@ -3,6 +3,7 @@
 
 #include "components/domicile/browser/desk_focus.h"
 
+#include <deque>
 #include <optional>
 #include <string>
 #include <utility>
@@ -16,6 +17,39 @@ namespace {
 using Landed = DeskFocus::Landed;
 using ShellAnswer = DeskFocus::ShellAnswer;
 using Step = DeskFocus::Step;
+
+// A desk whose presses land, and are answered, in the order they started, as
+// most cases need. `DeskFocus::PressLanded` takes the press by its serial.
+class InOrder : public DeskFocus {
+ public:
+  using DeskFocus::PressAnswered;
+  using DeskFocus::PressLanded;
+
+  Serial PressStarted() {
+    const Serial press = DeskFocus::PressStarted();
+    targeting_.push_back(press);
+    return press;
+  }
+
+  void PressLanded(Landed where) {
+    const Serial press = targeting_.front();
+    targeting_.pop_front();
+    if (where == Landed::kShell) {
+      answering_.push_back(press);
+    }
+    PressLanded(press, where);
+  }
+
+  void PressAnswered(ShellAnswer answer) {
+    const Serial press = answering_.front();
+    answering_.pop_front();
+    PressAnswered(press, std::move(answer));
+  }
+
+ private:
+  std::deque<Serial> targeting_;
+  std::deque<Serial> answering_;
+};
 
 // Every step that became known, by kind, oldest first.
 struct Settled {
@@ -46,46 +80,46 @@ Settled Drain(DeskFocus& desk) {
   return settled;
 }
 
-Settled Land(DeskFocus& desk, Landed where) {
+Settled Land(InOrder& desk, Landed where) {
   desk.PressLanded(where);
   return Drain(desk);
 }
 
-Settled Answer(DeskFocus& desk, ShellAnswer answer) {
+Settled Answer(InOrder& desk, ShellAnswer answer) {
   desk.PressAnswered(std::move(answer));
   return Drain(desk);
 }
 
-void Compositor(DeskFocus& desk, std::string window) {
+void Compositor(InOrder& desk, std::string window) {
   desk.CompositorFocused(std::move(window));
   Drain(desk);
 }
 
-Settled Ask(DeskFocus& desk, std::string window, DeskFocus::Serial serial) {
+Settled Ask(InOrder& desk, std::string window, DeskFocus::Serial serial) {
   desk.Request(std::move(window), serial);
   return Drain(desk);
 }
 
 TEST(DeskFocusTest, APressOnAPageFocusesIt) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   EXPECT_EQ(Land(desk, Landed::kGuest), (Settled{.focuses = {true}}));
 }
 
 TEST(DeskFocusTest, AKeyWithNoPressPendingGoesAtOnce) {
-  DeskFocus desk;
+  InOrder desk;
   EXPECT_TRUE(desk.Key(1));
 }
 
 TEST(DeskFocusTest, AKeyTypedBeforeAPressIsNotHeldBehindIt) {
-  DeskFocus desk;
+  InOrder desk;
   EXPECT_TRUE(desk.Key(1));
   desk.PressStarted();
   EXPECT_EQ(Land(desk, Landed::kGuest), (Settled{.focuses = {true}}));
 }
 
 TEST(DeskFocusTest, ADroppedPressMovesNothing) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   desk.Key(1);
   EXPECT_EQ(Land(desk, Landed::kNowhere),
@@ -95,7 +129,7 @@ TEST(DeskFocusTest, ADroppedPressMovesNothing) {
 // The browser knows only that the press is the shell's. What was drawn there,
 // a menu over a window or the window, only the shell's document knows.
 TEST(DeskFocusTest, APressOnShellWaitsForTheShellsAnswer) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   EXPECT_EQ(Land(desk, Landed::kShell), Settled());
   EXPECT_FALSE(desk.Key(1));
@@ -106,7 +140,7 @@ TEST(DeskFocusTest, APressOnShellWaitsForTheShellsAnswer) {
 
 // A menu drawn over a field or a window: the page keeps typing.
 TEST(DeskFocusTest, AnAnswerThatKeepsMovesNothing) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kShell);
   desk.Key(1);
@@ -117,7 +151,7 @@ TEST(DeskFocusTest, AnAnswerThatKeepsMovesNothing) {
 // The page's press landed first, but the press before it was the shell's: the
 // focus moves in the order the person pressed.
 TEST(DeskFocusTest, APressAfterAnUnansweredOneSettlesAfterIt) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   desk.PressStarted();
   EXPECT_EQ(Land(desk, Landed::kShell), Settled());
@@ -129,7 +163,7 @@ TEST(DeskFocusTest, APressAfterAnUnansweredOneSettlesAfterIt) {
 }
 
 TEST(DeskFocusTest, KeysWaitOnlyForThePressesBeforeThem) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   desk.Key(1);
   desk.PressStarted();
@@ -142,12 +176,12 @@ TEST(DeskFocusTest, KeysWaitOnlyForThePressesBeforeThem) {
 }
 
 TEST(DeskFocusTest, NoWindowHasTheKeysAtFirst) {
-  DeskFocus desk;
+  InOrder desk;
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
 TEST(DeskFocusTest, APressOnAnAppGivesItsWindowTheKeys) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kShell);
   EXPECT_EQ(Answer(desk, ShellAnswer{.takes = true, .window = "term"}),
@@ -157,7 +191,7 @@ TEST(DeskFocusTest, APressOnAnAppGivesItsWindowTheKeys) {
 
 // The keys typed as a window was pressed are that window's.
 TEST(DeskFocusTest, KeysHeldBehindAPressGoWhereItSendsThem) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("foot");
   desk.PressStarted();
   desk.Key(1);
@@ -169,7 +203,7 @@ TEST(DeskFocusTest, KeysHeldBehindAPressGoWhereItSendsThem) {
 // The press the shell's document never saw: a window kept the keys after a
 // person clicked into a page.
 TEST(DeskFocusTest, APressOnAPageTakesTheKeysFromAWindow) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.PressStarted();
   Land(desk, Landed::kGuest);
@@ -177,7 +211,7 @@ TEST(DeskFocusTest, APressOnAPageTakesTheKeysFromAWindow) {
 }
 
 TEST(DeskFocusTest, APressOnAFieldTakesTheKeysFromAWindow) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.PressStarted();
   Land(desk, Landed::kShell);
@@ -186,7 +220,7 @@ TEST(DeskFocusTest, APressOnAFieldTakesTheKeysFromAWindow) {
 }
 
 TEST(DeskFocusTest, APressThatKeepsLeavesAWindowTheKeys) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.PressStarted();
   Land(desk, Landed::kShell);
@@ -197,7 +231,7 @@ TEST(DeskFocusTest, APressThatKeepsLeavesAWindowTheKeys) {
 }
 
 TEST(DeskFocusTest, AWindowThatClosesGivesTheKeysBack) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.WindowClosed("foot");
   EXPECT_EQ(desk.KeyWindow(), "term");
@@ -208,7 +242,7 @@ TEST(DeskFocusTest, AWindowThatClosesGivesTheKeysBack) {
 // The shell took the window off its page, as on a switch of workspace: keys
 // for it would go where nobody sees them.
 TEST(DeskFocusTest, AWindowThatLeavesThePageGivesTheKeysBack) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.WindowLeftPage("foot");
   EXPECT_EQ(desk.KeyWindow(), "term");
@@ -217,7 +251,7 @@ TEST(DeskFocusTest, AWindowThatLeavesThePageGivesTheKeysBack) {
 }
 
 TEST(DeskFocusTest, AWindowLeavingThePageTakesNoKeysFromAPage) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kGuest);
   desk.WindowLeftPage("term");
@@ -227,14 +261,14 @@ TEST(DeskFocusTest, AWindowLeavingThePageTakesNoKeysFromAPage) {
 }
 
 TEST(DeskFocusTest, TheShellCanTakeTheKeysBack) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.FocusWindow("");
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
 TEST(DeskFocusTest, TheCompositorCanMoveTheKeysBetweenWindows) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   Compositor(desk, "foot");
   EXPECT_EQ(desk.KeyWindow(), "foot");
@@ -247,7 +281,7 @@ TEST(DeskFocusTest, TheCompositorCanMoveTheKeysBetweenWindows) {
 // A window that opens while a person types into a page does not take the
 // rest of what they type.
 TEST(DeskFocusTest, TheCompositorTakesNoKeysFromAPage) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kGuest);
   Compositor(desk, "term");
@@ -255,7 +289,7 @@ TEST(DeskFocusTest, TheCompositorTakesNoKeysFromAPage) {
 }
 
 TEST(DeskFocusTest, AWindowCanTakeTheKeysFromAPageWhenTheShellAsks) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kGuest);
   desk.FocusWindow("term");
@@ -263,7 +297,7 @@ TEST(DeskFocusTest, AWindowCanTakeTheKeysFromAPageWhenTheShellAsks) {
 }
 
 TEST(DeskFocusTest, APressOnAPageAtALockedDeskMovesNothing) {
-  DeskFocus desk;
+  InOrder desk;
   desk.SetLocked(true);
   desk.PressStarted();
   EXPECT_EQ(Land(desk, Landed::kGuest), (Settled{.focuses = {false}}));
@@ -271,7 +305,7 @@ TEST(DeskFocusTest, APressOnAPageAtALockedDeskMovesNothing) {
 
 // The lock screen's password field.
 TEST(DeskFocusTest, AFieldTakesTheFocusAtALockedDesk) {
-  DeskFocus desk;
+  InOrder desk;
   desk.SetLocked(true);
   desk.PressStarted();
   Land(desk, Landed::kShell);
@@ -282,7 +316,7 @@ TEST(DeskFocusTest, AFieldTakesTheFocusAtALockedDesk) {
 // The compositor refuses a window's keys while locked, so they would reach
 // nothing, and the passphrase must reach the lock screen.
 TEST(DeskFocusTest, NoWindowGetsTheKeysAtALockedDesk) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.SetLocked(true);
   EXPECT_EQ(desk.KeyWindow(), "");
@@ -301,7 +335,7 @@ TEST(DeskFocusTest, NoWindowGetsTheKeysAtALockedDesk) {
 using Grant = DeskFocus::Grant;
 
 TEST(DeskFocusTest, InputsAreNumberedInOrder) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial press = desk.PressStarted();
   const DeskFocus::Serial key = desk.Stamp();
   EXPECT_LT(press, key);
@@ -309,7 +343,7 @@ TEST(DeskFocusTest, InputsAreNumberedInOrder) {
 }
 
 TEST(DeskFocusTest, ARequestWithNoNewerPressIsGranted) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial press = desk.PressStarted();
   Land(desk, Landed::kGuest);
   EXPECT_EQ(Ask(desk, "term", press),
@@ -320,7 +354,7 @@ TEST(DeskFocusTest, ARequestWithNoNewerPressIsGranted) {
 // A person clicks a taskbar entry and then the page at once; a busy shell asks
 // for the entry's window after both.
 TEST(DeskFocusTest, ARequestOlderThanAPressThatFocusedIsRefused) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial entry = desk.PressStarted();
   Land(desk, Landed::kShell);
   Answer(desk, ShellAnswer{.takes = false});
@@ -334,7 +368,7 @@ TEST(DeskFocusTest, ARequestOlderThanAPressThatFocusedIsRefused) {
 // The page had the keys already: the press in it moved nothing, and still
 // says where the person wants them.
 TEST(DeskFocusTest, APressThatKeepsAPageFocusedStillWinsOverAnOlderRequest) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kGuest);
   const DeskFocus::Serial entry = desk.PressStarted();
@@ -348,7 +382,7 @@ TEST(DeskFocusTest, APressThatKeepsAPageFocusedStillWinsOverAnOlderRequest) {
 // A press on a button drawn over the page moves no focus, so it makes no
 // request stale.
 TEST(DeskFocusTest, APressThatKeepsMakesNoRequestStale) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial entry = desk.PressStarted();
   Land(desk, Landed::kShell);
   Answer(desk, ShellAnswer{.takes = false});
@@ -360,7 +394,7 @@ TEST(DeskFocusTest, APressThatKeepsMakesNoRequestStale) {
 
 // A shell chord the shell answered after the press: the chord is newer.
 TEST(DeskFocusTest, ARequestForAKeyAfterAPressIsGranted) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kGuest);
   const DeskFocus::Serial chord = desk.Stamp();
@@ -370,7 +404,7 @@ TEST(DeskFocusTest, ARequestForAKeyAfterAPressIsGranted) {
 
 // A stale request for the shell's own document: the page keeps the keys.
 TEST(DeskFocusTest, AStaleRequestForTheShellIsRefused) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial entry = desk.PressStarted();
   Land(desk, Landed::kGuest);
   desk.PressStarted();
@@ -383,7 +417,7 @@ TEST(DeskFocusTest, AStaleRequestForTheShellIsRefused) {
 // first. It is decided right after its press, so keys typed after the press
 // follow it.
 TEST(DeskFocusTest, ARequestForAPressStillSettlingWaitsForIt) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial entry = desk.PressStarted();
   Land(desk, Landed::kShell);
   EXPECT_FALSE(desk.Key(desk.Stamp()));
@@ -397,7 +431,7 @@ TEST(DeskFocusTest, ARequestForAPressStillSettlingWaitsForIt) {
 }
 
 TEST(DeskFocusTest, AWaitingRequestStillGivesWayToALaterPress) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial entry = desk.PressStarted();
   desk.PressStarted();
   Land(desk, Landed::kShell);
@@ -413,7 +447,7 @@ TEST(DeskFocusTest, AWaitingRequestStillGivesWayToALaterPress) {
 // The steps come out one at a time, each applied as it is taken: a key typed
 // before a press goes where the focus was before that press moves it.
 TEST(DeskFocusTest, AKeyGoesBeforeALaterPressMovesTheFocus) {
-  DeskFocus desk;
+  InOrder desk;
   desk.FocusWindow("term");
   desk.PressStarted();
   desk.PressLanded(Landed::kShell);
@@ -432,7 +466,7 @@ TEST(DeskFocusTest, AKeyGoesBeforeALaterPressMovesTheFocus) {
 // The shell asks for an input it handled before a press still settling: the
 // ask comes after the keys typed behind that press, which go first.
 TEST(DeskFocusTest, AnAskForAnOlderInputWaitsBehindTheKeysTypedBeforeIt) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial entry = desk.PressStarted();
   Land(desk, Landed::kGuest);
   desk.PressStarted();
@@ -451,7 +485,7 @@ TEST(DeskFocusTest, AnAskForAnOlderInputWaitsBehindTheKeysTypedBeforeIt) {
 }
 
 TEST(DeskFocusTest, TwoAsksForOnePressAreDecidedInTheOrderTheyCame) {
-  DeskFocus desk;
+  InOrder desk;
   const DeskFocus::Serial entry = desk.PressStarted();
   Land(desk, Landed::kShell);
   Ask(desk, "term", entry);
@@ -461,7 +495,7 @@ TEST(DeskFocusTest, TwoAsksForOnePressAreDecidedInTheOrderTheyCame) {
 }
 
 TEST(DeskFocusTest, ACompositorFocusWaitsBehindTheKeysTypedBeforeIt) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   desk.PressLanded(Landed::kShell);
   EXPECT_FALSE(desk.Key(1));
@@ -478,7 +512,7 @@ TEST(DeskFocusTest, ACompositorFocusWaitsBehindTheKeysTypedBeforeIt) {
 }
 
 TEST(DeskFocusTest, NoRequestGivesAWindowTheKeysAtALockedDesk) {
-  DeskFocus desk;
+  InOrder desk;
   desk.SetLocked(true);
   EXPECT_FALSE(Ask(desk, "term", desk.Stamp()).grants.front().granted);
   EXPECT_EQ(desk.KeyWindow(), "");
@@ -497,7 +531,7 @@ TEST(DeskFocusTest, TwoDesksNumberTheirInputsInOneOrder) {
 
 // Window ids are never reused: a window that closed gets no keys again.
 TEST(DeskFocusTest, APressOnTheAppOfAClosedWindowMovesNothing) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   Land(desk, Landed::kShell);
   desk.WindowClosed("term");
@@ -507,7 +541,7 @@ TEST(DeskFocusTest, APressOnTheAppOfAClosedWindowMovesNothing) {
 }
 
 TEST(DeskFocusTest, AnAskForAClosedWindowIsRefused) {
-  DeskFocus desk;
+  InOrder desk;
   desk.WindowClosed("term");
   EXPECT_EQ(Ask(desk, "term", desk.Stamp()),
             (Settled{.grants = {{.window = "term", .granted = false}}}));
@@ -515,11 +549,29 @@ TEST(DeskFocusTest, AnAskForAClosedWindowIsRefused) {
 }
 
 TEST(DeskFocusTest, TheCompositorsWordOfAClosedWindowMovesNothing) {
-  DeskFocus desk;
+  InOrder desk;
   desk.PressStarted();
   desk.CompositorFocused("term");
   desk.WindowClosed("term");
   Land(desk, Landed::kNowhere);
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
+// A tap lands at once, while a press before it waits on a hit test. The tap
+// waits for the press, and so do the keys after the press.
+TEST(DeskFocusTest, APressLandedOutOfOrderSettlesInOrder) {
+  DeskFocus desk;
+  const DeskFocus::Serial press = desk.PressStarted();
+  desk.Key(1);
+  const DeskFocus::Serial tap = desk.PressStarted();
+  desk.Key(2);
+  desk.PressLanded(tap, Landed::kGuest);
+  EXPECT_EQ(Drain(desk), Settled());
+  desk.PressLanded(press, Landed::kShell);
+  EXPECT_EQ(Drain(desk), Settled());
+  desk.PressAnswered(press, ShellAnswer{.takes = true, .window = "term"});
+  EXPECT_EQ(Drain(desk),
+            (Settled{.focuses = {true, true}, .released = {1, 2}}));
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 

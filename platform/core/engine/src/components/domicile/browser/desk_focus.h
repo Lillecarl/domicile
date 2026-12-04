@@ -109,12 +109,14 @@ class DeskFocus {
   // serial.
   Serial PressStarted();
 
-  // The oldest press still being targeted landed. A press on the shell
-  // settles once the shell answers it, and every press after it waits.
-  void PressLanded(Landed where);
+  // Press `press` landed. Presses can land out of order: a tap lands at once
+  // while an earlier press waits on a renderer's hit test. A press on the
+  // shell settles once the shell answers it. Presses settle in the order they
+  // started, so every press after an unsettled one waits.
+  void PressLanded(Serial press, Landed where);
 
-  // The shell answered the oldest press on it that waits for an answer.
-  void PressAnswered(ShellAnswer answer);
+  // The shell answered press `press`, which landed on it.
+  void PressAnswered(Serial press, ShellAnswer answer);
 
   // The next step that became known, applied: the focus moves, or a request
   // is decided, as it is taken. Nothing while the next thing waits for a

@@ -82,7 +82,8 @@ void FocusLanded(base::WeakPtr<WebContents> landed,
 // router is acknowledged here, unanswered, so no key waits for it forever.
 class Press : public input::RenderWidgetHostViewInput::DomicilePressTicket {
  public:
-  explicit Press(WebContents* page) : page_(page->GetWeakPtr()) {}
+  Press(WebContents* page, uint64_t id)
+      : page_(page->GetWeakPtr()), id_(id) {}
 
   ~Press() override {
     if (!landed_) {
@@ -126,7 +127,7 @@ class Press : public input::RenderWidgetHostViewInput::DomicilePressTicket {
         landed ? base::BindOnce(&FocusLanded, landed->GetWeakPtr(),
                                 widget->GetWeakPtr())
                : base::DoNothing();
-    number_ = owner->PressLanded(landed, std::move(focus));
+    number_ = owner->PressLanded(id_, landed, std::move(focus));
     if (number_ == 0) {
       return;
     }
@@ -138,6 +139,8 @@ class Press : public input::RenderWidgetHostViewInput::DomicilePressTicket {
   }
 
   base::WeakPtr<WebContents> page_;
+  // What the owner called this press when it started.
+  const uint64_t id_;
   bool landed_ = false;
   // What the owner numbered this press, or 0.
   uint64_t number_ = 0;
@@ -189,8 +192,7 @@ StartDomicilePress(RenderWidgetHostImpl* root) {
   if (!owner) {
     return nullptr;
   }
-  owner->PressStarted();
-  return std::make_unique<Press>(page);
+  return std::make_unique<Press>(page, owner->PressStarted());
 }
 
 }  // namespace content

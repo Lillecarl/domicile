@@ -20,8 +20,9 @@ While the last word starts with `!`, the tags it could be (`!p` included) head
 the list, each with what it does. Enter, Tab or a click fills the tag in rather
 than launching.
 
-The site (2) and the search (6) each have a row beside them that opens them in
-a private browser. `!p` anywhere in the line offers only the web rows (1, 2
+The site (2) and the search (6) each have a row beside them for every profile
+but the default one, in the desk's order, such as Private; until the desk lists
+its profiles, one that opens them in a private browser. `!p` anywhere in the line offers only the web rows (1, 2
 and 6), all private. `!g` offers only its Google search (1), so Enter
 searches without the matches. Opened over a private browser window, the box starts
 with `!p `. A private browser's address bar is tinted the `private`

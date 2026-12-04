@@ -20,7 +20,8 @@ In this order:
 6. **A web search** for what you typed. Always there.
 
 Sites and searches preview signed in with your default profile. Each has a
-private row beside it, which previews privately. `!p` (or `!private`) shows
+row beside it for every other profile, in your profiles' order, such as
+Private, which previews privately. `!p` (or `!private`) shows
 only private rows. A profile's tag, `!` and its id, such as `!work`, shows
 only sites and searches in that profile, previewed signed in as it is. See
 [Profiles](BROWSER.md#profiles). `!g` shows only the Google search, so Enter searches. See [Private windows](BROWSER.md#private-windows).

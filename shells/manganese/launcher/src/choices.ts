@@ -12,10 +12,12 @@
 //    for more often.
 // 8. A Google search for the query, always, as the fallback.
 //
-// The site and the search each have a private row beside them. `!p` anywhere
-// in the query offers only the web rows, all private, as does its twin, the
-// default private profile's own tag, such as `!private`. Private rows are in
-// that profile, once the desk lists it. Another profile's tag, such as
+// The site and the search each have a row beside them for every profile but
+// the default one, in the desk's order, such as one in Private. Until the desk
+// lists its profiles, that is one private row. `!p` anywhere in the query
+// offers only the web rows, all private, as does its twin, the default private
+// profile's own tag, such as `!private`. Private rows are in that profile,
+// once the desk lists it. Another profile's tag, such as
 // `!work`, offers only the web rows, all in that profile, and wins over `!p`.
 // `!g` offers only its Google search, so Enter searches without a look at the
 // matches.
@@ -191,7 +193,7 @@ export const choicesFor = (
           ...tagged,
           ...(isWebOnly
             ? webChoicesFor(typed, isPrivate, profile)
-            : plainChoicesFor(query, found, apps, bookmarks, privateProfile)),
+            : plainChoicesFor(query, found, apps, bookmarks, profiles)),
         ]),
   ];
 };
@@ -318,9 +320,10 @@ const plainChoicesFor = (
   found: readonly string[],
   apps: readonly DesktopEntry[],
   bookmarks: readonly Bookmark[],
-  privateProfile: BrowserProfile | undefined,
+  profiles: readonly BrowserProfile[],
 ): Choice[] => {
   const typed = query.trim();
+  const others = otherProfilesOf(profiles);
   const address = typedAddress(typed);
   const applications = byName(typed, [
     ...apps.map((entry) => Choice.App(entry)),
@@ -333,15 +336,35 @@ const plainChoicesFor = (
         ...(address.kind === TypedAddressKind.Site
           ? [
               Choice.Site(address.url, false),
-              Choice.Site(address.url, true, privateProfile),
+              ...others.map(({ isPrivate, profile }) =>
+                Choice.Site(address.url, isPrivate, profile),
+              ),
             ]
           : []),
         ...applications,
         ...typedPath(typed, found),
         ...files,
         Choice.Search(typed, googleUrl(typed), false),
-        Choice.Search(typed, googleUrl(typed), true, privateProfile),
+        ...others.map(({ isPrivate, profile }) =>
+          Choice.Search(typed, googleUrl(typed), isPrivate, profile),
+        ),
       ];
+};
+
+/**
+ * Where the rows beside an ordinary web row open: each profile but the
+ * default one, in the desk's order, or a private browser until the desk lists
+ * a private profile.
+ */
+const otherProfilesOf = (
+  profiles: readonly BrowserProfile[],
+): { isPrivate: boolean; profile: BrowserProfile | undefined }[] => {
+  const others = profiles
+    .filter((profile) => !profile.isDefault)
+    .map((profile) => ({ isPrivate: profile.isPrivate, profile }));
+  return profiles.some((profile) => profile.isDefaultPrivate)
+    ? others
+    : [...others, { isPrivate: true, profile: undefined }];
 };
 
 /**

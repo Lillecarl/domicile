@@ -310,10 +310,33 @@ describe("choicesFor", () => {
       );
     });
 
-    it("puts the private row beside an ordinary one in the private profile", () => {
+    it("puts a row in each profile but the default beside an ordinary one", () => {
+      // In the desk's order, the private profile among them.
       expect(choicesFor("kate bush", [], [], [], PROFILES)).toStrictEqual([
         search("kate bush"),
+        search("kate bush", false, WORK),
         search("kate bush", true, PRIVATE),
+        search("kate bush", false, CLASHING),
+      ]);
+      expect(choicesFor("notes.org", [], [], [], PROFILES)).toStrictEqual([
+        Choice.Site("https://notes.org", false),
+        Choice.Site("https://notes.org", false, WORK),
+        Choice.Site("https://notes.org", true, PRIVATE),
+        Choice.Site("https://notes.org", false, CLASHING),
+        search("notes.org"),
+        search("notes.org", false, WORK),
+        search("notes.org", true, PRIVATE),
+        search("notes.org", false, CLASHING),
+      ]);
+    });
+
+    it("keeps a private row until the desk lists a private profile", () => {
+      expect(
+        choicesFor("kate bush", [], [], [], [DEFAULT, WORK]),
+      ).toStrictEqual([
+        search("kate bush"),
+        search("kate bush", false, WORK),
+        search("kate bush", true),
       ]);
     });
 

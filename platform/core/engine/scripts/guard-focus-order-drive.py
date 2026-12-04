@@ -51,8 +51,9 @@ Cases:
                 with the key `a`, the shell busy --busy ms first. With
                 --under the presses land on the field and on `term` beside
                 the buttons instead.
-  popup-key     a press on `term` and the key `a`; then a press on the
-                shell's popup button marked to take the keys and the key `a`,
+  popup-key     a press on `term` and the key `a`; the shell keeps `term`
+                on a press; then a press on the shell's popup button marked
+                to take the keys and the key `a`,
                 written at once, the shell busy --busy ms first. With --plain
                 the unmarked popup button instead. With --wait a second
                 between that press and the key.
@@ -347,6 +348,10 @@ def popup_key(driver, busy_ms, plain, wait):
     driver.settled("term-pressed")
     driver.run(key_a())
     driver.settled("typed-on-term")
+    # The shell refuses to let `term` go on a press, so only the button's mark
+    # can take the keys with the press itself.
+    driver.evaluate("keepTerm()")
+    driver.settled("keeping")
     opener = ON_THE_PLAIN_OPENER if plain else ON_THE_MARKED_OPENER
     if wait:
         driver.run(press(opener))

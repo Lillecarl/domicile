@@ -32,6 +32,14 @@
 // at 250,120 100x50 over `term`, one at 300,600 40x40 over the field's left
 // end.
 //
+// Beside them, two buttons that open a popup, as a bar's extension buttons do:
+// one marked `domicile-focus="takes"` at 450,600 and one plain at 560,600,
+// each 100x40. A click on either shows the popup's text field at 450,660
+// 200x40, takes the keyboard with `focusChrome()` and focuses the field, as
+// domicile-svelte's `Popup.svelte` does.
+//
+//   GUARD popup-keydown       a key reached the popup's field
+//
 // The engine's document calls `HostShell` once the module loads.
 
 export const HostShell = (_root, desktop) => {
@@ -205,6 +213,34 @@ export const HostShell = (_root, desktop) => {
     return cover;
   };
 
+  const popup = document.createElement("input");
+  Object.assign(popup.style, {
+    blockSize: "40px",
+    display: "none",
+    inlineSize: "200px",
+    insetBlockStart: "660px",
+    insetInlineStart: "450px",
+    margin: "0",
+    padding: "0",
+    position: "fixed",
+  });
+  popup.addEventListener("keydown", () => {
+    say("popup-keydown");
+  });
+  const opener = (left, marked) => {
+    const trigger = at(document.createElement("button"), left);
+    trigger.textContent = marked ? "popup, marked" : "popup";
+    if (marked) {
+      trigger.setAttribute("domicile-focus", "takes");
+    }
+    trigger.addEventListener("click", () => {
+      popup.style.display = "block";
+      desktop.focusChrome();
+      popup.focus();
+    });
+    return trigger;
+  };
+
   document.body.style.margin = "0";
   document.body.append(
     term,
@@ -214,6 +250,9 @@ export const HostShell = (_root, desktop) => {
     field,
     over(250, 120, 100, 50),
     over(300, 600, 40, 40),
+    opener(450, true),
+    opener(560, false),
+    popup,
   );
   view.setAttribute("src", source);
   ready();

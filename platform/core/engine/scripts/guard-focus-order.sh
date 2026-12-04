@@ -62,9 +62,25 @@ NEGATIVE="${NEGATIVE:-0}"
 WHICH=""
 [ "$NEGATIVE" = "1" ] && WHICH="-negative"
 
+# SWEEP lists delays: one engine run per delay, each as BUSY_MS. A skip (77)
+# stays a skip unless a run failed.
+if [ -n "${SWEEP:-}" ]; then
+  STATUS=0
+  for BUSY_MS in $SWEEP; do
+    echo "the shell answers a press $BUSY_MS ms late:"
+    SWEEP="" BUSY_MS="$BUSY_MS" "$0" "$CHROMIUM" "$CASE"
+    case $? in
+      0) ;;
+      77) [ "$STATUS" = 0 ] && STATUS=77 ;;
+      *) STATUS=1 ;;
+    esac
+  done
+  exit "$STATUS"
+fi
+
 OUT="${OUT:-out/Domicile}"
 # Not any other guard's paths: CI runs the guards in one job.
-STEM="/tmp/domicile-focus-$CASE$WHICH"
+STEM="/tmp/domicile-focus-$CASE$WHICH${BUSY_MS:+-$BUSY_MS}"
 BROKER="${BROKER:-$STEM-broker}"
 CONTROL="${CONTROL:-$STEM-control}"
 PROFILE="${PROFILE:-$STEM-profile}"

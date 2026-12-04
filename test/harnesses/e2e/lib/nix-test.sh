@@ -7,12 +7,29 @@
 NIX_TEST_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 readonly NIX_TEST_ROOT
 
+# The flake's `nixConfig` caches, as `--option`s in `NIX_TEST_CACHES`, where
+# nix accepts a flake's config. A test is built from a file, not the flake, so
+# nix doesn't apply them itself, and without them each VM built its
+# `test-client` from source (10 min on CI) that Domicile's cache has.
+nix_test_caches() {
+  [ -z "${NIX_TEST_CACHES+set}" ] || return 0
+  NIX_TEST_CACHES=()
+  [ "$(nix config show accept-flake-config 2>/dev/null)" = true ] || return 0
+  local setting
+  for setting in extra-substituters extra-trusted-public-keys; do
+    NIX_TEST_CACHES+=(--option "$setting" "$(nix eval --raw \
+      --file "$NIX_TEST_ROOT/flake.nix" "nixConfig.$setting" \
+      --apply 'builtins.concatStringsSep " "')")
+  done
+}
+
 # Runs `nix <$1> <$2...> --impure`, with the nix test at the absolute path
 # $3 as its installable: the attribute $4 of it, or the whole test without one.
 nix_test() {
   local command="$1" flags="$2" test="$3" attribute="${4:-}"
+  nix_test_caches
   # shellcheck disable=SC2086 # $flags is a list.
-  nix "$command" $flags --impure \
+  nix "$command" $flags --impure "${NIX_TEST_CACHES[@]}" \
     --file "$NIX_TEST_ROOT/test/harnesses/e2e/lib/nix-test.nix" \
     --argstr root "$NIX_TEST_ROOT" \
     --argstr test "$test" \
@@ -54,6 +71,13 @@ run_vm_test() {
     exit 77
   }
   need_nix
+  # What building its VM costs: a long build here is a derivation the
+  # cache didn't have, or a large download. `awk` reads it all, where `head`
+  # would end the pipe early and fail the test under `pipefail`.
+  nix_test build "--dry-run" "$1" driver 2>&1 |
+    sed -n 's/^\(these [0-9]* \(derivations\|paths\) will be [a-z]*\)\(.*\):$/  PASS: \1\3/p;
+            s|^  /nix/store/[a-z0-9]*-\(.*\)\.drv$|  PASS:   builds \1|p' |
+    awk '/PASS: these/ || n++ < 10'
   local started=$SECONDS built
   nix_test_build "$1" driver || return
   built=$((SECONDS - started))

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests that `run_vm_test` builds the VM before it runs the test, says how
-# long each took, and names the test's slowest steps from the driver's log.
+# Tests that `run_vm_test` builds the VM before it runs the test, says what
+# that builds and fetches and how long each took, and names the test's
+# slowest steps from the driver's log.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -13,13 +14,24 @@ trap 'rm -rf "$WORK"' EXIT
 # shellcheck source=test/runner/src/skip-assertions.sh
 . "$ROOT/test/runner/src/skip-assertions.sh"
 
-# A `nix` that records each build, and logs six finished steps.
+# A `nix` that records each build, plans more than it says, and logs six
+# finished steps. The test runs under `pipefail`, as each VM test's script
+# does, so cutting the plan short must not end it.
 STUB="$WORK/stub-bin"
 mkdir -p "$STUB"
 cat >"$STUB/nix" <<'STAND_IN'
 #!/usr/bin/env bash
 case "$1" in
-  (build) echo "build ${*: -1}" >>"$CALLS" ;;
+  (build)
+    case " $* " in
+      (*" --dry-run "*)
+        echo 'these 4001 derivations will be built:' >&2
+        echo '  /nix/store/0123abcd-nixos-system-machine.drv' >&2
+        for i in $(seq 4000); do echo "  /nix/store/0123abcd-crate-$i.drv" >&2; done
+        echo 'these 2 paths will be fetched (120.5 MiB download, 400.1 MiB unpacked):' >&2
+        echo '  /nix/store/4567efgh-chromium' >&2 ;;
+      (*) echo "build ${*: -1}" >>"$CALLS" ;;
+    esac ;;
   (log)
     echo 'machine # (finished: waiting for unit multi-user.target, in 12.34 seconds)'
     echo '(finished: subtest: a pinch, in 104.02 seconds)'
@@ -33,7 +45,7 @@ STAND_IN
 chmod +x "$STUB/nix"
 touch "$WORK/kvm"
 
-output="$(drive "$LIB" "CALLS='$WORK/calls' PATH='$STUB:$PATH' NIX_TEST_KVM='$WORK/kvm' run_vm_test /a.nix")"
+output="$(drive "$LIB" "set -eo pipefail; CALLS='$WORK/calls' PATH='$STUB:$PATH' NIX_TEST_KVM='$WORK/kvm' run_vm_test /a.nix")"
 
 calls="$(cat "$WORK/calls" 2>/dev/null)"
 if [ "$calls" = "build driver
@@ -46,6 +58,12 @@ fi
 case "$output" in
   (*"PASS: built its VM in "*"s, and ran the test in "*s*) ok "says how long each took" ;;
   (*) fail "says how long each took" "it said: $output" ;;
+esac
+
+case "$output" in
+  (*"PASS: these 4001 derivations will be built"*"PASS:   builds nixos-system-machine"*"PASS: these 2 paths will be fetched (120.5 MiB download, 400.1 MiB unpacked)"*)
+    ok "says what building its VM builds and fetches" ;;
+  (*) fail "says what building its VM builds and fetches" "it said: $output" ;;
 esac
 
 steps="$(grep 'PASS: took' <<<"$output")"

@@ -13,9 +13,9 @@
 # lifts. A second later the shell's document must not have the focus, and its
 # activeElement must still be the `<webview>`.
 #
-# Control: NEGATIVE=1 taps the same point, touch and lift. A tap on the
-# background gives the shell's document the focus, so the positive run can see
-# the focus move.
+# Control: NEGATIVE=1 taps the shell's text field, touch and lift. The field
+# takes the focus, so the positive run can see the focus move, and a tap on a
+# control that takes text still takes it.
 #
 # See guard-focus-order.sh for the run itself.
 exec "$(cd "$(dirname "$0")" && pwd)/guard-focus-order.sh" "${1:-}" touch-scroll

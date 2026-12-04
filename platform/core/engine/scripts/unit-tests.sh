@@ -31,7 +31,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # SystemCall 6, PortalRequest 3, FileChoice 13, DisplayCapture 9,
 # CapturedFourcc 1, DisplayCaptureTarget 4, HeldChords 6, ForwardedKeys 5,
 # SitePermissions 10,
-# ControlChannel 32, DeviceChoices 9, SurfaceFrames 8, SurfaceHolds 6,
+# ControlChannel 35, DeviceChoices 9, SurfaceFrames 8, SurfaceHolds 6,
 # GuestDialogs 6, DownloadTally 6, SurfaceSubmits 5, SurfaceBacklog 4,
 # PrivatePages 3, ShellOrigin 4, AppRoots 4, AppChannel 3, AppDocument 3,
 # WebViewUrl 5, ShellFetch 22, BrowserWindowCaptureTarget 3, BrowserWindowListing 3, ShellWindowWait 4, ShellSwap 12,
@@ -58,6 +58,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # BeginFrameTime 7, WindowFrame 2, FenceWaits 4, Starvation 4, DroppedImage 4,
 # DownloadFileWatch 4, DeskFocus 32, WindowKeys 12.
 #
+# 1311, and it was 1308 — the shell's asks for the keys going to the focus
+# owner, which refuses a stale one, are three ControlChannel cases. Before that
 # 1308, and it was 1298 — a focus request decided by the serial of the input
 # that made it is ten DeskFocus cases. Before that
 # 1298, and it was 1295 — what moves a window's keys reaches the browser's
@@ -468,7 +470,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1308
+FLOOR=1311
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

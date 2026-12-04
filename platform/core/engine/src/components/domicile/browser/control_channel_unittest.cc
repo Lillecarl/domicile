@@ -249,6 +249,9 @@ class FakeClient : public mojom::ControlChannelClient {
   void WindowKeyDelivered(const std::string& app_id) override {
     heard_.push_back("key delivered " + app_id);
   }
+  void FocusRefused(const std::string& app_id) override {
+    heard_.push_back("focus refused " + app_id);
+  }
   void FocusRequested(const std::string&) override {}
   void System(const std::string& message) override {
     heard_.push_back("system " + message);
@@ -837,8 +840,8 @@ TEST_F(ControlChannelTest, WhatMovesTheKeysReachesTheBrowserWithThePage) {
         heard.push_back(line);
       }));
   control_->SetClient(client_.BindRemote());
-  control_->FocusApp("app-1");
-  control_->FocusChrome();
+  control_->FocusApp("app-1", 3);
+  control_->FocusChrome(5);
   control_.FlushForTesting();
 
   Say("{\"type\":\"focus_changed\",\"app_id\":\"app-2\"}\n"
@@ -852,14 +855,60 @@ TEST_F(ControlChannelTest, WhatMovesTheKeysReachesTheBrowserWithThePage) {
   using Kind = DeskFocusLine::Kind;
   EXPECT_EQ(heard,
             (std::vector<DeskFocusLine>{
-                {.kind = Kind::kShellFocused, .window = "app-1"},
-                {.kind = Kind::kShellFocused},
+                {.kind = Kind::kRequested, .window = "app-1", .serial = 3},
+                {.kind = Kind::kRequested, .serial = 5},
                 {.kind = Kind::kCompositorFocused, .window = "app-2"},
                 {.kind = Kind::kCompositorFocused},
                 {.kind = Kind::kInhibits, .window = "app-2", .inhibits = true},
                 {.kind = Kind::kClosed, .window = "app-2"},
             }));
   SetDeskFocusSink(DeskFocusSink());
+}
+
+// The owner decides the shell's asks for the keyboard by the input they
+// follow, and sends what it grants itself: the channel sends none of them.
+TEST_F(ControlChannelTest, TheShellsAskForTheKeysGoesToTheOwnerOnly) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1", 7);
+  control_->FocusChrome(8);
+  control_->SyncFrames();
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(), kHello);
+  EXPECT_EQ(Heard(), R"({"type":"sync_frames"})");
+  EXPECT_EQ(heard.size(), 2u);
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// With no owner to decide, the shell's ask reaches the compositor as it is.
+TEST_F(ControlChannelTest, WithNoOwnerTheShellsAskReachesTheCompositor) {
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1", 7);
+  control_->FocusChrome(8);
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(), kHello);
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","type":"focus_app"})");
+  EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
+}
+
+// An ask the owner refused reaches the page, which hears that the keyboard
+// did not move.
+TEST_F(ControlChannelTest, ARefusedAskReachesThePage) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->TellFocusRefused("app-1");
+  channel->TellFocusRefused("");
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(client_.heard_, (std::vector<std::string>{"focus refused app-1",
+                                                      "focus refused "}));
 }
 
 // The owner sends a window's keys and focus from the browser, through the
@@ -966,7 +1015,7 @@ TEST_F(ControlChannelTest, APageLineWithNoCompositorUpReachesTheNextOne) {
   EXPECT_EQ(Heard(), kHello);
 
   compositor_.reset();
-  control_->FocusChrome();
+  control_->FocusChrome(0);
   control_.FlushForTesting();
   AcceptTheNextCompositor();
 
@@ -995,7 +1044,7 @@ TEST_F(ControlChannelTest, WhetherTheShellRanReachesTheBrowserOnly) {
 
   control_->ShellFailed("7", "the shell's Shell threw: TypeError");
   control_->ShellRan("7");
-  control_->FocusChrome();
+  control_->FocusChrome(0);
   control_.FlushForTesting();
 
   EXPECT_EQ(*heard,

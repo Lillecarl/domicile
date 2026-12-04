@@ -34,12 +34,16 @@ describe("sensitivePathFindings", () => {
         { path: "bunfig.toml" },
         { path: "renovate.json" },
         { path: "apps/history/.npmrc" },
+        { path: ".gitattributes" },
+        { path: "apps/history/src/.gitattributes" },
       ]).map((finding) => finding.path),
     ).toEqual([
       "turbo.json",
       "bunfig.toml",
       "renovate.json",
       "apps/history/.npmrc",
+      ".gitattributes",
+      "apps/history/src/.gitattributes",
     ]);
   });
 

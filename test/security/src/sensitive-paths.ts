@@ -20,7 +20,7 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
     },
     {
       glob: new Bun.Glob(
-        "{turbo.json,bunfig.toml,renovate.json,.gitattributes,.gitmodules,**/.npmrc}",
+        "{turbo.json,bunfig.toml,renovate.json,.gitattributes,**/.gitattributes,.gitmodules,**/.npmrc}",
       ),
       why: "It configures what CI runs, installs or updates.",
     },

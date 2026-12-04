@@ -10,12 +10,14 @@
 #   guard-focus-order.sh /build/chromium/src field-keeps
 #   guard-focus-order.sh /build/chromium/src locked-page
 #   guard-focus-order.sh /build/chromium/src overlay-keeps
+#   guard-focus-order.sh /build/chromium/src popup-key
 #
 # guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
 # guard-focus-stale-app.sh, guard-focus-app-gone.sh,
 # guard-focus-release-then-key.sh, guard-focus-touch-scroll.sh,
 # guard-focus-chrome-button.sh, guard-focus-field-keeps.sh,
-# guard-focus-locked-page.sh and guard-focus-overlay-keeps.sh call this; their
+# guard-focus-locked-page.sh, guard-focus-overlay-keeps.sh and
+# guard-focus-popup-key.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
 # the control. BUSY_MS sets how long the shell takes to answer a press (300
 # when not set).
@@ -46,7 +48,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | page-then-key | stale-app | app-gone | release-then-key | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps) ;;
+  app-then-key | page-then-key | stale-app | app-gone | release-then-key | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps | popup-key) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -174,6 +176,13 @@ elif [ "$CASE" = "locked-page" ] && [ "$NEGATIVE" = "1" ]; then
 elif [ "$CASE" = "overlay-keeps" ]; then
   DRIVE+=(--busy "${BUSY_MS:-300}")
   [ "$NEGATIVE" = "1" ] && DRIVE+=(--under)
+elif [ "$CASE" = "popup-key" ]; then
+  DRIVE+=(--busy "${BUSY_MS:-300}")
+  if [ "$NEGATIVE" = "1" ]; then
+    DRIVE+=(--plain --wait)
+  elif [ "${PLAIN:-0}" = "1" ]; then
+    DRIVE+=(--plain)
+  fi
 fi
 python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 || {
   annotate_from "$NAME: the input could not be driven" "$DRIVE_LOG"
@@ -209,6 +218,7 @@ for line in lines(os.environ["SOCKET_LOG"]):
 guest_keys = sum(1 for line in engine if line.startswith("guest-keydown code=KeyA"))
 shell_keys = engine.count("keydown KeyA")
 field_keys = engine.count("field-keydown")
+popup_keys = engine.count("popup-keydown")
 control = os.environ["NEGATIVE"] == "1"
 case = os.environ["CASE"]
 
@@ -315,6 +325,22 @@ elif case == "release-then-key":
         verdict("the key typed with a press that released term stayed on the page (%s)" % said, None)
     else:
         verdict(None, "A KEY WENT TO THE WINDOW A PRESS RELEASED: %s. The press on the shell's background let term go, and the key typed with it still reached term" % said)
+elif case == "popup-key":
+    said = "term was sent %d key presses, the popup's field heard %d, the shell's document %d; the driver saw %s" % (
+        keys_to_term, popup_keys, shell_keys, drive)
+    if drive.get("typed-on-term") is None or keys_to_term < 1:
+        verdict(None, "term never had the keys before the popup opened (%s), so there was nothing to take them from" % said)
+    elif keys_to_term + popup_keys != 2:
+        verdict(None, "of the two keys, term was sent %d and the popup's field heard %d (%s), so the harness lost a key" % (keys_to_term, popup_keys, said))
+    elif keys_to_term == 1:
+        if control:
+            verdict("with a second between the press on the plain popup button and the key, the popup's field heard the key (%s)" % said, None)
+        else:
+            verdict("the key typed as the popup button was pressed reached the popup's field (%s)" % said, None)
+    elif control:
+        verdict(None, "the popup's field did not hear a key typed a second after it opened (%s), so a quiet positive run proves nothing" % said)
+    else:
+        verdict(None, "A KEY TYPED AS A POPUP OPENED WENT TO THE WINDOW UNDER IT: %s. The press on the popup button left term the keys until the shell's click handler took them" % said)
 elif case == "app-gone":
     if keys_to_term + shell_keys != 2:
         verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))

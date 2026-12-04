@@ -105,18 +105,6 @@ int EvdevOf(const KeyboardEvent& key) {
       ui::KeycodeConverter::CodeStringToDomCode(key.code().Utf8()));
 }
 
-domicile::mojom::blink::KeyModifiersPtr ModifiersOf(const KeyboardEvent& key) {
-  const WebInputEvent::Modifiers held = key.GetModifiers();
-  return domicile::mojom::blink::KeyModifiers::New(
-      /*alt=*/(held & WebInputEvent::kAltKey) != 0,
-      /*alt_gr=*/(held & WebInputEvent::kAltGrKey) != 0,
-      /*caps_lock=*/(held & WebInputEvent::kCapsLockOn) != 0,
-      /*ctrl=*/(held & WebInputEvent::kControlKey) != 0,
-      /*logo=*/(held & WebInputEvent::kMetaKey) != 0,
-      /*num_lock=*/(held & WebInputEvent::kNumLockOn) != 0,
-      /*shift=*/(held & WebInputEvent::kShiftKey) != 0);
-}
-
 // The events an <app> dispatches for the shell to answer. Not the desktop's
 // own names -- they are dispatched on the element, not on the desktop, and the
 // SDK names them -- so they are not in domicile_event_names.h.
@@ -1558,10 +1546,10 @@ void DomicileHost::ReportShellFailed(const String& serial, const String& why) {
 }
 
 // THE PAGE'S INPUT, which was the SDK's `registerElements`. An <app> maps a
-// pointer over it and hands it here; the keys are the document's, and are
-// heard on it. On the document and in the bubbling phase, as the SDK's were,
-// so a shell that stops a key or a press before it gets there has taken it.
-// A key event a script dispatches is the page's: only the browser's are heard.
+// pointer over it and hands it here. A window's keys never reach the page:
+// the browser's focus owner sends them. On the document and in the bubbling
+// phase, as the SDK's were, so a shell that stops a press before it gets
+// there has taken it.
 void DomicileHost::RouteInput() {
   ProvideTo(*window_, static_cast<AppInputClient*>(this));
   Document& document = *window_->document();
@@ -1572,17 +1560,8 @@ void DomicileHost::RouteInput() {
     target.addEventListener(type, listener);
     input_listeners_.push_back(listener);
   };
-  listen(document, event_type_names::kKeydown, &DomicileHost::ForwardKeyDown);
-  listen(document, event_type_names::kKeyup, &DomicileHost::ForwardKeyUp);
   listen(document, event_type_names::kPointerdown,
          &DomicileHost::ReleaseKeyboardOffApp);
-  // A page that has lost the keyboard -- or is going away -- is never told a
-  // key came up. `pagehide` as well as `blur` because a reload is not a focus
-  // change, and it is the event a navigation fires reliably.
-  listen(*window_, event_type_names::kBlur, &DomicileHost::ReleaseHeldKeys);
-  listen(*window_, event_type_names::kPagehide,
-         &DomicileHost::ReleaseHeldKeys);
-  listen(document, event_type_names::kFocusin, &DomicileHost::ReleaseIntoGuest);
   // AND A WHEEL LISTENER THAT DOES NOTHING, because listening is what brings a
   // wheel to this thread at all: with none on the page the compositor thread
   // scrolls by itself and no `wheel` is dispatched, so an <app> would never
@@ -1807,133 +1786,6 @@ void DomicileHost::FocusChromeKeyboard() {
     channel_->FocusChrome();
   }
   TellWhetherTheKeyboardWindowInhibits();
-}
-
-// The window the keyboard was routed to can leave the page without anything
-// saying so: a shell takes an <app> down when its client closes. Left alone,
-// every key after a window closes is taken from the page and sent to a client
-// that is gone. The compositor's seat still points at it too, so the page says
-// the keyboard is its own again, which is where a closed client's keyboard
-// goes. One walk of the <app>s per key, against a socket write on the same
-// path.
-String DomicileHost::KeyboardTarget() {
-  if (!keyboard_app_.IsNull() && !AppElement(keyboard_app_)) {
-    FocusChromeKeyboard();
-  }
-  return keyboard_app_;
-}
-
-void DomicileHost::ForwardKeyDown(Event* event) {
-  auto* key = DynamicTo<KeyboardEvent>(event);
-  if (!key || !key->isTrusted()) {
-    return;
-  }
-  const String app_id = KeyboardTarget();
-  const int evdev = EvdevOf(*key);
-  if (evdev <= 0) {
-    return;
-  }
-  const uint32_t keycode = static_cast<uint32_t>(evdev);
-  // A chord grabbed by name arrives taken -- PageKeyDown heard it first and
-  // answered it as `shortcut` -- and so does a key the page took. Its release
-  // is not the client's either.
-  if (event->defaultPrevented()) {
-    forwarded_keys_.Take(keycode);
-    return;
-  }
-  if (app_id.IsNull()) {
-    return;
-  }
-  // A locked desk's keys are the page's: its lock screen is the only thing to
-  // type into, and the compositor drops a key sent for a client. Taken from
-  // the page, the passphrase would reach nothing. The window should not have
-  // the keyboard at all while locked, so say so.
-  if (locked_.value_or(false)) {
-    // `String` quotes itself when streamed.
-    LOG(ERROR) << "domicile: the desk is locked but window " << app_id
-               << " has the keyboard; the key stays on the page";
-    return;
-  }
-  event->preventDefault();
-  // The browser repeats a held key; Wayland does not. A client repeats from
-  // `wl_keyboard.repeat_info` itself, so forwarding these as presses would
-  // give it two sources of repeat, drawn as one character over and over.
-  if (key->repeat()) {
-    return;
-  }
-  forwarded_keys_.Forward(keycode, app_id);
-  const bool modifier = ui::KeycodeConverter::IsDomKeyForModifier(
-      ui::KeycodeConverter::KeyStringToDomKey(key->key().Utf8()));
-  // A modifier's own press says what it does to the others by itself.
-  if (EnsureBound()) {
-    channel_->Key(app_id, keycode, true,
-                  modifier ? nullptr : ModifiersOf(*key));
-  }
-  // Names no key, so typed text stays the client's. `KeyboardTarget` dropped a
-  // window whose <app> left the page, so the element is there.
-  if (!modifier) {
-    HTMLAppElement* app = AppElement(app_id);
-    CHECK(app);
-    app->DispatchEvent(*Event::CreateBubble(AtomicString(kKeyDelivered)));
-  }
-}
-
-// Every release the page hears, not only those for a press it forwarded: a
-// key held while the page reloads comes up on a page that never saw it go
-// down, and kept back it stays down in the seat under every later key. The
-// compositor drops a release for a key its seat does not hold, which is what
-// makes sending them all safe. Except a key whose press was taken.
-void DomicileHost::ForwardKeyUp(Event* event) {
-  auto* key = DynamicTo<KeyboardEvent>(event);
-  if (!key || !key->isTrusted()) {
-    return;
-  }
-  const int evdev = EvdevOf(*key);
-  if (evdev <= 0) {
-    return;
-  }
-  const uint32_t keycode = static_cast<uint32_t>(evdev);
-  if (forwarded_keys_.TakenUp(keycode)) {
-    return;
-  }
-  const std::optional<String> held = forwarded_keys_.HeldUp(keycode);
-  if (held.has_value()) {
-    event->preventDefault();
-  }
-  // The window the press was sent for where this page sent it, and otherwise
-  // the one that has the keyboard. The compositor reads neither -- it injects
-  // the key into the seat, whose focus delivers it -- and an empty one is a
-  // desk where no window has it.
-  const String app_id =
-      held.value_or(keyboard_app_.IsNull() ? g_empty_string : keyboard_app_);
-  if (EnsureBound()) {
-    // A press sent nowhere can be a modifier's, held for the window since.
-    channel_->Key(app_id, keycode, false,
-                  held.has_value() ? nullptr : ModifiersOf(*key));
-  }
-}
-
-void DomicileHost::ReleaseHeldKeys(Event*) {
-  const std::vector<std::pair<uint32_t, String>> held =
-      forwarded_keys_.TakeHeld();
-  if (EnsureBound()) {
-    for (const auto& [keycode, app_id] : held) {
-      channel_->Key(app_id, keycode, false, nullptr);
-    }
-  }
-}
-
-// A key released while a <webview>'s guest has the focus comes up on the site
-// and never in this document, so what this page holds is let go as the guest
-// takes it. Without that, Super held through the chord that focuses a browser
-// window stays down in the seat, and every window afterward takes each key as
-// a Super chord.
-void DomicileHost::ReleaseIntoGuest(Event* event) {
-  auto* element =
-      DynamicTo<Element>(event->target() ? event->target()->ToNode() : nullptr);
-  if (element && element->localName() == "webview") {
-    ReleaseHeldKeys(event);
-  }
 }
 
 // A press off every <app> landed on the page, and nothing in it says whether

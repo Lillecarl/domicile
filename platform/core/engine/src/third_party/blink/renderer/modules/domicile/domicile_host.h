@@ -683,10 +683,6 @@ class MODULES_EXPORT DomicileHost final
   // Whether the window with the keyboard holds a shortcuts inhibitor, so the
   // desktop's chords are its keys.
   bool KeyboardWindowInhibitsShortcuts() const;
-  // Tells the browser process when `KeyboardWindowInhibitsShortcuts` changes,
-  // so the gestures it grabs go to that window. Called after each change to
-  // the keyboard window or to a window's inhibitor.
-  void TellWhetherTheKeyboardWindowInhibits();
   // Whether `press` is a chord any grab passed `whileInhibited` for.
   bool StaysWhileInhibited(const DomicilePress& press) const;
   // Tells the browser process whether this page takes taps of `modifier`,
@@ -908,8 +904,6 @@ class MODULES_EXPORT DomicileHost final
   // The newest serial of a chord, gesture or tap the browser sent. The page
   // asks for the keys with this or its newest press's, whichever is newer.
   uint64_t handled_serial_ = 0;
-  // What `TellWhetherTheKeyboardWindowInhibits` last told the browser.
-  bool told_inhibits_ = false;
   // What RouteInput() listens with.
   HeapVector<Member<NativeEventListener>> input_listeners_;
 };

@@ -1204,15 +1204,6 @@ bool DomicileHost::KeyboardWindowInhibitsShortcuts() const {
   return false;
 }
 
-void DomicileHost::TellWhetherTheKeyboardWindowInhibits() {
-  const bool inhibits = KeyboardWindowInhibitsShortcuts();
-  if (inhibits == told_inhibits_ || !EnsureBound()) {
-    return;
-  }
-  told_inhibits_ = inhibits;
-  channel_->KeyboardWindowInhibitsShortcuts(inhibits);
-}
-
 void DomicileHost::RegrabTap(domicile::mojom::blink::TapModifier modifier) {
   bool grabbed = false;
   bool while_inhibited = false;
@@ -1748,7 +1739,6 @@ void DomicileHost::FocusAppKeyboard(const String& app_id) {
   if (EnsureBound()) {
     channel_->FocusApp(app_id, NewestSerial());
   }
-  TellWhetherTheKeyboardWindowInhibits();
 }
 
 void DomicileHost::FocusChromeKeyboard() {
@@ -1756,7 +1746,6 @@ void DomicileHost::FocusChromeKeyboard() {
   if (EnsureBound()) {
     channel_->FocusChrome(NewestSerial());
   }
-  TellWhetherTheKeyboardWindowInhibits();
 }
 
 // A press off every <app> landed on the page, and nothing in it says whether
@@ -1957,7 +1946,6 @@ void DomicileHost::AppClosed(const String& app_id) {
   EraseIf(window_states_, [&](const DomicileWindowState& state) {
     return state.app_id == app_id;
   });
-  TellWhetherTheKeyboardWindowInhibits();
   WindowsChanged();
 }
 
@@ -2074,7 +2062,7 @@ void DomicileHost::GesturePerformed(domicile::mojom::blink::GesturePtr gesture,
   // Not held for a late listener, as a shortcut is: a gesture's updates are a
   // stream, and a stale one moves nothing. One begun while the keyboard
   // window held a shortcuts inhibitor never reaches here: the browser process
-  // sends it to the window (`TellWhetherTheKeyboardWindowInhibits`).
+  // sends it to the window (DeskFocusOwner::TellInhibits).
   DispatchEvent(*MakeGarbageCollected<DomicileGestureEvent>(
       domicile_event_names::Gesture(), GestureKindName(gesture->kind),
       GesturePhaseName(gesture->phase), gesture->fingers, gesture->dx,
@@ -2430,10 +2418,9 @@ void DomicileHost::WindowKeyDelivered(const String& app_id) {
 }
 
 // The page set `keyboard_app_` when it asked. The keyboard did not move, so
-// the page's keys go where the compositor last said it was.
+// it follows the compositor again.
 void DomicileHost::FocusRefused(const String& app_id) {
   keyboard_app_ = focused_window_;
-  TellWhetherTheKeyboardWindowInhibits();
 }
 
 void DomicileHost::FocusChanged(const String& app_id) {
@@ -2450,7 +2437,6 @@ void DomicileHost::FocusChanged(const String& app_id) {
   // too, and a page that heard only its own asks went on forwarding every key
   // to a client that no longer had it.
   keyboard_app_ = focused_window_;
-  TellWhetherTheKeyboardWindowInhibits();
   DispatchEvent(*Event::Create(domicile_event_names::Focusedwindowchanged()));
 }
 
@@ -3436,7 +3422,6 @@ void DomicileHost::AppDesktopId(const String& app_id,
 
 void DomicileHost::AppInhibitsShortcuts(const String& app_id, bool inhibits) {
   WindowNamed(app_id).inhibits_shortcuts = inhibits;
-  TellWhetherTheKeyboardWindowInhibits();
   WindowsChanged();
 }
 

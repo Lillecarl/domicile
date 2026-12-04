@@ -24,6 +24,7 @@
 #include "content/public/browser/domicile_focus_owner.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -136,6 +137,16 @@ class ShellPageFocus : public content::DomicileFocusOwner,
                               content::RenderFrameHost* new_host) override {
     if (new_host && new_host->IsInPrimaryMainFrame()) {
       owner_.AnswersGone();
+    }
+  }
+
+  // Aura's focus left the shell's view: the releases of keys held for a
+  // window will not reach it.
+  void OnWebContentsLostFocus(
+      content::RenderWidgetHost* render_widget_host) override {
+    if (render_widget_host ==
+        page_->GetPrimaryMainFrame()->GetRenderWidgetHost()) {
+      owner_.FocusLeft();
     }
   }
 

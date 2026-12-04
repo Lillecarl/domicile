@@ -21,6 +21,7 @@
 
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/memory/raw_ptr.h"
 #include "components/domicile/browser/desk_focus.h"
 #include "components/domicile/browser/desk_serial.h"
 #include "components/domicile/browser/shortcut_registry.h"
@@ -80,6 +81,9 @@ class World : public DeskFocusOwner::Client {
 
   DeskFocusOwner& owner() { return owner_; }
 
+  // Where the compositor's side of the run is told, for a failure's trace.
+  void LogTo(std::ostream* log) { log_ = log; }
+
   // Content lands press `press` and hands it to its widget.
   uint64_t Land(DeskFocus::Serial press, Landed where) {
     const uint64_t number = owner_.PressLanded(
@@ -103,7 +107,7 @@ class World : public DeskFocusOwner::Client {
   // The glue focuses the shell's page as the desk locks. The compositor says
   // so after the moves it already told of.
   void Lock(bool locked) {
-    while (Echo()) {
+    while (Said()) {
     }
     locked_ = locked;
     owner_.SetLocked(locked);
@@ -132,10 +136,10 @@ class World : public DeskFocusOwner::Client {
   void CompositorMoved() { last_told_.reset(); }
 
   // The compositor moves its keyboard to `window` on its own. Returns false
-  // if it has it already: then it says nothing. Each echo it owes comes
-  // first, as its messages keep their order.
+  // if it has it already: then it says nothing. The words it owes come first,
+  // as its messages keep their order; a send it has not read yet comes after.
   bool CompositorMoves(const std::string& window) {
-    while (Echo()) {
+    while (Said()) {
     }
     if (window == compositor_focus_) {
       return false;
@@ -148,25 +152,49 @@ class World : public DeskFocusOwner::Client {
   void CompositorSays(const std::string& window) {
     compositor_focus_ = window;
     CompositorMoved();
+    Heard(window);
     owner_.CompositorFocused(window);
   }
 
-  // The compositor tells every page of the move the owner sent it, as it
-  // tells of each change of its focus. Returns false if it owes none.
-  bool Echo() {
-    if (echoes_.empty()) {
+  // Whether the owner sent `window` and heard no word of it yet: then a word
+  // of `window` is, to the owner, the word of that send.
+  bool Owed(const std::string& window) const {
+    return std::ranges::find(owed_, window) != owed_.end();
+  }
+
+  // The compositor reads the oldest move the owner sent it. Returns false if
+  // none waits. It ignores a window it no longer has, and tells of a change
+  // only.
+  bool Apply() {
+    if (sends_.empty()) {
       return false;
     }
-    const std::string window = echoes_.front();
-    echoes_.pop_front();
-    owner_.CompositorFocused(window);
+    const std::string window = sends_.front();
+    sends_.pop_front();
+    if (log_) {
+      *log_ << "\n  the compositor reads \"" << window << "\"";
+    }
+    if (!closed_.contains(window) && window != compositor_focus_) {
+      compositor_focus_ = window;
+      echoes_.push_back(window);
+    }
     return true;
   }
 
+  // The compositor tells every page of the move the owner sent it, as it
+  // tells of each change of its focus, reading the next send first if it owes
+  // no word yet. Returns false if it owes none.
+  bool Echo() {
+    while (echoes_.empty() && Apply()) {
+    }
+    return Said();
+  }
+
   void Close(const std::string& window) {
-    while (Echo()) {
+    while (Said()) {
     }
     closed_.insert(window);
+    std::erase(owed_, window);
     if (compositor_focus_ == window) {
       compositor_focus_.clear();
     }
@@ -182,11 +210,43 @@ class World : public DeskFocusOwner::Client {
     }
     last_told_ = window;
     told_.push_back(window);
-    // The compositor ignores a window it no longer has, and tells of a
-    // change only.
-    if (!closed_.contains(window) && window != compositor_focus_) {
-      compositor_focus_ = window;
-      echoes_.push_back(window);
+    if (log_) {
+      *log_ << "\n  the owner sends \"" << window << "\"";
+    }
+    sends_.push_back(window);
+    // As the owner keeps them: the newest eight.
+    if (owed_.size() == 8) {
+      owed_.pop_front();
+    }
+    owed_.push_back(window);
+  }
+
+  // Delivers one word the compositor already said. Returns false if it owes
+  // none.
+  bool Said() {
+    if (echoes_.empty()) {
+      return false;
+    }
+    const std::string window = echoes_.front();
+    echoes_.pop_front();
+    if (log_) {
+      *log_ << "\n  the compositor says \"" << window << "\"";
+    }
+    // A word of the compositor's can disagree with the desk, and the owner
+    // then tells it again.
+    CompositorMoved();
+    Heard(window);
+    owner_.CompositorFocused(window);
+    return true;
+  }
+
+  // The owner takes a word of a window it sent as the word of that send.
+  void Heard(const std::string& window) {
+    if (auto sent = std::ranges::find(owed_, window); sent != owed_.end()) {
+      owed_.erase(owed_.begin(), std::next(sent));
+      while (!owed_.empty() && owed_.front() == window) {
+        owed_.pop_front();
+      }
     }
   }
   void TellFocusRefused(const std::string& window) override {}
@@ -203,6 +263,9 @@ class World : public DeskFocusOwner::Client {
     }
     sent_to_ = window;
   }
+
+  // Where the compositor's keyboard is.
+  const std::string& compositor_focus() const { return compositor_focus_; }
 
   // Each word the channel had of whether the keys' window inhibits.
   const std::vector<bool>& inhibits() const { return inhibits_; }
@@ -253,8 +316,13 @@ class World : public DeskFocusOwner::Client {
   // Where the compositor's keyboard is, the moves it owes the pages word of,
   // and the windows gone from it.
   std::string compositor_focus_;
+  // What the owner sent that the compositor has not read yet, and what it
+  // sent and heard no word of.
+  std::deque<std::string> sends_;
+  std::deque<std::string> owed_;
   std::deque<std::string> echoes_;
   std::set<std::string> closed_;
+  raw_ptr<std::ostream> log_ = nullptr;
 };
 
 // One thing in the order the person and the shell made it: an input, or a
@@ -290,6 +358,9 @@ struct Step {
   // asked with.
   DeskFocus::Serial serial = 0;
   bool flag = false;
+  // kCompositorFocused: the window left the page or closed while the line
+  // still waited behind a press, so it moved nothing.
+  bool dropped = false;
 };
 
 // A random interleaving of presses, landings, the shell's answers and acks,
@@ -298,10 +369,18 @@ struct Step {
 class Interleaving {
  public:
   // DeskSerial is process-wide: a run starts from no input, as its owner does.
-  explicit Interleaving(uint64_t seed) : random_(seed) { DeskSerial::Set(0); }
+  // `late_reads`: the compositor reads the owner's sends late, so a move of
+  // its own can come between a send and its reading. No replay without delays
+  // can say where the keys go then: the compositor may apply a send after its
+  // own move. Off, it reads each send before it moves on its own.
+  explicit Interleaving(uint64_t seed, bool late_reads = true)
+      : random_(seed), late_reads_(late_reads) {
+    DeskSerial::Set(0);
+    world_.LogTo(&trace_);
+  }
 
   void Act() {
-    switch (Pick(16)) {
+    switch (Pick(17)) {
       case 0:
       case 1:
         StartPress();
@@ -342,8 +421,13 @@ class Interleaving {
         Rare();
         break;
       case 15:
-        if (world_.Echo()) {
+        if (world_.Said()) {
           Log() << "the compositor tells of the owner's move";
+        }
+        break;
+      case 16:
+        if (world_.Apply()) {
+          Log() << "the compositor reads the owner's move";
         }
         break;
     }
@@ -371,7 +455,9 @@ class Interleaving {
   World& world() { return world_; }
   size_t keys() const { return keys_; }
   const std::map<size_t, size_t>& pressed_by() const { return pressed_by_; }
-  std::string Trace() const { return trace_.str(); }
+  std::string Trace() const {
+    return trace_.str() + "\n  and the replay:" + replay_trace_.str();
+  }
 
   // The same steps in the order the person and the shell made them, each
   // press settled before the next input: what no delay gives.
@@ -381,9 +467,16 @@ class Interleaving {
       return std::tuple(step.after, step.phase, step.seq);
     });
     World world;
+    world.LogTo(&replay_trace_);
     // Serials are process-wide: the replay numbers its inputs anew.
     std::map<DeskFocus::Serial, DeskFocus::Serial> serials = {{0, 0}};
     for (const Step& step : order) {
+      if (step.dropped) {
+        continue;
+      }
+      replay_trace_ << "\n  " << static_cast<int>(step.kind) << " after "
+                    << step.after << " key " << step.key << " \""
+                    << step.window << "\" " << step.flag;
       switch (step.kind) {
         case Step::Kind::kPress: {
           const DeskFocus::Serial press = world.owner().PressStarted();
@@ -426,7 +519,7 @@ class Interleaving {
           world.Lock(step.flag);
           break;
       }
-      // The compositor tells of each move at once.
+      // The compositor reads each move and tells of it at once.
       while (world.Echo()) {
       }
     }
@@ -662,12 +755,35 @@ class Interleaving {
   // The compositor moved its keyboard on its own: a window opened.
   void CompositorFocused() {
     const std::string window = Window();
+    // The words the compositor already said come first. Then a move to a
+    // window the owner sent and heard no word of is, to the owner, the word of
+    // its send: the compositor tells of a change once.
+    if (!late_reads_) {
+      while (world_.Echo()) {
+      }
+    }
+    while (world_.Said()) {
+    }
+    const bool news = !world_.Owed(window);
     if (!world_.CompositorMoves(window)) {
       return;
     }
-    Line(Step{.kind = Step::Kind::kCompositorFocused, .window = window},
+    compositor_lines_.push_back(script_.size());
+    Line(Step{.kind = Step::Kind::kCompositorFocused,
+              .window = window,
+              .dropped = !news},
          inputs_);
     Log() << "the compositor focuses \"" << window << "\"";
+  }
+
+  // A compositor focus of `window` that still waits behind a press.
+  void DropWaitingFocus(const std::string& window) {
+    for (size_t index : compositor_lines_) {
+      Step& line = script_[index];
+      if (line.window == window && AtOnce() < line.after) {
+        line.dropped = true;
+      }
+    }
   }
 
   void WindowLine() {
@@ -677,6 +793,7 @@ class Interleaving {
     }
     switch (Pick(3)) {
       case 0:
+        DropWaitingFocus(window);
         Line(Step{.kind = Step::Kind::kClosed, .window = window}, AtOnce());
         Log() << window << " closes";
         world_.Close(window);
@@ -684,6 +801,7 @@ class Interleaving {
         *std::ranges::find(windows_, window) += "+";
         break;
       case 1:
+        DropWaitingFocus(window);
         Line(Step{.kind = Step::Kind::kLeftPage, .window = window}, AtOnce());
         Log() << window << " leaves the page";
         world_.owner().LeftPage(window);
@@ -720,10 +838,14 @@ class Interleaving {
   }
 
   std::mt19937_64 random_;
+  const bool late_reads_;
   std::ostringstream trace_;
+  mutable std::ostringstream replay_trace_;
   std::array<std::string, 3> windows_ = {"", "term", "foot"};
   World world_;
   std::vector<Step> script_;
+  // The compositor's own moves, by index in `script_`.
+  std::vector<size_t> compositor_lines_;
   std::vector<Press> presses_;
   std::deque<size_t> targeting_;
   // The presses on the shell, in press order.
@@ -754,7 +876,7 @@ void Play(Interleaving& run) {
 // it would have gone had nothing come late.
 TEST(DeskFocusInterleavingTest, AKeyGoesWhereNoDelayWouldSendIt) {
   for (uint64_t seed = 1; seed <= kRuns; ++seed) {
-    Interleaving run(seed);
+    Interleaving run(seed, /*late_reads=*/false);
     Play(run);
     const std::map<size_t, Where> expected = run.Replay();
     for (const auto& [key, went] : run.world().delivered()) {
@@ -940,6 +1062,61 @@ TEST(DeskFocusOwnerTest, AKeyHeldForAWindowComesUpWhenThePageLosesFocus) {
             (std::vector<std::pair<std::string, uint32_t>>{{"term", kA + 1}}));
 }
 
+// A key still held behind a press when the page lost focus goes to its window
+// once the press settles, and comes up at once: its release went elsewhere.
+TEST(DeskFocusOwnerTest, AKeyHeldBehindAPressComesUpAfterThePageLostFocus) {
+  World world;
+  world.owner().Requested("term", 0);
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  world.owner().FocusLeft();
+  EXPECT_EQ(world.released(),
+            (std::vector<std::pair<std::string, uint32_t>>()));
+  world.Land(press, Landed::kNowhere);
+  EXPECT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  EXPECT_EQ(world.released(),
+            (std::vector<std::pair<std::string, uint32_t>>{{"term", kA + 1}}));
+}
+
+// A new compositor numbers its windows afresh, so a window that closed with
+// the old one can be a new window.
+TEST(DeskFocusOwnerTest, ANewCompositorsWindowGetsTheKeys) {
+  World world;
+  world.Close("term");
+  world.owner().CompositorReplaced();
+  world.owner().Requested("term", 0);
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+}
+
+// A page that binds a new channel hears again whether the keys' window
+// inhibits, since its new channel starts knowing nothing.
+TEST(DeskFocusOwnerTest, ANewChannelHearsWhetherTheKeysWindowInhibits) {
+  World world;
+  world.owner().Inhibits("term", true);
+  world.owner().Requested("term", 0);
+  world.owner().ChannelBound();
+  EXPECT_EQ(world.inhibits(), std::vector<bool>({true, true}));
+}
+
+// The compositor moved on its own between a send and the word of it: the word
+// of the send is where its keyboard is, and the compositor hears again where
+// the desk gave the keys.
+TEST(DeskFocusOwnerTest, TheCompositorHearsAgainWhenItsOwnMoveOvertookASend) {
+  World world;
+  world.owner().Requested("term", 0);
+  ASSERT_TRUE(world.Echo());
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(press, Landed::kShell);
+  world.owner().PressAnswered(number, /*takes=*/true, "");
+  world.owner().PressAcked(number);
+  // Before the compositor reads focus_chrome, a window maps and takes its
+  // keyboard; then it applies focus_chrome and says so.
+  world.owner().CompositorFocused("foot");
+  world.owner().CompositorFocused("");
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term", "", "foot"}));
+}
+
 // Gestures and modifier taps follow the window the owner gives the keys, as
 // chords do: the channel hears whether that window inhibits as it changes.
 TEST(DeskFocusOwnerTest, TheChannelHearsWhetherTheKeysWindowInhibits) {
@@ -989,6 +1166,22 @@ TEST(DeskFocusOwnerTest, AnOverduePressKeepsTheFocusAndLetsTheKeysGo) {
   world.owner().PressAnswered(number, /*takes=*/true, "");
   world.owner().PressAcked(number);
   EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+}
+
+// However late the compositor reads the owner's sends, and whatever it moves
+// on its own meanwhile, the two agree on whose the keyboard is once all is
+// said.
+TEST(DeskFocusInterleavingTest, TheOwnerAndTheCompositorAgreeOnceQuiet) {
+  for (uint64_t seed = 1; seed <= kRuns; ++seed) {
+    Interleaving run(seed);
+    Play(run);
+    EXPECT_EQ(run.world().compositor_focus(),
+              run.world().owner().KeyWindow());
+    if (testing::Test::HasFailure()) {
+      ADD_FAILURE() << "seed " << seed << ":" << run.Trace();
+      return;
+    }
+  }
 }
 
 // The runs above are worth something only if keys do wait.

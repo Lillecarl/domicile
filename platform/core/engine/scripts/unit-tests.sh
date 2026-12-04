@@ -73,9 +73,18 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 7, LoginPage 4,
 # HistoryImport 4, FileAccessAsks 3, DeskDownloads 6, PointerButtons 4,
 # DeskScroll 4, FaviconCandidates 3, InvisibleDisplayAck 4, PageScreens 2,
-# Playhead 4, AppScope 4, CastPointer 4, CastPointerChanges 3, DeskFocus 43,
-#, WindowKeys 13, DeskFocusInterleaving 6, DeskFocusOwner 8.
+# Playhead 4, AppScope 4, CastPointer 4, CastPointerChanges 3, DeskFocus 45,
+#, WindowKeys 13, DeskFocusInterleaving 7, DeskFocusOwner 15.
 #
+# 1898, and it was 1888 — the second review of the desk's focus is two
+# DeskFocus cases (a new compositor's window ids, a waiting focus of a window
+# off the page), seven DeskFocusOwner cases (three the first review added
+# without a count: whether the keys' window inhibits, word of where the
+# keyboard already is, a press the shell answers too late; then a key held
+# behind a press when the page lost focus, a new compositor, a new channel, a
+# move of the compositor's own that overtook a send) and one
+# DeskFocusInterleaving case (the owner and a compositor that reads late
+# agree once quiet). Before that
 # 1888, and it was 1877 — the desk's review round is five DeskFocus cases
 # (one serial counter for every desk, a closed window kept shut, a press
 # landed out of order), five DeskFocusOwner cases (the compositor's word of
@@ -595,7 +604,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1888
+FLOOR=1898
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

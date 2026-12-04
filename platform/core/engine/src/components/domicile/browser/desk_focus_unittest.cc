@@ -557,6 +557,26 @@ TEST(DeskFocusTest, TheCompositorsWordOfAClosedWindowMovesNothing) {
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
+// A compositor that restarts numbers its windows from the start again.
+TEST(DeskFocusTest, ANewCompositorsWindowMayHaveAClosedOnesId) {
+  InOrder desk;
+  desk.WindowClosed("term");
+  desk.CompositorReplaced();
+  EXPECT_TRUE(Ask(desk, "term", desk.Stamp()).grants.front().granted);
+  EXPECT_EQ(desk.KeyWindow(), "term");
+}
+
+// A workspace switch takes a window off the page while the compositor's
+// focus of it waits behind a press: the window gets no keys from it.
+TEST(DeskFocusTest, AWaitingFocusOfAWindowOffThePageMovesNothing) {
+  InOrder desk;
+  desk.PressStarted();
+  desk.CompositorFocused("term");
+  desk.WindowLeftPage("term");
+  EXPECT_EQ(Land(desk, Landed::kNowhere), (Settled{.focuses = {false}}));
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
 // A tap lands at once, while a press before it waits on a hit test. The tap
 // waits for the press, and so do the keys after the press.
 TEST(DeskFocusTest, APressLandedOutOfOrderSettlesInOrder) {

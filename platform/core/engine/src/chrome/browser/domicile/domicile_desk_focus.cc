@@ -68,6 +68,12 @@ class ShellPageFocus : public content::DomicileFocusOwner,
       case DeskFocusLine::Kind::kInhibits:
         owner_.Inhibits(line.window, line.inhibits);
         break;
+      case DeskFocusLine::Kind::kCompositorReplaced:
+        owner_.CompositorReplaced();
+        break;
+      case DeskFocusLine::Kind::kChannelBound:
+        owner_.ChannelBound();
+        break;
     }
   }
 

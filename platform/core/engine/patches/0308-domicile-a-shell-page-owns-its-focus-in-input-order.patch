@@ -373,13 +373,16 @@ index 1d75e877d911c..d2b12c6428f53 100644
  #include "content/browser/file_system/browser_file_system_helper.h"
  #include "content/browser/gpu/compositor_util.h"
  #include "content/browser/renderer_host/agent_scheduling_group_host.h"
-@@ -3233,6 +3234,12 @@
+@@ -3233,6 +3234,15 @@
      return;
    }
  
 +  // Domicile: the owner of this page's focus decided when the press found its
 +  // target. See content/public/browser/domicile_focus_owner.h.
-+  if (DomicileFocusOwnerFor(this)) {
++  if ((event.GetType() == WebInputEvent::Type::kMouseDown ||
++       event.GetType() == WebInputEvent::Type::kTouchStart ||
++       event.GetType() == WebInputEvent::Type::kGestureTap) &&
++      DomicileFocusOwnerFor(this)) {
 +    return;
 +  }
 +

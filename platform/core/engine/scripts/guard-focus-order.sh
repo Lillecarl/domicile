@@ -300,8 +300,8 @@ elif case == "chrome-button":
 else:
     if drive.get("closed", "").split(" ")[0] != "true":
         verdict(None, "closing the browser window did not leave the shell's document with the focus (%s), so the last key had no way to be forwarded" % said)
-    elif shell_keys != 2:
-        verdict(None, "the shell's document heard %d of the two keys (%s), so what term was sent decides nothing" % (shell_keys, said))
+    elif keys_to_term + shell_keys != 2:
+        verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))
     elif control:
         if keys_to_term == 2:
             verdict("with term keeping the keyboard, a key after the window closed reached term (%s)" % said, None)

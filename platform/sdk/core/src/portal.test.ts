@@ -898,7 +898,7 @@ describe("watchPortalRequests", () => {
   it("knows no kind by an object's own property names", async () => {
     const host = new FakeHost();
     const requests = watched(host);
-    host.push([{ app_id: "", body: {}, id: 2, kind: "constructor" }]);
+    host.push([{ app_id: "", body: {}, id: 2, kind: "toString" }]);
 
     expect((await requests)[0]?.kind).toBe(PortalKind.Unknown);
   });

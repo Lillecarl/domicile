@@ -33,18 +33,36 @@ const NAME = /^[A-Za-z0-9_-]+$/;
  * Logs for the part of a shell named `subsystem`: letters, digits, `-` and
  * `_`, such as `notifications` or `launcher`.
  */
-export const logger = (subsystem: string, sink: LogSink = console): Logger => {
+export const logger = (subsystem: string, sink?: LogSink): Logger => {
   if (!NAME.test(subsystem)) {
     throw new Error(
       `a logger's subsystem is letters, digits, - and _, not ${JSON.stringify(subsystem)}`,
     );
   }
   const tag = `[${subsystem}]`;
+  // The console is called by name, never handed on: a test's stand-in, or
+  // else the console.
   return {
-    debug: (...said) => sink.debug(tag, ...said.map(written)),
-    error: (...said) => sink.error(tag, ...said.map(written)),
-    info: (...said) => sink.info(tag, ...said.map(written)),
-    warn: (...said) => sink.warn(tag, ...said.map(written)),
+    debug: (...said) =>
+      sink === undefined
+        ? // biome-ignore lint/suspicious/noConsole: the logger is what writes a shell's lines to the console
+          console.debug(tag, ...said.map(written))
+        : sink.debug(tag, ...said.map(written)),
+    error: (...said) =>
+      sink === undefined
+        ? // biome-ignore lint/suspicious/noConsole: the logger is what writes a shell's lines to the console
+          console.error(tag, ...said.map(written))
+        : sink.error(tag, ...said.map(written)),
+    info: (...said) =>
+      sink === undefined
+        ? // biome-ignore lint/suspicious/noConsole: the logger is what writes a shell's lines to the console
+          console.info(tag, ...said.map(written))
+        : sink.info(tag, ...said.map(written)),
+    warn: (...said) =>
+      sink === undefined
+        ? // biome-ignore lint/suspicious/noConsole: the logger is what writes a shell's lines to the console
+          console.warn(tag, ...said.map(written))
+        : sink.warn(tag, ...said.map(written)),
   };
 };
 

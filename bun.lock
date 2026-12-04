@@ -133,6 +133,7 @@
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
         "@domicile-desktop/test-runner": "workspace:*",
+        "@domicile-desktop/test-support": "workspace:*",
         "@types/bun": "catalog:",
         "typescript": "catalog:",
       },

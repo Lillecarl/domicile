@@ -15,7 +15,10 @@
 export const mergedOnto = async (
   base: string,
   head: string,
+  repo = ".",
 ): Promise<string | undefined> => {
+  const git = (args: readonly string[], codes?: readonly number[]) =>
+    gitIn(repo, args, codes);
   const tip = (await git(["rev-parse", "--verify", `${base}^{commit}`])).stdout;
   if ((await git(["merge-base", tip, head])).stdout === tip) {
     return head;
@@ -47,12 +50,14 @@ export const mergedOnto = async (
   ).stdout;
 };
 
-/** Runs git; throws unless it exits with one of `codes`. */
-const git = async (
+/** Runs git in `repo`; throws unless it exits with one of `codes`. */
+const gitIn = async (
+  repo: string,
   args: readonly string[],
   codes: readonly number[] = [0],
 ): Promise<{ code: number; stdout: string }> => {
   const child = Bun.spawn(["git", ...args], {
+    cwd: repo,
     stderr: "pipe",
     stdin: "ignore",
     stdout: "pipe",

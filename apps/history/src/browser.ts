@@ -6,10 +6,19 @@ import { DataKind, dataTypes } from "./clear-data";
 import type { HistorySource } from "./history-page";
 import type { HistoryHost } from "./host";
 
-/** The window and document whose focus and visibility the app follows. */
+/** The document whose visibility, and the window whose focus, the app follows. */
 export type Page = {
   document: EventTarget & { visibilityState: DocumentVisibilityState };
-  window: EventTarget;
+  /** Calls `listener` each time the window gains focus, until stopped. */
+  onFocus: (listener: () => void) => () => void;
+};
+
+/** The page's own window gaining focus: it is called on, never handed on. */
+const windowFocus = (listener: () => void) => {
+  window.addEventListener("focus", listener);
+  return () => {
+    window.removeEventListener("focus", listener);
+  };
 };
 
 /** Everything the app does outside the page. */
@@ -32,7 +41,7 @@ export type Browser = HistorySource & {
 /** The app's {@link Browser}, over the app host. */
 export const hostBrowser = (
   host: HistoryHost,
-  page: Page = { document, window },
+  page: Page = { document, onFocus: windowFocus },
   clipboard: Pick<Clipboard, "writeText"> = navigator.clipboard,
 ): Browser => {
   const listeners = new Set<() => void>();
@@ -61,11 +70,11 @@ export const hostBrowser = (
         }
       };
       listeners.add(listener);
-      page.window.addEventListener("focus", listener);
+      const stopFocus = page.onFocus(listener);
       page.document.addEventListener("visibilitychange", shown);
       return () => {
         listeners.delete(listener);
-        page.window.removeEventListener("focus", listener);
+        stopFocus();
         page.document.removeEventListener("visibilitychange", shown);
       };
     },

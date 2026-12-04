@@ -1,5 +1,6 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { WEBVIEW_SITE_PRIVACY_CHANGE_EVENT } from "@domicile-desktop/sdk/webview-element";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { act, renderHook } from "@testing-library/react";
 
 import type { SitePrivacy } from "./useSitePrivacy";
@@ -111,7 +112,7 @@ describe("useSitePrivacy", () => {
         { id: 3, reason: "tabUnder", url: "https://ads.example/landing" },
       ],
     });
-    const logged = spyOn(console, "error").mockImplementation(() => {
+    const logged = spyOnConsoleError().mockImplementation(() => {
       /* asserted below */
     });
 
@@ -142,7 +143,7 @@ describe("useSitePrivacy", () => {
 
   it("has nothing for a mode it doesn't know", () => {
     const view = viewReporting({ ...NYTIMES, blockAdsAndTrackers: "extreme" });
-    const logged = spyOn(console, "error").mockImplementation(() => {
+    const logged = spyOnConsoleError().mockImplementation(() => {
       /* asserted below */
     });
 
@@ -174,7 +175,7 @@ describe("useSitePrivacy", () => {
       ...NYTIMES,
       protections: { ...NYTIMES.protections, hideCookieBanners: "maybe" },
     });
-    const logged = spyOn(console, "error").mockImplementation(() => {
+    const logged = spyOnConsoleError().mockImplementation(() => {
       /* asserted below */
     });
 

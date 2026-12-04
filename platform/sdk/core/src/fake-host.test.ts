@@ -297,7 +297,7 @@ describe("FakeDomicileHost", () => {
       null,
     );
 
-    expect(fetched).toBeInstanceOf(Promise);
+    expect(fetched instanceof Promise).toBe(true);
     expect(fake.calls).toStrictEqual([
       ["fetchWithCookies", "https://example.com", "GET", [], null, null],
     ]);

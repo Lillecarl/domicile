@@ -16,6 +16,7 @@ import { createApp } from "./electron/app";
 import { createAutoUpdater } from "./electron/auto-updater";
 import { createBrowserWindow } from "./electron/browser-window";
 import { ClipboardItem, createClipboard } from "./electron/clipboard";
+import type { InstanceType } from "./electron/complete";
 import { completeElectron, completeInstances } from "./electron/complete";
 import { createCrashReporter } from "./electron/crash-reporter";
 import { desktopCapturer } from "./electron/desktop-capturer";
@@ -76,7 +77,7 @@ import type { Resolver } from "./module-hooks";
 import {
   createRegisterHooks,
   filesImportingHooks,
-  moduleHooksPlugin,
+  registerModuleHooks,
 } from "./module-hooks";
 import { electronPaths } from "./paths";
 import { quirksOf } from "./quirks";
@@ -449,25 +450,38 @@ const main = async ([resources, ...args]: string[]) => {
       webFrameMain,
     };
     completeElectron(electron, app.getName(), { absent, unsupported, warn });
+    // Each class's prototype, or an instance's for a class the host only
+    // makes instances of.
+    const classes = {
+      BaseWindow,
+      BrowserView,
+      BrowserWindow,
+      MessagePortMain,
+      Notification: electron.Notification as { prototype: object },
+      Tray: electron.Tray as { prototype: object },
+      UtilityProcess,
+      View,
+      WebContents,
+      WebContentsView,
+      WebFrameMain,
+    } satisfies Partial<Record<InstanceType, { prototype: object }>>;
+    const instances = {
+      Menu: new Menu(),
+      MenuItem: new MenuItem({ label: "" }),
+      NativeImage: nativeImage.createEmpty(),
+      Session: session.defaultSession,
+    } satisfies Partial<Record<InstanceType, object>>;
     completeInstances(
-      {
-        BaseWindow: BaseWindow.prototype,
-        BrowserView: BrowserView.prototype,
-        BrowserWindow: BrowserWindow.prototype,
-        Menu: Object.getPrototypeOf(new Menu()),
-        MenuItem: Object.getPrototypeOf(new MenuItem({ label: "" })),
-        MessagePortMain: MessagePortMain.prototype,
-        NativeImage: Object.getPrototypeOf(nativeImage.createEmpty()),
-        Notification: (electron.Notification as { prototype: object })
-          .prototype,
-        Session: Object.getPrototypeOf(session.defaultSession),
-        Tray: (electron.Tray as { prototype: object }).prototype,
-        UtilityProcess: UtilityProcess.prototype,
-        View: View.prototype,
-        WebContents: WebContents.prototype,
-        WebContentsView: WebContentsView.prototype,
-        WebFrameMain: WebFrameMain.prototype,
-      },
+      Object.fromEntries([
+        ...Object.entries(classes).map(([type, made]) => [
+          type,
+          made.prototype,
+        ]),
+        ...Object.entries(instances).map(([type, instance]) => [
+          type,
+          Object.getPrototypeOf(instance) as object,
+        ]),
+      ]) as Partial<Record<InstanceType, object>>,
       app.getName(),
       { absent, unsupported, warn },
     );
@@ -488,11 +502,9 @@ const main = async ([resources, ...args]: string[]) => {
         }));
       },
     });
-    Bun.plugin(
-      moduleHooksPlugin(
-        moduleHooks,
-        createRegisterHooks(Module as unknown as Resolver, warn),
-      ),
+    registerModuleHooks(
+      moduleHooks,
+      createRegisterHooks(Module as unknown as Resolver, warn),
     );
     Object.assign(process, electronProcess(mirror));
     Object.assign(process.versions, {

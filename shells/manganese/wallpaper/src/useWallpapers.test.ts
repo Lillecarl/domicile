@@ -1,7 +1,8 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { Err, Ok } from "@cprussin/option-result";
 import type { Files } from "@domicile-desktop/sdk/desktop/files";
 import { FileType, SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { act, renderHook } from "@testing-library/react";
 
 import { useWallpapers } from "./useWallpapers";
@@ -73,7 +74,7 @@ describe("useWallpapers", () => {
   });
 
   it("drops a folder it cannot read, and says why", async () => {
-    const logged = spyOn(console, "error").mockImplementation(() => {
+    const logged = spyOnConsoleError().mockImplementation(() => {
       /* asserted below */
     });
     const wallpapers = {

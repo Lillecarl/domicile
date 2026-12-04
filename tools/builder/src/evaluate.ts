@@ -6,11 +6,10 @@
 // compositor does not run JavaScript, so Bun evaluates them here. See
 // `docs/WRITING-A-SHELL.md#options`.
 
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import type { BunPlugin } from "bun";
 import { isOurs, manganeseIn } from "./bundle";
 
 /** Imports resolved from Domicile's install instead of the user's project. */
@@ -47,7 +46,7 @@ export const extractOptions = async (
 ): Promise<void> => {
   const module = await bundled(entry, domicile);
   const { exports } = new Bun.Transpiler({ loader: "js" }).scan(
-    await Bun.file(module).text(),
+    readFileSync(module, "utf8"),
   );
   if (exports.includes("options")) {
     const { options } = await import(module);
@@ -71,11 +70,47 @@ const exportsOf = async (
  */
 const bundled = async (entry: string, domicile: string): Promise<string> => {
   const scratch = mkdtempSync(path.join(tmpdir(), "domicile-config-"));
+  const manganese = manganeseIn(domicile);
+  // The plugins are written out in the call, so the gate's entry for it
+  // pins what they load.
   const built = await Bun.build({
     entrypoints: [entry],
     format: "esm",
     outdir: scratch,
-    plugins: [fromDomicile(domicile), noStyles],
+    plugins: [
+      {
+        // Domicile's packages and React from Domicile's install: the user's
+        // imports from manganese, and imports inside Domicile's packages from
+        // the package that makes them, which depends on them.
+        name: "domicile:from-domicile",
+        setup: (build) => {
+          build.onResolve(
+            { filter: FROM_DOMICILE },
+            ({ importer, path: specifier }) => ({
+              path:
+                specifier === "@domicile-desktop/manganese"
+                  ? path.join(manganese, "src", "index.tsx")
+                  : Bun.resolveSync(
+                      specifier,
+                      isOurs(domicile, importer)
+                        ? path.dirname(importer)
+                        : manganese,
+                    ),
+            }),
+          );
+        },
+      },
+      {
+        // Stylesheets as empty modules; only a page can use them.
+        name: "domicile:no-styles",
+        setup: (build) => {
+          build.onLoad({ filter: /\.css$/ }, () => ({
+            contents: "",
+            loader: "js",
+          }));
+        },
+      },
+    ],
     target: "bun",
   });
   const [output] = built.outputs;
@@ -86,40 +121,4 @@ const bundled = async (entry: string, domicile: string): Promise<string> => {
   } else {
     return output.path;
   }
-};
-
-/**
- * Resolve Domicile's packages and React from Domicile's install: the user's
- * imports from manganese, and imports inside Domicile's packages from the
- * package that makes them, which depends on them.
- */
-const fromDomicile = (domicile: string): BunPlugin => {
-  const manganese = manganeseIn(domicile);
-  return {
-    name: "domicile:from-domicile",
-    setup: (build) => {
-      build.onResolve(
-        { filter: FROM_DOMICILE },
-        ({ importer, path: specifier }) => ({
-          path:
-            specifier === "@domicile-desktop/manganese"
-              ? path.join(manganese, "src", "index.tsx")
-              : Bun.resolveSync(
-                  specifier,
-                  isOurs(domicile, importer)
-                    ? path.dirname(importer)
-                    : manganese,
-                ),
-        }),
-      );
-    },
-  };
-};
-
-/** Load stylesheets as empty modules; only a page can use them. */
-const noStyles: BunPlugin = {
-  name: "domicile:no-styles",
-  setup: (build) => {
-    build.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" }));
-  },
 };

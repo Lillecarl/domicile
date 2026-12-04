@@ -1,13 +1,14 @@
-import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import { Asked } from "@domicile-desktop/system-audio/asked";
 import { AudioError } from "@domicile-desktop/system-audio/audio-error";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 
 import { ask } from "./ask";
 
 describe("ask", () => {
-  const logged = spyOn(console, "error").mockImplementation(() => undefined);
+  const logged = spyOnConsoleError().mockImplementation(() => undefined);
 
   afterEach(() => {
     logged.mockClear();

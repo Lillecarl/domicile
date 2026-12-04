@@ -10,16 +10,23 @@ type View = {
   ) => Pick<EventTarget, "addEventListener" | "removeEventListener">;
 };
 
+/** `view`'s `devicePixelRatio`, or else the page's. */
+const ratioOf = (view: View | undefined) =>
+  view === undefined ? devicePixelRatio : view.devicePixelRatio;
+
 /**
- * `view`'s `devicePixelRatio`. A `(resolution: …)` query on the current ratio
- * fires `change` when it stops matching, so each ratio gets its own query.
+ * `view`'s `devicePixelRatio`, or else the page's. A `(resolution: …)` query
+ * on the current ratio fires `change` when it stops matching, so each ratio
+ * gets its own query. The page's window is read by name, never handed on.
  */
-export const useDevicePixelRatio = (view: View = globalThis): number => {
-  const [ratio, setRatio] = useState(view.devicePixelRatio);
+export const useDevicePixelRatio = (view?: View): number => {
+  const [ratio, setRatio] = useState(() => ratioOf(view));
   useEffect(() => {
-    const query = view.matchMedia(`(resolution: ${ratio.toString()}dppx)`);
+    const resolution = `(resolution: ${ratio.toString()}dppx)`;
+    const query =
+      view === undefined ? matchMedia(resolution) : view.matchMedia(resolution);
     const onChange = () => {
-      setRatio(view.devicePixelRatio);
+      setRatio(ratioOf(view));
     };
     query.addEventListener("change", onChange);
     return () => {

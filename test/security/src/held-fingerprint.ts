@@ -13,13 +13,17 @@
  */
 import type { Finding } from "./finding";
 
-/** The fingerprint of `findings`, found in the change from `from` to `to`. */
+/**
+ * The fingerprint of `findings`, found in the change from `from` to `to`, in
+ * the repository at `repo`.
+ */
 export const heldFingerprint = async (
   findings: readonly Finding[],
   from: string,
   to: string,
+  repo = ".",
 ): Promise<string> => {
-  const landed = await mergedTree(from, to);
+  const landed = await mergedTree(from, to, repo);
   const entries = await Promise.all(
     findings.map(async ({ path, rule, subject }) => [
       rule,
@@ -27,7 +31,7 @@ export const heldFingerprint = async (
       subject ??
         (landed === undefined
           ? `conflict ${to}`
-          : await changeOf(from, landed, path)),
+          : await changeOf(from, landed, path, repo)),
     ]),
   );
   // Each finding once, in one order, whatever order the rules ran in.
@@ -49,8 +53,13 @@ const asBytes = (text: string): Uint8Array => Buffer.from(text, "latin1");
 /** A git command's exit code, stdout as bytes and stderr. */
 const git = async (
   args: readonly string[],
+  repo: string,
 ): Promise<{ code: number; stderr: string; stdout: Uint8Array }> => {
-  const child = Bun.spawn(["git", ...args], { stderr: "pipe", stdout: "pipe" });
+  const child = Bun.spawn(["git", ...args], {
+    cwd: repo,
+    stderr: "pipe",
+    stdout: "pipe",
+  });
   const [stdout, stderr, code] = await Promise.all([
     new Response(child.stdout).arrayBuffer(),
     new Response(child.stderr).text(),
@@ -60,8 +69,11 @@ const git = async (
 };
 
 /** A git command's stdout as bytes; throws when it fails. */
-const gitBytes = async (args: readonly string[]): Promise<Uint8Array> => {
-  const { code, stderr, stdout } = await git(args);
+const gitBytes = async (
+  args: readonly string[],
+  repo: string,
+): Promise<Uint8Array> => {
+  const { code, stderr, stdout } = await git(args, repo);
   if (code !== 0) {
     throw new Error(`git ${args.join(" ")} exited ${code}: ${stderr}`);
   }
@@ -72,9 +84,10 @@ const gitBytes = async (args: readonly string[]): Promise<Uint8Array> => {
 const mergedTree = async (
   base: string,
   head: string,
+  repo: string,
 ): Promise<string | undefined> => {
   const args = ["merge-tree", "--write-tree", "--no-messages", base, head];
-  const { code, stderr, stdout } = await git(args);
+  const { code, stderr, stdout } = await git(args, repo);
   if (code === 1) {
     return undefined;
   }
@@ -95,29 +108,33 @@ export const changeOf = async (
   base: string,
   head: string,
   path: string,
+  repo = ".",
 ): Promise<string> => {
   const diff = (flags: readonly string[]) =>
-    gitBytes([
-      // `path` is a file's name, never a pattern or `:(magic)`.
-      "--literal-pathspecs",
-      "-c",
-      "core.quotePath=false",
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-color",
-      "--no-renames",
-      "--ignore-submodules=none",
-      ...flags,
-      base,
-      head,
-      "--",
-      path,
-    ]);
+    gitBytes(
+      [
+        // `path` is a file's name, never a pattern or `:(magic)`.
+        "--literal-pathspecs",
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--ignore-submodules=none",
+        ...flags,
+        base,
+        head,
+        "--",
+        path,
+      ],
+      repo,
+    );
   if (asText(await diff(["--numstat"])).startsWith("-\t-\t")) {
-    return `binary ${await contentsHash(base, path)} ${await contentsHash(head, path)}`;
+    return `binary ${await contentsHash(base, path, repo)} ${await contentsHash(head, path, repo)}`;
   }
-  const baseBytes = await blob(base, path);
+  const baseBytes = await blob(base, path, repo);
   const baseLines =
     baseBytes === undefined ? [] : asText(baseBytes).split("\n");
   const out: string[] = [];
@@ -201,8 +218,12 @@ const uniqueContext = (
 };
 
 /** The sha256 of `path` at `commit`, or `-` where it is not there. */
-const contentsHash = async (commit: string, path: string): Promise<string> => {
-  const bytes = await blob(commit, path);
+const contentsHash = async (
+  commit: string,
+  path: string,
+  repo: string,
+): Promise<string> => {
+  const bytes = await blob(commit, path, repo);
   return bytes === undefined ? "-" : sha256(bytes);
 };
 
@@ -210,7 +231,11 @@ const contentsHash = async (commit: string, path: string): Promise<string> => {
 const blob = async (
   commit: string,
   path: string,
+  repo: string,
 ): Promise<Uint8Array | undefined> => {
-  const { code, stdout } = await git(["cat-file", "blob", `${commit}:${path}`]);
+  const { code, stdout } = await git(
+    ["cat-file", "blob", `${commit}:${path}`],
+    repo,
+  );
   return code === 0 ? stdout : undefined;
 };

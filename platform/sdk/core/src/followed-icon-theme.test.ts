@@ -1,6 +1,7 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import type { Option, Result } from "@cprussin/option-result";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { FakeDomicileHost } from "./fake-host";
 import { followIconTheme } from "./followed-icon-theme";
 import type { watchIconTheme } from "./icon-theme";
@@ -38,7 +39,7 @@ describe("followIconTheme", () => {
 
   it("logs a theme it cannot read, and answers hicolor", async () => {
     const logged = Promise.withResolvers<unknown[]>();
-    spyOn(console, "error").mockImplementationOnce((...args) => {
+    spyOnConsoleError().mockImplementationOnce((...args) => {
       logged.resolve(args);
     });
     const { report, watch } = watching();

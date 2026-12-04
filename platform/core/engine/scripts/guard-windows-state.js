@@ -79,18 +79,128 @@ export const HostShell = (_root, desktop) => {
     );
   }
 
+  // Each name's on<name> handler, set by its own name: a computed name could
+  // set any of the desktop's members.
+  const setHandler = {
+    appearancechanged: (handler) => {
+      host.onappearancechanged = handler;
+    },
+    browsermemoryshort: (handler) => {
+      host.onbrowsermemoryshort = handler;
+    },
+    browserprofileschanged: (handler) => {
+      host.onbrowserprofileschanged = handler;
+    },
+    browserwindowschanged: (handler) => {
+      host.onbrowserwindowschanged = handler;
+    },
+    castsinkschanged: (handler) => {
+      host.oncastsinkschanged = handler;
+    },
+    clipboardchanged: (handler) => {
+      host.onclipboardchanged = handler;
+    },
+    compositorreplaced: (handler) => {
+      host.oncompositorreplaced = handler;
+    },
+    configoverrides: (handler) => {
+      host.onconfigoverrides = handler;
+    },
+    displayschanged: (handler) => {
+      host.ondisplayschanged = handler;
+    },
+    downloadschanged: (handler) => {
+      host.ondownloadschanged = handler;
+    },
+    extensioncommandpressed: (handler) => {
+      host.onextensioncommandpressed = handler;
+    },
+    extensioncommandschanged: (handler) => {
+      host.onextensioncommandschanged = handler;
+    },
+    extensionpopuprequested: (handler) => {
+      host.onextensionpopuprequested = handler;
+    },
+    extensionschanged: (handler) => {
+      host.onextensionschanged = handler;
+    },
+    focusedwindowchanged: (handler) => {
+      host.onfocusedwindowchanged = handler;
+    },
+    focusrequested: (handler) => {
+      host.onfocusrequested = handler;
+    },
+    gesture: (handler) => {
+      host.ongesture = handler;
+    },
+    idlechanged: (handler) => {
+      host.onidlechanged = handler;
+    },
+    installedextensionschanged: (handler) => {
+      host.oninstalledextensionschanged = handler;
+    },
+    lockedchanged: (handler) => {
+      host.onlockedchanged = handler;
+    },
+    modifierschanged: (handler) => {
+      host.onmodifierschanged = handler;
+    },
+    notificationschanged: (handler) => {
+      host.onnotificationschanged = handler;
+    },
+    pictureinpicturevideoschanged: (handler) => {
+      host.onpictureinpicturevideoschanged = handler;
+    },
+    portalrequests: (handler) => {
+      host.onportalrequests = handler;
+    },
+    seatschanged: (handler) => {
+      host.onseatschanged = handler;
+    },
+    shadereffectlost: (handler) => {
+      host.onshadereffectlost = handler;
+    },
+    shelloptionschanged: (handler) => {
+      host.onshelloptionschanged = handler;
+    },
+    shortcut: (handler) => {
+      host.onshortcut = handler;
+    },
+    shortcutrelease: (handler) => {
+      host.onshortcutrelease = handler;
+    },
+    system: (handler) => {
+      host.onsystem = handler;
+    },
+    themechanged: (handler) => {
+      host.onthemechanged = handler;
+    },
+    traychanged: (handler) => {
+      host.ontraychanged = handler;
+    },
+    windowschanged: (handler) => {
+      host.onwindowschanged = handler;
+    },
+    windowsthemechanged: (handler) => {
+      host.onwindowsthemechanged = handler;
+    },
+  };
   const missing = EVENT_NAMES.flatMap((name) => {
+    const set = setHandler[name];
+    if (set === undefined) {
+      throw new Error(`guard-windows-state: no on${name} setter for ${name}`);
+    }
     const heard = { handler: false, listener: false };
     const listener = () => {
       heard.listener = true;
     };
     host.addEventListener(name, listener);
-    host[`on${name}`] = () => {
+    set(() => {
       heard.handler = true;
-    };
+    });
     host.dispatchEvent(new Event(name));
     host.removeEventListener(name, listener);
-    host[`on${name}`] = null;
+    set(null);
     return [
       ...(heard.listener ? [] : [name]),
       ...(heard.handler ? [] : [`on${name}`]),

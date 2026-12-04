@@ -25,6 +25,14 @@ export type Use =
   | { readonly key: List; readonly entry: string; readonly at: number }
   | { readonly key: "network"; readonly at: number };
 
+/**
+ * Whether a string names a file of the environment: `/proc/self/environ`,
+ * `/proc/<pid>/environ`, or the `environ` a path is joined with. Reading one
+ * reads every variable, as `{}`.
+ */
+export const namesEnviron = (text: string): boolean =>
+  /(?:^|\/)environ(?!\w)/u.test(text);
+
 /** `source` with its whitespace collapsed: an eval or global entry's text. */
 export const collapsed = (source: string): string =>
   source.replace(/\s+/gu, " ").trim();

@@ -3,8 +3,8 @@
 // modules, and `electron` beside them.
 // biome-ignore-all lint/style/noCommonJs: a preload is CommonJS, as Electron runs it.
 const { contextBridge, ipcRenderer } = require("electron");
-const fs = require("node:fs");
-const timers = require("node:timers");
+const { readFile } = require("node:fs");
+const { setImmediate, setTimeout } = require("node:timers");
 const { answer } = require("./helper.js");
 
 // What Node in this page is, for the app to check.
@@ -27,11 +27,11 @@ process.on("uncaughtException", (error) => {
 
 // Node's own loop turns: a timer and a file read each call back. The others
 // say which of Node's queues ran when the timer didn't.
-timers.setTimeout(() => ipcRenderer.send("ticked", true), 20);
-timers.setTimeout(() => ipcRenderer.send("timer-0", true), 0);
-timers.setImmediate(() => ipcRenderer.send("immediate", true));
+setTimeout(() => ipcRenderer.send("ticked", true), 20);
+setTimeout(() => ipcRenderer.send("timer-0", true), 0);
+setImmediate(() => ipcRenderer.send("immediate", true));
 process.nextTick(() => ipcRenderer.send("next-tick", true));
-fs.readFile(__filename, "utf8", (error, text) => {
+readFile(__filename, "utf8", (error, text) => {
   ipcRenderer.send("read", error === null && text.includes("ticked"));
 });
 

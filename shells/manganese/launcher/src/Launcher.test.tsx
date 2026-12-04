@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { beforeEach, describe, expect, it } from "bun:test";
 import {
   OnOneScreen,
   SCREEN,
@@ -11,6 +11,7 @@ import {
 } from "@domicile-desktop/sdk/webview-element";
 import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
+import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import { AppWindowIcon } from "@phosphor-icons/react/dist/ssr/AppWindow";
 import { BookmarkSimpleIcon } from "@phosphor-icons/react/dist/ssr/BookmarkSimple";
 import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr/GithubLogo";
@@ -1550,17 +1551,16 @@ describe("Launcher", () => {
   it("brings the row the arrow keys reached into view", async () => {
     // The highlight must stay visible as the keyboard moves it.
     const scrolled: (string | null)[] = [];
-    const scrollIntoView = spyOn(
-      Element.prototype,
-      "scrollIntoView",
-    ).mockImplementation(function (this: Element) {
-      scrolled.push(this.textContent);
-    });
+    const unpatch = patchElements("scrollIntoView", () => ({
+      value(this: Element) {
+        scrolled.push(this.textContent);
+      },
+    }));
     using panel = launcher();
 
     await panel.rows();
     await panel.user.type(panel.box(), "{ArrowDown}");
-    scrollIntoView.mockRestore();
+    unpatch();
 
     expect(scrolled.at(-1)).toBe("Notestoday.org");
   });

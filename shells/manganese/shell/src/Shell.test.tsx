@@ -47,6 +47,7 @@ import {
   THINKPAD_BACKLIGHT,
 } from "@domicile-desktop/system-backlight/fixture";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
+import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 import {
   act,
@@ -4689,10 +4690,9 @@ describe("the launcher", () => {
     press("space");
     await homeHolds("todo.txt");
     const closing = Promise.withResolvers<unknown>();
-    const { getAnimations } = Element.prototype;
-    Element.prototype.getAnimations = () => [
-      { finished: closing.promise } as Animation,
-    ];
+    const unpatch = patchElements("getAnimations", () => ({
+      value: () => [{ finished: closing.promise } as Animation],
+    }));
     // Frames run only when the test says, so "not yet" does not depend on
     // how long the runner takes to get back from `act`.
     const frames: FrameRequestCallback[] = [];
@@ -4728,7 +4728,7 @@ describe("the launcher", () => {
       await nextFrame();
       expect(browsing()).toStrictEqual(["https://example.com"]);
     } finally {
-      Element.prototype.getAnimations = getAnimations;
+      unpatch();
       globalThis.requestAnimationFrame = requestAnimationFrame;
     }
   });

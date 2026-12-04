@@ -301,7 +301,7 @@ describe("a page's failed loads", () => {
       () => undefined,
       (why: unknown) => why,
     );
-    expect(error).toBeInstanceOf(Error);
+    expect(error instanceof Error).toBe(true);
     expect(error).toMatchObject({
       code: "ERR_NAME_NOT_RESOLVED",
       errno: -105,

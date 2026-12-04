@@ -1,6 +1,7 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { appDesktop } from "@domicile-desktop/sdk/desktop/app-desktop";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { render, screen } from "@testing-library/react";
 
 import {
@@ -21,7 +22,7 @@ const HasFiles = () => (
 
 /** Swallows the error React logs for the throw a test expects. */
 const quietly = (run: () => void) => {
-  const logged = spyOn(console, "error").mockImplementation(() => undefined);
+  const logged = spyOnConsoleError().mockImplementation(() => undefined);
   try {
     run();
   } finally {

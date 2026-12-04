@@ -12,7 +12,6 @@ import {
 import Module, { isBuiltin } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { BunPlugin } from "bun";
 import { z } from "zod";
 
 /** What `require` resolves under, as Node gives a resolve hook. */
@@ -129,33 +128,46 @@ export const filesImportingHooks = async (
  * Gives `files` a `node:module` with `registerHooks`. Bun won't let a plugin
  * replace a builtin, so they import a copy of it that has one. Only these
  * files are loaded through the plugin: Bun takes a script a plugin loads as
- * an ES module, which would empty a CommonJS one's exports.
+ * an ES module, which would empty a CommonJS one's exports. The plugin is
+ * written out in the `Bun.plugin` call, so the gate's entry for it pins
+ * what it loads.
  */
-export const moduleHooksPlugin = (
+export const registerModuleHooks = (
   files: readonly string[],
   registerHooks: ReturnType<typeof createRegisterHooks>,
-): BunPlugin => ({
-  name: "node-module-hooks",
-  setup: (build) => {
-    const withHooks = { ...Module, registerHooks };
-    build.module(WITH_HOOKS, () => ({
-      exports: { ...withHooks, default: withHooks },
-      loader: "object",
-    }));
-    if (files.length > 0) {
-      build.onLoad(
-        { filter: new RegExp(`^(?:${files.map(escapeRegExp).join("|")})$`) },
-        async ({ path }) => ({
-          contents: (await readFile(path, "utf8")).replace(
-            /(from\s*)(["'])(?:node:)?module\2/g,
-            `$1$2${WITH_HOOKS}$2`,
-          ),
-          loader: "js",
-        }),
+): void => {
+  Bun.plugin({
+    name: "node-module-hooks",
+    setup: (build) => {
+      const withHooks = { ...Module, registerHooks };
+      build.module(WITH_HOOKS, () => ({
+        exports: { ...withHooks, default: withHooks },
+        loader: "object",
+      }));
+      // Only scripts, whatever the caller lists: a file loaded here runs as
+      // JavaScript, so a `.txt` would run although nothing reads it as code.
+      // Copied as plain strings first, so no object of the caller's answers
+      // the check one way and the filter another.
+      const scripts = Array.from(files, String).filter((file) =>
+        /\.m?js$/.test(file),
       );
-    }
-  },
-});
+      if (scripts.length > 0) {
+        build.onLoad(
+          {
+            filter: new RegExp(`^(?:${scripts.map(escapeRegExp).join("|")})$`),
+          },
+          async ({ path }) => ({
+            contents: (await readFile(path, "utf8")).replace(
+              /(from\s*)(["'])(?:node:)?module\2/g,
+              `$1$2${WITH_HOOKS}$2`,
+            ),
+            loader: "js",
+          }),
+        );
+      }
+    },
+  });
+};
 
 /** A filename `require` resolved, as a hook sees it. */
 const toResolved = (filename: string): Resolved =>

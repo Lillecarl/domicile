@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { choose } from "@domicile-desktop/test-support/choose";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import {
   drawAt,
@@ -418,9 +419,7 @@ describe(Popover, () => {
     it("closes when focus moves to something outside it", async () => {
       // Focus moves at once, which also logs a focus thief; that has its own
       // test below.
-      const errors = spyOn(console, "error").mockImplementation(
-        () => undefined,
-      );
+      const errors = spyOnConsoleError().mockImplementation(() => undefined);
       render(
         <>
           <Popover title="Connection" trigger={<Button>Details</Button>}>
@@ -440,9 +439,7 @@ describe(Popover, () => {
     });
 
     it("says what took focus when that shuts it as it opens", async () => {
-      const errors = spyOn(console, "error").mockImplementation(
-        () => undefined,
-      );
+      const errors = spyOnConsoleError().mockImplementation(() => undefined);
       try {
         render(
           <>

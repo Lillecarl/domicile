@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "bun:test";
 
 import { createNet } from "./net";
 
-const net = createNet(globalThis.WebSocket);
+const net = createNet(undefined);
 
 const server = Bun.serve({
   fetch: async (request) =>
@@ -131,7 +131,7 @@ describe("net.request", () => {
     const request = net.request("http://localhost:1/nothing");
     const failed = new Promise((resolve) => request.on("error", resolve));
     request.end();
-    expect(await failed).toBeInstanceOf(Error);
+    expect((await failed) instanceof Error).toBe(true);
   });
 });
 

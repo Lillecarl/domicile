@@ -1,17 +1,15 @@
 // Tailwind's browser build, which styles the "Make your own desktop"
 // preview's frame, as the shell's own `@tailwindcss/browser` import does. Read at build time,
-// resolved from the site's directory: the bundler rewrites `import.meta.url`.
+// from the site's own node_modules: the bundler rewrites `import.meta.url`,
+// and the file is read as text, never resolved as a module.
 
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 
 export const dynamic = "force-static";
 
 const SCRIPT = readFileSync(
-  createRequire(join(process.cwd(), "package.json")).resolve(
-    "@tailwindcss/browser",
-  ),
+  join(process.cwd(), "node_modules/@tailwindcss/browser/dist/index.global.js"),
   "utf8",
 );
 

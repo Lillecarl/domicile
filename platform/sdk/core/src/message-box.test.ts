@@ -42,11 +42,15 @@ describe("messageBox", () => {
   });
 
   it("throws for a default past the buttons", () => {
-    expect(() => messageBox(written({ defaultId: 2 }))).toThrow(RangeError);
+    expect(() => messageBox(written({ defaultId: 2 }))).toThrow(
+      expect.objectContaining({ name: "RangeError" }),
+    );
   });
 
   it("throws for a cancel past the buttons", () => {
-    expect(() => messageBox(written({ cancelId: 2 }))).toThrow(RangeError);
+    expect(() => messageBox(written({ cancelId: 2 }))).toThrow(
+      expect.objectContaining({ name: "RangeError" }),
+    );
   });
 
   it("throws for a kind the engine does not send", () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { Err, Ok } from "@cprussin/option-result";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { SystemError } from "@domicile-desktop/sdk/system";
@@ -7,6 +7,7 @@ import type {
   Bluetooth,
   Device,
 } from "@domicile-desktop/system-bluetooth/bluetooth";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -140,7 +141,7 @@ describe("BluetoothPanel", () => {
         message: "org.bluez.Error.NotReady: Resource Not Ready",
       };
       const logged = new Promise<unknown[]>((resolve) => {
-        spyOn(console, "error").mockImplementationOnce((...args) => {
+        spyOnConsoleError().mockImplementationOnce((...args) => {
           resolve(args);
         });
       });

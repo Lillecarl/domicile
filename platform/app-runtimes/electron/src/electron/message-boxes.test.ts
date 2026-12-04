@@ -153,6 +153,8 @@ describe("boxWindow", () => {
       boxWindow(undefined, windows(window(2, true), window(3, true, true))),
     ).toBe(2);
     expect(boxWindow({ id: 1 }, windows(window(1, false)))).toBeUndefined();
-    expect(() => boxWindow({}, windows())).toThrow(TypeError);
+    expect(() => boxWindow({}, windows())).toThrow(
+      expect.objectContaining({ name: "TypeError" }),
+    );
   });
 });

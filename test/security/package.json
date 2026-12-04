@@ -19,6 +19,14 @@
   "license": "MIT",
   "name": "@domicile-desktop/test-security",
   "policy": {
+    "eval": {
+      "new Bun.Transpiler({ deadCodeElimination: false, loader, macro: NO_MACROS, })": {
+        "files": {
+          "src/uses.ts": 1
+        },
+        "why": "Reads text oxc can't parse as Bun runs it, with macros refused, so nothing in it runs."
+      }
+    },
     "layer": "tool"
   },
   "private": true,

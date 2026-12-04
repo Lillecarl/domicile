@@ -14,7 +14,7 @@ import { MODULE_HOOKS_VARIABLE } from "./electron/utility-process";
 import { readEnvironment } from "./environment";
 import { Priority, say } from "./journal";
 import type { Resolver } from "./module-hooks";
-import { createRegisterHooks, moduleHooksPlugin } from "./module-hooks";
+import { createRegisterHooks, registerModuleHooks } from "./module-hooks";
 
 const send = (message: UtilityMessage) => {
   process.send?.(message);
@@ -82,13 +82,11 @@ if (modulePath === undefined) {
       `${MODULE_HOOKS_VARIABLE} is unset: only electron-host's utilityProcess.fork runs utility-process-child`,
     );
   }
-  Bun.plugin(
-    moduleHooksPlugin(
-      z.array(z.string()).parse(JSON.parse(moduleHooks)),
-      createRegisterHooks(Module as unknown as Resolver, (why) => {
-        say(Priority.Warning, `electron-host: ${why}`);
-      }),
-    ),
+  registerModuleHooks(
+    z.array(z.string()).parse(JSON.parse(moduleHooks)),
+    createRegisterHooks(Module as unknown as Resolver, (why) => {
+      say(Priority.Warning, `electron-host: ${why}`);
+    }),
   );
   Object.assign(process, { parentPort, type: "utility" });
   process.argv = [process.execPath, modulePath, ...args];

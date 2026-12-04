@@ -15,13 +15,18 @@ const PROBED = new Set([
   "$$typeof",
   "__esModule",
   "asymmetricMatch",
-  "constructor",
   "default",
   "inspect",
   "nodeType",
   "then",
   "toJSON",
 ]);
+/**
+ * Whether `key` is one runtimes and libraries probe for: `PROBED`, or
+ * `constructor`, compared here rather than listed, so no list holds it.
+ */
+const isProbed = (key: string): boolean =>
+  key === "constructor" || PROBED.has(key);
 
 type Hooks = {
   /** Gives up on running the app here; never returns. */
@@ -124,7 +129,7 @@ export const completeElectron = (
             get: (target, key) => {
               if (
                 typeof key === "string" &&
-                !PROBED.has(key) &&
+                !isProbed(key) &&
                 !(key in target)
               ) {
                 once(
@@ -156,24 +161,19 @@ export const completeInstances = (
   hooks: Hooks,
 ) => {
   const warned = new Set<string>();
-  const types = new Map<object, InstanceType>(
-    (Object.entries(prototypes) as [InstanceType, object][]).map(
-      ([type, prototype]) => [prototype, type],
-    ),
-  );
-  for (const [type, prototype] of Object.entries(prototypes) as [
+  for (const [type, proto] of Object.entries(prototypes) as [
     InstanceType,
     object,
   ][]) {
-    if (prototype === Object.prototype) {
+    if (proto === Object.prototype) {
       throw new Error(
         `${type}'s stand-in is a plain object, so its prototype can't be completed`,
       );
     }
     const { elsewhere, methods, properties } = ELECTRON_INSTANCES[type];
     for (const method of methods) {
-      if (!(method in prototype)) {
-        Object.defineProperty(prototype, method, {
+      if (!(method in proto)) {
+        Object.defineProperty(proto, method, {
           configurable: true,
           value: missing(app, type, method, hooks),
           writable: true,
@@ -182,10 +182,10 @@ export const completeInstances = (
     }
     for (const method of elsewhere) {
       if (
-        !(method in prototype) &&
+        !(method in proto) &&
         !(methods as readonly string[]).includes(method)
       ) {
-        Object.defineProperty(prototype, method, {
+        Object.defineProperty(proto, method, {
           configurable: true,
           value: function elsewhereOnly() {
             return undefined;
@@ -195,8 +195,8 @@ export const completeInstances = (
       }
     }
     for (const property of properties) {
-      if (!(property in prototype)) {
-        Object.defineProperty(prototype, property, {
+      if (!(property in proto)) {
+        Object.defineProperty(proto, property, {
           configurable: true,
           get() {
             const name = `${type}.${property}`;
@@ -221,51 +221,4 @@ export const completeInstances = (
       }
     }
   }
-  // A read that falls past every prototype here is of a member Electron's
-  // typings don't list, which Electron may still have.
-  for (const [prototype, type] of types) {
-    const parent = Object.getPrototypeOf(prototype) as object;
-    if (types.has(parent)) {
-      continue;
-    }
-    Object.setPrototypeOf(
-      prototype,
-      new Proxy(parent, {
-        get: (target, key, receiver) => {
-          if (
-            typeof key === "string" &&
-            !PROBED.has(key) &&
-            // Private by convention: Node's EventEmitter reads its `_events`
-            // before it sets them.
-            !key.startsWith("_") &&
-            !(key in target)
-          ) {
-            const name = `${classOf(receiver, types) ?? type}.${key}`;
-            if (!warned.has(name)) {
-              warned.add(name);
-              hooks.warn(
-                `${app} reached for ${name}, which Domicile's Electron doesn't have`,
-              );
-            }
-          }
-          return Reflect.get(target, key, receiver);
-        },
-      }),
-    );
-  }
-};
-
-/** The most derived of `types` that `object` is one of. */
-const classOf = (object: unknown, types: ReadonlyMap<object, InstanceType>) => {
-  for (
-    let prototype = Object.getPrototypeOf(object) as object | null;
-    prototype !== null;
-    prototype = Object.getPrototypeOf(prototype) as object | null
-  ) {
-    const type = types.get(prototype);
-    if (type !== undefined) {
-      return type;
-    }
-  }
-  return undefined;
 };

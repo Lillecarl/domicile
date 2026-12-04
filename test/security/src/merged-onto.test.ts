@@ -22,11 +22,6 @@ let first = "";
 let main = "";
 let branch = "";
 let conflicting = "";
-const inRepo = <T>(use: () => Promise<T>): Promise<T> => {
-  const cwd = process.cwd();
-  process.chdir(repo);
-  return use().finally(() => process.chdir(cwd));
-};
 
 beforeAll(async () => {
   repo = await mkdtemp(join(tmpdir(), "domicile-gate-merge-"));
@@ -47,11 +42,11 @@ afterAll(async () => {
 
 describe("mergedOnto", () => {
   it("judges a head that has the base's tip as it is", async () => {
-    expect(await inRepo(() => mergedOnto(first, main))).toBe(main);
+    expect(await mergedOnto(first, main, repo)).toBe(main);
   });
 
   it("merges a head made before the base moved, with both as parents", async () => {
-    const merged = await inRepo(() => mergedOnto(main, branch));
+    const merged = await mergedOnto(main, branch, repo);
     expect(merged).toBeDefined();
     expect(await git("rev-list", "--parents", "-n", "1", merged ?? "")).toBe(
       `${merged} ${main} ${branch}`,
@@ -61,6 +56,6 @@ describe("mergedOnto", () => {
   });
 
   it("finds no merge where the two conflict", async () => {
-    expect(await inRepo(() => mergedOnto(main, conflicting))).toBeUndefined();
+    expect(await mergedOnto(main, conflicting, repo)).toBeUndefined();
   });
 });

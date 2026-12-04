@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { WORKSPACE_CHIP } from "@domicile-desktop/manganese-window-management/travel";
+import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import { render, screen } from "@testing-library/react";
 
 import { css } from "../styled-system/css";
@@ -145,26 +146,23 @@ describe("Workspaces", () => {
         workspaces: ["1", "2"],
       };
       const { rerender } = render(<Workspaces current="1" {...props} />);
-      const offsetLeft = Object.getOwnPropertyDescriptor(
-        HTMLElement.prototype,
-        "offsetLeft",
-      );
-      if (offsetLeft?.get === undefined) {
-        throw new Error("test: HTMLElement has no offsetLeft getter");
-      }
-      const get = offsetLeft.get;
       const reads: string[] = [];
-      Object.defineProperty(HTMLElement.prototype, "offsetLeft", {
-        ...offsetLeft,
-        get(this: HTMLElement) {
-          reads.push(this.tagName);
-          return get.call(this);
-        },
+      const unpatch = patchElements("offsetLeft", (offsetLeft) => {
+        const get = offsetLeft?.get;
+        if (get === undefined) {
+          throw new Error("test: HTMLElement has no offsetLeft getter");
+        }
+        return {
+          get(this: HTMLElement) {
+            reads.push(this.tagName);
+            return get.call(this);
+          },
+        };
       });
       try {
         rerender(<Workspaces current="2" {...props} />);
       } finally {
-        Object.defineProperty(HTMLElement.prototype, "offsetLeft", offsetLeft);
+        unpatch();
       }
 
       expect(reads).toEqual([]);

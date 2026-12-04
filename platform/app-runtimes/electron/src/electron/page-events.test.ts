@@ -72,7 +72,7 @@ describe(PageEvents, () => {
         }),
       ],
     ]);
-    expect(heard[0]?.[1]).toBeInstanceOf(Error);
+    expect(heard[0]?.[1] instanceof Error).toBe(true);
   });
 
   it("tells the webContents and its window of a hung page and its return", () => {
@@ -235,14 +235,10 @@ describe(PageEvents, () => {
 
     expect(heard).toEqual([
       ["pointer"],
-      [
-        "custom",
-        expect.objectContaining({ getSize: expect.any(Function) }),
-        2,
-        { height: 1, width: 1 },
-        { x: 0, y: 1 },
-      ],
+      ["custom", expect.anything(), 2, { height: 1, width: 1 }, { x: 0, y: 1 }],
     ]);
+    const image = heard[1]?.[1] as { getSize?: unknown } | undefined;
+    expect(typeof image?.getSize).toBe("function");
   });
 
   it("passes on the page's preferred size and the bounds it asks for", () => {

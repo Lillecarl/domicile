@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
 import type { MenuEntry, watchMenu } from "@domicile-desktop/sdk/dbusmenu";
@@ -8,6 +8,7 @@ import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import type { TrayAction, TrayItem } from "@domicile-desktop/sdk/tray";
 import type { ThemedIcon } from "@domicile-desktop/system-apps/app-icons";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import {
   fireEvent,
   render,
@@ -369,7 +370,7 @@ describe("TrayIcon", () => {
 
     it("logs icons the desktop refused to read", async () => {
       const logged = Promise.withResolvers<unknown[]>();
-      spyOn(console, "error").mockImplementationOnce((...args) => {
+      spyOnConsoleError().mockImplementationOnce((...args) => {
         logged.resolve(args);
       });
       const { watch } = watching(Ok([item(1, "Mute", { icon: "muted" })]));
@@ -439,7 +440,7 @@ describe("TrayIcon", () => {
       const logged = Promise.withResolvers<unknown[]>();
       const { watch } = watching(Ok(MENU), Err(refused));
       // The first is `aboutToShow`'s, on opening.
-      spyOn(console, "error")
+      spyOnConsoleError()
         .mockImplementationOnce(() => undefined)
         .mockImplementationOnce((...args) => {
           logged.resolve(args);

@@ -13,6 +13,7 @@ import {
   WEBVIEW_LOADING_CHANGE_EVENT,
   WEBVIEW_PERMISSION_REQUEST_EVENT,
 } from "@domicile-desktop/sdk/webview-element";
+import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import {
   fireEvent,
   render,
@@ -68,10 +69,11 @@ const recordingDomicile = (activated: string[]): Domicile =>
 
 const NO_DOMICILE = recordingDomicile([]);
 
-// Drops the view's state a test gave every element.
+// Undoes the view state a test gave every element.
+const unpatches: (() => void)[] = [];
 afterEach(() => {
-  for (const name of ["contentHeight", "contentWidth", "loading"]) {
-    Reflect.deleteProperty(HTMLElement.prototype, name);
+  for (const unpatch of unpatches.splice(0).reverse()) {
+    unpatch();
   }
 });
 
@@ -365,11 +367,11 @@ describe("ExtensionAction", () => {
     it("shows the popup only once its page has loaded and sized itself, as Chrome does", async () => {
       // A fresh view, as the engine's starts: nothing loading, no size. On the
       // prototype, because the view reads them as it mounts.
-      Object.defineProperties(HTMLElement.prototype, {
-        contentHeight: { configurable: true, value: 0 },
-        contentWidth: { configurable: true, value: 0 },
-        loading: { configurable: true, value: false },
-      });
+      unpatches.push(
+        patchElements("contentHeight", () => ({ value: 0 })),
+        patchElements("contentWidth", () => ({ value: 0 })),
+        patchElements("loading", () => ({ value: false })),
+      );
       render(
         <ExtensionAction
           domicile={NO_DOMICILE}

@@ -1,7 +1,8 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { Err, None, Ok, Some } from "@cprussin/option-result";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { renderHook, waitFor } from "@testing-library/react";
 
 import type { NamedIcons } from "./use-named-icons";
@@ -38,7 +39,7 @@ describe(useNamedIcons, () => {
   });
 
   it("logs a lookup the desktop refuses, as what failed", async () => {
-    const logged = spyOn(console, "error").mockImplementation(() => undefined);
+    const logged = spyOnConsoleError().mockImplementation(() => undefined);
     const { domicile } = new FakeDomicileHost();
     const refused: NamedIcons<string> = () =>
       Promise.resolve(

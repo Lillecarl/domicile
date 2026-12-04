@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, None, Ok } from "@cprussin/option-result";
 import type {
@@ -7,6 +7,7 @@ import type {
   RegisteredEffect,
   ShaderEffect,
 } from "@domicile-desktop/sdk/desktop/effects";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { useShaderEffects } from "./useShaderEffects";
@@ -121,7 +122,7 @@ describe("useShaderEffects", () => {
   });
 
   it("leaves out a program the compiler refused, and says why", async () => {
-    const error = spyOn(console, "error").mockImplementation(() => undefined);
+    const error = spyOnConsoleError().mockImplementation(() => undefined);
     const { effects } = fakeEffects({ dissolve: "error: 1: expected ';'" });
     const root = document.createElement("html");
     renderHook(() => useShaderEffects(effects, PROGRAMS, ON, 1.5, root));
@@ -136,7 +137,7 @@ describe("useShaderEffects", () => {
   });
 
   it("drops an effect the GPU lost, and says so", async () => {
-    const error = spyOn(console, "error").mockImplementation(() => undefined);
+    const error = spyOnConsoleError().mockImplementation(() => undefined);
     const { effects, lose, registered } = fakeEffects();
     const root = document.createElement("html");
     renderHook(() => useShaderEffects(effects, PROGRAMS, ON, 1.5, root));

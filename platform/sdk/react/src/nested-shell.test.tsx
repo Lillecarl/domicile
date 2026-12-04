@@ -1,6 +1,7 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
 import type { Shell } from "@domicile-desktop/sdk/shell";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 
@@ -30,7 +31,7 @@ describe("NestedShell", () => {
 
   // `mount` draws synchronously, which React refuses while it commits.
   it("runs a `mount`ed shell without React's warnings", async () => {
-    const error = spyOn(console, "error");
+    const error = spyOnConsoleError();
 
     render(
       <FakeDomicile>

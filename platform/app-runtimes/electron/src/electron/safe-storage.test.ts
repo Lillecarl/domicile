@@ -1,4 +1,5 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 
 import { createSafeStorage, selectBackend } from "./safe-storage";
 
@@ -154,7 +155,7 @@ describe("safeStorage without a keyring", () => {
 
 describe("safeStorage when the keyring fails", () => {
   it("has no key and says why, rather than crash the app", () => {
-    const said = spyOn(console, "error").mockImplementation(() => undefined);
+    const said = spyOnConsoleError().mockImplementation(() => undefined);
     try {
       const safeStorage = createSafeStorage({
         backend: () => "gnome_libsecret",

@@ -3,13 +3,16 @@
 //
 //   bun scripts/zone-coordinates.ts /usr/share/zoneinfo
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 const [zoneinfo] = process.argv.slice(2);
 if (zoneinfo === undefined) {
   throw new Error("usage: bun scripts/zone-coordinates.ts <zoneinfo dir>");
 }
 
 const lines = async (name: string): Promise<string[]> =>
-  (await Bun.file(`${zoneinfo}/${name}`).text())
+  (await readFile(join(zoneinfo, name), "utf8"))
     .split("\n")
     .filter((line) => line !== "" && !line.startsWith("#"));
 

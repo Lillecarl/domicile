@@ -7,7 +7,6 @@ import type { Finding } from "./finding";
 import { heldFingerprint } from "./held-fingerprint";
 
 let repo: string;
-let cwd: string;
 const git = async (...args: string[]): Promise<string> =>
   (await Bun.$`git -C ${repo} ${args}`.quiet().text()).trim();
 const commit = async (
@@ -36,13 +35,10 @@ const FINDING: Finding = {
   rule: "sensitive-path",
   why: "a workflow",
 } as Finding;
-const fingerprint = (base: string, head: string) => {
-  process.chdir(repo);
-  return heldFingerprint([FINDING], base, head);
-};
+const fingerprint = (base: string, head: string) =>
+  heldFingerprint([FINDING], base, head, repo);
 
 beforeEach(async () => {
-  cwd = process.cwd();
   repo = await mkdtemp(join(tmpdir(), "held-fingerprint-"));
   await git("init", "-q", "-b", "main");
   await git("config", "user.email", "t@t");
@@ -50,7 +46,6 @@ beforeEach(async () => {
   await git("config", "commit.gpgsign", "false");
 });
 afterEach(async () => {
-  process.chdir(cwd);
   await rm(repo, { force: true, recursive: true });
 });
 
@@ -247,9 +242,8 @@ describe("heldFingerprint", () => {
     const one = await commit({ [name]: "b\n" }, "one");
     await git("checkout", "-q", "--detach", root);
     const other = await commit({ [name]: "c\n" }, "other");
-    process.chdir(repo);
-    expect(await heldFingerprint([held], root, other)).not.toBe(
-      await heldFingerprint([held], root, one),
+    expect(await heldFingerprint([held], root, other, repo)).not.toBe(
+      await heldFingerprint([held], root, one, repo),
     );
   });
 });

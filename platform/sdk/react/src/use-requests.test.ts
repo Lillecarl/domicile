@@ -1,8 +1,9 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import type { Result } from "@cprussin/option-result";
 import { Err, Ok } from "@cprussin/option-result";
 import type { SystemError } from "@domicile-desktop/sdk/system";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { act, renderHook } from "@testing-library/react";
 
 import { useRequests } from "./use-requests";
@@ -56,7 +57,7 @@ describe("useRequests", () => {
 
   it("logs a request that throws", async () => {
     const logged = new Promise<unknown[]>((resolve) => {
-      spyOn(console, "error").mockImplementationOnce((...args) => {
+      spyOnConsoleError().mockImplementationOnce((...args) => {
         resolve(args);
       });
     });

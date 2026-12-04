@@ -29,7 +29,17 @@ const fakePage = () => {
   const document = Object.assign(new EventTarget(), {
     visibilityState: "hidden" as DocumentVisibilityState,
   });
-  return { document, window: new EventTarget() };
+  const window = new EventTarget();
+  return {
+    document,
+    onFocus: (listener: () => void) => {
+      window.addEventListener("focus", listener);
+      return () => {
+        window.removeEventListener("focus", listener);
+      };
+    },
+    window,
+  };
 };
 
 /** The browser over `host`, with a fake page and no clipboard. */

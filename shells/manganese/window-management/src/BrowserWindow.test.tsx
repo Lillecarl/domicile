@@ -32,6 +32,7 @@ import {
   installedApp,
 } from "@domicile-desktop/system-apps/fake-desktop";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
+import { patchElements } from "@domicile-desktop/test-support/patch-elements";
 import {
   act,
   fireEvent,
@@ -2595,16 +2596,17 @@ describe("BrowserWindow", () => {
     // breaking the slide.
     it("focuses it without scrolling", async () => {
       const scrolling: boolean[] = [];
-      const focus = HTMLElement.prototype.focus;
       // `focus` is the platform's, so it is patched rather than injected.
-      Object.defineProperty(HTMLElement.prototype, "focus", {
-        configurable: true,
-        value(this: HTMLElement, options?: FocusOptions) {
-          if (this.closest("[role=alertdialog]") !== null) {
-            scrolling.push(options?.preventScroll !== true);
-          }
-          focus.call(this, options);
-        },
+      const unpatch = patchElements("focus", (original) => {
+        const focus = original?.value as HTMLElement["focus"];
+        return {
+          value(this: HTMLElement, options?: FocusOptions) {
+            if (this.closest("[role=alertdialog]") !== null) {
+              scrolling.push(options?.preventScroll !== true);
+            }
+            focus.call(this, options);
+          },
+        };
       });
       try {
         const { container } = render(
@@ -2652,7 +2654,7 @@ describe("BrowserWindow", () => {
         });
         expect(scrolling).toStrictEqual([false]);
       } finally {
-        HTMLElement.prototype.focus = focus;
+        unpatch();
       }
     });
 

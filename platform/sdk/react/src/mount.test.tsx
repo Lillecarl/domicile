@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { FakeDomicileHost } from "@domicile-desktop/sdk/fake-host";
+import { spyOnConsoleError } from "@domicile-desktop/test-support/console-error";
 import { act, within } from "@testing-library/react";
 
 import { useDomicile } from "./domicile-provider";
@@ -66,7 +67,7 @@ describe("mount", () => {
 
   it("says the app stopped working, with the error, when it throws", () => {
     // React logs the error the boundary caught; that is the failure under test.
-    const logged = spyOn(console, "error").mockImplementation(() => undefined);
+    const logged = spyOnConsoleError().mockImplementation(() => undefined);
     const root = pageRoot();
 
     act(() => {

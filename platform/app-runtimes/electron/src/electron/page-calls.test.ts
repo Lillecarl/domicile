@@ -325,8 +325,12 @@ describe("parents and modals", () => {
     child.setParentWindow(null);
     expect(child.getParentWindow()).toBeNull();
     parent.setParentWindow(child);
-    expect(() => child.setParentWindow(child)).toThrow(TypeError);
-    expect(() => child.setParentWindow(parent)).toThrow(TypeError);
+    expect(() => child.setParentWindow(child)).toThrow(
+      expect.objectContaining({ name: "TypeError" }),
+    );
+    expect(() => child.setParentWindow(parent)).toThrow(
+      expect.objectContaining({ name: "TypeError" }),
+    );
     expect(child.getParentWindow()).toBeNull();
   });
 
@@ -336,7 +340,9 @@ describe("parents and modals", () => {
     parent.loadURL("https://a.test/").catch(() => undefined);
     say({ type: "window_closed", window: 1 });
 
-    expect(() => new BrowserWindow({ modal: true, parent })).toThrow(TypeError);
+    expect(() => new BrowserWindow({ modal: true, parent })).toThrow(
+      expect.objectContaining({ name: "TypeError" }),
+    );
     expect(BrowserWindow.getAllWindows()).toEqual([]);
     expect(webContents.getAllWebContents()).toEqual([]);
   });

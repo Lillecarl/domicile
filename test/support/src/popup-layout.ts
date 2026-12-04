@@ -3,6 +3,8 @@
 
 import { screen } from "@testing-library/react";
 
+import { patchElements } from "./patch-elements";
+
 /** A box in page pixels. */
 export type Box = { height: number; width: number; x: number; y: number };
 
@@ -18,9 +20,8 @@ export const drawAt = (element: Element, box: Box): void => {
   });
 };
 
-const unpatched = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
-// Defined on `Element`, so the override on `HTMLElement` shadows it.
-const elementRect = Element.prototype.getBoundingClientRect;
+// Each patch drawPopups made, for undrawPopups to undo.
+const unpatches: (() => void)[] = [];
 
 /**
  * Lays every popup with ARIA role `role` out at `size`, in a 1920px-wide
@@ -37,33 +38,35 @@ export const drawPopups = (
     clientHeight: { configurable: true, value: 1080 },
     clientWidth: { configurable: true, value: 1920 },
   });
-  Object.defineProperties(HTMLElement.prototype, {
-    getBoundingClientRect: {
-      configurable: true,
-      value(this: HTMLElement) {
-        return isPopup(this)
-          ? DOMRect.fromRect({ ...size, x: 0, y: 0 })
-          : elementRect.call(this);
-      },
-    },
-    offsetHeight: {
-      configurable: true,
+  unpatches.push(
+    // Defined on `Element`, so the patch on `HTMLElement` shadows it.
+    patchElements("getBoundingClientRect", (original) => {
+      const rect = original?.value as Element["getBoundingClientRect"];
+      return {
+        value(this: HTMLElement) {
+          return isPopup(this)
+            ? DOMRect.fromRect({ ...size, x: 0, y: 0 })
+            : rect.call(this);
+        },
+      };
+    }),
+    patchElements("offsetHeight", () => ({
       get(this: HTMLElement) {
         return isPopup(this) ? size.height : 0;
       },
-    },
-    offsetWidth: {
-      configurable: true,
+    })),
+    patchElements("offsetWidth", () => ({
       get(this: HTMLElement) {
         return isPopup(this) ? size.width : 0;
       },
-    },
-  });
+    })),
+  );
 };
 
 export const undrawPopups = (): void => {
-  delete (HTMLElement.prototype as Partial<HTMLElement>).getBoundingClientRect;
-  Object.defineProperties(HTMLElement.prototype, unpatched);
+  for (const unpatch of unpatches.splice(0).reverse()) {
+    unpatch();
+  }
   Reflect.deleteProperty(document.documentElement, "clientHeight");
   Reflect.deleteProperty(document.documentElement, "clientWidth");
 };

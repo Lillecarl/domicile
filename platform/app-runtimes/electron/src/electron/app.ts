@@ -26,6 +26,8 @@ export type AppOptions = {
   };
   /** Starts the app again once this instance exits, with `args`. */
   readonly relaunch?: (args: readonly string[]) => void;
+  /** The command line the app was started with, read when asked. */
+  readonly argv?: () => readonly string[];
 };
 
 /** Hooks the rest of the host gives `app` once they exist. */
@@ -59,6 +61,7 @@ export type ChildProcessGoneDetails = {
  */
 export const createApp = ({
   appPath,
+  argv = () => process.argv,
   env = localeEnvironment(),
   exit = (code) => process.exit(code),
   pkg,
@@ -78,6 +81,7 @@ export const createApp = ({
     runSync,
     relaunch,
     hooks,
+    argv,
   );
   /** Sessions made before ready, which Electron can only make from then. */
   const early: unknown[] = [];
@@ -113,7 +117,7 @@ export const createApp = ({
  * `EventEmitter` and reads and sets `name` as a property.
  */
 export class ElectronApp extends EventEmitter {
-  readonly commandLine = commandLine();
+  readonly commandLine: ReturnType<typeof commandLine>;
   readonly isPackaged = true;
   #name: string;
   #paths: Map<string, string>;
@@ -134,8 +138,10 @@ export class ElectronApp extends EventEmitter {
     private readonly runSync: NonNullable<AppOptions["runSync"]>,
     private readonly relaunchWith: NonNullable<AppOptions["relaunch"]>,
     private readonly hooks: AppHooks,
+    argv: () => readonly string[],
   ) {
     super();
+    this.commandLine = commandLine(argv);
     this.#name = pkg.productName;
     this.#paths = new Map(Object.entries(paths));
     this.#lock = createSingleInstanceLock(
@@ -480,9 +486,9 @@ const asBcp47 = (locale: string) =>
  * a bare `--`), which Chromium's command line holds from the start: an app
  * reads `--password-store` or its own flags through `app.commandLine`.
  */
-const startedWith = () => {
+const startedWith = (argv: readonly string[]) => {
   const switches = new Map<string, string>();
-  for (const arg of process.argv.slice(1)) {
+  for (const arg of argv.slice(1)) {
     if (arg === "--") {
       break;
     }
@@ -495,7 +501,7 @@ const startedWith = () => {
 };
 
 /** `app.commandLine`: switches the app appends for Chromium, and its own. */
-const commandLine = () => {
+const commandLine = (argv: () => readonly string[]) => {
   const switches = new Map<string, string>();
   const args: string[] = [];
   return {
@@ -506,8 +512,9 @@ const commandLine = () => {
       switches.set(name, value);
     },
     getSwitchValue: (name: string) =>
-      switches.get(name) ?? startedWith().get(name) ?? "",
-    hasSwitch: (name: string) => switches.has(name) || startedWith().has(name),
+      switches.get(name) ?? startedWith(argv()).get(name) ?? "",
+    hasSwitch: (name: string) =>
+      switches.has(name) || startedWith(argv()).has(name),
     removeSwitch: (name: string) => {
       switches.delete(name);
     },

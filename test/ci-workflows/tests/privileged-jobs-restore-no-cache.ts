@@ -149,9 +149,9 @@ const calls = [...workflows].flatMap(([file, workflow]) =>
 );
 for (let grew = true; grew; ) {
   grew = false;
-  for (const [caller, called] of calls) {
-    if (privileged.has(caller) !== privileged.has(called)) {
-      privileged.add(caller);
+  for (const [workflow, called] of calls) {
+    if (privileged.has(workflow) !== privileged.has(called)) {
+      privileged.add(workflow);
       privileged.add(called);
       grew = true;
     }
@@ -245,7 +245,7 @@ const onPullRequests = (workflow: Workflow | undefined): boolean => {
   return !isObject(on) || "pull_request" in on;
 };
 const pullRequestRunUnprivileged = (file: string): boolean =>
-  [...reach(file, ([caller, called]) => [called, caller])]
+  [...reach(file, ([workflow, called]) => [called, workflow])]
     .filter((root) => onPullRequests(workflows.get(root)))
     .flatMap((root) => [...reach(root, (edge) => edge)])
     .every((member) => {

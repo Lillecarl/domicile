@@ -25,8 +25,10 @@
       "types": "./matchers.d.ts"
     },
     "./choose": "./src/choose.ts",
+    "./console-error": "./src/console-error.ts",
     "./emitted-stylesheet": "./src/emitted-stylesheet.ts",
     "./lock-screen-readouts": "./src/lock-screen-readouts.ts",
+    "./patch-elements": "./src/patch-elements.ts",
     "./popup-layout": "./src/popup-layout.ts",
     "./preload": "./src/preload.ts",
     "./recorded-requests": "./src/recorded-requests.ts",
@@ -42,6 +44,57 @@
     "react": "catalog:"
   },
   "policy": {
+    "clusterReason": "Helpers every package's tests share, from fakes for the platform to the one place a test patches elements or spies on the console: one package, so each test suite depends on one.",
+    "eval": {
+      "build.onLoad({ filter: /\\.svg$/ }, async ({ path }) => ({ exports: { default: `data:image/svg+xml,${encodeURIComponent(await Bun.file(path).text())}`, }, loader: \"object\", }))": {
+        "files": {
+          "src/svg-data-url.ts": 1
+        },
+        "why": "Test-only Bun plugin hook: loads an imported .svg as an object whose default export is the file's text as a data: URL. It returns data, not code."
+      },
+      "Object.defineProperty(HTMLElement.prototype, name, { configurable: true, ...replace(original), })": {
+        "files": {
+          "src/patch-elements.ts": 1
+        },
+        "why": "Test support: patchElements replaces one member on every HTML element for a test that must stub a platform method or layout value (focus, getAnimations, scrollIntoView, offsetLeft, getBoundingClientRect, a view's size) on elements it can't reach first. Every package's tests patch through this one helper."
+      },
+      "Object.defineProperty(HTMLElement.prototype, name, own)": {
+        "files": {
+          "src/patch-elements.ts": 1
+        },
+        "why": "Test support: patchElements puts back the element member a test replaced, as it was."
+      },
+      "Object.defineProperty(Node.prototype, INSPECT_CUSTOM, { configurable: true, // Not an arrow function: the protocol passes the node as `this`. value: function inspectNode(this: Node) { return describeNode(this); }, writable: true, })": {
+        "files": {
+          "src/node-inspection.ts": 1
+        },
+        "why": "Test support: gives DOM nodes Bun's custom inspect symbol, so a failed matcher prints markup rather than a happy-dom object graph."
+      },
+      "plugin({ name: \"svg-data-url\", setup: (build) => { build.onLoad({ filter: /\\.svg$/ }, async ({ path }) => ({ exports: { default: `data:image/svg+xml,${encodeURIComponent(await Bun.file(path).text())}`, }, loader: \"object\", })); }, })": {
+        "files": {
+          "src/svg-data-url.ts": 1
+        },
+        "why": "Test runs only: answers an import of an .svg with its data: URL as the default export (loader \"object\"), as the bundler does; no string is run as code."
+      },
+      "Reflect.deleteProperty(HTMLElement.prototype, name)": {
+        "files": {
+          "src/patch-elements.ts": 1
+        },
+        "why": "Test support: patchElements removes a member it added to HTML elements, so Element's own shows through again."
+      },
+      "setup: (build) => { build.onLoad({ filter: /\\.svg$/ }, async ({ path }) => ({ exports: { default: `data:image/svg+xml,${encodeURIComponent(await Bun.file(path).text())}`, }, loader: \"object\", })); }": {
+        "files": {
+          "src/svg-data-url.ts": 1
+        },
+        "why": "Test-only svg-data-url plugin setup, written out here: its one onLoad hook loads an .svg as an object holding the file as a data: URL. Data, not code."
+      },
+      "spyOn(console, \"error\")": {
+        "files": {
+          "src/console-error.ts": 1
+        },
+        "why": "Test support: the one spy on console.error that every package's tests use, through spyOnConsoleError, to check or silence what they log. Tests restore it."
+      }
+    },
     "layer": "tool"
   },
   "private": true,

@@ -7,4 +7,5 @@ const answer = (port) => {
 };
 
 self.onconnect = (event) => answer(event.ports[0]);
-answer(self);
+// A dedicated worker's port is its own global, answered by name.
+self.onmessage = () => self.postMessage(self.GUARD_WORD);

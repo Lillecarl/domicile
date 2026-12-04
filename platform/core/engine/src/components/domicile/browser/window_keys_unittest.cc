@@ -103,17 +103,17 @@ TEST(WindowKeysTest, AClaimedChordRepeatsAsNothing) {
   WindowKeys keys;
   keys.Decide(Down(kA), "term", true);
   EXPECT_EQ(keys.Decide(Key{.keycode = kA, .pressed = true, .repeat = true},
-                        "term", true),
+                        "term", false),
             (Decision{.route = Route::kDrop}));
 }
 
-// A modifier pressed while a key is held for the window makes its repeats
-// chords, but the key's release is still the window's.
+// The platform's repeats of a key held for the window are dropped, as a
+// Wayland client repeats a held key itself. Its release is the window's.
 TEST(WindowKeysTest, AKeyHeldForTheWindowKeepsItsRelease) {
   WindowKeys keys;
   keys.Decide(Down(kA), "term", false);
   keys.Decide(Key{.keycode = kA, .pressed = true, .repeat = true}, "term",
-              true);
+              false);
   EXPECT_EQ(keys.Decide(Up(kA), "term", false),
             (Decision{.route = Route::kWindow, .window = "term"}));
 }

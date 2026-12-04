@@ -110,6 +110,39 @@ TEST(ShortcutRegistryTest, ClaimingOneChordTwiceIsOneClaim) {
   EXPECT_EQ(1u, channel.presses().size());
 }
 
+// A window that holds a shortcuts inhibitor, as a VM viewer does, gets the
+// desktop's chords as its keys.
+TEST(ShortcutRegistryTest, AnInhibitingWindowKeepsAClaimedChord) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab());
+
+  EXPECT_FALSE(registry.Press(AltTab(), kLeft, /*inhibited=*/true));
+  EXPECT_TRUE(channel.presses().empty());
+}
+
+// Unless the shell grabbed the chord `whileInhibited`, as sway's
+// `bindsym --inhibited`: its way back to the desktop.
+TEST(ShortcutRegistryTest, AChordGrabbedWhileInhibitedPassesAnInhibitor) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab(), /*while_inhibited=*/true);
+
+  EXPECT_TRUE(registry.Press(AltTab(), kLeft, /*inhibited=*/true));
+  EXPECT_EQ(1u, channel.presses().size());
+}
+
+// The page sends what its grabs of a key add up to, each time that changes.
+TEST(ShortcutRegistryTest, AGrabAgainSetsWhileInhibitedAnew) {
+  ShortcutRegistry registry;
+  RecordingChannel channel(registry);
+  registry.Grab(channel.id(), AltTab(), /*while_inhibited=*/true);
+  registry.Grab(channel.id(), AltTab(), /*while_inhibited=*/false);
+
+  EXPECT_FALSE(registry.Press(AltTab(), kLeft, /*inhibited=*/true));
+  EXPECT_TRUE(registry.Press(AltTab(), kLeft));
+}
+
 // A removed channel's callback may point at freed memory.
 TEST(ShortcutRegistryTest, AChannelThatLeftIsToldNothing) {
   ShortcutRegistry registry;

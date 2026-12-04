@@ -5,12 +5,10 @@
 #define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_DOMICILE_DOMICILE_FOCUS_POLICY_H_
 
 #include "third_party/blink/renderer/core/core_export.h"
-#include "third_party/blink/renderer/platform/wtf/vector.h"
-#include "ui/gfx/geometry/rect.h"
+#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
 
 namespace blink {
 
-class Document;
 class Element;
 class LocalFrame;
 class Node;
@@ -32,11 +30,10 @@ class Node;
 // leaves the focus where it is: in a browser window's page, or in the lock
 // screen's password field.
 //
-// The browser decides the same press first, before this renderer sees it,
-// from the regions `DomicileFocusTakerBounds` publishes. Both sides agree
-// where an element's border box is what is drawn there. They can disagree
-// where something else is drawn over a taker, or outside its border box, or
-// where a taker holds an element marked `keeps`.
+// The browser does not guess: it waits for this document's answer, which
+// rides on the press's ack (`DomicileAnswerPress`), and holds the keys typed
+// after the press until then. So what is drawn on top decides, as Blink's own
+// hit test sees it.
 
 // True where presses follow these rules: in the shell's own document.
 CORE_EXPORT bool DomicileFocusPolicyApplies(const LocalFrame&);
@@ -45,9 +42,19 @@ CORE_EXPORT bool DomicileFocusPolicyApplies(const LocalFrame&);
 // gives the focus to, or null if the press keeps it.
 CORE_EXPORT Element* DomicileFocusTaker(Node* node);
 
-// The border boxes of the visible elements that take the focus, in the
-// widget's Blink space. An element inside a taker adds nothing of its own.
-CORE_EXPORT Vector<gfx::Rect> DomicileFocusTakerBounds(Document&);
+// Tells the browser, on the ack of the press `frame` is handling, what the
+// press did: whether it took the focus and, for an `<app>`, which window gets
+// the keys (empty for none). The first answer for a press counts: an `<app>`
+// answers from its `pointerdown`, before Blink's own focus step. A press that
+// gives no answer, such as one whose `mousedown` the shell cancelled, keeps
+// the focus.
+CORE_EXPORT void DomicileAnswerPress(LocalFrame& frame,
+                                     bool takes,
+                                     const String& window);
+
+// The answer for a press that `taker`, from `DomicileFocusTaker`, took, or
+// that nothing took.
+CORE_EXPORT void DomicileAnswerPress(LocalFrame& frame, Element* taker);
 
 }  // namespace blink
 

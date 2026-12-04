@@ -974,6 +974,23 @@ TEST(DeskFocusOwnerTest, WordOfWhereTheKeyboardAlreadyIsMovesNothing) {
             (Where{.to = Where::To::kWindow, .window = "term"}));
 }
 
+// A shell that does not answer a press in time holds no key longer: the press
+// settles as one that keeps the focus, and its late answer changes nothing.
+TEST(DeskFocusOwnerTest, AnOverduePressKeepsTheFocusAndLetsTheKeysGo) {
+  World world;
+  world.owner().Requested("term", 0);
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(press, Landed::kShell);
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  EXPECT_TRUE(world.delivered().empty());
+  world.owner().PressOverdue(number);
+  EXPECT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  world.owner().PressAnswered(number, /*takes=*/true, "");
+  world.owner().PressAcked(number);
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+}
+
 // The runs above are worth something only if keys do wait.
 TEST(DeskFocusInterleavingTest, KeysWaitInTheRuns) {
   int waited = 0;

@@ -75,6 +75,12 @@ export const useHistory = ({
   // Bumped by every load that replaces the rows, so an older load's answer
   // is dropped.
   const generation = useRef(0);
+  // Whether a load's answer is due, and where the next page starts. Kept
+  // here as well as in `state` because they change before React renders: a
+  // caller holding an older `loadMore`, such as an observer, must still see
+  // them.
+  const pending = useRef(false);
+  const next = useRef<number | undefined>(undefined);
 
   /**
    * Loads with `loadPage` and puts its rows in place with `merge`, which sees
@@ -88,6 +94,7 @@ export const useHistory = ({
       failed: (error: unknown) => Failure,
     ) => {
       const started = ++generation.current;
+      pending.current = true;
       loadPage({
         endTime,
         maxResults: pageSize,
@@ -95,6 +102,8 @@ export const useHistory = ({
       }).then(
         (page) => {
           if (started === generation.current) {
+            pending.current = false;
+            next.current = page.next;
             setState((current) => {
               const { entries, removed } = merge(current, page.entries);
               return {
@@ -114,6 +123,7 @@ export const useHistory = ({
         },
         (error: unknown) => {
           if (started === generation.current) {
+            pending.current = false;
             setState((current) => ({
               ...current,
               failure: failed(error),
@@ -127,6 +137,7 @@ export const useHistory = ({
   );
 
   const start = useCallback(() => {
+    next.current = undefined;
     setState(LOADING);
     load(
       (query) => loadPage(browser, query),
@@ -169,18 +180,17 @@ export const useHistory = ({
     };
   }, [browser, reload]);
 
-  const { loading, next } = state;
   const loadMore = useCallback(() => {
-    if (!loading && next !== undefined) {
+    if (!pending.current && next.current !== undefined) {
       setState((current) => ({ ...current, loading: true }));
       load(
         (query) => loadPage(browser, query),
-        next,
+        next.current,
         appendPage,
         Failure.LoadMore,
       );
     }
-  }, [browser, load, loading, next]);
+  }, [browser, load]);
 
   const remove = useCallback(
     (ids: ReadonlySet<string>) => {

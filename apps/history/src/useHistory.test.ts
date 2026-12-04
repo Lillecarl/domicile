@@ -294,6 +294,9 @@ describe(useHistory, () => {
     await waitFor(() => {
       expect(result.current.entries).toHaveLength(1);
     });
+    // Held from before the reload, as the list's observer holds it until
+    // React renders again.
+    const { loadMore } = result.current;
     gate.shut = true;
     history.push({ title: "New", url: "https://new.test/", visits: [at(55)] });
     fake.changed();
@@ -301,7 +304,7 @@ describe(useHistory, () => {
       expect(gate.waiting.length).toBeGreaterThan(0);
     });
     act(() => {
-      result.current.loadMore();
+      loadMore();
     });
     gate.shut = false;
     act(() => {

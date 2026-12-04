@@ -99,6 +99,7 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - The agents panel's Take over button stays on one line next to a long window title.
 - On a computer with no sound server running, the desktop checks for one less and less often, rather than every five seconds, so it uses less CPU while you aren't doing anything.
 - Forget on saved Wi-Fi networks no longer sits against the edge of its tile.
+- History shows pages you visit while it is open even if you scroll to the end of the list as it updates. Before, the new pages could be left out until you searched or opened it again.
 - Each extension on the Extensions page in Settings has room between its profiles, site access and file access, with no lines between them.
 - An app's popups and other parts drawn over its window, such as a video's controls, no longer show a frame ahead of the window while the computer is busy.
 - A window no longer briefly shows parts of two frames at once while the computer is busy.

@@ -20,6 +20,7 @@
 #include "components/domicile/browser/browser_window_capture_target.h"
 #include "components/domicile/browser/browser_window_listing.h"
 #include "components/domicile/browser/display_capture.h"
+#include "components/domicile/browser/shortcut_registry.h"
 #include "components/domicile/mojom/external_surface.mojom.h"
 #include "components/domicile/mojom/frame_sink_broker.mojom.h"
 #include "components/viz/common/surfaces/frame_sink_id.h"
@@ -171,8 +172,16 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   void SetProducerGoneCallback(base::RepeatingClosure callback);
 
   // A new id for a page that sends Embed, so its waiting embeds can be dropped
-  // with DropEmbeds. Never reused.
-  uint64_t NewEmbedRequester();
+  // with DropEmbeds. Never reused. `page` is the shell frame it is in.
+  uint64_t NewEmbedRequester(const Page& page = Page());
+
+  // Run when `page` no longer shows `app_id`'s window: none of its elements
+  // that embedded that window last is in the page. The desk's focus owner
+  // takes the keys from a window nobody sees.
+  using LeftPageCallback =
+      base::RepeatingCallback<void(const Page& page,
+                                   const std::string& app_id)>;
+  void SetLeftPageCallback(LeftPageCallback callback);
 
   // Embeds the surface for `app_id` under `parent_frame_sink_id`. Registers
   // the hierarchy, tells the producer its LocalSurfaceId, and runs `callback`
@@ -362,6 +371,9 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   // changed.
   void UpdateShown(const viz::FrameSinkId& frame_sink_id);
 
+  // Runs the LeftPageCallback for each page that stopped showing `app_id`.
+  void UpdatePagesShowing(const std::string& app_id);
+
   const raw_ptr<viz::HostFrameSinkManager> host_frame_sink_manager_;
   const FrameSinkIdAllocator allocate_frame_sink_id_;
   const SharedImageInterfaceGetter get_shared_image_interface_;
@@ -406,6 +418,13 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   base::flat_map<uint64_t, viz::FrameSinkId> embedded_by_;
   // Requesters whose element left its page.
   base::flat_set<uint64_t> hidden_requesters_;
+  // The shell frame each requester is in.
+  base::flat_map<uint64_t, Page> requester_pages_;
+  // The app each requester's element embeds last, brokered or still waiting.
+  base::flat_map<uint64_t, std::string> requester_apps_;
+  // The pages that showed each app when UpdatePagesShowing last looked.
+  base::flat_map<std::string, std::vector<Page>> shown_in_;
+  LeftPageCallback left_page_;
 
   // WaitForEnd callbacks, by the brokered sink they wait on.
   base::flat_map<viz::FrameSinkId, std::vector<EndCallback>> end_waiters_;

@@ -1749,17 +1749,6 @@ void DomicileHost::FocusChromeKeyboard() {
   TellWhetherTheKeyboardWindowInhibits();
 }
 
-// A shell takes a window's <app> off the page without a word to the
-// compositor: it switched workspace, or closed the window. The keys of a
-// window that shows nowhere go back to the page. A popup's <app> leaving
-// leaves its toplevel's keys alone.
-void DomicileHost::AppLeftPage(const String& app_id) {
-  if (!keyboard_app_.IsNull() && WindowOf(app_id) == keyboard_app_ &&
-      !AppElement(keyboard_app_)) {
-    FocusChromeKeyboard();
-  }
-}
-
 // A press off every <app> landed on the page, and nothing in it says whether
 // that was the desktop behind the windows or the title bar of the window that
 // has the keyboard. So the shell is asked, and the keyboard comes back to the

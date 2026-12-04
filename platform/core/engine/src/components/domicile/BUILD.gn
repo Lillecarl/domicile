@@ -40,6 +40,10 @@ source_set("browser") {
     # Public for the same reason: //content binds a page to the broker only if
     # it is the shell.
     ":shell_origin",
+    # Public for the same reason: //content names the shell frame an element
+    # is in, and tells the focus owner when a frame shows a window nowhere.
+    ":shortcut_registry",
+    ":window_left_page",
     # Public for the same reason: //content gives the shell's restriction
     # targets the id captures of the desk leave out.
     "//components/viz/service/display/domicile:hidden_from_captures_id",
@@ -1758,6 +1762,21 @@ source_set("desk_serial") {
   sources = [
     "browser/desk_serial.cc",
     "browser/desk_serial.h",
+  ]
+}
+
+# A shell page that shows a window nowhere any more, from //content's broker to
+# the focus owner in //chrome/browser/domicile. Its own target for
+# :desk_lock's reason.
+source_set("window_left_page") {
+  sources = [
+    "browser/window_left_page.cc",
+    "browser/window_left_page.h",
+  ]
+
+  public_deps = [
+    ":shortcut_registry",
+    "//base",
   ]
 }
 

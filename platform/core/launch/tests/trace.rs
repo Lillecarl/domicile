@@ -63,7 +63,7 @@ fn the_recorder_reads_the_config_from_stdin_and_writes_the_file() {
 
 #[test]
 fn a_trace_records_frame_production_for_as_long_as_asked() {
-    let said = config(Duration::from_secs(12));
+    let said = config(Duration::from_secs(12), &[]);
     assert!(said.contains("duration_ms: 12000"), "{said}");
     // What a dropped frame is read from: the shell's and pages' frames
     // (`cc`, `blink`), the display compositor and GPU (`viz`, `gpu`), and the
@@ -86,4 +86,21 @@ fn a_trace_records_frame_production_for_as_long_as_asked() {
 fn the_engine_s_sandboxed_processes_have_time_to_attach() {
     // They retry the socket through the browser process at most every 30 s.
     assert!(ATTACH_WITHIN > Duration::from_secs(30));
+}
+
+#[test]
+fn a_trace_records_the_categories_asked_for_beside_its_own() {
+    let said = config(
+        Duration::from_secs(12),
+        &["disabled-by-default-devtools.timeline.invalidationTracking".to_string()],
+    );
+    for category in [
+        "cc",
+        "disabled-by-default-devtools.timeline.invalidationTracking",
+    ] {
+        assert!(
+            said.contains(&format!("enabled_categories: \"{category}\"")),
+            "{category}: {said}"
+        );
+    }
 }

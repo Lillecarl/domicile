@@ -249,6 +249,11 @@ pub enum CliError {
     #[error("--seconds takes a whole number of seconds, and was given {said}.")]
     NotSeconds { said: String },
     #[error(
+        "--category takes a trace category, and was given nothing:\n\n    \
+         domicile trace --category disabled-by-default-devtools.timeline.invalidationTracking style.pftrace\n"
+    )]
+    NoCategory,
+    #[error(
         "configure-display takes a display, as domicile list-displays prints it, \
          and what to change, and was given nothing:\n\n    \
          domicile configure-display DP-1 mode 2560x1440@144 scale 1.25 position 1920,0\n"
@@ -435,11 +440,15 @@ pub enum Invocation {
         element: String,
         act: Act,
     },
-    /// Record the engine's trace events for `seconds` to `file`; see
-    /// [`crate::trace`].
+    /// Record the engine's trace events for `seconds` to `file`, with
+    /// `categories` beside the usual ones; see [`crate::trace`].
     ///
     /// Kept as typed; the client makes it absolute.
-    Trace { file: String, seconds: u64 },
+    Trace {
+        file: String,
+        seconds: u64,
+        categories: Vec<String>,
+    },
     /// Print the desktop's logs, and keep printing them if `follow`.
     Logs { follow: bool },
     /// Write the desktop's logs to `file`, or a file named for the time, with
@@ -1069,17 +1078,34 @@ pub fn invocation(args: impl IntoIterator<Item = String>) -> Result<Invocation, 
                 }
             }
             Verb::Tracing => {
-                let seconds = match args.peek().map(String::as_str) {
-                    Some("--seconds") => {
-                        args.next();
-                        let said = args.next().unwrap_or_else(|| "nothing".to_string());
-                        said.parse().map_err(|_| CliError::NotSeconds { said })?
+                let mut seconds = 20;
+                let mut categories = Vec::new();
+                loop {
+                    match args.peek().map(String::as_str) {
+                        Some("--seconds") => {
+                            args.next();
+                            let said = args.next().unwrap_or_else(|| "nothing".to_string());
+                            seconds = said.parse().map_err(|_| CliError::NotSeconds { said })?;
+                        }
+                        Some("--category") => {
+                            args.next();
+                            match args.next() {
+                                Some(category) if !category.is_empty() => {
+                                    categories.push(category);
+                                }
+                                _ => return Err(CliError::NoCategory),
+                            }
+                        }
+                        _ => break,
                     }
-                    _ => 20,
-                };
+                }
                 match (args.next(), args.next()) {
                     (None, _) => Err(CliError::NoTraceFile),
-                    (Some(file), None) => Ok(Invocation::Trace { file, seconds }),
+                    (Some(file), None) => Ok(Invocation::Trace {
+                        file,
+                        seconds,
+                        categories,
+                    }),
                     (Some(_), Some(extra)) => Err(CliError::Extra { extra, verb: first }),
                 }
             }
@@ -1341,7 +1367,7 @@ enum Verb {
     Exporting,
     /// `exec`, which takes a program and its arguments.
     Executing,
-    /// `trace`, which takes a file and maybe `--seconds`.
+    /// `trace`, which takes a file and maybe `--seconds` and `--category`.
     Tracing,
     /// `configure-display`, which takes a display and what to change.
     Configuring,

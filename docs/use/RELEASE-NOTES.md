@@ -45,6 +45,7 @@ An agent that needs a window you're using asks for it on the window, saying why:
 
 ### Also new
 
+- `domicile trace --category <c>` records another trace category beside the usual ones, such as `disabled-by-default-devtools.timeline.invalidationTracking` for what made styles recalculate. [The CLI](../CLI.md)
 - Type a profile's tag in the launcher, `!` and its id such as `!work`, to open a site or search in that profile, with a preview signed in as it is. `!private` is the same as `!p`, and private rows show the Private profile's chip. [The launcher](LAUNCHER.md)
 - A site or search in the launcher has a row for each of your profiles, not just Private, each with its chip. [The launcher](LAUNCHER.md)
 - Screenshots and screen casts of a browser window on another workspace work, as they already did for a tab behind another, and so do an agent's screenshots of a window you can't see.

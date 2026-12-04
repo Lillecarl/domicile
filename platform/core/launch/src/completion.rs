@@ -380,10 +380,16 @@ fn takes(verb: &str) -> Option<Takes> {
             rest: None,
         },
         "trace" => Takes {
-            flags: &[Flag {
-                name: "--seconds",
-                value: Some(Value::Free),
-            }],
+            flags: &[
+                Flag {
+                    name: "--seconds",
+                    value: Some(Value::Free),
+                },
+                Flag {
+                    name: "--category",
+                    value: Some(Value::Free),
+                },
+            ],
             args: &[Value::File],
             rest: None,
         },

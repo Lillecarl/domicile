@@ -812,7 +812,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         name: "trace",
         group: Group::Capture,
-        takes: "[--seconds <n>] <file>",
+        takes: "[options] <file>",
         summary: "Record a Perfetto trace of the engine",
         forms: &[],
         about: &[
@@ -823,7 +823,10 @@ pub const COMMANDS: &[Command] = &[
         ],
         sections: &[Section {
             title: "Options",
-            entries: &[("--seconds <n>", "Record for `<n>` seconds instead of 20")],
+            entries: &[
+                ("--seconds <n>", "Record for `<n>` seconds instead of 20"),
+                ("--category <c>", "Also record trace category `<c>`; repeatable"),
+            ],
         }],
         examples: &["domicile trace switch.pftrace"],
         see_also: &["set-log-level"],

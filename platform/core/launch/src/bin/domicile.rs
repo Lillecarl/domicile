@@ -359,12 +359,16 @@ fn run() -> Result<ExitCode, String> {
             print!("{}", completed(&words, &current).printed());
             Ok(ExitCode::SUCCESS)
         }
-        Invocation::Trace { file, seconds } => {
+        Invocation::Trace {
+            file,
+            seconds,
+            categories,
+        } => {
             // Absolute here, since the recorder may not share this working
             // directory.
             let file = std::path::absolute(&file)
                 .map_err(|why| format!("cannot tell where {file} is: {why}"))?;
-            traced_to(&file, Duration::from_secs(seconds))
+            traced_to(&file, Duration::from_secs(seconds), &categories)
         }
         Invocation::Logs { follow } => logs_printed(follow),
         Invocation::ExportLogs { file, redact } => {
@@ -418,9 +422,9 @@ fn logs_printed(follow: bool) -> Result<ExitCode, String> {
 }
 
 /// Runs Perfetto's service where this desktop's engine reports, waits for the
-/// engine to attach, and records `duration` of trace events to `file`. See
-/// `domicile_launch::trace`.
-fn traced_to(file: &Path, duration: Duration) -> Result<ExitCode, String> {
+/// engine to attach, and records `duration` of trace events, with
+/// `categories` beside the usual ones, to `file`. See `domicile_launch::trace`.
+fn traced_to(file: &Path, duration: Duration, categories: &[String]) -> Result<ExitCode, String> {
     let control = this_desktop().map_err(|why| why.to_string())?;
     let env = process_env;
     let perfetto = perfetto_path(&myself()?, &env, &|path| path.exists())
@@ -441,7 +445,14 @@ fn traced_to(file: &Path, duration: Duration) -> Result<ExitCode, String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|why| format!("cannot run {}: {why}", service.program.display()))?;
-    let recorded = recorded_with(&perfetto, &consumer, file, duration, &mut service);
+    let recorded = recorded_with(
+        &perfetto,
+        &consumer,
+        file,
+        duration,
+        categories,
+        &mut service,
+    );
     // `traced` leaves its sockets behind when killed.
     let _ = service.kill();
     let _ = service.wait();
@@ -459,13 +470,14 @@ fn traced_to(file: &Path, duration: Duration) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Waits for the engine to attach to `service`, then records `duration` to
-/// `file`.
+/// Waits for the engine to attach to `service`, then records `duration`, with
+/// `categories` beside the usual ones, to `file`.
 fn recorded_with(
     perfetto: &Path,
     consumer: &Path,
     file: &Path,
     duration: Duration,
+    categories: &[String],
     service: &mut std::process::Child,
 ) -> Result<(), String> {
     let paint = err();
@@ -497,7 +509,7 @@ fn recorded_with(
         .stdin
         .take()
         .expect("the recorder's stdin is piped")
-        .write_all(trace::config(duration).as_bytes())
+        .write_all(trace::config(duration, categories).as_bytes())
         .map_err(|why| format!("cannot give perfetto its config: {why}"))?;
     let status = recorder.wait().map_err(|why| why.to_string())?;
     match status.success() {

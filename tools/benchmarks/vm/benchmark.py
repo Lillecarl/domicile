@@ -419,6 +419,11 @@ def measure():
 # Overview cycles traced, each opening and closing it with a pause between.
 OVERVIEW_CYCLES = 4
 
+# Also traced: what made styles recalculate, element by element, so a
+# restyle on open can be pinned to the rule or attribute behind it. It slows
+# style a little, so compare overview traces only with each other.
+STYLE_INVALIDATIONS = "disabled-by-default-devtools.timeline.invalidationTracking"
+
 
 def overview_trace():
     """Records the engine with `domicile trace` while the overview opens and
@@ -449,7 +454,7 @@ def overview_trace():
     # It waits 31 s for the engine's processes to attach, then records.
     recording = OVERVIEW_CYCLES * 6 + 10
     machine.succeed(
-        f"{session_command(['domicile', 'trace', '--seconds', str(recording), '/tmp/overview.pftrace'])}"
+        f"{session_command(['domicile', 'trace', '--seconds', str(recording), '--category', STYLE_INVALIDATIONS, '/tmp/overview.pftrace'])}"
         " >/tmp/trace.log 2>&1 & echo $! >/tmp/trace.pid"
     )
     machine.wait_until_succeeds("grep -q Recording /tmp/trace.log", timeout=dt.timedelta(seconds=90))

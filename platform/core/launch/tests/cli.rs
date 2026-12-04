@@ -2034,16 +2034,43 @@ fn trace_writes_a_file_for_twenty_seconds_or_as_long_as_asked() {
         run(&["trace", "switch.pftrace"]),
         Ok(Invocation::Trace {
             file: "switch.pftrace".to_string(),
-            seconds: 20
+            seconds: 20,
+            categories: Vec::new(),
         })
     );
     assert_eq!(
         run(&["trace", "--seconds", "5", "switch.pftrace"]),
         Ok(Invocation::Trace {
             file: "switch.pftrace".to_string(),
-            seconds: 5
+            seconds: 5,
+            categories: Vec::new(),
         })
     );
+}
+
+#[test]
+fn trace_records_the_categories_asked_for_too() {
+    assert_eq!(
+        run(&[
+            "trace",
+            "--category",
+            "disabled-by-default-devtools.timeline.invalidationTracking",
+            "--seconds",
+            "5",
+            "--category",
+            "v8",
+            "style.pftrace",
+        ]),
+        Ok(Invocation::Trace {
+            file: "style.pftrace".to_string(),
+            seconds: 5,
+            categories: vec![
+                "disabled-by-default-devtools.timeline.invalidationTracking".to_string(),
+                "v8".to_string(),
+            ],
+        })
+    );
+    assert_eq!(run(&["trace", "--category"]), Err(CliError::NoCategory));
 }
 
 #[test]

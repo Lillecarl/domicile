@@ -69,11 +69,15 @@ pub fn record(perfetto: &Path, consumer: &Path, file: &Path) -> Spawn {
     }
 }
 
-/// The recorder's text config: [`CATEGORIES`] for `duration`.
-pub fn config(duration: Duration) -> String {
+/// The recorder's text config: [`CATEGORIES`] and `extra`, such as
+/// `disabled-by-default-devtools.timeline.invalidationTracking` for what
+/// made styles recalculate, for `duration`.
+pub fn config(duration: Duration, extra: &[String]) -> String {
     let categories: String = CATEGORIES
         .iter()
-        .map(|category| format!(" enabled_categories: \"{category}\""))
+        .copied()
+        .chain(extra.iter().map(String::as_str))
+        .map(|category| format!(" enabled_categories: {category:?}"))
         .collect();
     format!(
         "buffers {{ size_kb: 262144 fill_policy: RING_BUFFER }}\n\

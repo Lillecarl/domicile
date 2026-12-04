@@ -710,11 +710,12 @@ decides. What is drawn on top where the press lands decides, so a press on a
 menu drawn over a window or a field gives neither the keys.
 
 Keys typed while a press is still settling wait for it, and go where it sends
-the focus. An ask for the keyboard (`domicile.windows.focus`,
-`domicile.windows.focusShell`) made before the person's newest press that moved
-the focus is refused: the keys stay where that press put them. So a click
-handler that ran late cannot take the keys from a page the person clicked into
-since.
+the focus. A shell that has not handled a press after a second keeps the focus
+where it was, and the keys go there. An ask for the keyboard
+(`domicile.windows.focus`, `domicile.windows.focusShell`) made before the
+person's newest press that moved the focus is refused: the keys stay where that
+press put them. So a click handler that ran late cannot take the keys from a
+page the person clicked into since.
 
 ### A click on your window decorations
 

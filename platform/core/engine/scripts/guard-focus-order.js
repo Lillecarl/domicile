@@ -15,6 +15,7 @@
 //   GUARD keydown <code>      a key reached this document
 //   GUARD focusin <element>   an element of this document took the focus
 //   GUARD closed              the driver took the `<webview>` off the page
+//   GUARD field-keydown       a key reached the shell's text field
 //
 // `?round=1` puts the `<webview>` in a tile with rounded corners, as a real
 // shell does (domicile-svelte's `.tile`). A rounded clip makes the router ask
@@ -159,6 +160,10 @@ export const HostShell = (_root, desktop) => {
   Object.assign(inner.style, { blockSize: "100%", inlineSize: "100%" });
   toolbar.append(inner);
   const field = at(document.createElement("input"), 300);
+  // DevTools keys carry no text, so the field counts keys, not its value.
+  field.addEventListener("keydown", () => {
+    say("field-keydown");
+  });
 
   document.body.style.margin = "0";
   document.body.append(term, tile, button, toolbar, field);

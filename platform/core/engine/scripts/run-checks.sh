@@ -108,6 +108,7 @@ TOGETHER=(
   guard-focus-stale-app
   guard-focus-touch-scroll
   guard-focus-chrome-button
+  guard-focus-field-keeps
   guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script

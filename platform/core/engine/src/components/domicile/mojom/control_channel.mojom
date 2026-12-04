@@ -488,7 +488,10 @@ interface ControlChannel {
   // A key combination to route to the page rather than to whichever client
   // has focus. It stops in the browser process, in ShortcutRegistry, which
   // `WebViewGuest::PreHandleKeyboardEvent` matches a guest's keys against.
-  GrabShortcut(Shortcut shortcut);
+  // Under a window's shortcuts inhibitor it is the window's key unless
+  // `while_inhibited`. A second grab sets that anew: the page sends what its
+  // grabs of the key add up to.
+  GrabShortcut(Shortcut shortcut, bool while_inhibited);
 
   // This page no longer wants `shortcut`. See ShortcutRegistry::Ungrab.
   UngrabShortcut(Shortcut shortcut);

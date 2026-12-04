@@ -805,7 +805,8 @@ void ControlChannel::ThemeCaptured(mojom::Theme theme) {
   SendMessage(std::move(message));
 }
 
-void ControlChannel::GrabShortcut(mojom::ShortcutPtr shortcut) {
+void ControlChannel::GrabShortcut(mojom::ShortcutPtr shortcut,
+                                  bool while_inhibited) {
   // Recorded here, not relayed. A browser window is a `<webview>` whose page
   // is a guest; DOM focus moves into it, and its keys reach neither the
   // shell's document nor -- since the shell is what forwards them -- the
@@ -813,8 +814,10 @@ void ControlChannel::GrabShortcut(mojom::ShortcutPtr shortcut) {
   // set lives here and `WebViewGuest::PreHandleKeyboardEvent` matches against
   // it.
   ShortcutRegistry::Get().Grab(
-      channel_, Chord{shortcut->keycode, shortcut->alt, shortcut->ctrl,
-                      shortcut->shift, shortcut->meta});
+      channel_,
+      Chord{shortcut->keycode, shortcut->alt, shortcut->ctrl, shortcut->shift,
+            shortcut->meta},
+      while_inhibited);
 }
 
 void ControlChannel::UngrabShortcut(mojom::ShortcutPtr shortcut) {

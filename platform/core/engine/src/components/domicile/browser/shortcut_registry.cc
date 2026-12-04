@@ -49,7 +49,8 @@ void ShortcutRegistry::RemoveChannel(ChannelId channel) {
   std::vector<Claim> kept;
   for (const Claim& claim : grabbed_) {
     const Claim left_over{claim.chord,
-                          claim.channel == channel ? kLeftOver : claim.channel};
+                          claim.channel == channel ? kLeftOver : claim.channel,
+                          claim.while_inhibited};
     if (std::ranges::find(kept, left_over) == kept.end()) {
       kept.push_back(left_over);
     }
@@ -66,11 +67,17 @@ void ShortcutRegistry::ShellChanged() {
   }
 }
 
-void ShortcutRegistry::Grab(ChannelId channel, const Chord& chord) {
+void ShortcutRegistry::Grab(ChannelId channel,
+                            const Chord& chord,
+                            bool while_inhibited) {
   base::AutoLock held(lock_);
-  const Claim claim{chord, channel};
-  if (std::ranges::find(grabbed_, claim) == grabbed_.end()) {
-    grabbed_.push_back(claim);
+  auto found = std::ranges::find_if(grabbed_, [&](const Claim& claim) {
+    return claim.chord == chord && claim.channel == channel;
+  });
+  if (found == grabbed_.end()) {
+    grabbed_.push_back(Claim{chord, channel, while_inhibited});
+  } else {
+    found->while_inhibited = while_inhibited;
   }
 }
 
@@ -82,13 +89,15 @@ void ShortcutRegistry::Ungrab(ChannelId channel, const Chord& chord) {
   });
 }
 
-bool ShortcutRegistry::Press(const Chord& chord, const Page& page) {
+bool ShortcutRegistry::Press(const Chord& chord,
+                             const Page& page,
+                             bool inhibited) {
   // Run callbacks outside the lock, since a callback may re-enter the
   // registry.
   std::vector<ShortcutCallback> tell;
   {
     base::AutoLock held(lock_);
-    if (!IsGrabbed(chord)) {
+    if (!IsGrabbed(chord, inhibited)) {
       return false;
     }
     for (const Channel& channel : channels_) {
@@ -130,9 +139,10 @@ void ShortcutRegistry::Release(const Chord& chord,
   }
 }
 
-bool ShortcutRegistry::IsGrabbed(const Chord& chord) const {
-  return std::ranges::any_of(
-      grabbed_, [&chord](const Claim& claim) { return claim.chord == chord; });
+bool ShortcutRegistry::IsGrabbed(const Chord& chord, bool inhibited) const {
+  return std::ranges::any_of(grabbed_, [&](const Claim& claim) {
+    return claim.chord == chord && (!inhibited || claim.while_inhibited);
+  });
 }
 
 bool ShortcutRegistry::IsGrabbedKey(uint32_t keycode) const {

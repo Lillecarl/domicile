@@ -61,6 +61,9 @@ Cases:
                 whose click asks for `term`, and a press in the page, written
                 at once, the shell busy --busy ms first; a second later the
                 key `a`. With --alone no press in the page after the entry.
+  inhibited-chord
+                a press on `term` and the key `a`; then `Alt+a` and `Ctrl+a`,
+                the shell's two grabbed chords.
 """
 
 import argparse
@@ -108,7 +111,12 @@ def press(point):
     return [mouse("mousePressed", point), mouse("mouseReleased", point)]
 
 
-def key_a():
+# DevTools' modifier bits.
+ALT = 1
+CTRL = 2
+
+
+def key_a(modifiers=0):
     def one(kind):
         return (
             "Input.dispatchKeyEvent",
@@ -116,6 +124,7 @@ def key_a():
                 "type": kind,
                 "code": "KeyA",
                 "key": "a",
+                "modifiers": modifiers,
                 "windowsVirtualKeyCode": 65,
                 # evdev 30 + 8: see guard-webview-keyboard-key.py.
                 "nativeVirtualKeyCode": 38,
@@ -364,6 +373,16 @@ def stale_request(driver, busy_ms, alone):
     driver.settled("typed")
 
 
+def inhibited_chord(driver):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(key_a())
+    driver.settled("typed-on-term")
+    driver.run(key_a(ALT))
+    driver.run(key_a(CTRL))
+    driver.settled("typed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -382,6 +401,7 @@ def main():
             "overlay-keeps",
             "popup-key",
             "stale-request",
+            "inhibited-chord",
         ],
         required=True,
     )
@@ -431,6 +451,8 @@ def main():
         popup_key(driver, arguments.busy, arguments.plain, arguments.wait)
     elif arguments.case == "stale-request":
         stale_request(driver, arguments.busy, arguments.alone)
+    elif arguments.case == "inhibited-chord":
+        inhibited_chord(driver)
     else:
         chrome_presses(driver, arguments.field)
     driver.connection.close()

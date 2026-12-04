@@ -27,6 +27,13 @@ void OwnShellPageFocus(content::WebContents* contents);
 void BindShellFocus(content::RenderFrameHost* frame,
                     mojo::PendingReceiver<mojom::ShellFocus> receiver);
 
+// Has the control channel tell each shell page's owner when the desk locks or
+// opens. At a locked desk the owner focuses its shell page at once and no
+// press gives a browser window's page the keys: on this desk the engine is
+// where keys come from, so the compositor's lock does not stop them reaching a
+// page. Once, from StartDesk, before a shell can bind a channel.
+void StartDeskFocus();
+
 }  // namespace domicile
 
 #endif  // CHROME_BROWSER_DOMICILE_DOMICILE_DESK_FOCUS_H_

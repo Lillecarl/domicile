@@ -1644,6 +1644,11 @@ void ControlChannel::Handle(wire::HostLineLocked line) {
   // Written down before the page hears it, so the home is shut to
   // domicile://home/ no later than the page learns the desk is locked.
   DeskLock::Set(line.locked);
+  // And the shell page's focus owner hears it before the page does, so no
+  // browser window's page keeps the keys at a locked desk.
+  if (!DeskLockedSlot().is_null()) {
+    DeskLockedSlot().Run(page_, line.locked);
+  }
   client_->Locked(line.locked);
 }
 

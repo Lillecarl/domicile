@@ -250,7 +250,8 @@ let
                 ("Profiler.start", {}),
             ]
             for number, (method, params) in enumerate(calls, 1):
-                await page.send(json.dumps({"id": number, "method": method, "params": params}))
+                request = {"id": number, "method": method, "params": params}
+                await page.send(json.dumps(request))
                 while json.loads(await page.recv()).get("id") != number:
                     pass
             await asyncio.sleep(seconds)

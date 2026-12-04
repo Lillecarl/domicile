@@ -173,6 +173,14 @@ class ShellPageFocus : public content::DomicileFocusOwner,
         window));
   }
 
+  void TellInhibits(bool inhibits) override {
+    ToChannel(base::BindOnce(
+        [](bool inhibits, ControlChannel* channel) {
+          channel->SetKeyboardWindowInhibits(inhibits);
+        },
+        inhibits));
+  }
+
   void SendKey(const std::string& window,
                uint32_t keycode,
                bool down,

@@ -115,6 +115,7 @@ TOGETHER=(
   guard-focus-chrome-button
   guard-focus-field-keeps
   guard-focus-locked-page
+  guard-focus-overlay-keeps
   guard-agent-fullscreen
   guard-shell-web-apis
   guard-webview-content-script

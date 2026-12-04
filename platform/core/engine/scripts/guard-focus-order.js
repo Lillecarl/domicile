@@ -28,6 +28,10 @@
 // a button inside a focusable toolbar at x 150 and a text field at x 300, each
 // 100 wide.
 //
+// Over them, as a shell draws a menu over its windows, two plain buttons: one
+// at 250,120 100x50 over `term`, one at 300,600 40x40 over the field's left
+// end.
+//
 // The engine's document calls `HostShell` once the module loads.
 
 export const HostShell = (_root, desktop) => {
@@ -173,8 +177,32 @@ export const HostShell = (_root, desktop) => {
     say("field-keydown");
   });
 
+  const over = (left, top, width, height) => {
+    const cover = document.createElement("button");
+    cover.textContent = "over";
+    Object.assign(cover.style, {
+      blockSize: `${height}px`,
+      inlineSize: `${width}px`,
+      insetBlockStart: `${top}px`,
+      insetInlineStart: `${left}px`,
+      margin: "0",
+      padding: "0",
+      position: "fixed",
+      zIndex: "1",
+    });
+    return cover;
+  };
+
   document.body.style.margin = "0";
-  document.body.append(term, tile, button, toolbar, field);
+  document.body.append(
+    term,
+    tile,
+    button,
+    toolbar,
+    field,
+    over(250, 120, 100, 50),
+    over(300, 600, 40, 40),
+  );
   view.setAttribute("src", source);
   ready();
 };

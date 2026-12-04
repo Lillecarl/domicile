@@ -223,5 +223,124 @@ TEST(DeskFocusTest, NoWindowGetsTheKeysAtALockedDesk) {
   EXPECT_EQ(desk.KeyWindow(), "term");
 }
 
+using Grant = DeskFocus::Grant;
+
+TEST(DeskFocusTest, InputsAreNumberedInOrder) {
+  DeskFocus desk;
+  const DeskFocus::Serial press = desk.PressStarted();
+  const DeskFocus::Serial key = desk.Stamp();
+  EXPECT_LT(press, key);
+  EXPECT_LT(key, desk.PressStarted());
+}
+
+TEST(DeskFocusTest, ARequestWithNoNewerPressIsGranted) {
+  DeskFocus desk;
+  const DeskFocus::Serial press = desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  EXPECT_EQ(desk.Request("term", press),
+            (Settled{.grants = {Grant{.window = "term", .granted = true}}}));
+  EXPECT_EQ(desk.KeyWindow(), "term");
+}
+
+// A person clicks a taskbar entry and then the page at once; a busy shell asks
+// for the entry's window after both.
+TEST(DeskFocusTest, ARequestOlderThanAPressThatFocusedIsRefused) {
+  DeskFocus desk;
+  const DeskFocus::Serial entry = desk.PressStarted();
+  desk.PressLanded(Landed::kShell);
+  desk.PressAnswered(ShellAnswer{.takes = false});
+  desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  EXPECT_EQ(desk.Request("term", entry),
+            (Settled{.grants = {Grant{.window = "term", .granted = false}}}));
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
+// The page had the keys already: the press in it moved nothing, and still
+// says where the person wants them.
+TEST(DeskFocusTest, APressThatKeepsAPageFocusedStillWinsOverAnOlderRequest) {
+  DeskFocus desk;
+  desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  const DeskFocus::Serial entry = desk.PressStarted();
+  desk.PressLanded(Landed::kShell);
+  desk.PressAnswered(ShellAnswer{.takes = false});
+  desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  EXPECT_FALSE(desk.Request("term", entry).grants.front().granted);
+}
+
+// A press on a button drawn over the page moves no focus, so it makes no
+// request stale.
+TEST(DeskFocusTest, APressThatKeepsMakesNoRequestStale) {
+  DeskFocus desk;
+  const DeskFocus::Serial entry = desk.PressStarted();
+  desk.PressLanded(Landed::kShell);
+  desk.PressAnswered(ShellAnswer{.takes = false});
+  desk.PressStarted();
+  desk.PressLanded(Landed::kShell);
+  desk.PressAnswered(ShellAnswer{.takes = false});
+  EXPECT_TRUE(desk.Request("term", entry).grants.front().granted);
+}
+
+// A shell chord the shell answered after the press: the chord is newer.
+TEST(DeskFocusTest, ARequestForAKeyAfterAPressIsGranted) {
+  DeskFocus desk;
+  desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  const DeskFocus::Serial chord = desk.Stamp();
+  EXPECT_TRUE(desk.Request("term", chord).grants.front().granted);
+  EXPECT_EQ(desk.KeyWindow(), "term");
+}
+
+// A stale request for the shell's own document: the page keeps the keys.
+TEST(DeskFocusTest, AStaleRequestForTheShellIsRefused) {
+  DeskFocus desk;
+  const DeskFocus::Serial entry = desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  EXPECT_EQ(desk.Request("", entry),
+            (Settled{.grants = {Grant{.window = "", .granted = false}}}));
+}
+
+// The shell's answer and its request travel apart: the request can come
+// first. It is decided right after its press, so keys typed after the press
+// follow it.
+TEST(DeskFocusTest, ARequestForAPressStillSettlingWaitsForIt) {
+  DeskFocus desk;
+  const DeskFocus::Serial entry = desk.PressStarted();
+  desk.PressLanded(Landed::kShell);
+  EXPECT_FALSE(desk.Key(desk.Stamp()));
+  EXPECT_EQ(desk.Request("term", entry), Settled());
+  const Settled settled = desk.PressAnswered(ShellAnswer{.takes = false});
+  EXPECT_EQ(settled.focuses, std::vector<bool>({false}));
+  EXPECT_EQ(settled.grants,
+            std::vector<Grant>({Grant{.window = "term", .granted = true}}));
+  EXPECT_EQ(settled.released.size(), 1u);
+  EXPECT_EQ(desk.KeyWindow(), "term");
+}
+
+TEST(DeskFocusTest, AWaitingRequestStillGivesWayToALaterPress) {
+  DeskFocus desk;
+  const DeskFocus::Serial entry = desk.PressStarted();
+  desk.PressStarted();
+  desk.PressLanded(Landed::kShell);
+  desk.PressLanded(Landed::kGuest);
+  desk.Request("term", entry);
+  const Settled settled = desk.PressAnswered(ShellAnswer{.takes = false});
+  EXPECT_EQ(settled.focuses, std::vector<bool>({false, true}));
+  EXPECT_EQ(settled.grants,
+            std::vector<Grant>({Grant{.window = "term", .granted = true}}));
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
+TEST(DeskFocusTest, NoRequestGivesAWindowTheKeysAtALockedDesk) {
+  DeskFocus desk;
+  desk.SetLocked(true);
+  EXPECT_FALSE(desk.Request("term", desk.Stamp()).grants.front().granted);
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
 }  // namespace
 }  // namespace domicile

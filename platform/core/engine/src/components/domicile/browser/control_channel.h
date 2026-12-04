@@ -270,6 +270,9 @@ class ControlChannel : public mojom::ControlChannel {
   void SendFocus(const std::string& app_id);
   // From the owner: a key for `app_id`'s window.
   void SendKey(const std::string& app_id, uint32_t keycode, bool pressed);
+  // From the owner: tells the page that `app_id`'s window got a key press
+  // that types.
+  void TellKeyDelivered(const std::string& app_id);
   void PointerMotion(const std::string& app_id,
                      double x,
                      double y,

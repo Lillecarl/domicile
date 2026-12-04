@@ -434,6 +434,7 @@ For apps you [run on the desktop's browser](ELECTRON-APPS.md#turn-it-on):
 - The pointer no longer jumps as you drag onto a video or preview inside a native app's window.
 - Drag a window by its app's own title bar with a finger.
 - A video that leaves fullscreen in a fullscreen tab group leaves the group fullscreen.
+- Clicking a taskbar entry and then, at once, another window leaves your typing in the window you clicked last, even on a busy desktop.
 
 #### Sharing and recording
 

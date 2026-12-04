@@ -16,18 +16,24 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/task/bind_post_task.h"
 #include "components/domicile/browser/control_channel.h"
 #include "components/domicile/browser/desk_focus.h"
 #include "components/domicile/browser/desk_lock.h"
 #include "components/domicile/browser/shortcut_registry.h"
+#include "components/domicile/browser/window_keys.h"
+#include "components/input/native_web_keyboard_event.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/domicile_focus_owner.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
+#include "ui/events/keycodes/dom/dom_key.h"
+#include "ui/events/keycodes/dom/keycode_converter.h"
 
 namespace domicile {
 namespace {
@@ -37,13 +43,44 @@ class ShellPageFocus : public content::DomicileFocusOwner,
  public:
   explicit ShellPageFocus(content::WebContents* page)
       : content::WebContentsObserver(page), page_(page) {
-    desk_.SetLocked(DeskLock::IsLocked());
+    locked_ = DeskLock::IsLocked();
+    desk_.SetLocked(locked_);
   }
 
   void SetLocked(bool locked) {
+    locked_ = locked;
     desk_.SetLocked(locked);
     if (locked) {
       content::FocusDomicileShellPage(page_);
+    }
+  }
+
+  // What the shell's channel heard. The compositor already knows each of
+  // these: the channel sent the shell's own requests itself.
+  void Hear(const DeskFocusLine& line) {
+    switch (line.kind) {
+      case DeskFocusLine::Kind::kShellFocused:
+        desk_.FocusWindow(line.window);
+        compositor_window_ = line.window;
+        break;
+      case DeskFocusLine::Kind::kCompositorFocused:
+        desk_.CompositorFocused(line.window);
+        compositor_window_ = line.window;
+        break;
+      case DeskFocusLine::Kind::kClosed:
+        desk_.WindowClosed(line.window);
+        inhibiting_.erase(line.window);
+        if (compositor_window_ == line.window) {
+          compositor_window_.clear();
+        }
+        break;
+      case DeskFocusLine::Kind::kInhibits:
+        if (line.inhibits) {
+          inhibiting_.insert(line.window);
+        } else {
+          inhibiting_.erase(line.window);
+        }
+        break;
     }
   }
 
@@ -119,6 +156,81 @@ class ShellPageFocus : public content::DomicileFocusOwner,
     waiting_key_.reset();
   }
 
+  bool TakeKey(const input::NativeWebKeyboardEvent& event) override {
+    using Type = blink::WebInputEvent::Type;
+    // A character follows its raw press at once, and goes where it went.
+    if (event.GetType() == Type::kChar) {
+      return char_taken_;
+    }
+    const bool pressed = event.GetType() == Type::kRawKeyDown ||
+                         event.GetType() == Type::kKeyDown;
+    // Zero is no evdev code: no window can hear the key.
+    const int evdev = ui::KeycodeConverter::DomCodeToEvdevCode(
+        static_cast<ui::DomCode>(event.dom_code));
+    if (evdev == 0) {
+      if (pressed) {
+        char_taken_ = false;
+      }
+      return false;
+    }
+    const int modifiers = event.GetModifiers();
+    const Modifiers held{
+        (modifiers & blink::WebInputEvent::kAltKey) != 0,
+        (modifiers & blink::WebInputEvent::kControlKey) != 0,
+        (modifiers & blink::WebInputEvent::kShiftKey) != 0,
+        (modifiers & blink::WebInputEvent::kMetaKey) != 0,
+    };
+    const Chord chord{static_cast<uint32_t>(evdev), held.alt, held.ctrl,
+                      held.shift, held.meta};
+    const WindowKeys::Key key{
+        .keycode = static_cast<uint32_t>(evdev),
+        .pressed = pressed,
+        .repeat = (modifiers & blink::WebInputEvent::kIsAutoRepeat) != 0,
+        .modifier = ui::KeycodeConverter::IsDomKeyForModifier(
+            ui::DomKey(event.dom_key)),
+    };
+    const std::string window = desk_.KeyWindow();
+    // The compositor drops a key sent for a client while the desk is locked,
+    // so the lock screen keeps the keys. A window should not have the
+    // keyboard there at all, so say so.
+    if (locked_ && pressed && !compositor_window_.empty()) {
+      LOG(ERROR) << "domicile: the desk is locked but window \""
+                 << compositor_window_
+                 << "\" has the keyboard; the key stays on the page";
+    }
+    // The desktop's chords come before the window, as a Wayland compositor
+    // runs its bindings before the client, unless the window inhibits them.
+    // Matched as WebViewGuest::PreHandleKeyboardEvent matches a guest's keys.
+    // TODO(domicile): a chord grabbed `whileInhibited` still reaches the
+    // shell from an inhibiting window; the registry does not record it yet.
+    const bool claimed = pressed && !key.repeat && !window.empty() &&
+                         !inhibiting_.contains(window) &&
+                         ShortcutRegistry::Get().Press(chord, ShellPage());
+    const WindowKeys::Decision decision = keys_.Decide(key, window, claimed);
+    if (decision.route != WindowKeys::Route::kPage) {
+      ShortcutRegistry::Get().SetModifiers(held);
+      if (!pressed) {
+        ShortcutRegistry::Get().Release(chord, key.modifier, ShellPage());
+      }
+    }
+    if (decision.route == WindowKeys::Route::kWindow) {
+      ToChannel(base::BindOnce(
+          [](const std::string& app, uint32_t keycode, bool down,
+             bool delivered, ControlChannel* channel) {
+            channel->SendKey(app, keycode, down);
+            if (delivered) {
+              channel->TellKeyDelivered(app);
+            }
+          },
+          decision.window, key.keycode, pressed, decision.delivered));
+    }
+    const bool taken = decision.route != WindowKeys::Route::kPage;
+    if (pressed) {
+      char_taken_ = taken;
+    }
+    return taken;
+  }
+
   // content::WebContentsObserver: a shell renderer that went away, or a shell
   // document that replaced the one pressed, answers nothing more. The presses
   // waiting on it settle unanswered, so no key waits for them forever.
@@ -135,6 +247,42 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   }
 
  private:
+  // The shell's main frame, as its channel knows it.
+  Page ShellPage() const {
+    const content::GlobalRenderFrameHostId id =
+        page_->GetPrimaryMainFrame()->GetGlobalId();
+    return Page{id.child_id.value(), id.frame_routing_id};
+  }
+
+  // Runs `send` with the shell's channel, on the channel's thread. Posted in
+  // order, so the compositor hears the focus and the keys in the order the
+  // owner decided them.
+  void ToChannel(base::OnceCallback<void(ControlChannel*)> send) {
+    content::GetIOThreadTaskRunner({})->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](const Page& page,
+               base::OnceCallback<void(ControlChannel*)> send) {
+              if (ControlChannel* channel = ControlChannel::ForPage(page)) {
+                std::move(send).Run(channel);
+              }
+            },
+            ShellPage(), std::move(send)));
+  }
+
+  // Takes the compositor's keyboard back from a window a press took the keys
+  // from. A press that gives a window the keys needs nothing here: the shell
+  // asked for that window while it handled the press (`focusApp`), before it
+  // answered.
+  void TellCompositor() {
+    if (!desk_.KeyWindow().empty() || compositor_window_.empty()) {
+      return;
+    }
+    compositor_window_.clear();
+    ToChannel(base::BindOnce(
+        [](ControlChannel* channel) { channel->SendFocus(std::string()); }));
+  }
+
   void AckAllAnswering() {
     const std::deque<uint64_t> waiting = answering_;
     for (uint64_t number : waiting) {
@@ -151,6 +299,7 @@ class ShellPageFocus : public content::DomicileFocusOwner,
         std::move(focus).Run();
       }
     }
+    TellCompositor();
     // A press still landing goes to its widget after this returns, so keys it
     // released wait until PressFinished: they must not reach that renderer
     // before the press does.
@@ -189,20 +338,43 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   std::deque<uint64_t> answering_;
   std::map<uint64_t, DeskFocus::ShellAnswer> answers_;
   std::set<uint64_t> acked_;
+  WindowKeys keys_;
+  bool locked_ = false;
+  // Whether the last key press went past the page, so its character does.
+  bool char_taken_ = false;
+  // The window the compositor last gave its keyboard, as far as the owner
+  // knows, or empty for the shell.
+  std::string compositor_window_;
+  // The windows that hold a shortcuts inhibitor.
+  std::set<std::string> inhibiting_;
 };
 
-void ShellPageLocked(const Page& page, bool locked) {
+// The owner of shell frame `page`'s focus, made if need be, or null once the
+// frame is gone.
+ShellPageFocus* OwnerOf(const Page& page) {
   content::RenderFrameHost* frame =
       content::RenderFrameHost::FromID(page.process, page.frame);
   if (frame == nullptr) {
-    return;
+    return nullptr;
   }
   content::WebContents* contents =
       content::WebContents::FromRenderFrameHost(frame);
   OwnShellPageFocus(contents);
   // Only this file sets the owner, and only to a ShellPageFocus.
-  static_cast<ShellPageFocus*>(content::GetDomicileFocusOwner(contents))
-      ->SetLocked(locked);
+  return static_cast<ShellPageFocus*>(
+      content::GetDomicileFocusOwner(contents));
+}
+
+void ShellPageLocked(const Page& page, bool locked) {
+  if (ShellPageFocus* owner = OwnerOf(page)) {
+    owner->SetLocked(locked);
+  }
+}
+
+void ShellPageHeard(const Page& page, const DeskFocusLine& line) {
+  if (ShellPageFocus* owner = OwnerOf(page)) {
+    owner->Hear(line);
+  }
 }
 
 }  // namespace
@@ -218,6 +390,8 @@ void OwnShellPageFocus(content::WebContents* contents) {
 void StartDeskFocus() {
   SetDeskLockedSink(base::BindPostTask(content::GetUIThreadTaskRunner({}),
                                        base::BindRepeating(&ShellPageLocked)));
+  SetDeskFocusSink(base::BindPostTask(content::GetUIThreadTaskRunner({}),
+                                      base::BindRepeating(&ShellPageHeard)));
 }
 
 }  // namespace domicile

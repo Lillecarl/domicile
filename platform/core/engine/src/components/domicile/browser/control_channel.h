@@ -291,6 +291,9 @@ class ControlChannel : public mojom::ControlChannel {
                uint32_t keycode,
                bool pressed,
                mojom::KeyModifiersPtr modifiers = nullptr);
+  // From the owner: tells the page that `app_id`'s window got a key press
+  // that types.
+  void TellKeyDelivered(const std::string& app_id);
   void PointerMotion(const std::string& app_id,
                      double x,
                      double y,

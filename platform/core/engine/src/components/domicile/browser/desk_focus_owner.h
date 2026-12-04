@@ -99,8 +99,10 @@ class DeskFocusOwner {
   // from.
   void TellCompositor();
   void Answer(const DeskFocus::Grant& grant);
-  void Settle(DeskFocus::Settled settled);
-  void Send(const std::vector<DeskFocus::KeyId>& released);
+  // Takes every step DeskFocus has, in order: a key goes before a step after
+  // it moves the focus. A press still landing stops it at the first key.
+  void Pump();
+  void Send(DeskFocus::KeyId key);
 
   const raw_ref<Client> client_;
   const raw_ref<ShortcutRegistry> registry_;
@@ -112,8 +114,9 @@ class DeskFocusOwner {
   std::map<DeskFocus::KeyId, base::OnceClosure> held_;
   // How to focus where each unsettled press landed, in press order.
   std::deque<base::OnceClosure> focuses_;
-  // The keys presses that settled during PressLanded released.
-  std::vector<DeskFocus::KeyId> after_landing_;
+  // The first key a press released while it landed. It and every step after
+  // it wait for PressFinished.
+  std::optional<DeskFocus::KeyId> after_landing_;
   bool landing_ = false;
   // The presses on the shell that wait for its renderer, in press order, and
   // what is known of them.

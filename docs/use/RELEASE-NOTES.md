@@ -140,6 +140,7 @@ Every change to Domicile passes an automatic security gate that refuses code rea
 - Intel Haswell graphics, such as a Surface Pro 3, show the desk instead of a black screen.
 - Notifications clear when you switch to the window they came from.
 - The lock screen's passphrase field keeps focus, also after you close the lid or switch monitors.
+- What you type at the lock screen goes only to the lock screen, never to a browser window's page behind it, and clicking its background or a button keeps your typing in the passphrase field.
 - Switching workspaces right after login sticks.
 - The overview opens without a hitch the first time, also with an empty bar.
 - An app's tray "Show" item always raises its window, and a headset's play button plays and pauses.

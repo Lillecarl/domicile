@@ -22,7 +22,7 @@ DeskFocus::Landing DeskFocus::PressLanded(Landed where, Policy policy) {
   CHECK(!waiting_.empty());
   CHECK(std::holds_alternative<PressMark>(waiting_.front()));
   waiting_.pop_front();
-  Landing landing{.focuses = where == Landed::kGuest ||
+  Landing landing{.focuses = (where == Landed::kGuest && !locked_) ||
                              (where == Landed::kShell &&
                               policy == Policy::kTakes)};
   while (!waiting_.empty() &&

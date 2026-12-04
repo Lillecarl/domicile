@@ -95,9 +95,10 @@ describe("BluetoothPanel", () => {
 
       await userEvent.click(screen.getByRole("switch", { name: "Bluetooth" }));
 
-      const note = screen
-        .getByText("Couldn't turn Bluetooth off")
-        .closest("[role=status]");
+      // The refusal is shown once the request's answer resolves.
+      const note = (
+        await screen.findByText("Couldn't turn Bluetooth off")
+      ).closest("[role=status]");
       expect(note).toHaveAttribute("data-tone", "warning");
       expect(note).toHaveAttribute(
         "title",
@@ -267,10 +268,11 @@ describe("BluetoothPanel", () => {
         row("MX Master 3").getByRole("button", { name: "Connect" }),
       );
 
+      // The refusal is shown once the request's answer resolves.
       expect(
-        row("MX Master 3")
-          .getByText("Couldn't connect")
-          .closest("[role=status]"),
+        (await row("MX Master 3").findByText("Couldn't connect")).closest(
+          "[role=status]",
+        ),
       ).toHaveAttribute("title", "org.bluez.Error.Failed: Page Timeout");
     });
   });

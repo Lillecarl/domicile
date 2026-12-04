@@ -85,6 +85,9 @@ class CORE_EXPORT AppInputClient : public Supplement<LocalDOMWindow> {
                                 uint32_t button,
                                 bool pressed) = 0;
   virtual void AppPointerLeave(const String& app_id) = 0;
+  // An `<app>` showing `app_id` left the page a task ago. A window with no
+  // `<app>` left shows nowhere, so its keys go back to the page.
+  virtual void AppLeftPage(const String& app_id) = 0;
   virtual void AppPointerPinch(const String& app_id,
                                const ui::NativePinch& pinch) = 0;
   // A finger on `app_id`'s window. `id` names the point while it is down;

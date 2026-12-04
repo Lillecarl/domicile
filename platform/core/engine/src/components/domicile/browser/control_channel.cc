@@ -1831,6 +1831,12 @@ void ControlChannel::SendKey(const std::string& app_id,
   SendMessage(std::move(message));
 }
 
+void ControlChannel::TellKeyDelivered(const std::string& app_id) {
+  if (client_) {
+    client_->WindowKeyDelivered(app_id);
+  }
+}
+
 void ControlChannel::TellDeskFocus(const DeskFocusLine& line) {
   if (!DeskFocusSlot().is_null()) {
     DeskFocusSlot().Run(page_, line);

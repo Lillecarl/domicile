@@ -879,6 +879,12 @@ interface ControlChannelClient {
   // Focus moved, including to the chrome itself, in which case app_id is empty.
   FocusChanged(string app_id);
 
+  // The browser sent `app_id`'s window a key press that types: the desk's
+  // focus owner holds the keyboard for that window. The page dispatches
+  // `domicile-key-delivered` on its `<app>`. Names no key, so typed text stays
+  // the window's.
+  WindowKeyDelivered(string app_id);
+
   // A client asked for the keyboard and has not been given it. The shell
   // decides: the compositor forwards the request with the seat where it was,
   // so a page that ignores this is a desktop where a background window cannot

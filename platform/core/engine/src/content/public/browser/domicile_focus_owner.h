@@ -4,14 +4,13 @@
 #ifndef CONTENT_PUBLIC_BROWSER_DOMICILE_FOCUS_OWNER_H_
 #define CONTENT_PUBLIC_BROWSER_DOMICILE_FOCUS_OWNER_H_
 
+#include <stdint.h>
+
 #include <memory>
+#include <string>
 
 #include "base/functional/callback_forward.h"
 #include "content/common/content_export.h"
-
-namespace gfx {
-class PointF;
-}  // namespace gfx
 
 namespace content {
 
@@ -32,20 +31,35 @@ class CONTENT_EXPORT DomicileFocusOwner {
   // A press (mouse down, touch start, tap) began targeting.
   virtual void PressStarted() = 0;
 
-  // The oldest press that began targeting landed in `landed` at `at`, in its
-  // view's coordinates, or found nothing (`landed` null). Returns whether
-  // content focuses `landed`. Content then calls `PressFinished`.
-  virtual bool PressLanded(WebContents* landed, const gfx::PointF& at) = 0;
+  // The oldest press that began targeting landed in `landed`, or found
+  // nothing (`landed` null). `focus` moves the focus to the widget it landed
+  // in; the owner runs it once the press settles and takes the focus. Returns
+  // a number, never 0, when the press settles only once that widget's renderer
+  // has handled it: content puts the number on the press, and reports
+  // `PressAnswered` and `PressAcked` for it. Returns 0 when it needs nothing
+  // more. Content calls `PressFinished` once the press went to its widget.
+  virtual uint64_t PressLanded(WebContents* landed, base::OnceClosure focus) = 0;
 
-  // The focus moved, or did not. Keys that waited on the press go now.
+  // The press that landed last went to its widget, or was dropped. Keys that
+  // waited on presses that settled while it landed go now, after it.
   virtual void PressFinished() = 0;
 
-  // Whether a key arriving now must wait for a press still targeting. If so,
+  // The renderer handled press `press` and said what it did: whether it took
+  // the focus, and the window whose keys it is for, or empty.
+  virtual void PressAnswered(uint64_t press,
+                             bool takes,
+                             const std::string& window) = 0;
+
+  // Press `press` was acknowledged, answered or not. Exactly once for every
+  // number `PressLanded` returned. A press with no answer keeps the focus.
+  virtual void PressAcked(uint64_t press) = 0;
+
+  // Whether a key arriving now must wait for a press still settling. If so,
   // content calls `HoldKey` with it next.
   virtual bool KeyMustWait() = 0;
 
   // Keeps `send`, a key that must wait, and runs it once the presses ahead
-  // of it finished. Keys run in the order they were held.
+  // of it settled. Keys run in the order they were held.
   virtual void HoldKey(base::OnceClosure send) = 0;
 };
 

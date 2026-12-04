@@ -680,7 +680,11 @@ interface ControlChannelClient {
   //
   // A chord claimed by the shell is matched in the browser process by
   // ShortcutRegistry and never crosses the compositor's socket at all.
-  ShortcutPressed(Shortcut shortcut);
+  //
+  // `serial` is the desk's newest input when the browser matched the chord
+  // (DeskSerial). The page's next FocusApp or FocusChrome counts it handled,
+  // as each message below with a serial.
+  ShortcutPressed(Shortcut shortcut, uint64 serial);
 
   // A key came up in a `<webview>` guest of this page: `keycode` is the key
   // and the modifiers are those still held. Sent only for a claimed chord's
@@ -690,11 +694,12 @@ interface ControlChannelClient {
   // A phase of a touchpad gesture this page grabbed. Like a shortcut, matched
   // in the browser process (DeskGestures) and never on the compositor's
   // socket.
-  GesturePerformed(Gesture gesture);
+  GesturePerformed(Gesture gesture, uint64 serial);
 
   // `modifier` was tapped alone, held `held`, and this page grabbed it.
   // Matched in the browser process (DeskModifierTaps), like a gesture.
-  ModifierTapped(TapModifier modifier, mojo_base.mojom.TimeDelta held);
+  ModifierTapped(TapModifier modifier, mojo_base.mojom.TimeDelta held,
+                 uint64 serial);
 
   // The seat's modifier state. One seat, outliving every window, which is why
   // a dropped key release latches modifiers into clients that never saw it.

@@ -76,6 +76,7 @@
 #include "third_party/blink/renderer/platform/json/json_parser.h"
 #include "third_party/blink/renderer/platform/json/json_values.h"
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
+#include "third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 
@@ -1721,10 +1722,21 @@ void DomicileHost::AppPointerAxis(const String& app_id,
   }
 }
 
+void DomicileHost::Handled(uint64_t serial) {
+  handled_serial_ = std::max(handled_serial_, serial);
+}
+
+// The newest input this page handled, so the browser can refuse an ask that a
+// press after it made stale.
+uint64_t DomicileHost::NewestSerial() const {
+  return std::max(handled_serial_,
+                  WidgetBaseInputHandler::DomicileHandledSerial());
+}
+
 void DomicileHost::FocusAppKeyboard(const String& app_id) {
   keyboard_app_ = app_id;
   if (EnsureBound()) {
-    channel_->FocusApp(app_id, 0);
+    channel_->FocusApp(app_id, NewestSerial());
   }
   TellWhetherTheKeyboardWindowInhibits();
 }
@@ -1732,7 +1744,7 @@ void DomicileHost::FocusAppKeyboard(const String& app_id) {
 void DomicileHost::FocusChromeKeyboard() {
   keyboard_app_ = String();
   if (EnsureBound()) {
-    channel_->FocusChrome(0);
+    channel_->FocusChrome(NewestSerial());
   }
   TellWhetherTheKeyboardWindowInhibits();
 }
@@ -2045,14 +2057,16 @@ void DomicileHost::AppUrgent(const String& app_id, bool urgent) {
   WindowsChanged();
 }
 
-void DomicileHost::ShortcutPressed(
-    domicile::mojom::blink::ShortcutPtr shortcut) {
+void DomicileHost::ShortcutPressed(domicile::mojom::blink::ShortcutPtr shortcut,
+                                   uint64_t serial) {
+  Handled(serial);
   FireShortcut(DomicilePress{shortcut->keycode, shortcut->alt, shortcut->ctrl,
                              shortcut->shift, shortcut->meta});
 }
 
-void DomicileHost::GesturePerformed(
-    domicile::mojom::blink::GesturePtr gesture) {
+void DomicileHost::GesturePerformed(domicile::mojom::blink::GesturePtr gesture,
+                                    uint64_t serial) {
+  Handled(serial);
   // Not held for a late listener, as a shortcut is: a gesture's updates are a
   // stream, and a stale one moves nothing. One begun while the keyboard
   // window held a shortcuts inhibitor never reaches here: the browser process
@@ -2066,7 +2080,9 @@ void DomicileHost::GesturePerformed(
 
 void DomicileHost::ModifierTapped(
     domicile::mojom::blink::TapModifier modifier,
-    base::TimeDelta held) {
+    base::TimeDelta held,
+    uint64_t serial) {
+  Handled(serial);
   using domicile::mojom::blink::TapModifier;
   // A tap is over when it is heard: the key is already up. So `shortcut` and
   // `shortcutrelease` together, for each name it is grabbed by, with no key

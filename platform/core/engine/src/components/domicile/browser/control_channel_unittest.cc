@@ -28,8 +28,10 @@
 #include "base/time/time.h"
 #include "components/domicile/browser/desk_faults.h"
 #include "components/domicile/browser/desk_pointer_hiding.h"
+#include "components/domicile/browser/desk_serial.h"
 #include "components/domicile/browser/line_framer.h"
 #include "components/domicile/browser/shell_swap.h"
+#include "components/domicile/browser/shortcut_registry.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
@@ -194,10 +196,13 @@ class FakeClient : public mojom::ControlChannelClient {
     }
     heard_.push_back(heard);
   }
-  void ShortcutPressed(mojom::ShortcutPtr) override {}
+  void ShortcutPressed(mojom::ShortcutPtr shortcut, uint64_t serial) override {
+    heard_.push_back("shortcut " + base::NumberToString(shortcut->keycode) +
+                     " after " + base::NumberToString(serial));
+  }
   void ShortcutReleased(mojom::ShortcutPtr) override {}
-  void GesturePerformed(mojom::GesturePtr) override {}
-  void ModifierTapped(mojom::TapModifier, base::TimeDelta) override {}
+  void GesturePerformed(mojom::GesturePtr, uint64_t) override {}
+  void ModifierTapped(mojom::TapModifier, base::TimeDelta, uint64_t) override {}
   void Modifiers(bool, bool, bool, bool) override {}
   void Displays(std::vector<mojom::DisplayInfoPtr> displays) override {
     for (const auto& display : displays) {
@@ -906,6 +911,24 @@ TEST_F(ControlChannelTest, ARefusedAskReachesThePage) {
 
   EXPECT_EQ(client_.heard_, (std::vector<std::string>{"focus refused app-1",
                                                       "focus refused "}));
+}
+
+// A chord the browser matched reaches the page with the serial of the newest
+// input when it matched, not when the page hears it: a press numbered in
+// between must not count as one the page handled before its next ask.
+TEST_F(ControlChannelTest, AChordReachesThePageWithTheSerialItWasMatchedAt) {
+  control_->SetClient(client_.BindRemote());
+  control_->GrabShortcut(mojom::Shortcut::New(30, false, true, false, false));
+  control_.FlushForTesting();
+
+  DeskSerial::Set(9);
+  ASSERT_TRUE(ShortcutRegistry::Get().Press(
+      Chord{.keycode = 30, .ctrl = true}, Page{}));
+  DeskSerial::Set(10);
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(client_.heard_, (std::vector<std::string>{"shortcut 30 after 9"}));
+  DeskSerial::Set(0);
 }
 
 // The owner sends a window's keys and focus from the browser, through the

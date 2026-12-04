@@ -1751,6 +1751,16 @@ source_set("desk_lock") {
   ]
 }
 
+# The serial of the newest input the desk's focus owner numbered: written by
+# //chrome/browser/domicile, read by :control_channel. Its own target for
+# :desk_lock's reason.
+source_set("desk_serial") {
+  sources = [
+    "browser/desk_serial.cc",
+    "browser/desk_serial.h",
+  ]
+}
+
 # Somebody at the desk, from the browser's own input to every control channel.
 # Its own target for :shortcut_registry's reason: the control channel listens
 # and //chrome/browser/domicile reports, and neither should depend on the
@@ -2002,6 +2012,7 @@ source_set("control_channel") {
     ":desk_modifier_taps",
     ":desk_pointer",
     ":desk_pointer_hiding",
+    ":desk_serial",
     ":display_transform",
     ":extension_installer",
     ":host_lines",

@@ -1805,6 +1805,19 @@ void SetAgentHoldsSink(AgentHoldsSink sink) {
   AgentHoldsSlot() = std::move(sink);
 }
 
+void SetDeskFocusSink(DeskFocusSink sink) {}
+
+// static
+ControlChannel* ControlChannel::ForPage(const Page& page) {
+  return nullptr;
+}
+
+void ControlChannel::SendFocus(const std::string& app_id) {}
+
+void ControlChannel::SendKey(const std::string& app_id,
+                             uint32_t keycode,
+                             bool pressed) {}
+
 void SetDeskLockedSink(DeskLockedSink sink) {
   CHECK(DeskLockedSlot().is_null() || sink.is_null());
   DeskLockedSlot() = std::move(sink);

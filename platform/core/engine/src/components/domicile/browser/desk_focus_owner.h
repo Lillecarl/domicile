@@ -131,6 +131,11 @@ class DeskFocusOwner {
   // shell: by what the owner sent and what the compositor said, as each
   // arrived.
   std::string compositor_now_;
+  // What the owner sent the compositor that it has not yet told of, oldest
+  // first. It tells every page of each change of its keyboard, in order, so
+  // word of one of these is no move of its own. A send that changed nothing
+  // is never told of: the word of a later one drops it.
+  std::deque<std::string> unechoed_;
   // The windows that hold a shortcuts inhibitor.
   std::set<std::string> inhibiting_;
 };

@@ -10,6 +10,7 @@
 
 #include "base/check.h"
 #include "base/notreached.h"
+#include "components/domicile/browser/desk_serial.h"
 
 namespace domicile {
 
@@ -17,7 +18,7 @@ DeskFocus::DeskFocus() = default;
 DeskFocus::~DeskFocus() = default;
 
 DeskFocus::Serial DeskFocus::Stamp() {
-  return next_serial_++;
+  return DeskSerial::Next();
 }
 
 DeskFocus::Serial DeskFocus::PressStarted() {
@@ -90,6 +91,9 @@ DeskFocus::Grant DeskFocus::Decide(const RequestMark& request) {
   if (locked_ && !request.window.empty()) {
     return grant;
   }
+  if (closed_.contains(request.window)) {
+    return grant;
+  }
   FocusWindow(request.window);
   grant.granted = true;
   return grant;
@@ -144,7 +148,7 @@ bool DeskFocus::Apply(const PressMark& press) {
         Hold(Holder::kShell, std::string());
         return true;
       }
-      if (locked_) {
+      if (locked_ || closed_.contains(press.answer.window)) {
         return false;
       }
       Hold(Holder::kWindow, press.answer.window);
@@ -163,7 +167,7 @@ const std::string& DeskFocus::KeyWindow() const {
 }
 
 void DeskFocus::FocusWindow(std::string window) {
-  if (locked_) {
+  if (locked_ || closed_.contains(window)) {
     return;
   }
   if (window.empty()) {
@@ -191,13 +195,14 @@ void DeskFocus::Focused(std::string window) {
 }
 
 void DeskFocus::WindowClosed(const std::string& window) {
-  if (holder_ == Holder::kWindow && key_window_ == window) {
-    Hold(Holder::kShell, std::string());
-  }
+  closed_.insert(window);
+  WindowLeftPage(window);
 }
 
 void DeskFocus::WindowLeftPage(const std::string& window) {
-  WindowClosed(window);
+  if (holder_ == Holder::kWindow && key_window_ == window) {
+    Hold(Holder::kShell, std::string());
+  }
 }
 
 void DeskFocus::SetLocked(bool locked) {

@@ -12,6 +12,7 @@
 #include <optional>
 #include <ostream>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -67,8 +68,10 @@ void PrintTo(const Where& where, std::ostream* out) {
 class World : public DeskFocusOwner::Client {
  public:
   World()
-      : channel_(registry_.AddChannel(kShellPage, base::DoNothing(),
-                                      base::DoNothing(), base::DoNothing())),
+      : channel_(registry_.AddChannel(
+            kShellPage,
+            base::BindRepeating(&World::Chorded, base::Unretained(this)),
+            base::DoNothing(), base::DoNothing())),
         owner_(*this, registry_, /*locked=*/false) {
     registry_.Grab(channel_, Chord{.keycode = kA, .alt = true},
                    /*while_inhibited=*/true);
@@ -96,8 +99,11 @@ class World : public DeskFocusOwner::Client {
     Deliver(key, event);
   }
 
-  // The glue focuses the shell's page as the desk locks.
+  // The glue focuses the shell's page as the desk locks. The compositor says
+  // so after the moves it already told of.
   void Lock(bool locked) {
+    while (Echo()) {
+    }
     locked_ = locked;
     owner_.SetLocked(locked);
     if (locked) {
@@ -115,10 +121,57 @@ class World : public DeskFocusOwner::Client {
   int waited() const { return waited_; }
   const std::vector<std::string>& told() const { return told_; }
   int told_twice() const { return told_twice_; }
+  // The serial the shell heard with each chord.
+  const std::vector<DeskFocus::Serial>& chord_serials() const {
+    return chord_serials_;
+  }
 
   // The compositor moved its keyboard: telling it the same window again is
   // news to it.
   void CompositorMoved() { last_told_.reset(); }
+
+  // The compositor moves its keyboard to `window` on its own. Returns false
+  // if it has it already: then it says nothing. Each echo it owes comes
+  // first, as its messages keep their order.
+  bool CompositorMoves(const std::string& window) {
+    while (Echo()) {
+    }
+    if (window == compositor_focus_) {
+      return false;
+    }
+    CompositorSays(window);
+    return true;
+  }
+
+  // The compositor tells of a move of its own to `window`.
+  void CompositorSays(const std::string& window) {
+    compositor_focus_ = window;
+    CompositorMoved();
+    owner_.CompositorFocused(window);
+  }
+
+  // The compositor tells every page of the move the owner sent it, as it
+  // tells of each change of its focus. Returns false if it owes none.
+  bool Echo() {
+    if (echoes_.empty()) {
+      return false;
+    }
+    const std::string window = echoes_.front();
+    echoes_.pop_front();
+    owner_.CompositorFocused(window);
+    return true;
+  }
+
+  void Close(const std::string& window) {
+    while (Echo()) {
+    }
+    closed_.insert(window);
+    if (compositor_focus_ == window) {
+      compositor_focus_.clear();
+    }
+    CompositorMoved();
+    owner_.Closed(window);
+  }
 
   // DeskFocusOwner::Client:
   Page ShellPage() const override { return kShellPage; }
@@ -128,6 +181,12 @@ class World : public DeskFocusOwner::Client {
     }
     last_told_ = window;
     told_.push_back(window);
+    // The compositor ignores a window it no longer has, and tells of a
+    // change only.
+    if (!closed_.contains(window) && window != compositor_focus_) {
+      compositor_focus_ = window;
+      echoes_.push_back(window);
+    }
   }
   void TellFocusRefused(const std::string& window) override {}
   void SendKey(const std::string& window,
@@ -141,6 +200,8 @@ class World : public DeskFocusOwner::Client {
   }
 
  private:
+  void Chorded(Chord chord) { chord_serials_.push_back(DeskSerial::Current()); }
+
   void Focus(Landed where) {
     focus_ = where == Landed::kGuest ? Where::To::kGuest : Where::To::kShell;
   }
@@ -173,6 +234,12 @@ class World : public DeskFocusOwner::Client {
   std::vector<std::string> told_;
   std::optional<std::string> last_told_;
   int told_twice_ = 0;
+  std::vector<DeskFocus::Serial> chord_serials_;
+  // Where the compositor's keyboard is, the moves it owes the pages word of,
+  // and the windows gone from it.
+  std::string compositor_focus_;
+  std::deque<std::string> echoes_;
+  std::set<std::string> closed_;
 };
 
 // One thing in the order the person and the shell made it: an input, or a
@@ -204,6 +271,8 @@ struct Step {
   KeyEvent event;
   // The lines.
   std::string window;
+  // kPress and kKey: the input's serial in the run. kRequest: the serial
+  // asked with.
   DeskFocus::Serial serial = 0;
   bool flag = false;
 };
@@ -217,7 +286,7 @@ class Interleaving {
   explicit Interleaving(uint64_t seed) : random_(seed) { DeskSerial::Set(0); }
 
   void Act() {
-    switch (Pick(15)) {
+    switch (Pick(16)) {
       case 0:
       case 1:
         StartPress();
@@ -257,6 +326,11 @@ class Interleaving {
       case 14:
         Rare();
         break;
+      case 15:
+        if (world_.Echo()) {
+          Log() << "the compositor tells of the owner's move";
+        }
+        break;
     }
   }
 
@@ -275,6 +349,8 @@ class Interleaving {
     while (!requests_.empty()) {
       DeliverRequest();
     }
+    while (world_.Echo()) {
+    }
   }
 
   World& world() { return world_; }
@@ -290,10 +366,12 @@ class Interleaving {
       return std::tuple(step.after, step.phase, step.seq);
     });
     World world;
+    // Serials are process-wide: the replay numbers its inputs anew.
+    std::map<DeskFocus::Serial, DeskFocus::Serial> serials = {{0, 0}};
     for (const Step& step : order) {
       switch (step.kind) {
         case Step::Kind::kPress: {
-          world.owner().PressStarted();
+          serials[step.serial] = world.owner().PressStarted();
           const uint64_t number = world.Land(step.where);
           if (number != 0) {
             if (step.answer.has_value()) {
@@ -306,15 +384,21 @@ class Interleaving {
         }
         case Step::Kind::kKey:
           world.Type(step.key, step.event);
+          serials[step.serial] = DeskSerial::Current();
           break;
-        case Step::Kind::kRequest:
-          world.owner().Requested(step.window, step.serial);
+        case Step::Kind::kRequest: {
+          auto serial = serials.find(step.serial);
+          EXPECT_NE(serial, serials.end())
+              << "an ask with serial " << step.serial << " before its input";
+          world.owner().Requested(
+              step.window, serial == serials.end() ? 0 : serial->second);
           break;
+        }
         case Step::Kind::kCompositorFocused:
-          world.owner().CompositorFocused(step.window);
+          world.CompositorSays(step.window);
           break;
         case Step::Kind::kClosed:
-          world.owner().Closed(step.window);
+          world.Close(step.window);
           break;
         case Step::Kind::kLeftPage:
           world.owner().LeftPage(step.window);
@@ -325,6 +409,9 @@ class Interleaving {
         case Step::Kind::kLock:
           world.Lock(step.flag);
           break;
+      }
+      // The compositor tells of each move at once.
+      while (world.Echo()) {
       }
     }
     EXPECT_EQ(world.waited(), 0) << "a key waited with no press settling";
@@ -353,10 +440,7 @@ class Interleaving {
     return std::uniform_int_distribution<size_t>(0, count - 1)(random_);
   }
 
-  std::string Window() {
-    static constexpr std::array<const char*, 3> kWindows = {"", "term", "foot"};
-    return kWindows.at(Pick(kWindows.size()));
-  }
+  std::string Window() { return windows_.at(Pick(windows_.size())); }
 
   std::ostream& Log() {
     trace_ << "\n  ";
@@ -398,7 +482,8 @@ class Interleaving {
     const DeskFocus::Serial serial = world_.owner().PressStarted();
     presses_.push_back(
         Press{.serial = serial, .input = input, .step = script_.size()});
-    script_.push_back(Step{.kind = Step::Kind::kPress, .after = input + 1});
+    script_.push_back(Step{
+        .kind = Step::Kind::kPress, .after = input + 1, .serial = serial});
     targeting_.push_back(presses_.size() - 1);
     Log() << "press " << serial << " starts";
   }
@@ -553,16 +638,18 @@ class Interleaving {
                            .key = keys_,
                            .event = event});
     world_.Type(keys_++, event);
+    script_.back().serial = DeskSerial::Current();
   }
 
   // The compositor moved its keyboard on its own: a window opened.
   void CompositorFocused() {
     const std::string window = Window();
+    if (!world_.CompositorMoves(window)) {
+      return;
+    }
     Line(Step{.kind = Step::Kind::kCompositorFocused, .window = window},
          inputs_);
     Log() << "the compositor focuses \"" << window << "\"";
-    world_.CompositorMoved();
-    world_.owner().CompositorFocused(window);
   }
 
   void WindowLine() {
@@ -574,8 +661,9 @@ class Interleaving {
       case 0:
         Line(Step{.kind = Step::Kind::kClosed, .window = window}, AtOnce());
         Log() << window << " closes";
-        world_.CompositorMoved();
-        world_.owner().Closed(window);
+        world_.Close(window);
+        // Its place goes to a new window: an id is never reused.
+        *std::ranges::find(windows_, window) += "+";
         break;
       case 1:
         Line(Step{.kind = Step::Kind::kLeftPage, .window = window}, AtOnce());
@@ -615,6 +703,7 @@ class Interleaving {
 
   std::mt19937_64 random_;
   std::ostringstream trace_;
+  std::array<std::string, 3> windows_ = {"", "term", "foot"};
   World world_;
   std::vector<Step> script_;
   std::vector<Press> presses_;
@@ -763,6 +852,48 @@ TEST(DeskFocusOwnerTest, ACompositorFocusThatWaitsIsNotUndone) {
   world.owner().PressAnswered(number, /*takes=*/false, "");
   world.owner().PressAcked(number);
   EXPECT_EQ(world.told(), std::vector<std::string>());
+}
+
+// The compositor tells every page of each move of its keyboard, the owner's
+// own too. Word of a move the owner sent is no move: a click into a field
+// after it keeps the keys on the page.
+TEST(DeskFocusOwnerTest, WordOfTheOwnersOwnMoveMovesNothing) {
+  World world;
+  world.owner().Requested("term", 0);
+  world.owner().PressStarted();
+  const uint64_t number = world.Land(Landed::kShell);
+  world.owner().PressAnswered(number, /*takes=*/true, "");
+  world.owner().PressAcked(number);
+  ASSERT_EQ(world.told(), std::vector<std::string>({"term", ""}));
+  ASSERT_TRUE(world.Echo());
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  ASSERT_TRUE(world.Echo());
+  EXPECT_EQ(world.delivered().at(0).front(), Where{.to = Where::To::kShell});
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term", ""}));
+}
+
+// The compositor keeps no keyboard on a window the desk locked away from.
+TEST(DeskFocusOwnerTest, ALockTakesTheCompositorsKeyboardFromAWindow) {
+  World world;
+  world.owner().Requested("term", 0);
+  world.Lock(true);
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term", ""}));
+}
+
+// A chord held behind a press goes to the shell with its own serial, not with
+// that of a press numbered after it.
+TEST(DeskFocusOwnerTest, AHeldChordCarriesItsOwnSerial) {
+  World world;
+  world.owner().Requested("term", 0);
+  world.owner().PressStarted();
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress,
+                         .evdev = kA,
+                         .held = Modifiers{.ctrl = true}});
+  const DeskFocus::Serial chord = DeskSerial::Current();
+  world.owner().PressStarted();
+  world.Land(Landed::kNowhere);
+  ASSERT_EQ(world.delivered().at(0).front(), Where{.to = Where::To::kTaken});
+  EXPECT_EQ(world.chord_serials(), std::vector<DeskFocus::Serial>({chord}));
 }
 
 // The runs above are worth something only if keys do wait.

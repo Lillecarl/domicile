@@ -21,6 +21,7 @@ use crate::frame_descriptor::FrameDescriptor;
 use crate::frame_pacing::Paced;
 use crate::memory_frames::{MemoryError, MemoryFrame};
 use crate::shm_upload::{render_modifiers, shm_shape, upload_fourcc, CopyError};
+use crate::single_pixel::SinglePixel;
 use crate::surface_commit::{committed_buffer, CommittedBuffer, Mapping};
 use crate::uploads::{Shape, Stale, UploadId, Uploads};
 use crate::DomicileCompositor;
@@ -35,9 +36,10 @@ pub enum Published {
     /// The engine samples the client's dmabuf directly, so viz owns it until
     /// released.
     Held,
-    /// The engine took a copy, uploaded as `fourcc`, so the client's buffer
-    /// is already free.
-    Copied { fourcc: u32 },
+    /// The engine took a copy, so the client's buffer is already free.
+    /// `texture` is the format the surface's shm texture holds it in: `None`
+    /// for a copy that did not go through it, a single pixel's.
+    Copied { texture: Option<u32> },
     /// The frame waits for a page to embed the window (see `engine_waiting`)
     /// or for its buffer's import (see `engine_imports`). `held` is as in
     /// [`Published::Held`].
@@ -94,12 +96,13 @@ impl Upload {
     }
 }
 
-/// An shm frame in one of the compositor's buffers, ready to submit.
+/// An shm or single-pixel frame in one of the compositor's buffers, ready to
+/// submit.
 struct CopiedFrame {
     id: UploadId,
     descriptor: FrameDescriptor,
-    /// The format the surface's texture now holds it in.
-    fourcc: u32,
+    /// See [`Published::Copied`].
+    texture: Option<u32>,
     /// Signals when the copy lands. `None` when the copy was waited for.
     fence: Option<OwnedFd>,
 }
@@ -209,7 +212,9 @@ impl DomicileCompositor {
                 }
                 published
             }
-            CommittedBuffer::Pixels { .. } => self.publish_shm_frame(app_id, commit, damage),
+            CommittedBuffer::Pixels { .. } | CommittedBuffer::SinglePixel => {
+                self.publish_shm_frame(app_id, commit, damage)
+            }
         };
         if matches!(published, Published::Held | Published::Copied { .. }) {
             self.frame_shown(app_id);
@@ -357,7 +362,7 @@ impl DomicileCompositor {
             commit,
             damage,
             Published::Copied {
-                fourcc: copied.fourcc,
+                texture: copied.texture,
             },
         );
         if published == Published::NotShown {
@@ -431,7 +436,9 @@ impl DomicileCompositor {
                 return;
             }
         };
-        let shape = shm_shape(commit.buffer).expect("a frame copied to memory has a shape");
+        let shape = Source::of(commit.buffer)
+            .expect("a frame copied to memory has a source")
+            .shape();
         self.kept_frames.insert(
             app_id.to_owned(),
             KeptFrame {
@@ -471,7 +478,7 @@ impl DomicileCompositor {
                     buffer: kept.size,
                 },
             );
-            let fourcc = kept.copied.fourcc;
+            let texture = kept.copied.texture;
             let published = self.submit_to_the_engine(
                 &app_id,
                 Submitted::Upload(kept.copied.id),
@@ -479,7 +486,7 @@ impl DomicileCompositor {
                 None,
                 &commit,
                 damage,
-                Published::Copied { fourcc },
+                Published::Copied { texture },
             );
             match published {
                 Published::Copied { .. } => {
@@ -494,7 +501,7 @@ impl DomicileCompositor {
                             crop: kept.sampled.crop,
                             buffer: kept.size,
                             upright: kept.sampled.transform == Transform::Normal,
-                            texture: Some(fourcc),
+                            texture,
                         },
                     );
                     self.frame_shown(&app_id);
@@ -535,7 +542,8 @@ impl DomicileCompositor {
         if !self.engine.as_ref().is_some_and(EngineSession::imports_shm) {
             return Err(ShmRefused::NoMemoryImport);
         }
-        let shape = shm_shape(commit.buffer).ok_or(ShmRefused::Unreadable)?;
+        let source = Source::of(commit.buffer).ok_or(ShmRefused::Unreadable)?;
+        let shape = source.shape();
         let taken = self.uploads.take(
             app_id,
             shape,
@@ -546,19 +554,25 @@ impl DomicileCompositor {
         let Some(Upload::Memory(target)) = self.uploads.get_mut(taken.id) else {
             unreachable!("an engine on the CPU has only memory frames")
         };
-        let copied = with_buffer_contents(commit.buffer, |pool, length, data| {
-            // SAFETY: Smithay maps the client's pool, `length` bytes, for the
-            // call.
-            let pool = unsafe { std::slice::from_raw_parts(pool, length) };
-            target.copy_from(pool, data.offset as usize, data.stride as usize)
-        });
+        let copied = match source {
+            Source::Shm(_) => with_buffer_contents(commit.buffer, |pool, length, data| {
+                // SAFETY: Smithay maps the client's pool, `length` bytes, for
+                // the call.
+                let pool = unsafe { std::slice::from_raw_parts(pool, length) };
+                target.copy_from(pool, data.offset as usize, data.stride as usize)
+            }),
+            Source::SinglePixel(pixel) => {
+                let row = pixel.bytes().len();
+                Ok(target.copy_from(pixel.bytes(), 0, row))
+            }
+        };
         let descriptor = FrameDescriptor::Shm(target.describe());
         let refused = match copied {
             Ok(Ok(())) => {
                 return Ok(CopiedFrame {
                     id: taken.id,
                     descriptor,
-                    fourcc: shape.fourcc,
+                    texture: source.texture(),
                     fence: None,
                 })
             }
@@ -588,7 +602,8 @@ impl DomicileCompositor {
             .is_some_and(EngineSession::takes_fences);
         let gpu = self.gpu.as_mut().ok_or(ShmRefused::NoRenderer)?;
         let gbm = gpu.gbm.as_ref().ok_or(ShmRefused::NoAllocator)?;
-        let shape = shm_shape(commit.buffer).ok_or(ShmRefused::Unreadable)?;
+        let source = Source::of(commit.buffer).ok_or(ShmRefused::Unreadable)?;
+        let shape = source.shape();
         let drawn = Shape {
             fourcc: upload_fourcc(&gpu.renderer, shape.fourcc),
             ..shape
@@ -602,7 +617,9 @@ impl DomicileCompositor {
         )?;
         they_were_dropped(self.engine.as_mut(), &taken.dropped);
         let size = (shape.width as i32, shape.height as i32).into();
-        let current = self.shown.texture_is_current(app_id, shape.fourcc);
+        // A single pixel is uploaded whole, not through the surface's texture.
+        let current =
+            matches!(source, Source::Shm(_)) && self.shown.texture_is_current(app_id, shape.fourcc);
         let damage = shm_upload::uploaded(commit.damage, current, (shape.width, shape.height));
         // What changed since the frame before, if the texture held it; the
         // buffer then needs only that and what it missed since it was drawn.
@@ -617,11 +634,13 @@ impl DomicileCompositor {
         let Some(Upload::Gpu(target)) = self.uploads.get_mut(taken.id) else {
             unreachable!("an engine on the GPU has only GPU buffers")
         };
-        let copied = with_states(commit.surface, |states| {
-            shm_upload::import(&mut gpu.renderer, commit.buffer, states, shape, &damage)
-        })
-        .map_err(CopyError::from)
-        .and_then(|texture| {
+        let texture = match source {
+            Source::Shm(_) => with_states(commit.surface, |states| {
+                shm_upload::import(&mut gpu.renderer, commit.buffer, states, shape, &damage)
+            }),
+            Source::SinglePixel(pixel) => pixel.import(&mut gpu.renderer),
+        };
+        let copied = texture.map_err(CopyError::from).and_then(|texture| {
             shm_upload::copy(&mut gpu.renderer, &texture, target, size, area, fenced)
         });
         match copied {
@@ -633,7 +652,7 @@ impl DomicileCompositor {
                 Ok(CopiedFrame {
                     id: taken.id,
                     descriptor: FrameDescriptor::Dmabuf(descriptor_from(target)),
-                    fourcc: shape.fourcc,
+                    texture: source.texture(),
                     fence,
                 })
             }
@@ -643,6 +662,40 @@ impl DomicileCompositor {
                 self.uploads.give_back(taken.id);
                 Err(ShmRefused::Copy(err))
             }
+        }
+    }
+}
+
+/// What a copied frame is copied from.
+#[derive(Clone, Copy)]
+enum Source {
+    /// The client's shm pool, its frame this shape.
+    Shm(Shape),
+    SinglePixel(SinglePixel),
+}
+
+impl Source {
+    /// `buffer`'s source. `None` for a buffer that is neither, or shm in a
+    /// format with no DRM fourcc.
+    fn of(buffer: &wl_buffer::WlBuffer) -> Option<Source> {
+        shm_shape(buffer)
+            .map(Source::Shm)
+            .or_else(|| SinglePixel::of(buffer).map(Source::SinglePixel))
+    }
+
+    /// The frame's shape.
+    fn shape(&self) -> Shape {
+        match self {
+            Source::Shm(shape) => *shape,
+            Source::SinglePixel(_) => SinglePixel::SHAPE,
+        }
+    }
+
+    /// See [`Published::Copied`].
+    fn texture(&self) -> Option<u32> {
+        match self {
+            Source::Shm(shape) => Some(shape.fourcc),
+            Source::SinglePixel(_) => None,
         }
     }
 }

@@ -264,7 +264,7 @@ pub enum CopyError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use smithay::backend::allocator::Fourcc;
     use smithay::backend::renderer::gles::{GlesRenderbuffer, GlesRenderer, GlesTexture};
     use smithay::backend::renderer::{Bind as _, ExportMem as _, ImportMem as _, Offscreen as _};
@@ -290,6 +290,29 @@ mod tests {
         target: &mut GlesRenderbuffer,
     ) {
         copy(renderer, texture, target, Size::from((2, 2)), None, false).expect("the copy draws");
+    }
+
+    /// `texture`, `size` big, copied whole into a new `fourcc` buffer and read
+    /// back.
+    pub(crate) fn copied_back(
+        renderer: &mut GlesRenderer,
+        texture: &GlesTexture,
+        size: Size<i32, Buffer>,
+        fourcc: Fourcc,
+    ) -> Vec<u8> {
+        let mut target: GlesRenderbuffer = renderer
+            .create_buffer(fourcc, size)
+            .expect("a renderbuffer");
+        copy(
+            renderer,
+            texture,
+            &mut target,
+            Size::from((size.w, size.h)),
+            None,
+            false,
+        )
+        .expect("the copy draws");
+        read_back(renderer, &mut target, size, fourcc)
     }
 
     /// `target`'s pixels, read back as `fourcc`.
@@ -397,30 +420,9 @@ mod tests {
         let texture = renderer
             .import_memory(&pixel.to_le_bytes(), Fourcc::Xbgr2101010, size, false)
             .expect("the pixel imports");
-        let mut target: GlesRenderbuffer = renderer
-            .create_buffer(Fourcc::Abgr2101010, size)
-            .expect("a renderbuffer");
 
-        copy(
-            &mut renderer,
-            &texture,
-            &mut target,
-            Size::from((1, 1)),
-            None,
-            false,
-        )
-        .expect("the copy draws");
+        let copied = copied_back(&mut renderer, &texture, size, Fourcc::Abgr2101010);
 
-        let framebuffer = renderer.bind(&mut target).expect("binds");
-        let mapping = renderer
-            .copy_framebuffer(
-                &framebuffer,
-                Rectangle::from_size(size),
-                Fourcc::Abgr2101010,
-            )
-            .expect("reads back");
-        drop(framebuffer);
-        let copied = renderer.map_texture(&mapping).expect("maps");
         assert_eq!(copied, ((3 << 30) | pixel).to_le_bytes());
     }
 

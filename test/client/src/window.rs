@@ -45,6 +45,7 @@ use wayland_protocols::wp::primary_selection::zv1::client::{
 use wayland_protocols::wp::relative_pointer::zv1::client::{
     zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
 };
+use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1;
 use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3, zwp_text_input_v3,
 };
@@ -418,6 +419,8 @@ struct Client {
     viewport_source: Option<(u32, u32)>,
     /// See [`crate::arguments::Arguments::viewport_to`]. Taken when applied.
     viewport_to: Option<(u32, u32)>,
+    /// See [`crate::arguments::Arguments::single_pixel_at`].
+    single_pixel_at: Option<(u32, u32)>,
     /// The window's `wp_viewport`, made only when a viewport flag asks.
     viewport: Option<wp_viewport::WpViewport>,
     /// See [`crate::arguments::Arguments::ask_for_focus`].
@@ -758,8 +761,10 @@ struct Globals {
     /// The scale the compositor prefers for the window, as kitty and GTK 4
     /// read it on a fractional display.
     fractional_scale: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
-    /// For `--viewport-source` and `--viewport-to`.
+    /// For `--viewport-source`, `--viewport-to` and `--single-pixel-at`.
     viewporter: Option<wp_viewporter::WpViewporter>,
+    /// For `--single-pixel-at`.
+    single_pixel: Option<wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1>,
     named: Vec<(u32, String, u32)>,
 }
 
@@ -803,6 +808,7 @@ impl Client {
             resize_to: asked.resize_to,
             viewport_source: asked.viewport_source,
             viewport_to: asked.viewport_to,
+            single_pixel_at: asked.single_pixel_at,
             viewport: None,
             ask_for_focus: asked.ask_for_focus,
             ask_to: asked.ask_to,
@@ -924,6 +930,10 @@ impl Client {
                 "wp_viewporter" => {
                     self.globals.viewporter = Some(registry.bind(name, version.min(1), handle, ()));
                 }
+                "wp_single_pixel_buffer_manager_v1" => {
+                    self.globals.single_pixel =
+                        Some(registry.bind(name, version.min(1), handle, ()));
+                }
                 _ => {}
             }
         }
@@ -1013,7 +1023,10 @@ impl Client {
         if let Some(manager) = &self.globals.fractional_scale {
             manager.get_fractional_scale(&surface, handle, ());
         }
-        if self.viewport_source.is_some() || self.viewport_to.is_some() {
+        if self.viewport_source.is_some()
+            || self.viewport_to.is_some()
+            || self.single_pixel_at.is_some()
+        {
             let viewporter = self
                 .globals
                 .viewporter
@@ -1025,6 +1038,10 @@ impl Client {
             if let Some((width, height)) = self.viewport_source {
                 viewport.set_source(0.0, 0.0, f64::from(width), f64::from(height));
                 crate::say!(viewport.id(), "set_source(0, 0, {}, {})", width, height);
+            }
+            if let Some((width, height)) = self.single_pixel_at {
+                viewport.set_destination(width as i32, height as i32);
+                crate::say!(viewport.id(), "set_destination({}, {})", width, height);
             }
             self.viewport = Some(viewport);
         }
@@ -1337,6 +1354,9 @@ impl Client {
     /// Draw one frame and ask to be woken for the next.
     fn draw(&mut self, handle: &QueueHandle<Client>) -> Result<(), ClientError> {
         let color = (self.frame % 2) as usize;
+        if self.single_pixel_at.is_some() {
+            return self.draw_a_single_pixel(handle, COLORS[color]);
+        }
         let paint = self.paint();
         let top = scrolled_to(self.frame);
         let window = self
@@ -1396,6 +1416,64 @@ impl Client {
             self.frame = self.frame.wrapping_add(1);
         }
         Ok(())
+    }
+}
+
+impl Client {
+    /// Draw one `--single-pixel-at` frame of opaque `color` (`0xRRGGBB`) and
+    /// ask to be woken for the next. Each frame is a new buffer, destroyed
+    /// once released.
+    fn draw_a_single_pixel(
+        &mut self,
+        handle: &QueueHandle<Client>,
+        color: u32,
+    ) -> Result<(), ClientError> {
+        let manager = self
+            .globals
+            .single_pixel
+            .as_ref()
+            .ok_or(ClientError::Missing {
+                global: "wp_single_pixel_buffer_manager_v1",
+            })?;
+        let window = self
+            .window
+            .as_ref()
+            .expect("open() runs before anything that could draw");
+        // Each 8-bit channel spread over 32 bits, as the protocol takes them.
+        let channel = |shift: u32| ((color >> shift) & 0xff) * 0x0101_0101;
+        let buffer = manager.create_u32_rgba_buffer(
+            channel(16),
+            channel(8),
+            channel(0),
+            u32::MAX,
+            handle,
+            SinglePixelRole,
+        );
+        window.surface.frame(handle, ());
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, 1, 1);
+        window.surface.commit();
+        self.frame = self.frame.wrapping_add(1);
+        Ok(())
+    }
+}
+
+/// A `--single-pixel-at` frame's buffer.
+struct SinglePixelRole;
+
+impl Dispatch<wl_buffer::WlBuffer, SinglePixelRole> for Client {
+    fn event(
+        _: &mut Client,
+        buffer: &wl_buffer::WlBuffer,
+        event: wl_buffer::Event,
+        _: &SinglePixelRole,
+        _: &Connection,
+        _: &QueueHandle<Client>,
+    ) {
+        if let wl_buffer::Event::Release = event {
+            crate::say!(buffer.id(), "release()");
+            buffer.destroy();
+        }
     }
 }
 
@@ -2931,6 +3009,7 @@ delegate_noop!(Client: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV
 delegate_noop!(Client: ignore org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
 delegate_noop!(Client: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 delegate_noop!(Client: ignore wp_viewporter::WpViewporter);
+delegate_noop!(Client: ignore wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1);
 delegate_noop!(Client: ignore wl_region::WlRegion);
 delegate_noop!(Client: ignore wp_viewport::WpViewport);
 delegate_noop!(Client: ignore zxdg_exporter_v1::ZxdgExporterV1);

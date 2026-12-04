@@ -3169,8 +3169,7 @@ mod tests {
         assert_eq!(told(&heard), [Told::Filled(vec![(60, 10, 40, 20)])]);
     }
 
-    /// A `wp_single_pixel_buffer` is neither shm nor a dmabuf, so the engine
-    /// does not show it either.
+    /// A buffer of no known kind, which the engine does not show either.
     #[test]
     fn a_subsurface_that_cannot_be_read_leaves_its_windows_cast() {
         let (mut streams, heard, now) = a_filling_cast();

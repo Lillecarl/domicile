@@ -153,6 +153,7 @@ mod selections;
 mod shell_config;
 mod shm_upload;
 mod shortcuts_inhibit;
+mod single_pixel;
 mod spawning;
 mod spike_probes;
 mod subsurfaces;

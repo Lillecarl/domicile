@@ -93,6 +93,7 @@ const MODULES: [(Subsystem, &[&str]); 13] = [
             "dmabuf_import",
             "gbm",
             "shm_upload",
+            "single_pixel",
             "uploads",
             "held_frames",
             "presentations",

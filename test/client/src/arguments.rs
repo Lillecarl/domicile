@@ -198,6 +198,11 @@ pub struct Arguments {
     /// drawing, so only the viewport says the window changed size.
     pub viewport_to: Option<(u32, u32)>,
 
+    /// The size to show the window at as a `wp_single_pixel_buffer_v1`
+    /// frame stretched by its viewport's destination, if any, in surface
+    /// pixels. Each frame is a new buffer, alternating colors.
+    pub single_pixel_at: Option<(u32, u32)>,
+
     /// The `wl_surface.set_buffer_transform` to draw with, if any.
     ///
     /// The buffer is drawn turned, half [`crate::window::TURNED_COLORS`]`[0]`
@@ -387,6 +392,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
     let mut resize_to = None;
     let mut viewport_source = None;
     let mut viewport_to = None;
+    let mut single_pixel_at = None;
     let mut buffer_transform = None;
     let mut ask_to = None;
     let mut xdg_wm_base_v1 = None;
@@ -543,6 +549,9 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
             "--viewport-to" => {
                 take(&mut viewport_to, &flag, size(&mut args, &flag)?)?;
             }
+            "--single-pixel-at" => {
+                take(&mut single_pixel_at, &flag, size(&mut args, &flag)?)?;
+            }
             "--format" => {
                 take(&mut format, &flag, deep_format(&mut args, &flag)?)?;
             }
@@ -608,6 +617,7 @@ pub fn arguments(args: impl IntoIterator<Item = OsString>) -> Result<Arguments, 
         resize_to,
         viewport_source,
         viewport_to,
+        single_pixel_at,
         buffer_transform,
         ask_to,
         xdg_wm_base_v1: xdg_wm_base_v1.unwrap_or(false),

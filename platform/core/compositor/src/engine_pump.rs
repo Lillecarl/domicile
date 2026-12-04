@@ -597,7 +597,9 @@ impl DomicileCompositor {
                     Some(CommittedBuffer::Gpu(dmabuf)) => {
                         Some(FrameDescriptor::Dmabuf(descriptor_from(&dmabuf)))
                     }
-                    Some(CommittedBuffer::Pixels { .. }) | None => None,
+                    Some(CommittedBuffer::Pixels { .. } | CommittedBuffer::SinglePixel) | None => {
+                        None
+                    }
                 },
                 Submitted::Upload(id) => uploads.get(*id).map(Upload::describe),
             },

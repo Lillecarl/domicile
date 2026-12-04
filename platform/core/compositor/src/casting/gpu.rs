@@ -21,6 +21,7 @@ use thiserror::Error;
 use crate::buffer_transform::{crop_in_buffer, upright_size, Sampled};
 use crate::casting::cursor::{Plan, Sprite};
 use crate::casting::pacing::within;
+use crate::single_pixel::SinglePixel;
 use domicile_casting::Rect;
 
 /// A window's last frame, kept after its buffer is released.
@@ -114,7 +115,7 @@ fn sampled_span(shown: (i32, i32), to: i32, from: u32) -> (i32, i32) {
 pub enum FillError {
     #[error("the frame needs the GPU, and there is no EGL renderer")]
     NoGpu,
-    #[error("the window's buffer is neither shm nor a dmabuf")]
+    #[error("the window's buffer is not shm, a single pixel or a dmabuf")]
     NotABuffer,
     #[error("the GPU would not draw the frame: {0}")]
     Gles(#[from] GlesError),
@@ -165,14 +166,22 @@ pub fn snapshot(
                 .ok_or(FillError::NoGpu)?
                 .import_shm_buffer(buffer, None, &[])?,
         )),
-        Err(_) => {
-            let dmabuf = get_dmabuf(buffer).map_err(|_| FillError::NotABuffer)?;
-            Ok(Snapshot::Texture(
-                renderer
-                    .ok_or(FillError::NoGpu)?
-                    .import_dmabuf(dmabuf, None)?,
-            ))
-        }
+        Err(_) => match SinglePixel::of(buffer) {
+            Some(pixel) => Ok(Snapshot::Pixels {
+                bytes: pixel.bytes().to_vec(),
+                stride: pixel.bytes().len(),
+                alpha: true,
+                size: (SinglePixel::SHAPE.width, SinglePixel::SHAPE.height),
+            }),
+            None => {
+                let dmabuf = get_dmabuf(buffer).map_err(|_| FillError::NotABuffer)?;
+                Ok(Snapshot::Texture(
+                    renderer
+                        .ok_or(FillError::NoGpu)?
+                        .import_dmabuf(dmabuf, None)?,
+                ))
+            }
+        },
     }
 }
 

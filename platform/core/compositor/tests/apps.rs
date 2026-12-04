@@ -431,3 +431,28 @@ fn a_window_resized_by_its_viewport_alone_has_the_chrome_told() {
     };
     assert_eq!(size, [400.0, 300.0]);
 }
+
+/// A window drawn as one `wp_single_pixel_buffer_v1` color, stretched by its
+/// viewport, appears at the viewport's size.
+///
+/// The compositor advertises the protocol, so a client may map with it. A
+/// buffer the compositor did not recognize was never shown, and the window
+/// never appeared.
+#[test]
+fn a_window_drawn_as_a_single_pixel_appears_at_its_viewports_size() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut chrome = compositor.chrome();
+    let _client = compositor.client_with("a one-color window", &["--single-pixel-at", "200x150"]);
+
+    let appeared = chrome
+        .wait_for(|message| matches!(message, HostMessage::AppAppeared { .. }))
+        .expect("a window drawn as a single pixel appears");
+    let HostMessage::AppAppeared { size, .. } = appeared else {
+        unreachable!("the wait matched on this variant")
+    };
+    assert_eq!(
+        size,
+        [200.0, 150.0],
+        "the viewport's size, not the buffer's"
+    );
+}

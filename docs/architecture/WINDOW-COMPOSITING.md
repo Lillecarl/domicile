@@ -447,6 +447,16 @@ a memfd of the window's (`memory_frames.rs`) and imports it with
 - Window casts read dmabufs, so they miss these windows. Monitor casts read
   the engine's display capture and show them.
 
+### Single-pixel buffers
+
+A `wp_single_pixel_buffer_v1` is one color. The compositor copies it as a
+one-pixel `Argb8888` frame, on the GPU or in memory as a `wl_shm` frame, and
+the window's viewport stretches it (`single_pixel.rs`).
+
+- The copy skips the surface's shm texture, so the next `wl_shm` frame is
+  uploaded whole.
+- Window casts read the pixel as they read `wl_shm`.
+
 ### Damage
 
 The submit takes a damage rectangle in box pixels, where empty means the whole

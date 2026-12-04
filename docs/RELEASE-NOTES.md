@@ -77,6 +77,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Fixes
 
+- A window drawn with `wp_single_pixel_buffer_v1`, one color stretched by its viewport, shows that color. The compositor advertised the protocol but skipped its buffers, so the window kept its last frame, or never appeared if it mapped with one. [Window compositing](architecture/WINDOW-COMPOSITING.md#single-pixel-buffers)
 - A window whose client declares it opaque, as terminals do, is drawn opaque though its buffer has alpha, so the page under it is not drawn again each time it changes. [Window compositing](architecture/WINDOW-COMPOSITING.md#opaque-windows)
 - The shell's page stops while every screen is off: its `requestAnimationFrame` callbacks wait, and the engine flips no frames to dark monitors. [Idle](IDLE.md#blanking)
 - A page your shell loads before the compositor's browser profiles reach the engine, as at the desk's start, is blocked as any other: its requests wait for the config's block lists. Its ads loaded. [Ad and tracker blocking](architecture/AD-BLOCKING.md)

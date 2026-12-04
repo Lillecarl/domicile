@@ -40,6 +40,7 @@ use crate::frame_pacing::Paced;
 use crate::frame_publishing::{Commit, Published};
 use crate::opaque_region::declared_opaque;
 use crate::scale::logical_size;
+use crate::single_pixel::SinglePixel;
 use crate::viewport::{source_pixels, surface_size, Viewport};
 use crate::window_geometry::window_size;
 use crate::DomicileCompositor;
@@ -158,7 +159,14 @@ enum Committer {
 }
 
 pub enum CommittedBuffer {
-    Pixels { width: u32, height: u32 },
+    /// A `wl_shm` buffer.
+    Pixels {
+        width: u32,
+        height: u32,
+    },
+    /// A `wp_single_pixel_buffer_v1`: one color, which the window's viewport
+    /// stretches.
+    SinglePixel,
     Gpu(Dmabuf),
 }
 
@@ -179,7 +187,17 @@ impl CommittedBuffer {
     pub fn size(&self) -> (u32, u32) {
         match self {
             CommittedBuffer::Pixels { width, height, .. } => (*width, *height),
+            CommittedBuffer::SinglePixel => (SinglePixel::SHAPE.width, SinglePixel::SHAPE.height),
             CommittedBuffer::Gpu(dmabuf) => (dmabuf.width(), dmabuf.height()),
+        }
+    }
+
+    /// What a log line calls this kind of buffer.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            CommittedBuffer::Pixels { .. } => "shm",
+            CommittedBuffer::SinglePixel => "single-pixel",
+            CommittedBuffer::Gpu(_) => "dmabuf",
         }
     }
 }
@@ -331,8 +349,12 @@ impl DomicileCompositor {
             surface = ?surface.id(),
             ?committer,
             role = role.name(),
+            // Apart from `buffer`, so a buffer of no known kind does not read
+            // as no buffer.
+            attached = ?attached.as_ref().map(|buffer| {
+                committed_buffer(buffer).map_or("unrecognized", |committed| committed.kind())
+            }),
             buffer = ?buffer_size,
-            gpu = matches!(attached.as_ref().and_then(committed_buffer), Some(CommittedBuffer::Gpu(_))),
             remapped = remaps.is_some(),
             unmapped,
             scale = buffer_scale,
@@ -494,7 +516,7 @@ impl DomicileCompositor {
                                 buffer: buffer_size.expect("a shown frame has a buffer"),
                                 upright,
                                 texture: match published {
-                                    Published::Copied { fourcc } => Some(fourcc),
+                                    Published::Copied { texture } => texture,
                                     _ => None,
                                 },
                             },
@@ -742,12 +764,14 @@ impl DomicileCompositor {
                 y_inverted: dmabuf.y_inverted(),
                 logical_size,
             }),
-            CommittedBuffer::Pixels { .. } => Some(SurfaceTexture {
-                from_dmabuf: false,
-                // Shm is laid out top-down.
-                y_inverted: false,
-                logical_size,
-            }),
+            CommittedBuffer::Pixels { .. } | CommittedBuffer::SinglePixel => {
+                Some(SurfaceTexture {
+                    from_dmabuf: false,
+                    // Memory is laid out top-down.
+                    y_inverted: false,
+                    logical_size,
+                })
+            }
         }
     }
 }
@@ -764,13 +788,13 @@ fn answers_keystroke(committer: &Committer) -> bool {
 }
 
 /// Classify a committed buffer: a dmabuf if one is attached as user data,
-/// otherwise shm.
+/// otherwise shm or a single pixel. `None` for a buffer of no known kind.
 pub fn committed_buffer(buffer: &wl_buffer::WlBuffer) -> Option<CommittedBuffer> {
     match get_dmabuf(buffer) {
         Ok(dmabuf) => Some(CommittedBuffer::Gpu(dmabuf.clone())),
-        Err(_) => {
-            shm_buffer_size(buffer).map(|(width, height)| CommittedBuffer::Pixels { width, height })
-        }
+        Err(_) => shm_buffer_size(buffer)
+            .map(|(width, height)| CommittedBuffer::Pixels { width, height })
+            .or_else(|| SinglePixel::of(buffer).map(|_| CommittedBuffer::SinglePixel)),
     }
 }
 
@@ -801,7 +825,6 @@ mod tests {
 
     use super::{answers_keystroke, Committer, Mapping};
     use crate::viewport::Viewport;
-
     #[test]
     fn a_source_only_viewport_is_sampled_unscaled_at_any_buffer_scale() {
         // A 1536-wide buffer cropped to 636 must fill a 636-wide box 1:1.

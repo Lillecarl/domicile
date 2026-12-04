@@ -262,6 +262,7 @@ export const HostShell = (_root, desktop) => {
   entry.textContent = "term";
   entry.style.insetBlockStart = "700px";
   entry.addEventListener("click", () => {
+    say("asked term");
     desktop.focusApp("term");
   });
 

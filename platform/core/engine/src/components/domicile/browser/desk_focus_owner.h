@@ -82,7 +82,9 @@ class DeskFocusOwner {
   // content::DomicileFocusOwner, with the landed WebContents already told
   // apart.
   DeskFocus::Serial PressStarted();
-  uint64_t PressLanded(DeskFocus::Landed where, base::OnceClosure focus);
+  uint64_t PressLanded(DeskFocus::Serial press,
+                       DeskFocus::Landed where,
+                       base::OnceClosure focus);
   void PressFinished();
   void PressAnswered(uint64_t press, bool takes, const std::string& window);
   void PressAcked(uint64_t press);
@@ -107,22 +109,21 @@ class DeskFocusOwner {
   const raw_ref<Client> client_;
   const raw_ref<ShortcutRegistry> registry_;
   DeskFocus desk_;
-  // The serials of the presses still targeting, oldest first.
-  std::deque<DeskFocus::Serial> targeting_;
+  // The presses that have not settled, in the order they started: the order
+  // DeskFocus settles them in.
+  std::deque<DeskFocus::Serial> unsettled_;
   // The key `KeyMustWait` just held, until `HoldKey` hands it over.
   std::optional<DeskFocus::KeyId> waiting_key_;
   std::map<DeskFocus::KeyId, base::OnceClosure> held_;
-  // How to focus where each unsettled press landed, in press order.
-  std::deque<base::OnceClosure> focuses_;
+  // How to focus where each press that landed and has not settled landed.
+  std::map<DeskFocus::Serial, base::OnceClosure> focuses_;
   // The first key a press released while it landed. It and every step after
   // it wait for PressFinished.
   std::optional<DeskFocus::KeyId> after_landing_;
   bool landing_ = false;
-  // The presses on the shell that wait for its renderer, in press order, and
-  // what is known of them.
-  std::deque<uint64_t> answering_;
-  std::map<uint64_t, DeskFocus::ShellAnswer> answers_;
-  std::set<uint64_t> acked_;
+  // The presses on the shell that wait for its renderer's ack, and what it
+  // answered of them.
+  std::map<uint64_t, DeskFocus::ShellAnswer> answering_;
   WindowKeys keys_;
   bool locked_ = false;
   // Whether the last key press went past the page, so its character does.

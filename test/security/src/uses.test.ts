@@ -122,11 +122,26 @@ describe(usesInFile, () => {
     for (const text of [
       `${one}m();\nfetch(url);\nclass A { n!() {} }\n`,
       `${one}${two}m();\nn();\nfetch(url);\nclass A { n!() {} }\n`,
+      // In a branch only the browser target folds away.
+      `${one}if (!process.browser) { m(); }\nclass A { n!() {} }\n`,
+      `${one}if (process.env.NODE_ENV === "production") { m(); }\nclass A { n!() {} }\n`,
+      `${one}if (false) { m(); }\nclass A { n!() {} }\n`,
+      // Past the errors bun keeps, the refusal goes unreported.
+      `${one}${"({ __proto__: 1, __proto__: 2 });\n".repeat(256)}m();\nclass A { n!() {} }\n`,
     ]) {
       expect(() => usesInFile("pkg/src/boot", text)).toThrow(
         "calls a macro in text oxc can't parse",
       );
     }
+  });
+
+  it("reads prose that names a macro as prose", () => {
+    expect(
+      usesInFile(
+        ".changeset/a.md",
+        "The gate holds a crate that becomes a proc macro.\n",
+      ),
+    ).toEqual([]);
   });
 
   it("reads Rust, C++ and GN, and not what bun and vite load as data", () => {

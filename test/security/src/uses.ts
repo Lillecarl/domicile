@@ -105,6 +105,11 @@ const anyNameUses = (path: string, text: string): Use[] => {
   ];
 };
 
+/** What bun's transpiler says of a macro call when macros are refused. */
+const MACROS_REFUSED = "Macros are disabled";
+/** How many errors bun's transpiler keeps of one file. */
+const KEPT_ERRORS = 256;
+
 /**
  * Whether bun's transpiler refused `error`'s text for calling a macro, on
  * the error itself or any it gathers (two or more calls throw an
@@ -115,13 +120,17 @@ const refusesMacros = (error: unknown): boolean => {
     typeof error === "object" && error !== null && "errors" in error
       ? error.errors
       : [];
-  return [error, ...(Array.isArray(errors) ? errors : [])].some(
-    (each) =>
-      /macro/iu.test(each instanceof Error ? each.message : String(each)) ||
-      (typeof each === "object" &&
+  // Bun keeps only the first `KEPT_ERRORS`: past them, its visit (and with
+  // macros on, a macro call) goes on unreported.
+  return (
+    (Array.isArray(errors) && errors.length >= KEPT_ERRORS) ||
+    [error, ...(Array.isArray(errors) ? errors : [])].some(
+      (each) =>
+        typeof each === "object" &&
         each !== null &&
         "message" in each &&
-        /macro/iu.test(String(each.message))),
+        String(each.message) === MACROS_REFUSED,
+    )
   );
 };
 
@@ -135,9 +144,17 @@ const LOADERS = ["ts", "tsx", "js", "jsx"] as const;
  */
 const NO_MACROS = false as unknown as Bun.MacroMap;
 
-/** `text` as bun's transpiler makes it, with `loader` and no macros. */
+/**
+ * `text` as bun's transpiler makes it, with `loader` and no macros. Dead code
+ * stays: the default browser target folds `process.browser` and `NODE_ENV`,
+ * and would drop a branch, and the macro call in it, that bun runs.
+ */
 const transpiled = (text: string, loader: (typeof LOADERS)[number]): string =>
-  new Bun.Transpiler({ loader, macro: NO_MACROS }).transformSync(text);
+  new Bun.Transpiler({
+    deadCodeElimination: false,
+    loader,
+    macro: NO_MACROS,
+  }).transformSync(text);
 
 /** Each use, by what it names, and how many of it `read` has beyond `had`. */
 const excess = (

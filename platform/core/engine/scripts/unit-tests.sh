@@ -73,8 +73,10 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 7, LoginPage 4,
 # HistoryImport 4, FileAccessAsks 3, DeskDownloads 6, PointerButtons 4,
 # DeskScroll 4, FaviconCandidates 3, InvisibleDisplayAck 4, PageScreens 2,
-# Playhead 4, AppScope 4, CastPointer 4, CastPointerChanges 3, DeskFocus 9.
+# Playhead 4, AppScope 4, CastPointer 4, CastPointerChanges 3, DeskFocus 13.
 #
+# 1816, and it was 1812 — where on the shell a press takes the focus is four
+# more DeskFocus cases. Before that
 # 1812, and it was 1787 — when a press moves a desk's focus is nine DeskFocus
 # cases. Before that
 # 1787, and it was 1783 — which addresses are a web app's is AppScopeTest's
@@ -556,7 +558,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1812
+FLOOR=1816
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

@@ -4,6 +4,8 @@
 #include "components/domicile/browser/desk_focus.h"
 
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace domicile {
 namespace {
@@ -85,6 +87,41 @@ TEST(DeskFocusTest, AKeyTypedBeforeAPressIsNotHeldBehindIt) {
   desk.PressStarted();
   EXPECT_EQ(desk.PressLanded(Landed::kShell, Policy::kTakes),
             (Landing{.focuses = true}));
+}
+
+// The lock screen's background, a bar button: nothing the shell published.
+TEST(DeskFocusTest, APressOnShellOutsideEveryRegionKeepsTheFocus) {
+  DeskFocus desk;
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(10, 10)), Policy::kKeeps);
+  desk.SetTakesRegions({gfx::RectF(300, 600, 100, 40)});
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(50, 620)), Policy::kKeeps);
+}
+
+TEST(DeskFocusTest, APressOnShellInsideARegionTakesTheFocus) {
+  DeskFocus desk;
+  desk.SetTakesRegions(
+      {gfx::RectF(0, 0, 400, 200), gfx::RectF(300, 600, 100, 40)});
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(350, 620)), Policy::kTakes);
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(0, 0)), Policy::kTakes);
+}
+
+// A border box ends where the next element's begins.
+TEST(DeskFocusTest, ARegionEndsBeforeItsRightAndBottomEdges) {
+  DeskFocus desk;
+  desk.SetTakesRegions({gfx::RectF(300, 600, 100, 40)});
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(400, 620)), Policy::kKeeps);
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(350, 640)), Policy::kKeeps);
+}
+
+// The lock screen replaced the desk: its field is the only region left.
+TEST(DeskFocusTest, PublishedRegionsReplaceTheOldOnes) {
+  DeskFocus desk;
+  desk.SetTakesRegions({gfx::RectF(0, 0, 400, 200)});
+  desk.SetTakesRegions({gfx::RectF(300, 600, 100, 40)});
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(10, 10)), Policy::kKeeps);
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(350, 620)), Policy::kTakes);
+  desk.SetTakesRegions({});
+  EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(350, 620)), Policy::kKeeps);
 }
 
 }  // namespace

@@ -113,6 +113,7 @@ TOGETHER=(
   guard-focus-app-gone
   guard-focus-release-then-key
   guard-focus-popup-key
+  guard-focus-stale-request
   guard-focus-touch-scroll
   guard-focus-chrome-button
   guard-focus-field-keeps

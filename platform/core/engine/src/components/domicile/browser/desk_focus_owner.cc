@@ -4,6 +4,7 @@
 #include "components/domicile/browser/desk_focus_owner.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include "base/check.h"
@@ -24,6 +25,7 @@ DeskFocusOwner::~DeskFocusOwner() = default;
 void DeskFocusOwner::SetLocked(bool locked) {
   locked_ = locked;
   desk_.SetLocked(locked);
+  TellCompositor();
 }
 
 void DeskFocusOwner::Requested(const std::string& window,
@@ -33,6 +35,11 @@ void DeskFocusOwner::Requested(const std::string& window,
 }
 
 void DeskFocusOwner::CompositorFocused(const std::string& window) {
+  if (auto sent = std::ranges::find(unechoed_, window);
+      sent != unechoed_.end()) {
+    unechoed_.erase(unechoed_.begin(), std::next(sent));
+    return;
+  }
   compositor_now_ = window;
   desk_.CompositorFocused(window);
   Pump();
@@ -41,6 +48,7 @@ void DeskFocusOwner::CompositorFocused(const std::string& window) {
 void DeskFocusOwner::Closed(const std::string& window) {
   desk_.WindowClosed(window);
   inhibiting_.erase(window);
+  std::erase(unechoed_, window);
   if (compositor_now_ == window) {
     compositor_now_.clear();
   }
@@ -216,6 +224,13 @@ void DeskFocusOwner::TellCompositor() {
     return;
   }
   compositor_now_ = window;
+  // The compositor tells of a send to a window it no longer has, or of one
+  // a page of another monitor overtook, never: keep only the newest few.
+  constexpr size_t kUnechoed = 8;
+  if (unechoed_.size() == kUnechoed) {
+    unechoed_.pop_front();
+  }
+  unechoed_.push_back(window);
   client_->SendFocus(window);
 }
 
@@ -265,13 +280,17 @@ void DeskFocusOwner::Pump() {
 }
 
 // Content routes the key at once, in TakeKey, so it sees the focus as this
-// step left it.
+// step left it. A chord it matches reaches the shell with the key's own
+// serial, not that of a press numbered while it waited.
 void DeskFocusOwner::Send(DeskFocus::KeyId key) {
   auto found = held_.find(key);
   CHECK(found != held_.end());
   base::OnceClosure send = std::move(found->second);
   held_.erase(found);
+  const uint64_t newest = DeskSerial::Current();
+  DeskSerial::Set(key);
   std::move(send).Run();
+  DeskSerial::Set(newest);
 }
 
 }  // namespace domicile

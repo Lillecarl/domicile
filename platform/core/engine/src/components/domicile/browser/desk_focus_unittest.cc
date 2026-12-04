@@ -484,5 +484,44 @@ TEST(DeskFocusTest, NoRequestGivesAWindowTheKeysAtALockedDesk) {
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
+// A chord reaches a page with the newest serial of the whole process, so the
+// pages of all monitors number their inputs in one order.
+TEST(DeskFocusTest, TwoDesksNumberTheirInputsInOneOrder) {
+  DeskFocus first;
+  DeskFocus second;
+  const DeskFocus::Serial key = first.Stamp();
+  const DeskFocus::Serial press = second.PressStarted();
+  EXPECT_GT(press, key);
+  EXPECT_GT(first.Stamp(), press);
+}
+
+// Window ids are never reused: a window that closed gets no keys again.
+TEST(DeskFocusTest, APressOnTheAppOfAClosedWindowMovesNothing) {
+  DeskFocus desk;
+  desk.PressStarted();
+  Land(desk, Landed::kShell);
+  desk.WindowClosed("term");
+  EXPECT_EQ(Answer(desk, ShellAnswer{.takes = true, .window = "term"}),
+            (Settled{.focuses = {false}}));
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
+TEST(DeskFocusTest, AnAskForAClosedWindowIsRefused) {
+  DeskFocus desk;
+  desk.WindowClosed("term");
+  EXPECT_EQ(Ask(desk, "term", desk.Stamp()),
+            (Settled{.grants = {{.window = "term", .granted = false}}}));
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
+TEST(DeskFocusTest, TheCompositorsWordOfAClosedWindowMovesNothing) {
+  DeskFocus desk;
+  desk.PressStarted();
+  desk.CompositorFocused("term");
+  desk.WindowClosed("term");
+  Land(desk, Landed::kNowhere);
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
 }  // namespace
 }  // namespace domicile

@@ -55,8 +55,10 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # AdBlocker 35, AdBlockRequestType 1, AgentClipboards 6, CosmeticStylesheet 3, SitePrivacy 7,
 # LinkTracking 4, DeviceDetails 4, AdBlockerScriptlets 3, AdBlockerDecide 7,
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3,
-# BeginFrameTime 7, WindowFrame 2, FenceWaits 4, Starvation 4, DroppedImage 4, DeskFocus 22, WindowKeys 12.
+# BeginFrameTime 7, WindowFrame 2, FenceWaits 4, Starvation 4, DroppedImage 4, DeskFocus 32, WindowKeys 12.
 #
+# 1294, and it was 1284 — a focus request decided by the serial of the input
+# that made it is ten DeskFocus cases. Before that
 # 1284, and it was 1281 — what moves a window's keys reaches the browser's
 # focus owner, which finds the page's channel and sends through it: three
 # ControlChannel cases. Before that
@@ -458,7 +460,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1284
+FLOOR=1294
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

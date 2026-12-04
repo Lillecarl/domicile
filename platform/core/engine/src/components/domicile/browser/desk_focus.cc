@@ -3,6 +3,7 @@
 
 #include "components/domicile/browser/desk_focus.h"
 
+#include <iterator>
 #include <utility>
 
 #include "base/check.h"
@@ -13,8 +14,14 @@ namespace domicile {
 DeskFocus::DeskFocus() = default;
 DeskFocus::~DeskFocus() = default;
 
-void DeskFocus::PressStarted() {
-  waiting_.push_back(PressMark{});
+DeskFocus::Serial DeskFocus::Stamp() {
+  return next_serial_++;
+}
+
+DeskFocus::Serial DeskFocus::PressStarted() {
+  const Serial serial = Stamp();
+  waiting_.push_back(PressMark{.serial = serial});
+  return serial;
 }
 
 bool DeskFocus::Key(KeyId key) {
@@ -52,17 +59,49 @@ DeskFocus::Settled DeskFocus::PressAnswered(ShellAnswer answer) {
   NOTREACHED();
 }
 
+DeskFocus::Settled DeskFocus::Request(std::string window, Serial serial) {
+  RequestMark request{.window = std::move(window), .serial = serial};
+  for (auto at = waiting_.begin(); at != waiting_.end(); ++at) {
+    const auto* press = std::get_if<PressMark>(&*at);
+    if (press && press->serial == serial) {
+      waiting_.insert(std::next(at), std::move(request));
+      return Settled();
+    }
+  }
+  return Settled{.grants = {Decide(request)}};
+}
+
+DeskFocus::Grant DeskFocus::Decide(const RequestMark& request) {
+  Grant grant{.window = request.window};
+  if (focused_by_ > request.serial) {
+    return grant;
+  }
+  if (locked_ && !request.window.empty()) {
+    return grant;
+  }
+  FocusWindow(request.window);
+  grant.granted = true;
+  return grant;
+}
+
 DeskFocus::Settled DeskFocus::Drain() {
   Settled settled;
   while (!waiting_.empty()) {
     if (const KeyId* key = std::get_if<KeyId>(&waiting_.front())) {
       settled.released.push_back(*key);
+    } else if (const auto* request =
+                   std::get_if<RequestMark>(&waiting_.front())) {
+      settled.grants.push_back(Decide(*request));
     } else {
       const PressMark& press = std::get<PressMark>(waiting_.front());
       if (press.state != PressMark::State::kSettled) {
         break;
       }
-      settled.focuses.push_back(Apply(press));
+      const bool focuses = Apply(press);
+      if (focuses) {
+        focused_by_ = press.serial;
+      }
+      settled.focuses.push_back(focuses);
     }
     waiting_.pop_front();
   }

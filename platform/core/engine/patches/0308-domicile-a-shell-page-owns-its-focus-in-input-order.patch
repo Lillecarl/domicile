@@ -11,9 +11,10 @@ as it arrives. On the desk two things went wrong:
   <webview> with rounded corners makes the router ask the shell's
   renderer for the target, and a key typed meanwhile went to the old
   focus.
-- Patch 0307 left a press on the shell to the shell's renderer while a
-  guest had the focus, so a key typed right after a press on a native
-  window went to the page (guard-focus-app-then-key, red at 50 ms).
+- A press on the shell focused the shell's WebContents before its
+  renderer saw the press. A button that cancels its mousedown, such as
+  Reload, still took the focus from a <webview>'s page
+  (guard-webview-press-keeps-focus).
 
 A page can now have a content::DomicileFocusOwner, and the shell page
 does (chrome/browser/domicile/domicile_desk_focus.h). For such a page:
@@ -34,8 +35,8 @@ does (chrome/browser/domicile/domicile_desk_focus.h). For such a page:
   page's own target waits while a press is still being targeted, and is
   sent later through the same path, so it picks its widget after the
   press moved the focus.
-- OnInputEventPreDispatch no longer moves the focus: the owner decided.
-  0307's early return in FocusOwningWebContents goes with it.
+- OnInputEventPreDispatch moves no focus for a press on such a page:
+  the owner decided.
 
 An agent's press into a browser window (patch 0276) gets no ticket and
 moves nothing. A page without an owner behaves as upstream.
@@ -489,32 +490,6 @@ index 21cc89118ea08..e8426fee1aa03 100644
  
    float GetDeviceScaleFactor() const final;
    bool IsPointerLocked() override;
-diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
---- a/content/browser/web_contents/web_contents_impl.cc
-+++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -11559,22 +11559,6 @@
-   OPTIONAL_TRACE_EVENT1("content", "WebContentsImpl::FocusOwningWebContents",
-                         "render_widget_host", render_widget_host);
- 
--  // Domicile: a press on this page while a WebContents inside one of its
--  // frames (a <webview>'s guest) has the focus leaves the focus to this page's
--  // renderer, as a press does for an iframe. The renderer moves the focus out
--  // of the frame when it handles the press (FocusController::SetFocusedFrame,
--  // then DidFocusFrame), and keeps it there when the page cancels the
--  // mousedown, as a shell's Reload button does. Focusing this page here
--  // instead takes the focus from the guest under every press, before the page
--  // has decided. guard-webview-press-keeps-focus.sh checks both.
--  for (WebContentsImpl* inner = GetFocusedWebContents();
--       inner && inner != this; inner = inner->GetOuterWebContents()) {
--    if (inner->GetOuterWebContents() == this &&
--        inner->node_.OuterContentsFrameTreeNode()) {
--      return;
--    }
--  }
--
-   RenderWidgetHostImpl* main_frame_widget_host =
-       GetPrimaryMainFrame()->GetRenderWidgetHost();
-   RenderWidgetHostImpl* focused_widget =
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
 index 89ab8ba4e6ec5..2931eb6a6b494 100644
 --- a/content/public/browser/BUILD.gn

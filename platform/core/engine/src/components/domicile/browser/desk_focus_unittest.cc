@@ -124,5 +124,28 @@ TEST(DeskFocusTest, PublishedRegionsReplaceTheOldOnes) {
   EXPECT_EQ(desk.ShellPolicyAt(gfx::PointF(350, 620)), Policy::kKeeps);
 }
 
+// A page that took the keys at a locked desk would hear the passphrase.
+TEST(DeskFocusTest, APressOnAPageAtALockedDeskMovesNothing) {
+  DeskFocus desk;
+  desk.SetLocked(true);
+  desk.PressStarted();
+  desk.Key(1);
+  EXPECT_EQ(desk.PressLanded(Landed::kGuest, Policy::kKeeps),
+            (Landing{.focuses = false, .released = {1}}));
+  desk.SetLocked(false);
+  desk.PressStarted();
+  EXPECT_EQ(desk.PressLanded(Landed::kGuest, Policy::kKeeps),
+            (Landing{.focuses = true}));
+}
+
+// The lock screen's password field.
+TEST(DeskFocusTest, APressOnShellThatTakesTheFocusTakesItAtALockedDesk) {
+  DeskFocus desk;
+  desk.SetLocked(true);
+  desk.PressStarted();
+  EXPECT_EQ(desk.PressLanded(Landed::kShell, Policy::kTakes),
+            (Landing{.focuses = true}));
+}
+
 }  // namespace
 }  // namespace domicile

@@ -33,6 +33,10 @@ Cases:
                 toolbar, each written at once with the key `a`, the shell busy
                 --busy ms first. With --term one press on `term` and `a`
                 instead.
+  locked-page   a press on `term`, then one in the page, so the page has the
+                focus; then the shell locks the desk, and the driver types `a`,
+                then presses in the page and types `a` at once. With --open
+                the desk is not locked.
 """
 
 import argparse
@@ -247,6 +251,19 @@ def field_keeps(driver, busy_ms, to_term):
     driver.settled("typed")
 
 
+def locked_page(driver, lock):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(press(IN_THE_PAGE))
+    driver.settled("page-pressed")
+    if lock:
+        driver.evaluate("lockDesk()")
+        driver.settled("locked")
+    driver.run(key_a())
+    driver.run_at_once(press(IN_THE_PAGE) + key_a())
+    driver.settled("typed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -259,6 +276,7 @@ def main():
             "touch-scroll",
             "chrome-button",
             "field-keeps",
+            "locked-page",
         ],
         required=True,
     )
@@ -275,6 +293,7 @@ def main():
     parser.add_argument("--tap", action="store_true", help="touch-scroll only")
     parser.add_argument("--field", action="store_true", help="chrome-button only")
     parser.add_argument("--term", action="store_true", help="field-keeps only")
+    parser.add_argument("--open", action="store_true", help="locked-page only")
     arguments = parser.parse_args()
 
     driver = Driver(connect(shell_target(arguments.port)))
@@ -288,6 +307,8 @@ def main():
         touch_on_shell(driver, arguments.tap)
     elif arguments.case == "field-keeps":
         field_keeps(driver, arguments.busy, arguments.term)
+    elif arguments.case == "locked-page":
+        locked_page(driver, not arguments.open)
     else:
         chrome_presses(driver, arguments.field)
     driver.connection.close()

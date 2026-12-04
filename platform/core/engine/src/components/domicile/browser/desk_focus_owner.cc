@@ -40,6 +40,11 @@ void DeskFocusOwner::CompositorFocused(const std::string& window) {
     unechoed_.erase(unechoed_.begin(), std::next(sent));
     return;
   }
+  // It says so as a page binds too. No move, so nothing for a later press to
+  // wait behind.
+  if (window == compositor_now_) {
+    return;
+  }
   compositor_now_ = window;
   desk_.CompositorFocused(window);
   Pump();

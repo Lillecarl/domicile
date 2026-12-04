@@ -93,12 +93,18 @@ class DeskFocus {
   // What a press at `at` on the shell does, by the regions last set.
   Policy ShellPolicyAt(const gfx::PointF& at) const;
 
+  // Whether the desk is locked, as the compositor last said. While it is, a
+  // press on a page moves nothing: the shell keeps the keys, and the lock
+  // screen takes the passphrase.
+  void SetLocked(bool locked);
+
  private:
   struct PressMark {};
   // Unresolved presses and the keys behind them, oldest first. Empty or
   // starting with a press.
   std::deque<std::variant<PressMark, KeyId>> waiting_;
   std::vector<gfx::RectF> takes_;
+  bool locked_ = false;
 };
 
 }  // namespace domicile

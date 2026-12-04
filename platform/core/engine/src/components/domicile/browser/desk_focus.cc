@@ -41,6 +41,10 @@ bool DeskFocus::Key(KeyId key) {
   return false;
 }
 
+void DeskFocus::SetLocked(bool locked) {
+  locked_ = locked;
+}
+
 void DeskFocus::SetTakesRegions(std::vector<gfx::RectF> regions) {
   takes_ = std::move(regions);
 }

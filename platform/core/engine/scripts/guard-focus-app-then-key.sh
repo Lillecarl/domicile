@@ -26,10 +26,4 @@
 # key reach `term`, so the positive run differs from it only in the timing.
 #
 # See guard-focus-order.sh for the run itself.
-SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
-STATUS=0
-for BUSY_MS in 0 5 50 300; do
-  echo "the shell answers a press $BUSY_MS ms late:"
-  BUSY_MS="$BUSY_MS" "$SCRIPTS/guard-focus-order.sh" "${1:-}" app-then-key || STATUS=1
-done
-exit "$STATUS"
+SWEEP="0 5 50 300" exec "$(cd "$(dirname "$0")" && pwd)/guard-focus-order.sh" "${1:-}" app-then-key

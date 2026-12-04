@@ -890,6 +890,41 @@ describe(scriptUses, () => {
     ]);
   });
 
+  it("reads a harmless Bun member handed on as code, as any shared object is", () => {
+    expect(
+      read(
+        [
+          'import { JSONC, TOML } from "bun";',
+          "const J = Bun.JSONC;",
+          "h(Bun.TOML);",
+          "[Bun.YAML].forEach(g);",
+          "const s = Bun.stdout;",
+          "g(JSONC);",
+          "const { parse } = Bun.JSONC;",
+          "Bun.JSONC.parse(t);",
+          "TOML.parse(t);",
+          "Bun.sleep(1);",
+          "Bun.hash(t);",
+          "const K = await Bun.JSONC;",
+          "const T = await TOML;",
+          "g(await await globalThis.Bun.YAML);",
+          "const h = Bun.hash;",
+          "export {};",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "eval J = Bun.JSONC",
+      "eval h(Bun.TOML)",
+      "eval [Bun.YAML]",
+      "eval s = Bun.stdout",
+      "eval g(JSONC)",
+      "eval K = await Bun.JSONC",
+      "eval T = await TOML",
+      "eval g(await await globalThis.Bun.YAML)",
+      "eval h = Bun.hash",
+    ]);
+  });
+
   it("reads Bun's members no rule reads, open, an exported prototype and __lookupGetter__", () => {
     expect(
       read(
@@ -899,6 +934,7 @@ describe(scriptUses, () => {
           "Bun.fetch(u);",
           "new Bun.WebView();",
           "Bun.sleep(1);",
+          "Bun.JSONC.parse(s);",
           'import { cron } from "bun";',
           'cron("x", "* * * * *", "t");',
           'open("about:blank");',

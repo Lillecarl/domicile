@@ -21,9 +21,8 @@ use tracing::{debug, warn};
 use zbus::object_server::{ObjectServer, SignalEmitter};
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
-use super::OBJECT_PATH;
 use domicile_portal::queue::{ask, ask_unbidden, Queue};
-use domicile_portal::session;
+use domicile_portal::{session, OBJECT_PATH};
 
 /// The `org.freedesktop.impl.portal.GlobalShortcuts` version implemented.
 const INTERFACE_VERSION: u32 = 2;
@@ -455,9 +454,6 @@ mod tests {
     use zbus::message::Type;
     use zbus::{Connection, MessageStream};
 
-    use crate::notifications::NotificationServer;
-    use crate::portals::{Backends, Portals};
-    use domicile_portal::restore::Tokens;
     use domicile_portal::testing::connected;
 
     const INTERFACE: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
@@ -469,8 +465,7 @@ mod tests {
     struct Served {
         client: Connection,
         queue: Arc<Queue>,
-        /// The handle the shell's answers reach.
-        portals: Portals,
+        shortcuts: Arc<Shortcuts>,
         dialogs: Receiver<Vec<PortalRequest>>,
         bound: Receiver<Vec<BoundShortcut>>,
         // Held so the client's peer stays up.
@@ -478,13 +473,10 @@ mod tests {
     }
 
     fn served(file: Option<PathBuf>) -> Served {
-        let (backends, _) = Backends::new(
-            NotificationServer::unserved(Vec::new()),
-            Tokens::load(None),
-            Shortcuts::new(file),
-        );
+        let queue = Arc::new(Queue::default());
+        let shortcuts = Arc::new(Shortcuts::new(file));
         let (publish_dialogs, dialogs) = channel();
-        backends.queue.listen(
+        queue.listen(
             move |items, _| {
                 let _ = publish_dialogs.send(items);
             },
@@ -492,39 +484,23 @@ mod tests {
             |_| None,
         );
         let (publish_bound, bound) = channel();
-        backends.shortcuts.listen(move |items| {
+        shortcuts.listen(move |items| {
             let _ = publish_bound.send(items);
         });
         let (server, client) = connected(|builder| {
             builder.serve_at(
                 OBJECT_PATH,
                 GlobalShortcuts {
-                    queue: Arc::clone(&backends.queue),
-                    shortcuts: Arc::clone(&backends.shortcuts),
+                    queue: Arc::clone(&queue),
+                    shortcuts: Arc::clone(&shortcuts),
                 },
             )
         });
-        backends.shortcuts.signal_on(server.clone());
+        shortcuts.signal_on(server.clone());
         Served {
             client,
-            queue: Arc::clone(&backends.queue),
-            portals: Portals {
-                links: domicile_host::links::Links::default(),
-                agents: domicile_agents::Door::new(
-                    Arc::clone(&backends.queue),
-                    None,
-                    Arc::new(|| 0),
-                    domicile_agents::PATIENCE,
-                    domicile_agents::Accessibility {
-                        enabled: Box::new(|| true),
-                        enable: Box::new(|_| {}),
-                    },
-                ),
-                backends,
-                shots: crate::portals::Shots::none(),
-                shell_dialog: domicile_portal_screenshot::ShellDialog::default(),
-                recordings: None,
-            },
+            queue,
+            shortcuts,
             dialogs,
             bound,
             _server: server,
@@ -693,11 +669,11 @@ mod tests {
         create_session(&served.client);
         let bound = bind_through_the_dialog(&served);
 
-        served.portals.answer(bound.id, PortalAnswer::Pressed);
+        served.shortcuts.pressed(bound.id);
         let (member, id, pressed_at) = fired(&mut heard);
         assert_eq!((member.as_str(), id.as_str()), ("Activated", "talk"));
         thread::sleep(Duration::from_millis(50));
-        served.portals.answer(bound.id, PortalAnswer::Released);
+        served.shortcuts.released(bound.id);
         let (member, id, released_at) = fired(&mut heard);
 
         assert_eq!((member.as_str(), id.as_str()), ("Deactivated", "talk"));
@@ -713,15 +689,15 @@ mod tests {
         let mut heard = MessageStream::from(served.client.clone());
         create_session(&served.client);
         let bound = bind_through_the_dialog(&served);
-        served.portals.answer(bound.id, PortalAnswer::Pressed);
+        served.shortcuts.pressed(bound.id);
         fired(&mut heard);
 
-        served.portals.let_go_of_held_shortcuts();
+        served.shortcuts.let_go_of_everything();
         let (member, id, _) = fired(&mut heard);
         assert_eq!((member.as_str(), id.as_str()), ("Deactivated", "talk"));
 
-        served.portals.answer(bound.id, PortalAnswer::Released);
-        served.portals.answer(bound.id, PortalAnswer::Pressed);
+        served.shortcuts.released(bound.id);
+        served.shortcuts.pressed(bound.id);
         let (member, _, _) = fired(&mut heard);
         assert_eq!(member, "Activated", "the late release ended nothing");
     }

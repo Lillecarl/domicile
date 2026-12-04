@@ -1,0 +1,24 @@
+[package]
+name = "domicile-portal-global-shortcuts"
+description = "The GlobalShortcuts portal: chords an application holds while it is not focused, which the shell grabs and the user reviews."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-host = { path = "../../core/host" }
+domicile-portal = { path = "../core" }
+domicile-protocol = { path = "../../core/protocol" }
+tracing = "0.1"
+zbus.workspace = true
+# Spawns and waits on zbus's runtime. Adds no crates: zbus already runs on it.
+zruntime = { version = "0.2", default-features = false, features = ["helper"] }
+
+[dev-dependencies]
+domicile-portal = { path = "../core", features = ["testing"] }
+tempfile.workspace = true
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

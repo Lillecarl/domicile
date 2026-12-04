@@ -547,6 +547,7 @@ dependencies = [
  "domicile-portal-dynamic-launcher",
  "domicile-portal-email",
  "domicile-portal-file-chooser",
+ "domicile-portal-global-shortcuts",
  "domicile-portal-inhibit",
  "domicile-portal-input-capture",
  "domicile-portal-lockdown",
@@ -583,7 +584,6 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-scanner",
  "zbus",
- "zruntime",
 ]
 
 [[package]]
@@ -809,6 +809,19 @@ dependencies = [
  "domicile-protocol",
  "tracing",
  "zbus",
+]
+
+[[package]]
+name = "domicile-portal-global-shortcuts"
+version = "0.0.0"
+dependencies = [
+ "domicile-host",
+ "domicile-portal",
+ "domicile-protocol",
+ "tempfile",
+ "tracing",
+ "zbus",
+ "zruntime",
 ]
 
 [[package]]

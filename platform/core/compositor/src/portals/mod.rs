@@ -45,7 +45,6 @@ use crate::notifications::NotificationServer;
 use domicile_eis::barriers::Zone;
 use domicile_eis::Eis;
 
-mod global_shortcuts;
 mod recording;
 
 use domicile_portal::queue::Queue;
@@ -57,6 +56,7 @@ use domicile_portal_background::{Background, RunningApps};
 use domicile_portal_dynamic_launcher::DynamicLauncher;
 use domicile_portal_email::{Email, Open};
 use domicile_portal_file_chooser::FileChooser;
+use domicile_portal_global_shortcuts::{GlobalShortcuts, Shortcuts};
 use domicile_portal_inhibit::{Inhibit, Inhibitors};
 use domicile_portal_input_capture::InputCapture;
 use domicile_portal_lockdown::Lockdown;
@@ -70,7 +70,6 @@ use domicile_portal_screenshot::{Screenshot, Shoot, Shots};
 use domicile_portal_settings::{color_scheme, Appearance, Settings};
 use domicile_portal_usb::Usb;
 use domicile_portal_wallpaper::{Pictures, Wallpaper};
-use global_shortcuts::{GlobalShortcuts, Shortcuts};
 
 use domicile_portal::OBJECT_PATH;
 

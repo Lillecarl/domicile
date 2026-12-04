@@ -1,0 +1,13 @@
+{
+  "description": "The GlobalShortcuts portal: chords an application holds while it is not focused, which the shell grabs and the user reviews.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-global-shortcuts",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

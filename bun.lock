@@ -244,6 +244,10 @@
       "name": "@domicile-desktop/portal-file-chooser",
       "version": "0.0.0",
     },
+    "platform/portals/global-shortcuts": {
+      "name": "@domicile-desktop/portal-global-shortcuts",
+      "version": "0.0.0",
+    },
     "platform/portals/inhibit": {
       "name": "@domicile-desktop/portal-inhibit",
       "version": "0.0.0",
@@ -2443,6 +2447,8 @@
     "@domicile-desktop/portal-email": ["@domicile-desktop/portal-email@workspace:platform/portals/email"],
 
     "@domicile-desktop/portal-file-chooser": ["@domicile-desktop/portal-file-chooser@workspace:platform/portals/file-chooser"],
+
+    "@domicile-desktop/portal-global-shortcuts": ["@domicile-desktop/portal-global-shortcuts@workspace:platform/portals/global-shortcuts"],
 
     "@domicile-desktop/portal-inhibit": ["@domicile-desktop/portal-inhibit@workspace:platform/portals/inhibit"],
 

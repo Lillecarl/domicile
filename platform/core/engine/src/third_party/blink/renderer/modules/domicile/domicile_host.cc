@@ -1558,7 +1558,7 @@ void DomicileHost::RouteInput() {
   input_listeners_.push_back(wheel);
 }
 
-void DomicileHost::AppPressed(HTMLAppElement& app, const String& app_id) {
+bool DomicileHost::AppPressed(HTMLAppElement& app, const String& app_id) {
   // A popup's window rather than the popup: a click on a menu is a click on
   // the window it belongs to.
   const String window = WindowOf(app_id);
@@ -1570,6 +1570,7 @@ void DomicileHost::AppPressed(HTMLAppElement& app, const String& app_id) {
   if (takes) {
     FocusAppKeyboard(window);
   }
+  return takes;
 }
 
 String DomicileHost::KeyboardWindowOf(const String& app_id) const {

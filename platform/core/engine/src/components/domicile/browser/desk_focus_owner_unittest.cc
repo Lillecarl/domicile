@@ -900,6 +900,18 @@ TEST(DeskFocusOwnerTest, AHeldChordCarriesItsOwnSerial) {
   EXPECT_EQ(world.chord_serials(), std::vector<DeskFocus::Serial>({chord}));
 }
 
+// Content hands a press to its widget after PressLanded returns. A key the
+// press released goes after that, so it cannot reach the renderer first.
+TEST(DeskFocusOwnerTest, AKeyAPressReleasesGoesOnceThePressWent) {
+  World world;
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  world.owner().PressLanded(press, Landed::kGuest, base::DoNothing());
+  EXPECT_TRUE(world.delivered().empty());
+  world.owner().PressFinished();
+  EXPECT_EQ(world.delivered().size(), 1u);
+}
+
 // The runs above are worth something only if keys do wait.
 TEST(DeskFocusInterleavingTest, KeysWaitInTheRuns) {
   int waited = 0;

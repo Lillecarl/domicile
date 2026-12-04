@@ -44,7 +44,8 @@
 #
 # and the page heard `domicile-focus-requested`, cancelable and bubbling, for
 # `term` three times, and `domicile-key-delivered`, bubbling, for `term` once:
-# the key, not its release.
+# the key, not its release. The page itself hears no `keydown`: the engine
+# sends a window's keys.
 #
 # HOW IT CAN FAIL. NEGATIVE=1 draws the same two boxes as `<div>`s and drives
 # the same input. The page hears the press -- it says so -- and not one of the
@@ -238,8 +239,8 @@ wanted = [
     "pointer_leave term",
 ]
 asked = page.count('"GUARD focus-requested term bubbles=true cancelable=true"')
-if '"GUARD keydown KeyA"' not in page:
-    print("the page never heard the key (%s), so the harness delivered no key event and the key lines decide nothing" % page)
+if '"GUARD keydown KeyA"' in page:
+    print("the page heard the key that term had the keyboard for (%s): the engine sends a window's keys, and the page must not see them" % page)
 elif asked != 3:
     print("the page heard %d cancelable, bubbling `domicile-focus-requested` for term where the three presses owed three (%s)" % (asked, page))
 elif page.count('"GUARD key-delivered') != 1 or '"GUARD key-delivered term bubbles=true"' not in page:

@@ -55,8 +55,10 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # AdBlocker 31, AdBlockRequestType 1, AgentClipboards 6, CosmeticStylesheet 3, SitePrivacy 7,
 # LinkTracking 4, DeviceDetails 4, AdBlockerScriptlets 3, AdBlockerDecide 7,
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3,
-# BeginFrameTime 5, DeskFocus 9.
+# BeginFrameTime 5, DeskFocus 13.
 #
+# 1239, and it was 1235 — where on the shell a press takes the focus is four
+# DeskFocus cases. Before that
 # 1235, and it was 1226 — when a press moves a desk's focus is nine DeskFocus
 # cases. Before that
 # 1226, and it was 1221 — begin frames that never name a vsync ahead of them
@@ -432,7 +434,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1235
+FLOOR=1239
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

@@ -1820,7 +1820,10 @@ source_set("desk_focus") {
     "browser/desk_focus.h",
   ]
 
-  public_deps = [ "//base" ]
+  public_deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
 }
 
 # The lone modifier taps the shell grabs (a tap of Super alone), from aura's

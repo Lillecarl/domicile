@@ -32,7 +32,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DomicileDisplayRegions 28, DomicileDeskTargeter 4, PlaceholderStage 3,
 # SystemCall 10, PortalRequest 5, FileChoice 15, DisplayCapture 12,
 # CapturedFourcc 1, DisplayCaptureTarget 4, HeldChords 6, ForwardedKeys 5,
-# FocusAsks 6, SitePermissions 10, ControlChannel 46, DeviceChoices 10,
+# FocusAsks 6, SitePermissions 10, ControlChannel 47, DeviceChoices 10,
 # SurfaceFrames 11,
 # SurfaceHolds 8, SinkRemakes 3, GuestDialogs 6, SurfaceSubmits 5,
 # SurfaceBacklog 7, PrivatePages 3, ShellOrigin 6, AppRoots 4, AppChannel 5,
@@ -72,8 +72,10 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DebugPipeRules 23, CssSelectors 14, PageElements 10, NewestSender 3,
 # PageTargets 5, ShellContentSecurityPolicy 5, EngineFlags 7, LoginFields 5,
 # LoginPage 4, HistoryImport 4, FileAccessAsks 3, DeskDownloads 3,
-# PointerButtons 4, DeskFocus 13.
+# PointerButtons 4, DeskFocus 15.
 #
+# 1755, and it was 1752 — a locked desk is two DeskFocus cases and one
+# ControlChannel case. Before that
 # 1752, and it was 1748 — where on the shell a press takes the focus is four
 # more DeskFocus cases. Before that
 # 1748, and it was 1739 — when a press moves a desk's focus is nine DeskFocus
@@ -545,7 +547,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1752
+FLOOR=1755
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

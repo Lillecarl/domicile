@@ -5,7 +5,8 @@ an `<app>` routes its own input.
 It answers `hello` with a `welcome`, then describes two windows: `term`, whose
 surface is 400x200, and `menu`, a popup over it that grabbed the pointer. It
 answers every `focus_app` and `focus_chrome` with the `focus_changed` a real
-compositor sends, except the second `focus_app`, whose answer never comes, and
+compositor sends, except the second `focus_app`, whose answer never comes,
+`lock` and `unlock` with the `locked` it sends, and
 prints every line the browser writes -- `said: {...}` -- which is what the
 guard reads: the pointer, wheel and key messages the engine sent, in the order
 it sent them, in the client's surface coordinates.
@@ -77,6 +78,8 @@ def answer(connection, line, asks):
         # A key is typed while this one's answer is on its way.
         if len(asks) != 2:
             send(connection, {"type": "focus_changed", "app_id": message.get("app_id")})
+    elif message.get("type") in ("lock", "unlock"):
+        send(connection, {"type": "locked", "locked": message["type"] == "lock"})
 
 
 def serve(path):

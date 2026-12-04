@@ -55,6 +55,12 @@ BrowserProfilesSink& BrowserProfilesSlot() {
   return *sink;
 }
 
+// Storage for SetDeskLockedSink's callback.
+DeskLockedSink& DeskLockedSlot() {
+  static base::NoDestructor<DeskLockedSink> sink;
+  return *sink;
+}
+
 // Storage for SetSpellcheckSink's callback.
 SpellcheckSink& SpellcheckSlot() {
   static base::NoDestructor<SpellcheckSink> sink;
@@ -1863,6 +1869,11 @@ void SetAgentInputSink(AgentInputSink sink) {
 void SetAgentHoldsSink(AgentHoldsSink sink) {
   CHECK(AgentHoldsSlot().is_null() || sink.is_null());
   AgentHoldsSlot() = std::move(sink);
+}
+
+void SetDeskLockedSink(DeskLockedSink sink) {
+  CHECK(DeskLockedSlot().is_null() || sink.is_null());
+  DeskLockedSlot() = std::move(sink);
 }
 
 void SetSpellcheckSink(SpellcheckSink sink) {

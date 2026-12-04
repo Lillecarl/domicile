@@ -51,9 +51,18 @@ on:
         type: string
         default: stable
 
-# One at a time and none thrown away: each run publishes its own commit.
+# What release-in-flight.sh tells a release from a dry run by.
+run-name: ${{ !inputs.release && github.event.head_commit.message || inputs.dry_run && 'Release dry run' || 'Release' }}
+
+# A concurrency group holds one pending run, and a newer run evicts it. So
+# pushes, releases and each dry run have their own group: a push only evicts
+# an older push, whose commit the newer one's alpha supersedes, and nothing
+# evicts a release or a dry run. A release and a push never publish to npm at
+# once: `publish` and `release` share a job group, and a push skips `publish`
+# while a release is queued or running (release-in-flight.sh), so it never
+# waits in that group to evict the release's `release` job.
 concurrency:
-  group: publish-packages
+  group: ${{ !inputs.release && 'publish-packages' || inputs.dry_run && format('publish-packages-dry-run-{0}', github.run_id) || 'publish-packages-release' }}
   cancel-in-progress: false
 
 # An OIDC token only in the jobs that publish, both in the `publish`
@@ -64,10 +73,33 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  # A push's alpha waits for no release: it is skipped while one is queued or
+  # running, and the next push publishes main's tip.
+  release-in-flight:
     if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: find
+        run: |
+          run="$(.github/scripts/release-in-flight.sh)"
+          [ -z "$run" ] || echo "::notice::release run $run is in flight: skipping this alpha"
+          echo "run=$run" >>"$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  publish:
+    needs: release-in-flight
+    if: ${{ !inputs.release && needs.release-in-flight.outputs.run == '' }}
+    runs-on: ubuntu-latest
     environment: publish
+    concurrency:
+      group: publish-packages-npm
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -165,6 +197,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: publish
+    # With `publish`: one of them publishes to npm at a time. A dry run
+    # publishes nothing, so it waits on neither. Job and run groups share one
+    # namespace, so this differs from the run's own group.
+    concurrency:
+      group: ${{ inputs.dry_run && format('publish-packages-npm-dry-run-{0}', github.run_id) || 'publish-packages-npm' }}
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: write

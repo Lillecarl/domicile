@@ -41,8 +41,11 @@ on:
   # and would then run any commit's scripts with DOMICILE_BUILDS_TOKEN. To
   # publish again after a failure, re-run stable.yml's failed jobs.
 
+# A call's group is its caller's run's: a release and a dry run of one commit
+# each build, and neither evicts the other while it waits. A push or pull
+# request evicts only an older one of its ref.
 concurrency:
-  group: distro-packages-${{ inputs.ref || github.ref }}
+  group: distro-packages-${{ inputs.ref && format('{0}-{1}', inputs.ref, github.run_id) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

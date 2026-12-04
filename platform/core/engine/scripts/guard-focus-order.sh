@@ -12,13 +12,15 @@
 #   guard-focus-order.sh /build/chromium/src overlay-keeps
 #   guard-focus-order.sh /build/chromium/src popup-key
 #   guard-focus-order.sh /build/chromium/src stale-request
+#   guard-focus-order.sh /build/chromium/src inhibited-chord
 #
 # guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
 # guard-focus-stale-app.sh, guard-focus-app-gone.sh,
 # guard-focus-release-then-key.sh, guard-focus-touch-scroll.sh,
 # guard-focus-chrome-button.sh, guard-focus-field-keeps.sh,
 # guard-focus-locked-page.sh, guard-focus-overlay-keeps.sh,
-# guard-focus-popup-key.sh and guard-focus-stale-request.sh call this; their
+# guard-focus-popup-key.sh, guard-focus-stale-request.sh and
+# guard-focus-inhibited-chord.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
 # the control. BUSY_MS sets how long the shell takes to answer a press (300
 # when not set).
@@ -49,7 +51,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | page-then-key | stale-app | app-gone | release-then-key | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps | popup-key | stale-request) ;;
+  app-then-key | page-then-key | stale-app | app-gone | release-then-key | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps | popup-key | stale-request | inhibited-chord) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -106,6 +108,15 @@ wait_for_line() { # $1 tries, $2 pattern, $3 file
 # shell's renderer.
 ROUND=0
 [ "$CASE" = "page-then-key" ] && ROUND=1
+# Only inhibited-chord grabs chords, and only its positive run has `term`
+# hold a shortcuts inhibitor.
+CHORDS=0
+STAND_IN=()
+if [ "$CASE" = "inhibited-chord" ]; then
+  CHORDS=1
+  STAND_IN+=(--keys)
+  [ "$NEGATIVE" != "1" ] && STAND_IN+=(--inhibit)
+fi
 
 python3 "$SCRIPTS/guard-webview-guest-page.py" --port 0 >"$HTTP_LOG" 2>&1 &
 STARTED+=($!)
@@ -119,7 +130,7 @@ PORT="$(served_port "$HTTP_LOG")" || {
 }
 
 python3 "$SCRIPTS/guard-app-routes-input-compositor.py" --socket "$CONTROL" \
-  >"$SOCKET_LOG" 2>&1 &
+  "${STAND_IN[@]}" >"$SOCKET_LOG" 2>&1 &
 STARTED+=($!)
 wait_for_line 240 "listening on" "$SOCKET_LOG" || {
   annotate_from "$NAME: the compositor stand-in never listened on $CONTROL" "$SOCKET_LOG"
@@ -129,7 +140,7 @@ wait_for_line 240 "listening on" "$SOCKET_LOG" || {
 "$CHROMIUM/$OUT/chrome" \
   --ozone-platform=headless \
   --disable-gpu \
-  --app="domicile://shell/?busy=${BUSY_MS:-300}&round=$ROUND&src=http://127.0.0.1:$PORT/page" \
+  --app="domicile://shell/?busy=${BUSY_MS:-300}&round=$ROUND&chords=$CHORDS&src=http://127.0.0.1:$PORT/page" \
   --domicile-shell-root="$SCRIPTS" \
   --domicile-shell-module="guard-focus-order.js" \
   --domicile-control-socket="$CONTROL" \
@@ -223,6 +234,7 @@ guest_keys = sum(1 for line in engine if line.startswith("guest-keydown code=Key
 shell_keys = engine.count("keydown KeyA")
 field_keys = engine.count("field-keydown")
 popup_keys = engine.count("popup-keydown")
+shortcuts = [line[len("shortcut "):] for line in engine if line.startswith("shortcut ")]
 control = os.environ["NEGATIVE"] == "1"
 case = os.environ["CASE"]
 
@@ -359,6 +371,20 @@ elif case == "stale-request":
         verdict("a key after the person pressed the page stayed with the page, though the shell asked for term after that press (%s)" % said, None)
     else:
         verdict(None, "A STALE REQUEST TOOK THE KEYS FROM A NEWER PRESS: %s. The shell asked for term in answer to an older press, and the owner granted it over the press in the page" % said)
+elif case == "inhibited-chord":
+    said = "term was sent %d key presses of `a`, the shell heard the shortcuts %s; the driver saw %s" % (
+        keys_to_term, shortcuts, drive)
+    if drive.get("typed-on-term") is None or keys_to_term < 1:
+        verdict(None, "term never had the keys (%s), so no window could hold the chords" % said)
+    elif control:
+        if keys_to_term == 1 and sorted(shortcuts) == ["Alt+a", "Ctrl+a"]:
+            verdict("with no inhibitor both chords reached the shell, and term got only the plain key (%s)" % said, None)
+        else:
+            verdict(None, "with no inhibitor the shell did not get both chords alone (%s), so a quiet positive run proves nothing" % said)
+    elif shortcuts == ["Alt+a"] and keys_to_term == 2:
+        verdict("under term's inhibitor the chord grabbed whileInhibited reached the shell, and the other went to term (%s)" % said, None)
+    else:
+        verdict(None, "A CHORD GRABBED WHILEINHIBITED DID NOT PASS THE INHIBITOR, OR ANOTHER DID: %s. The browser gave term every chord, or none" % said)
 elif case == "app-gone":
     if keys_to_term + shell_keys != 2:
         verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))

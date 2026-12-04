@@ -43,6 +43,12 @@
 // Below them, a taskbar entry for `term` at 0,700 100x40. A click on it gives
 // `term` the keyboard with `focusApp("term")`, as a shell's taskbar does.
 //
+// `?chords=1` grabs two chords for the desktop, as a shell's bindings do:
+// `Alt+a` `whileInhibited`, its way back from a VM viewer, and `Ctrl+a`
+// plain.
+//
+//   GUARD shortcut <chord>    a grabbed chord fired on this document
+//
 // The engine's document calls `HostShell` once the module loads.
 
 export const HostShell = (_root, desktop) => {
@@ -56,6 +62,7 @@ export const HostShell = (_root, desktop) => {
   const source = parameters.get("src");
   const busy = Number(parameters.get("busy") ?? "300");
   const round = parameters.get("round") === "1";
+  const chords = parameters.get("chords") === "1";
   if (source === null) {
     throw new Error("guard-focus-order: ?src= is required");
   }
@@ -116,6 +123,13 @@ export const HostShell = (_root, desktop) => {
   document.addEventListener("keydown", (event) => {
     say(`keydown ${event.code}`);
   });
+  if (chords) {
+    desktop.grabShortcut("Alt+a", true);
+    desktop.grabShortcut("Ctrl+a");
+    desktop.addEventListener("shortcut", (event) => {
+      say(`shortcut ${event.chord}`);
+    });
+  }
   document.addEventListener("focusin", (event) => {
     say(`focusin ${event.target.localName}`);
   });

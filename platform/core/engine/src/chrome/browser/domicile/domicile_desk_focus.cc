@@ -217,13 +217,13 @@ class ShellPageFocus : public content::DomicileFocusOwner,
                  << "\" has the keyboard; the key stays on the page";
     }
     // The desktop's chords come before the window, as a Wayland compositor
-    // runs its bindings before the client, unless the window inhibits them.
-    // Matched as WebViewGuest::PreHandleKeyboardEvent matches a guest's keys.
-    // TODO(domicile): a chord grabbed `whileInhibited` still reaches the
-    // shell from an inhibiting window; the registry does not record it yet.
-    const bool claimed = pressed && !key.repeat && !window.empty() &&
-                         !inhibiting_.contains(window) &&
-                         ShortcutRegistry::Get().Press(chord, ShellPage());
+    // runs its bindings before the client, unless the window inhibits them:
+    // then only a chord grabbed `whileInhibited` does. Matched as
+    // WebViewGuest::PreHandleKeyboardEvent matches a guest's keys.
+    const bool claimed =
+        pressed && !key.repeat && !window.empty() &&
+        ShortcutRegistry::Get().Press(chord, ShellPage(),
+                                      inhibiting_.contains(window));
     const WindowKeys::Decision decision = keys_.Decide(key, window, claimed);
     if (decision.route != WindowKeys::Route::kPage) {
       ShortcutRegistry::Get().SetModifiers(held);

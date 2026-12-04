@@ -681,9 +681,10 @@ class MODULES_EXPORT DomicileHost final
   void ResolveChords();
   // The chord grabbed by name that `press` is, or empty.
   String ChordFor(const DomicilePress& press) const;
-  // Gives `press` back to the browser process unless a chord grabbed by name
-  // is still on it.
-  void UngrabUnclaimed(const DomicilePress& press);
+  // Tells the browser process whether `press` is the desktop's, and whether
+  // under an inhibitor, from every chord grabbed by name on it: gives it back
+  // once none is.
+  void Regrab(const DomicilePress& press);
   // Whether the window with the keyboard holds a shortcuts inhibitor, so the
   // desktop's chords are its keys.
   bool KeyboardWindowInhibitsShortcuts() const;
@@ -691,7 +692,7 @@ class MODULES_EXPORT DomicileHost final
   // so the gestures it grabs go to that window. Called after each change to
   // the keyboard window or to a window's inhibitor.
   void TellWhetherTheKeyboardWindowInhibits();
-  // Whether `press` is a chord a grab passed `whileInhibited` for.
+  // Whether `press` is a chord any grab passed `whileInhibited` for.
   bool StaysWhileInhibited(const DomicilePress& press) const;
   // Tells the browser process whether this page takes taps of `modifier`,
   // and whether under an inhibitor, from every name grabbed on it.

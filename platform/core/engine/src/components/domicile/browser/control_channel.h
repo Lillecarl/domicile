@@ -126,8 +126,9 @@ void SetDeskLockedSink(DeskLockedSink sink);
 // window has the keys. See chrome/browser/domicile/domicile_desk_focus.h.
 struct DeskFocusLine {
   enum class Kind {
-    // The shell gave `window` the keys (`focusApp`), or took them (empty).
-    kShellFocused,
+    // The shell asks to give `window` the keys (`focusApp`), or to take them
+    // (empty), having handled every input up to `serial`.
+    kRequested,
     // The compositor moved its keyboard to `window`, or to the shell (empty).
     kCompositorFocused,
     // `window` holds a shortcuts inhibitor, or let it go (`inhibits`).
@@ -135,9 +136,10 @@ struct DeskFocusLine {
     // `window` left the desk.
     kClosed,
   };
-  Kind kind = Kind::kShellFocused;
+  Kind kind = Kind::kRequested;
   std::string window;
   bool inhibits = false;
+  uint64_t serial = 0;
 
   friend bool operator==(const DeskFocusLine&, const DeskFocusLine&) = default;
 };
@@ -222,8 +224,8 @@ class ControlChannel : public mojom::ControlChannel {
   void InvokeNotificationAction(uint32_t id,
                                 const std::string& action) override;
   void ReplyToNotification(uint32_t id, const std::string& text) override;
-  void FocusApp(const std::string& app_id) override;
-  void FocusChrome() override;
+  void FocusApp(const std::string& app_id, uint64_t serial) override;
+  void FocusChrome(uint64_t serial) override;
   void SyncFrames() override;
   void WarpPointer(double x,
                    double y,
@@ -270,6 +272,9 @@ class ControlChannel : public mojom::ControlChannel {
   // From the owner: tells the page that `app_id`'s window got a key press
   // that types.
   void TellKeyDelivered(const std::string& app_id);
+  // From the owner: tells the page that it refused its ask for `app_id`'s
+  // window, or for the shell (empty).
+  void TellFocusRefused(const std::string& app_id);
   void PointerMotion(const std::string& app_id,
                      double x,
                      double y,
@@ -298,6 +303,7 @@ class ControlChannel : public mojom::ControlChannel {
  private:
   // Tells the desk's focus owner `line`, if the browser set a sink.
   void TellDeskFocus(const DeskFocusLine& line);
+  void AskForKeys(const std::string& window, uint64_t serial);
 
   // THE SOCKET IS EXPECTED TO BE MISSING AT FIRST, AND THAT IS THE LAUNCH
   // ORDER RATHER THAN A FAULT. The browser has to be running before the

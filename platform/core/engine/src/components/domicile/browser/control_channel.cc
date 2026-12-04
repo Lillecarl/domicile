@@ -525,10 +525,8 @@ bool ForThisProcess(const wire::HostLine& line) {
 
 }  // namespace
 
-void ControlChannel::FocusApp(const std::string& app_id) {
-  SendFocus(app_id);
-  TellDeskFocus(
-      {.kind = DeskFocusLine::Kind::kShellFocused, .window = app_id});
+void ControlChannel::FocusApp(const std::string& app_id, uint64_t serial) {
+  AskForKeys(app_id, serial);
 }
 
 // Words to match and nothing else: the message asks the compositor what in
@@ -655,9 +653,21 @@ void ControlChannel::ReplyToNotification(uint32_t id,
   SendMessage(std::move(message));
 }
 
-void ControlChannel::FocusChrome() {
-  SendFocus(std::string());
-  TellDeskFocus({.kind = DeskFocusLine::Kind::kShellFocused});
+void ControlChannel::FocusChrome(uint64_t serial) {
+  AskForKeys(std::string(), serial);
+}
+
+// The owner decides an ask by the input it follows and sends what it grants
+// itself, after the keys and focus it decided before. With no owner the ask
+// goes as it is.
+void ControlChannel::AskForKeys(const std::string& window, uint64_t serial) {
+  if (DeskFocusSlot().is_null()) {
+    SendFocus(window);
+    return;
+  }
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kRequested,
+                 .window = window,
+                 .serial = serial});
 }
 
 void ControlChannel::SyncFrames() {
@@ -1821,6 +1831,12 @@ void ControlChannel::SendKey(const std::string& app_id,
 void ControlChannel::TellKeyDelivered(const std::string& app_id) {
   if (client_) {
     client_->WindowKeyDelivered(app_id);
+  }
+}
+
+void ControlChannel::TellFocusRefused(const std::string& app_id) {
+  if (client_) {
+    client_->FocusRefused(app_id);
   }
 }
 

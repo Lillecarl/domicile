@@ -1724,7 +1724,7 @@ void DomicileHost::AppPointerAxis(const String& app_id,
 void DomicileHost::FocusAppKeyboard(const String& app_id) {
   keyboard_app_ = app_id;
   if (EnsureBound()) {
-    channel_->FocusApp(app_id);
+    channel_->FocusApp(app_id, 0);
   }
   TellWhetherTheKeyboardWindowInhibits();
 }
@@ -1732,7 +1732,7 @@ void DomicileHost::FocusAppKeyboard(const String& app_id) {
 void DomicileHost::FocusChromeKeyboard() {
   keyboard_app_ = String();
   if (EnsureBound()) {
-    channel_->FocusChrome();
+    channel_->FocusChrome(0);
   }
   TellWhetherTheKeyboardWindowInhibits();
 }
@@ -2407,6 +2407,13 @@ void DomicileHost::WindowKeyDelivered(const String& app_id) {
   if (HTMLAppElement* app = AppElement(app_id)) {
     app->DispatchEvent(*Event::CreateBubble(AtomicString(kKeyDelivered)));
   }
+}
+
+// The page set `keyboard_app_` when it asked. The keyboard did not move, so
+// the page's keys go where the compositor last said it was.
+void DomicileHost::FocusRefused(const String& app_id) {
+  keyboard_app_ = focused_window_;
+  TellWhetherTheKeyboardWindowInhibits();
 }
 
 void DomicileHost::FocusChanged(const String& app_id) {

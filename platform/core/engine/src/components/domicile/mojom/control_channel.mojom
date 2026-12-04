@@ -406,8 +406,10 @@ interface ControlChannel {
   ReplyToNotification(uint32 id, string text);
 
   // Which window has the keyboard. FocusChrome takes it back to the page.
-  FocusApp(string app_id);
-  FocusChrome();
+  // `serial` is the newest input the page handled before it asked. The desk's
+  // focus owner refuses the ask when a press after that input moved the focus.
+  FocusApp(string app_id, uint64 serial);
+  FocusChrome(uint64 serial);
 
   // The page renders `<app frame>`, so the compositor may sync frames until
   // the page starts again. Without it, a page that sets `frame` some other
@@ -870,6 +872,11 @@ interface ControlChannelClient {
   // `domicile-key-delivered` on its `<app>`. Names no key, so typed text stays
   // the window's.
   WindowKeyDelivered(string app_id);
+
+  // The desk's focus owner refused the page's FocusApp for `app_id`, or its
+  // FocusChrome (empty): a press newer than the ask moved the focus. The
+  // keyboard stays where the compositor last said it was.
+  FocusRefused(string app_id);
 
   // A client asked for the keyboard and has not been given it. The shell
   // decides: the compositor forwards the request with the seat where it was,

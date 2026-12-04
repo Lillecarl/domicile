@@ -11,13 +11,14 @@
 #   guard-focus-order.sh /build/chromium/src locked-page
 #   guard-focus-order.sh /build/chromium/src overlay-keeps
 #   guard-focus-order.sh /build/chromium/src popup-key
+#   guard-focus-order.sh /build/chromium/src stale-request
 #
 # guard-focus-app-then-key.sh, guard-focus-page-then-key.sh,
 # guard-focus-stale-app.sh, guard-focus-app-gone.sh,
 # guard-focus-release-then-key.sh, guard-focus-touch-scroll.sh,
 # guard-focus-chrome-button.sh, guard-focus-field-keeps.sh,
-# guard-focus-locked-page.sh, guard-focus-overlay-keeps.sh and
-# guard-focus-popup-key.sh call this; their
+# guard-focus-locked-page.sh, guard-focus-overlay-keeps.sh,
+# guard-focus-popup-key.sh and guard-focus-stale-request.sh call this; their
 # headers say what each case asserts and what its control is. NEGATIVE=1 runs
 # the control. BUSY_MS sets how long the shell takes to answer a press (300
 # when not set).
@@ -48,7 +49,7 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 case "$CASE" in
-  app-then-key | page-then-key | stale-app | app-gone | release-then-key | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps | popup-key) ;;
+  app-then-key | page-then-key | stale-app | app-gone | release-then-key | touch-scroll | chrome-button | field-keeps | locked-page | overlay-keeps | popup-key | stale-request) ;;
   *)
     annotate "guard-focus-order: no case named '$CASE'"
     exit 2
@@ -183,6 +184,9 @@ elif [ "$CASE" = "popup-key" ]; then
   elif [ "${PLAIN:-0}" = "1" ]; then
     DRIVE+=(--plain)
   fi
+elif [ "$CASE" = "stale-request" ]; then
+  DRIVE+=(--busy "${BUSY_MS:-300}")
+  [ "$NEGATIVE" = "1" ] && DRIVE+=(--alone)
 fi
 python3 "$SCRIPTS/guard-focus-order-drive.py" "${DRIVE[@]}" >"$DRIVE_LOG" 2>&1 || {
   annotate_from "$NAME: the input could not be driven" "$DRIVE_LOG"
@@ -341,6 +345,20 @@ elif case == "popup-key":
         verdict(None, "the popup's field did not hear a key typed a second after it opened (%s), so a quiet positive run proves nothing" % said)
     else:
         verdict(None, "A KEY TYPED AS A POPUP OPENED WENT TO THE WINDOW UNDER IT: %s. The press on the popup button left term the keys until the shell's click handler took them" % said)
+elif case == "stale-request":
+    if drive.get("page-pressed") != "false webview":
+        verdict(None, "the press in the page did not give it the focus (%s), so there was no focus to keep" % said)
+    elif keys_to_term + guest_keys != 1:
+        verdict(None, "the one key reached term %d times and the page %d times (%s), so the harness lost or doubled it" % (keys_to_term, guest_keys, said))
+    elif control:
+        if keys_to_term == 1:
+            verdict("with no press after the taskbar entry, term got the key the entry asked for (%s)" % said, None)
+        else:
+            verdict(None, "the taskbar entry asked for term with no press after it, and the page still got the key (%s), so a quiet positive run proves nothing" % said)
+    elif guest_keys == 1:
+        verdict("a key after the person pressed the page stayed with the page, though the shell asked for term after that press (%s)" % said, None)
+    else:
+        verdict(None, "A STALE REQUEST TOOK THE KEYS FROM A NEWER PRESS: %s. The shell asked for term in answer to an older press, and the owner granted it over the press in the page" % said)
 elif case == "app-gone":
     if keys_to_term + shell_keys != 2:
         verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))

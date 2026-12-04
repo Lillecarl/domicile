@@ -56,6 +56,11 @@ Cases:
                 written at once, the shell busy --busy ms first. With --plain
                 the unmarked popup button instead. With --wait a second
                 between that press and the key.
+  stale-request a press on `term`, then one in the page, so the page has the
+                focus; then a press on the shell's taskbar entry for `term`,
+                whose click asks for `term`, and a press in the page, written
+                at once, the shell busy --busy ms first; a second later the
+                key `a`. With --alone no press in the page after the entry.
 """
 
 import argparse
@@ -77,6 +82,8 @@ OVER_THE_FIELD = (320, 620)
 # The popup buttons: one marked `domicile-focus="takes"`, one plain.
 ON_THE_MARKED_OPENER = (500, 620)
 ON_THE_PLAIN_OPENER = (610, 620)
+# The shell's taskbar entry for `term`.
+ON_THE_TASKBAR_ENTRY = (50, 720)
 # Long enough for the shell's renderer and the browser to settle a focus
 # change on a loaded `crux`; the guards read the state after it.
 SETTLE_SECONDS = 1.0
@@ -342,6 +349,21 @@ def popup_key(driver, busy_ms, plain, wait):
     driver.settled("typed")
 
 
+def stale_request(driver, busy_ms, alone):
+    driver.run(press(ON_TERM))
+    driver.settled("term-pressed")
+    driver.run(press(IN_THE_PAGE))
+    driver.settled("page-pressed")
+    driver.evaluate("busyFor(%d)" % busy_ms)
+    events = press(ON_THE_TASKBAR_ENTRY)
+    if not alone:
+        events += press(IN_THE_PAGE)
+    driver.run_at_once(events)
+    driver.settled("pressed")
+    driver.run(key_a())
+    driver.settled("typed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -359,6 +381,7 @@ def main():
             "locked-page",
             "overlay-keeps",
             "popup-key",
+            "stale-request",
         ],
         required=True,
     )
@@ -382,6 +405,7 @@ def main():
     parser.add_argument("--open", action="store_true", help="locked-page only")
     parser.add_argument("--plain", action="store_true", help="popup-key only")
     parser.add_argument("--wait", action="store_true", help="popup-key only")
+    parser.add_argument("--alone", action="store_true", help="stale-request only")
     arguments = parser.parse_args()
 
     driver = Driver(connect(shell_target(arguments.port)))
@@ -405,6 +429,8 @@ def main():
         overlay_keeps(driver, arguments.busy, arguments.under)
     elif arguments.case == "popup-key":
         popup_key(driver, arguments.busy, arguments.plain, arguments.wait)
+    elif arguments.case == "stale-request":
+        stale_request(driver, arguments.busy, arguments.alone)
     else:
         chrome_presses(driver, arguments.field)
     driver.connection.close()

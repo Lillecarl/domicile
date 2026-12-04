@@ -71,6 +71,24 @@ If the right fix needs the engine, make the engine change in the same pull
 request. See [RELEASES.md](/platform/core/engine/docs/RELEASES.md) for how
 CI builds and pins it.
 
+## Keep package policies narrow
+
+A package's `policy` lists what its code may use, and every entry added is one
+the owner signs ([PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md)). Ask for the
+narrowest policy the code truly needs:
+
+- Before adding an entry, check whether rewriting the code removes the need,
+  and rewrite it if so: call a global by name rather than hand it on, pass a
+  value in rather than reach for `process` or `window`, destructure what a
+  module exports rather than bind the whole module, use a shared helper rather
+  than one entry per file.
+- Name the exact program, variable or address, never a wildcard (`{}`) the
+  code could avoid.
+- Do the rewrite in the pull request that would add the entry, not a
+  follow-up.
+- Never give up functionality to narrow a policy. An entry the code genuinely
+  needs is fine, with a why that says so.
+
 ## Release notes
 
 Every pull request adds a line to the `_Unreleased_` entry of
@@ -169,6 +187,7 @@ every TS file you write or modify.
 
 | Doc | Load when |
 |---|---|
+| [/docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md) | You add or change an entry in a package's `package.json` `policy`, or code that needs one. Keep it as narrow as the code truly needs, and rewrite code rather than widen a policy. |
 | [/docs/guidelines/LOGGING.md](/docs/guidelines/LOGGING.md) | You add, change or remove a log line, or write to stderr or the console. Quiet by default, a level and subsystem on every line, which logger each part uses, and what may print bare. |
 | [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `domicile-*` crates under `platform/`, `test/chrome` and `test/client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
 | [/docs/guidelines/REACT.md](/docs/guidelines/REACT.md) | You author or modify a component, hook, or JSX. No `className`/`style` prop, Phosphor icon imports, wrapping `@base-ui/react`, the error-boundary contract, and never suppress `useExhaustiveDependencies`. |

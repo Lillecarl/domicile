@@ -52,6 +52,26 @@ or given a new why (`test/security/src/policy-changes.ts`). A new policy key
 needs a describer there, or a note that it is no security matter: the types
 won't build without one.
 
+## Keep it narrow
+
+Each entry is a capability the owner vouches for by signing it, so a policy
+asks only for what the code genuinely needs:
+
+- **Rewrite before you widen.** If the code can do the same job without the
+  use, change the code instead of adding the entry. For example, call
+  `console.error` by name rather than default a parameter to `console`, pass
+  `argv` in rather than read `process.argv`, destructure `readFile` from
+  `node:fs` rather than bind the module, write out a list rather than
+  generate it with a token-pasting macro, and share one test helper rather
+  than add an entry to every test that stubs a prototype.
+- **Name the exact thing.** A program, variable, address or call by its
+  name, never `{}` where the code could name it.
+- **In the same pull request.** The rewrite goes in the pull request that
+  would add the entry, so the entry is never signed in the meantime.
+- **Without losing anything.** Never drop or weaken a feature to narrow a
+  policy. A use the code truly needs gets its entry, with a why that says
+  what it is for.
+
 ## Layers and clusters
 
 Written by hand and checked by [test/architecture](/test/architecture/README.md)

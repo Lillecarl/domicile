@@ -60,6 +60,19 @@ DeskLockedSink& DeskLockedSlot() {
   return *sink;
 }
 
+// Storage for SetDeskFocusSink's callback.
+DeskFocusSink& DeskFocusSlot() {
+  static base::NoDestructor<DeskFocusSink> sink;
+  return *sink;
+}
+
+// Every channel alive, oldest first, for ControlChannel::ForPage. Touched on
+// the channels' own sequence only.
+std::vector<ControlChannel*>& LiveChannels() {
+  static base::NoDestructor<std::vector<ControlChannel*>> channels;
+  return *channels;
+}
+
 // Storage for SetSpellcheckSink's callback.
 SpellcheckSink& SpellcheckSlot() {
   static base::NoDestructor<SpellcheckSink> sink;
@@ -229,6 +242,7 @@ ControlChannel::ControlChannel(
       receiver_(this, std::move(receiver)),
       read_buffer_(
           base::MakeRefCounted<net::IOBufferWithSize>(kReadBufferSize)) {
+  LiveChannels().push_back(this);
   // The page going away takes this with it; nothing else owns it.
   receiver_.set_disconnect_handler(
       base::BindOnce([](ControlChannel* self) { delete self; },
@@ -278,6 +292,7 @@ ControlChannel::ControlChannel(
 }
 
 ControlChannel::~ControlChannel() {
+  std::erase(LiveChannels(), this);
   ui::DeskInputMethod::Get().RemoveChannel(input_method_);
   ui::DeskCursorImageSource::Get().RemoveListener(cursor_);
   DeskPointer::Get().RemoveListener(pointer_);
@@ -511,7 +526,9 @@ bool ForThisProcess(const wire::HostLine& line) {
 }  // namespace
 
 void ControlChannel::FocusApp(const std::string& app_id) {
-  SendMessage(ForApp("focus_app", app_id));
+  SendFocus(app_id);
+  TellDeskFocus(
+      {.kind = DeskFocusLine::Kind::kShellFocused, .window = app_id});
 }
 
 // Words to match and nothing else: the message asks the compositor what in
@@ -639,7 +656,8 @@ void ControlChannel::ReplyToNotification(uint32_t id,
 }
 
 void ControlChannel::FocusChrome() {
-  SendMessage(Typed("focus_chrome"));
+  SendFocus(std::string());
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kShellFocused});
 }
 
 void ControlChannel::SyncFrames() {
@@ -810,10 +828,7 @@ void ControlChannel::KeyboardWindowInhibitsShortcuts(bool inhibits) {
 void ControlChannel::Key(const std::string& app_id,
                          uint32_t keycode,
                          bool pressed) {
-  base::DictValue message = ForApp("key", app_id);
-  message.Set("keycode", static_cast<int>(keycode));
-  message.Set("pressed", pressed);
-  SendMessage(std::move(message));
+  SendKey(app_id, keycode, pressed);
 }
 
 void ControlChannel::PointerMotion(const std::string& app_id,
@@ -1327,6 +1342,9 @@ void ControlChannel::Handle(wire::HostLineAppDesktopId line) {
 
 template <>
 void ControlChannel::Handle(wire::HostLineAppInhibitsShortcuts line) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kInhibits,
+                 .window = line.app_id,
+                 .inhibits = line.inhibits});
   client_->AppInhibitsShortcuts(line.app_id, line.inhibits);
 }
 
@@ -1392,6 +1410,7 @@ void ControlChannel::Handle(wire::HostLineAppUrgent line) {
 
 template <>
 void ControlChannel::Handle(wire::HostLineAppClosed line) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kClosed, .window = line.app_id});
   client_->AppClosed(line.app_id);
 }
 
@@ -1643,6 +1662,8 @@ void ControlChannel::Handle(wire::HostLineLocked line) {
 // missing field.
 template <>
 void ControlChannel::Handle(wire::HostLineFocusChanged line) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kCompositorFocused,
+                 .window = line.app_id.value_or(std::string())});
   client_->FocusChanged(line.app_id.value_or(std::string()));
 }
 
@@ -1765,18 +1786,43 @@ void SetAgentInputSink(AgentInputSink sink) {
   AgentInputSlot() = std::move(sink);
 }
 
-void SetDeskFocusSink(DeskFocusSink sink) {}
+void SetDeskFocusSink(DeskFocusSink sink) {
+  CHECK(DeskFocusSlot().is_null() || sink.is_null());
+  DeskFocusSlot() = std::move(sink);
+}
 
 // static
+// The newest: a reloading shell's new channel can bind before the old one
+// goes.
 ControlChannel* ControlChannel::ForPage(const Page& page) {
+  const std::vector<ControlChannel*>& channels = LiveChannels();
+  for (auto it = channels.rbegin(); it != channels.rend(); ++it) {
+    if ((*it)->page_ == page) {
+      return *it;
+    }
+  }
   return nullptr;
 }
 
-void ControlChannel::SendFocus(const std::string& app_id) {}
+void ControlChannel::SendFocus(const std::string& app_id) {
+  SendMessage(app_id.empty() ? Typed("focus_chrome")
+                             : ForApp("focus_app", app_id));
+}
 
 void ControlChannel::SendKey(const std::string& app_id,
                              uint32_t keycode,
-                             bool pressed) {}
+                             bool pressed) {
+  base::DictValue message = ForApp("key", app_id);
+  message.Set("keycode", static_cast<int>(keycode));
+  message.Set("pressed", pressed);
+  SendMessage(std::move(message));
+}
+
+void ControlChannel::TellDeskFocus(const DeskFocusLine& line) {
+  if (!DeskFocusSlot().is_null()) {
+    DeskFocusSlot().Run(page_, line);
+  }
+}
 
 void SetDeskLockedSink(DeskLockedSink sink) {
   CHECK(DeskLockedSlot().is_null() || sink.is_null());

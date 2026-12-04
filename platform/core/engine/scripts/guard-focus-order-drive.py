@@ -139,15 +139,19 @@ class Driver:
     def __init__(self, connection):
         self.connection = connection
         self.next_id = 1
+        # What the driver waits on, for a timeout to name.
+        self.waiting_on = ""
 
     def run(self, events):
         """Send each event and wait for its answer before the next."""
         for method, params in events:
+            self.waiting_on = method
             self.check(command(self.connection, self.take_id(), method, params))
 
     def run_at_once(self, events):
         """Write every event, then read every answer."""
         waiting = set()
+        self.waiting_on = ", ".join(method for method, _ in events)
         for method, params in events:
             identifier = self.take_id()
             send(
@@ -162,6 +166,7 @@ class Driver:
                 self.check(answer)
 
     def evaluate(self, expression):
+        self.waiting_on = "Runtime.evaluate(%s)" % expression
         answer = command(
             self.connection,
             self.take_id(),
@@ -434,6 +439,17 @@ def main():
     arguments = parser.parse_args()
 
     driver = Driver(connect(shell_target(arguments.port)))
+    try:
+        play(driver, arguments)
+    except TimeoutError:
+        sys.exit(
+            "the engine did not answer %s in time: a key it holds for good,"
+            " or a renderer that hangs" % driver.waiting_on
+        )
+    driver.connection.close()
+
+
+def play(driver, arguments):
     if arguments.case == "app-then-key":
         app_then_key(driver, arguments.at_once)
     elif arguments.case == "page-then-key":
@@ -460,7 +476,6 @@ def main():
         inhibited_chord(driver)
     else:
         chrome_presses(driver, arguments.field)
-    driver.connection.close()
 
 
 if __name__ == "__main__":

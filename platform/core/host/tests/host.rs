@@ -567,6 +567,7 @@ fn a_window_says_what_it_is_called_when_the_client_says_it() {
             owner: OWNER,
             toplevel_id: LISTED.to_string(),
             frame: 0,
+            transient_for: None,
         })
     );
     // An unchanged title sends nothing.
@@ -607,6 +608,7 @@ fn a_window_says_which_desktop_entry_it_is_when_the_client_says_it() {
             owner: OWNER,
             toplevel_id: LISTED.to_string(),
             frame: 0,
+            transient_for: None,
         })
     );
     // An unchanged id sends nothing.
@@ -815,6 +817,7 @@ fn a_window_is_announced_when_it_first_draws_with_what_its_client_said_before() 
             owner: OWNER,
             toplevel_id: LISTED.to_string(),
             frame: 0,
+            transient_for: None,
         },
         HostMessage::AppMinSize {
             app_id: app.clone(),
@@ -918,7 +921,9 @@ fn a_dialog_whose_parent_closes_belongs_to_its_grandparent() {
 }
 
 #[test]
-fn what_a_window_said_before_drawing_follows_its_announcement() {
+fn what_a_window_said_before_drawing_comes_with_its_announcement() {
+    // Its parent in the announcement itself: a chrome hears each message on
+    // its own, and would place the dialog before it heard of the parent.
     // Also the replay a chrome that arrives late hears.
     let mut host = Host::new();
     let parent = drawn(&mut host);
@@ -932,22 +937,20 @@ fn what_a_window_said_before_drawing_follows_its_announcement() {
 
     let announced = host.windows.app_mapped(&dialog, mapped());
 
+    assert!(matches!(
+        &announced[0],
+        HostMessage::AppAppeared { transient_for, .. } if *transient_for == Some(parent)
+    ));
     assert_eq!(
         announced[1..],
-        [
-            HostMessage::AppTransientFor {
-                app_id: dialog.clone(),
-                transient_for: Some(parent),
-            },
-            HostMessage::AppUrgent {
-                app_id: dialog,
-                urgent: true,
-            },
-        ]
+        [HostMessage::AppUrgent {
+            app_id: dialog,
+            urgent: true,
+        }]
     );
     assert!(host.windows.open_apps().ends_with(&[
+        announced[0].clone(),
         announced[1].clone(),
-        announced[2].clone(),
         HostMessage::FocusChanged { app_id: None },
     ]));
 }
@@ -1005,6 +1008,7 @@ fn a_chrome_that_arrives_late_is_told_about_every_window_already_open() {
             owner: OWNER,
             toplevel_id: LISTED.to_string(),
             frame: 0,
+            transient_for: None,
         },
         HostMessage::AppAppeared {
             app_id: second,
@@ -1016,6 +1020,7 @@ fn a_chrome_that_arrives_late_is_told_about_every_window_already_open() {
             owner: OWNER,
             toplevel_id: LISTED.to_string(),
             frame: 0,
+            transient_for: None,
         },
     ]
     .into_iter()
@@ -1029,6 +1034,7 @@ fn a_chrome_that_arrives_late_is_told_about_every_window_already_open() {
         owner: OWNER,
         toplevel_id: LISTED.to_string(),
         frame: 0,
+        transient_for: None,
     }))
     // Then the focus holder: the chrome, since no app has focus.
     .chain(std::iter::once(HostMessage::FocusChanged { app_id: None }))

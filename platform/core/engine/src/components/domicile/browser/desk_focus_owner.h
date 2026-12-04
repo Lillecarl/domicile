@@ -127,9 +127,10 @@ class DeskFocusOwner {
   bool locked_ = false;
   // Whether the last key press went past the page, so its character does.
   bool char_taken_ = false;
-  // The window the compositor last gave its keyboard, as far as the owner
-  // knows, or empty for the shell.
-  std::string compositor_window_;
+  // The window that has the compositor's keyboard now, or empty for the
+  // shell: by what the owner sent and what the compositor said, as each
+  // arrived.
+  std::string compositor_now_;
   // The windows that hold a shortcuts inhibitor.
   std::set<std::string> inhibiting_;
 };

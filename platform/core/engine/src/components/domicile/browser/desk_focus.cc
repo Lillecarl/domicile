@@ -3,6 +3,7 @@
 
 #include "components/domicile/browser/desk_focus.h"
 
+#include <algorithm>
 #include <iterator>
 #include <optional>
 #include <utility>
@@ -102,8 +103,10 @@ std::optional<DeskFocus::Step> DeskFocus::Next() {
     } else if (const auto* request =
                    std::get_if<RequestMark>(&waiting_.front())) {
       step = Step{.kind = Step::Kind::kGrant, .grant = Decide(*request)};
-    } else if (auto* line = std::get_if<CompositorMark>(&waiting_.front())) {
-      Focused(std::move(line->window));
+    } else if (const auto* line =
+                   std::get_if<CompositorMark>(&waiting_.front())) {
+      Focused(line->window);
+      step = Step{.kind = Step::Kind::kCompositor, .window = line->window};
     } else {
       const PressMark& press = std::get<PressMark>(waiting_.front());
       if (press.state != PressMark::State::kSettled) {
@@ -171,11 +174,13 @@ void DeskFocus::FocusWindow(std::string window) {
 }
 
 void DeskFocus::CompositorFocused(std::string window) {
-  if (!waiting_.empty()) {
-    waiting_.push_back(CompositorMark{.window = std::move(window)});
-    return;
-  }
-  Focused(std::move(window));
+  waiting_.push_back(CompositorMark{.window = std::move(window)});
+}
+
+bool DeskFocus::CompositorMoveWaits() const {
+  return std::ranges::any_of(waiting_, [](const auto& entry) {
+    return std::holds_alternative<CompositorMark>(entry);
+  });
 }
 
 void DeskFocus::Focused(std::string window) {

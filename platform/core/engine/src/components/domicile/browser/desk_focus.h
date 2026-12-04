@@ -83,11 +83,14 @@ class DeskFocus {
       kKey,
       // A focus request was decided.
       kGrant,
+      // The compositor's own move of its keyboard to `window` took its turn.
+      kCompositor,
     };
     Kind kind = Kind::kPress;
     bool focuses = false;
     KeyId key = 0;
     Grant grant;
+    std::string window;
 
     bool operator==(const Step&) const = default;
   };
@@ -135,8 +138,12 @@ class DeskFocus {
 
   // The compositor moved its keyboard to `window`, or to the shell (empty),
   // on its own: a window opened, or the one with the keys closed. A page that
-  // has the keys keeps them. Keys that wait go where the focus was.
+  // has the keys keeps them. It takes its turn after the inputs before it, so
+  // keys that wait go where the focus was. `Next` gives it.
   void CompositorFocused(std::string window);
+
+  // Whether a move of the compositor's own waits for its turn in `Next`.
+  bool CompositorMoveWaits() const;
 
   // `window` left the desk. If it has the keys, the shell takes them, for the
   // keys that wait too.
@@ -168,7 +175,7 @@ class DeskFocus {
     Serial serial = 0;
   };
 
-  // The compositor focused `window` while keys waited.
+  // The compositor focused `window`.
   struct CompositorMark {
     std::string window;
   };

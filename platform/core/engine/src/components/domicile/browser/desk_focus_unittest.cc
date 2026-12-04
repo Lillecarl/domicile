@@ -151,6 +151,27 @@ TEST(DeskFocusTest, AWindowThatClosesGivesTheKeysBack) {
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
+// The shell took the window off its page, as on a switch of workspace: keys
+// for it would go where nobody sees them.
+TEST(DeskFocusTest, AWindowThatLeavesThePageGivesTheKeysBack) {
+  DeskFocus desk;
+  desk.FocusWindow("term");
+  desk.WindowLeftPage("foot");
+  EXPECT_EQ(desk.KeyWindow(), "term");
+  desk.WindowLeftPage("term");
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
+TEST(DeskFocusTest, AWindowLeavingThePageTakesNoKeysFromAPage) {
+  DeskFocus desk;
+  desk.PressStarted();
+  desk.PressLanded(Landed::kGuest);
+  desk.WindowLeftPage("term");
+  // The page still has them, so a window the compositor focuses gets none.
+  desk.CompositorFocused("foot");
+  EXPECT_EQ(desk.KeyWindow(), "");
+}
+
 TEST(DeskFocusTest, TheShellCanTakeTheKeysBack) {
   DeskFocus desk;
   desk.FocusWindow("term");

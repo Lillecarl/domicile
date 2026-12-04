@@ -251,6 +251,7 @@ shell_keys = engine.count("keydown KeyA")
 field_keys = engine.count("field-keydown")
 popup_keys = engine.count("popup-keydown")
 shortcuts = [line[len("shortcut "):] for line in engine if line.startswith("shortcut ")]
+pressed = [line[len("pressed "):] for line in engine if line.startswith("pressed ")]
 control = os.environ["NEGATIVE"] == "1"
 case = os.environ["CASE"]
 
@@ -299,6 +300,8 @@ elif case == "field-keeps":
             verdict("a press on term took the keyboard from the shell's text field (%s)" % said, None)
         else:
             verdict(None, "a press on term left the key with the field (it heard %d; %s), so a quiet positive run proves nothing" % (field_keys, said))
+    elif len(pressed) < 4:
+        verdict(None, "the shell heard %d presses, not the field's and three more (%s), so the keys may have had no press to race" % (len(pressed), pressed))
     elif field_keys == 3 and guest_keys == 0 and keys_to_term == 0 and drive.get("typed") == "true input":
         verdict("three keys typed as the shell's background and buttons were pressed reached its text field (%s)" % said, None)
     else:
@@ -339,6 +342,8 @@ elif case == "chrome-button":
             verdict(None, "a press on the shell's text field did not give it the focus (%s), so a quiet positive run proves nothing" % drive)
     elif drive.get("page-pressed-again") != "false webview":
         verdict(None, "the second press in the page did not give it the focus back (%s)" % drive)
+    elif pressed.count("button") < 2:
+        verdict(None, "the shell heard %s, not a press on each of its two buttons, so a quiet run proves nothing" % pressed)
     else:
         took = [step for step in ("button-pressed", "toolbar-button-pressed") if drive.get(step) != "false webview"]
         if took:

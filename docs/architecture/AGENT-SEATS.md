@@ -11,8 +11,8 @@ at the computer ([AGENTS.md](../AGENTS.md)). The `browser_` and `app_` tools
 act by ref and need no seat.
 
 UX mockup: violet agent cursor with its name, a ring and name tag on held
-windows, a "Yours now · Give back" strip, and held windows listed in the bar
-pill.
+windows, a "You're using this window" banner with Give back, and held
+windows listed in the bar pill.
 
 ## Design
 
@@ -24,7 +24,7 @@ pill.
   The compositor decides its pointer target and focus. It has no devices: the
   MCP server drives it.
 - **A seat holds windows.** An agent seat holds the windows it focused,
-  clicked or opened. The user's seat holds every other window.
+  clicked, typed in, acted on by ref or opened. The user's seat holds every other window.
 
 ### One `wl_seat` per client
 
@@ -77,24 +77,60 @@ it does to a client. It asks the browser instead:
 - Keys go to the page the agent last clicked or focused, as evdev codes
   through the desk's keyboard layout: a key down, the character it types,
   and a key up.
+- A page an agent's keyboard is in runs as shown wherever the shell puts its
+  window, `display: none` on a workspace nobody is looking at included: it
+  draws, runs its frames and timers, and is `visible` to its scripts, until
+  the keyboard leaves. Each `devtools` call does the same for its page until
+  it answers. A page nobody draws presents no frame, so a `devtools`
+  `Page.captureScreenshot` also lists its window as captured (`isCaptured`)
+  until it answers, as the desktop's own screenshot of a window does. A shell
+  lays a captured window out, where nobody sees it if it must, and the picture
+  is the page's next frame. A shell that ignores `isCaptured` leaves the
+  screenshot waiting until it times out.
+- A page that runs as shown is still not laid out while its shell hides it,
+  and the agent's click at one of its elements, by the box DevTools gives it,
+  misses. So a shell lays out the hidden browser windows an agent may drive:
+  manganese, those a seat holds and those an agent opened while any agent is
+  let in, under the wallpaper (`unseenOf`). A browser window the user opened
+  that an agent first clicks into, on a workspace nobody is looking at, is
+  laid out only once the agent's keyboard follows that click, so that first
+  click by ref still misses.
+- A popup an agent's input opens, such as a `<select>`'s list, grabs nothing
+  of the user's: no mouse capture, and the shell's view hands it none of the
+  user's keys (patch 0311). Upstream's grab sent the user's next click
+  anywhere to the popup, which only closed it and focused the agent's page.
+  The agent's keys still reach it through its page. Upstream still closes
+  it when the user presses in its page, when its page loses a focus the
+  user gave it, or when another popup opens over the same shell.
 - A drag that starts from an agent's press is carried page to page by the
   browser, never as a platform drag that would move the user's pointer
   (patch 0277).
 - The browser answers each ask with `agent_input_reached`: the window it
   reached, or why it refused. The compositor holds the agent's next steps
   until it does, so the agent's tool call answers with the real outcome.
-- The person wins here too. The browser watches the user's own pointer and
-  keys; a press or key in a window an agent holds is reported with
-  `person_in_agents_window`, and the compositor takes it from the agent, as
-  it does for a client window.
+- The person wins here too. The browser watches the user's own presses and
+  the keys a page gets (`WebViewGuest`'s `KeyDelivered`); one in a window an
+  agent holds is reported with `person_in_agents_window`, and the compositor
+  takes it from the agent, as it does for a client window. Their pointer
+  moving over it takes nothing (`TakenBy` in
+  `components/domicile/browser/agent_seat_takeover.h`).
 
 ### Taking over
 
-- The user wins. Their click or key in a window an agent holds moves it to
-  the user's seat at once. Any agent's next raw call there, or in its
-  popups, fails with "the user took over this window"; refs keep working.
-  Focusing another window of the same app only moves the agent's keyboard
-  off; it takes nothing.
+- The user wins, on real use only. Their click, touch, or key the window
+  gets moves it to the user's seat at once. Any agent's next raw call there,
+  or in its popups, fails with "the user took over this window"; refs keep
+  working.
+- Focus alone takes nothing. The shell's focus moving onto a native window
+  an agent is in leaves the user's keyboard waiting outside the app, so the
+  agent keeps it; their first key that isn't a modifier or a repeat, or
+  their press, sends it in. Alt-Tab passing over a window, or the shell's
+  own chords, take nothing. The keyboard also goes in once the agent leaves.
+- The user's pointer moving or scrolling over a native window moves the
+  agent's pointer off while it is there, since a client has one pointer
+  focus, but takes nothing. Agent refs survive the scroll: a browser ref is
+  scrolled into view and measured when the agent acts on it, and an app ref
+  is an AT-SPI action.
 - A taken window is recorded on the seat it was taken from, so it frees up
   when that agent leaves or the window closes.
 - **Give back** returns it. **Take over** in the bar pill's list does the
@@ -103,9 +139,33 @@ it does to a client. It asks the browser instead:
   does not take the user's focus. The compositor knows it by the process
   that `exec` started, or a descendant of it, and sends the seats before it
   announces the window, so `heldBy` is set when the shell first sees it. A
-  shell opens such a window without focusing it. Manganese still focuses one
+  shell opens such a window without focusing it. Manganese opens a tiled one
+  in a group of its own beside the user's, so it shows, and still focuses one
   that opens on an empty workspace, where the user's keyboard has nowhere
   else to be.
+- A URL an agent opens gets a new browser window. The engine lists it with
+  `agent` set, so the shell opens it unfocused, and answers its id; `domicile`
+  then puts the seat's keyboard in it, as `focus_window` does.
+
+### Asking for a window
+
+An agent refused a window the user is in, or took, asks for it:
+
+- `ask_for_window` runs `domicile ask-for-window --agent <session> <id>
+  <why>`. The compositor puts `asking: { window, why }` on the seat and
+  answers the call when the user does, or after two minutes.
+- The shell shows the ask on the window and answers with
+  `domicile.seats.answer(seat, window, handOver)`. Before handing over it
+  moves the user's keyboard off the window, since a client has one keyboard
+  focus. Handing over also gives back a taken window.
+- Not now refuses the agent, and its next ask for that window within a
+  minute, so it can't nag. The ask ends when the agent leaves or the window
+  closes.
+- Person wins still holds: the user's next click or key in the window takes
+  it back. Until then a native window is lent: the user's pointer passes
+  over it without entering it, so the agent's pointer keeps it, and their
+  click there only takes it back. A browser window isn't: the browser takes
+  the agent's input apart from the user's.
 
 ### Clipboard
 
@@ -115,15 +175,47 @@ user's clipboard. Clipboard managers (data control) and the clipboard
 history see only the user's. An agent's selection ends with its session. Copying
 between them is explicit: a future `clipboard_read` / `clipboard_write` tool.
 
+Browser windows share the engine's one process clipboard, so the engine keeps
+an agent's apart:
+
+- A page an agent seat last pressed or keyed in, by DevTools or at a desk
+  position, copies to and pastes from that seat's own in-memory clipboard
+  (`AgentClipboards`, patch 0289). The user's press or key there gives the
+  page back the desktop's.
+- `domicile mcp` sends its input methods with `devtools --agent <session>`,
+  so the engine knows the seat. DevTools sent with no seat (`domicile
+  devtools` by hand) copies to the desktop's.
+- The compositor never sees an agent's browser copies. They end with its
+  session (`agent_input` `gone`), and are not shared with its native windows'
+  selection.
+
+### File choosers
+
+A file request an agent's input sets off is the agent's to answer, never a
+picker in the user's shell: an `<input type="file">`, a page's
+`showOpenFilePicker()` or `showSaveFilePicker()`, or a download's save.
+
+- Each browser window's page remembers who last pressed or keyed in it: an
+  agent (DevTools input or its seat) or the person. A request made while an
+  agent did is held for the agent; the shell gets no
+  `domicile-file-chooser`.
+- The agent reads it with `Domicile.fileChooser` and answers it with
+  `Domicile.chooseFiles`, the engine's own `devtools` methods. A path that
+  isn't there is refused and the request keeps waiting. A newer request
+  cancels the older one.
+- MCP: an act that leaves the page waiting says so, and
+  `browser_choose_files` answers it.
+
 ### Shell primitives
 
 Any shell can build the mockup's UX from these:
 
 ```ts
-domicile.seats.list; // [{ id, name, pointer: {x, y} | undefined, focused, holds, taken }]
+domicile.seats.list; // [{ id, name, pointer: {x, y} | undefined, focused, holds, taken, asking }]
 window.heldBy; // agent seat id, or undefined for the user's
 domicile.seats.takeOver(windowId);
 domicile.seats.giveBack(windowId);
+domicile.seats.answer(seatId, windowId, handOver); // an agent's `asking`
 ```
 
 - `seats.list` lists agent seats only: the user's seat holds every window no
@@ -141,9 +233,24 @@ domicile.seats.giveBack(windowId);
 - `click`, `move_pointer`, `drag`, `scroll`, `key`, `type_text` and
   `focus_window` use the agent's seat. The 30-second wait remains only for X11
   windows.
-- `send_shell` stays on the user's seat behind the wait: shell commands act on
-  the user's focus.
-- `list_windows` adds `heldBy`.
+- Every tool that acts on a window takes an optional `window`; left out, it
+  is the window the agent's seat keyboard is in (`focused_by` in
+  `list-windows --json`), never the user's focus. The CLI does the same:
+  `--agent` with no `--window` acts on the agent's focus.
+- `send_shell` acts on a window the agent's seat holds, or on the agent's own
+  desk, and doesn't wait. `SystemRequest::SendShell` names the agent session,
+  and its words maybe `--window <id>`; the compositor fills in the seat's
+  focus when they name none, checks the seat holds it, and names it as the
+  shell knows it. The shell hears `agent` (the seat id) beside `window`. With
+  no window, only a page with a command marked `agent` hears it.
+- An agent keeps its windows off the user's workspace with a workspace of its
+  own: manganese takes an agent's `workspace <name>` as that, and opens every
+  window the agent's seat opens there without changing any screen. An agent
+  that chose none gets the last empty workspace no screen shows, so one that
+  never read the MCP instructions keeps out of the way too. `workspace
+  with_user` opens its windows beside the user's instead; the MCP's `open`
+  and `exec` send it for `show_to_user`, and `workspace own` otherwise.
+- `list_windows` adds `heldBy` and `focusedBy`.
 
 ## Key decisions
 
@@ -155,6 +262,11 @@ domicile.seats.giveBack(windowId);
 - **The browser routes an agent's input in browser windows**, because only
   it knows what is under a desk point inside the shell's surface. The
   compositor still owns the seat, and the browser answers each step.
+- **A window an agent works in stays shown**, because agents are most
+  useful on a workspace the user isn't watching, and a hidden page stalls.
+  The browser keeps it shown, so no shell has to draw it somewhere.
+- **An agent's file chooser skips the shell**, because the agent can't use a
+  picker drawn in the user's shell, and the picker would interrupt the user.
 - **The shell draws agent cursors**, because there is one hardware cursor
   plane per CRTC and the page already knows where windows are.
 
@@ -173,14 +285,21 @@ domicile.seats.giveBack(windowId);
 - [x] protocol and SDK: `seats`, `heldBy`, `takeOver`, `giveBack`
 - [x] MCP: raw tools on the agent seat
 - [x] MCP: `heldBy` in `list_windows` (`held_by`)
-- [x] manganese: agent cursor, ring and name tag, "Yours now · Give back"
-      strip, held windows in the agent pill
+- [x] manganese: agent cursor, ring and name tag, "You're using this
+      window" banner with Give back, held windows in the agent pill
 - [x] new windows from an agent's `open`/`exec` start held by it
 - [x] engine and compositor: an agent seat's pointer, buttons, scrolls,
       keys and drags reach browser windows at desk positions
       (`agent_input`, patch 0277); the shell refuses them; the user's press
       or key takes the window
 - [x] manganese: ring, name tag and cursor on browser windows too
+- [x] engine and MCP: an agent's copies and pastes in browser windows use
+      its own clipboard (patch 0289)
+- [x] engine and MCP: file choosers an agent's input opens wait for the
+      agent (`Domicile.fileChooser`, `Domicile.chooseFiles`,
+      `browser_choose_files`)
+- [x] an agent asks for a window the user is in (`ask_for_window`,
+      `asking`, `seats.answer`); manganese asks on the window
 
 ## Open questions
 

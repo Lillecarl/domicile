@@ -1,0 +1,2378 @@
+# Copyright 2026 Connor Prussin
+# SPDX-License-Identifier: MIT
+
+import("//testing/test.gni")
+
+# The browser-process half of Domicile's engine fork: brokering viz frame sinks
+# to a compositing producer that is not a renderer. See
+# docs/architecture/ENGINE-FORK.md in the Domicile repository.
+#
+# This deliberately does not depend on //content. It takes the
+# HostFrameSinkManager and the FrameSinkId allocator from whoever instantiates
+# it, which keeps the privilege where it belongs — with the embedder — and
+# keeps this testable without a browser.
+source_set("browser") {
+  sources = [
+    "browser/brokered_frame_sink.cc",
+    "browser/brokered_frame_sink.h",
+    "browser/display_capture.cc",
+    "browser/display_capture.h",
+    "browser/display_list.cc",
+    "browser/display_list.h",
+    "browser/external_surface_provider.cc",
+    "browser/external_surface_provider.h",
+    "browser/frame_sink_broker.cc",
+    "browser/frame_sink_broker.h",
+  ]
+
+  # //ui/display is here for `browser/display_list.cc` and for nothing else: a
+  # display::Display is what ozone's screen reads the monitors into, and
+  # turning that into what a wl_output states is the one piece of this target
+  # that is arithmetic rather than plumbing. It is still not //content.
+  public_deps = [
+    # Public so the browser's broker in //content, which depends only on this
+    # target, finds a display's window with it, and a browser window's page.
+    ":browser_window_capture_target",
+    ":browser_window_listing",
+    ":display_capture_target",
+    # Public for the same reason: //content fits a page's popup on its monitor.
+    ":desk_geometry",
+    # Public for the same reason: //content binds a page to the broker only if
+    # it is the shell.
+    ":shell_origin",
+    # Public for the same reason: //content gives the shell's restriction
+    # targets the id captures of the desk leave out.
+    "//components/viz/service/display/domicile:hidden_from_captures_id",
+    # Public for the same reason: //content sets the desk page's cursor on
+    # every monitor, where the targeter sends its events.
+    "//ui/aura/domicile:desk_targeter",
+    "//base",
+    "//components/domicile/mojom",
+    "//components/viz/common",
+    "//components/viz/host",
+    "//gpu/command_buffer/client",
+
+    # `browser/display_capture.cc` is a viz FrameSinkVideoConsumer, whose
+    # frames are media's.
+    "//media",
+    "//media/capture/mojom:video_capture_buffer",
+    "//media/mojo/mojom",
+    "//mojo/public/cpp/bindings",
+    "//services/viz/privileged/mojom/compositing",
+    "//ui/display",
+    "//ui/gfx",
+    "//ui/gfx/geometry",
+  ]
+
+  deps = [ ":window_frame" ]
+}
+
+# Which browser window's root frame sink shows a display, for a display
+# capture. A target of its own for :shell_windows' reason: the matching is
+# here with its tests, and the windows are read in //content.
+source_set("display_capture_target") {
+  sources = [
+    "browser/display_capture_target.cc",
+    "browser/display_capture_target.h",
+  ]
+
+  public_deps = [
+    "//components/viz/common",
+    "//ui/display",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# A browser window's own frame sink, for a capture of the window alone. A
+# target of its own for :display_capture_target's reason: the windows are
+# //chrome's, which sets the finder, and the broker in //content asks it.
+source_set("browser_window_capture_target") {
+  sources = [
+    "browser/browser_window_capture_target.cc",
+    "browser/browser_window_capture_target.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/viz/common",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# The browser windows a capture tool lists. A target of its own for
+# :browser_window_capture_target's reason: the windows are //chrome's, which
+# lists them, and the broker in //content watches the list.
+source_set("browser_window_listing") {
+  sources = [
+    "browser/browser_window_listing.cc",
+    "browser/browser_window_listing.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# Where a shell marks what shows a private page, for `private_areas`.
+source_set("private_areas") {
+  sources = [
+    "browser/private_areas.cc",
+    "browser/private_areas.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# Which browser window a page's notification came from. A target of its own
+# for :browser_window_capture_target's reason: the windows are //chrome's,
+# which sets the finder, and Chrome's notification bridge asks it.
+source_set("notification_window") {
+  sources = [
+    "browser/notification_window.cc",
+    "browser/notification_window.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The scheme's name, its one host, and the switch that points at the shell.
+#
+# Header-only and dependency-free on purpose. chrome/common needs it to register
+# the scheme in every process, and must not acquire //content to do that.
+# Which displays want a shell window, and which windows are left over.
+#
+# A TARGET OF ITS OWN so that //chrome/browser/domicile can have the answer
+# without taking the frame sink broker with it: `browser` above pulls viz, gpu
+# and mojo, and this is a set difference over display ids. It is the same split
+# `command_protocol` is on the other side of -- the decision here where it has
+# tests, the window it is carried out on over in //chrome, which is the only
+# place a Browser can be made.
+source_set("shell_windows") {
+  sources = [
+    "browser/shell_windows.cc",
+    "browser/shell_windows.h",
+  ]
+
+  deps = [ "//base" ]
+
+  public_deps = [
+    "//ui/display",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# The one page a desk is: its box, its scale, which display hosts it, and what
+# it is told it is on. See docs/architecture/ONE-PAGE-FOR-THE-DESK.md. A target
+# of its own for :shell_windows' reason: the arithmetic is here with its tests,
+# and the windows it places are in //chrome/browser/domicile.
+source_set("desk_geometry") {
+  sources = [
+    "browser/desk_geometry.cc",
+    "browser/desk_geometry.h",
+  ]
+
+  public_deps = [
+    "//ui/display",
+    "//ui/gfx/geometry",
+  ]
+
+  deps = [ "//cc/domicile:display_regions" ]
+}
+
+# Where the cursor goes when a page asks for it to be moved.
+#
+# A target of its own beside :shell_windows for the same reason that one is
+# one: the arithmetic and the refusals are here, where a test can reach them
+# with no browser and no window, and carrying it out is in
+# //chrome/browser/domicile, which is the only place a window's root can be
+# found. //ui/gfx/geometry and nothing else -- a rectangle and a point.
+source_set("pointer_warp") {
+  sources = [
+    "browser/pointer_warp.cc",
+    "browser/pointer_warp.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+}
+
+source_set("common") {
+  sources = [ "common/domicile_scheme.h" ]
+}
+
+# The switch a renderer started for Node.js in an Electron page carries.
+source_set("electron_node_switches") {
+  sources = [ "common/electron_node_switches.h" ]
+}
+
+# Electron apps' own schemes, which every process registers as it starts from
+# the switch the supervisor passes. Its own target beside :common, which is
+# Domicile's scheme and nothing else: the browser, the renderer and
+# chrome/common's scheme registration all read it, and it needs //base.
+source_set("electron_schemes") {
+  sources = [
+    "common/electron_schemes.cc",
+    "common/electron_schemes.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The cursors a client can ask for, and the codec between their wire names and
+# the enum.
+#
+# Its own target rather than part of :common, which is the scheme and nothing
+# else -- and this is wanted by two places that share nothing else: the browser
+# reading the compositor's socket, and Blink handing a name to the page. Header
+# only, and templated over the enum so the same list serves
+# `mojom::CursorShape` and its `-blink` variant without this depending on
+# either.
+source_set("cursor_shape") {
+  sources = [ "common/cursor_shape.h" ]
+
+  public_deps = [
+    ":wire_enums",
+    "//base",
+  ]
+}
+
+# Which way up a monitor is, and the wire names for it. The same shape as
+# :cursor_shape above and wanted by the same two places -- the browser reading
+# the compositor's socket, and Blink handing a name to the page. Header only,
+# and templated over the enum so the same list serves `mojom::DisplayTransform`
+# and its `-blink` variant without this depending on either.
+source_set("display_transform") {
+  sources = [ "common/display_transform.h" ]
+
+  public_deps = [
+    ":wire_enums",
+    "//base",
+  ]
+}
+
+# Which way round the desktop is drawn, and the wire names for it. The same
+# shape as :cursor_shape and :display_transform above and wanted by the same
+# two places -- the browser reading the compositor's socket, and Blink handing
+# a name to the page. Header only, and templated over the enum so the same list
+# serves `mojom::Theme` and its `-blink` variant without this depending on
+# either.
+source_set("theme") {
+  sources = [ "common/theme.h" ]
+
+  public_deps = [
+    ":wire_enums",
+    "//base",
+  ]
+}
+
+# The lists :cursor_shape, :display_transform and :theme expand, generated
+# from `domicile_protocol`'s JSON Schema by the SDK's `codegen/generate-wire.ts`
+# alongside `mojom/wire_enums.mojom`.
+source_set("wire_enums") {
+  sources = [ "common/wire_enums.h" ]
+}
+
+# The codecs between the `<webview>` element's mojom enums and the names a
+# shell reads and passes, generated from the SDK's lists in
+# `src/webview-element.ts` by its `codegen/generate-webview-names.ts`
+# alongside `mojom/web_view_names.mojom`. Wanted by the browser and by Blink's
+# element alike. Header only, and templated over the enum so the same codec
+# serves each enum and its `-blink` variant without this depending on either.
+source_set("web_view_names") {
+  sources = [ "common/web_view_names.h" ]
+
+  public_deps = [ "//base" ]
+}
+
+# The compositor's lines :control_channel reads, as structs, and their reader,
+# generated from `domicile_protocol`'s JSON Schema by the SDK's
+# `codegen/generate-wire.ts`. //base only, so its tests need no browser.
+source_set("host_lines") {
+  sources = [
+    "common/host_lines.cc",
+    "common/host_lines.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The lines the engine writes, as structs, and their writer, generated beside
+# :host_lines, whose structs it reuses. //base only, for :host_lines' reason.
+source_set("written_lines") {
+  sources = [
+    "common/written_lines.cc",
+    "common/written_lines.h",
+  ]
+
+  public_deps = [
+    ":host_lines",
+    "//base",
+  ]
+}
+
+# The command socket's requests and their reader, generated from
+# domicile-launch's schema.
+source_set("command_lines") {
+  sources = [
+    "common/command_lines.cc",
+    "common/command_lines.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The command socket's replies and their writer, generated beside
+# :command_lines.
+source_set("command_replies") {
+  sources = [
+    "common/command_replies.cc",
+    "common/command_replies.h",
+  ]
+
+  public_deps = [
+    ":command_lines",
+    "//base",
+  ]
+}
+
+# The Electron socket's lines electron-host writes and their reader, generated
+# from electron-host's schema.
+source_set("electron_lines") {
+  sources = [
+    "common/electron_lines.cc",
+    "common/electron_lines.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The engine's lines on the Electron socket and their writer, generated beside
+# :electron_lines.
+source_set("electron_events") {
+  sources = [
+    "common/electron_events.cc",
+    "common/electron_events.h",
+  ]
+
+  public_deps = [
+    ":electron_lines",
+    "//base",
+  ]
+}
+
+# Which LocalSurfaceId shows a synced frame. Wanted by the engine library,
+# which submits at it, and Blink's <app>, which embeds it.
+source_set("synced_frame") {
+  sources = [
+    "common/synced_frame.cc",
+    "common/synced_frame.h",
+  ]
+
+  public_deps = [ "//components/viz/common" ]
+
+  deps = [ "//base" ]
+}
+
+# The metadata of a frame showing a client's window. Wanted by both window
+# sinks: the engine library's and the browser-held one.
+source_set("window_frame") {
+  sources = [
+    "common/window_frame.cc",
+    "common/window_frame.h",
+  ]
+
+  public_deps = [ "//components/viz/common" ]
+}
+
+# Where each forwarded key's release goes, and which presses were taken as
+# chords. Header only and templated over the window id, for :held_chords'
+# reason.
+source_set("forwarded_keys") {
+  sources = [ "common/forwarded_keys.h" ]
+}
+
+# The grabbed chords the keyboard holds, each paired with its release. Header
+# only and templated over the press, so Blink keeps its own type and the tests
+# need no Blink.
+source_set("held_chords") {
+  sources = [ "common/held_chords.h" ]
+}
+
+# Which pointer move is the shell's own warp landing. Header only, for
+# :held_chords' reason.
+source_set("warp_landing") {
+  sources = [ "common/warp_landing.h" ]
+
+  public_deps = [ "//ui/gfx/geometry" ]
+}
+
+# Whether an origin is the shell's or an app's. Its own target for
+# :web_view_url's reason: the check needs no browser, so its tests need none
+# either.
+source_set("shell_origin") {
+  sources = [
+    "browser/shell_origin.cc",
+    "browser/shell_origin.h",
+  ]
+
+  public_deps = [ "//url" ]
+
+  deps = [
+    ":app_roots",
+    ":common",
+  ]
+}
+
+# Serving the shell over domicile://, from a directory or, for `domicile dev`,
+# a dev server.
+#
+# A target of its own rather than part of :browser, because this depends on
+# //content and :browser deliberately does not -- that is a property worth
+# keeping, and the things here that need content are its file loader and the
+# IO thread the dev server's socket is read on.
+source_set("shell_scheme") {
+  sources = [
+    "browser/shell_dev_server.cc",
+    "browser/shell_dev_server.h",
+    "browser/shell_url_loader_factory.cc",
+    "browser/shell_url_loader_factory.h",
+  ]
+
+  public_deps = [
+    ":app_roots",
+    ":common",
+    ":desk_lock",
+    ":shell_source",
+    "//base",
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//url",
+  ]
+}
+
+# Why a page's renderer went away, for a <webview> and the engine's report
+# of a dead shell. Its own target because it needs no browser, which is where
+# its tests are.
+source_set("render_process") {
+  sources = [
+    "browser/render_process.cc",
+    "browser/render_process.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+  ]
+}
+
+# Ends the engine when the shell's page loses its renderer, which only a bug
+# in Domicile does. Chrome's SadTabHelper calls it (patch 0124). Needs no
+# //content, so its tests need no browser.
+source_set("shell_death") {
+  sources = [
+    "browser/shell_death.cc",
+    "browser/shell_death.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//url",
+  ]
+
+  deps = [
+    ":common",
+    ":render_process",
+    ":web_view_names",
+  ]
+}
+
+# Which shell the browser is serving, for the life of the process.
+#
+# Its own target beside :shell_scheme rather than part of it, because it is the
+# half of serving a shell that needs neither //content nor a mojo pipe -- and
+# because it is what `domicile load-shell` writes to, so the thing that carries
+# that command in will want it without wanting a URLLoaderFactory. //base and
+# the switch names, which is all state about one directory and one filename can
+# need.
+source_set("shell_source") {
+  sources = [
+    "browser/shell_source.cc",
+    "browser/shell_source.h",
+  ]
+
+  public_deps = [
+    ":common",
+    "//base",
+  ]
+}
+
+# Swaps the shell for `load_shell` and puts the old one back when the new one
+# does not run, and relays what the shell's page says of its module from the
+# control channel. Its own target so both are tested without a window: the
+# command socket hands it a way to load the window, and this needs only //base.
+source_set("shell_swap") {
+  sources = [
+    "browser/shell_swap.cc",
+    "browser/shell_swap.h",
+  ]
+
+  public_deps = [
+    ":shell_source",
+    "//base",
+  ]
+}
+
+# The app modules the browser serves, by host. See
+# docs/architecture/APP-MODULES.md.
+#
+# Its own target for :shell_source's reason: the command socket adds to it and
+# the scheme reads it, and neither half needs the other's dependencies.
+source_set("app_roots") {
+  sources = [
+    "browser/app_roots.cc",
+    "browser/app_roots.h",
+  ]
+
+  public_deps = [
+    ":common",
+    "//base",
+  ]
+
+  # The host is a hash of the root.
+  deps = [ "//crypto" ]
+}
+
+# What a running engine can be told about the shell it serves, and the
+# addresses it is asked to hand that shell.
+#
+# Its own target beside :shell_source rather than part of it, because a line of
+# JSON and the state it names are two different things -- and because this is
+# the half of the command socket that can be tested with a string. What cannot
+# is in //chrome/browser/domicile, which is where the socket and the shell's
+# window are. //base, the switch names and //url to parse an address; no
+# //content and no socket.
+source_set("command_protocol") {
+  sources = [
+    "browser/command_protocol.cc",
+    "browser/command_protocol.h",
+  ]
+
+  public_deps = [
+    ":browser_profiles",
+    ":common",
+    ":extension_settings",
+    ":shell_source",
+    # What a site changed, which `site_privacy` lists.
+    ":site_privacy",
+    "//base",
+    "//components/domicile/mojom",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+
+  # The names of site permissions and their settings.
+  deps = [
+    ":command_lines",
+    ":command_replies",
+    ":site_permissions",
+  ]
+}
+
+# Waits for the shell window's first page before `load_shell` loads into it.
+#
+# Its own target so the waiting is tested without a window: the command socket
+# says how far the window is, and this needs only //base.
+source_set("shell_window_wait") {
+  sources = [
+    "browser/shell_window_wait.cc",
+    "browser/shell_window_wait.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The chords the shell claimed for the desktop, and who to tell when one fires.
+#
+# Its own target between :control_channel and :web_view_guest because it is the
+# one thing both of them touch, and because it is the only piece of this that
+# can be tested without a browser at all -- which is where the matching rules
+# are asserted. Like :browser and :control_channel it does not depend on
+# //content: a chord is a keycode and four booleans.
+source_set("shortcut_registry") {
+  sources = [
+    "browser/shortcut_registry.cc",
+    "browser/shortcut_registry.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# What a shell's answer to a <webview>'s file chooser means to the browser: a
+# home-relative path resolved, a count checked against what was asked, and an
+# `accept` list -- or a dialog's file types -- turned into the extensions a
+# picker can match a name against.
+#
+# Its own target beside :web_view_guest because it is the part of choosing a
+# file that needs no browser, which is where its tests are. //net for the MIME
+# table, //ui/shell_dialogs for the dialogs a desk answers with a picker, and
+# nothing of //content.
+source_set("file_choice") {
+  sources = [
+    "browser/file_choice.cc",
+    "browser/file_choice.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+    "//ui/shell_dialogs",
+  ]
+
+  deps = [ "//net" ]
+}
+
+# A file dialog for a page in no <webview>, asked of the compositor's
+# FileChooser portal backend over the session bus. Its own target so its
+# tests need no browser.
+source_set("portal_file_chooser") {
+  sources = [
+    "browser/portal_file_chooser.cc",
+    "browser/portal_file_chooser.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+  ]
+
+  deps = [
+    "//components/dbus",
+    "//dbus",
+    "//net",
+    "//url",
+  ]
+}
+
+# Asks rtkit to raise the engine's threads when the limits refuse.
+source_set("rtkit") {
+  sources = [
+    "browser/rtkit.cc",
+    "browser/rtkit.h",
+  ]
+
+  public_deps = [ "//base" ]
+
+  deps = [ "//dbus" ]
+}
+
+# Which downloads the shell lists. Its own target beside :desk_downloads for
+# the reason :file_choice is one: it needs no browser, which is where its
+# tests are.
+source_set("download_list") {
+  sources = [
+    "browser/download_list.cc",
+    "browser/download_list.h",
+  ]
+}
+
+# The desk's downloads, kept after their window closes, for the shell's
+# Downloads pipe.
+source_set("desk_downloads") {
+  sources = [
+    "browser/desk_downloads.cc",
+    "browser/desk_downloads.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+    "//components/download/public/common:public",
+  ]
+
+  deps = [
+    ":download_list",
+    "//url",
+  ]
+}
+
+# Which addresses a <webview> may show.
+#
+# Its own target beside :web_view_guest because it is the part of navigating a
+# guest that needs no browser, which is where its tests are. //url and the
+# scheme's name, and nothing of //content.
+source_set("web_view_url") {
+  sources = [
+    "browser/web_view_url.cc",
+    "browser/web_view_url.h",
+  ]
+
+  public_deps = [ "//url" ]
+
+  deps = [ ":common" ]
+}
+
+# Whether a <webview>'s frame is ready for a guest. Its own target for
+# :web_view_url's reason: it is the part of the attach that needs no browser,
+# which is where its tests are.
+source_set("placeholder_stage") {
+  sources = [
+    "browser/placeholder_stage.cc",
+    "browser/placeholder_stage.h",
+  ]
+
+  public_deps = [ "//url" ]
+}
+
+# The page behind a <webview>.
+#
+# Its own target beside :shell_scheme rather than part of it, for the reason
+# every target here is separate: this is the one thing in the fork that needs
+# content's guest machinery, and a target boundary is what says so. Like
+# :shell_scheme it depends on //content, which is why neither is part of
+# :browser.
+# Context menu conversions for :web_view_guest. Separate so they can be unit
+# tested without a browser.
+source_set("context_menu") {
+  sources = [
+    "browser/context_menu.cc",
+    "browser/context_menu.h",
+  ]
+
+  public_deps = [
+    ":electron_protocol",
+    "//components/domicile/mojom",
+  ]
+
+  deps = [
+    "//base",
+    "//content/public/browser",
+    "//third_party/blink/public/common",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+}
+
+# Energy Saver's frame rate cap, on unfocused <webview>s only. Its own target
+# so its tests need no browser.
+source_set("unfocused_web_views") {
+  sources = [
+    "browser/unfocused_web_views.cc",
+    "browser/unfocused_web_views.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+  ]
+}
+
+# Edits at a named frame's selection, wherever the focus is, and the
+# renderer's half that does them. See browser/frame_edits.h.
+source_set("frame_edits") {
+  sources = [
+    "browser/frame_edits.cc",
+    "browser/frame_edits.h",
+  ]
+
+  public_deps = [ "//components/domicile/mojom" ]
+
+  deps = [
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public/common",
+  ]
+}
+
+source_set("frame_editor_agent") {
+  sources = [
+    "renderer/frame_editor_agent.cc",
+    "renderer/frame_editor_agent.h",
+  ]
+
+  public_deps = [
+    "//components/domicile/mojom",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+  ]
+
+  deps = [
+    "//base",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common",
+  ]
+}
+
+source_set("web_view_guest") {
+  sources = [
+    # Here, not a target of its own: it closes and asks the guest, and the
+    # guest tells it what its page opens.
+    "browser/popup_blocking.cc",
+    "browser/popup_blocking.h",
+    "browser/web_view_guest.cc",
+    "browser/web_view_guest.h",
+  ]
+
+  public_deps = [
+    # Whether a picked browser window shows views (ShowsViews).
+    ":browser_window_listing",
+    ":context_menu",
+    ":desk_downloads",
+    ":desk_faults",
+    # Favicons as data: URLs, for the history menus.
+    ":extension_tray_entry",
+    ":file_choice",
+    ":frame_edits",
+    ":guest_dialogs",
+    ":history_menu",
+    ":page_matches",
+    ":placeholder_stage",
+    ":render_process",
+    ":screen_capture",
+    ":shortcut_registry",
+    ":page_privacy",
+    ":site_permissions",
+    ":site_privacy",
+    ":unfocused_web_views",
+    ":web_view_partition",
+    ":web_view_url",
+    "//base",
+    # The lists' `$popup` and `$popunder` rules (popup_blocking.h).
+    "//components/domicile/ad_blocking",
+    # Site permissions: the profile's settings, found through Chrome's
+    # PermissionsClient, which //components may reach.
+    "//components/content_settings/core/browser",
+    "//components/domicile/mojom",
+    # The page's downloads, for the desk's list.
+    "//components/download/public/common:public",
+    "//components/permissions",
+    "//components/input",
+    # THE LOCK A BROWSER WINDOW DRAWS, and the reason it is Chromium's own
+    # answer rather than the fork's. `security_state` is what Chrome's omnibox
+    # is driven by: `content` builds a VisibleSecurityState out of the visible
+    # entry's SSLStatus and `core` turns it into the level. A fork deriving one
+    # from a URL scheme would be drawing a padlock nobody checked a certificate
+    # for.
+    "//components/security_state/content",
+    "//components/security_state/core",
+    # Chrome's certificate and Safe Browsing warnings, which the shell draws
+    # and may pass (ProceedPastWarning).
+    "//components/security_interstitials/content:security_interstitial_page",
+    "//components/security_interstitials/core",
+    # Chrome's zoom modes, which chrome.tabs.setZoomSettings sets.
+    # A site's ad blocking, in its profile's prefs.
+    "//components/user_prefs",
+    "//components/zoom",
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public/common",
+    "//ui/base",
+    # An Electron app's page hears its cursor.
+    "//ui/base/cursor",
+    # Context menu actions: the clipboard, and the Accept header for an image
+    # save.
+    "//content/public/common",
+    "//net",
+    "//ui/base/clipboard",
+    "//ui/events:dom_keycode_converter",
+    # A history entry's favicon, which the history menus show.
+    "//ui/gfx",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+}
+
+# The dialog a guest's page has open. Its own target for the reason
+# :file_choice is one: it needs no browser, which is where its tests are.
+source_set("guest_dialogs") {
+  sources = [
+    "browser/guest_dialogs.cc",
+    "browser/guest_dialogs.h",
+  ]
+
+  deps = [ "//base" ]
+}
+
+# A site's "Sign in with" (FedCM) dialogs, asked of the shell. Its own target
+# for the reason :file_choice is one: it needs no guest, which is where its
+# tests are. //chrome/browser/domicile gives it the guest to ask.
+source_set("identity_dialog") {
+  sources = [
+    "browser/identity_dialog.cc",
+    "browser/identity_dialog.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+    "//content/public/browser",
+  ]
+
+  deps = [
+    "//skia",
+    "//ui/gfx",
+    # The provider's icon and an account's picture, sent as PNG data: URLs.
+    "//ui/gfx/codec",
+    "//url",
+  ]
+}
+
+# Ids for the devices a <webview>'s device chooser offers. Its own target for
+# the reason :file_choice is one: it needs no browser, which is where its tests
+# are.
+source_set("device_choices") {
+  sources = [
+    "browser/device_choices.cc",
+    "browser/device_choices.h",
+  ]
+
+  deps = [ "//base" ]
+}
+
+# How a <webview>'s permissions map to Chrome's. Its own target beside
+# :web_view_guest for the reason :file_choice is one: it needs no browser,
+# which is where its tests are.
+source_set("site_permissions") {
+  sources = [
+    "browser/site_permissions.cc",
+    "browser/site_permissions.h",
+  ]
+
+  public_deps = [
+    "//components/content_settings/core/common",
+    "//components/domicile/mojom",
+    "//components/permissions",
+    "//third_party/blink/public/common",
+    "//url",
+  ]
+
+  deps = [ "//components/content_settings/core/browser" ]
+}
+
+# A <webview>'s answer to `getDisplayMedia()`, and the portal picker that
+# chooses it. Its own target beside :web_view_guest so its tests need no guest.
+source_set("screen_capture") {
+  sources = [
+    "browser/portal_picker.cc",
+    "browser/portal_picker.h",
+    "browser/screen_capture.cc",
+    "browser/screen_capture.h",
+    "browser/screen_choice.cc",
+    "browser/screen_choice.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+    "//media/mojo/mojom",
+    "//third_party/blink/public/common",
+    "//third_party/webrtc_overrides:webrtc_component",
+  ]
+  # The compositor's word on a pick, over the session bus.
+  deps = [
+    "//components/dbus",
+    "//dbus",
+  ]
+}
+
+# Whether an address is a page Chrome serves itself, which no <webview> is
+# given. Its own target beside :browser_page_throttle for the reason
+# :file_choice is one: it is the part of the refusal that needs no browser,
+# which is where its tests are.
+source_set("browser_pages") {
+  sources = [
+    "browser/browser_pages.cc",
+    "browser/browser_pages.h",
+  ]
+
+  public_deps = [ "//url" ]
+
+  deps = [ "//content/public/common" ]
+}
+
+# The refusal itself: a navigation throttle on every <webview>'s guest. //chrome
+# adds it with the rest of its throttles; it is here because a guest is.
+source_set("browser_page_throttle") {
+  sources = [
+    "browser/browser_page_throttle.cc",
+    "browser/browser_page_throttle.h",
+  ]
+
+  public_deps = [ "//content/public/browser" ]
+
+  deps = [
+    ":app_navigation_throttle",
+    ":browser_pages",
+    ":link_tracking_throttle",
+    ":profile_route_throttle",
+    ":web_view_guest",
+    ":web_view_url",
+    ":will_navigate_throttle",
+    "//base",
+  ]
+}
+
+# Moves a browser window's page to the profile of the site the user takes it
+# to. :browser_page_throttle adds it.
+source_set("profile_route_throttle") {
+  sources = [
+    "browser/profile_route_throttle.cc",
+    "browser/profile_route_throttle.h",
+  ]
+
+  public_deps = [ "//content/public/browser" ]
+
+  deps = [
+    ":browser_profiles",
+    ":web_view_guest",
+    "//base",
+    "//ui/base",
+  ]
+}
+
+# Takes the tracking out of a link from one site to another.
+# :browser_page_throttle adds it.
+source_set("link_tracking_throttle") {
+  sources = [
+    "browser/link_tracking_throttle.cc",
+    "browser/link_tracking_throttle.h",
+  ]
+
+  public_deps = [
+    "//content/public/browser",
+    "//url",
+  ]
+
+  deps = [
+    ":link_tracking",
+    ":page_privacy",
+    ":site_privacy",
+    ":web_view_guest",
+    "//base",
+    "//components/prefs",
+    "//components/user_prefs",
+    "//content/public/common",
+    "//net",
+    "//ui/base",
+  ]
+}
+
+# What WithoutTracking takes out of an address. Its own target so its test
+# needs no browser: //url only.
+source_set("link_tracking") {
+  sources = [
+    "browser/link_tracking.cc",
+    "browser/link_tracking.h",
+  ]
+
+  public_deps = [ "//url" ]
+
+  deps = [ "//base" ]
+}
+
+# The back and forward lists of a guest's history. Its own target beside
+# :web_view_guest for the reason :file_choice is one: it needs no browser.
+source_set("history_menu") {
+  sources = [
+    "browser/history_menu.cc",
+    "browser/history_menu.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+  ]
+}
+
+# Counting the elements in a <webview>'s page that match a selector. Its own
+# target beside :web_view_guest for the reason :file_choice is one: it needs no
+# browser, which is where its tests are.
+source_set("page_matches") {
+  sources = [
+    "browser/page_matches.cc",
+    "browser/page_matches.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# A <webview>'s storage partition, named by its `partition` attribute. Its own
+# target beside :web_view_guest for the reason :file_choice is one: it needs no
+# browser, which is where its tests are.
+source_set("web_view_partition") {
+  sources = [
+    "browser/web_view_partition.cc",
+    "browser/web_view_partition.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# Electron's contextBridge: copying values between a preload's isolated world
+# and its page's main world. Its own target so its tests need only V8.
+source_set("context_bridge") {
+  sources = [
+    "renderer/context_bridge.cc",
+    "renderer/context_bridge.h",
+  ]
+
+  public_deps = [ "//v8" ]
+}
+
+# Node.js in the page of an Electron window that isn't sandboxed, as
+# Electron's renderer has it: Electron's Node, at //third_party/electron_node,
+# linked into the renderer. See "Phase 2" in docs/architecture/ELECTRON-APPS.md.
+source_set("electron_node") {
+  sources = [
+    "renderer/electron_node.cc",
+    "renderer/electron_node.h",
+  ]
+
+  public_deps = [
+    "//components/domicile/mojom",
+    "//third_party/electron_node:libnode",
+    "//v8",
+  ]
+
+  deps = [
+    ":electron_node_switches",
+    "//base",
+    "//components/version_info",
+    "//gin",
+
+    # Node starts each page's environment from scratch, not from a snapshot.
+    "//third_party/electron_node:node_snapshot_stub",
+  ]
+}
+
+# The renderer half of an Electron app window: its preload, in an isolated
+# world, and its IPC. //chrome's renderer client attaches it to every main
+# frame; it acts only on a preload the browser sends.
+source_set("electron_preload") {
+  sources = [
+    "renderer/electron_preload.cc",
+    "renderer/electron_preload.h",
+  ]
+
+  public_deps = [
+    "//components/domicile/mojom",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+    "//v8",
+  ]
+
+  deps = [
+    ":context_bridge",
+    ":electron_node",
+    "//base",
+    "//components/version_info",
+    "//gin",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Brave's content_cosmetic.ts, bundled by procedural_filters/bundle.sh, as
+# a string constant, kProceduralFiltersScript.
+action("procedural_filters_script") {
+  visibility = [ ":cosmetic_filters" ]
+  script = "renderer/procedural_filters/embed_script.py"
+  inputs = [ "renderer/procedural_filters/procedural_filters.js" ]
+  outputs = [
+    "$target_gen_dir/renderer/procedural_filters/procedural_filters_script.h",
+  ]
+  args = [
+    rebase_path(inputs[0], root_build_dir),
+    rebase_path(outputs[0], root_build_dir),
+    "kProceduralFiltersScript",
+  ]
+}
+
+# A frame's cosmetic filters in the renderer: hides what the browser's ad
+# blocker names by its elements, and runs its scriptlets and procedural
+# filters. See docs/architecture/AD-BLOCKING.md.
+source_set("cosmetic_filters") {
+  sources = [
+    "renderer/cosmetic_filters.cc",
+    "renderer/cosmetic_filters.h",
+  ]
+
+  public_deps = [
+    "//components/domicile/mojom",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+  ]
+
+  deps = [
+    ":cosmetic_stylesheet",
+    ":device_details",
+    ":procedural_filters_script",
+    "//base",
+    "//gin",
+    "//net",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common",
+    "//url",
+    "//v8",
+  ]
+}
+
+# How a page that hides the device's details sees them: the farbling Blink
+# does where a page reads them. //base only, so Blink and its test can both
+# have it.
+source_set("device_details") {
+  sources = [
+    "common/device_details.cc",
+    "common/device_details.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# A frame's device details seed in the renderer, which Blink farbles with.
+# See docs/architecture/AD-BLOCKING.md.
+source_set("device_details_agent") {
+  sources = [
+    "renderer/device_details_agent.cc",
+    "renderer/device_details_agent.h",
+  ]
+
+  public_deps = [
+    "//components/domicile/mojom",
+    "//content/public/renderer",
+    "//mojo/public/cpp/bindings",
+  ]
+
+  deps = [
+    "//base",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common",
+  ]
+}
+
+# The stylesheet :cosmetic_filters puts in a page, and how it reads an
+# element's classes. Its own target so its test needs no renderer: //base
+# only.
+source_set("cosmetic_stylesheet") {
+  sources = [
+    "renderer/cosmetic_stylesheet.cc",
+    "renderer/cosmetic_stylesheet.h",
+  ]
+
+  deps = [ "//base" ]
+}
+
+# One running Electron app on the Electron socket: its requests to the desk and
+# its windows' events. Its own target for the reason :file_choice is one: it
+# needs no browser, which is where its tests are.
+source_set("electron_app") {
+  sources = [
+    "browser/electron_app.cc",
+    "browser/electron_app.h",
+    "browser/electron_app_sign_ins.cc",
+  ]
+
+  public_deps = [
+    ":browser_window_listing",
+    ":electron_protocol",
+    "//base",
+    "//components/domicile/mojom",
+    "//url",
+  ]
+}
+
+# An Electron app's downloads: the mark on each DownloadItem one of its pages
+# starts, which asks its session's will-download where it goes and tells the
+# app how it goes.
+source_set("electron_downloads") {
+  sources = [
+    "browser/electron_downloads.cc",
+    "browser/electron_downloads.h",
+  ]
+
+  public_deps = [
+    ":electron_app",
+    "//base",
+  ]
+
+  deps = [
+    "//components/download/public/common:public",
+    "//url",
+  ]
+}
+
+# A page's input events and cursor as an Electron app's webContents sees them,
+# and the events sendInputEvent makes. Its own target so it is tested without
+# a browser.
+source_set("electron_input") {
+  sources = [
+    "browser/electron_input.cc",
+    "browser/electron_input.h",
+  ]
+
+  public_deps = [
+    ":electron_protocol",
+    "//base",
+    "//components/input",
+    "//third_party/blink/public/common",
+    "//ui/base/cursor",
+  ]
+
+  deps = [
+    "//skia",
+    "//ui/events:events_base",
+    "//ui/gfx/codec",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# The Electron socket's protocol, which `electron-host` speaks for an Electron
+# app's windows. Its own target for the reason :file_choice is one: it needs no
+# browser, which is where its tests are.
+source_set("electron_protocol") {
+  sources = [
+    "browser/electron_network_calls.cc",
+    "browser/electron_network_calls.h",
+    "browser/electron_page_call.cc",
+    "browser/electron_page_call.h",
+    "browser/electron_page_reports.cc",
+    "browser/electron_page_reports.h",
+    "browser/electron_protocol.cc",
+    "browser/electron_protocol.h",
+    "browser/electron_session_events.cc",
+    "browser/electron_session_events.h",
+    "browser/electron_sign_ins.cc",
+    "browser/electron_sign_ins.h",
+  ]
+
+  public_deps = [
+    ":electron_events",
+    ":electron_lines",
+    ":electron_schemes",
+    ":web_view_partition",
+    "//base",
+    "//url",
+  ]
+
+  deps = [
+    ":common",
+    "//net",
+  ]
+}
+
+# Which of a <webview>'s navigations ask the shell first. Its own target beside
+# :will_navigate_throttle for the reason :file_choice is one: it needs no
+# browser, which is where its tests are.
+source_set("will_navigate") {
+  sources = [
+    "browser/will_navigate.cc",
+    "browser/will_navigate.h",
+  ]
+
+  public_deps = [ "//ui/base" ]
+}
+
+# The throttle that holds an app's page's navigation for the app's answer,
+# as Electron's will-navigate. :browser_page_throttle adds it.
+source_set("app_navigation_throttle") {
+  sources = [
+    "browser/app_navigation_throttle.cc",
+    "browser/app_navigation_throttle.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+  ]
+
+  deps = [ ":web_view_guest" ]
+}
+
+# The throttle that holds a <webview>'s navigation for the shell's answer.
+# :browser_page_throttle adds it.
+source_set("will_navigate_throttle") {
+  sources = [
+    "browser/will_navigate_throttle.cc",
+    "browser/will_navigate_throttle.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+  ]
+
+  deps = [
+    ":web_view_guest",
+    ":will_navigate",
+  ]
+}
+
+# The keymap the browser process decodes a key press with.
+#
+# Its own target beside :control_channel rather than part of it, for the reason
+# :shortcut_registry is one: it is the piece of this that can be asserted
+# against a real XkbKeyboardLayoutEngine with no socket, no mojo and no
+# browser, which is where the whole of the bug is written down as a test. What
+# it needs is //ui/events/ozone/layout and xkbcommon, and that is all -- no
+# //content and no //net.
+source_set("keyboard_layout") {
+  sources = [
+    "browser/keyboard_layout.cc",
+    "browser/keyboard_layout.h",
+  ]
+
+  # The desk's own XkbKeyboardLayoutEngine, whose header includes xkbcommon's.
+  configs += [ "//ui/events/ozone/layout:xkbcommon" ]
+
+  public_deps = [
+    "//base",
+    "//ui/events/ozone/layout",
+  ]
+  deps = [ "//ui/events/keycodes:xkb" ]
+}
+
+# How many private pages a profile has open, so its off-the-record profile
+# ends with the last one. Its own target so the count is tested without a
+# profile.
+source_set("private_pages") {
+  sources = [
+    "browser/private_pages.cc",
+    "browser/private_pages.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# Newline-framed lines out of a socket read a buffer at a time.
+#
+# Its own target beside :control_channel rather than part of it, for the
+# reason :shortcut_registry is one: it is the piece of the channel that can be
+# tested with a string, and the one whose cost was a bug -- see the header.
+# //base-free, because splitting bytes on a newline wants nothing.
+# The control channel's input method messages, read and written.
+#
+# Its own target beside :control_channel for :line_framer's reason: it is the
+# piece of the input method's crossing a test can reach with a string.
+# Agents' own clipboards, which pages an agent drove copy to. Its own target
+# for the reason :file_choice is one: it needs no browser, which is where its
+# tests are.
+source_set("agent_clipboards") {
+  sources = [
+    "browser/agent_clipboards.cc",
+    "browser/agent_clipboards.h",
+  ]
+
+  public_deps = [ "//base" ]
+
+  deps = [ "//ui/base/clipboard" ]
+}
+
+# What the person's own input in a browser window takes from an agent seat.
+source_set("agent_seat_takeover") {
+  sources = [
+    "browser/agent_seat_takeover.cc",
+    "browser/agent_seat_takeover.h",
+  ]
+}
+
+# The control channel's agent seat messages, its own target for
+# :input_method_lines' reason.
+source_set("agent_input_lines") {
+  sources = [
+    "browser/agent_input_lines.cc",
+    "browser/agent_input_lines.h",
+  ]
+
+  public_deps = [
+    ":host_lines",
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+
+  deps = [ ":written_lines" ]
+}
+
+source_set("input_method_lines") {
+  sources = [
+    "browser/input_method_lines.cc",
+    "browser/input_method_lines.h",
+  ]
+
+  public_deps = [
+    ":host_lines",
+    "//base",
+    "//ui/base/ime/domicile:desk_input_method",
+  ]
+
+  deps = [
+    ":written_lines",
+    "//ui/gfx/geometry",
+  ]
+}
+
+source_set("line_framer") {
+  sources = [
+    "browser/line_framer.cc",
+    "browser/line_framer.h",
+  ]
+}
+
+# The color scheme every page in the browser process is drawn in.
+#
+# Its own target beside :keyboard_layout, for that one's reason: it is the
+# piece of the theme's crossing a test can reach with no socket and no browser.
+# //ui/native_theme and the mojom's enum -- no //content.
+source_set("color_scheme") {
+  sources = [
+    "browser/color_scheme.cc",
+    "browser/color_scheme.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+    "//ui/native_theme",
+  ]
+}
+
+# Which sites are drawn dark while the desk is: the config's
+# `theme.force_dark`. Its own target for :color_scheme's reason: a test reaches
+# it with no browser. //url only -- no //content.
+source_set("force_dark") {
+  sources = [
+    "browser/force_dark.cc",
+    "browser/force_dark.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+# Which extensions to install, load and uninstall so a profile holds what the
+# desk's config names.
+#
+# A target of its own for :pointer_warp's reason: the decision is here, where a
+# test reaches it with no profile, and carrying it out is in
+# //chrome/browser/domicile, which is where a Profile and its ExtensionService
+# are. Also the shape :control_channel parses the `extensions` message into.
+source_set("extension_installer") {
+  sources = [
+    "browser/extension_installer.cc",
+    "browser/extension_installer.h",
+  ]
+
+  public_deps = [ ":extension_settings" ]
+}
+
+# The desk's browser profiles, as the compositor's `browser_profiles` message
+# carries them, and the extensions each turns on. Its own target for
+# :extension_installer's reason: opening pages in a profile is in
+# //chrome/browser/domicile, where a Profile is.
+source_set("browser_profiles") {
+  sources = [
+    "browser/browser_profiles.cc",
+    "browser/browser_profiles.h",
+  ]
+
+  public_deps = [
+    ":extension_installer",
+    ":host_lines",
+    "//base",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+# Each extension's chrome://extensions settings -- private windows, file
+# access, user scripts, site access -- as the config and the Settings app
+# spell them, and which to set so a profile holds the config's. Its own target
+# for :extension_installer's reason. //base and the generated reader only.
+source_set("extension_settings") {
+  sources = [
+    "browser/extension_settings.cc",
+    "browser/extension_settings.h",
+  ]
+
+  public_deps = [
+    ":command_lines",
+    ":host_lines",
+    "//base",
+  ]
+}
+
+# How extensions' menus and commands are spelled for the shell, as JSON.
+#
+# A target of its own for :extension_installer's reason: the spelling is here,
+# where a test reaches it with no profile, and reading them is in
+# //chrome/browser/domicile. //base only.
+source_set("extension_menu") {
+  sources = [
+    "browser/extension_menu.cc",
+    "browser/extension_menu.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# How an extension's action is spelled for the shell's tray: a badge color as
+# CSS and an icon as a data: URL.
+#
+# A target of its own for :extension_installer's reason: the spelling is here,
+# where a test reaches it with no profile, and reading an ExtensionAction is in
+# //chrome/browser/domicile, which is where one is. //base and SkColor.
+source_set("extension_tray_entry") {
+  sources = [
+    "browser/extension_tray_entry.cc",
+    "browser/extension_tray_entry.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//skia",
+  ]
+}
+
+# What chrome.tabs sees of a desk: which <webview> is the active tab, which
+# calls are refused, and which tabs a query names.
+#
+# A target of its own for :extension_installer's reason: the decisions are
+# here, where a test reaches them with no profile, and the window controller
+# that carries them out is in //chrome/browser/domicile. //base only.
+source_set("desk_tabs") {
+  sources = [
+    "browser/desk_tabs.cc",
+    "browser/desk_tabs.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# How long tasks wait on memory, for when the desk unloads pages. Its own
+# target for :desk_tabs' reason: //chrome/browser/domicile unloads them.
+source_set("memory_stall") {
+  sources = [
+    "browser/memory_stall.cc",
+    "browser/memory_stall.h",
+  ]
+
+  deps = [ "//base" ]
+}
+
+# What Chrome offers a profile's user that a desktop has no place for, off.
+# Only the pref names are wanted of the three components, and a pref name is
+# the contract, so it is theirs rather than a string spelled here.
+source_set("desktop_prefs") {
+  sources = [
+    "browser/desktop_prefs.cc",
+    "browser/desktop_prefs.h",
+  ]
+
+  deps = [
+    "//components/autofill/core/common",
+    "//components/password_manager/core/common",
+    "//components/prefs",
+    "//components/translate/core/browser:translate_pref_names",
+  ]
+}
+
+# What a profile keeps sites from learning: the config's
+# `browser.profiles.<id>.protections`, in Chrome's prefs. Its own target for
+# :desktop_prefs' reason: a test reaches it with no profile.
+source_set("protection_settings") {
+  sources = [
+    "browser/protection_settings.cc",
+    "browser/protection_settings.h",
+  ]
+
+  public_deps = [ ":browser_profiles" ]
+
+  deps = [
+    ":site_privacy",
+    "//components/content_settings/core/browser",
+    "//components/content_settings/core/common",
+    "//components/prefs",
+    "//components/universal_optout",
+  ]
+}
+
+# How a profile and its sites block ads and trackers, in its prefs. Its own
+# target for :protection_settings' reason.
+source_set("site_privacy") {
+  sources = [
+    "browser/site_privacy.cc",
+    "browser/site_privacy.h",
+  ]
+
+  public_deps = [ ":browser_profiles" ]
+
+  deps = [
+    "//base",
+    "//components/prefs",
+    "//net",
+    "//url",
+  ]
+}
+
+# One page's ad blocking: its window's mode over its site's, and its count,
+# for a shell's shield.
+source_set("page_privacy") {
+  sources = [
+    "browser/page_privacy.cc",
+    "browser/page_privacy.h",
+  ]
+
+  public_deps = [
+    ":browser_profiles",
+    ":site_privacy",
+    "//base",
+    "//components/prefs",
+    "//content/public/browser",
+    "//content/public/common",
+    "//url",
+  ]
+
+  deps = [ "//components/user_prefs" ]
+}
+
+# How a profile checks spelling: the config's `spellcheck`, in Chrome's prefs.
+# Its own target for :desktop_prefs' reason: a test reaches it with no profile.
+source_set("spellcheck_settings") {
+  sources = [
+    "browser/spellcheck_settings.cc",
+    "browser/spellcheck_settings.h",
+  ]
+
+  deps = [
+    "//base",
+    "//components/prefs",
+    "//components/spellcheck/common",
+  ]
+}
+
+# The shell's control channel, in the browser process.
+#
+# Its own target so the slice can meet a compiler before the Blink half exists,
+# and because what it needs is //net, which nothing else here wants. Like
+# :browser, it does not depend on //content.
+# Whether the desk is locked, as the compositor last said: written by
+# :control_channel, read by :shell_scheme. Its own target because neither of
+# those should depend on the other.
+source_set("desk_lock") {
+  sources = [
+    "browser/desk_lock.cc",
+    "browser/desk_lock.h",
+  ]
+}
+
+# Somebody at the desk, from the browser's own input to every control channel.
+# Its own target for :shortcut_registry's reason: the control channel listens
+# and //chrome/browser/domicile reports, and neither should depend on the
+# other.
+source_set("desk_activity") {
+  sources = [
+    "browser/desk_activity.cc",
+    "browser/desk_activity.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# Which of the browser's own input is reported, and as what kind. Its own target
+# for :pointer_warp's reason: the decisions are here with their tests, and
+# //chrome/browser/domicile names the devices and tells :desk_activity.
+source_set("desk_activity_reporter") {
+  sources = [
+    "browser/desk_activity_reporter.cc",
+    "browser/desk_activity_reporter.h",
+  ]
+
+  public_deps = [
+    ":desk_activity",
+    "//base",
+    "//ui/base",
+    "//ui/events",
+    "//ui/events:platform_event",
+    "//ui/events/platform",
+  ]
+}
+
+# Bugs the engine catches in itself, from wherever it caught one to a control
+# channel, which tells the compositor. Its own target for :desk_activity's
+# reason.
+source_set("desk_faults") {
+  sources = [
+    "browser/desk_faults.cc",
+    "browser/desk_faults.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The touchpad gestures the shell grabs, from the platform's input to one
+# control channel. Its own target for :desk_activity's reason.
+source_set("desk_gestures") {
+  sources = [
+    "browser/desk_gestures.cc",
+    "browser/desk_gestures.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/events",
+    "//ui/events/types:headers",
+  ]
+
+  # A gesture the shell takes is no tap of the modifier held through it.
+  deps = [ ":desk_modifier_taps" ]
+}
+
+# The lone modifier taps the shell grabs (a tap of Super alone), from aura's
+# events to one control channel. Its own target for :desk_activity's reason.
+source_set("desk_modifier_taps") {
+  sources = [
+    "browser/desk_modifier_taps.cc",
+    "browser/desk_modifier_taps.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/events",
+    "//ui/events:dom_keycode_converter",
+    "//ui/events/types:headers",
+  ]
+}
+
+# Where the pointer is on the desk, from the browser's own input to every
+# control channel. Its own target for :desk_activity's reason.
+source_set("desk_pointer") {
+  sources = [
+    "browser/desk_pointer.cc",
+    "browser/desk_pointer.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# Whether the pointer is drawn for the display its window is on. Its own
+# target for :pointer_warp's reason: the decision is here with its tests, and
+# aura's cursor client reaches it from //chrome/browser/domicile.
+source_set("cursor_display") {
+  sources = [
+    "browser/cursor_display.cc",
+    "browser/cursor_display.h",
+  ]
+
+  public_deps = [ "//ui/display" ]
+}
+
+# When the browser hides the pointer, from the `appearance` message to the
+# pointer. Its own target for :desk_activity's reason.
+source_set("desk_pointer_hiding") {
+  sources = [
+    "browser/desk_pointer_hiding.cc",
+    "browser/desk_pointer_hiding.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# Hides the pointer while typing and after a pause in pointer input. Its own
+# target for :pointer_warp's reason: the decisions are here with their tests,
+# and aura's events reach it from //chrome/browser/domicile.
+source_set("pointer_hiding") {
+  sources = [
+    "browser/pointer_hiding.cc",
+    "browser/pointer_hiding.h",
+  ]
+
+  public_deps = [
+    ":desk_pointer_hiding",
+    "//base",
+    "//ui/events",
+  ]
+}
+
+# The videos in picture-in-picture, as the shell lists and shows them. Its
+# own target for :pointer_warp's reason: the list and the shown surfaces are
+# here, where a test reaches them with no browser, and Chrome's sessions are
+# in //chrome/browser/domicile.
+source_set("picture_in_picture_videos") {
+  sources = [
+    "browser/picture_in_picture_videos.cc",
+    "browser/picture_in_picture_videos.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+    "//components/viz/common",
+    "//mojo/public/cpp/bindings",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# What the browser checks and computes for the shell's fetches with the
+# profile's cookies: the refusals and the SAPISIDHASH. Its own target for
+# :pointer_warp's reason: the decisions are here, where a test reaches them
+# with no profile, and the request is in //chrome/browser/domicile, which is
+# where the profile's network context is.
+source_set("shell_fetch") {
+  sources = [
+    "browser/shell_fetch.cc",
+    "browser/shell_fetch.h",
+  ]
+
+  public_deps = [
+    "//base",
+    "//components/domicile/mojom",
+  ]
+
+  deps = [
+    "//net",
+    # `IsRequestHeaderSafe`: the headers the network stack sets itself.
+    "//services/network/public/cpp",
+    "//url",
+  ]
+}
+
+# The shell's system calls, wrapped and recognized on their way through
+# :control_channel. Its own target for :line_framer's reason: it is the part a
+# test reaches with a string. //base only.
+source_set("system_call") {
+  sources = [
+    "browser/system_call.cc",
+    "browser/system_call.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# The shell's answers to portal requests, wrapped on their way through
+# :control_channel. Its own target for :system_call's reason. //base only.
+source_set("portal_request") {
+  sources = [
+    "browser/portal_request.cc",
+    "browser/portal_request.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+# An app module's channel, in the browser process: system calls only. See
+# docs/architecture/APP-MODULES.md. Its own target for :control_channel's
+# reason; it needs //net and none of the shell's sinks.
+source_set("app_channel") {
+  sources = [
+    "browser/app_channel.cc",
+    "browser/app_channel.h",
+  ]
+
+  public_deps = [
+    ":common",
+    ":line_framer",
+    ":system_call",
+    "//base",
+    "//components/domicile/mojom",
+    "//mojo/public/cpp/bindings",
+    "//net",
+  ]
+
+  deps = [ ":written_lines" ]
+}
+
+source_set("control_channel") {
+  sources = [
+    "browser/control_channel.cc",
+    "browser/control_channel.h",
+  ]
+
+  public_deps = [
+    ":browser_profiles",
+    ":common",
+    ":cursor_shape",
+    ":desk_activity",
+    ":desk_faults",
+    ":desk_gestures",
+    ":desk_lock",
+    ":desk_modifier_taps",
+    ":desk_pointer",
+    ":desk_pointer_hiding",
+    ":display_transform",
+    ":extension_installer",
+    ":host_lines",
+    ":agent_input_lines",
+    ":input_method_lines",
+    ":line_framer",
+    ":portal_request",
+    ":shell_swap",
+    ":shortcut_registry",
+    ":spellcheck_settings",
+    ":system_call",
+    ":theme",
+    "//base",
+    "//components/domicile/mojom",
+    "//mojo/public/cpp/bindings",
+    "//net",
+
+    # The pointer on screen, which `desk_cursor` carries to the compositor.
+    "//ui/base/cursor/domicile:desk_cursor_image",
+
+    # The pointer theme the `appearance` message carries, in the shape the
+    # DRM platform's cursor factory reads.
+    "//ui/base/cursor/domicile:desk_cursor_theme",
+  ]
+
+  deps = [ ":written_lines" ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+
+  sources = [
+    "browser/app_channel_unittest.cc",
+    "browser/app_roots_unittest.cc",
+    "browser/browser_pages_unittest.cc",
+    "browser/browser_window_capture_target_unittest.cc",
+    "browser/browser_window_listing_unittest.cc",
+    "browser/color_scheme_unittest.cc",
+    "browser/command_protocol_unittest.cc",
+    "browser/context_menu_unittest.cc",
+    "browser/control_channel_unittest.cc",
+    "browser/cursor_display_unittest.cc",
+    "browser/desk_activity_reporter_unittest.cc",
+    "browser/desk_activity_unittest.cc",
+    "browser/desk_faults_unittest.cc",
+    "browser/desk_gestures_unittest.cc",
+    "browser/desk_modifier_taps_unittest.cc",
+    "browser/desk_pointer_hiding_unittest.cc",
+    "browser/desk_pointer_unittest.cc",
+    "browser/desk_geometry_unittest.cc",
+    "browser/desk_tabs_unittest.cc",
+    "browser/desktop_prefs_unittest.cc",
+    "browser/private_areas_unittest.cc",
+    "browser/protection_settings_unittest.cc",
+    "browser/site_privacy_unittest.cc",
+    "browser/device_choices_unittest.cc",
+    "browser/display_capture_target_unittest.cc",
+    "browser/display_capture_unittest.cc",
+    "browser/display_list_unittest.cc",
+    "browser/download_list_unittest.cc",
+    "browser/electron_app_unittest.cc",
+    "browser/electron_page_call_unittest.cc",
+    "browser/electron_input_unittest.cc",
+    "browser/electron_page_reports_unittest.cc",
+    "browser/electron_protocol_unittest.cc",
+    "browser/electron_session_events_unittest.cc",
+    "common/electron_schemes_unittest.cc",
+    "renderer/context_bridge_unittest.cc",
+    "renderer/cosmetic_stylesheet_unittest.cc",
+    "common/device_details_unittest.cc",
+    "browser/link_tracking_unittest.cc",
+    "browser/browser_profiles_unittest.cc",
+    "browser/extension_installer_unittest.cc",
+    "browser/extension_menu_unittest.cc",
+    "browser/extension_settings_unittest.cc",
+    "browser/extension_tray_entry_unittest.cc",
+    "browser/force_dark_unittest.cc",
+    "browser/spellcheck_settings_unittest.cc",
+    "browser/file_choice_unittest.cc",
+    "browser/frame_sink_broker_unittest.cc",
+    "browser/guest_dialogs_unittest.cc",
+    "browser/history_menu_unittest.cc",
+    "browser/identity_dialog_unittest.cc",
+    "browser/agent_clipboards_unittest.cc",
+    "browser/agent_input_lines_unittest.cc",
+    "browser/agent_seat_takeover_unittest.cc",
+    "browser/input_method_lines_unittest.cc",
+    "browser/line_framer_unittest.cc",
+    "browser/memory_stall_unittest.cc",
+    "browser/notification_window_unittest.cc",
+    "browser/page_matches_unittest.cc",
+    "browser/placeholder_stage_unittest.cc",
+    "browser/picture_in_picture_videos_unittest.cc",
+    "browser/pointer_hiding_unittest.cc",
+    "browser/pointer_warp_unittest.cc",
+    "browser/portal_request_unittest.cc",
+    "browser/private_pages_unittest.cc",
+    "browser/render_process_unittest.cc",
+    "browser/rtkit_unittest.cc",
+    "browser/portal_picker_unittest.cc",
+    "browser/portal_file_chooser_unittest.cc",
+    "browser/screen_capture_unittest.cc",
+    "browser/screen_choice_unittest.cc",
+    "browser/shell_source_unittest.cc",
+    "browser/shell_url_loader_factory_unittest.cc",
+    "browser/shell_fetch_unittest.cc",
+    "browser/shell_origin_unittest.cc",
+    "browser/shell_death_unittest.cc",
+    "browser/shell_dev_server_unittest.cc",
+    "browser/shell_swap_unittest.cc",
+    "browser/shell_window_wait_unittest.cc",
+    "browser/shell_windows_unittest.cc",
+    "browser/shortcut_registry_unittest.cc",
+    "browser/site_permissions_unittest.cc",
+    "browser/system_call_unittest.cc",
+    "browser/unfocused_web_views_unittest.cc",
+    "browser/web_view_partition_unittest.cc",
+    "browser/web_view_url_unittest.cc",
+    "browser/will_navigate_unittest.cc",
+    "common/cursor_shape_unittest.cc",
+    "common/display_transform_unittest.cc",
+    "common/edge_swipe_unittest.cc",
+    "common/forwarded_keys_unittest.cc",
+    "common/host_lines_unittest.cc",
+    "common/held_chords_unittest.cc",
+    "common/locale_fallback_unittest.cc",
+    "common/native_gesture_sequence_unittest.cc",
+    "common/pinch_metadata_unittest.cc",
+    "common/scroll_metadata_unittest.cc",
+    "common/synced_frame_unittest.cc",
+    "common/theme_unittest.cc",
+    "common/unaccelerated_motion_unittest.cc",
+    "common/warp_landing_unittest.cc",
+    "common/window_frame_unittest.cc",
+    "spike/window_diff_unittest.cc",
+  ]
+
+  # The keymap's own tests assert against an XkbKeyboardLayoutEngine, whose
+  # header reaches for xkbcommon's through scoped_xkb.h. :keyboard_layout
+  # needs xkbcommon too, for the desk's engine.
+  sources += [ "browser/keyboard_layout_unittest.cc" ]
+  configs += [ "//ui/events/ozone/layout:xkbcommon" ]
+
+  deps = [
+    "//components/domicile/ad_blocking:unit_tests",
+    ":app_channel",
+    ":app_roots",
+    ":browser",
+    ":browser_pages",
+    ":browser_profiles",
+    ":browser_window_capture_target",
+    ":browser_window_listing",
+    ":color_scheme",
+    ":command_protocol",
+    ":context_menu",
+    ":control_channel",
+    ":cursor_display",
+    ":cursor_shape",
+    ":desk_activity",
+    ":desk_activity_reporter",
+    ":desk_faults",
+    ":desk_geometry",
+    ":desk_gestures",
+    ":desk_modifier_taps",
+    ":desk_pointer",
+    ":desk_pointer_hiding",
+    ":desk_tabs",
+    ":desktop_prefs",
+    ":private_areas",
+    ":protection_settings",
+    ":site_privacy",
+    ":device_choices",
+    ":display_capture_target",
+    ":display_transform",
+    ":download_list",
+    ":electron_app",
+    ":electron_input",
+    ":electron_protocol",
+    ":electron_schemes",
+    ":context_bridge",
+    ":cosmetic_stylesheet",
+    ":device_details",
+    ":link_tracking",
+    ":extension_installer",
+    ":extension_menu",
+    ":extension_settings",
+    ":extension_tray_entry",
+    ":file_choice",
+    ":force_dark",
+    ":host_lines",
+    ":spellcheck_settings",
+    ":forwarded_keys",
+    ":guest_dialogs",
+    ":held_chords",
+    ":history_menu",
+    ":identity_dialog",
+    ":agent_clipboards",
+    ":agent_input_lines",
+    ":agent_seat_takeover",
+    ":input_method_lines",
+    ":keyboard_layout",
+    ":line_framer",
+    ":memory_stall",
+    ":notification_window",
+    ":page_matches",
+    ":picture_in_picture_videos",
+    ":placeholder_stage",
+    ":pointer_hiding",
+    ":pointer_warp",
+    ":portal_file_chooser",
+    ":rtkit",
+    ":portal_request",
+    ":private_pages",
+    ":render_process",
+    ":screen_capture",
+    ":shell_fetch",
+    ":shell_origin",
+    ":shell_death",
+    ":shell_scheme",
+    ":shell_source",
+    ":shell_swap",
+    ":shell_window_wait",
+    ":shell_windows",
+    ":shortcut_registry",
+    ":site_permissions",
+    ":synced_frame",
+    ":system_call",
+    ":theme",
+    ":unfocused_web_views",
+    ":warp_landing",
+    ":web_view_names",
+    ":web_view_partition",
+    ":web_view_url",
+    ":will_navigate",
+    ":window_frame",
+    "//cc/domicile:display_regions",
+    "//cc/domicile:unit_tests",
+    "//components/domicile/mojom",
+    "//components/domicile/engine:broker_socket_unit_tests",
+    "//components/domicile/engine:buffer_color_unit_tests",
+    "//components/domicile/engine:event_queue_unit_tests",
+    "//components/domicile/engine:fence_waits_unit_tests",
+    "//components/domicile/engine:probe_wait_unit_tests",
+    "//components/domicile/engine:surface_alpha_unit_tests",
+    "//components/domicile/engine:surface_crop_unit_tests",
+    "//components/domicile/engine:surface_frames_unit_tests",
+    "//components/domicile/engine:surface_holds_unit_tests",
+    "//components/domicile/engine:surface_submits_unit_tests",
+    "//components/domicile/engine:surface_transform_unit_tests",
+    "//components/input",
+    "//components/autofill/core/common",
+    "//components/password_manager/core/common",
+    # A profile's site permissions, in their tests.
+    "//components/content_settings/core/browser",
+    "//components/content_settings/core/common",
+    "//components/permissions",
+    # Global Privacy Control's pref, in the protections' tests.
+    "//components/universal_optout",
+    "//components/sync_preferences:test_support",
+    "//components/prefs:test_support",
+    "//components/translate/core/browser:translate_pref_names",
+    "//base",
+    "//base/test:test_support",
+    "//components/domicile/spike:window_diff",
+    "//components/viz/service",
+    "//components/viz/test:test_support",
+    # The compositor's reply to a portal pick, read by :screen_capture.
+    "//dbus",
+
+    # TestSharedImageInterface, the broker's GPU in its buffer tests.
+    # The context bridge's tests run two V8 worlds.
+    "//gin:gin_test",
+    "//gpu:test_support",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/test_support:test_utils",
+    "//media",
+    "//media/capture/mojom:video_capture_buffer",
+    "//media/mojo/mojom",
+    # TestURLLoaderClient, for the dev server's loader.
+    "//services/network:test_support",
+    "//services/viz/privileged/mojom/compositing",
+    "//skia",
+    "//testing/gmock",
+    "//testing/gtest",
+    # The agent clipboards' tests copy onto a TestClipboard as the desktop's.
+    "//ui/base/clipboard",
+    "//ui/base/clipboard:clipboard_test_support",
+    "//ui/display",
+    # The keymap test's four: the engine it asserts against, the DomCode and
+    # DomKey it decodes to, the KeyboardCode beside them, and the xkbcommon
+    # declarations `xkb_keyboard_layout_engine.h` includes through
+    # `scoped_xkb.h`. //ui/events/ozone/layout:unittests names the same set.
+    "//third_party/blink/public/common",
+    # The unaccelerated motion's trip to the renderer, in a WebInputEvent.
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//ui/events",
+    "//ui/events/blink",
+    "//ui/events:dom_keycode_converter",
+    "//ui/events:event_constants",
+    "//ui/events/keycodes:xkb",
+    "//ui/events/ozone/layout",
+    # The provider data :identity_dialog's tests build.
+    "//ui/gfx",
+    "//url",
+    "//ui/gfx/geometry",
+    # The pointer's colors are views' and live beside it, not here: //ui may
+    # not depend on //components. Its tests run with the fork's anyway.
+    "//ui/views/widget/desktop_aura/domicile:unit_tests",
+    # Where a pointer on another monitor goes: aura, and its tests are with
+    # the fork's like the pointer's colors above.
+    "//ui/aura/domicile:unit_tests",
+    # The pointer theme and the XCursor reader the DRM platform draws it with,
+    # beside //ui/base/cursor for the same reason.
+    "//ui/base/cursor/domicile:desk_cursor_theme",
+    "//ui/base/cursor/domicile:unit_tests",
+    # A channel endpoint's disconnect queued behind its messages, beside the
+    # //ipc code that queues them.
+    "//ipc/domicile:unit_tests",
+    # What the shell hides from captures of the desk and its shader effects,
+    # beside the viz code that runs them.
+    "//components/viz/service/display/domicile:unit_tests",
+    # The browser's end of the shader effects, beside //components/viz/host.
+    "//components/viz/host/domicile:unit_tests",
+    # Patch 0304's begin frames, which never name a vsync ahead of them.
+    "//components/viz/common/frame_sinks/domicile:unit_tests",
+    # The locale fallback's test reads its strings through ResourceBundle.
+    "//ui/base",
+  ]
+}
+
+# The fork's tests without the rest of components_unittests, which CI no
+# longer builds: that suite was most of an hour of every cold build.
+test("domicile_unittests") {
+  deps = [
+    ":unit_tests",
+    "//mojo/core/test:run_all_unittests",
+  ]
+
+  # The context bridge's tests start V8, which reads its startup snapshot
+  # beside the binary, as gin_unittests does.
+  configs += [ "//v8:external_startup_data" ]
+  data_deps = [ "//tools/v8_context_snapshot" ]
+}
+
+# THROWAWAY. The spike's producer and its two measurements.
+#
+# Both are executables nothing depends on, and GN only loads a BUILD.gn that
+# something references. This group is what makes them reachable, so that
+# carrying the tools costs no edit to a file Chromium owns.
+group("spike") {
+  deps = [
+    "//components/domicile/spike:css_parity",
+    "//components/domicile/spike:solid_color_submitter",
+  ]
+}
+
+# Phase 1's library, reachable the same way and for the same reason: GN only
+# loads a BUILD.gn something references.
+group("engine") {
+  deps = [
+    "//components/domicile/engine:domicile_engine",
+    "//components/domicile/engine:engine_capture_probe",
+    "//components/domicile/engine:engine_color_probe",
+    "//components/domicile/engine:engine_desk_probe",
+    "//components/domicile/engine:engine_dmabuf_smoke",
+    "//components/domicile/engine:engine_smoke",
+  ]
+}

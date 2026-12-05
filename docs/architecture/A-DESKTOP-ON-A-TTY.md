@@ -60,7 +60,7 @@ Details live in separate docs:
 - Patch `0012` relaxes the `BUILD.gn` assert to `is_linux || is_chromeos` and
   gates the ChromeOS-only deps.
 - Both build scripts set `ozone_platform_drm = true`;
-  `packages/domicile-engine/tests/test-the-builds-agree-on-ozone.sh` checks they agree.
+  `platform/core/engine/tests/test-the-builds-agree-on-ozone.sh` checks they agree.
 - Some gaps show up only at link time. `host/drm_cursor.cc` includes
   `cursor_controller.h`, which ships everywhere, but `cursor_controller.cc`
   compiles only on ChromeOS. CI builds a drm probe
@@ -263,8 +263,14 @@ vkms) gives the GPU process no GL. The desktop is composited on the CPU instead.
   loud: the compositor logs an error and posts an urgent "Graphics aren't
   working" notification with a "Report it" button. A client already drawing
   in dmabufs stays blank until it restarts; its dmabufs are not copied into
-  memory (#1972, won't fix). The VM check
-  `tty-with-an-engine-that-fell-back-to-the-cpu` covers it.
+  memory (#1972, won't fix).
+- **A `wl_shm` client that drew before the fallback** shows once it lands,
+  without drawing again. When the engine is still on the GPU and the
+  compositor cannot copy to it (no EGL renderer or no libgbm), its latest
+  frame is copied into memory and kept (`KeptFrame`), then submitted when the
+  engine says it composites in memory. foot draws once and waits, so without
+  this it stayed blank. The VM check
+  `tty-with-an-engine-that-fell-back-to-the-cpu` covers both.
 - **Mesa in the GPU sandbox:** every card reaches the GPU process after its
   sandbox is up, so `gbm_create_device` runs inside it. Desktop Linux's broker
   allows only `/dev/dri/card*` and refuses the rest with `EACCES` (`no GBM for

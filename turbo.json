@@ -99,9 +99,22 @@
       "dependsOn": ["^build", "//#build", "^prepare", "prepare"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/*/tests/*.sh",
-        "$TURBO_ROOT$/packages/domicile-protocol/wire/**",
-        "$TURBO_ROOT$/packages/domicile-engine/src/components/domicile/renderer/electron_preload.cc"
+        "$TURBO_ROOT$/apps/*/tests/*.sh",
+        "$TURBO_ROOT$/distro/tests/*.sh",
+        "$TURBO_ROOT$/examples/shells/effects/tests/*.sh",
+        "$TURBO_ROOT$/platform/*/*/tests/*.sh",
+        "$TURBO_ROOT$/shells/manganese/*/tests/*.sh",
+        "$TURBO_ROOT$/shells/manganese/bar-modules/*/tests/*.sh",
+        "$TURBO_ROOT$/shells/manganese/inboxes/*/tests/*.sh",
+        "$TURBO_ROOT$/shells/manganese/portal-dialogs/*/tests/*.sh",
+        "$TURBO_ROOT$/shells/simple/tests/*.sh",
+        "$TURBO_ROOT$/shells/splash/tests/*.sh",
+        "$TURBO_ROOT$/site/tests/*.sh",
+        "$TURBO_ROOT$/test/*/tests/*.sh",
+        "$TURBO_ROOT$/test/harnesses/*/tests/*.sh",
+        "$TURBO_ROOT$/tools/*/tests/*.sh",
+        "$TURBO_ROOT$/platform/core/protocol/wire/**",
+        "$TURBO_ROOT$/platform/core/engine/src/components/domicile/renderer/electron_preload.cc"
       ]
     }
   },

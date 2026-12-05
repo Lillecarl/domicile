@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 00:00:00 +0000
+Subject: [PATCH] domicile: the GPU process says when a window's image is made
+ and missed
+
+A tty desktop that fell back to the CPU sometimes leaves a window blank:
+viz looks for the window's first image, `ProduceMemory` finds no such
+mailbox, and the quad draws nothing until its surface is damaged again.
+Chromium says only that the mailbox does not exist. Viz now names the
+image, the sync token it waited on, and whether that token had already
+passed. The shared-image stub logs, at VLOG 1, each image it makes from a
+buffer and each it destroys. It also says why when it refuses a buffer or
+an image's format and closes the channel, which it did silently before.
+Together these show whether the image was never made, made late or
+already gone.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../display_resource_provider_software.cc     | 42 ++++++++++++++++---
+ gpu/ipc/service/shared_image_stub.cc          | 13 ++++++
+ 2 files changed, 49 insertions(+), 6 deletions(-)
+
+diff --git a/components/viz/service/display/display_resource_provider_software.cc b/components/viz/service/display/display_resource_provider_software.cc
+index 03d83bf7c9..753b68c651 100644
+--- a/components/viz/service/display/display_resource_provider_software.cc
++++ b/components/viz/service/display/display_resource_provider_software.cc
+@@ -8,8 +8,11 @@
+ #include <vector>
+ 
+ #include "base/functional/callback_helpers.h"
++#include "base/logging.h"
+ #include "gpu/command_buffer/service/scheduler.h"
+ #include "gpu/command_buffer/service/shared_image/shared_image_manager.h"
++#include "gpu/command_buffer/service/sync_point_manager.h"
++#include "gpu/command_buffer/service/task_graph.h"
+ #include "third_party/skia/include/core/SkImage.h"
+ 
+ namespace viz {
+@@ -38,13 +41,40 @@ DisplayResourceProviderSoftware::GetSharedImageRepresentation(
+     blocking_sequence_runner_ =
+         std::make_unique<gpu::BlockingSequenceRunner>(gpu_scheduler_);
+   }
+-  blocking_sequence_runner_->AddTask(
+-      base::OnceClosure(base::DoNothing()),
+-      shared_image->GetSyncTokensForDisplayCompositor(sync_token),
+-      gpu::SyncToken());
++  std::vector<gpu::SyncToken> waits =
++      shared_image->GetSyncTokensForDisplayCompositor(sync_token);
++  // Domicile's engine fork: whether the image's tokens had passed before
++  // the wait, for the error below.
++  bool released_before_the_wait = true;
++  for (const gpu::SyncToken& wait : waits) {
++    released_before_the_wait =
++        released_before_the_wait &&
++        gpu_scheduler_->task_graph()->sync_point_manager()->IsSyncTokenReleased(
++            wait);
++  }
++  blocking_sequence_runner_->AddTask(base::OnceClosure(base::DoNothing()),
++                                     waits, gpu::SyncToken());
+   blocking_sequence_runner_->RunAllTasks();
+-  return shared_image_manager_->ProduceMemory(shared_image->mailbox(),
+-                                              memory_tracker_.get());
++  std::unique_ptr<gpu::MemoryImageRepresentation> representation =
++      shared_image_manager_->ProduceMemory(shared_image->mailbox(),
++                                           memory_tracker_.get());
++  // Domicile's engine fork: a quad whose image is missing draws nothing, and
++  // nothing draws it again until its surface is damaged. Says which image,
++  // and whether viz had a token to wait on and waited, so a blank window
++  // shows whether the image was never made, made late or already destroyed.
++  if (!representation) {
++    LOG(ERROR) << "domicile: viz found no image "
++               << shared_image->mailbox().ToDebugString() << " to draw. It "
++               << (waits.empty() ? "had no sync token to wait on"
++                                 : "waited on " + waits.front().ToDebugString())
++               << ", "
++               << (waits.empty() ? "so it read at once"
++                   : released_before_the_wait
++                       ? "which had already passed"
++                       : "which passed during the wait")
++               << ". Its quad draws nothing until the surface is damaged.";
++  }
++  return representation;
+ }
+ 
+ const DisplayResourceProvider::ChildResource*
+diff --git a/gpu/ipc/service/shared_image_stub.cc b/gpu/ipc/service/shared_image_stub.cc
+index bbab556506..40608414fc 100644
+--- a/gpu/ipc/service/shared_image_stub.cc
++++ b/gpu/ipc/service/shared_image_stub.cc
+@@ -396,6 +396,10 @@ void SharedImageStub::OnCreateSharedImageWithBuffer(
+ 
+   if (!ValidateGpuMemoryBufferHandleWithMetadata(buffer_handle,
+                                                  params->si_info->meta)) {
++    // Domicile's engine fork: said, since the channel closes over it.
++    LOG(ERROR) << "SharedImageStub: the buffer for image "
++               << params->mailbox.ToDebugString()
++               << " does not fit its size and format; the channel closes";
+     OnError();
+     return;
+   }
+@@ -417,6 +421,10 @@ bool SharedImageStub::CreateSharedImage(
+   TRACE_EVENT2("gpu", "SharedImageStub::CreateSharedImage", "width",
+                info.size.width(), "height", info.size.height());
+   if (!ValidateClientInfo(info, channel_->client_type())) {
++    // Domicile's engine fork: said, since the channel closes over it.
++    LOG(ERROR) << "SharedImageStub: image " << mailbox.ToDebugString()
++               << " has a format or usage this client may not ask for; the "
++                  "channel closes";
+     OnError();
+     return false;
+   }
+@@ -433,6 +441,9 @@ bool SharedImageStub::CreateSharedImage(
+     OnError();
+     return false;
+   }
++  // Domicile's engine fork: when each image from a buffer, such as a
++  // window's, is made, to set against viz's draws of it.
++  VLOG(1) << "domicile: made image " << mailbox.ToDebugString();
+   return true;
+ }
+ 
+@@ -471,6 +482,8 @@ void SharedImageStub::OnAddReference(const Mailbox& mailbox) {
+ 
+ void SharedImageStub::OnDestroySharedImage(const Mailbox& mailbox) {
+   TRACE_EVENT0("gpu", "SharedImageStub::OnDestroySharedImage");
++  // Domicile's engine fork: when each image goes, to set against viz's draws.
++  VLOG(1) << "domicile: destroying image " << mailbox.ToDebugString();
+   bool needs_gl =
+       HasGLES2ReadOrWriteUsage(factory_->GetUsageForMailbox(mailbox));
+   if (!MakeContextCurrent(needs_gl)) {
+-- 
+2.43.0
+

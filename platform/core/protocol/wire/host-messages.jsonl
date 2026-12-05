@@ -1,0 +1,108 @@
+{"type":"welcome","protocol_version":1}
+{"type":"modifiers","alt":true,"ctrl":false,"shift":true,"logo":false}
+{"type":"app_appeared","app_id":"app-1","title":null,"desktop_id":null,"size":[400.0,300.0],"dialog":true,"client_frame":true,"owner":{"pid":4242,"uid":1000,"gid":1000,"pidfd_inode":null,"sandbox":null},"toplevel_id":"Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa"}
+{"type":"app_appeared","app_id":"app-2","title":"kitty","desktop_id":"kitty","size":[800.0,600.0],"dialog":false,"client_frame":false,"owner":{"pid":4343,"uid":1000,"gid":100,"pidfd_inode":5021,"sandbox":{"engine":"org.flatpak","app_id":"org.gnome.Nautilus","instance_id":"3"}},"toplevel_id":"kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA","frame":3}
+{"type":"browser_toplevel_ids","toplevel_ids":{"3":"Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE","7":"aU2iO9pE4rT7yW1qZ5xC8vB3nM6lK0jH"}}
+{"type":"app_titled","app_id":"app-2","title":"~/src"}
+{"type":"app_desktop_id","app_id":"app-2","desktop_id":"org.wezfurlong.wezterm"}
+{"type":"app_resized","app_id":"app-2","size":[1024.0,768.0]}
+{"type":"popup_placed","app_id":"app-3","parent":"app-2","position":[12.0,30.0],"size":[180.0,240.0],"grab":true}
+{"type":"popup_placed","app_id":"app-3","parent":"app-2","position":[12.0,48.0],"size":[180.0,240.0],"grab":true,"frames":[{"app_id":"app-2","frame":4},{"app_id":"app-3","frame":1}]}
+{"type":"app_min_size","app_id":"app-2","size":[680.0,500.0]}
+{"type":"app_max_size","app_id":"app-2","size":[0.0,0.0]}
+{"type":"app_closed","app_id":"app-1"}
+{"type":"app_cursor","app_id":"app-2","cursor":"vertical-text"}
+{"type":"app_cursor","app_id":"app-2","cursor":"default","image":{"png":"iVBORw0KGgo=","hotspot":[1,2],"scale":2}}
+{"type":"app_pointer_constraint","app_id":"app-2","constraint":"confine","region":[{"x":10,"y":20,"width":300,"height":200}]}
+{"type":"app_presented","app_id":"app-2"}
+{"type":"app_suspended","app_id":"app-2","suspended":true}
+{"type":"app_transient_for","app_id":"app-4","transient_for":"app-2"}
+{"type":"app_transient_for","app_id":"app-4","transient_for":null}
+{"type":"app_anchored","app_id":"app-4","anchor":"bar"}
+{"type":"app_anchored","app_id":"app-4","anchor":null}
+{"type":"app_launched_from","app_id":"app-4","from":"launcher"}
+{"type":"app_urgent","app_id":"app-2","urgent":true}
+{"type":"app_inhibits_shortcuts","app_id":"app-2","inhibits":true}
+{"type":"displays","displays":[{"name":"left","position":[0,0],"size":[1920,1080],"scale":1,"mode":[1920,1080],"refresh_mhz":60000,"adaptive_sync":"unsupported","hdr":"unsupported","peak_luminance":0,"sdr_white":0,"transform":"normal"},{"name":"right","position":[1920,0],"size":[2560,1440],"scale":2,"mode":[5120,2880],"refresh_mhz":59951,"adaptive_sync":"on","hdr":"on","peak_luminance":1000,"sdr_white":203,"transform":"normal"}]}
+{"type":"displays","displays":[{"name":"domicile-0","position":[0,0],"size":[1280,800],"scale":1,"mode":[1280,800],"refresh_mhz":0,"adaptive_sync":"unsupported","hdr":"unsupported","peak_luminance":0,"sdr_white":0,"transform":"normal"}]}
+{"type":"displays","displays":[{"name":"drm-3","position":[0,0],"size":[1800,3200],"scale":2,"mode":[3840,2160],"refresh_mhz":0,"adaptive_sync":"unsupported","hdr":"unsupported","peak_luminance":0,"sdr_white":0,"transform":"rotate-270"}]}
+{"type":"monitors","monitors":[{"names":["drm-1","DEL DELL U3219Q 2ZLS413","Dell Inc. DELL U3219Q 2ZLS413"],"hdr":"on"},{"names":["drm-2"],"hdr":"unsupported"}]}
+{"type":"display_list","displays":[{"name":"drm-1","position":[0,0],"size":[1128,752],"scale":2,"mode":[2256,1504],"refresh_mhz":59999,"adaptive_sync":"off","hdr":"unsupported","peak_luminance":0,"sdr_white":0,"transform":"normal","names":["drm-1","eDP-1","BOE NE135A1M-NY1"],"lit":true}]}
+{"type":"window_list","windows":[{"id":"kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA","kind":"native","title":"notes.org","app":"emacs","pid":4242,"size":[640.0,480.0],"focused":true,"urgent":false,"url":null,"private":false,"engine_id":null,"views":[]},{"id":"Xy7pQ2mN8vB4cZ1kL6tR9wF3hD5sJ0gE","kind":"browser","title":"Inbox","app":null,"pid":null,"size":null,"focused":false,"urgent":false,"url":"https://mail.example/","private":true,"engine_id":"w7","views":[{"id":"w9","position":[0,40],"size":[800,560]}]}]}
+{"type":"status","theme":"dark","locked":false,"keymap":"dvorak","screens_off":false,"held_awake_by":["Firefox"],"capturing":[{"id":2,"app_id":"org.example.Remote","kind":"input_capture","body":{"devices":{"keyboard":false,"pointer":false,"touchscreen":false}}}]}
+{"type":"shell_command_list","commands":[{"usage":"focus left|right|up|down","description":"Move focus to the neighboring window."}]}
+{"type":"shell_binding_list","bindings":[{"mode":"default","chord":"Meta+Left","action":"send-shell focus left"}]}
+{"type":"input_list","inputs":[{"id":9,"name":"Logitech MX Master 3","kind":"mouse","connection":"bluetooth","sys_path":"/sys/devices/input9","vendor":1133,"product":16514}]}
+{"type":"idle_time","seconds":42,"local_seconds":42}
+{"type":"window_acted","refused":"the desktop is locked"}
+{"type":"display_configured","refused":"no monitor HDMI-A-9 is plugged in; domicile list-displays lists them"}
+{"type":"log_levels_set","refused":"the levels make no filter: invalid filter directive"}
+{"type":"config_overrides","overrides":[{"path":["theme","mode"],"value":"\"dark\"","written":"\"light\""},{"path":["browser","order",0],"value":"\"work\"","written":"null"}]}
+{"type":"config_overrides","overrides":[],"refused":"the config would refuse it: theme.mode: unknown variant `purple`"}
+{"type":"desk_shot","shot":{"place":{"position":[-1920,0],"size":[3840,1080]},"width":1568,"height":441}}
+{"type":"emulated","refused":"the desktop is locked"}
+{"type":"window_asked","refused":"the user said not now"}
+{"type":"executed","refused":"kitty is not on the desktop's PATH; give its full path"}
+{"type":"keymap","keymap":"xkb_keymap {\n  xkb_keycodes { include \"evdev+aliases(qwerty)\" };\n};\n"}
+{"type":"extensions","web_store":["ddkjiahejlhfcafbddmgiahcphecmpfh"],"unpacked":["/home/you/src/my-extension"],"settings":{"ddkjiahejlhfcafbddmgiahcphecmpfh":{"file_access":false,"site_access":["github.com","*.example.com"]},"eimadpbcbfnmbkopoojfekhnkhdbieeh":{"user_scripts":true,"site_access":"on_click"}}}
+{"type":"force_dark","sites":["mail.google.com"]}
+{"type":"spellcheck","enabled":true,"languages":["en-US","de-DE"]}
+{"type":"input_method","composing":true}
+{"type":"composition","serial":1794500000000001,"preedit":{"text":"ni","cursor_begin":2,"cursor_end":2},"commit":"x","delete":[1,0]}
+{"type":"key_passed","serial":1794500000000002,"keycode":31,"pressed":true}
+{"type":"focus_changed","app_id":"app-2"}
+{"type":"focus_changed","app_id":null}
+{"type":"focus_requested","app_id":"app-2"}
+{"type":"found_files","query":"o","files":["Notes/2026/plan.org","src/","src/domicile/"],"matched":3,"indexing":false}
+{"type":"found_files","query":"plan","files":["Notes/2026/plan.org"],"matched":1,"indexing":true}
+{"type":"theme","theme":"light"}
+{"type":"windows_theme","theme":"light"}
+{"type":"appearance","accent_color":"#3584e4","high_contrast":true,"reduced_motion":false}
+{"type":"appearance","high_contrast":false,"reduced_motion":false}
+{"type":"appearance","high_contrast":false,"reduced_motion":false,"cursor":{"name":"Bibata-Modern-Amber-Right","size":64}}
+{"type":"appearance","high_contrast":false,"reduced_motion":false,"cursor_hiding":{"after_ms":1000,"when_typing":true}}
+{"type":"clipboard","entries":[{"id":3,"image":false,"preview":"ssh-rsa AAAAB3NzaC1yc2E","current":true},{"id":1,"image":true,"preview":"Image, 1920 × 1080","thumbnail":"data:image/png;base64,iVBORw0KGgo=","current":false}]}
+{"type":"seats","seats":[{"id":"agent-3","name":"Claude Code","pointer":[1100.5,240.0],"focused":"app-2","holds":["app-2","app-4"],"taken":["app-5"],"asking":{"window":"app-5","why":"To drag the image into your notes."}},{"id":"agent-4","name":"Codex","holds":[],"taken":[]}]}
+{"type":"agent_input","serial":1764040000000001,"seat":"agent-3","input":{"kind":"pointer","x":640.5,"y":400.0}}
+{"type":"agent_input","serial":1764040000000002,"seat":"agent-3","input":{"kind":"button","button":272,"pressed":true},"barred":["w2","w5"]}
+{"type":"agent_input","serial":1764040000000003,"seat":"agent-3","input":{"kind":"scroll","dx":0.0,"dy":-15.0}}
+{"type":"agent_input","serial":1764040000000004,"seat":"agent-3","input":{"kind":"key","keycode":30,"pressed":false}}
+{"type":"agent_input","serial":1764040000000005,"seat":"agent-3","input":{"kind":"focus","window":"w7"}}
+{"type":"agent_input","serial":1764040000000006,"seat":"agent-3","input":{"kind":"leave"},"quiet":true}
+{"type":"agent_input","serial":1764040000000007,"seat":"agent-3","input":{"kind":"blur"},"quiet":true}
+{"type":"agent_input","serial":1764040000000008,"seat":"agent-3","input":{"kind":"let_go"},"quiet":true}
+{"type":"agent_input","serial":1764040000000009,"seat":"agent-3","input":{"kind":"gone"},"quiet":true}
+{"type":"idle","idle":true}
+{"type":"locked","locked":true}
+{"type":"tray","items":[{"id":":1.42/StatusNotifierItem","title":"Network","icon":"data:image/png;base64,iVBORw0KGgo=","bus":":1.42","menu":"/MenuBar","item_is_menu":false},{"id":"org.kde.StatusNotifierItem-4071-1/StatusNotifierItem","title":"Syncthing","bus":"org.kde.StatusNotifierItem-4071-1","item_is_menu":true}]}
+{"type":"shell_config","keys":{"Return":[28],"XF86AudioPlay":[164,207],"l":[25],"parenleft":[6]},"options":"{\"clock\":{\"format\":\"12h\"}}"}
+{"type":"notifications","items":[{"id":7,"app_name":"Firefox","summary":"New message","body":"Ada: lunch?","icon":"data:image/png;base64,iVBORw0KGgo=","urgency":"normal","actions":[{"key":"reply","label":"Reply"}],"clickable":true,"time":1790000000000},{"id":8,"app_name":"","summary":"Battery low","body":"","urgency":"critical","actions":[],"clickable":false,"timeout_ms":0,"time":1790000060000}]}
+{"type":"system_reply","id":1,"reply":{"kind":"read","data":"OTcK"}}
+{"type":"system_reply","id":2,"reply":{"kind":"written"}}
+{"type":"system_reply","id":3,"reply":{"kind":"entries","entries":[{"name":"BAT0","file_type":"symlink"},{"name":"uevent","file_type":"file"}]}}
+{"type":"system_reply","id":4,"reply":{"kind":"stat","file_type":"directory","size":4096,"modified_ms":1790000000000,"real_path":null}}
+{"type":"system_reply","id":4,"reply":{"kind":"stat","file_type":"other","size":0,"modified_ms":null,"real_path":null}}
+{"type":"system_reply","id":5,"reply":{"kind":"started"}}
+{"type":"system_reply","id":6,"reply":{"kind":"failed","error":{"kind":"not_found","message":"No such file or directory (os error 2)"}}}
+{"type":"system_event","id":5,"event":{"kind":"output","stream":"stdout","data":"RXZlbnQgJ2NoYW5nZScK"}}
+{"type":"system_event","id":5,"event":{"kind":"output","stream":"stderr","data":"d2FybmluZwo="}}
+{"type":"system_event","id":7,"event":{"kind":"changed","path":"/home/ada/.config/domicile/bookmarks.json"}}
+{"type":"system_end","id":5,"end":{"kind":"exited","code":0,"signal":null}}
+{"type":"system_end","id":5,"end":{"kind":"exited","code":null,"signal":15}}
+{"type":"system_end","id":7,"end":{"kind":"stopped"}}
+{"type":"system_end","id":7,"end":{"kind":"failed","error":{"kind":"locked","message":"the desktop is locked"}}}
+{"type":"system_reply","id":8,"reply":{"kind":"returned","signature":"a{sv}","body":"[{\"Percentage\":{\"signature\":\"d\",\"value\":97.0}}]"}}
+{"type":"system_reply","id":10,"reply":{"kind":"failed","error":{"kind":"dbus","message":"org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable"}}}
+{"type":"system_event","id":9,"event":{"kind":"signal","sender":":1.4","path":"/org/mpris/MediaPlayer2","interface":"org.freedesktop.DBus.Properties","member":"PropertiesChanged","signature":"sa{sv}as","body":"[\"org.mpris.MediaPlayer2.Player\",{},[]]"}}
+{"type":"system_reply","id":11,"reply":{"kind":"sent"}}
+{"type":"system_event","id":12,"event":{"kind":"shell_command","command":["focus","right"],"sent":4}}
+{"type":"system_event","id":13,"event":{"kind":"unlock_refused","refusal":"too_soon","failures":3,"retry_in_ms":5000}}
+{"type":"system_reply","id":13,"reply":{"kind":"set"}}
+{"type":"system_event","id":14,"event":{"kind":"window_request","app_id":"app-1","request":{"kind":"maximize"}}}
+{"type":"system_event","id":14,"event":{"kind":"window_request","app_id":"app-1","request":{"kind":"fullscreen","display":"left"}}}
+{"type":"system_event","id":14,"event":{"kind":"window_request","app_id":"app-1","request":{"kind":"fullscreen","display":null}}}
+{"type":"portal_requests","items":[{"id":1,"app_id":"org.example.App","parent_app_id":"app-3","kind":"access","body":{"title":"Use the camera?","subtitle":"Example wants to see you","body":"","grant_label":"Allow","destructive":false}},{"id":2,"app_id":"","kind":"access","body":{"title":"Record the screen?","subtitle":"","body":"","deny_label":"No","destructive":true}},{"id":3,"app_id":"org.example.Remote","kind":"remote_desktop","body":{"devices":{"keyboard":true,"pointer":true,"touchscreen":false},"clipboard":true}},{"id":4,"app_id":"org.example.Barrier","kind":"input_capture","body":{"devices":{"keyboard":false,"pointer":true,"touchscreen":false}}},{"id":7,"app_id":"org.example.Mail","kind":"account","body":{"reason":"To sign you in","name":"Ada Lovelace","image":"/var/lib/AccountsService/icons/ada"}},{"id":9,"app_id":"us.zoom.Zoom","kind":"screen_cast","body":{"multiple":true,"sources":[{"type":"window","id":"app-3","title":"Notes","app_id":"org.gnome.TextEditor"},{"type":"window","id":"app-4","title":"","app_id":""},{"type":"monitor","name":"drm-1","description":"Dell Inc. DELL U3219Q","size":[1920,1080]}],"region":true,"browser_windows":true}}],"capturing":[{"id":5,"app_id":"org.example.Remote","kind":"remote_desktop","body":{"devices":{"keyboard":true,"pointer":true,"touchscreen":false},"clipboard":true}},{"id":6,"app_id":"org.example.Barrier","kind":"input_capture","body":{"devices":{"keyboard":false,"pointer":true,"touchscreen":false}}},{"id":10,"app_id":"us.zoom.Zoom","kind":"screen_cast","body":{"sources":[{"type":"window","id":"app-3","title":"Notes","app_id":"org.gnome.TextEditor"},{"type":"browser_window","id":"7","title":"Meet"},{"type":"monitor","name":"drm-1","description":"Dell Inc. DELL U3219Q"},{"type":"desk"},{"type":"region","position":[10,-20],"size":[300,200],"monitor":{"name":"drm-1","description":"Dell Inc. DELL U3219Q"}},{"type":"region","position":[-500,0],"size":[300,200]}]}}]}
+{"type":"portal_requests","items":[{"id":3,"app_id":"org.example.Chat","kind":"global_shortcuts","body":{"shortcuts":[{"id":"talk","description":"Push to talk","trigger":"CTRL+ALT+t"},{"id":"mute","description":"Mute"}],"taken":[{"chord":"Ctrl+Alt+m","app_id":"org.example.Other"}]}}],"capturing":[],"shortcuts":[{"id":1,"app_id":"org.example.Other","chord":"Ctrl+Alt+m"}]}
+{"type":"portal_requests","items":[{"id":7,"app_id":"org.example.Photos","kind":"wallpaper","body":{"path":"/home/u/Pictures/sky.jpg","set_on":"lockscreen"}}],"capturing":[],"wallpaper":{"background":"/home/u/.local/state/domicile/wallpaper/background-1.jpg","lockscreen":"/home/u/.local/state/domicile/wallpaper/lockscreen-2.png"}}
+{"type":"portal_requests","items":[{"id":4,"app_id":"org.example.Editor","kind":"print","body":{"title":"Report","printers":[{"name":"office","description":"Office laser","media":[{"name":"iso_a4_210x297mm","label":"A4 (210 × 297 mm)"}],"sides":["one_sided","two_sided_long_edge"],"color_modes":["color","monochrome"],"orientations":["portrait","landscape"],"qualities":["normal"],"copies_max":99,"page_ranges":true,"initial":{"media":"iso_a4_210x297mm","copies":1,"sides":"one_sided","color_mode":"color","orientation":"portrait","quality":"normal","pages":[]}}],"printer":"office","home":"/home/me","pdf":{"name":"pdf","description":"Save to PDF","media":[{"name":"na_letter_8.5x11in","label":"Letter (8.5 × 11 in)"}],"sides":[],"color_modes":[],"orientations":["portrait","landscape"],"qualities":[],"copies_max":1,"page_ranges":true,"initial":{"media":"na_letter_8.5x11in","copies":1,"orientation":"portrait","pages":[]}}}}],"capturing":[]}
+{"type":"browser_profiles","profiles":[{"id":"personal","name":"Personal","color":"#0d9488","private":false,"extensions":null,"protections":{"block_third_party_cookies":true,"global_privacy_control":true,"hide_local_ip_address":true,"remove_tracking_from_links":true,"hide_device_details":true,"hide_cookie_banners":true,"block_popups":true,"block_ads_and_trackers":"standard"}},{"id":"work","name":"Work","color":"#d97706","private":false,"extensions":["aeblfdkhhhdcdjpifhhbdiojplfjncoa"],"protections":{"block_third_party_cookies":false,"global_privacy_control":true,"hide_local_ip_address":true,"remove_tracking_from_links":true,"hide_device_details":true,"hide_cookie_banners":true,"block_popups":true,"block_ads_and_trackers":"off"}},{"id":"private","name":"Private","color":"#a78bfa","private":true,"extensions":null,"protections":{"block_third_party_cookies":true,"global_privacy_control":true,"hide_local_ip_address":true,"remove_tracking_from_links":true,"hide_device_details":true,"hide_cookie_banners":true,"block_popups":true,"block_ads_and_trackers":"strict"}}],"default_profile":"personal","default_private_profile":"private","sites":{"github.com/acme":"work"},"block_lists":["https://easylist.to/easylist/easylist.txt"],"block_rules":["||ads.example^"],"cookie_banner_lists":["https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"],"scriptlet_resources":"/etc/domicile/scriptlets.json","block_in_electron_apps":true}

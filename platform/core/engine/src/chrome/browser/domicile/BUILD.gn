@@ -1,0 +1,383 @@
+# Copyright 2026 Connor Prussin
+# SPDX-License-Identifier: MIT
+
+# The fork's browser-side code that needs //chrome: the command socket, the
+# desk, browser windows, extensions, history, site data, file dialogs,
+# permission prompts, device choosers, links for applications, sign-ins,
+# "Sign in with" dialogs, other prompts, refusing Chrome's own dialogs,
+# printing, spell checking and pointer warps.
+#
+# A separate target because //chrome/browser:browser accepts no new sources,
+# and it keeps the fork to one added dependency in a Chromium-owned file.
+# It lives in //chrome because it needs browser windows, profiles and aura
+# hosts. Code that does not is in //components/domicile, with the tests.
+# The Hunspell dictionaries Chrome checks spelling with, in `dictionaries/`
+# beside the engine, which patch 0246 makes Chrome's DIR_APP_DICTIONARIES. The
+# release tarball carries the folder. See domicile_spellcheck.h.
+action("domicile_dictionaries") {
+  script = "copy_dictionaries.py"
+  outputs = [ "$root_out_dir/dictionaries.stamp" ]
+  args = [
+    rebase_path("//third_party/hunspell_dictionaries", root_build_dir),
+    rebase_path("$root_out_dir/dictionaries", root_build_dir),
+    rebase_path(outputs[0], root_build_dir),
+  ]
+}
+
+source_set("domicile") {
+  sources = [
+    "domicile_ad_blocking.cc",
+    "domicile_ad_blocking.h",
+    "domicile_device_details.cc",
+    "domicile_device_details.h",
+    "domicile_agent_devtools.cc",
+    "domicile_agent_devtools.h",
+    "domicile_agent_input.cc",
+    "domicile_agent_input.h",
+    "domicile_browser_profiles.cc",
+    "domicile_browser_profiles.h",
+    "domicile_browser_windows.cc",
+    "domicile_browser_windows.h",
+    "domicile_cast_sinks.cc",
+    "domicile_cast_sinks.h",
+    "domicile_chrome_dialogs.cc",
+    "domicile_chrome_dialogs.h",
+    "domicile_command_socket.cc",
+    "domicile_command_socket.h",
+    "domicile_cursor_display.cc",
+    "domicile_cursor_display.h",
+    "domicile_desk.cc",
+    "domicile_desk.h",
+    "domicile_desk_activity.cc",
+    "domicile_desk_activity.h",
+    "domicile_desk_pointer.cc",
+    "domicile_desk_pointer.h",
+    "domicile_desk_presenters.cc",
+    "domicile_desk_presenters.h",
+    "domicile_device_chooser.cc",
+    "domicile_device_chooser.h",
+    "domicile_desk_functions.cc",
+    "domicile_desk_functions.h",
+    "domicile_devtools.cc",
+    "domicile_devtools.h",
+    "domicile_downloads.cc",
+    "domicile_downloads.h",
+    "domicile_electron_certificates.cc",
+    "domicile_electron_certificates.h",
+    "domicile_electron_loader.cc",
+    "domicile_electron_loader.h",
+    "domicile_electron_network.cc",
+    "domicile_electron_network.h",
+    "domicile_electron_page.cc",
+    "domicile_electron_page.h",
+    "domicile_electron_page_control.cc",
+    "domicile_electron_page_control.h",
+    "domicile_electron_page_events.cc",
+    "domicile_electron_page_events.h",
+    "domicile_electron_preconnect.cc",
+    "domicile_electron_preconnect.h",
+    "domicile_electron_storage.cc",
+    "domicile_electron_storage.h",
+    "domicile_electron_web_request.cc",
+    "domicile_electron_web_request.h",
+    "domicile_electron_socket.cc",
+    "domicile_electron_socket.h",
+    "domicile_extension_installer.cc",
+    "domicile_extension_installer.h",
+    "domicile_extension_menus.cc",
+    "domicile_extension_menus.h",
+    "domicile_extension_settings.cc",
+    "domicile_extension_settings.h",
+    "domicile_extension_tray.cc",
+    "domicile_extension_tray.h",
+    "domicile_external_apps.cc",
+    "domicile_external_apps.h",
+    "domicile_file_dialogs.cc",
+    "domicile_file_dialogs.h",
+    "domicile_history.cc",
+    "domicile_history.h",
+    "domicile_identity_dialog.cc",
+    "domicile_identity_dialog.h",
+    "domicile_media_devices.cc",
+    "domicile_media_devices.h",
+    "domicile_modifier_taps.cc",
+    "domicile_modifier_taps.h",
+    "domicile_page_discarding.cc",
+    "domicile_page_discarding.h",
+    "domicile_page_unloading.cc",
+    "domicile_page_unloading.h",
+    "domicile_permissions.cc",
+    "domicile_permissions.h",
+    "domicile_picture_in_picture.cc",
+    "domicile_picture_in_picture.h",
+    "domicile_pointer_hiding.cc",
+    "domicile_pointer_hiding.h",
+    "domicile_pointer_confinement.cc",
+    "domicile_pointer_confinement.h",
+    "domicile_pointer_warp.cc",
+    "domicile_pointer_warp.h",
+    "domicile_printing.cc",
+    "domicile_printing.h",
+    "domicile_prompts.cc",
+    "domicile_prompts.h",
+    "domicile_shell_fetch.cc",
+    "domicile_shell_fetch.h",
+    "domicile_shell_windows.cc",
+    "domicile_shell_windows.h",
+    "domicile_sign_in.cc",
+    "domicile_sign_in.h",
+    "domicile_spellcheck.cc",
+    "domicile_spellcheck.h",
+    "domicile_site_data.cc",
+    "domicile_site_data.h",
+    "domicile_tab_helpers.cc",
+    "domicile_tab_helpers.h",
+    "domicile_window_controller.cc",
+    "domicile_window_controller.h",
+  ]
+
+  # Public so //chrome/browser, which depends only on this target, starts it.
+  public_deps = [ "//components/domicile:rtkit" ]
+
+  # The dictionaries domicile_spellcheck.cc's profiles check spelling with.
+  data_deps = [ ":domicile_dictionaries" ]
+
+  deps = [
+    "//base",
+    # The TVs the shell casts the desktop to, through Chrome's Media Router.
+    "//chrome/browser/media/router:media_router_feature",
+    "//components/media_router/browser",
+    "//components/media_router/common",
+    # What a page is doing, for which pages a shortage of memory may unload.
+    "//components/domicile:memory_stall",
+    "//components/performance_manager",
+    "//third_party/webrtc_overrides:webrtc_component",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/web_applications",
+    # Ad and tracker blocking, with Brave's filter engine.
+    "//components/domicile/ad_blocking",
+    "//components/domicile:app_roots",
+    # Finds a browser window's page for a capture of it alone.
+    "//components/domicile:browser_window_capture_target",
+    # Lists each browser window for capture tools.
+    "//components/domicile:browser_window_listing",
+    # Where a shell marks what shows a private page.
+    "//components/domicile:private_areas",
+    "//components/domicile:command_protocol",
+    # An Electron window's context menus, as its app hears them.
+    "//components/domicile:context_menu",
+    # Marks the renderer an Electron page with Node.js starts.
+    "//components/domicile:electron_node_switches",
+    "//components/domicile:common",
+    # Somebody at the desk, from ui::UserActivityDetector in //ui/base and
+    # ui::PlatformEventSource in //ui/events/platform.
+    "//components/domicile:cursor_display",
+    "//components/domicile:desk_activity",
+    "//components/domicile:desk_activity_reporter",
+    # The desk's downloads, for the shell's Downloads pipe.
+    "//components/domicile:desk_downloads",
+    # Electron apps' windows, for the Electron socket.
+    "//components/domicile:electron_app",
+    # Marks the downloads an Electron app's pages start as the app's.
+    "//components/domicile:electron_downloads",
+    # An Electron app's page's input, as its webContents hears it.
+    "//components/domicile:electron_input",
+    # The engine's user agent and version, which Electron's user agent names.
+    "//components/embedder_support:user_agent",
+    "//components/version_info",
+    "//components/domicile:line_framer",
+    # Where the pointer is on the desk, from aura's own events.
+    "//components/domicile:desk_pointer",
+    # Hides the pointer while typing and after a pause, from aura's own events
+    # and the touchpad gestures the shell and applications take.
+    "//components/domicile:desk_gestures",
+    "//components/domicile:desk_pointer_hiding",
+    # Hears a tap of Super alone for the shell, from aura's own events.
+    "//components/domicile:desk_modifier_taps",
+    # Picture-in-picture videos, which the shell lists, shows and controls.
+    "//components/domicile:picture_in_picture_videos",
+    "//services/media_session/public/cpp",
+    "//components/domicile:pointer_hiding",
+    "//components/domicile:notification_window",
+    "//components/domicile:pointer_warp",
+    "//components/domicile:shell_source",
+    "//components/domicile:shell_swap",
+    "//components/domicile:shell_window_wait",
+    "//components/domicile:shell_windows",
+    # The config's spell checking, in every profile's prefs, and the context
+    # menu's "Add to dictionary".
+    "//chrome/browser/spellchecker",
+    "//components/domicile:spellcheck_settings",
+    "//components/domicile:protection_settings",
+    # Each page's ad blocking, its site's and its window's, for the shield.
+    "//components/domicile:page_privacy",
+    "//components/domicile:site_privacy",
+    # The seed each page's device details are farbled with, under a key the
+    # profile keeps for the session.
+    "//components/user_prefs",
+    "//components/domicile:shortcut_registry",
+    "//components/tabs:public",
+    "//content/public/browser",
+    # Electron sessions' clearData removes their downloads.
+    "//components/download/public/common:public",
+    "//crypto",
+    "//net",
+    # The certificates an Electron app is asked about, and their chains.
+    "//third_party/boringssl",
+    # `screenshot`: reads the shell page's surface back as a PNG.
+    "//components/viz/common",
+    # Installs the extensions the desk's config names into the profile.
+    "//chrome/browser/extensions",
+    "//chrome/browser/profiles:profile",
+    # Private browsing ends with the last private page: the off-the-record
+    # profile is destroyed through Chrome's ProfileDestroyer.
+    "//chrome/browser/profiles:profile_manager",
+    "//components/domicile:private_pages",
+    # The desk's browser profiles, from the control channel.
+    "//components/crx_file",
+    "//components/domicile:browser_profiles",
+    "//components/domicile:control_channel",
+    # An agent seat's input into the browser's pages, from the control
+    # channel, as the pages' own keyboard and mouse events.
+    "//components/domicile:agent_input_lines",
+    # What the person's own input takes from them.
+    "//components/domicile:agent_seat_takeover",
+    # Their copies and pastes in the pages they drove, on their own
+    # clipboards.
+    "//components/domicile:agent_clipboards",
+    # Their keys, on the desk's keymap.
+    "//components/domicile:keyboard_layout",
+    "//components/input",
+    "//third_party/blink/public/common:headers",
+    "//ui/events/blink",
+    "//ui/events/ozone/layout",
+    "//chrome/common:constants",
+    "//components/domicile:extension_installer",
+    # Each extension's chrome://extensions settings.
+    "//components/domicile:extension_settings",
+    "//components/prefs",
+    "//extensions/browser",
+    "//extensions/common",
+    "//extensions/common:mojom",
+    # Extensions' menus and commands, which the shell draws and runs.
+    "//components/domicile:extension_menu",
+    "//ui/base",
+    "//ui/content_accelerators",
+    "//ui/events:events_base",
+    "//ui/menus",
+    # The shell's tray: extension actions and their icons as PNGs.
+    "//components/domicile:extension_tray_entry",
+    "//components/domicile/mojom",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//skia",
+    "//ui/aura/domicile:desk_targeter",
+    "//ui/gfx",
+    "//ui/gfx/codec",
+    "//url",
+    # Tab helpers for <webview> guests (SessionTabHelper, HistoryTabHelper,
+    # the favicon driver, WebNavigationTabObserver).
+    "//chrome/browser/extensions/api/web_navigation",
+    "//chrome/browser/favicon",
+    "//chrome/browser/history",
+    "//chrome/browser/sessions",
+    # Guests as tabs of the desk's one window for chrome.tabs and
+    # chrome.windows.
+    "//chrome/common/extensions/api",
+    "//components/domicile:desk_tabs",
+    "//components/domicile:web_view_guest",
+    # A site's "Sign in with" dialogs, asked of the guest's element.
+    "//components/domicile:identity_dialog",
+    "//components/sessions",
+    "//components/sessions:session_id",
+    # File dialogs, answered by the shell.
+    "//components/domicile:file_choice",
+    # The file chooser's mode by its name, for agents.
+    "//components/domicile:web_view_names",
+    # The shell's own page's file dialogs, asked of the desktop's portal.
+    "//components/domicile:portal_file_chooser",
+    "//ui/shell_dialogs",
+    # Permission prompts the shell answers, and guests' cameras and
+    # microphones through Chrome's dispatcher.
+    "//chrome/browser/media/webrtc",
+    "//components/domicile:site_permissions",
+    "//components/permissions",
+    # Device choosers the shell answers, in place of Chrome's bubble (patch
+    # 0110).
+    "//chrome/browser/ui/dialogs:browser_dialogs",
+    "//components/domicile:device_choices",
+    # Links for applications the shell asks about, in place of Chrome's
+    # dialog (patch 0176).
+    "//chrome/browser/external_protocol",
+    # Sign-ins the shell asks for, in place of Chrome's dialog (patch 0177).
+    "//chrome/browser/ui/login",
+    # File access, client certificate, Bluetooth pairing and extension prompts
+    # the shell asks, in place of Chrome's dialogs (patch 0179).
+    "//chrome/browser/bluetooth",
+    "//chrome/browser/file_system_access",
+    "//chrome/browser/ssl",
+    "//components/permissions:permissions_common",
+    # Any Chrome dialog left is refused, and the APIs whose only UI is a Chrome
+    # sheet are off (patch 0183).
+    "//components/web_modal",
+    "//content/public/common",
+    "//sandbox/policy",
+    # The Settings app's site permissions, listed and set through the command
+    # socket.
+    "//components/content_settings/core/browser",
+    "//components/content_settings/core/common",
+    # The camera and microphone a page gets when it names none: Chrome's device
+    # ranking in the profile's prefs (patch 0109), for the Settings app and the
+    # shell.
+    "//chrome/browser/media/prefs",
+    # The History app's history, favicons and browsing data, through the
+    # command socket.
+    "//chrome/browser/browsing_data:constants",
+    "//components/favicon/core",
+    "//components/favicon_base",
+    "//components/history/core/browser",
+    "//components/keyed_service/core",
+    # The Settings app's site data, through Chrome's BrowsingDataModel.
+    "//chrome/browser/browsing_data",
+    "//components/browsing_data/content",
+    # Writing the pages' localStorage before the browser exits.
+    "//components/services/storage/public/mojom",
+    # DevTools for a guest's page: Chrome's front end and its bindings.
+    "//chrome/browser/devtools",
+    # Printing a guest's page: Chrome's PrintViewManager and its system
+    # dialog.
+    "//chrome/browser/printing",
+    # An Electron app's getPrintersAsync: the system's printers, from CUPS.
+    "//printing/backend",
+    "//printing/mojom",
+    # Tab zoom factors and range.
+    "//third_party/blink/public/common",
+    # Tab zoom modes, which the guest's ZoomController keeps.
+    "//components/zoom",
+    "//ui/base/mojom:ui_base_types",
+    "//ui/gfx/geometry",
+    # Pointer warps move the cursor through an aura WindowTreeHost.
+    "//ui/aura",
+    "//ui/base",
+    "//ui/display",
+    # The pointer moves `StartDeskPointer` reports.
+    "//ui/events",
+    "//ui/events/platform",
+    # Names the device an input came from, for the idle clock's log.
+    "//ui/events/devices",
+    # `gfx::NativeView`, which `display::Screen::GetDisplayNearestView` takes.
+    "//ui/gfx:native_ui_types",
+    # One page for the desk: its geometry, and a presenter window per extra
+    # display (docs/architecture/ONE-PAGE-FOR-THE-DESK.md).
+    "//components/domicile:desk_geometry",
+    "//ui/compositor",
+    "//ui/ozone",
+    "//ui/views",
+    # The shell's fetches with the profile's cookies: the profile's network
+    # context, refused while the desk is locked.
+    "//components/domicile:desk_lock",
+    "//components/domicile:shell_fetch",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+  ]
+}

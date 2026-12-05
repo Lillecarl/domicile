@@ -53,7 +53,7 @@ export const Shell = runManganese();
 ```
 
 - Styling custom manganese bar items:
-  [CUSTOM-BAR-ITEMS.md](/packages/shell-manganese/docs/CUSTOM-BAR-ITEMS.md).
+  [CUSTOM-BAR-ITEMS.md](/shells/manganese/shell/docs/CUSTOM-BAR-ITEMS.md).
 - `@domicile-desktop/*` and React resolve to the running Domicile's copies,
   whatever `package.json` says. Building it:
   [SHELL-PACKAGING.md](SHELL-PACKAGING.md#distributing).
@@ -70,7 +70,7 @@ export const Shell = runManganese();
   is built from the commit these docs are, so it matches them. The SDK's copy
   matches the SDK version you installed.
 - Both are generated from `domicile-config`'s Rust types; see the SDK's
-  [Generated types](/packages/chrome-sdk/README.md#generated-types).
+  [Generated types](/platform/sdk/core/README.md#generated-types).
 
 ## Home-manager
 
@@ -310,9 +310,11 @@ restores its default.
 - `scroll_acceleration` applies to pages only. Native apps always get
   libinput's distance times `scroll_factor`, because they run their own
   momentum scrolling.
-- `scroll_acceleration: false` with `scroll_factor: 1` preserves libinput's
-  scrolling distance, as in Sway. The multiplier is independent of pointer
-  speed and acceleration.
+- A page scrolls 2.5 pixels per unit of libinput's distance, as Chrome on
+  Wayland does, times `scroll_factor`. With `scroll_acceleration: false` and
+  `scroll_factor: 1`, two-finger scrolling and flicks match Chrome on
+  Wayland's. The multiplier is independent of pointer speed and
+  acceleration.
 - `disable_while_typing: "libinput"` uses libinput's native keyboard pairing,
   contact tracking and physical button handling, as in Sway. It applies to
   touchpads with native typing suppression; external pads such as a Magic
@@ -458,7 +460,8 @@ Applications read the rest through the settings portal
 - Install the theme so it is under a data directory's `icons`, such as
   `~/.local/share/icons`.
 - Shells read it with `watchIconTheme` from `@domicile-desktop/sdk/icon-theme`
-  and look icons up with `@domicile-desktop/system-apps/app-icons`.
+  and look icons up in it with `domicile.apps.icons`, or
+  `@domicile-desktop/system-apps/app-icons` over it.
 - Portal dialogs draw applications in it: `describeApps` reads it each time
   a dialog's applications change.
 

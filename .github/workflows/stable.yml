@@ -24,13 +24,25 @@ permissions:
 jobs:
   promote:
     runs-on: ubuntu-latest
+    environment: publish
     outputs:
       promoted: ${{ steps.promote.outputs.promoted }}
     steps:
+      # domicile-publish: the only actor the stable, site and release
+      # rulesets let move those refs. Its key is in the `publish` environment,
+      # which only main may use, so no pull request's workflow can push there.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.PUBLISH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUBLISH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
       # The whole history, so stable can be checked as an ancestor of main.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
       - id: promote
         run: .github/scripts/promote-stable.sh
 

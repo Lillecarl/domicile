@@ -4,7 +4,7 @@
 # CI resets and patches the shared checkout on every run, and people build in
 # it for hours. A reset during a build does not fail: `siso` links a binary from
 # a mix of two trees. Anyone about to change or compile the tree takes this
-# lock first. See packages/domicile-engine/docs/BUILD-MACHINE.md.
+# lock first. See platform/core/engine/docs/BUILD-MACHINE.md.
 #
 #   .github/scripts/engine-tree-lock.sh take /build/chromium/src "$WHO"
 #   .github/scripts/engine-tree-lock.sh drop /build/chromium/src "$WHO"

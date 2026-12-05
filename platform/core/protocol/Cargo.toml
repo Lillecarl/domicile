@@ -1,0 +1,19 @@
+[package]
+name = "domicile-protocol"
+description = "Message types shared between the Domicile host and the in-page bridge client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# The wire's JSON Schema, which the other sides are generated from.
+schemars.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -10,6 +10,9 @@ Patch `0047`:
 
 - Every key reaches the page. An unhandled key stays unhandled: no reload,
   back, F11, zoom, close or quit.
+- Escape while the shell's page is fullscreen leaves fullscreen, and the page
+  does not get it (patch `0306`). A video's fullscreen button keeps the
+  focus, and Chromium sends no key to a page while a media control has it.
 - A right click is only the page's `contextmenu` event.
 - Ctrl+wheel and edge swipes do nothing.
 

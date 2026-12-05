@@ -23,7 +23,7 @@ CHROMIUM="${1:-}"
 }
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PACKAGE="$ROOT/packages/domicile-engine"
+PACKAGE="$ROOT/platform/core/engine"
 PATCHES="$PACKAGE/patches"
 SERIES="$PACKAGE/src"
 PIN="$(grep -v '^#' "$PACKAGE/CHROMIUM_PIN" | tr -d '[:space:]')"

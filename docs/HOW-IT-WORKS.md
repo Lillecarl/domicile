@@ -47,7 +47,7 @@ Detail: [ARCHITECTURE.md](/docs/architecture/ARCHITECTURE.md).
 
 Detail: [WINDOW-COMPOSITING.md](/docs/architecture/WINDOW-COMPOSITING.md),
 [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md),
-[`<app>` and `<webview>`](/packages/chrome-sdk/docs/ELEMENTS.md).
+[`<app>` and `<webview>`](/platform/sdk/core/docs/ELEMENTS.md).
 
 ## Websites are `<webview>` elements
 
@@ -70,7 +70,7 @@ Detail: [SHELL-BROWSER-WINDOWS.md](SHELL-BROWSER-WINDOWS.md).
   (`tabs.update(id, { active: true })`) asks the shell to show it.
 - Some calls are refused, such as moving or grouping tabs. There are no
   right-click menu items or extension shortcuts.
-- Example: [`examples/site-switcher-extension`](/examples/site-switcher-extension)
+- Example: [`examples/extensions/site-switcher`](/examples/extensions/site-switcher)
   lists every website on the desktop and switches to the one picked.
 
 Detail: [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md),
@@ -80,12 +80,12 @@ Detail: [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md),
 
 - **Plain JavaScript:** a `shell.js` that exports `Shell`, with no build step.
   See the JavaScript tab of the [quickstart](SHELL-QUICKSTART.md).
-- **React:** [`@domicile-desktop/react`](/packages/react/README.md) gives
+- **React:** [`@domicile-desktop/sdk-react`](/platform/sdk/react/README.md) gives
   hooks for windows, focus and the rest. Any other framework that renders to
   the DOM works too: the shell is a web page.
 - **Rust, or anything that compiles to WebAssembly:** a 3-line `shell.js`
   loads the module. See [In Rust](WRITING-A-SHELL.md#in-rust) and
-  [`examples/dioxus-shell`](/examples/dioxus-shell).
+  [`examples/shells/dioxus`](/examples/shells/dioxus).
 - **npm:** `domicile ./shell.tsx` transpiles and bundles the file, and
   installs what it imports from npm.
 - **Manganese's pieces:** its bar, launcher, notifications and the rest are

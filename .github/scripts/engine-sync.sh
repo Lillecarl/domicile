@@ -5,7 +5,7 @@
 #
 # `engine-reset.sh` moves the Chromium commit; this moves the third-party deps
 # (toolchain, sysroots, everything in DEPS) to match. See
-# packages/domicile-engine/docs/BUILD-MACHINE.md#moving-the-pin.
+# platform/core/engine/docs/BUILD-MACHINE.md#moving-the-pin.
 #
 # - Run after the reset and before `apply.sh`. gclient needs a clean tree at the
 #   pin, and `apply.sh` refuses the dirty tree a sync leaves.
@@ -20,7 +20,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 CHROMIUM="${1:-}"
 [ -n "$CHROMIUM" ] || { echo "usage: $(basename "$0") <chromium checkout>" >&2; exit 2; }
 
-pin="$(grep -v '^#' "$ROOT/packages/domicile-engine/CHROMIUM_PIN" | tr -d '[:space:]')"
+pin="$(grep -v '^#' "$ROOT/platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
 
 # Outside `src/`: an untracked file there makes the tree dirty, and `apply.sh`
 # refuses a dirty tree. Tests override it because they have no /build.

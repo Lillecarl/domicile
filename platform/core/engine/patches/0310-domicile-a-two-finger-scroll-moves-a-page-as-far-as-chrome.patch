@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a two-finger scroll moves a page as far as Chrome
+ on Wayland
+
+On a tty a page scrolled one pixel per libinput scroll unit. Chrome on
+Wayland scrolls 2.5 (`WaylandUnscaledTouchpadScrolling`'s
+`scroll_scaling_factor`, the value its field trial ships) or 12 (its
+older default). So a page under the same fingers moved a fraction as
+far, and its flick started a fraction as fast, as Chrome's.
+
+- `PageScrollFactor` (`domicile/scroll_factor.h`) turns the user's
+  `scroll_factor` into page pixels: 2.5 per libinput unit.
+- The converter applies it to a page's distance, the accelerator's
+  output and the fling tracker's input. A wheel keeps its notches.
+- A native client still gets libinput's distance times `scroll_factor`:
+  it scales the units itself, as Chrome does on any compositor.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../ozone/evdev/libinput_event_converter.cc     | 17 ++++++++++-------
+ .../ozone/evdev/libinput_event_converter.h      |  3 +++
+ ui/ozone/platform/drm/BUILD.gn                  |  1 +
+ 3 files changed, 14 insertions(+), 7 deletions(-)
+
+diff --git a/ui/events/ozone/evdev/libinput_event_converter.cc b/ui/events/ozone/evdev/libinput_event_converter.cc
+index e5aaff3..8405d65 100644
+--- a/ui/events/ozone/evdev/libinput_event_converter.cc
++++ b/ui/events/ozone/evdev/libinput_event_converter.cc
+@@ -337,9 +337,10 @@ void LibInputEventConverter::ApplyDeviceSettings(
+   scroll_factor_ = has_touchpad_
+                        ? settings.domicile_input.touchpad.scroll_factor
+                        : settings.domicile_input.mouse.scroll_factor;
++  page_scroll_factor_ = PageScrollFactor(scroll_factor_);
+   scroll_accelerator_.Configure(
+       has_touchpad_ && settings.domicile_input.touchpad.scroll_acceleration,
+-      scroll_factor_);
++      page_scroll_factor_);
+   typing_applies_ = DomicileTypingDeviceEligible(
+       settings.domicile_input.touchpad.disable_while_typing,
+       type() == InputDeviceType::INPUT_DEVICE_INTERNAL);
+@@ -542,16 +543,18 @@ void LibInputEventConverter::HandlePointerAxis(const LibInputEvent& evt) {
+     return;
+   }
+   // Two fingers on the pad go through the accelerator, which also carries
+-  // the fraction this used to truncate away. Anything else -- a wheel, a
+-  // trackpoint's scroll button -- is dispatched as libinput reports it.
++  // the fraction this used to truncate away. Anything else -- a trackpoint's
++  // scroll button -- is dispatched at libinput's distance. Either way a page
++  // gets it in its own pixels, as Chrome on Wayland scrolls one.
+   const gfx::Vector2dF raw_delta =
+       drop_motion ? gfx::Vector2dF() : gfx::Vector2dF(h, v);
+   scroll_accelerator_.Stop(stop_x, stop_y);
+   const gfx::Vector2dF delta =
+       source == LIBINPUT_POINTER_AXIS_SOURCE_FINGER && !raw_delta.IsZero()
+           ? scroll_accelerator_.Scroll(raw_delta, Timestamp(evt))
+-          : gfx::Vector2dF(ScaleScrollAxis(raw_delta.x(), scroll_factor_),
+-                           ScaleScrollAxis(raw_delta.y(), scroll_factor_));
++          : gfx::Vector2dF(
++                ScaleScrollAxis(raw_delta.x(), page_scroll_factor_),
++                ScaleScrollAxis(raw_delta.y(), page_scroll_factor_));
+ 
+   DVLOG(3) << "Pointer axis h:" << h << ", v:" << v;
+ 
+@@ -562,8 +565,8 @@ void LibInputEventConverter::HandlePointerAxis(const LibInputEvent& evt) {
+     // The glide follows the fingers' own speed. Accelerated, it would carry
+     // the acceleration on after the fingers lift and overshoot.
+     fling_tracker_.Scroll(
+-        gfx::Vector2dF(ScaleScrollAxis(raw_delta.x(), scroll_factor_),
+-                       ScaleScrollAxis(raw_delta.y(), scroll_factor_)),
++        gfx::Vector2dF(ScaleScrollAxis(raw_delta.x(), page_scroll_factor_),
++                       ScaleScrollAxis(raw_delta.y(), page_scroll_factor_)),
+         Timestamp(evt));
+   }
+ 
+diff --git a/ui/events/ozone/evdev/libinput_event_converter.h b/ui/events/ozone/evdev/libinput_event_converter.h
+index 9717e38..4fd9447 100644
+--- a/ui/events/ozone/evdev/libinput_event_converter.h
++++ b/ui/events/ozone/evdev/libinput_event_converter.h
+@@ -20,6 +20,7 @@
+ #include "ui/events/ozone/evdev/domicile/input_settings.h"
+ #include "ui/events/ozone/evdev/domicile/libinput_keyboard_event_converter.h"
+ #include "ui/events/ozone/evdev/domicile/scroll_accelerator.h"
++#include "ui/events/ozone/evdev/domicile/scroll_factor.h"
+ #include "ui/events/ozone/evdev/domicile/typing_guard.h"
+ 
+ namespace ui {
+@@ -149,6 +150,8 @@ class LibInputEventConverter : public LibInputKeyboardEventConverter {
+   // A page is gliding from this device's last flick.
+   bool flinging_ = false;
+   double scroll_factor_ = 1;
++  // `scroll_factor_` in a page's pixels, as Chrome on Wayland scrolls one.
++  double page_scroll_factor_ = PageScrollFactor(1);
+   std::optional<double> pinch_scale_;
+   NativeGestureSequence shell_gesture_;
+   bool typing_applies_ = true;
+diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
+index d84251b..9801f4e 100644
+--- a/ui/ozone/platform/drm/BUILD.gn
++++ b/ui/ozone/platform/drm/BUILD.gn
+@@ -332,6 +332,7 @@ source_set("gbm_unittests") {
+     "//ui/events/ozone/evdev/domicile/fling_tracker_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/input_settings_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/scroll_accelerator_unittest.cc",
++    "//ui/events/ozone/evdev/domicile/scroll_factor_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/typing_guard_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/warp_unittest.cc",
+     "//ui/events/ozone/evdev/domicile/wheel_ticks_unittest.cc",
+-- 
+2.43.0
+

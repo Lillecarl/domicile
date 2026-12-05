@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Connor Prussin <connor@prussin.net>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: Page.reload on a desk tab reloads the tab, not the
+ shell
+
+PageHandler::Reload reloads host_->GetOutermostMainFrameOrEmbedder(),
+because a GuestView such as a PDF cannot reload by itself. A desk tab is
+a <webview>'s guest, an inner WebContents with its own navigation
+controller, and its embedder is the shell. So Page.reload from
+chrome.debugger on a desk tab, as Claude in Chrome sends, reloaded the
+whole shell.
+
+The frame Page.reload reloads (DomicileReloadedFrame) is the guest's own
+outermost main frame for any inner WebContents, a <webview>'s or an
+Electron view's, as patch 0276 treats them as pages of their own. The
+repost check and ReadyToCommitNavigation's pending-reload match use the
+same frame. The shell and every outermost page keep upstream's frame.
+---
+ content/browser/devtools/protocol/page_handler.cc | 21 +++++++++++++++++----
+ 1 file changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/content/browser/devtools/protocol/page_handler.cc b/content/browser/devtools/protocol/page_handler.cc
+index 74829c5..ef3ec3e 100644
+--- a/content/browser/devtools/protocol/page_handler.cc
++++ b/content/browser/devtools/protocol/page_handler.cc
+@@ -864,6 +864,20 @@ Response PageHandler::RemoveScriptToEvaluateOnLoad(
+   return RemoveScriptToEvaluateOnNewDocument(identifier);
+ }
+ 
++namespace {
++
++// domicile: the main frame Page.reload reloads for `host`. A <webview>'s or
++// an Electron view's guest is a page of its own with its own history, as a
++// Chrome tab is, so it reloads its own main frame. Upstream reloads the
++// embedder for every guest, which for a desk tab is the shell.
++RenderFrameHostImpl* DomicileReloadedFrame(RenderFrameHostImpl* host) {
++  return WebContentsImpl::FromRenderFrameHostImpl(host)->GetOuterWebContents()
++             ? host->GetOutermostMainFrame()
++             : host->GetOutermostMainFrameOrEmbedder();
++}
++
++}  // namespace
++
+ void PageHandler::Reload(std::optional<bool> bypassCache,
+                          std::optional<std::string> script_to_evaluate_on_load,
+                          std::optional<std::string> loader_id,
+@@ -878,8 +892,7 @@ void PageHandler::Reload(std::optional<bool> bypassCache,
+   // In the case of inspecting a GuestView (e.g. a PDF), we should reload
+   // the outer web contents (embedder), since otherwise reloading the guest by
+   // itself will fail.
+-  RenderFrameHostImpl* outermost_main_frame =
+-      host_->GetOutermostMainFrameOrEmbedder();
++  RenderFrameHostImpl* outermost_main_frame = DomicileReloadedFrame(host_);
+ 
+   if (loader_id.has_value()) {
+     auto navigation_token = outermost_main_frame->GetDevToolsNavigationToken();
+@@ -957,7 +970,7 @@ void PageHandler::OnReloadRepostCheckDone(
+   // frame can go away, and this handler can attach to a different frame. Do
+   // not prepare a reload of a frame that this handler does not inspect.
+   if (!outermost_main_frame || !host_ ||
+-      host_->GetOutermostMainFrameOrEmbedder() != outermost_main_frame.get()) {
++      DomicileReloadedFrame(host_) != outermost_main_frame.get()) {
+     PostReloadResponse(
+         std::move(callback),
+         Response::ServerError("Reload target is no longer attached"));
+@@ -3004,7 +3017,7 @@ void PageHandler::ReadyToCommitNavigation(
+   // consume the pending script.
+   if (!host_ ||
+       navigation_request->frame_tree_node() !=
+-          host_->GetOutermostMainFrameOrEmbedder()->frame_tree_node()) {
++          DomicileReloadedFrame(host_)->frame_tree_node()) {
+     return;
+   }
+ 
+-- 
+2.43.0
+

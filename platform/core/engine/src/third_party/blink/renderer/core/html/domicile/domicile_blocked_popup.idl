@@ -1,0 +1,15 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+// A window the page opened, or a place it went, that popup blocking stopped,
+// as HTMLWebViewElement.blockedPopups() lists it.
+dictionary DomicileBlockedPopup {
+  // Its id, which `openBlockedPopup()` takes. Unique in its page.
+  required long id;
+
+  // Where it was going.
+  required USVString url;
+
+  // Why it was stopped: "noClick", "adPopup", "popunder" or "tabUnder".
+  required DOMString reason;
+};

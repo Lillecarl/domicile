@@ -1,0 +1,77 @@
+// Writes `src/domicile-host.ts` from the engine's WebIDL.
+//
+//   bun run generate              # in platform/sdk/core
+//   bun codegen/generate-domicile-host.ts <path>   # somewhere else
+//
+// `platform/core/engine/tests/test-host-types-match-the-idl.sh` checks the file is current.
+
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { formatted } from "./biome";
+import type { Idl } from "./parse-webidl";
+import { parseWebIdl } from "./parse-webidl";
+import { webIdlToTypeScript } from "./webidl-to-typescript";
+
+const ROOT = path.resolve(import.meta.dir, "../../../..");
+const IDL_DIR = path.join(
+  ROOT,
+  "platform/core/engine/src/third_party/blink/renderer/modules/domicile",
+);
+const TARGET = path.join(ROOT, "platform/sdk/core/src/domicile-host.ts");
+
+const HEADER = [
+  "Generated from the engine's WebIDL by `codegen/generate-domicile-host.ts`.",
+  "Do not edit. Change the IDL in",
+  "`platform/core/engine/src/third_party/blink/renderer/modules/domicile/`",
+  "and run `bun run generate` in `platform/sdk/core`.",
+  "",
+  "The desktop a shell is handed (`Shell(root, domicile)`). There is no global;",
+  "a shell keeps what it was handed. See `shell.ts`.",
+  "",
+  "Sizes and coordinates are fractional CSS pixels, except in `DomicileDisplay`.",
+  "Keycodes are Linux evdev codes.",
+];
+
+/** What each event is dispatched as, which `EventHandler` does not say. */
+const EVENT_TYPES = {
+  browsermemoryshort: "MessageEvent<string>",
+  configoverrides: "MessageEvent<string>",
+  extensioncommandpressed: "MessageEvent<string>",
+  extensionpopuprequested: "DomicileExtensionPopupEvent",
+  focusrequested: "DomicileAppEvent",
+  gesture: "DomicileGestureEvent",
+  portalrequests: "MessageEvent<string>",
+  shadereffectlost: "MessageEvent<string>",
+  shortcut: "DomicileShortcutEvent",
+  shortcutrelease: "DomicileShortcutEvent",
+  system: "MessageEvent<string>",
+};
+
+const generate = (out: string): void => {
+  const idl = readdirSync(IDL_DIR)
+    .filter((name) => name.endsWith(".idl"))
+    .sort()
+    .map((name) => parseIdlFile(path.join(IDL_DIR, name)))
+    .reduce(mergeIdl);
+  const typescript = webIdlToTypeScript(idl, {
+    eventTypes: EVENT_TYPES,
+    header: HEADER,
+  });
+  writeFileSync(out, formatted(TARGET, ["format"], typescript));
+};
+
+const parseIdlFile = (file: string): Idl => {
+  try {
+    return parseWebIdl(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`failed to parse ${file}`, { cause: error });
+  }
+};
+
+const mergeIdl = (a: Idl, b: Idl): Idl => ({
+  dictionaries: [...a.dictionaries, ...b.dictionaries],
+  enums: [...a.enums, ...b.enums],
+  interfaces: [...a.interfaces, ...b.interfaces],
+});
+
+generate(process.argv[2] ?? TARGET);

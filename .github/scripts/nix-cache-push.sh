@@ -36,10 +36,11 @@ KEY="$WORK/key"
 (umask 077 && printf '%s\n' "$NIX_CACHE_SIGNING_KEY" >"$KEY")
 
 # A key clients don't trust would fill the cache with paths they refuse.
-trusted="$(sed -n 's/^ *extra-trusted-public-keys = \[ *"\([^"]*\)".*/\1/p' flake.nix)"
+# While the key rotates, flake.nix trusts the old and the new one.
+trusted="$(sed -n 's/^ *extra-trusted-public-keys = \[\(.*\)\];.*/\1/p' flake.nix | grep -o '"[^"]*"' | tr -d '"')"
 signs_as="$(nix key convert-secret-to-public <"$KEY")"
-[ "$signs_as" = "$trusted" ] || {
-  echo "NIX_CACHE_SIGNING_KEY signs as $signs_as, and flake.nix trusts $trusted" >&2
+grep -qxF -- "$signs_as" <<<"$trusted" || {
+  echo "NIX_CACHE_SIGNING_KEY signs as $signs_as, and flake.nix trusts only ${trusted//$'\n'/ }" >&2
   exit 1
 }
 

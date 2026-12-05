@@ -1,0 +1,625 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+#include "components/domicile/ad_blocking/ad_blocker.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "base/base64.h"
+#include "base/no_destructor.h"
+#include "testing/gmock/include/gmock/gmock.h"
+#include "testing/gtest/include/gtest/gtest.h"
+#include "url/gurl.h"
+
+namespace domicile {
+namespace {
+
+using network::mojom::RequestDestination;
+
+constexpr bool kStandard = false;
+constexpr bool kStrict = true;
+constexpr bool kCookieBannersShown = false;
+constexpr bool kCookieBannersHidden = true;
+
+using testing::HasSubstr;
+using testing::Not;
+
+AdBlocker::Scriptlet ScriptletOf(std::string name,
+                                 std::string kind,
+                                 const std::string& text,
+                                 std::vector<std::string> dependencies = {}) {
+  AdBlocker::Scriptlet scriptlet;
+  scriptlet.name = std::move(name);
+  scriptlet.kind = std::move(kind);
+  scriptlet.content = base::Base64Encode(text);
+  scriptlet.dependencies = std::move(dependencies);
+  return scriptlet;
+}
+
+// A scriptlet as uBlock Origin's are, which needs another.
+const std::vector<AdBlocker::Scriptlet>& Scriptlets() {
+  static const base::NoDestructor<std::vector<AdBlocker::Scriptlet>> scriptlets(
+      std::vector<AdBlocker::Scriptlet>{
+          ScriptletOf("mark.js", "application/javascript",
+                      "function mark(a) { helper(); window.marked = a; }",
+                      {"helper.fn"}),
+          ScriptletOf("helper.fn", "fn/javascript", "function helper() {}")});
+  return *scriptlets;
+}
+
+class AdBlockerTest : public testing::Test {
+ protected:
+  void Build(std::vector<std::string> lists,
+             std::vector<std::string> rules,
+             std::vector<std::string> cookie_banner_lists = {}) {
+    blocker_ =
+        AdBlocker::Build(lists, rules, cookie_banner_lists, Scriptlets());
+  }
+
+  bool Blocks(const char* url,
+              const char* page,
+              bool strict = kStandard,
+              const char* type = "script",
+              bool cookie_banners = kCookieBannersHidden) {
+    return blocker_->ShouldBlock(GURL(url), GURL(page), type, "GET", strict,
+                                 cookie_banners);
+  }
+
+  AdBlocker::Cosmetics CosmeticsFor(
+      const char* page,
+      bool cookie_banners = kCookieBannersHidden) {
+    return blocker_->CosmeticsFor(GURL(page), cookie_banners);
+  }
+
+  std::unique_ptr<AdBlocker> blocker_;
+};
+
+TEST_F(AdBlockerTest, BlocksAnotherSitesRequestAListNames) {
+  Build({"/ads/*\n"}, {});
+  EXPECT_TRUE(Blocks("https://cdn.example/ads/a.js", "https://news.example/"));
+  EXPECT_TRUE(Blocks("https://cdn.example/ads/a.js", "https://news.example/",
+                     kStrict));
+  EXPECT_FALSE(Blocks("https://cdn.example/app.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, StandardLetsASitesOwnRequestThroughAndStrictDoesNot) {
+  Build({"/ads/*\n"}, {});
+  // Another subdomain is the same site: Chromium's registry decides.
+  EXPECT_FALSE(
+      Blocks("https://static.news.example/ads/a.js", "https://www.news.example/"));
+  EXPECT_TRUE(Blocks("https://static.news.example/ads/a.js",
+                     "https://www.news.example/", kStrict));
+  // A private registry counts too: two github.io sites are different sites.
+  EXPECT_TRUE(
+      Blocks("https://ads.github.io/ads/a.js", "https://news.github.io/"));
+}
+
+TEST_F(AdBlockerTest, AnImportantRuleBlocksASitesOwnRequestOnStandard) {
+  Build({"/ads/*$important\n@@/ads/*\n"}, {});
+  EXPECT_TRUE(Blocks("https://news.example/ads/a.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, AListsExceptionLetsARequestThrough) {
+  Build({"/ads/*\n@@/ads/allowed.js\n"}, {});
+  EXPECT_FALSE(
+      Blocks("https://cdn.example/ads/allowed.js", "https://news.example/"));
+  EXPECT_TRUE(Blocks("https://cdn.example/ads/a.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, YourOwnRulesBlockASitesOwnRequestOnStandard) {
+  Build({}, {"/mine/*"});
+  EXPECT_TRUE(Blocks("https://news.example/mine/a.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, YourOwnExceptionLiftsAListsRule) {
+  Build({"||cdn.example^\n"}, {"@@||cdn.example^$script"});
+  EXPECT_FALSE(Blocks("https://cdn.example/a.js", "https://news.example/"));
+  EXPECT_TRUE(Blocks("https://cdn.example/a.png", "https://news.example/",
+                     kStandard, "image"));
+}
+
+TEST_F(AdBlockerTest, ARuleForOneTypeLeavesTheOthers) {
+  Build({"||pixel.example^$image\n"}, {});
+  EXPECT_TRUE(Blocks("https://pixel.example/p", "https://news.example/",
+                     kStandard, "image"));
+  EXPECT_FALSE(Blocks("https://pixel.example/p", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, ADomainOptionReadsThePage) {
+  Build({"||widget.example^$domain=news.example\n"}, {});
+  EXPECT_TRUE(Blocks("https://widget.example/w.js", "https://www.news.example/"));
+  EXPECT_FALSE(Blocks("https://widget.example/w.js", "https://shop.example/"));
+}
+
+TEST_F(AdBlockerTest, SeveralListsAllApply) {
+  Build({"||one.example^\n", "||two.example^\n"}, {});
+  EXPECT_TRUE(Blocks("https://one.example/a.js", "https://news.example/"));
+  EXPECT_TRUE(Blocks("https://two.example/a.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, NoListsAndNoRulesBlockNothing) {
+  Build({}, {});
+  EXPECT_FALSE(Blocks("https://cdn.example/ads/a.js", "https://news.example/",
+                      kStrict));
+}
+
+TEST_F(AdBlockerTest, HidesWhatASitesRulesAndTheGenericOnesName) {
+  Build({"example.com##.site-ad\n##div[data-ad]\nother.example##.theirs\n"},
+        {"example.com##.mine\n"});
+  const AdBlocker::Cosmetics cosmetics =
+      CosmeticsFor("https://www.example.com/page");
+  EXPECT_EQ(cosmetics.hide_selectors,
+            (std::vector<std::string>{".mine", ".site-ad", "div[data-ad]"}));
+  EXPECT_FALSE(cosmetics.generichide);
+}
+
+TEST_F(AdBlockerTest, HidesAPagesClassesAndIdsTheGenericRulesName) {
+  Build({"##.ad-banner\n###sponsor\n##.other-ad\n"}, {"##.my-ad\n"});
+  const AdBlocker::Cosmetics cosmetics = CosmeticsFor("https://news.example/");
+  EXPECT_EQ(blocker_->HiddenClassIdSelectors({"ad-banner", "my-ad", "story"},
+                                             {"sponsor"}, cosmetics.exceptions,
+                                             kCookieBannersHidden),
+            (std::vector<std::string>{"#sponsor", ".ad-banner", ".my-ad"}));
+}
+
+TEST_F(AdBlockerTest, ASitesExceptionKeepsAGenericRuleOffItsPages) {
+  Build({"##.ad-banner\nexample.com#@#.ad-banner\n"}, {});
+  const AdBlocker::Cosmetics cosmetics = CosmeticsFor("https://example.com/");
+  EXPECT_EQ(cosmetics.exceptions, (std::vector<std::string>{".ad-banner"}));
+  EXPECT_TRUE(blocker_
+                  ->HiddenClassIdSelectors({"ad-banner"}, {},
+                                           cosmetics.exceptions,
+                                           kCookieBannersHidden)
+                  .empty());
+}
+
+TEST_F(AdBlockerTest, AGenerichideExceptionLeavesOnlyTheSitesOwn) {
+  Build({"##div[data-ad]\n@@||example.com^$generichide\n"
+         "example.com##.site-ad\n"},
+        {});
+  const AdBlocker::Cosmetics cosmetics = CosmeticsFor("https://example.com/");
+  EXPECT_TRUE(cosmetics.generichide);
+  EXPECT_EQ(cosmetics.hide_selectors,
+            (std::vector<std::string>{".site-ad"}));
+}
+
+TEST_F(AdBlockerTest, APageThatIsNotAWebsiteHidesNothing) {
+  Build({"##div[data-ad]\n"}, {});
+  EXPECT_TRUE(CosmeticsFor("domicile://shell/").hide_selectors.empty());
+}
+
+TEST_F(AdBlockerTest, TheCookieBannerListsBlockOnlyWhereBannersAreHidden) {
+  Build({}, {}, {"||consent.example^\n"});
+  EXPECT_TRUE(
+      Blocks("https://consent.example/banner.js", "https://news.example/"));
+  EXPECT_FALSE(Blocks("https://consent.example/banner.js",
+                      "https://news.example/", kStandard, "script",
+                      kCookieBannersShown));
+}
+
+TEST_F(AdBlockerTest, TheCookieBannerListsLetASitesOwnThroughAsTheListsDo) {
+  Build({}, {}, {"/consent/*\n"});
+  EXPECT_FALSE(Blocks("https://news.example/consent/banner.js",
+                      "https://news.example/"));
+  EXPECT_TRUE(Blocks("https://news.example/consent/banner.js",
+                     "https://news.example/", kStrict));
+}
+
+TEST_F(AdBlockerTest, ACookieBannerListsExceptionIsItsOwn) {
+  // The lists' exception does not lift the cookie list's rule, nor its the
+  // lists'.
+  Build({"||cdn.example^\n@@||cdn.example/consent.js\n"}, {},
+        {"||cdn.example/consent.js\n@@||cdn.example/ads.js\n"});
+  EXPECT_TRUE(
+      Blocks("https://cdn.example/consent.js", "https://news.example/"));
+  EXPECT_TRUE(Blocks("https://cdn.example/ads.js", "https://news.example/"));
+  // Your own exception lifts both.
+  Build({}, {"@@||cdn.example^"}, {"||cdn.example^\n"});
+  EXPECT_FALSE(
+      Blocks("https://cdn.example/consent.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, HidesTheCookieBannerListsBannersOnlyWhereTheyAreHidden) {
+  Build({"##.ad-banner\n"}, {},
+        {"news.example###cookie-notice\n##.consent-popup\n##[data-consent]\n"});
+  EXPECT_EQ(CosmeticsFor("https://news.example/").hide_selectors,
+            (std::vector<std::string>{"#cookie-notice", "[data-consent]"}));
+  EXPECT_TRUE(CosmeticsFor("https://news.example/", kCookieBannersShown)
+                  .hide_selectors.empty());
+  const AdBlocker::Cosmetics cosmetics = CosmeticsFor("https://news.example/");
+  EXPECT_EQ(blocker_->HiddenClassIdSelectors({"ad-banner", "consent-popup"}, {},
+                                             cosmetics.exceptions,
+                                             kCookieBannersHidden),
+            (std::vector<std::string>{".ad-banner", ".consent-popup"}));
+  EXPECT_EQ(blocker_->HiddenClassIdSelectors({"ad-banner", "consent-popup"}, {},
+                                             cosmetics.exceptions,
+                                             kCookieBannersShown),
+            (std::vector<std::string>{".ad-banner"}));
+}
+
+TEST_F(AdBlockerTest, SendsTheProceduralFiltersASiteNamesAsTheirJson) {
+  Build({"news.example##div:has-text(a procedural ad)\n"
+         "other.example##.theirs:has-text(ad)\n"},
+        {"news.example##.x:style(color: red)\n"},
+        {"news.example##.consent:has-text(cookies)\n"});
+  const AdBlocker::Cosmetics cosmetics = CosmeticsFor("https://news.example/");
+  EXPECT_EQ(cosmetics.procedural_filters,
+            (std::vector<std::string>{
+                R"({"selector":[{"type":"css-selector","arg":".consent"},)"
+                R"({"type":"has-text","arg":"cookies"}]})",
+                R"({"selector":[{"type":"css-selector","arg":".x"}],)"
+                R"("action":{"type":"style","arg":"color: red"}})",
+                R"({"selector":[{"type":"css-selector","arg":"div"},)"
+                R"({"type":"has-text","arg":"a procedural ad"}]})"}));
+  // CSS can't say them, so they are no plain selector to hide.
+  EXPECT_TRUE(cosmetics.hide_selectors.empty());
+  EXPECT_EQ(CosmeticsFor("https://news.example/", kCookieBannersShown)
+                .procedural_filters.size(),
+            2u);
+  EXPECT_TRUE(
+      CosmeticsFor("https://third.example/").procedural_filters.empty());
+}
+
+TEST_F(AdBlockerTest, RunsTheScriptletsASitesRulesName) {
+  Build({"news.example##+js(mark, 1)\n"}, {"other.example##+js(mark, 2)"});
+  const std::string script = CosmeticsFor("https://news.example/").script;
+  EXPECT_THAT(script, HasSubstr("function helper() {}"));
+  EXPECT_THAT(script, HasSubstr("function mark(a)"));
+  EXPECT_THAT(script, HasSubstr(R"(mark("1"))"));
+  EXPECT_THAT(CosmeticsFor("https://other.example/").script,
+              HasSubstr(R"(mark("2"))"));
+  EXPECT_EQ(CosmeticsFor("https://third.example/").script, "");
+}
+
+TEST_F(AdBlockerTest, AScriptletNoneHaveRunsNothing) {
+  Build({"news.example##+js(missing, 1)\n"}, {});
+  EXPECT_EQ(CosmeticsFor("https://news.example/").script, "");
+}
+
+TEST_F(AdBlockerTest, AScriptletExceptionKeepsItOffTheSite) {
+  Build({"news.example,other.example##+js(mark, 1)\n"
+         "news.example#@#+js(mark, 1)\n"},
+        {});
+  EXPECT_EQ(CosmeticsFor("https://news.example/").script, "");
+  EXPECT_THAT(CosmeticsFor("https://other.example/").script,
+              HasSubstr(R"(mark("1"))"));
+}
+
+TEST_F(AdBlockerTest,
+       TheCookieBannerListsScriptletsRunOnlyWhereBannersAreHidden) {
+  Build({}, {}, {"news.example##+js(mark, banner)\n"});
+  EXPECT_THAT(CosmeticsFor("https://news.example/").script,
+              HasSubstr(R"(mark("banner"))"));
+  EXPECT_THAT(CosmeticsFor("https://news.example/", kCookieBannersShown).script,
+              Not(HasSubstr("mark(")));
+}
+
+using Kind = AdBlocker::Decision::Kind;
+
+// The `$removeparam` rules here name `$script`: an untyped one applies to
+// documents, frames and fetches only, as in uBlock Origin.
+AdBlocker::Decision Decide(const AdBlocker& blocker,
+                           const char* url,
+                           const char* page,
+                           bool strict = kStandard,
+                           const char* method = "GET",
+                           bool cookie_banners = kCookieBannersHidden) {
+  return blocker.Decide(GURL(url), GURL(page), "script", method, strict,
+                        cookie_banners);
+}
+
+std::unique_ptr<AdBlocker> BuiltOf(std::vector<std::string> lists,
+                                   std::vector<std::string> rules = {},
+                                   std::vector<std::string> cookies = {}) {
+  return AdBlocker::Build(lists, rules, cookies, Scriptlets());
+}
+
+TEST(AdBlockerDecideTest, BlocksARedirectItHasNoStandInFor) {
+  EXPECT_EQ(Decide(*BuiltOf({"||ads.example^$script,redirect=noop.js\n"}),
+                   "https://ads.example/a.js", "https://news.example/")
+                .kind,
+            Kind::kBlock);
+}
+
+TEST(AdBlockerDecideTest, AnswersARedirectWithItsStandIn) {
+  std::vector<AdBlocker::Scriptlet> resources = Scriptlets();
+  resources.push_back(
+      ScriptletOf("noop.js", "application/javascript", "(function() {})();"));
+  const std::unique_ptr<AdBlocker> blocker = AdBlocker::Build(
+      {"||ads.example^$script,redirect=noop.js\n"}, {}, {}, resources);
+
+  const AdBlocker::Decision decision =
+      Decide(*blocker, "https://ads.example/a.js", "https://news.example/");
+
+  EXPECT_EQ(decision.kind, Kind::kRedirect);
+  EXPECT_TRUE(decision.url.SchemeIs("data")) << decision.url;
+  EXPECT_TRUE(decision.blocks());
+}
+
+TEST(AdBlockerDecideTest, RemovesTheParametersAListNames) {
+  EXPECT_EQ(Decide(*BuiltOf({"||cdn.example^$script,removeparam=utm_source\n"}),
+                   "https://cdn.example/a.js?utm_source=x&b=1",
+                   "https://news.example/"),
+            (AdBlocker::Decision{.kind = Kind::kRewrite,
+                                 .url = GURL("https://cdn.example/a.js?b=1")}));
+}
+
+TEST(AdBlockerDecideTest, LeavesAPostsParameters) {
+  EXPECT_EQ(Decide(*BuiltOf({"||cdn.example^$script,removeparam=utm_source\n"}),
+                   "https://cdn.example/a.js?utm_source=x",
+                   "https://news.example/", kStandard, "POST")
+                .kind,
+            Kind::kAllow);
+}
+
+TEST(AdBlockerDecideTest, RemovesAListsParametersFromASitesOwnOnlyInStrict) {
+  std::unique_ptr<AdBlocker> blocker =
+      BuiltOf({"$script,removeparam=utm_source\n"});
+  const char* own = "https://news.example/a.js?utm_source=x";
+  EXPECT_EQ(Decide(*blocker, own, "https://news.example/").kind, Kind::kAllow);
+  EXPECT_EQ(Decide(*blocker, own, "https://news.example/", kStrict).kind,
+            Kind::kRewrite);
+}
+
+TEST(AdBlockerDecideTest, RemovesTheUsersParametersEverywhere) {
+  EXPECT_EQ(
+      Decide(*BuiltOf({}, {"$script,removeparam=utm_source"}),
+             "https://news.example/a.js?utm_source=x", "https://news.example/")
+          .kind,
+      Kind::kRewrite);
+}
+
+TEST(AdBlockerDecideTest, RemovesTheCookieListsParametersOnlyWhereItApplies) {
+  std::unique_ptr<AdBlocker> blocker =
+      BuiltOf({}, {}, {"||cdn.example^$script,removeparam=consent\n"});
+  const char* url = "https://cdn.example/a.js?consent=1";
+  EXPECT_EQ(Decide(*blocker, url, "https://news.example/").kind,
+            Kind::kRewrite);
+  EXPECT_EQ(Decide(*blocker, url, "https://news.example/", kStandard, "GET",
+                   !kCookieBannersHidden)
+                .kind,
+            Kind::kAllow);
+}
+
+TEST(AdBlockerCspTest, AddsTheListsAndTheUsersPolicies) {
+  std::unique_ptr<AdBlocker> blocker =
+      BuiltOf({"||news.example^$csp=script-src 'none'\n"},
+              {"||news.example^$csp=img-src 'self'"});
+  EXPECT_EQ(blocker->CspDirectives(GURL("https://news.example/"),
+                                   GURL("https://news.example/"), "document",
+                                   "GET", kCookieBannersHidden),
+            "script-src 'none',img-src 'self'");
+}
+
+TEST(AdBlockerCspTest, IsEmptyWithoutACspRule) {
+  EXPECT_EQ(BuiltOf({"||ads.example^\n"})
+                ->CspDirectives(GURL("https://news.example/"),
+                                GURL("https://news.example/"), "document",
+                                "GET", kCookieBannersHidden),
+            "");
+}
+
+TEST(AdBlockerListExpiryTest, ReadsTheListsExpires) {
+  EXPECT_EQ(
+      AdBlocker::ListExpiry("! Title: A\n! Expires: 4 days\n||ads.example^\n"),
+      base::Days(4));
+  EXPECT_EQ(AdBlocker::ListExpiry("! Expires: 12 hours (update frequency)\n"),
+            base::Hours(12));
+}
+
+TEST(AdBlockerListExpiryTest, IsNothingWithoutOne) {
+  EXPECT_EQ(AdBlocker::ListExpiry("! Title: A\n||ads.example^\n"),
+            std::nullopt);
+  EXPECT_EQ(AdBlocker::ListExpiry("! Expires: soon\n"), std::nullopt);
+  EXPECT_EQ(AdBlocker::ListExpiry(""), std::nullopt);
+}
+
+TEST(AdBlockerIncludesTest, AreThoseInTheBranchesThatHold) {
+  EXPECT_EQ(AdBlocker::IncludesIn("! Title: A\n"
+                                  "||ads.example^\n"
+                                  "!#include filters-2024.txt\n"
+                                  "!#if env_mobile\n"
+                                  "!#include filters-mobile.txt\n"
+                                  "!#endif\n"
+                                  "!#if env_chromium && !cap_html_filtering\n"
+                                  "!#include sub/chromium.txt\n"
+                                  "!#else\n"
+                                  "!#include firefox.txt\n"
+                                  "!#endif\n"),
+            (std::vector<std::string>{"filters-2024.txt", "sub/chromium.txt"}));
+  EXPECT_EQ(AdBlocker::IncludesIn("||ads.example^\n"),
+            std::vector<std::string>{});
+}
+
+TEST(AdBlockerIncludesTest, AreBesideTheList) {
+  EXPECT_EQ(AdBlocker::IncludedFrom(
+                "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+                "filters-2024.txt"),
+            "https://ublockorigin.github.io/uAssets/filters/filters-2024.txt");
+  EXPECT_EQ(
+      AdBlocker::IncludedFrom("https://lists.example/a/list.txt", "more/b.txt"),
+      "https://lists.example/a/more/b.txt");
+  EXPECT_EQ(AdBlocker::IncludedFrom("/etc/lists/mine.txt", "more.txt"),
+            "/etc/lists/more.txt");
+}
+
+TEST(AdBlockerIncludesTest, AreNothingAnywhereElse) {
+  for (const char* path :
+       {"", "../up.txt", "a/../../up.txt", "/etc/passwd", "//evil.example/x",
+        "https://evil.example/x", "a//b.txt", "./a.txt", "a.txt?x", "a\\b"}) {
+    EXPECT_FALSE(
+        AdBlocker::IncludedFrom("https://lists.example/a/list.txt", path)
+            .has_value())
+        << path;
+    EXPECT_FALSE(
+        AdBlocker::IncludedFrom("/etc/lists/mine.txt", path).has_value())
+        << path;
+  }
+}
+
+TEST(AdBlockerIncludesTest, AreReadInTheirPlace) {
+  EXPECT_EQ(AdBlocker::Assembled("! Expires: 4 days\n"
+                                 "||a.example^\n"
+                                 "!#include one.txt\n"
+                                 "!#if env_firefox\n"
+                                 "||firefox.example^\n"
+                                 "!#endif\n"
+                                 "!#include two.txt\n"
+                                 "||z.example^\n",
+                                 {{"one.txt",
+                                   "||b.example^\r\n"
+                                   "!#if !env_chromium\n"
+                                   "||c.example^\n"
+                                   "!#endif\n"
+                                   "!#include deeper.txt\n"}}),
+            "! Expires: 4 days\n"
+            "||a.example^\n"
+            "||b.example^\n"
+            "! !#include deeper.txt (not followed: included by an included "
+            "list)\n"
+            "! !#include two.txt (not followed)\n"
+            "||z.example^\n");
+}
+
+TEST(AdBlockerIncludesTest, BlockWhatAnIncludedListNames) {
+  EXPECT_EQ(
+      Decide(*BuiltOf({AdBlocker::Assembled(
+                 "!#include more.txt\n", {{"more.txt", "||ads.example^\n"}})}),
+             "https://ads.example/a.js", "https://news.example/")
+          .kind,
+      Kind::kBlock);
+}
+
+TEST(AdBlockerScriptletsTest, ReadsAResourcesFilesScriptlets) {
+  const std::optional<std::vector<AdBlocker::Scriptlet>> scriptlets =
+      AdBlocker::ScriptletsIn(R"([
+        {"name": "set-constant.js", "aliases": ["set.js"],
+         "kind": {"mime": "application/javascript"}, "content": "Zm4=",
+         "dependencies": ["safe-self.fn"]},
+        {"name": "safe-self.fn", "kind": {"mime": "fn/javascript"},
+         "content": "Zm4="},
+        {"name": "old.js", "kind": "template", "content": "Zm4="}
+      ])");
+  ASSERT_TRUE(scriptlets.has_value());
+  ASSERT_EQ(scriptlets->size(), 3u);
+  EXPECT_EQ((*scriptlets)[0].name, "set-constant.js");
+  EXPECT_EQ((*scriptlets)[0].aliases, std::vector<std::string>{"set.js"});
+  EXPECT_EQ((*scriptlets)[0].kind, "application/javascript");
+  EXPECT_EQ((*scriptlets)[0].content, "Zm4=");
+  EXPECT_EQ((*scriptlets)[0].dependencies,
+            std::vector<std::string>{"safe-self.fn"});
+  EXPECT_EQ((*scriptlets)[1].kind, "fn/javascript");
+  EXPECT_EQ((*scriptlets)[2].kind, "application/javascript");
+}
+
+TEST(AdBlockerScriptletsTest,
+     KeepsStandInsAndLeavesOutThoseThatNeedAPermission) {
+  const std::optional<std::vector<AdBlocker::Scriptlet>> scriptlets =
+      AdBlocker::ScriptletsIn(R"([
+        {"name": "1x1.gif", "kind": {"mime": "image/gif"}, "content": "Zm4="},
+        {"name": "trusted-set.js", "kind": {"mime": "application/javascript"},
+         "content": "Zm4=", "permission": 1},
+        {"name": "set.js", "kind": {"mime": "application/javascript"},
+         "content": "Zm4="},
+        {"name": "a.wasm", "kind": {"mime": "application/wasm"},
+         "content": "Zm4="}
+      ])");
+  ASSERT_TRUE(scriptlets.has_value());
+  ASSERT_EQ(scriptlets->size(), 2u);
+  EXPECT_EQ((*scriptlets)[0].name, "1x1.gif");
+  EXPECT_EQ((*scriptlets)[0].kind, "image/gif");
+  EXPECT_EQ((*scriptlets)[1].name, "set.js");
+}
+
+TEST(AdBlockerScriptletsTest, RefusesAFileThatIsNotAResourcesFile) {
+  for (const char* text :
+       {"", "{}", "[1]", R"([{"name": "a.js"}])",
+        R"([{"name": "a.js", "kind": {"mime": "application/javascript"},
+             "content": "Zm4=", "dependencies": [1]}])",
+        R"([{"name": "a.js", "kind": "image", "content": "Zm4="}])"}) {
+    EXPECT_FALSE(AdBlocker::ScriptletsIn(text).has_value()) << text;
+  }
+}
+
+TEST_F(AdBlockerTest, BlocksAWindowAPopupRuleNames) {
+  Build({"||ads.example^$popup,third-party\n||all.example^$all\n"}, {});
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://ads.example/win"),
+                                    GURL("https://news.example/")));
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://all.example/"),
+                                    GURL("https://news.example/")));
+  // `$third-party`: the opener is the context, as for a request.
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/win"),
+                                     GURL("https://www.ads.example/")));
+  // A popup rule is no request rule.
+  EXPECT_FALSE(Blocks("https://ads.example/a.js", "https://news.example/"));
+  // `$all` is both.
+  EXPECT_TRUE(Blocks("https://all.example/a.js", "https://news.example/"));
+}
+
+TEST_F(AdBlockerTest, KeepsARulesOtherTypesBesideItsPopup) {
+  // adblock-rust alone leaves out the whole rule.
+  Build({"||both.example^$script,popup\n"}, {});
+  EXPECT_TRUE(Blocks("https://both.example/a.js", "https://news.example/"));
+  EXPECT_FALSE(Blocks("https://both.example/a.png", "https://news.example/",
+                      kStandard, "image"));
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://both.example/"),
+                                    GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, APopupRuleWithoutPopupsIsARequestRule) {
+  Build({"||neg.example^$~popup\n"}, {});
+  EXPECT_TRUE(Blocks("https://neg.example/a.js", "https://news.example/"));
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://neg.example/"),
+                                     GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, APopupRuleAppliesOnTheSitesItNames) {
+  Build({"||ads.example^$popup,domain=opener.example\n"}, {});
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://ads.example/"),
+                                    GURL("https://opener.example/")));
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/"),
+                                     GURL("https://other.example/")));
+}
+
+TEST_F(AdBlockerTest, APopupExceptionLiftsAListsPopupRule) {
+  Build({"||ads.example^$popup\n@@||ads.example/ok^$popup\n"},
+        {"@@||ads.example/mine^$popup", "||mine.example^$popup"});
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/ok/1"),
+                                     GURL("https://news.example/")));
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://ads.example/mine/1"),
+                                     GURL("https://news.example/")));
+  EXPECT_TRUE(blocker_->BlocksPopup(GURL("https://mine.example/"),
+                                    GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, ARuleThatChangesARequestNamesNoPopup) {
+  Build({"||red.example^$popup,redirect=noop.js\n"}, {});
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://red.example/"),
+                                     GURL("https://news.example/")));
+}
+
+TEST_F(AdBlockerTest, APopunderRuleNamesTheOpenerLeavingForAnAd) {
+  Build({"||track.example^$popunder\n"}, {});
+  EXPECT_TRUE(blocker_->BlocksPopunder(GURL("https://track.example/go"),
+                                       GURL("https://news.example/")));
+  // A popunder rule is no popup rule.
+  EXPECT_FALSE(blocker_->BlocksPopup(GURL("https://track.example/go"),
+                                     GURL("https://news.example/")));
+}
+
+TEST(AdBlockRequestTypeTest, NamesWhatARequestFetchesAsFiltersDo) {
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kScript), "script");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kServiceWorker), "script");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kImage), "image");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kStyle), "stylesheet");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kIframe), "subdocument");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kVideo), "media");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kEmpty), "xmlhttprequest");
+  EXPECT_EQ(AdBlockRequestType(RequestDestination::kManifest), "other");
+}
+
+}  // namespace
+}  // namespace domicile

@@ -35,7 +35,7 @@ bands, which needs a `data-band` attribute on every painting element. See
 [STACKING-PARITY.md](STACKING-PARITY.md).
 
 Cost: rebases and a four-hour build. The series is mostly new files under
-`packages/domicile-engine/src`, which do not conflict on rebase. Edits to
+`platform/core/engine/src`, which do not conflict on rebase. Edits to
 Chromium's own files are mostly build lists (`BUILD.gn`, `.gni`, `.json5`).
 See [ENGINE-FORK.md](ENGINE-FORK.md).
 
@@ -80,7 +80,7 @@ See [ONE-PAGE-FOR-THE-DESK.md](ONE-PAGE-FOR-THE-DESK.md).
 - **Control:** the page calls the compositor through the `domicile` handed to
   its `Shell`. The engine makes it when it runs the shell on the shell's
   origin, and forwards calls to the compositor's control socket. See
-  [the SDK's README](/packages/chrome-sdk/README.md#design).
+  [the SDK's README](/platform/sdk/core/README.md#design).
 - **Serving:** the engine serves the shell over `domicile://`, so no port is
   bound. See [DOMICILE-SCHEME.md](DOMICILE-SCHEME.md).
 
@@ -106,9 +106,54 @@ engine or Smithay:
 - `domicile-protocol`: page-compositor messages and version negotiation.
 - `domicile-host`: decides where input goes and what the chrome is told. No
   Wayland.
+- `domicile-control`: the control socket a running desktop answers: its
+  requests and responses, the records they carry (history, site settings,
+  extensions, media devices, browser profiles) and the client that asks
+  them. `domicile`, `domicile-app-host` and the other desk programs ask
+  through it; `domicile-launch` answers.
+- `domicile-app-host`: the host Domicile's apps spawn. It answers Settings
+  and History from the running desktop, the files Settings edits and the
+  portal's folder chooser; `wire/app-host.schema.json` is the protocol the
+  apps' client is generated from.
+- `domicile-log`: how a desk's processes say a line: as written on a
+  terminal, with the priority journald reads on the journal or as native
+  journal entries, at the levels `domicile set-log-level` sets.
 - `domicile-launch`: the `domicile` binary. Decides which page to serve, which
   Ozone platform to use, where the components are and how to start them. The
   `[[bin]]` only does I/O; all decisions live in tested modules.
+- `domicile-mcp`: `domicile mcp`, the Model Context Protocol server an agent
+  drives the desk through: over stdio, over HTTP with OAuth sign-in, and on
+  the web through the relay, with its ACME certificates. See
+  [AGENTS.md](../AGENTS.md).
+- `domicile-atspi`: a native window read as its AT-SPI accessibility tree,
+  and its elements acted on, for `domicile accessibility` and agents' app
+  tools.
+- `domicile-portal`: what the `xdg-desktop-portal` backend's interfaces
+  share: the dialogs waiting on the shell, their `Request` and `Session`
+  objects, and the grants a restore token brings back.
+- `domicile-portal-<name>`: one interface each, for those that reach the
+  compositor, if at all, through a trait of their own (as the Notification
+  portal's `History`): `access`, `account`, `app-chooser`, `background`,
+  `dynamic-launcher`, `email`, `file-chooser`, `inhibit`, `lockdown`,
+  `notification`, `print`, `screencast` and `screenshot` (through
+  `domicile-casting`; `screencast` also records the screen for the shell),
+  `settings`, `usb` and `wallpaper`. The
+  compositor's `portals/` serves them on its bus name. `print` also holds
+  the printing beneath its dialog: CUPS over IPP, the dialog's options in
+  GTK's and IPP's names, and Save to PDF.
+- `domicile-xdg`: the freedesktop.org specifications the desk reads:
+  desktop entries and application names, `mimeapps.list` and the shared
+  MIME info, icon themes, autostart entries and the XDG directories.
+- `domicile-agents`: the agents the desk lets in, such as one connected
+  through `domicile mcp`, and the dialog that asks the user first. See
+  [AGENTS.md](../AGENTS.md).
+- `domicile-casting`: the handle that starts and stops screen casts and
+  takes screenshots. It only queues requests to the compositor's Wayland
+  thread, so a portal that casts needs nothing else of the compositor.
+- `domicile-eis`: the EIS server, the emulated input the RemoteDesktop and
+  InputCapture portals hand out. It runs on the compositor's Wayland loop
+  and turns input into `SeatInput`, which takes the engine's input path, so
+  the lock refuses it.
 - `domicile-miracast`: the Miracast service, which D-Bus starts for the
   shell's `Cast` bar item. Its RTSP session and format negotiation are pure
   and tested; NetworkManager, Avahi, the portal and GStreamer are reached at
@@ -116,7 +161,7 @@ engine or Smithay:
 - `domicile-relay`: a server, not part of a desk, that passes web agents'
   connections to desks without decrypting them. See
   [AGENTS.md](../AGENTS.md#the-relay).
-- `domicile-test-chrome`, `domicile-test-client`: a chrome and a Wayland client
+- `test-chrome`, `test-client`: a chrome and a Wayland client
   for integration tests.
 
 Outside the default members (needs Smithay and native Wayland; build in
@@ -126,51 +171,56 @@ Outside the default members (needs Smithay and native Wayland; build in
   - `outbound.rs` queues messages to the chrome. The Wayland thread never
     writes to or waits on a chrome socket; a slow chrome would otherwise stall
     input and frame callbacks for every client.
-  - `portals/` is the `xdg-desktop-portal` backend on the session bus:
+  - `portals/` is the `xdg-desktop-portal` backend on the session bus. It
+    serves the `domicile-portal-<name>` crates and the interfaces that still
+    need the compositor's casting, input or notifications:
     `Settings`, so GTK, Qt, Electron and Firefox apps follow the desktop's
     theme; `Notification`, `Inhibit`, `Email` and `Lockdown`; dialogs such as
-    `Access` and `AppChooser`, which the shell draws; RemoteDesktop,
-    Clipboard and InputCapture sessions; `ScreenCast`, which casts the
+    `Access` and `AppChooser`, which the shell draws; `ScreenCast`, which casts the
     windows, monitors or region the shell's picker chose; and `Print`, which sends jobs to CUPS
-    over IPP through `domicile_host::cups`. See [PORTALS.md](../PORTALS.md).
-  - `eis.rs` serves EIS, the emulated input the RemoteDesktop and
-    InputCapture portals hand out. Its input takes the engine's input path,
-    so the lock refuses it.
+    over IPP through `domicile_portal_print::cups`. See [PORTALS.md](../PORTALS.md).
   - `casting/` produces PipeWire video streams of windows for screen
     sharing. A PipeWire thread owns the streams; the Wayland thread fills
     the buffers it is lent, so neither waits on the other.
 
 Web side:
 
-- `packages/chrome-sdk`: the shell API (elements, the types of the desktop a
+- `platform/sdk/core`: the shell API (elements, the types of the desktop a
   shell is handed, measurement, input).
-- `packages/system-battery`: the battery from UPower, on the SDK's system
+- `platform/sdk/react`: React for a shell or app: mounting, the desktop as
+  context, hooks over its state, shared watches.
+- `platform/system/battery`: the battery from UPower, on the SDK's system
   calls.
-- `packages/component-library`: shared components and the Panda preset.
-- `packages/system-apps`: installed applications and bookmarks for a
+- `platform/sdk/component-library`: shared components and the Panda preset.
+- `shells/manganese/portal-dialogs/all`: `PortalDialogs`, which draws each portal request
+  with its dialog from a `shells/manganese/portal-dialogs/<interface>` package, one per
+  portal, on the shared pieces in `shells/manganese/portal-dialogs/core`.
+- `platform/system/installed-apps`: installed applications and bookmarks for a
   launcher, read through the desktop's `files`, `processes` and `dbus`.
-- `packages/system-audio`: the mixer's sound server, through `pactl` and
+- `platform/system/audio`: the mixer's sound server, through `pactl` and
   `parec` on the SDK's system calls.
-- `packages/domicile-builder`: builds a shell from a user's TS/JS entry.
-- `packages/shell-manganese`: the reference desktop, composed from the
-  `packages/manganese-*` libraries: the bar and one package per bar item,
-  window management, the launcher, notifications, clipboard, lock screen and
-  wallpaper.
-- `packages/shell-simple`: a desktop with only windows.
-- `packages/shell-splash`: the page shown while `domicile` builds a shell on
+- `tools/builder`: builds a shell from a user's TS/JS entry.
+- `platform/sdk/vite`: the Vite config that builds a shell or app as the
+  module Domicile loads.
+- `shells/manganese/shell`: the reference desktop, composed from the
+  `shells/manganese/*` libraries: the bar and one package per bar item,
+  window management, the browser UI, the launcher, notifications, clipboard,
+  lock screen and wallpaper.
+- `shells/simple`: a desktop with only windows.
+- `shells/splash`: the page shown while `domicile` builds a shell on
   first start.
-- `packages/shell-effects-example`: an example shell that builds the
+- `examples/shells/effects`: an example shell that builds the
   reference shader effects in [MOTION.md](MOTION.md#reference-effects).
-- `packages/system-network`, `packages/system-bluetooth`: NetworkManager, iwd
+- `platform/system/network`, `platform/system/bluetooth`: NetworkManager, iwd
   or wpa_supplicant, and BlueZ, on the SDK's D-Bus calls.
-- `examples/minimal-shell`: the smallest shell; the worked example in
+- `examples/shells/minimal`: the smallest shell; the worked example in
   [WRITING-A-SHELL.md](../WRITING-A-SHELL.md).
-- `packages/e2e-harness`, `packages/test-support`: fixtures for the e2e scripts
+- `test/harnesses/e2e`, `test/support`: fixtures for the e2e scripts
   and DOM tests.
 
 Engine:
 
-- `packages/domicile-engine`: the fork. Holds the Chromium pin, the patch
+- `platform/core/engine`: the fork. Holds the Chromium pin, the patch
   series, the guards and spikes that measure it, and the pin of the published
   build the flake fetches. Nothing builds from the checkout; its `README.md`
   says how to get a prebuilt engine.

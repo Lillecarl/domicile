@@ -1,0 +1,119 @@
+{
+  "dependencies": {
+    "@cprussin/option-result": "catalog:",
+    "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
+    "@domicile-desktop/system-apps": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "@phosphor-icons/react": "catalog:",
+    "react": "catalog:",
+    "zod": "catalog:"
+  },
+  "description": "A manganese bar item: one Gmail account's inbox count, read with the Gmail API, and notifications for new mail.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/preset-panda": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    ".": "./src/bar-item.tsx",
+    "./addresses": "./src/addresses.ts",
+    "./consent": "./src/consent.ts",
+    "./desk-inbox": "./src/desk-inbox.ts",
+    "./inbox": "./src/inbox.ts",
+    "./write-mail": "./src/write-mail.ts"
+  },
+  "files": [
+    "src/**",
+    "styled-system/**",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "!src/**/*.fixture.ts"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/manganese-bar-module-gmail",
+  "policy": {
+    "endpoints": {
+      "https://accounts.google.com/o/oauth2/v2/auth": {
+        "kind": "opened",
+        "why": "The Gmail bar item's sign-in page, opened in a window when the user signs in to Google."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/drafts": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: saves a reply the user wrote as a draft."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: the unread count."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: lists and reads the headers of unread mail."
+      },
+      "https://gmail.googleapis.com/gmail/v1/users/me/settings/sendAs": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: the user's From addresses for a reply."
+      },
+      "https://mail.google.com": {
+        "kind": "opened",
+        "why": "The Gmail bar item: opens the inbox and a new message in Gmail windows, and tells its own windows apart by this origin. It fetches nothing from it."
+      },
+      "https://oauth2.googleapis.com/token": {
+        "kind": "fetched",
+        "why": "The Gmail bar item: trades the sign-in code, and later the refresh token, for an access token."
+      },
+      "https://www.googleapis.com/auth/gmail.compose": {
+        "kind": "not-fetched",
+        "why": "An OAuth scope name the Gmail bar item asks for. Never fetched."
+      },
+      "https://www.googleapis.com/auth/gmail.metadata": {
+        "kind": "not-fetched",
+        "why": "An OAuth scope name the Gmail bar item asks for. Never fetched."
+      },
+      "https://www.googleapis.com/auth/gmail.settings.basic": {
+        "kind": "not-fetched",
+        "why": "An OAuth scope name the Gmail bar item asks for. Never fetched."
+      }
+    },
+    "layer": "manganese",
+    "network": {
+      "files": {
+        "src/bar-item.tsx": 1,
+        "src/gmail-api.ts": 1,
+        "src/google-token.ts": 1,
+        "src/mail-notices.ts": 1,
+        "src/open-mail.ts": 2,
+        "src/sign-in.ts": 2,
+        "src/write-mail.ts": 1
+      },
+      "why": "Calls Gmail's API and Google's token endpoint through the browser for the unread count and replies, and opens Gmail, a message, a new message or Google's sign-in consent page in a browser window (bar-item.tsx, open-mail.ts, write-mail.ts, mail-notices.ts, sign-in.ts)."
+    }
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "shells/manganese/bar-modules/gmail",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "prepare": "panda codegen --log-level silent",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "2.1.0"
+}

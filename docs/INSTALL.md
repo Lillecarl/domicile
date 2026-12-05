@@ -78,7 +78,7 @@ does it: [`examples/nixos`](/examples/nixos).
 
   nix.settings = {
     substituters = [ "https://packages.domicile-desktop.com/nix" ];
-    trusted-public-keys = [ "packages.domicile-desktop.com-1:iAulr298MtC52WMi2GPI8bqPEvOXHoQtSRAGOo0ny90=" ];
+    trusted-public-keys = [ "packages.domicile-desktop.com-2:+TorPPTN/N/cgo1D2/+67rXvOw9VcJXx0Uw3kWaIAqo=" "packages.domicile-desktop.com-1:iAulr298MtC52WMi2GPI8bqPEvOXHoQtSRAGOo0ny90=" ];
   };
 }
 ```

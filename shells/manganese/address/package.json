@@ -1,0 +1,94 @@
+{
+  "dependencies": {
+    "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "zod": "catalog:"
+  },
+  "description": "Reads typed text as a web address or a search, for manganese's launcher and browser address bar.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/preset-panda": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    "./address-suggestions": "./src/address-suggestions.ts",
+    "./connection-safety": "./src/connection-safety.ts",
+    "./search": "./src/search.ts",
+    "./typed-address": "./src/typed-address.ts"
+  },
+  "files": [
+    "src/**",
+    "styled-system/**",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/manganese-address",
+  "policy": {
+    "endpoints": {
+      "https://{}": {
+        "files": {
+          "src/typed-address.ts": 1
+        },
+        "kind": "opened",
+        "why": "The address bar: a host the user typed, opened as a page."
+      },
+      "https://en.wikipedia.org/wiki/Special:Search": {
+        "kind": "opened",
+        "why": "The Wikipedia search engine in the address bar: the user's typed query goes in it when they pick Wikipedia."
+      },
+      "https://github.com/{}": {
+        "kind": "opened",
+        "why": "The address bar's `owner/repo` shortcut: the typed path opens on GitHub."
+      },
+      "https://github.com/search": {
+        "kind": "opened",
+        "why": "The GitHub search engine in the address bar: the user's typed query goes in it when they pick GitHub."
+      },
+      "https://google.com/search": {
+        "kind": "opened",
+        "why": "The default search engine in the address bar: the user's typed query goes in it."
+      },
+      "https://www.google.com/maps/search/{}": {
+        "kind": "opened",
+        "why": "The Google Maps search engine in the address bar: the user's typed query goes in it when they pick Maps."
+      },
+      "https://www.google.com/search": {
+        "kind": "opened",
+        "why": "The Google Images search engine in the address bar: the user's typed query goes in it when they pick Images."
+      },
+      "https://www.youtube.com/results": {
+        "kind": "opened",
+        "why": "The YouTube search engine in the address bar: the user's typed query goes in it when they pick YouTube."
+      }
+    },
+    "layer": "manganese"
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "shells/manganese/address",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "prepare": "panda codegen --log-level silent",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "1.1.0"
+}

@@ -1,0 +1,64 @@
+{
+  "dependencies": {
+    "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "description": "The page Domicile shows while it builds the config's shell on the first start of a desktop.",
+  "devDependencies": {
+    "@cprussin/option-result": "catalog:",
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/sdk-vite": "workspace:*",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "@pandacss/preset-panda": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/shell-splash",
+  "policy": {
+    "endpoints": {
+      "http://www.w3.org/2000/svg": {
+        "kind": "not-fetched",
+        "why": "The SVG namespace of the splash screen's logo. Never fetched."
+      }
+    },
+    "layer": "app",
+    "network": {
+      "files": {
+        "src/follow-progress.ts": 1
+      },
+      "why": "Reads progress.json from its own page to show how far startup is."
+    },
+    "programs": {
+      "kill": {
+        "files": {
+          "src/Splash.tsx": 1
+        },
+        "why": "Stops the install supervisor when the user presses a key after the install failed."
+      }
+    }
+  },
+  "private": true,
+  "productName": "domicile-shell-splash",
+  "scripts": {
+    "build:vite": "vite build",
+    "prepare": "panda codegen --log-level silent",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.5"
+}

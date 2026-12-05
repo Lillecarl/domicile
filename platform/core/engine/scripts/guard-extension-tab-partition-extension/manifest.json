@@ -1,0 +1,18 @@
+{
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "js": ["content.js"],
+      "matches": ["http://127.0.0.1/*"],
+      "run_at": "document_start"
+    }
+  ],
+  "description": "Opens a tab from the shell's app page with tabs.create and says whether its content script ran there, for guard-extension-tab-partition.sh.",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "manifest_version": 3,
+  "name": "Domicile tab partition guard",
+  "permissions": ["scripting", "tabs"],
+  "version": "1"
+}

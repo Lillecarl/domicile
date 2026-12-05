@@ -7,9 +7,9 @@ repository.
 
 - New here? Start with [SHELL-QUICKSTART.md](SHELL-QUICKSTART.md): a React
   shell in one file. Most shells use
-  [`@domicile-desktop/react`](#with-react). This guide's examples use the
+  [`@domicile-desktop/sdk-react`](#with-react). This guide's examples use the
   `domicile` object `Shell` is handed; in React, `useDomicile()` returns it.
-- [`examples/minimal-shell`](/examples/minimal-shell) is the worked example.
+- [`examples/shells/minimal`](/examples/shells/minimal) is the worked example.
   It pins the SDK published from a `stable` commit and runs on that commit,
   and CI builds it. If this guide and the example disagree,
   the example is right.
@@ -130,8 +130,8 @@ above it.
 <!-- tab: React -->
 
 ```tsx
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
 
 const Desktop = () => {
   const domicile = useDomicile(); // the desktop
@@ -204,12 +204,12 @@ throw, because they are bugs in the page.
 
 ## With React
 
-`@domicile-desktop/react`, on npm, mounts a React shell and follows the
+`@domicile-desktop/sdk-react`, on npm, mounts a React shell and follows the
 desktop with hooks:
 
 ```tsx
-import { mount } from "@domicile-desktop/react/mount";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 import type { Shell as ShellModule } from "@domicile-desktop/sdk/shell";
 
 const Taskbar = () => (
@@ -229,22 +229,31 @@ export const Shell: ShellModule = mount(Taskbar);
 - `<DomicileProvider domicile>` is what `mount` renders. Use it to mount
   yourself.
 - `useDomicile()` is the desktop. `useAppDomicile()` is an app's.
-- `/// <reference types="@domicile-desktop/react/elements" />` types `<app>`
+- `/// <reference types="@domicile-desktop/sdk-react/elements" />` types `<app>`
   and `<webview>` in JSX.
 - Hooks follow the desktop's state: `useWindows`, `useFocusedWindow`,
-  `useDisplays`, `useAppearance`, `useIdle`, `useLocked`, and
-  `usePortalRequests` and the other portal parts. Each rerenders on change.
+  `useDisplays`, `useAppearance`, `useIdle`, `useLocked`, and the portal
+  parts. Each rerenders on change.
+- `usePortalRequests(domicile)` lists the open portal requests, each with its
+  own `answer`, for a shell that draws its dialogs itself. See
+  [Choosing dialogs](PORTALS.md#choosing-dialogs).
 - `useWatch(namespace, type, read)` follows any other attribute.
+- `useShellOptions(domicile, options)` follows the shell's
+  [options](#options).
+- For the shell's own parts: `useRequests` tracks requests to a system
+  service, `useNamedIcons` and `sharedIconTheme` read icons by name,
+  `watchHost` follows an attribute outside React, and `useProvided` reads a
+  context that must be set.
 - **Tests:** render under `<FakeDomicile fake={fake}>`
-  (`@domicile-desktop/react/fake-domicile`) and drive `fake`, a
+  (`@domicile-desktop/sdk-react/fake-domicile`) and drive `fake`, a
   `FakeDomicileHost`.
 
-See [the package's README](/packages/react/README.md).
+See [the package's README](/platform/sdk/react/README.md).
 
 ## In Rust
 
 A shell can be Rust, or any language that compiles to WebAssembly.
-[`examples/dioxus-shell`](/examples/dioxus-shell) is the quickstart shell in
+[`examples/shells/dioxus`](/examples/shells/dioxus) is the quickstart shell in
 [Dioxus](https://dioxuslabs.com):
 
 - Export `Shell` with `#[wasm_bindgen(js_name = Shell)]`. It takes the root
@@ -280,7 +289,7 @@ you run, as the example does.
 The desktop `Shell` is handed is the API; the SDK is its types plus helpers.
 The engine builds it from the SDK's own `src/desktop/` over the host its IDL
 describes, in
-`packages/domicile-engine/src/third_party/blink/renderer/modules/domicile/`.
+`platform/core/engine/src/third_party/blink/renderer/modules/domicile/`.
 The engine routes the pointer and keyboard over an `<app>` to its client, in
 the client's own coordinates through every CSS transform, so no helper is
 required.
@@ -303,7 +312,7 @@ attributes and says they changed, `appear`, `change` and `close` edit the
 windows, `dispatch` fires a moment, and `calls` records every call the shell
 made of the host underneath.
 
-`@domicile-desktop/component-library` is the React and Panda CSS design
+`@domicile-desktop/sdk-component-library` is the React and Panda CSS design
 system this repo's shells use. Shells do not need it.
 
 ## The smallest shell
@@ -311,10 +320,10 @@ system this repo's shells use. Shells do not need it.
 <!-- tab: React -->
 
 ```tsx
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { mount } from "@domicile-desktop/react/mount";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 
 const Desktop = () =>
   useWindows().map(({ appId }) => <app app-id={appId} key={appId} />);
@@ -376,7 +385,7 @@ This is a working desktop: every window full-screen, newest on top.
 - This shell answers no portal requests, so an app's portal dialog, a bare
   `domicile screenshot` and `domicile screen-record` wait until the desktop
   exits. Answer or refuse them as
-  `examples/minimal-shell` does; see [PORTALS.md](PORTALS.md).
+  `examples/shells/minimal` does; see [PORTALS.md](PORTALS.md).
 
 ### Popups
 
@@ -457,7 +466,9 @@ Each entry in `domicile.windows.list` describes one client window.
   (`document.exitPointerLock()`) when the window loses the keyboard or the
   ask goes away. Escape does not end a lock, since games use it; leaving the
   user a way out, such as a chord that moves the keyboard, is the shell's job.
-  Manganese's `followPointerLock` does all of this.
+  `followPointerLock(windows, document)` in `@domicile-desktop/sdk/pointer-lock`
+  does all of this for the window with the keyboard; in React,
+  `usePointerLock(domicile.windows)` from `@domicile-desktop/sdk-react/pointer-lock`.
 - **Pointer confinement:** for `"confine"`, call
   `pointer.confine(boxes)` with the boxes in the page that hold the pointer:
   the window's `<app>` box, or its `pointerRegion` (boxes in the window's own
@@ -466,11 +477,15 @@ Each entry in `domicile.windows.list` describes one client window.
   window moves, and `confine([])` plus `pointerConstrained(appId, false)` once
   it loses the keyboard or the ask goes away. A box may reach onto another
   monitor. Nested or headless, `confine` resolves `false` and the pointer is
-  not held. Manganese's `usePointerConfinement` does all of this.
+  not held. `usePointerConfinement(domicile, appId, box, granted)` from
+  `@domicile-desktop/sdk-react/pointer-confinement` does all of this for a window
+  drawn at `box` while it has the keyboard; pass `granted` false while the
+  shell covers it. Without React, `confinementAsk` and `confinementBoxes` in
+  `@domicile-desktop/sdk/pointer-confinement` decide when and where.
 - **Size:** the `<app>` element's layout box is the window size. The engine
   sends it to the client. Resize a window by styling its element. Set
   `resizing` on the element while the user drags an edge; see
-  [ELEMENTS.md](/packages/chrome-sdk/docs/ELEMENTS.md).
+  [ELEMENTS.md](/platform/sdk/core/docs/ELEMENTS.md).
 - **Zoom:** set CSS `zoom` on a window's `<app>` to draw its content larger or
   smaller without touching its monitor's scale, as scroll's per-window scale
   does. It stays sharp: the client draws at the zoomed density. Give the
@@ -481,7 +496,7 @@ Each entry in `domicile.windows.list` describes one client window.
   `domicile-presented` on the `<app>` before revealing a window, for example
   to start an open animation. `domicile-suspended` and `domicile-resumed` say
   when its client stops and starts drawing. See
-  [ELEMENTS.md](/packages/chrome-sdk/docs/ELEMENTS.md).
+  [ELEMENTS.md](/platform/sdk/core/docs/ELEMENTS.md).
 - **Listed when drawn:** a window joins `windows.list` with its first frame, so
   its title, `desktopId`, limits and hints are already set.
 - **Drawn size:** `width` and `height` are the size the client drew at. The
@@ -766,7 +781,7 @@ with a pointer and keyboard of its own, and never moves the user's
 ([AGENT-SEATS.md](architecture/AGENT-SEATS.md)). `domicile.seats.list` lists
 the agent seats, `undefined` until the compositor says, and
 `seats.on("change")` reports each change. In React, `useSeats()` from
-`@domicile-desktop/react/seats` does both. Each seat has:
+`@domicile-desktop/sdk-react/seats` does both. Each seat has:
 
 - `id` (`agent-<session>`) and `name`, the agent's name as it asked to be let
   in.
@@ -777,6 +792,8 @@ the agent seats, `undefined` until the compositor says, and
   pointer or keyboard is in. Each window in `holds` has `heldBy` set to the
   seat's `id`.
 - `taken`, the windows the user took from it.
+- `asking`, `{ window, why }` while the agent asks the user for a window
+  they are using or took from it, else `undefined`.
 
 `holds` and `taken` name a client window by its app id and a browser window
 by its id in `domicile.browser.windows`. Only client windows have `heldBy`;
@@ -790,21 +807,43 @@ input there, and in its popups, is then refused until
 taken from leaves. A shell offers both, for example a "Give back" button on
 a window in `taken`.
 
+Show an agent's `asking` on its window with its `why`, and answer with
+`domicile.seats.answer(seatId, appId, handOver)`. Before handing it over,
+move the user's keyboard off the window, for example with
+`domicile.windows.focusShell()`: the agent's keyboard can't go where the
+user's is. Handing over a window in `taken` gives it back too. The agent
+stops waiting after two minutes, and its `asking` goes.
+
 A window an agent started (`domicile exec --agent`) already has `heldBy` set
 when the shell first sees it, with the agent's keyboard in it. Open it
 without focusing it: focusing it gives it the user's keyboard, which takes it
 from the agent.
 
+Give each agent a place of its own to open windows, so they never open under
+the user. An agent's `send-shell` reaches `onCommand` with its seat id as
+`agent` ([Keybindings](#keybindings)); mark a command `agent: true`, such as
+manganese's `workspace <name>`, and open each window whose `heldBy` or
+`agent` names that seat there.
+
 ### Focus follows the mouse
 
 If focus follows the pointer, a keyboard focus change can be undone at once:
 the old window is still under the pointer. Move the pointer with
-`domicile.pointer.warp(x, y)`, in page coordinates (`clientX`/`clientY`).
+`domicile.pointer.warp(x, y, onlyOver, unlessOver)`, in page coordinates
+(`clientX`/`clientY`).
 
+- The pointer moves only while it is over one of the `onlyOver` boxes and not
+  over the `unlessOver` box. The engine checks, since the page cannot see the
+  pointer over a browser window's page.
 - Points outside the page are clamped.
 - In a nested run inside another compositor, nothing moves.
 - `shell-manganese` warps on its own focus changes (keyboard-driven, or a new
-  window taking focus) when the pointer is not already over the window.
+  window taking focus) only when the pointer is over another window.
+
+`domicile.pointer.position()` gives where the pointer is now, in the same
+coordinates, or `undefined` when it is off the desk. Use it to show something
+at the pointer, such as the new keyboard layout after a switch. The engine
+answers, so it is correct over a browser window's page too.
 
 ### Window scale on several monitors
 
@@ -913,13 +952,38 @@ bindKeys(
   every page bound. `send-shell` fails with the `Err`, or when no page answers
   within a second. A page that cannot listen calls `report`, which logs by
   default.
+- `onCommand(args, window)` gets a `window` for a command to run on that
+  window rather than the user's focus: the one its `--window <id>` names, or
+  an agent's own focus for every agent's `send_shell`. `window` is an app id
+  or a browser window's engine id, as seats name windows. `Err` it for a
+  command that acts on no window. Only a page with a command marked `window`
+  hears one.
+- `onCommand(args, window, agent)` gets an `agent`, the seat id
+  (`agent-<session>`), for a command an agent sent. Run it on the agent's own
+  desk, never the user's: its `window` may be the agent's focus even for a
+  command that acts on none. Only a page with a command marked `agent` hears
+  an agent's command with no `window`. Manganese runs `workspace <name>` from
+  an agent as "open this agent's windows there", leaving the user's screens
+  alone; a window whose `agent` or `heldBy` names that seat then opens on it.
+  An agent that chose none gets a workspace no screen shows. The MCP's `open`
+  and `exec` send `workspace with_user` before opening a window the agent
+  shows the user, and `workspace own` before any other.
 - `commands` describes what `onCommand` runs: `domicile list-shell-commands`
-  (and `send-shell --help`) prints it. `domicile list-bindings` prints your
+  (and `send-shell --help`) prints it. `window: true` marks a command that
+  acts on a window, which then takes `--window <id>` after its first word.
+  `agent: true` marks one an agent runs on its own desk. `domicile list-bindings` prints your
   keybindings, which `bindKeys` describes for you.
+- Tab completion of `send-shell` reads each `usage`: `a|b` is a choice,
+  `[...]` optional, `<name>` a value. Call a window id `<window>` and a
+  display `<display>` to have them completed.
+  [`domicile completions`](CLI.md#domicile-completions-bashzshfishnushellelvishpowershell)
+- `onComplete(args)` returns the words that can follow `args`, for any other
+  placeholder: manganese returns its workspace names for `workspace`.
+  Without it, the page never hears words to complete.
 - It returns `{ setMode, unbind }`. `setMode` keeps one mode across a desktop
   of several pages.
 - Command meanings are yours. Describe them in `commands`, and in your README,
-  as [manganese does](/packages/shell-manganese/README.md). Manganese takes keys
+  as [manganese does](/shells/manganese/shell/README.md). Manganese takes keys
   from `runManganese({ keybindings })`, defaulting to sway's.
 - While bound, a key bound in any mode is taken from every client. `unbind`
   gives the chords back (`domicile.keyboard.ungrab`). Each `grab` needs its
@@ -1028,12 +1092,13 @@ watchShellOptions(domicile, options, (values) => {
   choices or limits refuse.
 - Export it from the shell's entry as `options`. The builder writes it to
   `options.json` beside `shell.js`. A prebuilt shell passes it to `shellBuild`
-  (`@domicile-desktop/component-library/vite-shell`). A shell with no
+  (`@domicile-desktop/sdk-vite`). A shell with no
   `options` export has no options.
 - `watchShellOptions(domicile, options, listener)` calls `listener` with the
   values now and on every change. A change needs no rebuild or reload.
-  manganese's React hook is `useShellOptions`
-  (`@domicile-desktop/manganese-host/useShellOptions`).
+  With React, `useShellOptions(domicile, options)`
+  (`@domicile-desktop/sdk-react/use-shell-options`) is the values, rerendering on
+  each change.
 - An option the config leaves out takes its default. An unknown key or a bad
   value is dropped and logged, so the shell starts whatever the file says.
 - The Settings app refuses to write a value the declaration refuses. A config
@@ -1044,7 +1109,7 @@ watchShellOptions(domicile, options, (values) => {
 - On the wire: the compositor sends the JSON text in `shell_config`, and the
   desktop exposes it as `domicile.shell.options` with a
   `shell.on("optionschange")` event
-  ([CONTROL-CHANNEL.md](/packages/domicile-engine/docs/CONTROL-CHANNEL.md)).
+  ([CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md)).
 
 Key decisions:
 

@@ -1,0 +1,21 @@
+{
+  "description": "How a desk's processes say a line: to stderr with the priority journald reads, or to the journal, at the levels the desktop is set to",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/log",
+  "policy": {
+    "env": {
+      "JOURNAL_STREAM": {
+        "files": {
+          "src/journal.rs": 1
+        },
+        "why": "Tells whether its output goes to the systemd journal."
+      }
+    },
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

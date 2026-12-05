@@ -1,0 +1,23 @@
+{
+  "dependencies": {
+    "@domicile-desktop/sdk": "0.0.0-alpha-efd3e703ec70"
+  },
+  "description": "The worked example from docs/WRITING-A-SHELL.md: a Domicile shell built against the published SDK, with no dependency on this repo.",
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.1"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "domicile-minimal-shell",
+  "policy": {},
+  "private": true,
+  "scripts": {
+    "build": "vite build"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

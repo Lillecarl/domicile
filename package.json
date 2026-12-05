@@ -1,22 +1,22 @@
 {
   "catalog": {
     "@base-ui/react": "^1.9.0",
-    "@biomejs/biome": "^2.6.7",
+    "@biomejs/biome": "^2.6.8",
     "@changesets/cli": "^3.0.3",
     "@cprussin/option-result": "^2.0.1",
     "@cprussin/tsconfig": "^5.0.0",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@pandacss/dev": "^2.5.0",
-    "@pandacss/preset-base": "^2.5.0",
-    "@pandacss/preset-panda": "^2.5.0",
+    "@pandacss/dev": "^2.6.0",
+    "@pandacss/preset-base": "^2.6.0",
+    "@pandacss/preset-panda": "^2.6.0",
     "@phosphor-icons/react": "^2.1.10",
     "@storybook/addon-docs": "^10.6.7",
     "@storybook/addon-themes": "^10.6.7",
     "@storybook/react-vite": "^10.6.7",
     "@tailwindcss/browser": "^4.3.5",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.10",
+    "@testing-library/user-event": "^14.6.13",
     "@types/bun": "^1.4.4",
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.6",
@@ -27,6 +27,7 @@
     "dbus-next": "^0.10.2",
     "happy-dom": "^21.0.4",
     "http-server": "^14.1.1",
+    "jscpd": "^5.4.3",
     "lowlight": "^3.3.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
@@ -34,14 +35,17 @@
     "next": "^16.4.6",
     "oxc-parser": "^0.159.0",
     "playwright": "^1.65.1",
-    "postcss": "^8.5.32",
+    "postcss": "^8.5.33",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "storybook": "^10.6.7",
     "sucrase": "^3.35.1",
-    "turbo": "2.11.12",
+    "tree-sitter-cpp": "^0.23.4",
+    "tree-sitter-rust": "^0.24.0",
+    "turbo": "2.11.13",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
+    "web-tree-sitter": "^0.27.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -55,6 +59,22 @@
   "license": "MIT",
   "name": "domicile-monorepo",
   "packageManager": "bun@1.4.4",
+  "policy": {
+    "eval": {
+      "import( pathToFileURL(redirectsAt).href )": {
+        "files": {
+          ".github/scripts/scriptlet-resources.ts": 1
+        },
+        "why": "CI's scriptlet build loads uBlock Origin's redirect list from a temporary git clone it just checked out and verified against the pinned commit. It runs in the workflow's build job, which has no secrets; the publish job only hashes the uploaded file against the config's pin and runs gh release create."
+      },
+      "import(pathToFileURL(at).href)": {
+        "files": {
+          ".github/scripts/scriptlet-resources.ts": 1
+        },
+        "why": "CI's scriptlet build loads uBlock Origin's scriptlet list from a temporary git clone it just checked out and verified against the pinned commit. It runs in the workflow's build job, which has no secrets; the publish job only hashes the uploaded file against the config's pin and runs gh release create."
+      }
+    }
+  },
   "private": true,
   "scripts": {
     "build:install-modules": "[ $CI$CLAUDE_CODE_REMOTE ] && true || bun install",
@@ -67,6 +87,19 @@
   },
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "apps/*",
+    "distro",
+    "examples/shells/effects",
+    "platform/*/*",
+    "shells/manganese/*",
+    "shells/manganese/bar-modules/*",
+    "shells/manganese/inboxes/*",
+    "shells/manganese/portal-dialogs/*",
+    "shells/simple",
+    "shells/splash",
+    "site",
+    "test/*",
+    "test/harnesses/*",
+    "tools/*"
   ]
 }

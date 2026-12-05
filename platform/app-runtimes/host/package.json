@@ -1,0 +1,41 @@
+{
+  "description": "The host Domicile's apps spawn: it answers Settings and History from the running desktop, the desktop's files and the portal",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/app-host",
+  "policy": {
+    "env": {
+      "HOME": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Finds the user's data directories for the app it hosts."
+      },
+      "XDG_DOWNLOAD_DIR": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Finds the user's Downloads folder, where a hosted app's downloads go, as xdg-user-dirs says."
+      },
+      "XDG_RUNTIME_DIR": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Finds the desktop agents' web status file (domicile_mcp::web), to show whether agents can reach the browser."
+      }
+    },
+    "layer": "platform",
+    "programs": {
+      "{}": {
+        "files": {
+          "src/bin/domicile-app-host.rs": 1
+        },
+        "why": "Runs the domicile command, found next to its own executable, to reach the desktop."
+      }
+    }
+  },
+  "private": true,
+  "version": "0.0.0"
+}

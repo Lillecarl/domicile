@@ -1,17 +1,48 @@
 [workspace]
 resolver = "2"
 members = [
-    "packages/domicile-config",
-    "packages/domicile-scene",
-    "packages/domicile-protocol",
-    "packages/domicile-host",
-    "packages/domicile-launch",
-    "packages/domicile-test-chrome",
-    "packages/domicile-test-client",
-    "packages/domicile-compositor",
-    "packages/domicile-miracast",
-    "packages/domicile-recorder",
-    "packages/domicile-relay",
+    "platform/core/config",
+    "platform/core/scene",
+    "platform/core/protocol",
+    "platform/core/engine-abi",
+    "platform/core/host",
+    "platform/system/atspi",
+    "platform/app-runtimes/host",
+    "platform/core/control",
+    "platform/core/log",
+    "platform/core/launch",
+    "platform/agents/mcp",
+    "platform/agents/core",
+    "platform/portals/core",
+    "platform/portals/access",
+    "platform/portals/account",
+    "platform/portals/app-chooser",
+    "platform/portals/background",
+    "platform/portals/dynamic-launcher",
+    "platform/portals/email",
+    "platform/portals/file-chooser",
+    "platform/portals/global-shortcuts",
+    "platform/portals/inhibit",
+    "platform/portals/input-capture",
+    "platform/portals/lockdown",
+    "platform/portals/notification",
+    "platform/portals/print",
+    "platform/portals/remote-desktop",
+    "platform/portals/screencast",
+    "platform/portals/screenshot",
+    "platform/portals/settings",
+    "platform/portals/usb",
+    "platform/portals/wallpaper",
+    "test/chrome",
+    "test/client",
+    "test/architecture-types",
+    "platform/core/compositor",
+    "platform/core/eis",
+    "platform/media/casting",
+    "platform/media/miracast",
+    "platform/media/recorder",
+    "platform/agents/relay",
+    "platform/system/xdg",
 ]
 
 # domicile-compositor needs Smithay and native Wayland libraries, so plain
@@ -19,15 +50,46 @@ members = [
 # `nix develop .#full -c cargo build -p domicile-compositor`.
 # domicile-recorder links GStreamer, so it is built there too.
 default-members = [
-    "packages/domicile-config",
-    "packages/domicile-scene",
-    "packages/domicile-protocol",
-    "packages/domicile-host",
-    "packages/domicile-launch",
-    "packages/domicile-test-chrome",
-    "packages/domicile-test-client",
-    "packages/domicile-miracast",
-    "packages/domicile-relay",
+    "platform/core/config",
+    "platform/core/scene",
+    "platform/core/protocol",
+    "platform/core/engine-abi",
+    "platform/core/host",
+    "platform/system/atspi",
+    "platform/app-runtimes/host",
+    "platform/core/control",
+    "platform/core/log",
+    "platform/core/launch",
+    "platform/agents/mcp",
+    "platform/agents/core",
+    "platform/portals/core",
+    "platform/portals/access",
+    "platform/portals/account",
+    "platform/portals/app-chooser",
+    "platform/portals/background",
+    "platform/portals/dynamic-launcher",
+    "platform/portals/email",
+    "platform/portals/file-chooser",
+    "platform/portals/global-shortcuts",
+    "platform/portals/inhibit",
+    "platform/portals/input-capture",
+    "platform/portals/lockdown",
+    "platform/portals/notification",
+    "platform/portals/print",
+    "platform/portals/remote-desktop",
+    "platform/portals/screencast",
+    "platform/portals/screenshot",
+    "platform/portals/settings",
+    "platform/portals/usb",
+    "platform/portals/wallpaper",
+    "test/chrome",
+    "test/client",
+    "test/architecture-types",
+    "platform/core/eis",
+    "platform/media/casting",
+    "platform/media/miracast",
+    "platform/agents/relay",
+    "platform/system/xdg",
 ]
 
 [workspace.package]
@@ -35,7 +97,7 @@ version = "0.0.0"
 edition = "2021"
 license = "MIT"
 # The oldest rustc the locked dependencies build with.
-rust-version = "1.97"
+rust-version = "1.98"
 
 # A bare stderr write has no level, so the journal shows it always. Logs go
 # through a leveled logger; see docs/guidelines/LOGGING.md.
@@ -46,29 +108,34 @@ print_stderr = "deny"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-# Pinned release candidate for `Config::with_event_kinds`. Version 8 watches
-# every file open, which overflows the kernel queue on a real home (see
-# `domicile_host::home_watch`). Move to 9.0.0 when it is released.
-notify = "=9.0.0-rc.9"
+# 9 for `Config::with_event_kinds`. Version 8 watches every file open, which
+# overflows the kernel queue on a real home (see `domicile_host::home_watch`).
+notify = "9.0"
 # Matches the gitignore-style globs in the config's `[files] omit`.
 globset = { version = "0.4", default-features = false }
 tempfile = "3"
-# D-Bus. Pure Rust, so it links nothing. `blocking-api` because nothing here runs
-# an async runtime; no default features to avoid tokio.
-zbus = { version = "5.0", default-features = false, features = [
-    "async-io",
-    "blocking-api",
+# D-Bus. Pure Rust, so it links nothing. `default-rt` is zbus's own runtime,
+# driven by `zbus::block_on`; no default features to avoid tracing and the
+# object manager.
+zbus = { version = "6.5", default-features = false, features = [
+    "default-rt",
+    "proxy",
+    "service",
 ] }
 libc = "0.2"
-# Encodes screenshots (see `domicile_host::screenshot`).
+# Encodes screenshots and icons (see `domicile_host::screenshot`).
 png = "0.18"
+# Bytes on the JSON wire, `data:` URLs and the MCP server's tokens.
+base64 = "0.23"
+# File URIs, `mailto:` links and OAuth queries (see `domicile_host::uri`).
+percent-encoding = "2.3"
 # The config's JSON Schema, from which the SDK's config types are generated.
 schemars = "1"
 # Parses JavaScript shells to find their imports (see
 # `domicile_launch::shell_source`).
-oxc_allocator = "0.158"
-oxc_parser = "0.158"
-oxc_span = "0.158"
+oxc_allocator = "0.160"
+oxc_parser = "0.160"
+oxc_span = "0.160"
 
 # The installed binaries (`domicileBinaries` in `flake.nix`). Panics unwind:
 # `domicile`'s `Drop`s end the desktop's process groups and its graphical

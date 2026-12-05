@@ -1,0 +1,13 @@
+{
+  "description": "The Email portal: opens a message to write in the desk's mail client.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-email",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

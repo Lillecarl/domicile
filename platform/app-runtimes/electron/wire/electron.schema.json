@@ -1,0 +1,5401 @@
+{
+  "$defs": {
+    "AppCommand": {
+      "description": "The mouse's back or forward button, as Electron's app-command names it.",
+      "enum": ["browser-backward", "browser-forward"],
+      "type": "string"
+    },
+    "Certificate": {
+      "description": "Electron's Certificate, without its issuer's: a chain lists those.",
+      "properties": {
+        "data": {
+          "description": "Its PEM.",
+          "type": "string"
+        },
+        "fingerprint": {
+          "description": "\"sha256/\" and the base64 of its DER's SHA-256.",
+          "type": "string"
+        },
+        "issuer": {
+          "$ref": "#/$defs/CertificatePrincipal",
+          "description": "Who issued it."
+        },
+        "issuerName": {
+          "description": "Its issuer's common name.",
+          "type": "string"
+        },
+        "serialNumber": {
+          "description": "Its serial number, in hex.",
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/CertificatePrincipal",
+          "description": "Who it names."
+        },
+        "subjectName": {
+          "description": "Its subject's common name.",
+          "type": "string"
+        },
+        "validExpiry": {
+          "description": "When it expires, in seconds since the epoch.",
+          "type": "number"
+        },
+        "validStart": {
+          "description": "When it starts, in seconds since the epoch.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "data",
+        "issuer",
+        "issuerName",
+        "subject",
+        "subjectName",
+        "serialNumber",
+        "validStart",
+        "validExpiry",
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "CertificatePrincipal": {
+      "description": "Electron's CertificatePrincipal: who a certificate names.",
+      "properties": {
+        "commonName": {
+          "description": "Its common name.",
+          "type": "string"
+        },
+        "country": {
+          "description": "Its country.",
+          "type": "string"
+        },
+        "locality": {
+          "description": "Its locality.",
+          "type": "string"
+        },
+        "organizations": {
+          "description": "Its organizations.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "organizationUnits": {
+          "description": "Its organizational units.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "state": {
+          "description": "Its state or province.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "commonName",
+        "organizations",
+        "organizationUnits",
+        "locality",
+        "state",
+        "country"
+      ],
+      "type": "object"
+    },
+    "ConsoleLevel": {
+      "description": "console-message's level, by Electron's name.",
+      "enum": ["debug", "info", "warning", "error"],
+      "type": "string"
+    },
+    "Cookie": {
+      "description": "Electron's Cookie, as session.cookies shows it.",
+      "properties": {
+        "domain": {
+          "description": "Its domain.",
+          "type": "string"
+        },
+        "expirationDate": {
+          "description": "When it expires, in seconds since the epoch. Left out for a session cookie.",
+          "type": "number"
+        },
+        "hostOnly": {
+          "description": "Whether it is sent only to its own host.",
+          "type": "boolean"
+        },
+        "httpOnly": {
+          "description": "Whether pages' scripts can't read it.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Its name.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Its path.",
+          "type": "string"
+        },
+        "sameSite": {
+          "$ref": "#/$defs/CookieSameSite",
+          "description": "Its SameSite."
+        },
+        "secure": {
+          "description": "Whether it is sent only over secure connections.",
+          "type": "boolean"
+        },
+        "session": {
+          "description": "Whether it ends with the session: it has no expirationDate.",
+          "type": "boolean"
+        },
+        "value": {
+          "description": "Its value.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "domain",
+        "hostOnly",
+        "path",
+        "secure",
+        "httpOnly",
+        "session",
+        "sameSite"
+      ],
+      "type": "object"
+    },
+    "CookieChangeCause": {
+      "description": "Why a cookie changed, as session.cookies' `changed` names it.",
+      "enum": [
+        "inserted",
+        "inserted-no-change-overwrite",
+        "inserted-no-value-change-overwrite",
+        "explicit",
+        "overwrite",
+        "expired",
+        "evicted",
+        "expired-overwrite"
+      ],
+      "type": "string"
+    },
+    "CookieSameSite": {
+      "description": "A cookie's SameSite, as Electron names it.",
+      "enum": ["unspecified", "no_restriction", "lax", "strict"],
+      "type": "string"
+    },
+    "DnsQueryType": {
+      "description": "resolveHost's queryType.",
+      "enum": ["A", "AAAA"],
+      "type": "string"
+    },
+    "DownloadAction": {
+      "description": "What download_control does: DownloadItem's pause, resume or cancel.",
+      "enum": ["pause", "resume", "cancel"],
+      "type": "string"
+    },
+    "DownloadState": {
+      "description": "A download's DownloadItem state, by Electron's names.",
+      "enum": ["progressing", "completed", "canceled", "interrupted"],
+      "type": "string"
+    },
+    "EditCommand": {
+      "description": "What webContents.undo and the rest of the Edit menu do at the page's focus.",
+      "enum": [
+        "undo",
+        "redo",
+        "cut",
+        "copy",
+        "paste",
+        "paste_and_match_style",
+        "delete",
+        "select_all",
+        "unselect",
+        "center_selection"
+      ],
+      "type": "string"
+    },
+    "EditFlags": {
+      "description": "What the page can do at a context menu's focus.",
+      "properties": {
+        "can_copy": {
+          "type": "boolean"
+        },
+        "can_cut": {
+          "type": "boolean"
+        },
+        "can_delete": {
+          "type": "boolean"
+        },
+        "can_edit_richly": {
+          "type": "boolean"
+        },
+        "can_paste": {
+          "type": "boolean"
+        },
+        "can_redo": {
+          "type": "boolean"
+        },
+        "can_select_all": {
+          "type": "boolean"
+        },
+        "can_undo": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "can_undo",
+        "can_redo",
+        "can_cut",
+        "can_copy",
+        "can_paste",
+        "can_delete",
+        "can_select_all",
+        "can_edit_richly"
+      ],
+      "type": "object"
+    },
+    "ElectronEvent": {
+      "description": "A line the engine writes and electron-host reads.",
+      "oneOf": [
+        {
+          "description": "The engine's answer to hello.",
+          "properties": {
+            "chrome_version": {
+              "description": "Chrome's full version.",
+              "type": "string"
+            },
+            "schemes": {
+              "description": "The apps' own schemes the engine registered as it started.",
+              "items": {
+                "$ref": "#/$defs/Scheme"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ready",
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "The engine's own user agent, which Electron's is made from.",
+              "type": "string"
+            }
+          },
+          "required": ["type", "schemes", "user_agent", "chrome_version"],
+          "type": "object"
+        },
+        {
+          "description": "A line the engine refused, or a hello.",
+          "properties": {
+            "type": {
+              "const": "refused",
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "why"],
+          "type": "object"
+        },
+        {
+          "description": "An open_window, or an allowed window_open_answer, opened its window.",
+          "properties": {
+            "type": {
+              "const": "window_opened",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "A request of the window's the engine refused.",
+          "properties": {
+            "type": {
+              "const": "window_refused",
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "why"],
+          "type": "object"
+        },
+        {
+          "description": "A page asked for a new window (window.open, a target=\"_blank\" link, a middle click): the app's setWindowOpenHandler decides, answered with window_open_answer.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "disposition": {
+              "type": "string"
+            },
+            "features": {
+              "type": "string"
+            },
+            "frame_name": {
+              "type": "string"
+            },
+            "referrer": {
+              "type": "string"
+            },
+            "type": {
+              "const": "window_open",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "ask",
+            "window",
+            "url",
+            "frame_name",
+            "features",
+            "disposition",
+            "referrer"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The main frame's DOMContentLoaded: Electron's dom-ready.",
+          "properties": {
+            "type": {
+              "const": "window_dom_ready",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "The page finished loading.",
+          "properties": {
+            "type": {
+              "const": "window_loaded",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "The page's title changed.",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "type": {
+              "const": "title_changed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "title"],
+          "type": "object"
+        },
+        {
+          "description": "The window closed.",
+          "properties": {
+            "type": {
+              "const": "window_closed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "The user asked to close the window: the app decides, as a BrowserWindow's `close` event.",
+          "properties": {
+            "type": {
+              "const": "close_asked",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "What the page is now, each time any of it changes.",
+          "properties": {
+            "crashed": {
+              "description": "Whether its renderer is gone.",
+              "type": "boolean"
+            },
+            "entries": {
+              "items": {
+                "$ref": "#/$defs/HistoryEntry"
+              },
+              "type": "array"
+            },
+            "focused": {
+              "description": "Whether it has the keyboard focus.",
+              "type": "boolean"
+            },
+            "frame_token": {
+              "description": "The main frame's token, as webFrameMain.fromFrameToken takes it.",
+              "type": "string"
+            },
+            "index": {
+              "description": "The entry shown.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "loading": {
+              "type": "boolean"
+            },
+            "pid": {
+              "description": "Its renderer's pid.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "process_id": {
+              "description": "Chromium's number for the renderer, as getProcessId gives it.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "routing_id": {
+              "description": "The main frame's number in its renderer.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "page_state",
+              "type": "string"
+            },
+            "waiting": {
+              "description": "Whether the page waits for its main resource's response.",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "entries",
+            "index",
+            "loading",
+            "focused",
+            "pid",
+            "crashed",
+            "process_id",
+            "routing_id",
+            "frame_token",
+            "waiting"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A find_in_page search's last answer, as Electron's found-in-page.",
+          "properties": {
+            "active_match_ordinal": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "matches": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "request": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "selection": {
+              "$ref": "#/$defs/Rect"
+            },
+            "type": {
+              "const": "found_in_page",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "request",
+            "matches",
+            "active_match_ordinal",
+            "selection"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The user asked for a context menu over the page, at x, y in its CSS pixels: Electron's context-menu. The engine draws none, as Electron draws none.",
+          "properties": {
+            "alt_text": {
+              "type": "string"
+            },
+            "dictionary_suggestions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "edit_flags": {
+              "$ref": "#/$defs/EditFlags"
+            },
+            "frame_charset": {
+              "type": "string"
+            },
+            "frame_url": {
+              "type": "string"
+            },
+            "has_image_contents": {
+              "type": "boolean"
+            },
+            "is_editable": {
+              "type": "boolean"
+            },
+            "link_text": {
+              "type": "string"
+            },
+            "link_url": {
+              "type": "string"
+            },
+            "media_flags": {
+              "$ref": "#/$defs/MediaFlags"
+            },
+            "media_type": {
+              "$ref": "#/$defs/MediaType"
+            },
+            "misspelled_word": {
+              "type": "string"
+            },
+            "page_url": {
+              "type": "string"
+            },
+            "selection_text": {
+              "type": "string"
+            },
+            "spellcheck_enabled": {
+              "type": "boolean"
+            },
+            "src_url": {
+              "type": "string"
+            },
+            "suggested_filename": {
+              "type": "string"
+            },
+            "title_text": {
+              "type": "string"
+            },
+            "type": {
+              "const": "context_menu",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "x": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "x",
+            "y",
+            "link_url",
+            "link_text",
+            "page_url",
+            "frame_url",
+            "src_url",
+            "media_type",
+            "has_image_contents",
+            "is_editable",
+            "selection_text",
+            "title_text",
+            "alt_text",
+            "suggested_filename",
+            "misspelled_word",
+            "dictionary_suggestions",
+            "spellcheck_enabled",
+            "frame_charset",
+            "edit_flags",
+            "media_flags"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The size the shell gives a page, a window's or a view's.",
+          "properties": {
+            "height": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "resized",
+              "type": "string"
+            },
+            "width": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "width", "height"],
+          "type": "object"
+        },
+        {
+          "description": "The user chose an entry of the window's menu bar.",
+          "properties": {
+            "command": {
+              "description": "The menu entry's command.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "menu_clicked",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "command"],
+          "type": "object"
+        },
+        {
+          "description": "The user pressed the mouse's back or forward button in the page: Electron's app-command on Linux.",
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/AppCommand"
+            },
+            "type": {
+              "const": "app_command",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "command"],
+          "type": "object"
+        },
+        {
+          "description": "What the shell made the window, each time that changes.",
+          "properties": {
+            "fullscreen": {
+              "type": "boolean"
+            },
+            "maximized": {
+              "type": "boolean"
+            },
+            "minimized": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "window_state",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "maximized",
+            "minimized",
+            "fullscreen"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A popup menu closed.",
+          "properties": {
+            "command": {
+              "description": "The entry chosen, or 0 for none.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "popup": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "popup_menu_closed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "popup", "command"],
+          "type": "object"
+        },
+        {
+          "description": "The user answered a show_message_box.",
+          "properties": {
+            "box": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "checkbox_checked": {
+              "type": "boolean"
+            },
+            "response": {
+              "description": "The button chosen.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "message_box_answered",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "box", "response", "checkbox_checked"],
+          "type": "object"
+        },
+        {
+          "description": "A navigation in a frame of the page: did-start-navigation.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_started",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url", "same_document", "main_frame"],
+          "type": "object"
+        },
+        {
+          "description": "A server redirected one: did-redirect-navigation.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_redirected",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url", "same_document", "main_frame"],
+          "type": "object"
+        },
+        {
+          "description": "A document committed: did-navigate, did-frame-navigate or did-navigate-in-page.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "http_response_code": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "http_status_text": {
+              "type": "string"
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "origin": {
+              "description": "The frame's committed origin, as Chromium serializes it: file:// for a file, null for an opaque one.",
+              "type": "string"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_committed",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "url",
+            "same_document",
+            "main_frame",
+            "origin",
+            "http_response_code",
+            "http_status_text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The page navigates a frame itself (a link, a form, a script), or a server redirects: the app's will-navigate, will-frame-navigate and will-redirect decide, answered with navigation_answer.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "frame": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame navigating; left out when Chromium has no frame for it."
+            },
+            "initiator": {
+              "$ref": "#/$defs/Frame",
+              "description": "The frame that started the navigation; left out for none."
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "redirect": {
+              "description": "A server redirect rather than the page navigating.",
+              "type": "boolean"
+            },
+            "same_document": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "will_navigate",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "url",
+            "same_document",
+            "main_frame",
+            "ask",
+            "redirect"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A frame failed to load: did-fail-load.",
+          "properties": {
+            "error_code": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "error_description": {
+              "type": "string"
+            },
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "provisional": {
+              "description": "An error page committed, rather than a committed document failing.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "load_failed",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "url",
+            "main_frame",
+            "error_code",
+            "error_description",
+            "provisional"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A frame other than the main frame finished loading.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "type": {
+              "const": "frame_loaded",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "frame"],
+          "type": "object"
+        },
+        {
+          "description": "A frame was created.",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "main_frame": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "frame_created",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "frame", "main_frame"],
+          "type": "object"
+        },
+        {
+          "description": "The page's beforeunload asked to stay: the app's will-prevent-unload decides, answered with unload_answer.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "will_prevent_unload",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "window"],
+          "type": "object"
+        },
+        {
+          "description": "A new document replaced the page: its ports and listeners are gone.",
+          "properties": {
+            "type": {
+              "const": "page_gone",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "ipcRenderer.send in the page.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "type": {
+              "const": "ipc_message",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "ipcRenderer.invoke in the page, answered by ipc_reply.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "invoke": {
+              "description": "Names the call in its ipc_reply, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "ipc_invoke",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "invoke", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "ipcRenderer.sendSync in the page, which waits for its ipc_reply.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "invoke": {
+              "description": "Names the call in its ipc_reply, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "ipc_send_sync",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "invoke", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "ipcRenderer.postMessage in the page: a message and the page's ends of ports.",
+          "properties": {
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "message": true,
+            "ports": {
+              "description": "The page's ports that go with it, each \"r\" then a number.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ipc_post",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "message", "ports"],
+          "type": "object"
+        },
+        {
+          "description": "Data the page posted on a port whose other end is the main process's.",
+          "properties": {
+            "data": true,
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_message",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port", "data"],
+          "type": "object"
+        },
+        {
+          "description": "The page's end of a port closed.",
+          "properties": {
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_closed",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port"],
+          "type": "object"
+        },
+        {
+          "description": "What an execute_javascript gave, or why it gave nothing.",
+          "properties": {
+            "call": {
+              "description": "The execute_javascript's number.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "Why it gave nothing. Left out when it gave a result.",
+              "type": "string"
+            },
+            "result": true,
+            "type": {
+              "const": "javascript_result",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call"],
+          "type": "object"
+        },
+        {
+          "description": "A page's request in a scheme its session handles, which the app answers with protocol_response.",
+          "properties": {
+            "body": {
+              "description": "Its body in base64, when it has one.",
+              "type": "string"
+            },
+            "headers": {
+              "description": "Its headers, as [name, value] pairs in order.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "method": {
+              "description": "Its method.",
+              "type": "string"
+            },
+            "request": {
+              "description": "Names the request in its answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "protocol_request",
+              "type": "string"
+            },
+            "url": {
+              "description": "Its URL.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request",
+            "session",
+            "url",
+            "method",
+            "headers"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A session.webRequest event of a page's request.",
+          "properties": {
+            "ask": {
+              "description": "Set when the request waits for a web_request_answer.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "onErrorOccurred's error, as Electron names it: net::ERR_ABORTED.",
+              "type": "string"
+            },
+            "event": {
+              "$ref": "#/$defs/WebRequestEvent"
+            },
+            "from_cache": {
+              "description": "Whether the response came from the cache. Left out when not.",
+              "type": "boolean"
+            },
+            "id": {
+              "description": "The same for each of one request's events, redirects included.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "ip": {
+              "description": "The server's address, when the engine knows it.",
+              "type": "string"
+            },
+            "method": {
+              "description": "Its method.",
+              "type": "string"
+            },
+            "redirect_url": {
+              "description": "onBeforeRedirect's redirectURL.",
+              "type": "string"
+            },
+            "referrer": {
+              "description": "Its referrer, or empty.",
+              "type": "string"
+            },
+            "request_headers": {
+              "description": "Its request headers, at the events that have them.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "resource_type": {
+              "description": "Electron's resourceType: mainFrame, subFrame, script, xhr...",
+              "type": "string"
+            },
+            "response_headers": {
+              "description": "Its response headers, at the events that have them.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "status_code": {
+              "description": "Its response's status, at the events that have one.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "status_line": {
+              "description": "Its response's status line, at the events that have one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "web_request",
+              "type": "string"
+            },
+            "url": {
+              "description": "Its URL.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked, if a page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "event",
+            "session",
+            "id",
+            "url",
+            "method",
+            "resource_type",
+            "referrer"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A page's permission request, which waits for a permission_answer.",
+          "properties": {
+            "ask": {
+              "description": "Names the request in its answer, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "media_types": {
+              "description": "media's kinds: video, audio. Left out when it has none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "permission": {
+              "description": "Electron's name for it: media, geolocation, notifications...",
+              "type": "string"
+            },
+            "requesting_url": {
+              "description": "The origin that asked.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "permission_request",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked, if a page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "ask",
+            "session",
+            "permission",
+            "requesting_url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A download a page started, as will-download's DownloadItem first reads it. It waits for a download_answer.",
+          "properties": {
+            "content_disposition": {
+              "description": "Its Content-Disposition header.",
+              "type": "string"
+            },
+            "download": {
+              "description": "Names the download from here on, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "etag": {
+              "description": "Its ETag header.",
+              "type": "string"
+            },
+            "filename": {
+              "description": "The name it would be saved under.",
+              "type": "string"
+            },
+            "has_user_gesture": {
+              "description": "Whether a user gesture started it.",
+              "type": "boolean"
+            },
+            "initiator_origin": {
+              "description": "The origin that started it.",
+              "type": "string"
+            },
+            "last_modified": {
+              "description": "Its Last-Modified header.",
+              "type": "string"
+            },
+            "mime_type": {
+              "description": "Its MIME type.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "start_time": {
+              "description": "When it started, in seconds since the epoch.",
+              "type": "number"
+            },
+            "total_bytes": {
+              "description": "Its size, or 0 when unknown.",
+              "type": "number"
+            },
+            "type": {
+              "const": "will_download",
+              "type": "string"
+            },
+            "url": {
+              "description": "Its URL.",
+              "type": "string"
+            },
+            "url_chain": {
+              "description": "The redirects it followed, `url` last.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "window": {
+              "description": "The window whose page started it, if a page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "download",
+            "session",
+            "url",
+            "url_chain",
+            "filename",
+            "mime_type",
+            "total_bytes",
+            "content_disposition",
+            "has_user_gesture",
+            "start_time",
+            "etag",
+            "last_modified",
+            "initiator_origin"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "How a download goes.",
+          "properties": {
+            "bytes_per_second": {
+              "description": "How fast it goes.",
+              "type": "number"
+            },
+            "can_resume": {
+              "description": "Whether it can resume.",
+              "type": "boolean"
+            },
+            "done": {
+              "description": "Finished for good: completed, canceled, or interrupted past resuming.",
+              "type": "boolean"
+            },
+            "download": {
+              "description": "The download, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "end_time": {
+              "description": "When it finished, in seconds since the epoch. Left out until then.",
+              "type": "number"
+            },
+            "filename": {
+              "description": "The name it is saved under.",
+              "type": "string"
+            },
+            "mime_type": {
+              "description": "Its MIME type.",
+              "type": "string"
+            },
+            "paused": {
+              "description": "Whether it is paused.",
+              "type": "boolean"
+            },
+            "received_bytes": {
+              "description": "The bytes it has.",
+              "type": "number"
+            },
+            "save_path": {
+              "description": "Where it is saved.",
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/DownloadState"
+            },
+            "total_bytes": {
+              "description": "Its size, or 0 when unknown.",
+              "type": "number"
+            },
+            "type": {
+              "const": "download_updated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "download",
+            "state",
+            "done",
+            "paused",
+            "can_resume",
+            "received_bytes",
+            "total_bytes",
+            "bytes_per_second",
+            "save_path",
+            "filename",
+            "mime_type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The answer to a page_call.",
+          "properties": {
+            "call": {
+              "description": "The page_call's call.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "Why it failed.",
+              "type": "string"
+            },
+            "result": true,
+            "type": {
+              "const": "page_result",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call"],
+          "type": "object"
+        },
+        {
+          "description": "An event of one of the page's DevTools clients, which page calls drive.",
+          "properties": {
+            "debugger": {
+              "description": "Whether it is webContents.debugger's client's, not the host members'. Left out when not.",
+              "type": "boolean"
+            },
+            "method": {
+              "description": "The DevTools event.",
+              "type": "string"
+            },
+            "params": {
+              "additionalProperties": true,
+              "description": "Its parameters.",
+              "type": "object"
+            },
+            "session_id": {
+              "description": "The target it came from, when not the page.",
+              "type": "string"
+            },
+            "type": {
+              "const": "devtools_event",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "method", "params"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.debugger's client went, with its page or for `reason`.",
+          "properties": {
+            "reason": {
+              "description": "Why.",
+              "type": "string"
+            },
+            "type": {
+              "const": "debugger_detached",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "reason"],
+          "type": "object"
+        },
+        {
+          "description": "console-message.",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/ConsoleLevel",
+              "description": "Its level."
+            },
+            "line": {
+              "description": "Its line.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "message": {
+              "description": "The message.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Its script's URL.",
+              "type": "string"
+            },
+            "type": {
+              "const": "console_message",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "level", "message", "line", "source"],
+          "type": "object"
+        },
+        {
+          "description": "preload-error: what the preload threw, or a SyntaxError for one that did not compile.",
+          "properties": {
+            "message": {
+              "description": "Its message.",
+              "type": "string"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "stack": {
+              "description": "Its stack; \"\" for a thrown value with none.",
+              "type": "string"
+            },
+            "type": {
+              "const": "preload_error",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "name", "message", "stack"],
+          "type": "object"
+        },
+        {
+          "description": "unresponsive, and responsive once the page answers again.",
+          "properties": {
+            "responsive": {
+              "description": "Whether it answers.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "responsive",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "responsive"],
+          "type": "object"
+        },
+        {
+          "description": "enter- and leave-html-full-screen.",
+          "properties": {
+            "fullscreen": {
+              "description": "Whether full screen.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "html_fullscreen",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "fullscreen"],
+          "type": "object"
+        },
+        {
+          "description": "media-started-playing, and media-paused.",
+          "properties": {
+            "playing": {
+              "description": "Whether playing.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "media_playing",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "playing"],
+          "type": "object"
+        },
+        {
+          "description": "audio-state-changed.",
+          "properties": {
+            "audible": {
+              "description": "Whether audible.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "audible",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "audible"],
+          "type": "object"
+        },
+        {
+          "description": "page-favicon-updated.",
+          "properties": {
+            "type": {
+              "const": "favicons",
+              "type": "string"
+            },
+            "urls": {
+              "description": "The icons' URLs.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "urls"],
+          "type": "object"
+        },
+        {
+          "description": "update-target-url: the link under the pointer.",
+          "properties": {
+            "type": {
+              "const": "target_url",
+              "type": "string"
+            },
+            "url": {
+              "description": "The link; \"\" for none.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url"],
+          "type": "object"
+        },
+        {
+          "description": "zoom-changed: Ctrl+wheel or a pinch the page left alone.",
+          "properties": {
+            "type": {
+              "const": "zoom_asked",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "zoom_in": {
+              "description": "Whether in.",
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "window", "zoom_in"],
+          "type": "object"
+        },
+        {
+          "description": "did-change-theme-color.",
+          "properties": {
+            "color": {
+              "description": "The color as \"#RRGGBB\". Left out for none.",
+              "type": "string"
+            },
+            "type": {
+              "const": "theme_color",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "cursor-changed. A custom one also has its picture.",
+          "properties": {
+            "cursor": {
+              "description": "Its type, by Electron's name.",
+              "type": "string"
+            },
+            "height": {
+              "description": "A custom one's height.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "hotspot_x": {
+              "description": "A custom one's hotspot.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "hotspot_y": {
+              "description": "A custom one's hotspot.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "image": {
+              "description": "A custom one's picture, a PNG data: URL.",
+              "type": "string"
+            },
+            "scale": {
+              "description": "A custom one's scale.",
+              "type": "number"
+            },
+            "type": {
+              "const": "cursor_changed",
+              "type": "string"
+            },
+            "width": {
+              "description": "A custom one's width.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "cursor"],
+          "type": "object"
+        },
+        {
+          "description": "preferred-size-changed, after enable_preferred_size_mode.",
+          "properties": {
+            "height": {
+              "description": "Its height.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "preferred_size",
+              "type": "string"
+            },
+            "width": {
+              "description": "Its width.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "width", "height"],
+          "type": "object"
+        },
+        {
+          "description": "content-bounds-updated: the page called window.resizeTo, moveTo or the like.",
+          "properties": {
+            "height": {
+              "description": "Its height.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "content_bounds",
+              "type": "string"
+            },
+            "width": {
+              "description": "Its width.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "x": {
+              "description": "Its left.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "description": "Its top.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "x", "y", "width", "height"],
+          "type": "object"
+        },
+        {
+          "description": "before-input-event, while the app listens: the key waits for input_answer.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "input": {
+              "$ref": "#/$defs/KeyInput",
+              "description": "The key."
+            },
+            "type": {
+              "const": "before_input",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ask", "input"],
+          "type": "object"
+        },
+        {
+          "description": "before-mouse-event, while the app listens: the event waits for input_answer.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "mouse": {
+              "$ref": "#/$defs/InputEvent",
+              "description": "The mouse event."
+            },
+            "type": {
+              "const": "before_mouse",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ask", "mouse"],
+          "type": "object"
+        },
+        {
+          "description": "input-event, while the app listens: an input event that reached the page.",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/InputEvent",
+              "description": "The event."
+            },
+            "type": {
+              "const": "input_event",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "event"],
+          "type": "object"
+        },
+        {
+          "description": "A sign-in a site or a proxy asks for: login.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "auth_info": {
+              "description": "The challenge.",
+              "properties": {
+                "host": {
+                  "description": "The host that asks.",
+                  "type": "string"
+                },
+                "is_proxy": {
+                  "description": "Whether a proxy asks.",
+                  "type": "boolean"
+                },
+                "port": {
+                  "description": "Its port.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "realm": {
+                  "description": "Its realm.",
+                  "type": "string"
+                },
+                "scheme": {
+                  "description": "The scheme, lowercase: \"basic\", \"digest\", \"ntlm\", \"negotiate\".",
+                  "type": "string"
+                }
+              },
+              "required": ["is_proxy", "scheme", "host", "port", "realm"],
+              "type": "object"
+            },
+            "session": {
+              "description": "The session's partition, \"\" for the default one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "login",
+              "type": "string"
+            },
+            "url": {
+              "description": "The page's URL.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked. Left out when no window's page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "session", "url", "auth_info"],
+          "type": "object"
+        },
+        {
+          "description": "A certificate the engine could not verify: certificate-error.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "chain": {
+              "description": "The certificate, then each issuer's the engine could parse, in order.",
+              "items": {
+                "$ref": "#/$defs/Certificate"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "error": {
+              "description": "net's name for the error, \"net::ERR_CERT_AUTHORITY_INVALID\".",
+              "type": "string"
+            },
+            "is_main_frame": {
+              "description": "Whether the page's main frame asked.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session's partition, \"\" for the default one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "certificate_error",
+              "type": "string"
+            },
+            "url": {
+              "description": "The URL asked for.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked. Left out when no window's page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "ask",
+            "session",
+            "url",
+            "error",
+            "chain",
+            "is_main_frame"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A client certificate a site asks for, from the ones the system has: select-client-certificate.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "chains": {
+              "description": "Each certificate offered, as its chain. Never none.",
+              "items": {
+                "description": "The certificate, then each issuer's the engine could parse, in order.",
+                "items": {
+                  "$ref": "#/$defs/Certificate"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "session": {
+              "description": "The session's partition, \"\" for the default one.",
+              "type": "string"
+            },
+            "type": {
+              "const": "select_client_certificate",
+              "type": "string"
+            },
+            "url": {
+              "description": "The site's host and port, \"a.test:443\".",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window whose page asked. Left out when no window's page did.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "session", "url", "chains"],
+          "type": "object"
+        },
+        {
+          "description": "The answer to a session_call: its result, or why it failed.",
+          "properties": {
+            "call": {
+              "description": "The session_call's call.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "error": {
+              "description": "Why it failed.",
+              "type": "string"
+            },
+            "result": true,
+            "type": {
+              "const": "session_result",
+              "type": "string"
+            }
+          },
+          "required": ["type", "call"],
+          "type": "object"
+        },
+        {
+          "description": "A change to the cookies of a session the app watches (session_call cookies_watch): session.cookies' `changed`.",
+          "properties": {
+            "cause": {
+              "$ref": "#/$defs/CookieChangeCause",
+              "description": "Why it changed."
+            },
+            "cookie": {
+              "$ref": "#/$defs/Cookie",
+              "description": "The cookie."
+            },
+            "removed": {
+              "description": "Whether the cookie was removed.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "cookie_changed",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "cookie", "cause", "removed"],
+          "type": "object"
+        },
+        {
+          "description": "A page's resource hint opened a connection: Session's `preconnect`.",
+          "properties": {
+            "allow_credentials": {
+              "description": "Whether the connection may send credentials.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "preconnect",
+              "type": "string"
+            },
+            "url": {
+              "description": "The URL it connected to.",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "url", "allow_credentials"],
+          "type": "object"
+        },
+        {
+          "description": "A dictionary the engine checks spelling with is loaded: every session's `spellcheck-dictionary-initialized`, as the app's sessions share the engine's dictionaries.",
+          "properties": {
+            "language": {
+              "description": "Its language, \"en-US\".",
+              "type": "string"
+            },
+            "type": {
+              "const": "spellcheck_dictionary_initialized",
+              "type": "string"
+            }
+          },
+          "required": ["type", "language"],
+          "type": "object"
+        },
+        {
+          "description": "The engine learned more of its GPU: app's `gpu-info-update`.",
+          "properties": {
+            "type": {
+              "const": "gpu_info_update",
+              "type": "string"
+            }
+          },
+          "required": ["type"],
+          "type": "object"
+        },
+        {
+          "description": "A service worker of a session whose workers the app watches (session_call service_workers_watch) starts or stops running: ServiceWorkers' `running-status-changed`.",
+          "properties": {
+            "running_status": {
+              "$ref": "#/$defs/ServiceWorkerRunningStatus",
+              "description": "How far it is."
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "service_worker_running_status",
+              "type": "string"
+            },
+            "version_id": {
+              "description": "Its version.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "worker": {
+              "$ref": "#/$defs/RunningServiceWorker",
+              "description": "With running, the worker."
+            }
+          },
+          "required": ["type", "session", "version_id", "running_status"],
+          "type": "object"
+        },
+        {
+          "description": "A service worker registered for a session whose workers the app watches: ServiceWorkers' `registration-completed`.",
+          "properties": {
+            "scope": {
+              "description": "Its scope.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "service_worker_registration_completed",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "scope"],
+          "type": "object"
+        },
+        {
+          "description": "A service worker of a session whose workers the app watches logged to its console: ServiceWorkers' `console-message`.",
+          "properties": {
+            "level": {
+              "description": "Its level: 0 verbose, 1 info, 2 warning, 3 error.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "line_number": {
+              "description": "The line it was logged from.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "message": {
+              "description": "What it logged.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Electron's name for where it came from: \"javascript\", \"console-api\".",
+              "type": "string"
+            },
+            "source_url": {
+              "description": "The script it was logged from.",
+              "type": "string"
+            },
+            "type": {
+              "const": "service_worker_console_message",
+              "type": "string"
+            },
+            "version_id": {
+              "description": "The worker's version.",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "session",
+            "version_id",
+            "message",
+            "source",
+            "level",
+            "source_url",
+            "line_number"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ElectronRequest": {
+      "description": "A line electron-host writes and the engine reads.",
+      "oneOf": [
+        {
+          "description": "The app's first line: what it is, which its pages are told.",
+          "properties": {
+            "app_id": {
+              "description": "The app's desktop id, never empty.",
+              "type": "string"
+            },
+            "electron_version": {
+              "description": "process.versions.electron in its pages. Never empty.",
+              "type": "string"
+            },
+            "partition": {
+              "description": "Where the app's pages keep their data. Never the profile's own.",
+              "type": "string"
+            },
+            "resources_path": {
+              "description": "process.resourcesPath in its pages, absolute.",
+              "type": "string"
+            },
+            "type": {
+              "const": "hello",
+              "type": "string"
+            },
+            "version": {
+              "description": "The protocol's version, 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "version",
+            "app_id",
+            "partition",
+            "electron_version",
+            "resources_path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Opens window `window` at `url`; then `window_opened` or `window_refused`.",
+          "properties": {
+            "arguments": {
+              "description": "webPreferences.additionalArguments, in the page's process.argv. Left out for none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "hidden": {
+              "default": false,
+              "description": "Whether the window opens hidden, as `show: false`. Never a view.",
+              "type": "boolean"
+            },
+            "history": {
+              "$ref": "#/$defs/History",
+              "description": "navigationHistory.restore: the page opens with this history at entry `index`, whose address `url` is, instead of loading `url`."
+            },
+            "node": {
+              "$ref": "#/$defs/Node",
+              "description": "Node.js in the page of a window that isn't sandboxed; left out when it is. Its preload is a file Node loads, so the top-level `preload` is left out."
+            },
+            "preload": {
+              "description": "The preload's source, run before each page's own scripts, for a sandboxed page. Left out for none, and for a page with `node`.",
+              "type": "string"
+            },
+            "session": {
+              "description": "Its session's Electron partition. Left out or empty for the app's own session.",
+              "type": "string"
+            },
+            "title": {
+              "description": "A window's own title, which the desktop shows over its page's. Left out for none; never a view's.",
+              "type": "string"
+            },
+            "type": {
+              "const": "open_window",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "webContents.setUserAgent's, over its session's, from its first load. Left out for its session's.",
+              "type": "string"
+            },
+            "view": {
+              "default": false,
+              "description": "A WebContentsView's page rather than a BrowserWindow's: listed to the shell only while a window holds it (`set_views`).",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a page's `window_open`. An allowed window opens where the page asked, with open_window's other keys, and is window `window`.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/WindowOpenAction"
+            },
+            "arguments": {
+              "description": "webPreferences.additionalArguments, in the page's process.argv. Left out for none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "hidden": {
+              "default": false,
+              "description": "Whether the window opens hidden, as `show: false`. Never a view.",
+              "type": "boolean"
+            },
+            "node": {
+              "$ref": "#/$defs/Node",
+              "description": "Node.js in the page of a window that isn't sandboxed; left out when it is. Its preload is a file Node loads, so the top-level `preload` is left out."
+            },
+            "preload": {
+              "description": "The preload's source, run before each page's own scripts, for a sandboxed page. Left out for none, and for a page with `node`.",
+              "type": "string"
+            },
+            "session": {
+              "description": "Its session's Electron partition. Left out or empty for the app's own session.",
+              "type": "string"
+            },
+            "title": {
+              "description": "A window's own title, which the desktop shows over its page's. Left out for none; never a view's.",
+              "type": "string"
+            },
+            "type": {
+              "const": "window_open_answer",
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "webContents.setUserAgent's, over its session's, from its first load. Left out for its session's.",
+              "type": "string"
+            },
+            "view": {
+              "default": false,
+              "description": "A WebContentsView's page rather than a BrowserWindow's: listed to the shell only while a window holds it (`set_views`).",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "ask", "action"],
+          "type": "object"
+        },
+        {
+          "description": "contentView.addChildView and friends: the views a window holds.",
+          "properties": {
+            "type": {
+              "const": "set_views",
+              "type": "string"
+            },
+            "views": {
+              "description": "Bottom first, replacing those it held.",
+              "items": {
+                "$ref": "#/$defs/ViewPlacement"
+              },
+              "type": "array"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "views"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.loadURL.",
+          "properties": {
+            "type": {
+              "const": "load_url",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "url"],
+          "type": "object"
+        },
+        {
+          "description": "win.focus, and webContents.focus.",
+          "properties": {
+            "focused": {
+              "description": "Whether, as the app last heard, one of its pages had the keyboard. The engine refuses the request if none has it now: the app asked for a keyboard it had already lost, before it heard so.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "focus_window",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "focused"],
+          "type": "object"
+        },
+        {
+          "description": "navigationHistory.goToIndex, and goBack and goForward.",
+          "properties": {
+            "index": {
+              "description": "An index the last page_state listed.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "go_to_index",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "index"],
+          "type": "object"
+        },
+        {
+          "description": "navigationHistory.clear: every entry but the one shown.",
+          "properties": {
+            "type": {
+              "const": "clear_history",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "navigationHistory.removeEntryAtIndex.",
+          "properties": {
+            "index": {
+              "description": "An index the last page_state listed, not the one shown.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "remove_history_entry",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "index"],
+          "type": "object"
+        },
+        {
+          "description": "Whether the window's webContents has a will-navigate, will-frame-navigate or will-redirect listener: only then do its navigations wait on a navigation_answer.",
+          "properties": {
+            "listening": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_listen",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "listening"],
+          "type": "object"
+        },
+        {
+          "description": "Whether a navigation `will_navigate` asked about goes on.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "proceed": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "navigation_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "proceed"],
+          "type": "object"
+        },
+        {
+          "description": "Whether a page whose `beforeunload` asked to stay leaves anyway.",
+          "properties": {
+            "ask": {
+              "description": "The engine's number for the question, which the answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "unload_answer",
+              "type": "string"
+            },
+            "unload": {
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "ask", "unload"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.undo and the rest of the Edit menu, at the page's focus.",
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/EditCommand"
+            },
+            "type": {
+              "const": "edit",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "command"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.replace, or replaceMisspelling.",
+          "properties": {
+            "misspelling": {
+              "description": "replaceMisspelling rather than replace.",
+              "type": "boolean"
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "const": "replace",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "text", "misspelling"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.findInPage; answered by found_in_page.",
+          "properties": {
+            "find_next": {
+              "type": "boolean"
+            },
+            "forward": {
+              "type": "boolean"
+            },
+            "match_case": {
+              "type": "boolean"
+            },
+            "request": {
+              "description": "The app's number for the search, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "text": {
+              "description": "Never empty.",
+              "type": "string"
+            },
+            "type": {
+              "const": "find_in_page",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "request",
+            "text",
+            "forward",
+            "find_next",
+            "match_case"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "webContents.stopFindInPage.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/StopFindAction"
+            },
+            "type": {
+              "const": "stop_find_in_page",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "action"],
+          "type": "object"
+        },
+        {
+          "description": "win.setTitle, and a page title the app let through.",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "type": {
+              "const": "set_title",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "title"],
+          "type": "object"
+        },
+        {
+          "description": "win.hide, and win.show with false.",
+          "properties": {
+            "hidden": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_hidden",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "hidden"],
+          "type": "object"
+        },
+        {
+          "description": "app.userAgentFallback: the user agent of each session without its own.",
+          "properties": {
+            "type": {
+              "const": "set_user_agent_fallback",
+              "type": "string"
+            },
+            "user_agent": {
+              "type": "string"
+            }
+          },
+          "required": ["type", "user_agent"],
+          "type": "object"
+        },
+        {
+          "description": "win.maximize, minimize, setFullScreen and their undoing: what the app asks the shell to make the window. The shell decides, and says what it did with window_state.",
+          "properties": {
+            "fullscreen": {
+              "type": "boolean"
+            },
+            "maximized": {
+              "type": "boolean"
+            },
+            "minimized": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_window_state",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "maximized",
+            "minimized",
+            "fullscreen"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "win.flashFrame: whether the window asks for the user's attention.",
+          "properties": {
+            "flash": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "flash_frame",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "flash"],
+          "type": "object"
+        },
+        {
+          "description": "win.setIgnoreMouseEvents: the pointer goes through the window.",
+          "properties": {
+            "ignore": {
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_ignore_mouse_events",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ignore"],
+          "type": "object"
+        },
+        {
+          "description": "win.setShape: the window draws and takes input only within `rects`.",
+          "properties": {
+            "rects": {
+              "items": {
+                "$ref": "#/$defs/Rect"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "set_shape",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "rects"],
+          "type": "object"
+        },
+        {
+          "description": "Menu.closePopup: puts the popup away, if it still shows.",
+          "properties": {
+            "popup": {
+              "description": "The popup_menu's number, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "close_popup_menu",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "popup"],
+          "type": "object"
+        },
+        {
+          "description": "win.close: the page may refuse.",
+          "properties": {
+            "type": {
+              "const": "close_window",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "win.destroy: closes without asking.",
+          "properties": {
+            "type": {
+              "const": "destroy_window",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "Menu.setApplicationMenu and BrowserWindow.setMenu: the menu bar the shell draws over the window.",
+          "properties": {
+            "auto_hide": {
+              "description": "Hidden until the user presses Alt.",
+              "type": "boolean"
+            },
+            "menu": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/MenuEntry"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The menu as the menu bar draws it, or null for no menu bar."
+            },
+            "type": {
+              "const": "set_menu_bar",
+              "type": "string"
+            },
+            "visible": {
+              "description": "Whether the menu bar shows.",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "menu", "visible", "auto_hide"],
+          "type": "object"
+        },
+        {
+          "description": "Menu.popup: the shell draws the menu over the window, and says popup_menu_closed when it goes.",
+          "properties": {
+            "menu": {
+              "description": "Its entries, at least one.",
+              "items": {
+                "$ref": "#/$defs/MenuEntry"
+              },
+              "type": "array"
+            },
+            "popup": {
+              "description": "Names this popup in its popup_menu_closed, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "popup_menu",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "x": {
+              "description": "Where, in CSS pixels from the page's left; with y, or else the last press.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "description": "Where, in CSS pixels from the page's top; with x, or else the last press.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "popup", "menu"],
+          "type": "object"
+        },
+        {
+          "description": "dialog.showMessageBox over the window, which the engine answers with message_box_answered.",
+          "properties": {
+            "box": {
+              "description": "Names the box in its message_box_answered, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "box_type": {
+              "$ref": "#/$defs/MessageBoxType"
+            },
+            "buttons": {
+              "description": "The buttons' labels, 1 to 16.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "cancel_id": {
+              "description": "The button Escape presses.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "checkbox_checked": {
+              "description": "Whether the checkbox starts checked.",
+              "type": "boolean"
+            },
+            "checkbox_label": {
+              "description": "The checkbox's label, or empty for no checkbox.",
+              "type": "string"
+            },
+            "default_id": {
+              "description": "The button Enter presses, or -1 for none.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "detail": {
+              "description": "The text under the message.",
+              "type": "string"
+            },
+            "message": {
+              "description": "The box's main text.",
+              "type": "string"
+            },
+            "title": {
+              "description": "The box's title.",
+              "type": "string"
+            },
+            "type": {
+              "const": "show_message_box",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "box",
+            "box_type",
+            "title",
+            "message",
+            "detail",
+            "buttons",
+            "default_id",
+            "cancel_id",
+            "checkbox_label",
+            "checkbox_checked"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "webContents.send: a message to the page's ipcRenderer.",
+          "properties": {
+            "args": {
+              "description": "Its arguments, as the page's structured clone made them JSON.",
+              "items": true,
+              "type": "array"
+            },
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "type": {
+              "const": "ipc_send",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "args"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.postMessage: a message and the main process's ends of ports to the page.",
+          "properties": {
+            "channel": {
+              "description": "The IPC channel.",
+              "type": "string"
+            },
+            "message": true,
+            "ports": {
+              "description": "The main process's own ports that go with it, each \"m\" then a number. Left out for none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ipc_post",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "channel", "message"],
+          "type": "object"
+        },
+        {
+          "description": "MessagePortMain.postMessage: data on a port whose other end is the page's.",
+          "properties": {
+            "data": true,
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_post",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port", "data"],
+          "type": "object"
+        },
+        {
+          "description": "MessagePortMain.close: the main process closed a port.",
+          "properties": {
+            "port": {
+              "description": "The port: \"m\" for one the main process made or \"r\" for the page's, then a number.",
+              "type": "string"
+            },
+            "type": {
+              "const": "port_close",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "port"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.executeJavaScript: runs code in the page's main world, answered by javascript_result.",
+          "properties": {
+            "call": {
+              "description": "Names the call in its javascript_result, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "code": {
+              "description": "The script.",
+              "type": "string"
+            },
+            "type": {
+              "const": "execute_javascript",
+              "type": "string"
+            },
+            "user_gesture": {
+              "default": false,
+              "description": "Run it as if the user had acted.",
+              "type": "boolean"
+            },
+            "window": {
+              "description": "The window, numbered by the host from 1.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call", "code"],
+          "type": "object"
+        },
+        {
+          "description": "ipcMain.handle's answer to an ipc_invoke or ipc_send_sync: its result, or the error it threw.",
+          "properties": {
+            "error": {
+              "description": "What the handler threw. Left out when it returned.",
+              "type": "string"
+            },
+            "invoke": {
+              "description": "The ipc_invoke's or ipc_send_sync's number, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "result": true,
+            "type": {
+              "const": "ipc_reply",
+              "type": "string"
+            }
+          },
+          "required": ["type", "invoke"],
+          "type": "object"
+        },
+        {
+          "description": "protocol.handle: the session's pages' requests for a scheme go to the app as protocol_request.",
+          "properties": {
+            "scheme": {
+              "description": "The scheme, without its colon.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "handle_protocol",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "scheme"],
+          "type": "object"
+        },
+        {
+          "description": "protocol.unhandle: the session's requests for a scheme no longer go to the app.",
+          "properties": {
+            "scheme": {
+              "description": "The scheme, without its colon.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "unhandle_protocol",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "scheme"],
+          "type": "object"
+        },
+        {
+          "description": "A protocol handler's answer: a response with one of body, file and stream, or the error it threw.",
+          "properties": {
+            "body": {
+              "description": "The whole body, in base64.",
+              "type": "string"
+            },
+            "error": {
+              "description": "Why the handler failed, instead of a response.",
+              "type": "string"
+            },
+            "file": {
+              "description": "An absolute path whose file is the body.",
+              "type": "string"
+            },
+            "headers": {
+              "description": "The response's headers, as [name, value] pairs in order.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "request": {
+              "description": "The protocol_request it answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "status": {
+              "description": "The response's status, from 100 to 599.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "stream": {
+              "description": "The body comes in protocol_data lines, then protocol_end.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "protocol_response",
+              "type": "string"
+            }
+          },
+          "required": ["type", "request"],
+          "type": "object"
+        },
+        {
+          "description": "A piece of a streamed response's body.",
+          "properties": {
+            "data": {
+              "description": "The piece, in base64.",
+              "type": "string"
+            },
+            "request": {
+              "description": "The protocol_request it answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "protocol_data",
+              "type": "string"
+            }
+          },
+          "required": ["type", "request", "data"],
+          "type": "object"
+        },
+        {
+          "description": "A streamed response's end: complete, or why it broke off.",
+          "properties": {
+            "error": {
+              "description": "Why it broke off. Left out when complete.",
+              "type": "string"
+            },
+            "request": {
+              "description": "The protocol_request it answers, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "protocol_end",
+              "type": "string"
+            }
+          },
+          "required": ["type", "request"],
+          "type": "object"
+        },
+        {
+          "description": "The webRequest events the session's listeners hear, replacing those it heard.",
+          "properties": {
+            "events": {
+              "description": "The events.",
+              "items": {
+                "$ref": "#/$defs/WebRequestEvent"
+              },
+              "type": "array"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "web_request_listen",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "events"],
+          "type": "object"
+        },
+        {
+          "description": "A listener's answer to a waiting web_request. Empty, it changes nothing.",
+          "properties": {
+            "ask": {
+              "description": "The web_request's ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "cancel": {
+              "default": false,
+              "description": "Cancel the request.",
+              "type": "boolean"
+            },
+            "redirect_url": {
+              "description": "onBeforeRequest's redirectURL.",
+              "type": "string"
+            },
+            "request_headers": {
+              "description": "onBeforeSendHeaders's requestHeaders: all of them, replacing the request's.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "response_headers": {
+              "description": "onHeadersReceived's responseHeaders, replacing the response's.",
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "status_line": {
+              "description": "onHeadersReceived's statusLine, an HTTP status line.",
+              "type": "string"
+            },
+            "type": {
+              "const": "web_request_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask"],
+          "type": "object"
+        },
+        {
+          "description": "The session's permission request handler is set, or cleared when `handle` is false: its pages' permission requests go to the app, or are the shell's.",
+          "properties": {
+            "handle": {
+              "description": "Whether the app answers the session's permission requests.",
+              "type": "boolean"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "permission_handler",
+              "type": "string"
+            }
+          },
+          "required": ["type", "session", "handle"],
+          "type": "object"
+        },
+        {
+          "description": "The handler's answer to a permission_request.",
+          "properties": {
+            "ask": {
+              "description": "The permission_request's ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "granted": {
+              "description": "Whether to grant it.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "permission_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "granted"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a will_download: save it at `path`, cancel it, or, with neither, ask the user where.",
+          "properties": {
+            "cancel": {
+              "default": false,
+              "description": "Cancel the download.",
+              "type": "boolean"
+            },
+            "download": {
+              "description": "The will_download's download, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "path": {
+              "description": "An absolute path to save it at.",
+              "type": "string"
+            },
+            "type": {
+              "const": "download_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "download"],
+          "type": "object"
+        },
+        {
+          "description": "What the app does to a download.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/DownloadAction"
+            },
+            "download": {
+              "description": "The download, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "download_control",
+              "type": "string"
+            }
+          },
+          "required": ["type", "download", "action"],
+          "type": "object"
+        },
+        {
+          "description": "A call on a session, which the engine answers with a session_result under its `call`. Its `method` names which.",
+          "oneOf": [
+            {
+              "description": "cookies.get: the cookies `filter` matches.",
+              "properties": {
+                "filter": {
+                  "description": "Electron's CookiesGetFilter. Left out, it matches every cookie.",
+                  "properties": {
+                    "domain": {
+                      "description": "Only cookies of this domain or one inside it.",
+                      "type": "string"
+                    },
+                    "http_only": {
+                      "description": "Only HttpOnly cookies, or only others.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "Only cookies of this name.",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Only cookies of this path.",
+                      "type": "string"
+                    },
+                    "secure": {
+                      "description": "Only Secure cookies, or only others.",
+                      "type": "boolean"
+                    },
+                    "session": {
+                      "description": "Only session cookies, or only others.",
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "description": "Only cookies a request to this URL would carry.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "method": {
+                  "const": "cookies_get",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "cookies.set.",
+              "properties": {
+                "details": {
+                  "description": "Electron's CookiesSetDetails.",
+                  "properties": {
+                    "domain": {
+                      "description": "Its domain; host-only when left out.",
+                      "type": "string"
+                    },
+                    "expiration_date": {
+                      "description": "When it expires, in seconds since the epoch; a session cookie when left out.",
+                      "type": "number"
+                    },
+                    "http_only": {
+                      "default": false,
+                      "description": "Whether it is HttpOnly.",
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "description": "Its name: \"\" when left out.",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Its path.",
+                      "type": "string"
+                    },
+                    "same_site": {
+                      "$ref": "#/$defs/CookieSameSite"
+                    },
+                    "secure": {
+                      "default": false,
+                      "description": "Whether it is Secure.",
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "description": "The URL the cookie is for.",
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Its value: \"\" when left out.",
+                      "type": "string"
+                    }
+                  },
+                  "required": ["url"],
+                  "type": "object"
+                },
+                "method": {
+                  "const": "cookies_set",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "details"],
+              "type": "object"
+            },
+            {
+              "description": "cookies.remove: the cookie `name` that requests to `url` carry.",
+              "properties": {
+                "method": {
+                  "const": "cookies_remove",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The cookie's name.",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "The URL.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "url", "name"],
+              "type": "object"
+            },
+            {
+              "description": "cookies.flushStore.",
+              "properties": {
+                "method": {
+                  "const": "cookies_flush",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "The session's cookie changes come as cookie_changed from now on.",
+              "properties": {
+                "method": {
+                  "const": "cookies_watch",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearStorageData.",
+              "properties": {
+                "method": {
+                  "const": "clear_storage_data",
+                  "type": "string"
+                },
+                "origin": {
+                  "description": "Only this origin's, a URL.",
+                  "type": "string"
+                },
+                "storages": {
+                  "description": "Only these, by Electron's names: cookies, filesystem, indexdb, localstorage, shadercache, websql, serviceworkers, cachestorage. Every one when left out.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearCache.",
+              "properties": {
+                "method": {
+                  "const": "clear_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "setUserAgent, for the session's pages from now on.",
+              "properties": {
+                "method": {
+                  "const": "set_user_agent",
+                  "type": "string"
+                },
+                "user_agent": {
+                  "description": "The user agent.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "user_agent"],
+              "type": "object"
+            },
+            {
+              "description": "clearData.",
+              "properties": {
+                "avoid_closing_connections": {
+                  "default": false,
+                  "description": "Leave the network connections open.",
+                  "type": "boolean"
+                },
+                "data_types": {
+                  "description": "Only these, by Electron's names. Every type when left out.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude_origins": {
+                  "description": "Every origin's but these, as URLs. Never with `origins`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "method": {
+                  "const": "clear_data",
+                  "type": "string"
+                },
+                "origin_matching_mode": {
+                  "$ref": "#/$defs/OriginMatchingMode"
+                },
+                "origins": {
+                  "description": "Only these origins' data, as URLs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearAuthCache.",
+              "properties": {
+                "method": {
+                  "const": "clear_auth_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearCodeCaches.",
+              "properties": {
+                "method": {
+                  "const": "clear_code_caches",
+                  "type": "string"
+                },
+                "urls": {
+                  "description": "Only these scripts' caches. Every one when left out.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "resolveHost.",
+              "properties": {
+                "cache_usage": {
+                  "$ref": "#/$defs/HostCacheUsage"
+                },
+                "host": {
+                  "description": "The host name.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "resolve_host",
+                  "type": "string"
+                },
+                "query_type": {
+                  "$ref": "#/$defs/DnsQueryType"
+                },
+                "secure_dns_policy": {
+                  "$ref": "#/$defs/SecureDnsPolicy"
+                },
+                "source": {
+                  "$ref": "#/$defs/HostResolverSource"
+                }
+              },
+              "required": ["method", "host"],
+              "type": "object"
+            },
+            {
+              "description": "preconnect.",
+              "properties": {
+                "method": {
+                  "const": "preconnect_sockets",
+                  "type": "string"
+                },
+                "sockets": {
+                  "description": "How many sockets, from 1 to 6.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "url": {
+                  "description": "The URL to connect to.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "url", "sockets"],
+              "type": "object"
+            },
+            {
+              "description": "storagePath: where the engine keeps the session's data.",
+              "properties": {
+                "method": {
+                  "const": "storage_path",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "setCodeCachePath.",
+              "properties": {
+                "method": {
+                  "const": "set_code_cache_path",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "An absolute path.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "path"],
+              "type": "object"
+            },
+            {
+              "description": "clearSharedDictionaryCache.",
+              "properties": {
+                "method": {
+                  "const": "clear_shared_dictionary_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "clearSharedDictionaryCacheForIsolationKey.",
+              "properties": {
+                "frame_origin": {
+                  "description": "The frame's origin, a URL.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "clear_shared_dictionary_cache_for_isolation_key",
+                  "type": "string"
+                },
+                "top_frame_site": {
+                  "description": "Its top-level site, a URL.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "frame_origin", "top_frame_site"],
+              "type": "object"
+            },
+            {
+              "description": "getSharedDictionaryInfo.",
+              "properties": {
+                "frame_origin": {
+                  "description": "The frame's origin, a URL.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "get_shared_dictionary_info",
+                  "type": "string"
+                },
+                "top_frame_site": {
+                  "description": "Its top-level site, a URL.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "frame_origin", "top_frame_site"],
+              "type": "object"
+            },
+            {
+              "description": "getSharedDictionaryUsageInfo.",
+              "properties": {
+                "method": {
+                  "const": "get_shared_dictionary_usage_info",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "serviceWorkers: the session's service workers' changes come as service_worker from now on, and the result is those running.",
+              "properties": {
+                "method": {
+                  "const": "service_workers_watch",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            }
+          ],
+          "properties": {
+            "call": {
+              "description": "Names the call in its session_result, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "session": {
+              "description": "The session, by its Electron partition: \"\" for the app's own.",
+              "type": "string"
+            },
+            "type": {
+              "const": "session_call",
+              "type": "string"
+            }
+          },
+          "required": ["type", "call", "session"],
+          "type": "object"
+        },
+        {
+          "description": "A webContents member the engine carries out on a window's page, answered by page_result under its `call`. Its `method` names which.",
+          "oneOf": [
+            {
+              "description": "reloadIgnoringCache.",
+              "properties": {
+                "method": {
+                  "const": "reload_ignoring_cache",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "insertCSS, in the main frame's document; the result is its key.",
+              "properties": {
+                "css": {
+                  "description": "The style sheet.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "insert_css",
+                  "type": "string"
+                },
+                "user": {
+                  "description": "Whether it is a user style sheet, rather than the author's.",
+                  "type": "boolean"
+                }
+              },
+              "required": ["method", "css", "user"],
+              "type": "object"
+            },
+            {
+              "description": "removeInsertedCSS.",
+              "properties": {
+                "key": {
+                  "description": "insertCSS's key.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "remove_inserted_css",
+                  "type": "string"
+                },
+                "user": {
+                  "description": "Whether insertCSS inserted it as a user style sheet.",
+                  "type": "boolean"
+                }
+              },
+              "required": ["method", "key", "user"],
+              "type": "object"
+            },
+            {
+              "description": "executeJavaScriptInIsolatedWorld; the result is the last script's.",
+              "properties": {
+                "method": {
+                  "const": "execute_in_isolated_world",
+                  "type": "string"
+                },
+                "scripts": {
+                  "description": "The scripts, in order; never empty.",
+                  "items": {
+                    "properties": {
+                      "code": {
+                        "description": "The script.",
+                        "type": "string"
+                      },
+                      "url": {
+                        "description": "Its URL, for stack traces.",
+                        "type": "string"
+                      }
+                    },
+                    "required": ["code"],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "user_gesture": {
+                  "description": "Whether the scripts run as from a user gesture.",
+                  "type": "boolean"
+                },
+                "world": {
+                  "description": "The world: 0 is the page's, 999 the preload's.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "world", "user_gesture", "scripts"],
+              "type": "object"
+            },
+            {
+              "description": "copyImageAt.",
+              "properties": {
+                "method": {
+                  "const": "copy_image_at",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "Across, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "y": {
+                  "description": "Down, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "x", "y"],
+              "type": "object"
+            },
+            {
+              "description": "copyVideoFrameAt.",
+              "properties": {
+                "method": {
+                  "const": "copy_video_frame_at",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "Across, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "y": {
+                  "description": "Down, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "x", "y"],
+              "type": "object"
+            },
+            {
+              "description": "adjustSelection.",
+              "properties": {
+                "end": {
+                  "description": "How far to move its end.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "method": {
+                  "const": "adjust_selection",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "How far to move the selection's start.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "start", "end"],
+              "type": "object"
+            },
+            {
+              "description": "Caret browsing, on or off.",
+              "properties": {
+                "enabled": {
+                  "description": "Whether it is on.",
+                  "type": "boolean"
+                },
+                "method": {
+                  "const": "set_caret_browsing",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "enabled"],
+              "type": "object"
+            },
+            {
+              "description": "setWebRTCIPHandlingPolicy.",
+              "properties": {
+                "method": {
+                  "const": "set_webrtc_ip_policy",
+                  "type": "string"
+                },
+                "policy": {
+                  "$ref": "#/$defs/WebRtcIpPolicy"
+                }
+              },
+              "required": ["method", "policy"],
+              "type": "object"
+            },
+            {
+              "description": "win.setEnabled, and a modal's parent: whether the page ignores the user's input.",
+              "properties": {
+                "ignore": {
+                  "description": "Whether it ignores it.",
+                  "type": "boolean"
+                },
+                "method": {
+                  "const": "set_ignore_input",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "ignore"],
+              "type": "object"
+            },
+            {
+              "description": "saveVideoFrameAs: the frame goes to the app's will-download.",
+              "properties": {
+                "method": {
+                  "const": "save_video_frame_at",
+                  "type": "string"
+                },
+                "x": {
+                  "description": "Across, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "y": {
+                  "description": "Down, in the page's CSS pixels.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "x", "y"],
+              "type": "object"
+            },
+            {
+              "description": "setImageAnimationPolicy.",
+              "properties": {
+                "method": {
+                  "const": "set_image_animation_policy",
+                  "type": "string"
+                },
+                "policy": {
+                  "$ref": "#/$defs/ImageAnimationPolicy"
+                }
+              },
+              "required": ["method", "policy"],
+              "type": "object"
+            },
+            {
+              "description": "setWebRTCUDPPortRange: ports from 1 to 65535, the least first, or both 0 for any.",
+              "properties": {
+                "max": {
+                  "description": "The greatest port.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "method": {
+                  "const": "set_webrtc_udp_port_range",
+                  "type": "string"
+                },
+                "min": {
+                  "description": "The least port.",
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": ["method", "min", "max"],
+              "type": "object"
+            },
+            {
+              "description": "forcefullyCrashRenderer.",
+              "properties": {
+                "method": {
+                  "const": "crash_renderer",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "getPrintersAsync.",
+              "properties": {
+                "method": {
+                  "const": "printers",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "A DevTools method, on one of the page's DevTools clients; the result is its.",
+              "properties": {
+                "debugger": {
+                  "default": false,
+                  "description": "On webContents.debugger's client, rather than the host members'.",
+                  "type": "boolean"
+                },
+                "devtools_method": {
+                  "description": "The DevTools method, such as Page.captureScreenshot.",
+                  "type": "string"
+                },
+                "method": {
+                  "const": "devtools",
+                  "type": "string"
+                },
+                "params": {
+                  "additionalProperties": true,
+                  "description": "Its parameters.",
+                  "type": "object"
+                },
+                "session_id": {
+                  "description": "A target the client attached to; the page when left out.",
+                  "type": "string"
+                }
+              },
+              "required": ["method", "devtools_method", "params"],
+              "type": "object"
+            },
+            {
+              "description": "webContents.debugger.attach.",
+              "properties": {
+                "method": {
+                  "const": "debugger_attach",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            },
+            {
+              "description": "webContents.debugger.detach.",
+              "properties": {
+                "method": {
+                  "const": "debugger_detach",
+                  "type": "string"
+                }
+              },
+              "required": ["method"],
+              "type": "object"
+            }
+          ],
+          "properties": {
+            "call": {
+              "description": "Names the call in its page_result, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "page_call",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "call"],
+          "type": "object"
+        },
+        {
+          "description": "Which of before-input-event, before-mouse-event and input-event the page's webContents has listeners for.",
+          "properties": {
+            "events": {
+              "description": "input-event.",
+              "type": "boolean"
+            },
+            "keys": {
+              "description": "before-input-event.",
+              "type": "boolean"
+            },
+            "mouse": {
+              "description": "before-mouse-event.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "listen_input",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "keys", "mouse", "events"],
+          "type": "object"
+        },
+        {
+          "description": "A before_input's or before_mouse's listeners ran: whether one prevented the event. Answered in the order asked.",
+          "properties": {
+            "ask": {
+              "description": "The before_input's or before_mouse's ask, from 1.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "prevent": {
+              "description": "Whether a listener prevented it.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "input_answer",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ask", "prevent"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.sendInputEvent.",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/SyntheticInput",
+              "description": "The event."
+            },
+            "type": {
+              "const": "send_input_event",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "event"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setAudioMuted.",
+          "properties": {
+            "muted": {
+              "description": "Whether muted.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_audio_muted",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "muted"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setIgnoreMenuShortcuts: the shell hears none of the keys the page leaves, which run the menu bar's accelerators.",
+          "properties": {
+            "ignore": {
+              "description": "Whether ignored.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "set_ignore_menu_shortcuts",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "ignore"],
+          "type": "object"
+        },
+        {
+          "description": "WebContentsView.setBackgroundColor: what shows where the page draws nothing, as its base background color.",
+          "properties": {
+            "color": {
+              "description": "A CSS color, such as #RRGGBBAA or rgba(0, 0, 0, 0). One the engine can't read leaves the color as it was, as Electron does.",
+              "type": "string"
+            },
+            "type": {
+              "const": "set_background_color",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "color"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setZoomLevel: the page's zoom, which Chromium keeps for its site as a tab's.",
+          "properties": {
+            "level": {
+              "description": "The zoom level: 0 is 100%, and each step of 1 zooms by 20% more or less.",
+              "type": "number"
+            },
+            "type": {
+              "const": "set_zoom_level",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "level"],
+          "type": "object"
+        },
+        {
+          "description": "webPreferences.enablePreferredSizeMode: the page says preferred_size from now on.",
+          "properties": {
+            "type": {
+              "const": "enable_preferred_size_mode",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window"],
+          "type": "object"
+        },
+        {
+          "description": "webContents.setUserAgent: the page's own, over its session's, from its next navigation on. open_window's user_agent sets it from the first.",
+          "properties": {
+            "type": {
+              "const": "set_page_user_agent",
+              "type": "string"
+            },
+            "user_agent": {
+              "description": "The user agent; \"\" for its session's again.",
+              "type": "string"
+            },
+            "window": {
+              "description": "The window.",
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "required": ["type", "window", "user_agent"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a login.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/LoginAction",
+              "description": "Its answer."
+            },
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "password": {
+              "description": "With sign_in, the password.",
+              "type": "string"
+            },
+            "type": {
+              "const": "login_answer",
+              "type": "string"
+            },
+            "username": {
+              "description": "With sign_in, the username.",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "action"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a certificate_error.",
+          "properties": {
+            "allow": {
+              "description": "Whether the page goes on with the certificate.",
+              "type": "boolean"
+            },
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "certificate_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask", "allow"],
+          "type": "object"
+        },
+        {
+          "description": "The app's answer to a select_client_certificate.",
+          "properties": {
+            "ask": {
+              "description": "Its ask, from 1, which its answer names.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "certificate": {
+              "description": "The index of the one chosen in what the engine offered. Left out for none.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": {
+              "const": "client_certificate_answer",
+              "type": "string"
+            }
+          },
+          "required": ["type", "ask"],
+          "type": "object"
+        }
+      ]
+    },
+    "Frame": {
+      "description": "A frame of a page, by Chromium's ids for it.",
+      "properties": {
+        "process": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "routing": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["process", "routing"],
+      "type": "object"
+    },
+    "History": {
+      "description": "navigationHistory.restore: the history a page opens with and the entry it shows.",
+      "properties": {
+        "entries": {
+          "description": "Oldest first; never empty.",
+          "items": {
+            "$ref": "#/$defs/HistoryEntry"
+          },
+          "type": "array"
+        },
+        "index": {
+          "description": "The entry the page shows.",
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["entries", "index"],
+      "type": "object"
+    },
+    "HistoryEntry": {
+      "description": "One entry of a page's history: an address and its title.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": ["url", "title"],
+      "type": "object"
+    },
+    "HostCacheUsage": {
+      "description": "resolveHost's cacheUsage.",
+      "enum": ["allowed", "staleAllowed", "disallowed"],
+      "type": "string"
+    },
+    "HostResolverSource": {
+      "description": "resolveHost's source.",
+      "enum": ["any", "system", "dns", "mdns", "localOnly"],
+      "type": "string"
+    },
+    "ImageAnimationPolicy": {
+      "description": "setImageAnimationPolicy's policy.",
+      "enum": ["animate", "animate_once", "no_animation"],
+      "type": "string"
+    },
+    "InputEvent": {
+      "description": "An input event the page gets, by Electron's names: a key's has key_code, a mouse event's its position, button and clicks, a wheel's also its deltas.",
+      "properties": {
+        "button": {
+          "$ref": "#/$defs/MouseButton",
+          "description": "A mouse event's button; left out for none, or one Electron has no name for."
+        },
+        "click_count": {
+          "description": "A mouse event's clicks.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "delta_x": {
+          "description": "A wheel's sideways scroll.",
+          "type": "number"
+        },
+        "delta_y": {
+          "description": "A wheel's scroll.",
+          "type": "number"
+        },
+        "global_x": {
+          "description": "A mouse event's place on the screen.",
+          "type": "number"
+        },
+        "global_y": {
+          "description": "A mouse event's place on the screen.",
+          "type": "number"
+        },
+        "has_precise_scrolling_deltas": {
+          "description": "Whether a wheel's deltas are pixels.",
+          "type": "boolean"
+        },
+        "key_code": {
+          "description": "A key's, as KeyboardEvent.key names it.",
+          "type": "string"
+        },
+        "modifiers": {
+          "description": "Its modifiers, by Electron's names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "movement_x": {
+          "description": "A mouse event's movement since the last.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "movement_y": {
+          "description": "A mouse event's movement since the last.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "type": {
+          "description": "Its type by Electron's name: \"rawKeyDown\", \"mouseMove\", \"gestureScrollBegin\".",
+          "type": "string"
+        },
+        "wheel_ticks_x": {
+          "description": "A wheel's sideways notches.",
+          "type": "number"
+        },
+        "wheel_ticks_y": {
+          "description": "A wheel's notches.",
+          "type": "number"
+        },
+        "x": {
+          "description": "A mouse event's place in the page.",
+          "type": "number"
+        },
+        "y": {
+          "description": "A mouse event's place in the page.",
+          "type": "number"
+        }
+      },
+      "required": ["type", "modifiers"],
+      "type": "object"
+    },
+    "InputType": {
+      "description": "webContents.sendInputEvent's kinds of event.",
+      "enum": [
+        "keyDown",
+        "keyUp",
+        "char",
+        "mouseDown",
+        "mouseUp",
+        "mouseMove",
+        "mouseEnter",
+        "mouseLeave",
+        "contextMenu",
+        "mouseWheel"
+      ],
+      "type": "string"
+    },
+    "KeyInput": {
+      "description": "before-input-event's input: a key the page has not seen yet.",
+      "properties": {
+        "alt": {
+          "description": "Whether Alt is held.",
+          "type": "boolean"
+        },
+        "code": {
+          "description": "The physical key, as KeyboardEvent.code names it.",
+          "type": "string"
+        },
+        "control": {
+          "description": "Whether Control is held.",
+          "type": "boolean"
+        },
+        "is_auto_repeat": {
+          "description": "Whether the key repeats.",
+          "type": "boolean"
+        },
+        "is_composing": {
+          "description": "Whether an input method is composing.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "The key, as KeyboardEvent.key names it.",
+          "type": "string"
+        },
+        "location": {
+          "description": "KeyboardEvent.location: 0 standard, 1 left, 2 right, 3 keypad.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "meta": {
+          "description": "Whether Meta is held.",
+          "type": "boolean"
+        },
+        "modifiers": {
+          "description": "Its modifiers, by Electron's names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "shift": {
+          "description": "Whether Shift is held.",
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/KeyInputType",
+          "description": "Down or up."
+        }
+      },
+      "required": [
+        "type",
+        "key",
+        "code",
+        "is_auto_repeat",
+        "is_composing",
+        "shift",
+        "control",
+        "alt",
+        "meta",
+        "location",
+        "modifiers"
+      ],
+      "type": "object"
+    },
+    "KeyInputType": {
+      "description": "before-input-event's kinds of key event.",
+      "enum": ["keyDown", "keyUp"],
+      "type": "string"
+    },
+    "LoginAction": {
+      "description": "How the app answers a sign-in: with a username and password, by canceling it, or by leaving it to the shell, which asks the user, when no listener took it.",
+      "enum": ["sign_in", "cancel", "default"],
+      "type": "string"
+    },
+    "MediaFlags": {
+      "description": "What a context menu's media is and can do.",
+      "properties": {
+        "can_loop": {
+          "type": "boolean"
+        },
+        "can_print": {
+          "type": "boolean"
+        },
+        "can_rotate": {
+          "type": "boolean"
+        },
+        "can_save": {
+          "type": "boolean"
+        },
+        "can_show_picture_in_picture": {
+          "type": "boolean"
+        },
+        "can_toggle_controls": {
+          "type": "boolean"
+        },
+        "has_audio": {
+          "type": "boolean"
+        },
+        "in_error": {
+          "type": "boolean"
+        },
+        "is_controls_visible": {
+          "type": "boolean"
+        },
+        "is_looping": {
+          "type": "boolean"
+        },
+        "is_muted": {
+          "type": "boolean"
+        },
+        "is_paused": {
+          "type": "boolean"
+        },
+        "is_showing_picture_in_picture": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "in_error",
+        "is_paused",
+        "is_muted",
+        "has_audio",
+        "is_looping",
+        "is_controls_visible",
+        "can_toggle_controls",
+        "can_print",
+        "can_save",
+        "can_show_picture_in_picture",
+        "is_showing_picture_in_picture",
+        "can_rotate",
+        "can_loop"
+      ],
+      "type": "object"
+    },
+    "MediaType": {
+      "description": "What a context menu is over.",
+      "enum": ["none", "image", "audio", "video", "canvas", "file", "plugin"],
+      "type": "string"
+    },
+    "MenuEntry": {
+      "description": "One entry of a menu the shell draws, with only what it shows.",
+      "properties": {
+        "accelerator": {
+          "description": "The keys that press it, as Electron spells an accelerator. Left out for none.",
+          "type": "string"
+        },
+        "checked": {
+          "description": "Whether a checkbox or radio entry shows its check.",
+          "type": "boolean"
+        },
+        "enabled": {
+          "description": "Whether it can be pressed.",
+          "type": "boolean"
+        },
+        "icon": {
+          "description": "Its icon as a PNG data: URL. Left out for none.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Names the entry in its menu_clicked, from 1.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "label": {
+          "description": "Its text, with Electron's & before an access key.",
+          "type": "string"
+        },
+        "submenu": {
+          "description": "A submenu entry's entries, at most 16 submenus deep. Left out for none.",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "type": {
+          "$ref": "#/$defs/MenuItemType"
+        },
+        "visible": {
+          "description": "Whether it shows.",
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "type", "label", "enabled", "visible", "checked"],
+      "type": "object"
+    },
+    "MenuItemType": {
+      "description": "What a menu entry is, as Electron's MenuItem type names it.",
+      "enum": ["normal", "separator", "submenu", "checkbox", "radio"],
+      "type": "string"
+    },
+    "MessageBoxType": {
+      "description": "The kind of box dialog.showMessageBox asks for, which picks its icon.",
+      "enum": ["none", "info", "error", "question", "warning"],
+      "type": "string"
+    },
+    "MouseButton": {
+      "description": "A mouse button, by Electron's name.",
+      "enum": ["left", "middle", "right"],
+      "type": "string"
+    },
+    "Node": {
+      "description": "Node.js in a window's page, as Electron gives a window that isn't sandboxed: its preload loads through Node's require, in its own world, or in the page's without context isolation.",
+      "properties": {
+        "app_path": {
+          "default": "",
+          "description": "The app's directory, which a page that isn't a file searches for modules from.",
+          "type": "string"
+        },
+        "context_isolation": {
+          "default": true,
+          "description": "contextIsolation: the preload runs in a world of its own, not the page's.",
+          "type": "boolean"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The main process's environment, which the page's process.env is. Left out for none.",
+          "type": "object"
+        },
+        "integration": {
+          "default": false,
+          "description": "nodeIntegration: Node's require and globals in the page's own world too. Electron gives them only without context isolation.",
+          "type": "boolean"
+        },
+        "preload": {
+          "description": "The preload's file, absolute, for Node's require. Left out for none.",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "OriginMatchingMode": {
+      "description": "clearData's originMatchingMode.",
+      "enum": ["third-parties-included", "origin-in-all-contexts"],
+      "type": "string"
+    },
+    "Rect": {
+      "description": "A rectangle of a window's page, in its CSS pixels from its top left.",
+      "properties": {
+        "height": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "width": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["x", "y", "width", "height"],
+      "type": "object"
+    },
+    "RunningServiceWorker": {
+      "description": "A service worker that runs: Electron's ServiceWorkerInfo, by its version.",
+      "properties": {
+        "render_process_id": {
+          "description": "The process it runs in.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "scope": {
+          "description": "Its scope.",
+          "type": "string"
+        },
+        "script_url": {
+          "description": "Its script's URL.",
+          "type": "string"
+        },
+        "version_id": {
+          "description": "Its version.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": ["version_id", "scope", "script_url", "render_process_id"],
+      "type": "object"
+    },
+    "Scheme": {
+      "description": "One of the app's own schemes the engine registered as it started.",
+      "properties": {
+        "privileges": {
+          "description": "protocol.registerSchemesAsPrivileged's privileges, by name.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scheme": {
+          "type": "string"
+        }
+      },
+      "required": ["scheme", "privileges"],
+      "type": "object"
+    },
+    "SecureDnsPolicy": {
+      "description": "resolveHost's secureDnsPolicy.",
+      "enum": ["allow", "disable"],
+      "type": "string"
+    },
+    "ServiceWorkerRunningStatus": {
+      "description": "How far a service worker is in running, as Electron's `running-status-changed` names it.",
+      "enum": ["starting", "running", "stopping", "stopped"],
+      "type": "string"
+    },
+    "StopFindAction": {
+      "description": "What webContents.stopFindInPage does with the match it found.",
+      "enum": ["clear_selection", "keep_selection", "activate_selection"],
+      "type": "string"
+    },
+    "SyntheticInput": {
+      "description": "webContents.sendInputEvent's event. What a kind of event does not have is left out.",
+      "properties": {
+        "button": {
+          "$ref": "#/$defs/MouseButton",
+          "description": "A mouse event's button. Left out, a mouseDown's and mouseUp's is left, and the rest have none."
+        },
+        "can_scroll": {
+          "description": "Whether a mouseWheel may scroll. Left out, it may.",
+          "type": "boolean"
+        },
+        "click_count": {
+          "description": "A mouse event's clicks. Left out, 1.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "delta_x": {
+          "description": "A mouseWheel's sideways scroll.",
+          "type": "number"
+        },
+        "delta_y": {
+          "description": "A mouseWheel's scroll.",
+          "type": "number"
+        },
+        "global_x": {
+          "description": "Where on the screen. Left out, x.",
+          "type": "number"
+        },
+        "global_y": {
+          "description": "Where on the screen. Left out, y.",
+          "type": "number"
+        },
+        "has_precise_scrolling_deltas": {
+          "description": "Whether a mouseWheel's deltas are pixels.",
+          "type": "boolean"
+        },
+        "key_code": {
+          "description": "A key's, as an accelerator names it: \"a\", \"Enter\", \"F5\", \"Space\". A key needs it.",
+          "type": "string"
+        },
+        "modifiers": {
+          "description": "shift, control, ctrl, alt, meta, command, cmd, iskeypad, isautorepeat, leftbuttondown, middlebuttondown, rightbuttondown, capslock, numlock, left or right, in any case.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "movement_x": {
+          "description": "A mouse event's movement.",
+          "type": "number"
+        },
+        "movement_y": {
+          "description": "A mouse event's movement.",
+          "type": "number"
+        },
+        "type": {
+          "$ref": "#/$defs/InputType",
+          "description": "Its kind."
+        },
+        "wheel_ticks_x": {
+          "description": "A mouseWheel's sideways notches.",
+          "type": "number"
+        },
+        "wheel_ticks_y": {
+          "description": "A mouseWheel's notches.",
+          "type": "number"
+        },
+        "x": {
+          "description": "Where in the page.",
+          "type": "number"
+        },
+        "y": {
+          "description": "Where in the page.",
+          "type": "number"
+        }
+      },
+      "required": ["type"],
+      "type": "object"
+    },
+    "ViewPlacement": {
+      "description": "Where a window holds one of its views, in CSS pixels from the top left of the window's page, as the app asked: the shell lays the view out there or elsewhere.",
+      "properties": {
+        "height": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "type": "boolean"
+        },
+        "width": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "window": {
+          "description": "The view's number.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": ["window", "x", "y", "width", "height"],
+      "type": "object"
+    },
+    "WebRequestEvent": {
+      "description": "A session.webRequest event, in the order a request meets them.",
+      "enum": [
+        "before_request",
+        "before_send_headers",
+        "send_headers",
+        "headers_received",
+        "response_started",
+        "before_redirect",
+        "completed",
+        "error_occurred"
+      ],
+      "type": "string"
+    },
+    "WebRtcIpPolicy": {
+      "description": "setWebRTCIPHandlingPolicy's policy.",
+      "enum": [
+        "default",
+        "default_public_interface_only",
+        "default_public_and_private_interfaces",
+        "disable_non_proxied_udp"
+      ],
+      "type": "string"
+    },
+    "WindowOpenAction": {
+      "description": "Whether the app's setWindowOpenHandler lets a page's new window open.",
+      "enum": ["allow", "deny"],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A line on the Electron socket, one JSON object each way: electron-host runs an Electron app's main process and asks the engine for its windows. A connection is one app. See docs/architecture/ELECTRON-APPS.md.\n\nThe wire is written here, and the engine's reader and writer and electron-host's types and parsers are generated from it.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ElectronRequest"
+    },
+    {
+      "$ref": "#/$defs/ElectronEvent"
+    }
+  ],
+  "title": "ElectronLine"
+}

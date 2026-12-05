@@ -1,0 +1,29 @@
+[package]
+name = "domicile-portal-screencast"
+description = "The ScreenCast portal: an application casts windows, monitors or regions it picks; and the shell's screen recordings, which share its picker. Both through the casting handle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-casting = { path = "../../media/casting" }
+domicile-host = { path = "../../core/host" }
+domicile-portal = { path = "../core" }
+domicile-portal-screenshot = { path = "../screenshot" }
+domicile-protocol = { path = "../../core/protocol" }
+tracing = "0.1"
+zbus.workspace = true
+# Runs a Start that restores on the runtime it was called from.
+zruntime = { version = "0.2", default-features = false, features = ["helper"] }
+
+[dev-dependencies]
+# The Wayland loop's channel, which the tests answer the casting handle on.
+calloop = "0.14"
+domicile-portal = { path = "../core", features = ["testing"] }
+domicile-portal-screenshot = { path = "../screenshot", features = ["testing"] }
+tempfile.workspace = true
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

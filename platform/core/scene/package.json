@@ -1,0 +1,13 @@
+{
+  "description": "Domicile scene model: portal registry, hit-testing, and input routing",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/scene",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

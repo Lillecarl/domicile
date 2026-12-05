@@ -3,13 +3,13 @@ name: Engine release
 # Build and publish the production engine, so users can run a patched
 # Chromium without building one. It is an official build (PGO, ThinLTO, no
 # DCHECKs; see engine-release-build.sh). See
-# packages/domicile-engine/docs/RELEASES.md.
+# platform/core/engine/docs/RELEASES.md.
 #
 # - Nightly, plus on dispatch. Main runs the checked engine until the official
 #   one is pinned (engine-pin.nix), so no merge needs its own build. The
 #   concurrency group keeps one running and one pending run, and a newer
 #   pending run replaces an older one, so a running build (maybe mid-publish)
-#   is never canceled. See packages/ci/tests/test-engine-release-coalesces.sh.
+#   is never canceled. See test/ci-workflows/tests/test-engine-release-coalesces.sh.
 # - Yields the compile slot to pull requests: engine-yielding-build.sh pauses
 #   the build while anyone waits and resumes it incrementally after.
 # - Publishes as `engine-official-` in cprussin/domicile-builds, beside
@@ -22,7 +22,7 @@ name: Engine release
 # Concurrency is per ref, not shared with engine.yml: `crux`'s single job slot
 # and the tree lock keep the two out of each other's trees, and a shared group
 # would let unrelated pushes evict a pending release. See
-# packages/ci/tests/test-engine-concurrency.sh.
+# test/ci-workflows/tests/test-engine-concurrency.sh.
 on:
   push:
     tags: [engine-v*]
@@ -48,6 +48,10 @@ permissions:
 jobs:
   release:
     runs-on: [self-hosted, crux]
+    # DOMICILE_BUILDS_TOKEN and DOMICILE_WRITEBACK_TOKEN are only in
+    # `publish`, which only main may use. A run from an `engine-v*` tag gets
+    # them only if `publish` allows that tag.
+    environment: publish
     # The same limit as engine.yml. A cold official build is long.
     timeout-minutes: 1200
 
@@ -103,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           tree="$(.github/scripts/engine-tree-pool.sh pick \
-            "$(grep -v '^#' packages/domicile-engine/CHROMIUM_PIN | tr -d '[:space:]')" \
+            "$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')" \
             "$LOCK_OWNER")"
           echo "this release is built in $tree"
           echo "CHROMIUM=$tree" >>"$GITHUB_ENV"
@@ -153,8 +157,9 @@ jobs:
           rm -f "$done"
 
           # tools/nix/shell.nix imports <nixpkgs>, and a systemd service has no
-          # NIX_PATH, so take nixpkgs from this machine's flake registry.
-          nixpkgs="$(nix eval --raw --impure --expr '(builtins.getFlake "nixpkgs").outPath')"
+          # NIX_PATH, so take flake.lock's nixpkgs: `.#full` takes its
+          # libraries from it, and what this builds runs in that shell.
+          nixpkgs="$(nix eval --raw --inputs-from . nixpkgs#path)"
           export NIX_PATH="nixpkgs=$nixpkgs"
 
           cat > /tmp/domicile-release-build <<EOF
@@ -215,11 +220,13 @@ jobs:
       # Run the dev build's pixel guard against the unpacked tarball, so a file
       # missing from the manifest fails the release.
       - name: The packaged build passes the guard
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
         run: |
           set -euo pipefail
           rm -rf "$CHROMIUM/$OUT-staged"
           mkdir -p "$CHROMIUM/$OUT-staged"
-          tar -xf "$STAGE/${{ steps.package.outputs.tarball }}" \
+          tar -xf "$STAGE/$TARBALL" \
             -C "$CHROMIUM/$OUT-staged" --strip-components=1
           .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
             nix develop .#full --command cargo build -p domicile-compositor
@@ -228,7 +235,7 @@ jobs:
           DOMICILE_CHROMIUM="$CHROMIUM" DOMICILE_ENGINE_OUT="$OUT-staged" \
             DOMICILE_GUARD_CONTROL=0 \
             .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
-            nix develop .#full --command packages/domicile-engine/scripts/run-checks.sh guard-client-window
+            nix develop .#full --command platform/core/engine/scripts/run-checks.sh guard-client-window
 
       - name: Publish
         env:
@@ -246,7 +253,7 @@ jobs:
         if: ${{ github.ref == 'refs/heads/main' }}
         env:
           # GITHUB_TOKEN may not open the pull request, and one it opened would
-          # run no checks. See packages/domicile-engine/docs/RELEASES.md.
+          # run no checks. See platform/core/engine/docs/RELEASES.md.
           DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
         run: |
           set -euo pipefail

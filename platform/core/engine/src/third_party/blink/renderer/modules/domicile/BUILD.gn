@@ -1,0 +1,98 @@
+# Copyright 2026 Connor Prussin
+# SPDX-License-Identifier: MIT
+
+import("//third_party/blink/renderer/modules/modules.gni")
+
+# The SDK's desktop layer, which DomicileShell and DomicileApp evaluate to
+# build the object they hand a module. `domicile_layer.js` is generated from
+# `platform/sdk/core/src/desktop/layer.ts`; this makes it a header.
+action("domicile_layer") {
+  script = "make_domicile_layer.py"
+  inputs = [ "domicile_layer.js" ]
+  outputs = [ "$target_gen_dir/domicile_layer.h" ]
+  args = [
+    rebase_path(inputs[0], root_build_dir),
+    rebase_path(outputs[0], root_build_dir),
+  ]
+}
+
+blink_modules_sources("domicile") {
+  sources = [
+    "domicile_app.cc",
+    "domicile_app.h",
+    "domicile_app_event.cc",
+    "domicile_app_event.h",
+    "domicile_app_host.cc",
+    "domicile_app_host.h",
+    "domicile_chord.cc",
+    "domicile_chord.h",
+    "domicile_browser_profile.cc",
+    "domicile_browser_profile.h",
+    "domicile_browser_window.cc",
+    "domicile_browser_window.h",
+    "domicile_cast_sink.cc",
+    "domicile_cast_sink.h",
+    "domicile_clipboard_entry.cc",
+    "domicile_clipboard_entry.h",
+    "domicile_display.cc",
+    "domicile_display.h",
+    "domicile_download.cc",
+    "domicile_download.h",
+    "domicile_event_names.cc",
+    "domicile_event_names.h",
+    "domicile_gesture_event.cc",
+    "domicile_gesture_event.h",
+    "domicile_extension.cc",
+    "domicile_extension.h",
+    "domicile_extension_popup_event.cc",
+    "domicile_extension_popup_event.h",
+    "domicile_installed_extension.cc",
+    "domicile_installed_extension.h",
+    "domicile_shortcut_event.cc",
+    "domicile_shell.cc",
+    "domicile_shell.h",
+    "domicile_shortcut_event.h",
+    "domicile_notification.cc",
+    "domicile_notification.h",
+    "domicile_notification_action.cc",
+    "domicile_notification_action.h",
+    "domicile_picture_in_picture_video.cc",
+    "domicile_picture_in_picture_video.h",
+    "domicile_seat.cc",
+    "domicile_seat.h",
+    "domicile_tray_item.cc",
+    "domicile_tray_item.h",
+    "domicile_window.cc",
+    "domicile_window.h",
+    "domicile_host.cc",
+    "domicile_host.h",
+    "domicile_layer_script.cc",
+    "domicile_layer_script.h",
+  ]
+
+  deps = [
+    ":domicile_layer",
+    # The scheme and host DomicileShell runs the shell document on.
+    "//components/domicile:common",
+    # The wire names of the cursor shapes. `DomicileWindow.cursor` is a
+    # `DomicileCursorShape` and the compositor's is a `mojom::CursorShape`, and
+    # the wire name is how one becomes the other -- so the same list the
+    # browser parsed the compositor's JSON with is the one that names it here.
+    "//components/domicile:cursor_shape",
+    "//components/domicile:display_transform",
+    # Where each forwarded key's release goes. See DomicileHost::ForwardKeyUp.
+    "//components/domicile:forwarded_keys",
+    # The chords fired and not yet released. See DomicileHost::ReleaseChords.
+    "//components/domicile:held_chords",
+    "//components/domicile:warp_landing",
+    # And the wire names of the themes, for the same reason and in both
+    # directions: `DomicileHost.theme` is a `DomicileTheme` where the
+    # compositor's is a `mojom::Theme`, and `setTheme()` goes back the other
+    # way.
+    "//components/domicile:theme",
+    "//components/domicile/mojom:mojom_blink",
+    # A key pressed on the page is a DOM `code`; a chord the shell grabbed is
+    # an evdev key. See DomicileHost::PageKeyDown.
+    "//ui/events:dom_keycode_converter",
+  ]
+}

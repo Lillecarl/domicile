@@ -207,7 +207,7 @@ last frame.
 
 Fail: `blank=` above zero, or an `on the page with nothing in it` line.
 
-Elsewhere, `packages/e2e-harness/tests/test-a-desktop-that-fails-says-why.sh` covers the
+Elsewhere, `test/harnesses/e2e/tests/test-a-desktop-that-fails-says-why.sh` covers the
 launcher against fake components, and unit tests cover the compositor's
 decisions. Only this run covers the real `dlopen`, reconnect and re-import.
 
@@ -282,7 +282,7 @@ nix build .#engine
 nix develop .#full --command cargo build -p domicile-compositor
 ENGINE="$(readlink -f result)"
 nix develop .#full --command env OUT=. PLATFORM=drm \
-  ./packages/domicile-engine/scripts/guard-latency.sh "$ENGINE"
+  ./platform/core/engine/scripts/guard-latency.sh "$ENGINE"
 ```
 
 - The verdict line compares `commit to pixel` with the probe's floor plus
@@ -291,13 +291,13 @@ nix develop .#full --command env OUT=. PLATFORM=drm \
   planned.
 - `OUT=.` because `nix build .#engine` produces a store path that is itself
   the out directory.
-- Call `guard-latency.sh` directly. `packages/domicile-engine/scripts/check-latency.sh` wraps it
+- Call `guard-latency.sh` directly. `platform/core/engine/scripts/check-latency.sh` wraps it
   in `under-wayland.sh` and takes `crux`'s render-node lock, which a laptop
   does not need.
 
 ## Several monitors
 
-`two-monitors-on-a-tty` in `flake.nix` checks the bars, wallpapers, focus,
+`two-monitors-on-a-tty` in `shells/manganese/shell/tests/vm/` checks the bars, wallpapers, focus,
 `mod+2` and `exec` items below on two QEMU heads, started cold. Hotplug,
 different refresh rates and MST hubs still need real monitors.
 
@@ -416,6 +416,9 @@ a game, or `virt-viewer` over a guest. One monitor should be rotated
 `guard-display-capture.sh` runs software-composited, so it reads shared
 memory. A dmabuf capture needs a GPU and a monitor.
 
+A debug build only (`cargo build`): a release build never reads
+`DOMICILE_CAST_MONITOR`.
+
 ```sh
 DOMICILE_CAST_MONITOR=<output> domicile …
 pw-link domicile-cast:capture_1 <consumer>:input_1
@@ -430,13 +433,13 @@ pw-link domicile-cast:capture_1 <consumer>:input_1
 
 ## `dev-shell.sh` against a real engine
 
-Run `packages/dev-shell/bin/dev-shell.sh <name>` and check:
+Run `tools/dev-shell/bin/dev-shell.sh <name>` and check:
 
 - A saved edit shows on screen.
 - Windows stay where they were.
 - A shell that fails to load leaves the current shell running.
 
-`packages/dev-shell/tests/test-dev-shell.sh` covers the watch loop, coalescing and refusal
+`tools/dev-shell/tests/test-dev-shell.sh` covers the watch loop, coalescing and refusal
 against a fake `domicile`.
 
 ## A USB device for a page

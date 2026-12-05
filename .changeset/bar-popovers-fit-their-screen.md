@@ -1,5 +1,5 @@
 ---
-"@domicile-desktop/component-library": patch
+"@domicile-desktop/sdk-component-library": patch
 "@domicile-desktop/manganese-notifications": patch
 "@domicile-desktop/manganese-bar-module-google-messages": patch
 ---

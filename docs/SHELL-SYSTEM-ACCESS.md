@@ -46,6 +46,17 @@ export const Shell = async (root, domicile) => {
 - `dbus.call()` and `dbus.match()` reach the session and system buses. A body is
   JSON read against its D-Bus signature; `domicile_host::dbus_json` documents
   the mapping.
+- `apps.installed()` lists the applications installed on the desk, from the
+  desktop entries in its XDG data directories, each with the argv that starts
+  it (in the desk's terminal for a `Terminal` one). `apps.openers(path)` names
+  what opens a file, the application `domicile open` runs first, with the argv
+  each opens it with; `apps.defaults(type)` names `mimeapps.list`'s defaults
+  for a type. `apps.names(ids)` names and draws app IDs, as a window, portal
+  or notification names an application, by their desktop entries;
+  `apps.icons(names, { contexts, size, theme })` finds icons by name as
+  `data:` URLs, with the lookup the tray and notifications use; and
+  `apps.terminal()` names the terminal the desk's config sets. The compositor
+  reads them anew on each call.
 - `capture.screenshot()` takes an interactive Screenshot portal screenshot as if the
   shell were the app: `<PortalDialogs />` draws the dialog, and the call
   resolves with `ScreenshotKept.Saved(path)`, `ScreenshotKept.Copied()` when
@@ -128,7 +139,7 @@ const inbox = await domicile.browser.fetch(
   cookie never reaches the page. A hashed request follows no redirect.
 - Only the shell's `domicile` has it; app modules do not.
 - Engine side:
-  [CONTROL-CHANNEL.md](../packages/domicile-engine/docs/CONTROL-CHANNEL.md#outside-the-control-channel).
+  [CONTROL-CHANNEL.md](../platform/core/engine/docs/CONTROL-CHANNEL.md#outside-the-control-channel).
 
 ## Libraries
 
@@ -139,9 +150,11 @@ const inbox = await domicile.browser.fetch(
 | `@domicile-desktop/system-audio` | `pactl` and `parec` |
 | `@domicile-desktop/system-network` | NetworkManager, iwd or wpa_supplicant over D-Bus; `iwctl` to join a new network on iwd |
 | `@domicile-desktop/system-bluetooth` | BlueZ over D-Bus |
-| `@domicile-desktop/system-apps` | desktop entries, icons and bookmarks |
+| `@domicile-desktop/system-apps` | the launcher's search over `apps`, icon themes and bookmarks |
 | `@domicile-desktop/sdk/file-preview` | a launcher's file preview: directory entries, text, audio tags and cover |
 | `@domicile-desktop/sdk/dbusmenu` | a tray item's `com.canonical.dbusmenu` menu, on the item's own bus name |
+| `@domicile-desktop/sdk/sysfs` | `/sys` through `files`: `sysfsEntries` and `sysfsLine` read a missing directory or file as none, not an error, and `anyOf` tests names one at a time |
+| `@domicile-desktop/sdk/streams` | `eachOf(items, each)` calls `each` with every item a process, watch or D-Bus match brings, until it closes |
 
 Each library owns its system's format and the safety rules for it (for
 example, `system-backlight` never sets the level to zero), with tests on
@@ -155,15 +168,16 @@ recorded output.
 | The lock and PAM | must outlive the page ([LOCK.md](LOCK.md)) |
 | Notifications, tray, portals | D-Bus servers that own a bus name |
 | The home file index and `searchFiles` | speed: only the matches cross to the page |
+| Desktop entries, `mimeapps.list`, shared MIME info and icon themes (`apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`) | one reader, `domicile_xdg`'s, so what a shell lists, offers and draws agrees with what `domicile open`, the tray and notifications do |
 | Launching apps (`spawn`) | a client outlives a shell reload and runs on the compositor's Wayland display |
-| Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../packages/manganese-clipboard/docs/CLIPBOARD.md)) |
+| Clipboard history (`copyClipboardEntry`, `removeClipboardEntry`) | the compositor serves the paste, so it outlives the client that copied; full text stays out of the page ([CLIPBOARD.md](../shells/manganese/clipboard/docs/CLIPBOARD.md)) |
 | The screen's color temperature (`set_color_temperature`) | only the engine reaches the display's gamma ramp ([Night light](DISPLAYS.md#night-light-and-gamma-control)) |
 | Theme (`theme`, `windowsTheme`) | clients read it from the portal's `Settings`; the compositor switches them only after every chrome captures its old frame |
 
 ## Wire
 
 - Page to compositor: `system_request { id, request }`. `request` starts a
-  call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `watch`, `spawn`,
+  call (`read_file`, `write_file`, `create_dir`, `read_dir`, `stat`, `apps`, `openers`, `default_apps`, `app_names`, `icons`, `desk_terminal`, `watch`, `spawn`,
   `dbus_call`, `dbus_match`, `screenshot`, `screen_record`, `preview_window`, `shell_commands`, `answer_shell_command`, `send_shell`,
   `idle_after`, `idle_before_blanking`, `idle_holds`, `unlock_refusals`, `set_window_states`, `window_requests`,
   `virtual_monitor`, `agent`, `agents`, `stop_agent`, `forget_agent`, `keymaps`, `select_keymap`, `set_color_temperature`)

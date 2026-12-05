@@ -3,7 +3,7 @@
 `<webview>` is a tag built into the engine. It shows a web page in its own
 browsing context. A browser window in a shell is an address bar you draw over a
 `<webview>`. Manganese's is
-[`BrowserWindow.tsx`](/packages/manganese-window-management/src/BrowserWindow.tsx).
+[`BrowserWindow.tsx`](/shells/manganese/window-management/src/BrowserWindow.tsx).
 
 Part of [WRITING-A-SHELL.md](WRITING-A-SHELL.md). Extensions are in
 [SHELL-EXTENSIONS.md](SHELL-EXTENSIONS.md).
@@ -21,8 +21,8 @@ form input, history and playing media intact.
 <!-- tab: React -->
 
 ```tsx
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { useWatch } from "@domicile-desktop/react/use-watch";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { useWatch } from "@domicile-desktop/sdk-react/use-watch";
 
 const BrowserWindows = () => {
   const { browser } = useDomicile();
@@ -148,6 +148,15 @@ view.addEventListener(WEBVIEW_WILL_NAVIGATE_EVENT, (event) => {
   window or a `<webview private>`. The next private page starts empty.
 - A private window's new windows are private too.
 - Only the extensions switched on in the private profile see its pages.
+- An agent's screenshot blacks out every private page, popups included. Mark
+  whatever else shows one, such as its title, icon, address or history,
+  `data-domicile-private`, and it is blacked out too, and left out of an
+  agent's `browser_snapshot` of your page. What the mark covers is what the
+  element draws: its box and its descendants', shadows and outlines
+  included, such as a dot hung off an icon's corner, and nothing while it is
+  not drawn, under `opacity: 0` or `visibility: hidden`. A mark in a closed
+  shadow root is not found.
+  [Agents](AGENTS.md)
 
 ## Browser profiles
 
@@ -234,10 +243,33 @@ user's and every other partition, like a separate browser profile:
   `document.visibilityState` is `hidden`, timers slow and nothing paints.
   Showing the view shows the page. The page hears a hide 100ms late, so a
   view that is shown again within that time never reads `hidden`.
+- **Hidden pages are unloaded while memory is short**, much as Chrome unloads
+  tabs: a window no `<webview>` shows, or whose view is not rendered
+  (`display: none`). The engine unloads one every five seconds, the one hidden
+  longest first. A page stays for ten minutes after it is hidden, while it
+  plays audio, records, is captured or holds what the user typed, and in an app
+  window. An unloaded window `isDiscarded`, and keeps its history and scroll;
+  its page loads when a `<webview>` shows it. To extensions the unloaded page's
+  tab closes and a new one opens.
+  - `browser.discard(id)` unloads a hidden one now.
+  - `browser.on("memoryShort", (ids) => …)` hands the choice to your shell:
+    while it listens, the engine unloads nothing. `ids` are the windows it
+    would unload, hidden longest first.
 - **Lay out a hidden window while it `isCaptured`.** A screenshot, a picker's
-  preview or a screen cast of the page alone sets it, and `browser.on("change")`
-  fires. A page with no layout box draws nothing, so the capture would get no
-  frame. Manganese draws a hidden tab under the shown one meanwhile.
+  preview, a screen cast of the page alone or an agent's
+  `Page.captureScreenshot` sets it, and `browser.on("change")` fires. A page
+  with no layout box draws nothing, so the capture would get no frame.
+  Manganese draws a hidden tab under the shown one meanwhile, and a window on
+  a workspace no screen shows under the wallpaper.
+- **Lay out the hidden browser windows an agent may drive**, as for a
+  capture: an agent's click at an element of a page never laid out misses it.
+  Agents open their windows on a workspace nobody is looking at. A browser
+  window an agent opened names its seat in `agent`, and a seat in
+  `domicile.seats` `holds` the window its keyboard is in, by the engine's id.
+  Manganese lays out, under the wallpaper, the hidden browser windows a seat
+  holds and those an agent opened, while any agent is let in: a seat let in
+  again holds nothing until its keyboard is in a window, which it moves there
+  only after its first click. The user's own hidden windows are not laid out.
 - **`toplevelId`** is the window's identifier on
   `ext-foreign-toplevel-list-v1`, for a capture tool, as a native window's is
   ([WRITING-A-SHELL.md](WRITING-A-SHELL.md#windows)). It is `undefined` until
@@ -279,8 +311,8 @@ stale state.
 | `zoom` | `domicile-zoom-change` | Zoom factor; 1 is 100% |
 | `favicon` | `domicile-favicon-change` | Icon URL, or `""` |
 | `description` | `domicile-description-change` | The page's `<meta name="description">`, trimmed, or `""` |
-| `targetUrl` | `domicile-target-url-change` | The link under the pointer, or `""`. The engine draws no status bubble; manganese's is `browser/LinkTarget.tsx` |
-| `tooltip`, `tooltipX`, `tooltipY` | `domicile-tooltip-change` | The tooltip under the pointer, such as a `title`, or `""`, and where the pointer was when it appeared, in the element's CSS pixels. A new one appears after Chrome's 500 ms delay. The engine draws no tooltip; manganese's is `browser/PageTooltip.tsx` |
+| `targetUrl` | `domicile-target-url-change` | The link under the pointer, or `""`. The engine draws no status bubble; manganese's is `manganese-browser/LinkTarget.tsx` |
+| `tooltip`, `tooltipX`, `tooltipY` | `domicile-tooltip-change` | The tooltip under the pointer, such as a `title`, or `""`, and where the pointer was when it appeared, in the element's CSS pixels. A new one appears after Chrome's 500 ms delay. The engine draws no tooltip; manganese's is `manganese-browser/PageTooltip.tsx` |
 | `findMatches`, `findActiveMatch` | `domicile-find-change` | Find-in-page results |
 | `contentWidth`, `contentHeight` | `domicile-content-size-change` | The size an `extensionpopup` view's page sized itself to |
 | `pageFullscreen` | `domicile-page-fullscreen-change` | Whether the page is fullscreen; see [Fullscreen](#fullscreen) |
@@ -395,7 +427,8 @@ The guest has no built-in browser behavior:
 Bind browser keys yourself:
 
 - `domicile-guest-keydown`: a `KeyboardEvent` for each chord (Ctrl, Alt or
-  Meta held) the page did not `preventDefault`. Plain keys never arrive.
+  Meta held) the page did not `preventDefault`. Plain keys never arrive, nor do
+  the keys of an [extension's command](SHELL-EXTENSIONS.md#commands).
 - `domicile-guest-keyup`: a `KeyboardEvent` for each modifier (Alt, Control,
   Meta or Shift) let go of that the page did not `preventDefault`. With
   `domicile-guest-keydown`, it tells a lone Alt tap from Alt held for a chord.
@@ -435,6 +468,8 @@ Draw the context menu yourself:
   `save-link-as`, `copy-image`, `copy-media-address`, `save-media-as`,
   `picture-in-picture` (enters, or leaves when in), the edit commands (`cut`,
   `paste`, …), `add-to-dictionary` and `inspect`. A save asks `domicile-file-chooser` where. See `WEBVIEW_CONTEXT_MENU_ACTIONS`.
+- `event.extensionItems` is the items extensions add, as JSON for `appMenu`,
+  and `event.runExtensionItem(id)` runs one ([Menus](SHELL-EXTENSIONS.md#menus)).
 - Back, reload and "open in new window" (`browser.open`) need no menu
   action.
 - `view.inspect()` opens DevTools for the page in a new browser window. It
@@ -442,7 +477,7 @@ Draw the context menu yourself:
   its own context menus, so its window fires no `domicile-context-menu`.
 - An Electron app's windows and views fire no `domicile-context-menu`
   either: their app draws their menus, as on Electron.
-- Manganese's `browser/page-menu.ts` builds Chrome's menu from the event.
+- Manganese's `manganese-browser/page-menu.ts` builds Chrome's menu from the event.
 
 Desktop chords from `bindKeys` still work while a guest has focus. They arrive
 as a `keyboard.on("shortcut")` event. `domicile.keyboard.grab` grabs a chord by name without
@@ -473,6 +508,11 @@ The new window's `opener` is the `id` of the browser window whose page opened
 it, so you can open it from there, or `undefined` for a window nothing opened
 and one a plain `<webview>`'s page opened.
 
+A window an agent opened (`domicile open --agent`) lists its seat as `agent`,
+such as `agent-3`. Open it without taking the user's focus: the agent's own
+keyboard goes in it, and the desk's seats say it holds it
+([AGENT-SEATS.md](architecture/AGENT-SEATS.md)).
+
 ## Views
 
 An Electron app's window can be made of several pages: its own, and views
@@ -491,8 +531,14 @@ title bar page with the whole chat in a view under it.
   a page draws only while laid out.
 - The app hears the size you give each page, its window's and its views', and
   lays itself out again, so a view you draw at another size still fits.
+- **Focus:** when a window becomes active again, focus the page or view that
+  had focus last, as Electron does. Claude Desktop's prompt is in a view. A
+  view the app focuses (`webContents.focus()`) fires
+  `WEBVIEW_FOCUS_REQUEST_EVENT` on its own `<webview>`, which bubbles. Move
+  the keyboard into that view, but don't raise its window for it: an app may
+  ask just after the user left the window, and would take it back.
 - Manganese draws each view where its app asks
-  (`packages/manganese-window-management/src/browser/PageViews.tsx`).
+  (`shells/manganese/browser/src/PageViews.tsx`).
 
 ```js
 for (const view of domicile.browser.views ?? []) {
@@ -539,7 +585,7 @@ and a letter open.
 <!-- tab: React -->
 
 ```tsx
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 import { acceleratedBy, appMenu } from "@domicile-desktop/sdk/app-menu";
 import { type RefObject, useEffect, useMemo } from "react";
 
@@ -653,6 +699,8 @@ fullscreen at once:
 - Escape in the page ends it, before the page sees the key.
 - `view.exitPageFullscreen()` ends it, such as when the user takes the window
   out of fullscreen.
+- Only the window with the shell's keyboard focus may go fullscreen. An
+  agent's press in a window the user is not in is refused.
 
 Manganese fills the screen with the window while its page is fullscreen
 (`usePageFullscreen`).
@@ -835,7 +883,9 @@ save all fire `domicile-file-chooser`. The browser shows no dialog; you draw
 the picker. A dialog from the shell's own page asks the desktop's
 FileChooser portal instead, as an application's does
 ([PORTALS.md](PORTALS.md)). A folder dropped on a page's `webkitdirectory`
-input uploads its files, with no picker.
+input uploads its files, with no picker. A chooser an agent's press or key
+opened never reaches the shell: the agent answers it
+([AGENT-SEATS.md](/docs/architecture/AGENT-SEATS.md#file-choosers)).
 
 <!-- tab: React -->
 
@@ -885,12 +935,13 @@ frame.addEventListener(WEBVIEW_FILE_CHOOSER_EVENT, (event) => {
 - **`mode`** is `open`, `open-multiple`, `open-folder` or `save`. `accept`
   lists extensions without the dot (empty means any). `suggestedName` is for
   saves.
-- **Downloads:** every download asks, in `save` mode. Canceling saves
-  nothing. The download is then listed in `domicile.downloads`; see
+- **Downloads:** every download asks, in `save` mode, except an
+  extension's with `saveAs: false`, which saves to the download folder.
+  Canceling saves nothing. The download is then listed in `domicile.downloads`; see
   [Downloads](#downloads).
-- **A ready-made picker:** `@domicile-desktop/component-library/FilePicker`
+- **A ready-made picker:** `@domicile-desktop/sdk-component-library/FilePicker`
   takes a `FileRequest`. Manganese builds one from the event in
-  `window-management/browser/file-request.ts`. It asks before a save
+  `manganese-browser/file-request.ts`. It asks before a save
   replaces a file.
 
 ## Downloads
@@ -999,7 +1050,64 @@ frame.addEventListener(WEBVIEW_PERMISSION_REQUEST_EVENT, (event) => {
     window, and `monitor` for a monitor or region.
 
 Manganese draws both in the address bar's site permissions panel
-(`window-management/browser/SitePermissions.tsx`).
+(`manganese-browser/SitePermissions.tsx`).
+
+## Ads and trackers
+
+The engine blocks ads and trackers in every website's page, in its profile's
+mode ([AD-BLOCKING.md](architecture/AD-BLOCKING.md)). A view tells the shell
+enough to draw a shield like Brave's, and turns blocking off for a page's site
+or its window:
+
+- `view.privacySite`: the site a setting is kept for, the page's registrable
+  domain such as `nytimes.com`, or its host when it has none. `""` for a page
+  that isn't `http` or `https`, which is never blocked.
+- `view.blockAdsAndTrackers`: `standard`, `strict` or `off`
+  (`WEBVIEW_AD_BLOCKING_MODES`).
+- `view.blockAdsAndTrackersSetFor`: `profile` (the config's), `site` or
+  `window`.
+- `view.blockedCount`: requests blocked since the page loaded.
+- `view.setBlockAdsAndTrackers(mode, scope)` sets the mode for the site, kept
+  in the profile (`"site"`), or for this window until it closes
+  (`"window"`), over the site's. `null` goes back to the site's or the
+  profile's. It applies from the next request, so reload the page to see it.
+  A private profile's sites are kept until its last page closes.
+
+Each protection beside it works the same way, by name
+(`WEBVIEW_PRIVACY_PROTECTIONS`): `blockPopups`, `hideDeviceDetails`,
+`removeTrackingFromLinks` and `hideCookieBanners`, the profile's
+`block_popups`, `hide_device_details`, `remove_tracking_from_links` and
+`hide_cookie_banners`.
+
+- `view.privacyProtections()`: each protection's name and `on` or `off`. Every
+  protection is `off` where the mode is `off`.
+- `view.privacyProtectionsSetFor()`: where each came from, `profile`, `site` or
+  `window`, the mode aside.
+- `view.setPrivacyProtection(name, on, scope)` turns one on (`true`) or off
+  (`false`) for the site or the window, as `setBlockAdsAndTrackers` does, and
+  `null` goes back to the site's or the profile's. It applies from the next
+  load, but `blockPopups` from the next window the page opens.
+
+Where popups are blocked, the view lists what it stopped, so a shell can show
+a chip like Chrome's blocked popup icon:
+
+- `view.blockedPopups()`: each popup stopped since the page loaded, oldest
+  first, at most twenty, as `{id, url, reason}`. `reason`
+  (`WEBVIEW_POPUP_BLOCK_REASONS`) is `noClick` (opened without a click),
+  `adPopup` (the lists' `$popup` rules name it), `popunder` (the page tried
+  to leave for an ad the lists' `$popunder` rules name) or `tabUnder` (the
+  page tried to leave for another site, unseen, right after opening a
+  window).
+- `view.openBlockedPopup(id)` opens one after all and takes it off the list:
+  a new browser window with no opener, or for `popunder` and `tabUnder` the
+  page going where it tried to.
+
+Allowing only `noClick` ones for the site, with
+`setPrivacyProtection("blockPopups", false, "site")`, is enough: the lists'
+rules apply wherever ad blocking is on.
+
+`domicile-site-privacy-change` signals a change to any of them, the count at
+most every quarter second.
 
 ## Devices
 
@@ -1055,7 +1163,7 @@ frame.addEventListener(WEBVIEW_DEVICE_REQUEST_EVENT, (event) => {
 - **`domicile-device-request-withdrawn`:** the browser dropped the request,
   for example on navigation. Stop showing it.
 
-Manganese draws it over the page (`window-management/browser/DeviceAsk.tsx`),
+Manganese draws it over the page (`manganese-page-requests/DeviceAsk.tsx`),
 and above an extension's popup.
 
 ## Dialogs
@@ -1115,7 +1223,7 @@ frame.addEventListener(WEBVIEW_DIALOG_EVENT, (event) => {
   on navigation. Stop showing it.
 
 Manganese draws it over the page it pauses
-(`window-management/browser/PageDialog.tsx`), and over an extension's popup.
+(`manganese-page-requests/PageDialog.tsx`), and over an extension's popup.
 
 ## Links for applications
 
@@ -1448,4 +1556,4 @@ frame.addEventListener(WEBVIEW_PAGE_FAILURE_CHANGE_EVENT, () => {
   (`domicile-render-process-change`); `reload()` brings it back.
 
 Manganese draws these over the page
-(`manganese-window-management/src/browser/PageProblem.tsx`).
+(`manganese-browser/src/PageProblem.tsx`).

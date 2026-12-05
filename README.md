@@ -111,6 +111,6 @@ Domicile is developed with extensive help from Claude, which wrote most of the c
 
 ## License
 
-[MIT](LICENSE). Modified Chromium files retain [Chromium’s licenses](packages/domicile-engine/LICENSE).
+[MIT](LICENSE). Modified Chromium files retain [Chromium’s licenses](platform/core/engine/LICENSE).
 
 > “Your scientists were so preoccupied with whether they could, they didn’t stop to think if they should.”

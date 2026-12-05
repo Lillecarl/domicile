@@ -1,0 +1,17 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+//
+// Generated from `platform/core/protocol/wire/protocol.schema.json` by
+// `platform/sdk/core/codegen/generate-wire.ts`. Do not edit. Change
+// `platform/core/protocol`, write its schema afresh (see `tests/schema.rs`
+// there) and run `bun run generate` in `platform/sdk/core`.
+
+// The desktop's light or dark theme.
+//
+// An enum rather than a `DOMString` because `setTheme()` takes it, so the
+// bindings refuse an invalid value at the call. There is no `system`
+// value: the compositor owns the theme.
+enum DomicileTheme {
+  "dark",
+  "light",
+};

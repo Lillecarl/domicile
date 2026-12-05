@@ -30,7 +30,7 @@ KEEP_DAYS="$2"
 : "${GITHUB_REPOSITORY:?}"
 BUILDS_REPO="${DOMICILE_BUILDS_REPO:-cprussin/domicile-builds}"
 NOW="${DOMICILE_BUILDS_NOW:-$(date -u +%s)}"
-PINS=(packages/domicile-engine/engine-release.nix packages/domicile-engine/engine-official.nix)
+PINS=(platform/core/engine/engine-release.nix platform/core/engine/engine-official.nix)
 
 # The refs whose pins are kept, then the release tags in <repository> they
 # pin. Each `gh` runs in this shell, not a command or process substitution, so

@@ -1,0 +1,13 @@
+{
+  "description": "A stand-in chrome: what a test connects to a compositor in place of a web engine",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/test-chrome",
+  "policy": {
+    "layer": "tool"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

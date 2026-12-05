@@ -20,8 +20,13 @@ the detail, when there is one. Remove a gap when it's fixed.
 - **A chrome repaint damages the whole output.**
 - **Windows under a fullscreen window keep drawing,** so manganese can animate
   the fullscreen window back to its box.
-- **Browser window context menus have only Chrome's core items.** No page or
-  extension items.
+- **Extensions' media-key commands do nothing,** nor does an action's key when
+  the action opens the extension's side panel.
+- **An extension installed from the Chrome Web Store starts off in every
+  profile, and nothing asks where to turn it on.** Only a folder loaded in
+  Settings asks. Turn it on from the tray's menu, or with **Choose profiles**
+  on Settings' Extensions page, which marks it "Not on in any profile".
+  [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md).
 - **An input method's candidate list does not show over pages or the
   shell:** they compose from it, but only native windows show its list.
   [TEXT-INPUT.md](/docs/architecture/TEXT-INPUT.md#plan).
@@ -55,6 +60,9 @@ the detail, when there is one. Remove a gap when it's fixed.
   the desktop's print dialog.
 - **Some extension calls are refused.**
   [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md).
+- **Tab groups are not shown.** Extensions can group tabs, but the shell is
+  not told, so no window shows its group.
+  [EXTENSIONS.md](/docs/architecture/EXTENSIONS.md#tab-groups).
 - **A browser window attached while hidden is visible for a moment,** so the
   page sees `visibilitychange` twice (`WebViewGuest::AttachWindowTo`).
 - **No payments.** Chrome draws the payment sheet itself, so it is turned off
@@ -63,8 +71,16 @@ the detail, when there is one. Remove a gap when it's fixed.
 - **A page's app link can't open a `Terminal=true` app,** such as a
   terminal mail client for `mailto:`: the engine has no `DOMICILE_TERMINAL`,
   so its `domicile open` skips them (`let_the_engine_open_links`).
+- **Hiding your device's details covers pages, not workers,** nor WebGL,
+  fonts or the screen's size.
+  [AD-BLOCKING.md](/docs/architecture/AD-BLOCKING.md#device-details).
 - **Resize cost is unmeasured.**
   [ENGINE-FORK.md](/docs/architecture/ENGINE-FORK.md#embed-deadlines).
+- **An agent's first click by ref misses in a hidden browser window it
+  neither opened nor holds,** such as the user's on a workspace nobody is
+  looking at: manganese lays the window out only once the agent's keyboard
+  follows that click.
+  [AGENT-SEATS.md](/docs/architecture/AGENT-SEATS.md).
 
 ## Drag and drop
 
@@ -92,9 +108,36 @@ the detail, when there is one. Remove a gap when it's fixed.
 
 - **Engine CI is one machine.** `crux` runs one cold build at a time, and a
   build from scratch takes 4h 16m.
-  [BUILD-MACHINE.md](/packages/domicile-engine/docs/BUILD-MACHINE.md#build-cost).
+  [BUILD-MACHINE.md](/platform/core/engine/docs/BUILD-MACHINE.md#build-cost).
 - **A guard's engine once crashed in fontconfig.** A use-after-free in the
   browser process's font service (`FontDataServiceImpl::MatchFamilyName` →
   `FcConfigSubstituteWithPat` → `FcStrHashIgnoreCase`), seen once in
   `guard-webview-tabs`. Not the shared font cache. Rerun it; an ASan engine
   build would find what freed the string.
+
+## Security gate
+
+- **A gate pass can merge for a while after main moves.** Each push to main
+  marks every open pull request pending and judges it again, but until that
+  pending lands, the pass judged against the old main stands: seconds after
+  a push that starts its run, up to the 10-minute schedule after one that
+  doesn't (an event GitHub dropped). A head that passed against an older
+  main can come back the same way, until its pull request's run posts or
+  the next sweep holds it: a closed pull request reopened, an open one
+  pushed back to that head, or a new one opened at it. A merge queue would
+  close both, and a repository owned by a user has none. The gate fails any
+  pull request whose commits, title or body skip CI, since those start no run.
+  [test/security/README.md](/test/security/README.md#how-it-runs).
+- **Many open pull requests can hold every one of them pending.** A
+  recheck judges every open pull request with `GITHUB_TOKEN`, and dispatches
+  a run for each pass, and pull requests' own runs share that token's rate
+  limit. Enough pull requests spend it, so judging fails and every pull
+  request stays pending until they stop. It fails closed: nothing stale
+  passes. The sweep also reads at most the 1000 gate runs GitHub lists:
+  past that, it judges again one with a run already coming, which spends a
+  try.
+- **Another pull request with the same head can fail or hold one.** A status
+  belongs to a commit, not a pull request, so anyone can open a pull request
+  from a fork at another's head and have its runs post over that head's
+  verdict: a failure, or a run that ends with none and leaves it pending.
+  It fails closed: nothing passes that the gate didn't pass.

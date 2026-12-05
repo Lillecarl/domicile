@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Connor Prussin <connor@prussin.net>
+Date: Sat, 29 Aug 2026 22:02:57 -0700
+Subject: [PATCH] domicile: build the non-renderer frame sink broker
+
+Adds the new components/domicile and content/browser/domicile sources to
+their targets, and registers components/domicile:unit_tests with
+components_unittests.
+
+The sources themselves are new files carried in
+platform/core/engine/src/; this is the whole of what the series has to
+edit in files Chromium already owns.
+---
+ components/BUILD.gn      | 1 +
+ content/browser/BUILD.gn | 3 +++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/components/BUILD.gn b/components/BUILD.gn
+index 3bec032..97a87fd 100644
+--- a/components/BUILD.gn
++++ b/components/BUILD.gn
+@@ -229,6 +229,7 @@ test("components_unittests") {
+     "//components/device_event_log:unit_tests",
+     "//components/device_reauth:unit_tests",
+     "//components/device_signals/core:unit_tests",
++    "//components/domicile:unit_tests",
+     "//components/download:unit_tests",
+     "//components/encrypted_messages:unit_tests",
+     "//components/enterprise/device_trust/core/attestation:unit_tests",
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index e6491bc..6686394 100644
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -163,6 +163,7 @@ source_set("browser") {
+     "//components/discardable_memory/common",
+     "//components/discardable_memory/service",
+     "//components/download/database",
++    "//components/domicile:browser",
+     "//components/download/public/common:public",
+     "//components/embedder_support",
+     "//components/embedder_support:user_agent",
+@@ -964,6 +965,8 @@ source_set("browser") {
+     "dom_storage/dom_storage_context_wrapper.h",
+     "dom_storage/session_storage_namespace_handle_impl.cc",
+     "dom_storage/session_storage_namespace_handle_impl.h",
++    "domicile/domicile_frame_sink_broker.cc",
++    "domicile/domicile_frame_sink_broker.h",
+     "download/download_item_utils.cc",
+     "download/download_manager_impl.cc",
+     "download/download_manager_impl.h",

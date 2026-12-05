@@ -1,0 +1,81 @@
+{
+  "dependencies": {
+    "@cprussin/option-result": "catalog:",
+    "@domicile-desktop/sdk": "workspace:*",
+    "zod": "catalog:"
+  },
+  "description": "Installed applications and bookmarks for a Domicile shell's launcher, read through @domicile-desktop/sdk/system.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    "./app-icons": "./src/app-icons.ts",
+    "./app-id-name": "./src/app-id-name.ts",
+    "./apps-desktop": "./src/apps-desktop.ts",
+    "./bookmark": "./src/bookmark.ts",
+    "./curl": "./src/curl.ts",
+    "./describe-apps": "./src/describe-apps.ts",
+    "./fake-desktop": "./src/fake-desktop.ts",
+    "./favicon": "./src/favicon.ts",
+    "./favicons": "./src/favicons.ts",
+    "./find-apps": "./src/find-apps.ts",
+    "./installed": "./src/installed.ts",
+    "./omit": "./src/omit.ts",
+    "./opener": "./src/opener.ts",
+    "./opens": "./src/opens.ts"
+  },
+  "files": [
+    "src/**",
+    "!src/**/*.test.ts",
+    "!src/recorded/**"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/system-apps",
+  "policy": {
+    "clusterReason": "What a launcher knows of the desk's applications: which are installed and how each is drawn, how one is found by a query, and which the launcher leaves out.",
+    "layer": "system",
+    "network": {
+      "files": {
+        "src/fake-desktop.ts": 1,
+        "src/favicon.ts": 1
+      },
+      "why": "Parses a fetched site's page as HTML (favicon.ts) only to read its icon links; the parsed document is never shown, so nothing in it loads. fake-desktop.ts, the tests' stand-in desktop, looks up the openers a test gave it for a path, by the path, in its own fixture data; another binding named found is called in that file, so the reader counts the lookup."
+    },
+    "programs": {
+      "curl": {
+        "files": {
+          "src/curl.ts": 1
+        },
+        "why": "Fetches the page of a web app the user installs, and its icons, to find the app's icon. Only http and https, redirects included, since the page names its icons' addresses; that still lets a page point an icon at any http host, loopback and the LAN included, which curl fetches as a GET and reads only as an image. This is the package's only network access: a page can't fetch other sites, so it goes through curl."
+      },
+      "domicile": {
+        "files": {
+          "src/opener.ts": 1,
+          "src/opens.ts": 1
+        },
+        "why": "Asks the desktop which app opens a file or link."
+      }
+    }
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "platform/system/installed-apps",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "1.3.0"
+}

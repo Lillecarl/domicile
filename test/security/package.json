@@ -1,0 +1,41 @@
+{
+  "dependencies": {
+    "oxc-parser": "catalog:",
+    "tree-sitter-cpp": "catalog:",
+    "tree-sitter-rust": "catalog:",
+    "web-tree-sitter": "catalog:",
+    "zod": "catalog:"
+  },
+  "description": "The security gate: flags changes a person must approve before they merge, and checks their signed approvals.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-runner": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/test-security",
+  "policy": {
+    "eval": {
+      "new Bun.Transpiler({ deadCodeElimination: false, loader, macro: NO_MACROS, })": {
+        "files": {
+          "src/uses.ts": 1
+        },
+        "why": "Reads text oxc can't parse as Bun runs it, with macros refused, so nothing in it runs."
+      }
+    },
+    "layer": "tool"
+  },
+  "private": true,
+  "scripts": {
+    "test:nix": "test-runner tests/nix/*.sh",
+    "test:shell": "test-runner tests/*.sh",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

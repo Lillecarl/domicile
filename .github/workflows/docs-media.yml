@@ -9,8 +9,8 @@ name: Docs media
 on:
   pull_request:
     paths:
-      - packages/site/scripts/docs-media.sh
-      - packages/site/scripts/docs-media/**
+      - site/scripts/docs-media.sh
+      - site/scripts/docs-media/**
       - .github/workflows/docs-media.yml
       - .github/scripts/docs-media-writeback.sh
   workflow_dispatch:
@@ -20,7 +20,7 @@ on:
         required: false
         default: ""
 
-# Keyed by ref, as packages/ci/tests/test-engine-concurrency.sh requires of every
+# Keyed by ref, as test/ci-workflows/tests/test-engine-concurrency.sh requires of every
 # workflow on this machine. Cancels in progress: a capture leaves nothing on
 # disk, and a newer push retakes everything.
 concurrency:
@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2086 # scenes are space-separated names
           .github/scripts/engine-render-node-lock.sh noisy "$CARD_OWNER" -- \
-            packages/site/scripts/docs-media.sh $SCENES
+            site/scripts/docs-media.sh $SCENES
 
       - name: Upload the media
         if: ${{ steps.gate.outputs.run == 'true' }}
@@ -92,12 +92,19 @@ jobs:
           name: docs-media
           path: docs/media/
 
+      # A pull request's commit is bundled, and writeback.yml pushes it from
+      # main, where the token is.
       - name: Commit the media to the branch
         if: ${{ steps.gate.outputs.run == 'true' }}
         env:
-          # Optional; without it the write-back's CI waits for an approval.
-          DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
+          DOMICILE_WRITEBACK_OUT: ${{ github.event_name == 'pull_request' && format('{0}/writeback', runner.temp) || '' }}
         run: .github/scripts/docs-media-writeback.sh "$BRANCH"
+      - if: ${{ steps.gate.outputs.run == 'true' && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: writeback
+          path: ${{ runner.temp }}/writeback/
+          if-no-files-found: ignore
 
       - name: What the scenes wrote down
         if: ${{ failure() }}

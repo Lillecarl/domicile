@@ -26,7 +26,7 @@ desktop treats it.
 
 | Category | Examples | Effect |
 |---|---|---|
-| Input | `Key`, pointer motion, buttons, axis, leave; the same from EIS clients (`crate::eis`) | Dropped (`debug` log) |
+| Input | `Key`, pointer motion, buttons, axis, leave; the same from EIS clients (`domicile_eis`) | Dropped (`debug` log) |
 | Commands | `CloseApp`, `Spawn`, `CopyClipboardEntry`, `RemoveClipboardEntry`, tray, notifications | Refused (`warn` log) |
 | Reads on the connection | `SearchFiles` | Answered with nothing (`warn` log) |
 | System calls | `SystemRequest`, except reads under `/sys`, lock screen readouts, listening for shell commands, unlock refusals or window requests, setting window states or the color temperature, and calls that stop something running | A call that starts something is answered `locked`; `stdin` is dropped (`warn` log) |
@@ -62,7 +62,7 @@ Each call reads state or changes what a laptop's brightness and volume keys
 change, so someone at a locked desktop learns or does nothing more.
 `domicile_host::lock_screen_readouts` lists each one field by field; `reach`
 judges a request `Reach::Readout` only on a full match.
-`packages/domicile-protocol/wire/lock-screen-readouts.jsonl` records what each
+`platform/core/protocol/wire/lock-screen-readouts.jsonl` records what each
 library sends; the libraries' tests and the allowlist's both check it.
 
 | Library | Call |
@@ -126,9 +126,9 @@ library sends; the libraries' tests and the allowlist's both check it.
 The machine declares the service; a home-manager module cannot:
 
 - **NixOS:** `nixosModules.default`, or `security.pam.services.domicile = {};`.
-- **Distribution packages** install `/etc/pam.d/domicile` (`packages/distro/pam/`).
+- **Distribution packages** install `/etc/pam.d/domicile` (`distro/pam/`).
 - **Anywhere else**, add `/etc/pam.d/domicile`: copy the file for your
-  distribution from `packages/distro/pam/`. Each includes the distribution's password
+  distribution from `distro/pam/`. Each includes the distribution's password
   stack.
 
 Without the file the desktop does not lock: locked, nothing could unlock it.

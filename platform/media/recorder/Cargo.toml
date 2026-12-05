@@ -1,0 +1,21 @@
+[package]
+name = "domicile-recorder"
+description = "Records a screen cast's PipeWire nodes to a WebM file, for the compositor's screen recordings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# The pipeline: PipeWire in, AV1, VP9 or VP8 and Opus out, muxed into WebM. Links
+# libgstreamer, so the crate is left out of `default-members`.
+gstreamer = "0.25"
+thiserror.workspace = true
+
+[dev-dependencies]
+# `TestClock`: the tests move the pipeline's clock on themselves.
+gstreamer-check = { version = "0.25", features = ["v1_16"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

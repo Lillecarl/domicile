@@ -28,7 +28,7 @@ BRANCH="$1"
 
 bun install --lockfile-only
 bun install --frozen-lockfile
-(cd packages/chrome-sdk && bun run generate)
+(cd platform/sdk/core && bun run generate)
 
 # Swaps each stale hash nix reports for the one it got. Any other nix failure
 # fails the job.
@@ -43,7 +43,7 @@ for attr in node-modules shell-modules; do
     echo "nix build .#$attr failed for a reason other than a stale hash" >&2
     exit 1
   fi
-  sed -i "s|$specified|$got|" flake.nix
+  sed -i "s|$specified|$got|" distro/nix/workspace.nix
 done
 
 # `renovate/all` gets `.changeset/renovate-all.md`.
@@ -64,13 +64,5 @@ export GIT_COMMITTER_EMAIL="ci@domicile.invalid"
 git add -A
 git commit -q -m "Fix up the dependency updates" -m "Release-notes: none"
 
-if [ -n "${DOMICILE_WRITEBACK_TOKEN:-}" ]; then
-  # The empty value clears the checkout's header before this one is added.
-  auth="$(printf 'x-access-token:%s' "$DOMICILE_WRITEBACK_TOKEN" | base64 | tr -d '\n')"
-  git -c http.https://github.com/.extraheader= \
-    -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-    push -q origin "HEAD:refs/heads/$BRANCH"
-else
-  git push -q origin "HEAD:refs/heads/$BRANCH"
-fi
+"$(dirname "$0")/writeback-push.sh" "$BRANCH"
 echo "fixed up $BRANCH"

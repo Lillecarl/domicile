@@ -29,7 +29,7 @@ export const main: AppMain = async (root, domicile) => {
 };
 ```
 
-With React, `mount(App)` from `@domicile-desktop/react/mount` is a `main`;
+With React, `mount(App)` from `@domicile-desktop/sdk-react/mount` is a `main`;
 `useAppDomicile()` is the desktop below it
 ([With React](/docs/WRITING-A-SHELL.md#with-react)).
 
@@ -59,6 +59,12 @@ With React, `mount(App)` from `@domicile-desktop/react/mount` is a `main`;
 
 - Every `run-app` opens an app window (`isApp`), as `open-app` does. Its
   visits stay out of the history.
+- `run_app`'s optional `fragment` opens the window at
+  `domicile://app-<id>/#<fragment>`: `domicile open --app notes.js#today`.
+  It is the app's to read, as `location.hash`, so a launcher entry or another
+  app can open it on one of its pages; Settings opens on the page it names
+  ([SETTINGS.md](/docs/SETTINGS.md)). An engine older than it opens the app
+  at its root.
 - Instances of one app share its origin. They coordinate with
   `BroadcastChannel` or Web Locks.
 - The window's guest is pinned to its app at creation. A guest shows a
@@ -108,7 +114,7 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
 | History | `domicile-app-host`, over stdio | history, favicons, clearing browsing data |
 
 - Both spawn `domicile-app-host`, framed as a 4-byte length and JSON
-  (`domicile_launch::app_host`). It asks the desktop over `DOMICILE_SOCK`, and
+  (`domicile_app_host`). It asks the desktop over `DOMICILE_SOCK`, and
   the supervisor relays engine requests over the command socket.
 - New engine commands:
 
@@ -158,7 +164,7 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
   Those stay with the shell.
 - **Domicile's state through a spawned host over new `DomicileAppHost`
   members.** A member is an engine release per feature
-  ([CONTROL-CHANNEL.md](/packages/domicile-engine/docs/CONTROL-CHANNEL.md#control-channel));
+  ([CONTROL-CHANNEL.md](/platform/core/engine/docs/CONTROL-CHANNEL.md#control-channel));
   a host message is not. A native program can run the same host, so this
   grants an app nothing a binary lacks.
 - **The engine keeps the id-to-root map.** It serves the files, and the
@@ -170,7 +176,7 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
 - [x] engine: `domicile://app-<id>/`, the `main` runner, `DomicileAppHost`,
   `run_app`, guests pinned to an app
 - [x] supervisor: `domicile open --app`; SDK: `DomicileAppHost`, `system()`
-  takes it; an example app (`examples/minimal-app`)
+  takes it; an example app (`examples/apps/minimal`)
 - [x] guard: `run_app` runs `main`, an app's system call crosses, and a
   `<webview>` not opened for the app cannot open its URL
   (`guard-app-module.sh`)

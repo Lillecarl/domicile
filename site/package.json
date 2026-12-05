@@ -1,0 +1,63 @@
+{
+  "dependencies": {
+    "@cprussin/option-result": "catalog:",
+    "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
+    "@phosphor-icons/react": "catalog:",
+    "@tailwindcss/browser": "catalog:",
+    "@vercel/analytics": "catalog:",
+    "lowlight": "catalog:",
+    "mdast-util-from-markdown": "catalog:",
+    "mdast-util-gfm": "catalog:",
+    "micromark-extension-gfm": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sucrase": "catalog:"
+  },
+  "description": "domicile-desktop.com: the Domicile and manganese landing pages and the docs.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/test-runner": "workspace:*",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "@pandacss/preset-panda": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/mdast": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/site",
+  "policy": {
+    "eval": {
+      "new Function(\"require\", \"exports\", compiled)": {
+        "files": {
+          "src/make/compile.ts": 1
+        },
+        "why": "Build only: runs the site's own compiled MDX module to render a docs page."
+      }
+    },
+    "layer": "app"
+  },
+  "private": true,
+  "scripts": {
+    "build:next": "next build",
+    "prepare": "panda codegen --log-level silent",
+    "start:dev": "next dev",
+    "test:shell": "test-runner tests/*.sh",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.3.0"
+}

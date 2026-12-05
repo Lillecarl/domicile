@@ -1,0 +1,13 @@
+{
+  "description": "The DynamicLauncher portal: lets an application add launchers to the desk, if the user agrees.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-dynamic-launcher",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

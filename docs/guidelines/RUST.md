@@ -1,7 +1,8 @@
 # Rust
 
-Rules for the cargo crates in `/packages`. They share that directory with the
-TypeScript packages: a package is a crate when it carries a `Cargo.toml`. The
+Rules for the cargo crates, the `members` of the root `Cargo.toml`. They share
+the tree with the TypeScript packages: a package is a crate when it carries a
+`Cargo.toml`. The
 TypeScript rules in the other
 guideline docs do not apply here, but their *spirit* does: the TDD mandate in
 [/docs/guidelines/TESTING.md](/docs/guidelines/TESTING.md) and the offensive
@@ -11,7 +12,7 @@ language-agnostic and govern Rust changes too.
 ## Workspace layout
 
 Crates are members of the workspace declared in the root `Cargo.toml`, which
-is what makes `packages/domicile-config` a crate and `packages/chrome-sdk` a
+is what makes `platform/core/config` a crate and `platform/sdk/core` a
 bun workspace despite sitting side by side. Shared
 metadata (`version`, `edition`, `license`, `rust-version`) lives in
 `[workspace.package]` and each crate inherits it with `field.workspace = true`;
@@ -34,13 +35,13 @@ outside `default-members` with a comment saying why.
 ### A test that needs another crate's binary owns the target
 
 `domicile-compositor`'s integration tests start a real Wayland client, and the
-client is `domicile-test-client` — a separate crate, so that its command line
+client is `test-client` — a separate crate, so that its command line
 can be tested in the core shell without Smithay. Cargo builds every **binary**
 of the package under test before running that package's tests, and has no
 stable way to depend on another package's binary (`artifact = "bin"` is still
-`-Z bindeps`). So the `domicile-test-client` executable is declared as a
+`-Z bindeps`). So the `test-client` executable is declared as a
 `[[bin]]` of `domicile-compositor`, whose source is one line calling
-`domicile_test_client::run`; the client's own crate is a library.
+`test_client::run`; the client's own crate is a library.
 
 That is what makes `cargo test -p domicile-compositor` work on a clean tree.
 Before it, whether those tests passed depended on which cargo command had run
@@ -86,13 +87,16 @@ Unit tests live in the crate they test; cross-module behavior goes in
 a real Wayland client talking to a real compositor — and are not a substitute
 for either.
 
-## The protocol crate is half of a contract
+## The protocol crate is the source of a contract
 
-`packages/domicile-protocol` and `packages/e2e-harness/src/protocol.ts`
-describe the same wire format from opposite sides. A change to either is a change to both,
-in the same PR. Do **not** bump `PROTOCOL_VERSION` for it: the constant is
-pinned at 1 while nothing ships the two halves apart, and its own docs say what
-would change that — see also the versioning rules in
+`platform/core/protocol` describes the wire format, and the other sides are
+generated from it: its types derive `schemars::JsonSchema`, the schema is
+checked in as `wire/protocol.schema.json` (`tests/schema.rs` fails when it is
+stale), and `bun run generate` in `platform/sdk/core` writes the e2e
+harness's `src/wire.ts` from it. A Rust change regenerates both in the same PR.
+Do **not** bump `PROTOCOL_VERSION` for it: the constant is pinned at 1 while
+nothing ships the two halves apart, and its own docs say what would change
+that — see also the versioning rules in
 [/docs/guidelines/DATA.md](/docs/guidelines/DATA.md). Keep the crate
-dependency-light (serde only) so it stays a clean, portable description of the
-protocol.
+dependency-light (serde and schemars only) so it stays a clean, portable
+description of the protocol.

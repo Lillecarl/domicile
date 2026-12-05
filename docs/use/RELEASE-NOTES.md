@@ -7,28 +7,109 @@ building shells is in [Domicile's release notes](../RELEASE-NOTES.md).
 
 _Unreleased_
 
+### Before you update from the apt, dnf, zypper or pacman repositories
+
+The repositories are signed with a new key. Download it again before updating, or your package manager refuses the update:
+
+- Debian and Ubuntu: `sudo curl -fsSL -o /etc/apt/keyrings/domicile.asc https://packages.domicile-desktop.com/domicile.asc`
+- Fedora and openSUSE: `sudo rpm --import https://packages.domicile-desktop.com/domicile.asc`
+- Arch: `curl -fsSL -o domicile.asc https://packages.domicile-desktop.com/domicile.asc`, then `sudo pacman-key --add domicile.asc` and `sudo pacman-key --lsign-key "$(gpg --show-keys --with-colons domicile.asc | awk -F: '/^fpr/ {print $10; exit}')"`
+
+Installs through Nix need nothing.
+
+[Install](INSTALL.md)
+
+### Ads and trackers blocked
+
+Browser windows now block ads and the trackers that follow you from site to site, with the same lists uBlock Origin uses, built into the browser, so pages load faster and nothing has to be installed. The empty boxes ads leave, and the ads a site serves itself that the lists name, are hidden too, and so are the pop-ups asking you to accept cookies, without accepting anything. The fixes uBlock Origin runs in a page come too, so a site that won't show itself or scroll until its ads or cookie banner ran works anyway. Ads the lists can only find by their text are hidden too. Trackers a site hides behind an address of its own are found and blocked too, and so are the tracking parameters the lists name. Links from one site to another lose the click ids that tell the next site where you came from, and sites read your graphics, audio and processor details slightly off, so they can't recognize you by them. Standard blocks what other sites put on a page; Strict also blocks a site's own, and private windows use it. Popups are blocked too: a window a site opens without your click, and the ad windows and sneaky redirects the lists name even when you clicked. "Popup blocked" beside the shield opens any of them after all, or allows a site's popups from then on. Each profile also blocks cookies from other sites, asks sites not to sell or share your data, and hides your local network address from video calls. All of it is on by default. When a site doesn't work, the shield at the end of the address field shows what was blocked and turns protections off for this window only, or always on that site, all of them or just the one in the way. Choose how much each profile blocks, and undo what you changed for a site, in Settings, under Privacy, which the shield's Privacy settings opens.
+
+[Privacy](BROWSER.md#privacy)
+
 ### Window effects and smoother motion
 
 ![A workspace switch, the overview, a theme change and a window closing, with manganese's window effects](../media/release-window-effects.png)
 
-Closing windows dissolve, the overview blurs your wallpaper, and windows, panels and toasts move on springs that turn back midway when you change your mind. Turn the effects off with Window effects in Settings.
+Workspace switches blur as they slide, the overview blurs your wallpaper, and windows, panels and toasts move on springs that turn back midway when you change your mind. Turn the effects off with Window effects in Settings.
 
 [Window effects](APPEARANCE.md#window-effects)
 
 ### Agents work beside you
 
-An agent now has its own pointer, keyboard and clipboard, so it can work in any app or browser window while you keep working in yours, without ever taking your typing. A ring shows which windows it's using: click or type in one to take it over, and give it back from the banner. An idle agent leaves after two minutes.
+![Claude opening a page in its own window and searching there with its own pointer while you type in yours, then you taking its window over and giving it back](../media/release-agents.png)
+
+An agent now has its own pointer, keyboard and clipboard, so it can work in any app or browser window while you keep working in yours, without ever taking your typing. A page it opens gets its own window beside yours. A ring shows which windows it's using: click, touch or type in one to take it over, and give it back from the banner. Moving the pointer over one, scrolling it, or switching windows past it with the keyboard leaves it with the agent. An idle agent leaves after two minutes. Agents work on a workspace you aren't on unless the task is better done in front of you, and keep working there while you can't see it; a violet dot on a workspace in the bar shows an agent is working there. Every window an agent opens opens on a workspace of its own, never under where you're working, unless it's showing you something.
+
+An agent that needs a window you're using asks for it on the window, saying why: **Hand over** lets it work there until you click or type in it again, and **Not now** turns it away.
 
 [Agents](AGENTS.md)
 
 ### Also new
 
-- When your config file can't be changed from Settings, its switches look plainly off, and the note at the top says why.
+- `domicile trace --category <c>` records another trace category beside the usual ones, such as `disabled-by-default-devtools.timeline.invalidationTracking` for what made styles recalculate. [The CLI](../CLI.md)
+- Type a profile's tag in the launcher, `!` and its id such as `!work`, to open a site or search in that profile, with a preview signed in as it is. `!private` is the same as `!p`, and private rows show the Private profile's chip. [The launcher](LAUNCHER.md)
+- A site or search in the launcher has a row for each of your profiles, not just Private, each with its chip. [The launcher](LAUNCHER.md)
+- Screenshots and screen casts of a browser window on another workspace work, as they already did for a tab behind another, and so do an agent's screenshots of a window you can't see.
+- Closing a window or a tab is a short, quiet fade, and closing one tab of a group looks the same as closing the whole group.
+- Extensions are switched on per profile, each with its own data. Installing one asks which profiles to turn it on in, the tray's menu switches it in the profile you're on, and its site and file access apply in every profile even while it's off. A config you can't write switches until the desktop restarts. [Extensions](BROWSER.md#extensions)
+- Settings changes a config file it can't write, such as home-manager's, until the desktop restarts or the file changes that setting. Each change says "Changed from your config", with Reset. [Configure](CONFIGURE.md)
+- Extensions' keyboard shortcuts work in browser windows, such as Bitwarden's Ctrl+Shift+L, including extensions you installed before. The desk's and the browser's own shortcuts come first. [Extensions](BROWSER.md#extensions)
+- Extensions' items show in a page's right-click menu, above Inspect, and right-clicking an extension's icon in the bar, or its row in the tray's menu, shows its own, without a submenu named after it. [Extensions](BROWSER.md#extensions)
+- Bar panels no longer scroll sideways, as the tray's menu did.
+- The tray's menu lists icons by where they are: in the tray, hidden, and turned off, folded away. A row's pin and ⋯ show under the pointer, ⋯ turns an extension on or off, and the profile it switches in shows at the top, in its color.
+- The browser no longer downloads parts of Chrome it doesn't use, such as its on-device AI models, asks Google for the time or about AI Mode, or connects to your search engine before you search. Left alone, it only fetches certificate, video and hyphenation updates.
+- Codex on your desktop can add it as a local server, which answers in about a tenth of a second where a ChatGPT connector takes about 4. [Agents](AGENTS.md#codex)
+- When memory runs low, pages you can't see, like background tabs and windows on other workspaces, unload as in Chrome, and load again where you left off when you switch to them.
 
 ### Fixes
 
+- Meta+drag moves a window and Meta+right-drag resizes it even when you press the button together with Meta or just after it, and over a browser window that has the keyboard. Before, such a drag often went to the window instead.
+- Google Chrome and other apps that wait for every buffer back before drawing again no longer freeze when a new frame of theirs can't be shown, such as one whose buffer the desktop can't use. Before, the window stayed frozen until you reopened it. [#2458](https://github.com/cprussin/domicile/issues/2458)
+- Two-finger scrolling a page, Settings among them, goes as far as in Chrome, and a flick glides at the speed your fingers lifted at. Before, a page moved less than half as far and flicks died early.
+- Holding Meta over the part of a floating window that hangs onto another monitor no longer moves focus to the window under it, so Meta+drag moves the float and Meta+right-drag resizes it there too.
+- The launcher's preview of a site or search is signed in with your default profile, so it shows the page you'll get. Private rows still preview privately.
+- Sharing a window from a call while it is a background tab keeps its frame rate. Before, the share dropped to a frame a second, and could freeze after you showed the window and hid it again.
+- Sharing your screen again no longer hangs every desktop dialog and share for good when the app closes its last share at the moment the share ends. Before, the next share never started.
+- A background-tab window you share draws at 60 frames a second, not as fast as it can. Before, it drew hundreds a second for the share, which loaded the computer.
+- Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.
+- Sharing an Electron app's window, such as Claude's, from a call in Slack or a browser window shows the whole window. Before, the share showed only its frame, without the chat.
+- An agent opens its windows on a workspace of its own even when its app shows it the desktop's instructions late or not at all, as ChatGPT's doesn't, instead of on the one you're using. Asking for a workspace manganese doesn't have says they are 1 to 10.
+- An app's tray menu entry that shows its window, such as "Show Slack", always brings the window forward. Before, the app could hear the click before the desktop let it raise a window.
+- A screen recording you pause and resume keeps everything after the resume, and stopping it finishes the file. Before, it ended at the pause and the file could not be played to its end.
+- Agents can no longer see your private windows in their screenshots: each one is blacked out, with its title, tab icon, address, history and menus. Reading the desktop's bars, they see "hidden" in place of a private window's title.
+- Choosing a spelling suggestion from the right-click menu in Slack, Claude and other Electron apps replaces the misspelled word, and Cut, Copy and Paste in those menus and in an app's Edit menu work too.
+- Coming back to Claude, or another Electron app whose page is in a view, puts the keyboard back where you were typing, so you no longer click its prompt again.
+- Picking another tab in Claude's tab group keeps it in front. Before, Claude often took its tab back a moment later.
+- Slack and Claude hear the computer sleep, wake and shut down again, so they reconnect after a suspend.
+- An Electron app's keyboard shortcuts, such as Claude's Ctrl+F, follow your keyboard layout. Before, on Dvorak and other layouts they went by where the key sits on a US keyboard, so Ctrl+, in Claude closed its window.
+- Claude's find bar searches, closes with its X, and shows without a black box around it, and zooming Claude from its menu or with Ctrl+Plus and Ctrl+Minus works.
+- A bar panel easing to a new height, such as when notifications arrive or are cleared, no longer fills the desktop's log with errors.
+- Electron apps that start as you log in, such as Slack and Element, find their saved data even before the desktop has finished loading.
+- Claude desktop 18.19841.1 and later open again. Before, their window never appeared.
+- The desktop's log no longer shows an error each time the network drops or changes, a site probes for a video-call server that doesn't exist, or a touchpad reports a glitch it already ignored.
+- A headset's play button, such as squeezing an AirPod, now plays and pauses, as the keyboard's play/pause key does.
+- The clipboard history's Remove button has a trash icon, so it reads as a button, as Forget does on saved Wi-Fi networks. [Clipboard](CLIPBOARD.md)
+- A Wi-Fi network's sign-in page, as at a hotel or an airport, now opens even when the network is slow to answer at first.
+- Switching tabs no longer slides the new tab past the edge of its group.
+- `domicile logs` and `domicile export-logs` include casting's lines and those of `domicile` commands run from a binding.
+- A tab or window drag that the system cancels, such as a touch taken over by a gesture, no longer drops it, and a tab moved along its strip goes back where it was.
 - Element no longer says it is open in another window after you log out and quickly in again.
-- Bar panels such as notifications, agents, downloads, quick settings and the tray menu stay on their screen and scroll when they hold more than fits, even on a small screen beside a taller one.
+- Text files no app claims by type, such as a `.pem` key, open in your text editor instead of saying no app can open them.
+- Tabs and windows you can't see turn with the theme, so they no longer flash the old theme the first time you show them.
+- Pausing or resuming notifications no longer moves the notifications panel. Its title sits centered, and slides up to make room for when notifications resume.
+- Bar panels such as notifications, agents, downloads, quick settings and the tray menu stay on their screen, below the bar, and take at most 60% of its height, scrolling the rest, even on a small screen beside a taller one. Panels and dialogs grow and shrink smoothly as what's in them changes, such as when a notification arrives or you clear them, and clearing downloads no longer scrolls the panel sideways.
+- Moving the pointer into an embedded frame, such as an artifact on claude.ai, no longer shows the frame's label far away from the pointer.
+- Workspace switches stay smooth with busy pages open: a sliding page no longer redraws on every frame of the slide.
+- Switching tabs or windows with the keyboard no longer moves the pointer off the top bar.
+- The agents panel's Take over button stays on one line next to a long window title.
+- On a computer with no sound server running, the desktop checks for one less and less often, rather than every five seconds, so it uses less CPU while you aren't doing anything.
+- Forget on saved Wi-Fi networks no longer sits against the edge of its tile.
+- History shows pages you visit while it is open even if you scroll to the end of the list as it updates. Before, the new pages could be left out until you searched or opened it again.
+- Each extension on the Extensions page in Settings has room between its profiles, site access and file access, with no lines between them.
+- An app's popups and other parts drawn over its window, such as a video's controls, no longer show a frame ahead of the window while the computer is busy.
+- A window no longer briefly shows parts of two frames at once. Before, it could while the computer was busy, and on some graphics drivers at any time.
+- Dragging an area on the preview when sharing your screen or taking a screenshot ends when you let go, even past the preview's edge. Before, the drag kept going after you let go.
+- Google Chrome's address bar suggestions, and other app popups that change size on their own, show at their new size as you type. Before, they could stay stretched or squeezed until they next redrew.
+- Merging two tab groups side by side, such as with Meta+W, keeps their tab strip solid as the tabs slide together. Before, part of the strip went see-through until the tabs settled.
 
 ## 1.3.0
 

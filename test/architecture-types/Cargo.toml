@@ -1,0 +1,15 @@
+[package]
+name = "domicile-test-architecture"
+description = "Checks that each Rust state type is one cluster: its fields are not two subsystems that no method joins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+syn = { version = "2", default-features = false, features = ["full", "parsing", "visit"] }
+
+[lints]
+workspace = true

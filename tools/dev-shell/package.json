@@ -1,0 +1,23 @@
+{
+  "bin": {
+    "dev-shell": "./bin/dev-shell.sh"
+  },
+  "description": "Runs a shell from this checkout in Domicile and reloads it on every rebuild.",
+  "devDependencies": {
+    "@domicile-desktop/test-runner": "workspace:*"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/dev-shell",
+  "policy": {
+    "layer": "tool"
+  },
+  "private": true,
+  "scripts": {
+    "test:shell": "test-runner tests/*.sh"
+  },
+  "type": "module",
+  "version": "0.0.3"
+}

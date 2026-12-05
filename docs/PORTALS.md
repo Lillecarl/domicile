@@ -8,12 +8,12 @@ through `xdg-desktop-portal`. The shell draws them.
 Mount `PortalDialogs` once, anywhere in a React shell:
 
 ```tsx
-/// <reference types="@domicile-desktop/react/elements" />
+/// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
-import { mount } from "@domicile-desktop/react/mount";
-import { useWindows } from "@domicile-desktop/react/windows";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
+import { mount } from "@domicile-desktop/sdk-react/mount";
+import { useWindows } from "@domicile-desktop/sdk-react/windows";
 
 const Desktop = () => (
   <>
@@ -49,11 +49,74 @@ Next:
 - Its props, the kinds it draws, and refusing every request from a shell
   without React:
   [Application dialogs](SHELL-DESKTOP-EVENTS.md#application-dialogs).
-- Drawing your own dialogs: read `domicile.portals.requests` and answer each
-  with `domicile.portals.answer(id, answer)`. The kinds and answers are in
-  `@domicile-desktop/sdk/portal`.
+- Drawing some or all dialogs yourself: [Choosing dialogs](#choosing-dialogs).
 - How requests reach the shell: [Design](#design) and
   [Key decisions](#key-decisions) below.
+
+## Choosing dialogs
+
+Pass `dialogs` to draw some kinds yourself. It maps a `PortalKind` to a
+component; `PortalDialogs` draws manganese's dialog for every kind you leave
+out:
+
+```tsx
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
+import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
+import { PortalAnswer, PortalKind } from "@domicile-desktop/sdk/portal";
+
+const Ask = ({
+  answer,
+  asker,
+  request,
+}: PortalDialogProps<PortalKind.Access>) => (
+  <button onClick={() => answer(PortalAnswer.Access())} type="button">
+    {asker}: {request.body.title}
+  </button>
+);
+
+const Dialogs = () => (
+  <PortalDialogs
+    dialogs={{ [PortalKind.Access]: Ask }}
+    domicile={useDomicile()}
+  />
+);
+```
+
+- `PortalDialogProps<K>` is the request of kind `K`, its `answer`, and what
+  manganese's dialogs read: `apps`, `asker`, `presence`, `screen`, `folders`,
+  `domicile` and the rest.
+- Each `manganese-portal-dialog-<name>` package exports its dialog in that
+  shape, such as `AccessPortalDialog`, so you can wrap or reuse one.
+- `PortalDialogs` still stacks, refuses unknown kinds, claims casts to TVs,
+  and draws the capturing indicator and recording toolbar.
+
+To draw every dialog yourself, use `usePortalRequests(domicile)` from
+`@domicile-desktop/sdk-react/portals`. It has no UI and no component library:
+
+```tsx
+import { usePortalRequests } from "@domicile-desktop/sdk-react/portals";
+import { PortalAnswer, PortalKind } from "@domicile-desktop/sdk/portal";
+
+const Dialogs = () =>
+  usePortalRequests(useDomicile()).map((request) =>
+    request.kind === PortalKind.Access ? (
+      <button
+        key={request.id}
+        onClick={() => request.answer(PortalAnswer.Access())}
+        type="button"
+      >
+        {request.body.title}
+      </button>
+    ) : undefined,
+  );
+```
+
+- It lists the open requests, oldest first, each with an `answer` bound to
+  it. A request leaves once the compositor drops it, answered or withdrawn.
+- Refuse each kind you do not draw with `PortalAnswer.Refused()`, except
+  `Inhibit`, which takes no answer. A request no one answers stays pending.
+- A cast to a TV asks through a screen cast request. `claimCastRequest` in
+  `@domicile-desktop/sdk/cast` says which requests are a cast's.
 
 ## Design
 
@@ -78,15 +141,17 @@ One request channel carries all dialogs. Each interface's backend builds on it.
 
 | Piece | Where |
 |---|---|
-| Wire types: `HostMessage::PortalRequests`, `ChromeMessage::AnswerPortalRequest`, `PortalRequest`, `PortalAnswer` | `packages/domicile-protocol` |
-| Queue: pending requests, their apps, answer validation | `packages/domicile-host/src/portals.rs` |
-| D-Bus service: one name, one object, all interfaces; `Request`/`Session` objects | `packages/domicile-compositor/src/portals/` (`Settings` in `settings.rs`) |
+| Wire types: `HostMessage::PortalRequests`, `ChromeMessage::AnswerPortalRequest`, `PortalRequest`, `PortalAnswer` | `platform/core/protocol` |
+| Queue: pending requests, their apps, answer validation | `platform/core/host/src/portals.rs` |
+| D-Bus service: one name, one object, all interfaces | `platform/core/compositor/src/portals/` |
+| What every interface shares: the dialogs waiting on the shell, `Request` and `Session` objects, restore tokens | `platform/portals/core/` |
+| Interfaces, one crate each, that reach the compositor only through a trait of their own (`Settings` in `domicile-portal-settings`) | `platform/portals/<name>/` |
 | `portalrequests` event, `answerPortalRequest()` | `control_channel.mojom`, `modules/domicile/`; new files only, no patch |
 | Request kinds, parsed with Zod | `@domicile-desktop/sdk/portal` |
-| Ready-made dialogs for any shell | `@domicile-desktop/component-library/PortalDialogs` |
+| Ready-made dialogs for any shell | `@domicile-desktop/manganese-portal-dialogs` |
 | `parent_window` to window lookup | `zxdg_exporter_v2` / `v1` in the compositor |
-| EIS server: devices per grant, regions, translation to seat input | `packages/domicile-compositor/src/eis.rs` |
-| Interface routing | `packages/distro/share/domicile.portal`, `packages/distro/share/domicile-portals.conf` |
+| EIS server: devices per grant, regions, translation to seat input | `platform/core/eis` (`domicile-eis`) |
+| Interface routing | `distro/share/domicile.portal`, `distro/share/domicile-portals.conf` |
 
 ## Key decisions
 
@@ -119,6 +184,10 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   - A second login session's launcher gives the first its variables back when
     it exits, if the first still runs, instead of stopping
     `graphical-session.target` and the frontend (`graphical_session::end`).
+    The first can be another compositor, such as niri; it runs while its
+    `WAYLAND_DISPLAY` socket answers. For such a compositor the launcher also
+    sets the D-Bus activation environment, restarts the frontend under the
+    compositor's name and stops `domicile-session.target`.
 - **`Secret` goes to the keyring.** `gnome-keyring` or `oo7-portal` implements
   it. It has no UI, and the store must outlive the session.
   `domicile-portals.conf` routes it to the keyring.
@@ -177,8 +246,8 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   dmabufs, as nested in a Wayland session with no render node. A capture viz
   stops fails every stream and shot on it with viz's cause, such as a first
   frame it could not allocate. One producer keeps cursor modes and restore tokens in one place.
-  The producer is `src/casting/`: `Casting::start` takes a `Source` and
-  reports the node. `Source::Monitor` names a `wl_output`; `Source::Region`
+  The producer is the compositor's `src/casting/`, behind the handle in
+  `domicile-casting`: `Casting::start` takes a `Source` and reports the node. `Source::Monitor` names a `wl_output`; `Source::Region`
   is a desktop rectangle in logical pixels. The pointer is drawn where the
   engine last saw it (`desk_pointer`), so it shows over pages and windows
   alike. It is the pointer the engine draws (`desk_cursor`): a hand over a
@@ -320,7 +389,7 @@ One request channel carries all dialogs. Each interface's backend builds on it.
     sends either, with the file it was given or none.
 - **No print preview.** The portal sends the document only after the dialog
   closes, so there is nothing to preview. Gtk's backend has none either.
-- **Print speaks IPP itself.** `domicile_host::ipp` encodes the few message
+- **Print speaks IPP itself.** `domicile_portal_print::ipp` encodes the few message
   shapes CUPS needs, rather than adding the `ipp` crate and its HTTP stack. A
   token's choice lives in memory until `Print` takes it.
 - **Save to PDF is a destination.** The dialog lists it after CUPS's
@@ -338,12 +407,14 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   same picker and indicator. The engine asks before it answers the page, so a
   cancel rejects `getDisplayMedia()`; the capture then restores the pick from
   the picker session's restore token (`persist_mode` 1). The engine then
-  asks the compositor's `org.domicile.ScreenCast.Pick(node)`, on this
+  asks the compositor's `com.domicile_desktop.ScreenCast.Pick(node)`, on this
   backend's bus name and path, what the picker stream's node shows: its
   source type, the browser window, and its sound node. The page's
   `displaySurface` is the source's, and asking for audio gets the sound
   node. A browser window is captured as a tab instead, with the tab's sound,
-  `cropTo()` and capture handle. See
+  `cropTo()` and capture handle, unless it shows views: a tab is its page
+  alone, so an Electron app's window with `WebContentsView`s (Claude's chat)
+  gets the compositor's cast, which draws them. See
   [SHELL-BROWSER-WINDOWS.md](SHELL-BROWSER-WINDOWS.md#permissions).
 - **A cast carries its source's sound.** A window's cast holds a PipeWire
   `Audio/Source/Virtual` node, `domicile-sound-window-<stream id>`, into
@@ -443,7 +514,10 @@ screen-record`, the Screen Record launcher entry and the SDK's
   the compositor, is a GStreamer pipeline: the cast's PipeWire node, and its
   sound node (`domicile-sound-desk`, or the window's), to video and Opus in a
   WebM under `$XDG_VIDEOS_DIR/Screen recordings/`, named for when it started.
-  It takes `pause`, `resume` and `stop` on stdin.
+  It takes `pause`, `resume` and `stop` on stdin. A pause keeps the pipeline
+  playing and leaves what is captured until the resume out of the file:
+  PipeWire's frames keep their producer's timestamps, so a paused pipeline
+  would hold every frame after the resume for as long as it was paused.
 - **The GPU encodes the video when it can.** The recorder takes the first
   VA-API encoder GStreamer has: AV1, then VP9. Without one, the CPU encodes
   VP8, which falls behind on a stream near 4K (about 15 frames a second on a
@@ -479,7 +553,7 @@ now. See [AGENTS.md](AGENTS.md).
 | Interface | Compositor | Shell UI |
 |---|---|---|
 | Settings | `org.freedesktop.appearance` `color-scheme`, `accent-color`, `contrast`, `reduced-motion` from shell config; `org.gnome.desktop.interface` `color-scheme` (`prefer-dark`/`prefer-light`), `enable-animations` (the inverse of `reduced_motion`), and `icon-theme`, `cursor-theme`, `cursor-size`, `font-name`, `monospace-font-name` when the matching `theme` key is set; a per-mode `cursor-theme` follows the color scheme | — |
-| FileChooser | `OpenFile`, `SaveFile`, `SaveFiles`; filters, `current_folder`, `choices` | picker (component-library's `FilePicker`) |
+| FileChooser | `OpenFile`, `SaveFile`, `SaveFiles`; filters, `current_folder`, `choices` | picker (sdk-component-library's `FilePicker`) |
 | AppChooser | candidates from desktop entries and `mimeapps.list`; `UpdateChoices` | app list |
 | OpenURI | (frontend) | via AppChooser |
 | Access | `grant_label`, `deny_label`; Domicile's own `destructive` makes the yes a danger button | yes/no prompt with the app's name; none for Domicile's own questions |
@@ -491,14 +565,14 @@ now. See [AGENTS.md](AGENTS.md).
 | ScreenCast | windows, browser windows, monitors, region; cursor embedded/metadata/hidden; PipeWire streams; restore tokens | source picker, sharing indicator |
 | Screenshot | one frame from the same sources, PNG to `$XDG_PICTURES_DIR`; `PickColor` | region picker, color picker |
 | RemoteDesktop | EIS socket; legacy `Notify*` methods use the same path | device grant |
-| Clipboard | selection to/from a RemoteDesktop session through `clipboard.rs` | part of that grant |
+| Clipboard | selection to/from a RemoteDesktop session, in `domicile-portal-remote-desktop` | part of that grant |
 | InputCapture | pointer barriers at screen edges; EIS | grant |
 | GlobalShortcuts | binds into the shell's keymap; `Activated`/`Deactivated` | review and rebind |
 | Background | autostart entries (`EnableAutostart`); `GetAppState` from windows and focus; `NotifyBackground` as a notification | via Access |
 | Wallpaper | copies the picture; `set-on` background, lock screen or both | preview dialog, shell wallpaper and lock screen |
 | DynamicLauncher | `PrepareInstall` asks; no install tokens; `SupportedLauncherTypes` application and web app | install confirm, name editable |
 | Usb | names each device from its udev properties, else udev's database | device grant, all or none |
-| Print | printers and options from CUPS over IPP (`domicile_host::cups`, its own IPP codec); GTK `settings`/`page-setup` round-trip; `Print-Job` with the token's choice; Save to PDF writes the application's PDF to the file picked | printer or PDF, paper, copies, pages, sides, color, orientation, quality |
+| Print | printers and options from CUPS over IPP (`domicile_portal_print::cups`, its own IPP codec); GTK `settings`/`page-setup` round-trip; `Print-Job` with the token's choice; Save to PDF writes the application's PDF to the file picked | printer or PDF, paper, copies, pages, sides, color, orientation, quality |
 | Secret | keyring, not Domicile | — |
 
 Outside the portal, the compositor serves `ext-data-control-v1`, so clipboard
@@ -523,7 +597,7 @@ client that connects through that listener is sandboxed.
   unsandboxed client can create one. Verify them with the window's `pid`,
   `uid` and `gid` before a security decision.
 - New privileged globals filter on `sees_privileged_globals` in
-  `packages/domicile-compositor/src/clients.rs`.
+  `platform/core/compositor/src/clients.rs`.
 
 ## Wayland capture
 

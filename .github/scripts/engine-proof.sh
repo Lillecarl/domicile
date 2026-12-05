@@ -23,7 +23,7 @@ tag() { printf 'engine-proof-%s\n' "$1"; }
 case "${1:-}" in
   key)
     git ls-tree -r --full-tree HEAD |
-      awk -F'\t' '$2 != "packages/domicile-engine/engine-release.nix" && $2 !~ /\.md$/' |
+      awk -F'\t' '$2 != "platform/core/engine/engine-release.nix" && $2 !~ /\.md$/' |
       sha256sum | cut -c1-16
     ;;
   has)
@@ -55,16 +55,16 @@ case "${1:-}" in
   version-only)
     # 0 when HEAD^..HEAD changes nothing engine.yml runs on but the
     # engine's package.json `version`.
-    paths=(packages/domicile-engine .github/workflows/engine.yml
-           ':(glob).github/scripts/engine-*.sh' packages/check-runner/src/report.sh
+    paths=(platform/core/engine .github/workflows/engine.yml
+           ':(glob).github/scripts/engine-*.sh' test/runner/src/report.sh
            ':(exclude,glob)**/*.md'
-           ':(exclude)packages/domicile-engine/engine-release.nix'
-           ':(exclude)packages/domicile-engine/engine-official.nix'
-           ':(exclude)packages/domicile-engine/CHROMIUM_VERSION'
-           ':(exclude)packages/domicile-engine/tests'
-           ':(exclude)packages/domicile-engine/scripts/update-engine-release.sh')
+           ':(exclude)platform/core/engine/engine-release.nix'
+           ':(exclude)platform/core/engine/engine-official.nix'
+           ':(exclude)platform/core/engine/CHROMIUM_VERSION'
+           ':(exclude)platform/core/engine/tests'
+           ':(exclude)platform/core/engine/scripts/update-engine-release.sh')
     files="$(git diff --name-only HEAD^ HEAD -- "${paths[@]}")" || exit 3
-    [ "$files" = packages/domicile-engine/package.json ] || exit 1
+    [ "$files" = platform/core/engine/package.json ] || exit 1
     git diff -U0 HEAD^ HEAD -- "$files" | grep -E '^[-+] ' | grep -qvE '^[-+] *"version": "[^"]*",?$' && exit 1
     exit 0
     ;;
@@ -83,7 +83,7 @@ case "${1:-}" in
         *) exit 3 ;;
       esac
       case $proved_by in
-        0) "${DOMICILE_PINNED_ENGINE_CHECK:-packages/ci/tests/test-the-pinned-engine-is-this-series.sh}" \
+        0) "${DOMICILE_PINNED_ENGINE_CHECK:-packages/test-ci-workflows/tests/test-the-pinned-engine-is-this-series.sh}" \
              >/dev/null 2>&1 && proved=true ;;
         1) ;;
         *) exit 3 ;;

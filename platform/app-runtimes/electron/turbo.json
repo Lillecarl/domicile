@@ -1,0 +1,9 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:nix": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    }
+  }
+}

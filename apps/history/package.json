@@ -1,0 +1,62 @@
+{
+  "dependencies": {
+    "@base-ui/react": "catalog:",
+    "@cprussin/option-result": "catalog:",
+    "@domicile-desktop/app-host-client": "workspace:*",
+    "@domicile-desktop/sdk": "workspace:*",
+    "@domicile-desktop/sdk-component-library": "workspace:*",
+    "@domicile-desktop/sdk-react": "workspace:*",
+    "@phosphor-icons/react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "description": "The History app: an app module that browses, searches and clears the browsing history.",
+  "devDependencies": {
+    "@cprussin/tsconfig": "catalog:",
+    "@domicile-desktop/sdk-vite": "workspace:*",
+    "@domicile-desktop/test-support": "workspace:*",
+    "@pandacss/dev": "catalog:",
+    "@pandacss/preset-panda": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "postcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/app-history",
+  "policy": {
+    "layer": "app",
+    "network": {
+      "files": {
+        "src/App.tsx": 1,
+        "src/useHistory.ts": 1
+      },
+      "why": "The app's Browser (browser.ts), handed to App and useHistory as browser, opens a visited page in a new browser window (openInNewWindow), where the engine loads it under its own network rules."
+    },
+    "programs": {
+      "domicile-app-host": {
+        "files": {
+          "src/index.tsx": 1
+        },
+        "why": "Starts the app host that serves History's data over stdin and stdout."
+      }
+    }
+  },
+  "private": true,
+  "scripts": {
+    "build:vite": "vite build",
+    "prepare": "panda codegen --log-level silent",
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.5"
+}

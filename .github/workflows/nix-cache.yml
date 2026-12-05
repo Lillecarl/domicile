@@ -3,15 +3,14 @@ name: Nix cache
 # Add the flake's packages at a commit to Domicile's Nix binary cache
 # (.github/scripts/nix-cache-push.sh). stable.yml calls this for each commit it
 # promotes, so a config pinned to `stable` substitutes Domicile instead of
-# building it.
+# building it, and nix-build.yml for each push to main, so a pull request
+# substitutes what it left unchanged.
+#
+# No `workflow_dispatch`: a dispatch from main passes `publish`'s branch rule
+# and would then run any commit's scripts with the signing key. To cache again
+# after a failure, re-run the calling run's job.
 on:
   workflow_call:
-    inputs:
-      ref:
-        description: The commit to cache
-        type: string
-        required: true
-  workflow_dispatch:
     inputs:
       ref:
         description: The commit to cache
@@ -28,6 +27,8 @@ permissions:
 jobs:
   push:
     runs-on: ubuntu-latest
+    # The cache's signing key is only in `publish`, which only main may use.
+    environment: publish
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +41,14 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
             accept-flake-config = true
+            # A download from Domicile's cache sometimes stalls. Resume it after 30 s
+            # without data, not nix's default 300 (seen costing 5-10 min a run).
+            stalled-download-timeout = 30
+            download-attempts = 10
+            # A stalled download stays stalled across its retries (same offset, no
+            # bytes) though the file downloads fine elsewhere: over HTTP/2 a retry can
+            # share the connection that stalled. Over HTTP/1.1 it gets its own.
+            http2 = false
       - run: .github/scripts/nix-cache-push.sh
         env:
           NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}

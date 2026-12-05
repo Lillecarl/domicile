@@ -1,0 +1,13 @@
+{
+  "description": "The Screenshot portal: a PNG of the desk or one pixel's color, and the shell's and agents' own screenshots, through the casting handle.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-screenshot",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

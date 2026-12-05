@@ -63,13 +63,21 @@ extension popups and other bubbles as them.
   the newest box, as a popup's do.
 - **The parent embeds it.** `domicile_surface_set_children` lists a surface's
   subsurfaces, bottom to top, in logical pixels from the top left of its crop.
-  The parent's next frame registers each one as its child sink with the
-  browser (`FrameSinkBroker::EmbedFrameSink`), allocates its `LocalSurfaceId`,
+  Each submit keeps the list set before it, so a frame held for its fence or
+  while viz is behind draws its own commit's subsurfaces, not the next
+  commit's. The parent's next frame registers each one as its child sink with
+  the browser (`FrameSinkBroker::EmbedFrameSink`), allocates its `LocalSurfaceId`,
   and draws it with a `viz::SurfaceDrawQuad`. The engine then reports the
   subsurface's `configure`, after which it takes frames.
 - **A change without a parent buffer** (a desync subsurface resized, hidden or
   destroyed) sends the parent's last frame again (`domicile_surface_redraw`).
   That frame answers no `frame_done` or `presented`.
+- **A new size is a new box.** A subsurface sizes itself (its buffer or
+  viewport), so its frame goes up at the box it is embedded at, and its parent
+  then embeds it at a new one. No client answers that box's `configure`, so
+  the compositor sends the subsurface's last frame again at it
+  (`domicile_surface_redraw`); a popup's too. Otherwise the frame stays
+  stretched or squeezed into the new box until the client commits again.
 - **Sync subsurfaces** show with their parent's commit: Smithay applies the
   transaction's commits children first, and the parent's frame embeds them.
 - **Nesting:** a subsurface's own subsurfaces are its children in turn.
@@ -92,7 +100,11 @@ extension popups and other bubbles as them.
 - **Check:** `guard-scrolling-bubble.sh` scrolls a window under a sync
   subsurface on `crux` and reads a monitor cast: each frame shows the
   subsurface at the window's content. Its control moves the subsurface a
-  frame late (`domicile-test-client --late-bubble`) and shows it off.
+  frame late (`test-client --late-bubble`) and shows it off.
+- **Check:** `guard-resized-bubble.sh` cuts a desync subsurface short by its
+  viewport alone, then draws it tall again, committing nothing between, and
+  reads a monitor cast: each settles at its new size. Its control cuts it
+  short with a stretched band (`test-client --stretched-bubble`).
 
 ## Synced frames
 
@@ -161,7 +173,7 @@ compositor names, and the page embeds that id in the same render as the move.
 
 A client can ask for its window to be laid out at a named place in the page,
 such as a slot in a panel (`domicile_anchor_v1`,
-`packages/domicile-compositor/protocols/domicile-anchor-v1.xml`). The page lays
+`platform/core/compositor/protocols/domicile-anchor-v1.xml`). The page lays
 it out with its own elements, so the window moves with them in the same frame.
 
 ```
@@ -264,9 +276,17 @@ about once a second, unless a cast shows it.
   arrives: not a close, and not its other windows' events. At most 16 are
   held per window; a client that commits without waiting gets the oldest
   back.
-- **Casts:** a hidden window that a cast shows holds nothing and is not
-  suspended, so the cast keeps its frame rate (`HeldFrames::cast`). When its
-  last cast ends, it is held and suspended again.
+- **Casts:** a hidden window that a cast shows is not suspended, and its
+  callbacks go out every `BEAT`, 1/60 s, the fastest a cast reads
+  (`HeldFrames::beat`), so the cast keeps its frame rate. Not as the engine
+  reports its frames: viz takes a frame no display draws at once, so the
+  client would draw hundreds of frames a second, and that load stalls viz past
+  the compositor's buffer deadline. When its last cast ends, it is held and
+  suspended again.
+- **Viz does not throttle them:** each window frame sets
+  `may_throttle_if_undrawn_frames = false` (`common/window_frame.h`).
+  Throttled, viz returns an undrawn frame's timing once a second, and the sink,
+  which counts a frame in viz until then, sends a frame a second.
 - **A new page** (`hello`) has hidden nothing, so every window is shown.
   Otherwise a shell that never reports boxes would leave them suspended.
 - **Cost:** a window shown again can take a frame or two to appear. Its
@@ -308,6 +328,30 @@ A client may draw its buffer turned to match a rotated monitor and say so with
   and `e2e-a-window-casts-to-pipewire.sh` casts one upright. No check covers a
   turned dmabuf, because none has a render node.
 
+## Opaque windows
+
+A window's quad is drawn opaque when its buffer has no alpha, or when its
+client declared the whole window opaque (`wl_surface.set_opaque_region`).
+Otherwise viz blends it, and draws the page's tiles under it in every frame
+the window changes.
+
+- **Compositor:** at each commit, `opaque_region.rs` checks the committed
+  region covers the window: its geometry clipped to the surface, as the crop
+  takes it. Its rectangles apply in order, so a subtracted one leaves a hole.
+  `domicile_surface_set_opaque` tells the engine of a change, and again when a
+  surface is brokered, as after an engine restart.
+- **Engine:** each submit keeps the answer set before it, as it keeps the
+  subsurfaces, and `SubmitNow` draws the quad with `contents_opaque` and no
+  blending.
+- **Why:** terminals draw into ARGB buffers and declare them opaque. Measured
+  on an Arc A380 at 2560x1440 (2026-12-01), with one character of a kitty
+  window changing ten times a second: viz drew the window's area three times a
+  frame (`--show-overdraw-feedback`), and the engine's GPU time per update was
+  ten times niri's for the same window (2.6% against 0.26% of the render
+  engine).
+- **Older engines** lack the symbol. The compositor logs an error and the
+  window blends.
+
 ## What is open
 
 ### A sibling submitted before a move
@@ -325,8 +369,8 @@ Translucent chrome above an `<app>` should blur the window beneath it.
   filter reads. At the pin, viz does not promote a quad under a backdrop
   filter, except protected content (`requires_overlay`). Source references:
   [ENGINE-FORK-CHROMIUM-NOTES.md](ENGINE-FORK-CHROMIUM-NOTES.md#backdrop-filters-and-overlay-promotion).
-- **The check:** `packages/domicile-engine/scripts/guard-css-and-resize.sh`
-  (run by `packages/domicile-engine/scripts/check-css-and-resize.sh` on `crux`) reruns
+- **The check:** `platform/core/engine/scripts/guard-css-and-resize.sh`
+  (run by `platform/core/engine/scripts/check-css-and-resize.sh` on `crux`) reruns
   `spike-css-page.html` with `?backdrop-filter=`.
   - Each test cell shows an `<app>` next to a `<div>`. With the filter on, both
     halves must still match.
@@ -346,7 +390,7 @@ Translucent chrome above an `<app>` should blur the window beneath it.
 A `wl_shm` client has no dmabuf. The compositor copies each frame into its own
 GBM buffer and submits that (`uploads.rs`, `shm_upload.rs`).
 
-- **Checks:** `guard-buffer-transform.sh` drives `domicile-test-client`, a
+- **Checks:** `guard-buffer-transform.sh` drives `test-client`, a
   `wl_shm` client, on `crux`'s render node (NVIDIA's proprietary driver), and
   finds its pixels on the page. That covers the GBM allocation and the
   browser's import: shm frames have no other path, and without a GBM device the
@@ -356,24 +400,30 @@ GBM buffer and submits that (`uploads.rs`, `shm_upload.rs`).
   previous commit in the same format, only the client's damage is uploaded.
   Smithay keeps a cached texture's format, so a new format at the same size
   skips the cache.
+- **Only what a GBM buffer misses is copied into it.** Each of a window's
+  buffers keeps the box that changed since it was last drawn (`Stale` in
+  `uploads.rs`), and a commit draws its damage plus that box. A new buffer,
+  unknown damage or a failed copy draws it whole. Copying the whole buffer
+  for a one-cell change cost 0.44 % of an Arc A380's render engine for foot at
+  10 Hz (2026-12-01).
 - **The copy is fenced, not waited for.** The compositor submits with the
-  draw's sync_file (`domicile_surface_submit_fenced`). The browser gives the
-  fence to the SharedImage (`FenceBuffer`, `UpdateSharedImage`) and returns a
-  sync token, which the engine puts on the frame's resource. Viz waits on the
-  token, and the GPU waits on the fence before the read.
+  draw's sync_file (`domicile_surface_submit_fenced`). The engine's thread
+  watches the sync_file and sends the frame to viz once it signals
+  (`fence_waits.cc`).
+  - Not the GPU: a GPU process whose EGL cannot import a sync_file skips the
+    fence's wait (`GLTexturePassthroughOzoneImageRepresentation::BeginAccess`)
+    and draws the copy half done. `guard-scrolling-bubble` fails on such a
+    frame.
   - The engine holds the surface's later submits behind a fenced one
     (`surface_submits.cc`), so frames reach viz in commit order.
-  - Each fenced frame costs the browser one synchronous flush to the GPU
-    process, to verify the token. Viz refuses an unverified one, and the
-    engine has no GPU channel to verify it.
-  - A refused fence drops the frame and releases the buffer.
+- **A buffer goes back only once viz's GPU drew from it.** Viz returns a
+  buffer with a sync token that passes when its last draw is issued. Without
+  GPU fences, a read's `EndAccess` (patch 0313) waits on the GPU, so the token
+  passes only once the draw is done; otherwise the compositor's next copy into
+  the buffer tears a draw still queued.
 - **The copy waits for the GPU on the Wayland thread** with an older engine,
   or a driver that cannot export a sync_file (no
   `EGL_ANDROID_native_fence_sync`).
-- Unverified: a GPU process without `EGL_ANDROID_native_fence_sync` skips the
-  fence's wait (`GLTexturePassthroughOzoneImageRepresentation::BeginAccess`),
-  as for exo, and may show an unfinished copy. No check reads a lit screen,
-  so torn shm frames on hardware are unmeasured.
 
 ### `wl_shm` clients on the CPU
 
@@ -387,7 +437,7 @@ a memfd of the window's (`memory_frames.rs`) and imports it with
 - The browser makes the memfd a software SharedImage
   (`DomicileCreateSharedImageForSoftwareCompositor`, patch `0136`). Viz reads
   it without a copy.
-- [`uploads.rs`](../../packages/domicile-compositor/src/uploads.rs) keeps a
+- [`uploads.rs`](../../platform/core/compositor/src/uploads.rs) keeps a
   memfd out until viz releases it, as for GPU buffers.
 - The whole frame is copied, since each memfd misses the frames shown from the
   others. A 1080p frame is 8 MB.
@@ -396,6 +446,16 @@ a memfd of the window's (`memory_frames.rs`) and imports it with
   to `wl_shm` too.
 - Window casts read dmabufs, so they miss these windows. Monitor casts read
   the engine's display capture and show them.
+
+### Single-pixel buffers
+
+A `wp_single_pixel_buffer_v1` is one color. The compositor copies it as a
+one-pixel `Argb8888` frame, on the GPU or in memory as a `wl_shm` frame, and
+the window's viewport stretches it (`single_pixel.rs`).
+
+- The copy skips the surface's shm texture, so the next `wl_shm` frame is
+  uploaded whole.
+- Window casts read the pixel as they read `wl_shm`.
 
 ### Damage
 

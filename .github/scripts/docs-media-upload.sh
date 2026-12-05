@@ -5,7 +5,7 @@
 #   .github/scripts/docs-media-upload.sh [dir]   # default: docs/media
 #
 # Each file goes under `<hash>/<name>`, the first 16 hex digits of its SHA-256
-# (`packages/site/src/media/mediaUrl.ts` builds the same URL). A key never
+# (`site/src/media/mediaUrl.ts` builds the same URL). A key never
 # changes what it holds, so the upload skips keys R2 has, never deletes, and
 # every deployed site keeps working.
 #
@@ -25,6 +25,11 @@ ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
 
 shopt -s nullglob
 for file in "$MEDIA"/*.png "$MEDIA"/*.mp4 "$MEDIA"/*.webm; do
+  # A symlink could point at anything on the machine, secrets among them.
+  if [ -L "$file" ] || [ ! -f "$file" ]; then
+    echo "::error::$file is not a plain file; not uploading it" >&2
+    exit 1
+  fi
   name="$(basename "$file")"
   key="$(sha256sum "$file" | cut -c1-16)/$name"
   if aws s3api head-object --bucket "$DOCS_MEDIA_R2_BUCKET" --key "$key" \

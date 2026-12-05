@@ -50,7 +50,11 @@ toplevel drew -> app_appeared app_id=app-1
 ## Window, monitor and region casts
 
 `DOMICILE_CAST_WINDOW=<title>` casts the first window that takes that title to
-PipeWire, without the ScreenCast portal. Use it to check the producer
+PipeWire, without the ScreenCast portal. Like every development switch
+(`src/dev_switches.rs`), it works only in a debug build (`cargo build`): a
+release build, which is what ships, never reads it, since it skips the user's
+choice of what to share. A new switch reads its variable through
+`dev_switch` too. Use it to check the producer
 (`src/casting/`) with any PipeWire consumer.
 
 ```sh
@@ -63,7 +67,7 @@ pw-link domicile-cast:capture_1 <consumer>:input_1   # without a session manager
 logical pixels. Both need an engine with display capture; a nested desktop's
 one monitor is its window. Without an engine, `DOMICILE_CAST_TEST_PATTERN=1`
 fills monitor and region casts with one color instead
-(`packages/e2e-harness/tests/e2e-a-monitor-casts-through-the-portal.sh` uses it).
+(`test/harnesses/e2e/tests/e2e-a-monitor-casts-through-the-portal.sh` uses it).
 
 The lines below are debug; run with `RUST_LOG=warn,domicile_compositor=debug`.
 
@@ -83,7 +87,7 @@ The lines below are debug; run with `RUST_LOG=warn,domicile_compositor=debug`.
 - The pointer is the built-in arrow. The engine draws the desk's pointer from
   its theme, so the compositor has no image of it.
 
-`packages/e2e-harness/tests/e2e-a-window-casts-to-pipewire.sh` runs this against its own
+`test/harnesses/e2e/tests/e2e-a-window-casts-to-pipewire.sh` runs this against its own
 `pipewire` daemon.
 
 ## Rendering pitfalls
@@ -137,7 +141,7 @@ The lines below are debug; run with `RUST_LOG=warn,domicile_compositor=debug`.
   prints every frame:
 
   ```sh
-  cargo run -p domicile-compositor --bin domicile-test-client -- --trace 2>&1 \
+  cargo run -p domicile-compositor --bin test-client -- --trace 2>&1 \
     | grep -v '^wl_buffer@'
   ```
 

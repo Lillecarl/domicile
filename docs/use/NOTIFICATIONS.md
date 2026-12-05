@@ -23,7 +23,7 @@ A site asks before it sends notifications. Change your answer in its
 
 Your config can list Gmail accounts and Google Messages at the top of the
 bell's panel, under **Inboxes**
-([how](../../packages/shell-manganese/docs/TOP-BAR.md#inboxes)).
+([how](../../shells/manganese/shell/docs/TOP-BAR.md#inboxes)).
 
 - Unread conversations are in a badge on each, and add to the bell's number
   until you read them. Gmail also shows how many conversations it has.

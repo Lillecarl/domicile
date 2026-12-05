@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Connor Prussin <connor@prussin.net>
+Date: Fri, 4 Dec 2026 19:37:08 +0000
+Subject: [PATCH] domicile: an agent's popup grabs nothing of the user's
+
+An agent opens a <select> in a browser window, and its list is a popup:
+RenderWidgetHostViewAura::InitAsPopup makes an aura menu window under the
+outermost page's view, which is the shell's, since a browser window is a
+<webview> guest. On Linux the popup takes the mouse capture
+(NeedsMouseCapture), and the shell's view hands it every key and filters
+its mouse for it (NeedsInputGrab). So the user's next click anywhere on
+the desk went to the agent's popup: it only closed it, and its press
+focused the guest that owns the popup, so the shell raised the agent's
+window under the user and the agent lost it. Until then the user's keys
+went to the agent's list.
+
+A popup whose page an agent's input last pressed or keyed in
+(content::SetDomicileAgentsPopupTest, which //chrome answers from
+WebViewGuest::agent_drove_last) now grabs none of it: no capture, and the
+shell's view is told of no popup child. The user's input goes where it
+always goes. The popup stays open for the agent until the user presses in
+its page, which closes it as upstream's WebFrameWidgetImpl does, or the
+agent closes it.
+
+A popup the user opened is untouched.
+
+scripts/guard-agent-popup.sh drives it.
+---
+ .../render_widget_host_view_aura.cc              | 16 +++++++++++++++-
+ .../renderer_host/render_widget_host_view_aura.h |  4 ++++
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
+index 9b7535d..46a1c8c 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
+@@ -37,6 +37,7 @@
+ #include "components/viz/common/surfaces/local_surface_id.h"
+ #include "content/browser/accessibility/browser_accessibility_state_impl.h"
+ #include "content/browser/bad_message.h"
++#include "content/browser/domicile/domicile_agent_input.h"
+ #include "content/browser/gpu/compositor_util.h"
+ #include "content/browser/renderer_host/delegated_frame_host_client_aura.h"
+ #include "content/browser/renderer_host/dip_util.h"
+@@ -486,6 +487,11 @@ void RenderWidgetHostViewAura::InitAsPopup(
+ 
+   popup_parent_host_view_ =
+       static_cast<RenderWidgetHostViewAura*>(parent_host_view);
++  // Domicile's engine fork. A popup an agent's input opened, such as a
++  // <select>'s list, grabs nothing of the user's: no capture, and its parent
++  // hands it neither the user's keys nor their clicks. Decided before
++  // SetPopupChild, which hands the parent's event handler its popup.
++  domicile_agents_popup_ = DomicileIsAgentsPopup(host());
+ 
+   // TransientWindowClient may be NULL during tests.
+   aura::client::TransientWindowClient* transient_window_client =
+@@ -3521,7 +3527,8 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
+ }
+ 
+ bool RenderWidgetHostViewAura::NeedsInputGrab() {
+-  return widget_type_ == WidgetType::kPopup;
++  // Domicile's engine fork: an agent's popup leaves the user's input alone.
++  return widget_type_ == WidgetType::kPopup && !domicile_agents_popup_;
+ }
+ 
+ bool RenderWidgetHostViewAura::NeedsMouseCapture() {
+@@ -4046,6 +4053,13 @@ void RenderWidgetHostViewAura::OnTextSelectionChanged(
+ void RenderWidgetHostViewAura::SetPopupChild(
+     RenderWidgetHostViewAura* popup_child_host_view) {
+   popup_child_host_view_ = popup_child_host_view;
++  // Domicile's engine fork: the event handler hands its popup child the
++  // user's keys and filters their mouse for it. An agent's popup gets none
++  // of them, so the handler is told of no popup.
++  if (popup_child_host_view && !popup_child_host_view->NeedsInputGrab()) {
++    event_handler_->SetPopupChild(nullptr, nullptr);
++    return;
++  }
+   event_handler_->SetPopupChild(
+       popup_child_host_view,
+       popup_child_host_view ? popup_child_host_view->event_handler() : nullptr);
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
+index c28c6b0..c2add49 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.h
++++ b/content/browser/renderer_host/render_widget_host_view_aura.h
+@@ -806,6 +806,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+   // again while inside shutdown, causing a double-free.
+   bool in_shutdown_;
+ 
++  // Domicile's engine fork: this is a popup an agent's input opened, which
++  // grabs none of the user's input. See InitAsPopup.
++  bool domicile_agents_popup_ = false;
++
+   // Prevents mutual recursion between `InternalSetBounds()` and
+   // `OnBoundsChanged()`:
+   //
+-- 
+2.43.0
+

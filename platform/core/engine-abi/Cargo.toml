@@ -1,0 +1,23 @@
+[package]
+name = "domicile-engine-abi"
+description = "The engine's C ABI as Rust, generated from domicile_engine.h, and the check that it only grows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "domicile-engine-abi-diff"
+path = "src/bin/domicile-engine-abi-diff.rs"
+
+[dependencies]
+# Reads the header with libclang, loaded at run time. Already built for the
+# `pipewire` crate's bindings.
+bindgen = { version = "0.72", default-features = false, features = ["runtime"] }
+# Reads what bindgen writes, to compare two headers' items.
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[lints]
+workspace = true

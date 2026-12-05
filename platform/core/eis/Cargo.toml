@@ -1,0 +1,25 @@
+[package]
+name = "domicile-eis"
+description = "The EIS server: emulated input from libei clients for RemoteDesktop and InputCapture, laid out on the desk and handed to the compositor."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# The recorded compositor and the libei clients that other crates' tests drive
+# the server with.
+testing = []
+
+[dependencies]
+# The Wayland loop the server runs on.
+calloop = "0.14"
+domicile-protocol = { path = "../protocol" }
+domicile-scene = { path = "../scene" }
+# The monotonic clock EIS frames carry.
+libc = "0.2"
+reis = { version = "0.7", features = ["calloop"] }
+tracing = "0.1"
+
+[lints]
+workspace = true

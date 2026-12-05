@@ -7,7 +7,7 @@ page never reads a window's pixels. Part of
 [WRITING-A-SHELL.md](WRITING-A-SHELL.md). Design:
 [MOTION.md](architecture/MOTION.md#shader-primitive).
 
-[`packages/shell-effects-example`](/packages/shell-effects-example) builds
+[`examples/shells/effects`](/examples/shells/effects) builds
 each of the [reference effects](architecture/MOTION.md#reference-effects)
 this way: smoke, cloth, swarm, liquid glass and a workspace cube. Its files
 are the examples this page names.
@@ -188,8 +188,9 @@ const failed = cloth.update(app, { points: new Float32Array(1700) });
 - An element's arrays hold at most 64 KiB across its effects.
 - It returns `Some(why)` for an array the effect does not have, or values that
   do not fit, and `None()` otherwise.
-- Set them from `requestAnimationFrame` while something moves. A compositor
-  animation of the filter keeps the last arrays the page set.
+- Set them from `requestAnimationFrame` while something moves, even while
+  a compositor animation of the filter runs: the animation draws with the
+  last arrays the page set.
 
 ## Animating on the compositor
 

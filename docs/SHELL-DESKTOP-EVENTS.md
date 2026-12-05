@@ -11,7 +11,7 @@ pixels. Each display is a rectangle in it.
 <!-- tab: React -->
 
 ```tsx
-import { useDisplays } from "@domicile-desktop/react/displays";
+import { useDisplays } from "@domicile-desktop/sdk-react/displays";
 
 // DomicileDisplay: { name, x, y, width, height, scale, modeWidth, modeHeight, refreshMhz, transform }
 const Bars = () =>
@@ -54,7 +54,7 @@ domicile.displays.on("change", show);
 - `theme.accent_color`, `contrast` and `reduced_motion` go to the settings
   portal and to the shell, as `domicile.appearance`'s `accentColor`,
   `highContrast` and `reducedMotion`, with a `change` event. `applyAppearance` in
-  `@domicile-desktop/component-library/appearance` applies them to the preset:
+  `@domicile-desktop/sdk-component-library/appearance` applies them to the preset:
   the `accent` token, the `_contrastHigh` condition and shortened animations.
 - `theme.icon_theme` goes to the settings portal, and draws the tray's and
   notifications' icons. `readIconTheme` and
@@ -83,7 +83,7 @@ update callback is too early:
 - Until `ready`, the screen shows the live page, and an `<app>` in it turns at
   once.
 
-`ThemeProvider` in `@domicile-desktop/component-library` runs the view
+`ThemeProvider` in `@domicile-desktop/sdk-component-library` runs the view
 transition. Implement its `ThemeSource.turnWindows` to call
 `domicile.theme.captured(theme)` and resolve on `windowschange` (see
 manganese's `theme/host-theme.ts`).
@@ -130,7 +130,7 @@ domicile.tray.activate(id, "primary"); // or "secondary", "context"
   ([SYSTEM-TRAY.md](/docs/architecture/SYSTEM-TRAY.md)).
 - `itemIsMenu` is the item's `ItemIsMenu`: open its menu on the primary
   button instead of sending `"primary"`.
-- Manganese's: [`tray/Tray.tsx`](/packages/manganese-bar-module-tray/src/Tray.tsx).
+- Manganese's: [`tray/Tray.tsx`](/shells/manganese/bar-modules/tray/src/Tray.tsx).
 
 ## Notifications
 
@@ -178,7 +178,7 @@ domicile.notifications.dismiss([id]);          // clear; the app is told
   a reply, not a plain action: pressing it never sends the key. Its `label`
   labels the reply.
 - Design: [NOTIFICATIONS.md](/docs/architecture/NOTIFICATIONS.md).
-  Manganese's: [`notifications/`](/packages/manganese-notifications/src/).
+  Manganese's: [`notifications/`](/shells/manganese/notifications/src/).
 
 ## Application dialogs
 
@@ -193,8 +193,8 @@ Either draw them or refuse them:
 <!-- tab: React -->
 
 ```tsx
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
-import { useDomicile } from "@domicile-desktop/react/domicile-provider";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
+import { useDomicile } from "@domicile-desktop/sdk-react/domicile-provider";
 
 // Put it anywhere in your shell.
 const Dialogs = () => <PortalDialogs domicile={useDomicile()} />;
@@ -222,7 +222,7 @@ domicile.portals.on("change", refuse);
 The full props, for a shell with monitors and keybindings of its own:
 
 ```tsx
-import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs";
+import { PortalDialogs } from "@domicile-desktop/manganese-portal-dialogs";
 
 <PortalDialogs
   domicile={domicile}
@@ -251,6 +251,9 @@ import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs
   `DynamicLauncher` with `PortalAnswer.DynamicLauncher(name)`. Pass
   `closedBrowsers` for browser windows you keep running but show as closed,
   such as a background inbox's; the window pickers leave them out.
+- Pass `dialogs` to draw some kinds yourself; `usePortalRequests` in
+  `@domicile-desktop/sdk-react/portals` draws none. See
+  [Choosing dialogs](PORTALS.md#choosing-dialogs).
 - The app list, the file picker, the account picture and the wallpaper
   preview read the system through `domicile.files` (desktop entries,
   `mimeapps.list`, directories, pictures).
@@ -265,7 +268,7 @@ import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs
   screen casts itself, as manganese's `Sharing` bar item does.
 - Dialogs and the indicator name an application by its desktop entry, with
   its icon, else by its app id; no app id is "An application".
-  `useApps` in `@domicile-desktop/component-library/useApps` does the same for
+  `useApps` in `@domicile-desktop/sdk-component-library/useApps` does the same for
   a shell's own UI, and `sourceName` in `./source-name` names a screen cast's
   sources.
 - `PortalDialogs` also fires the chords apps hold. `shellChords` are the
@@ -281,7 +284,7 @@ import { PortalDialogs } from "@domicile-desktop/component-library/PortalDialogs
 - The compositor refuses answers while the desktop is locked.
 - `portals.wallpaper` is the pictures applications set for the
   background and the lock screen, as paths; `usePortalWallpaper` in
-  `@domicile-desktop/component-library/usePortalWallpaper` is the hook.
+  `@domicile-desktop/sdk-component-library/usePortalWallpaper` is the hook.
   `usePictureUrl` in
-  `@domicile-desktop/component-library/usePictureUrl` turns a path into a URL
+  `@domicile-desktop/sdk-component-library/usePictureUrl` turns a path into a URL
   for an `<img>`.

@@ -1,0 +1,17 @@
+# Copyright 2026 Connor Prussin
+# SPDX-License-Identifier: MIT
+
+# Tests of the series' edits to viz's begin frame sources. Patch 0304 edits
+# DelayBasedTimeSource; //components/domicile:unit_tests runs these.
+source_set("unit_tests") {
+  testonly = true
+
+  sources = [ "begin_frame_time_unittest.cc" ]
+
+  deps = [
+    "//base",
+    "//base/test:test_support",
+    "//components/viz/common",
+    "//testing/gtest",
+  ]
+}

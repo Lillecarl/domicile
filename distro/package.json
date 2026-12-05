@@ -1,0 +1,22 @@
+{
+  "description": "How Domicile is packaged for distributions and Nix, and the tests of it.",
+  "devDependencies": {
+    "@domicile-desktop/test-runner": "workspace:*"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/distro",
+  "policy": {
+    "layer": "tool"
+  },
+  "private": true,
+  "scripts": {
+    "test:distro": "test-runner tests/distro-*.sh",
+    "test:nix": "test-runner tests/nix-*.sh",
+    "test:shell": "test-runner tests/test-*.sh"
+  },
+  "type": "module",
+  "version": "0.2.0"
+}

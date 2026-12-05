@@ -1,0 +1,41 @@
+{
+  "description": "`domicile mcp`: a Model Context Protocol server that drives the desk for an agent, over stdio, HTTP with OAuth, or the web through the relay.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/mcp",
+  "policy": {
+    "endpoints": {
+      "https://{}/mcp": {
+        "files": {
+          "src/web.rs": 1
+        },
+        "kind": "not-fetched",
+        "why": "The agent server's address on the user's relay host, given to agents to connect to. Domicile never fetches it."
+      },
+      "https://acme-v02.api.letsencrypt.org/directory": {
+        "kind": "fetched",
+        "why": "Let's Encrypt, which issues the certificate for a desktop's agent relay address when the user turns on remote agents."
+      },
+      "https://claude.ai/api/mcp/auth_callback": {
+        "kind": "not-fetched",
+        "why": "Test only (oauth.rs's #[cfg(test)] tests): Claude's OAuth redirect address, as a client would register it. Never fetched or opened."
+      },
+      "https://claude.ai/back": {
+        "kind": "not-fetched",
+        "why": "Test only (oauth.rs's #[cfg(test)] tests): a redirect address the agent server must refuse when a client registers it. Never fetched."
+      }
+    },
+    "layer": "platform",
+    "network": {
+      "files": {
+        "src/http.rs": 3,
+        "src/web.rs": 14
+      },
+      "why": "The agents' MCP server: listens for agents over HTTP, and dials the relay over TLS so agents elsewhere can reach this desk."
+    }
+  },
+  "private": true,
+  "version": "0.0.0"
+}

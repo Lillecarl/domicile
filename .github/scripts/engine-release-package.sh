@@ -76,7 +76,7 @@ OPTIONAL=(
 )
 
 REV="$(git rev-parse --short HEAD)"
-PIN="$(grep -v '^#' "$(dirname "$0")/../../packages/domicile-engine/CHROMIUM_PIN" | tr -d '[:space:]')"
+PIN="$(grep -v '^#' "$(dirname "$0")/../../platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
 
 # Named after the series, like the release tag (see engine-release-publish.sh),
 # using the same twelve characters. engine-series-stamp.sh computes it so the

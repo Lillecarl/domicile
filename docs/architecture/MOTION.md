@@ -12,7 +12,7 @@ Two pieces of work:
   then shader effects where they add something.
 
 Shaders make motion richer, not cheaper. Every manganese motion already runs
-on the compositor thread (`packages/animated-properties`). A shaded element
+on the compositor thread (`test/animated-properties`). A shaded element
 costs one more render pass.
 
 ## Shader primitive
@@ -131,6 +131,12 @@ app[data-closing] {
     rebuilds the filter in the next frame without a style recalc. A
     compositor animation of the filter keeps the arrays the page committed.
     An element's arrays hold at most 64 KiB.
+  - Under a compositor animation of the filter, Blink calls new arrays a
+    simple value and writes them straight to the cc effect node, as it does
+    opacity, keeping the node's filter values, which the animation owns
+    (patch 0284). Blink calls any other filter change under the animation
+    the animation's, and schedules no property tree update for it, so the
+    arrays would otherwise wait for an unrelated one.
   - `outset: "screen"` is the viewport's longer side.
   - A filter animation whose only pixel-moving filters are shader effects
     runs on the compositor when every keyframe has the same outsets, since
@@ -176,7 +182,7 @@ app[data-closing] {
 From a Hyprland setup on r/unixporn (frames: project files
 `shader-effects/reference-contact-*.png`). Domicile ships none of them as is;
 a shell can build each.
-[`packages/shell-effects-example`](/packages/shell-effects-example) builds
+[`examples/shells/effects`](/examples/shells/effects) builds
 smoke, cloth, swarm, liquid and cube.
 
 | Effect | What it does | Built with |
@@ -203,7 +209,7 @@ smoke, cloth, swarm, liquid and cube.
 - **From its cause.** A panel grows from its bar button, a dialog from the
   window that asked, a sent window toward its workspace in the switcher.
 - **Compositor only.** `transform`, `opacity`, `filter` and `clip-path`, as
-  `animated-properties` enforces. A sized animation becomes a transform.
+  `test-animated-properties` enforces. A sized animation becomes a transform.
 - **Reduced motion** keeps its fastest-duration override
   (`html[data-reduced-motion]`). Shader effects are off under it.
 - **Shader effects are on by default**, with a Settings switch
@@ -225,8 +231,8 @@ smoke, cloth, swarm, liquid and cube.
 | Motion | Today | Refined | Shader effect |
 |---|---|---|---|
 | Open | fade, scale 0.85 → 1 | `springs.smooth` scale from the launcher or the window that opened it | none |
-| Close | fade, scale 1 → 0.85 | `springs.snappy` | dissolve |
-| Tab open / close | grow from or shrink into the tab (0.15) | spring, tab edge as a faded layer (no `box-shadow` keyframes) | none |
+| Close | fade, scale 1 → 0.85 | `springs.snappy`, fade and scale to 0.95; a tab's contents close the same way | none |
+| Tab open | grow from the tab (0.15) | spring, tab edge as a faded layer (no `box-shadow` keyframes) | none |
 | Tab switch | crossfade | short directional slide plus crossfade | ripple wipe, optional |
 | Send to workspace | fade, scale 0.6 | fly to the target in the workspace switcher | genie into the chip |
 | Workspace switch | slide one width, `emphasized` | spring, reversible mid-slide | slight motion blur along the slide |
@@ -248,7 +254,7 @@ smoke, cloth, swarm, liquid and cube.
 | Surface | Today | Refined | Shader effect |
 |---|---|---|---|
 | Bar panels (quick settings, sound, network, notifications, cast, downloads) | `Popover`: fade, scale 0.96 | grow from the bar button with `springs.snappy` | none |
-| Panel drawers (`ListRow` details) | base-ui collapsible height | scale reveal (clip-path), content fade | none |
+| Panel drawers (`ListRow` details) | base-ui collapsible height | height on springs (main thread: a clip leaves the rows below jumping), content fade | none |
 | Launcher | `ModalDialog`: fade, rise, scale 0.96 | spring from the launcher button or screen center | frosted backdrop |
 | Dialogs (`ModalDialog`, `PageModal`, page requests) | fade, rise, scale 0.96 | spring from the asking window | none |
 | Slide-overs | slide from the edge | spring | none |
@@ -269,7 +275,7 @@ Starts after the next release.
 
 Tooling:
 
-- [ ] `springs.*` easing tokens in `component-library`'s preset, generated from
+- [ ] `springs.*` easing tokens in `sdk-component-library`'s preset, generated from
       spring parameters, with a unit test of the sampled curve
 - [x] a motion harness: manganese in Playwright, records frames of one motion,
       fails if any animation of it runs on the main thread
@@ -320,13 +326,12 @@ Shader primitive (engine):
       opened it
 - [x] guard on `crux` for CSS 3D transforms on `<app>`
       (`guard-app-3d-transform.sh`)
-- [x] `packages/shell-effects-example`: smoke, cloth, swarm, liquid and
+- [x] `examples/shells/effects`: smoke, cloth, swarm, liquid and
       cube, as proof each reference effect builds
 - [x] docs: `SHELL-SHADER-EFFECTS.md` with the API, costs and the timing note
 
 Shader effects in manganese:
 
-- [x] dissolve on close
 - [ ] genie on send to workspace (needs mesh effects)
 - [ ] wobbly drag (needs mesh effects)
 - [x] workspace switch motion blur, overview depth of field

@@ -25,7 +25,7 @@ Each package has its own version, set by changesets
    engine.
 
 `domicile` is the distribution packages' version. A change to the Rust
-crates, the engine or `packages/distro/` names it in its changeset.
+crates, the engine or `distro/` names it in its changeset.
 
 ## Release notes
 
@@ -58,8 +58,8 @@ Run **Publish packages** (`publish-packages.yml`) with `release` checked:
    its distribution (`distro-packages.yml`).
 3. Publishes to npm under `latest`.
 4. Adds the packages to the signed apt, rpm and pacman repositories on R2
-   (`release-repos.sh`, `packages/distro/repo.sh`).
-5. Commits `domicile-bin` to the AUR (`release-aur.sh`, `packages/distro/aur.sh`).
+   (`release-repos.sh`, `distro/repo.sh`).
+5. Commits `domicile-bin` to the AUR (`release-aur.sh`, `distro/aur.sh`).
 6. Tags `<package>@<version>` for each new version and `release-<time>`, then
    moves `release` (`release-tag.sh`).
 7. Moves `site` to the new `release` ([below](#the-site)).
@@ -118,23 +118,35 @@ Pick only commits that describe what is released.
 
 ## Protection
 
-Two repository rulesets keep what a release published from moving:
+Repository rulesets keep what a release published from moving. Only the
+`domicile-publish` GitHub App may bypass them, and only workflows on main
+hold its key:
 
-- **`release` branch:** restrict deletions, block force pushes. The release
-  only fast-forwards it.
-- **Release tags** (`release-*`, `*@*`): restrict updates and deletions. The
-  release only creates them.
+- **`stable`, `site` and `release` branches:** restrict updates and
+  deletions, block force pushes. The release fast-forwards them with the
+  app's token.
+- **Release tags** (`release-*`, `*@*`): restrict creations, updates and
+  deletions. The release creates them with the app's token.
 
 ## Secrets
 
+Every secret below lives in the `publish` environment, which only main may
+use, so no branch's workflow can read one.
+
 | Name | Kind | What |
 |---|---|---|
-| `DOMICILE_SIGNING_KEY` | secret | The armored GPG key that signs the repositories. Backed up in `pass` with its revocation certificate. |
+| `DOMICILE_SIGNING_KEY` | secret | The armored GPG key that signs the repositories, RSA so older rpm can read it, with no passphrase. Back it up with its revocation certificate. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | secret | An R2 token that reads and writes the bucket. |
 | `AUR_SSH_KEY` | secret | The AUR account's SSH key. |
+| `PUBLISH_APP_PRIVATE_KEY`, `PUBLISH_APP_CLIENT_ID` | secret, variable | The `domicile-publish` app, which pushes `stable`, `site`, `release` and the release tags. |
 | `R2_ACCOUNT_ID` | optional variable | Overrides the Cloudflare account. |
 | `DOMICILE_R2_BUCKET` | optional variable | Overrides the bucket, `domicile-packages`. |
 | `DOMICILE_REPO_URL` | optional variable | Overrides the bucket's public address, https://packages.domicile-desktop.com. |
+
+To change the signing key, put the new one in `DOMICILE_SIGNING_KEY`. The
+next release sees that `domicile.asc` changed, signs every package the
+repositories keep with the new key, and publishes it; its release notes tell
+users to download `domicile.asc` again.
 
 npm needs none: it trusts `publish-packages.yml` by name, which is why the
 release is in that workflow.

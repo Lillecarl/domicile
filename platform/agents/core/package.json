@@ -1,0 +1,13 @@
+{
+  "description": "The agents the desk lets in, such as one connected through `domicile mcp`, and the dialog that asks the user first.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/agents",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

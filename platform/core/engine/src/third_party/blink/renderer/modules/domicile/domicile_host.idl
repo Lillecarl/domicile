@@ -1,0 +1,837 @@
+// Copyright 2026 Connor Prussin
+// SPDX-License-Identifier: MIT
+
+// The desktop a shell is handed — the shell's control channel to the compositor.
+//
+// Not a web standard and not proposed as one. It exists in Domicile's engine
+// fork, on documents served over domicile://, and nowhere else.
+//
+// This is the typed surface rather than a message pipe: the page calls methods
+// and listens for events, and the wire protocol lives in the browser process.
+// The reason is that the protocol carries Spawn, and a page that cannot
+// construct a message cannot construct a malformed one. The cost, which is
+// real, is that adding a message means an engine release rather than editing a
+// TypeScript file.
+//
+[
+    Exposed=Window,
+    RuntimeEnabled=DomicileControlChannel,
+    SecureContext
+] interface DomicileHost : EventTarget {
+  // Run a command on the machine running the desktop.
+  //
+  // Sequence<DOMString> rather than a single string: splitting a command line
+  // is a shell's job and there is no shell in this path.
+  //
+  // `from` names where the launch started, such as "launcher"; the window
+  // that answers the launch's activation token carries it as `launchedFrom`.
+  [CallWith=ScriptState, RaisesException] undefined spawn(sequence<DOMString> command, optional DOMString from = "");
+
+  // Ask what in the compositor's index of the home matches `query`. Resolves
+  // with the answer. A newer call supersedes this one, which rejects with an
+  // AbortError: a launcher wants the answer to what is typed now.
+  //
+  // The compositor matches, and only what matched crosses: the index is the
+  // whole home, too large to send. See `domicile_host::file_search`. A file's
+  // contents are read with callSystem().
+  [CallWith=ScriptState, RaisesException] Promise<DomicileFileSearch> searchFiles(DOMString query);
+
+  // A system call: a file, a directory, a watch or a process. `request` is
+  // the call as JSON, such as `{"call":"read_file","path":"/sys/x"}`. Answered
+  // with `system` events whose `data` carries `id`. The compositor checks
+  // every call, the lock included. See docs/SHELL-SYSTEM-ACCESS.md and
+  // the SDK's `system` module, which is the way to call this.
+  [CallWith=ScriptState, RaisesException] undefined callSystem(
+      unsigned long id, DOMString request);
+
+  // Answer portal request `id`, which a `portalrequests` event listed.
+  // `answer` is JSON with a string `kind`, such as `{"kind":"access"}`. One
+  // that is not is dropped in the browser. The compositor checks the rest. See
+  // docs/PORTALS.md.
+  [CallWith=ScriptState, RaisesException] undefined answerPortalRequest(
+      unsigned long id, DOMString answer);
+
+  // A temporary change to the desk's config, until the desktop restarts or
+  // the config file changes that setting. `request` is JSON: a
+  // `set_config_override` with a `path` and the `value` as JSON text, a
+  // `reset_config_overrides` with `paths`, or a `which_config_overrides`.
+  // One of another type is dropped in the browser; the compositor checks the
+  // rest. Each is answered, in order, with a `configoverrides` event. See
+  // docs/SETTINGS.md#temporary-changes and the SDK's `config` module, which
+  // is the way to call this.
+  [CallWith=ScriptState, RaisesException] undefined changeConfig(
+      DOMString request);
+
+  // Put a row of the clipboard's history back on the clipboard.
+  //
+  // `entry` is an id `clipboard` lists. The compositor holds each row's full
+  // text, and the page sees only its preview. No answer: the next paste in any
+  // window is that row, served by the compositor. An id the history has since
+  // dropped sets nothing.
+  [CallWith=ScriptState, RaisesException] undefined copyClipboardEntry(unsigned long entry);
+
+  // Drop a row of the clipboard's history and the copy it holds.
+  //
+  // Removing the current row also empties the clipboard, so nothing pastes it
+  // again. No answer: the next `clipboard` leaves the row out. An id the
+  // history has since dropped removes nothing.
+  [CallWith=ScriptState, RaisesException] undefined removeClipboardEntry(unsigned long entry);
+
+  // Click an icon in the system tray, with the button `action` names.
+  //
+  // It names an icon `tray` lists and a button. What the click does is the
+  // application's. An id that names no icon now is a click that raced the
+  // application going away, and does nothing; an empty one throws.
+  [CallWith=ScriptState, RaisesException] undefined activateTrayItem(
+      DOMString id, DomicileTrayAction action);
+
+  // Clear notifications: ids `notifications` lists. Each application hears
+  // its notification was dismissed, and the next `notificationschanged`
+  // leaves them out. An id already gone is passed over.
+  [CallWith=ScriptState, RaisesException] undefined dismissNotifications(
+      sequence<unsigned long> ids);
+
+  // Press one of a notification's actions -- "default" for the notification
+  // itself. It names a notification and a key it offered. What the press does
+  // is the application's. An empty action throws.
+  [CallWith=ScriptState, RaisesException] undefined invokeNotificationAction(
+      unsigned long id, DOMString action);
+
+  // Send `text` from a notification's reply field: the field its
+  // "inline-reply" action stands for. The application hears it, if it offered
+  // the field.
+  [CallWith=ScriptState, RaisesException] undefined replyToNotification(
+      unsigned long id, DOMString text);
+
+  // Which window has the keyboard: the compositor's seat, and where the keys
+  // this page hears are sent. focusChrome() takes it back to the page.
+  [CallWith=ScriptState, RaisesException] undefined focusApp(DOMString appId);
+  [CallWith=ScriptState, RaisesException] undefined focusChrome();
+
+  // Say this page renders each window's `frame` as its `<app frame>`, until it
+  // loads again. Only then does the compositor sync a window's content with
+  // the moves of its popups. A page that sets `frame` some other way, such as
+  // always 0, would show a synced window's old frame. An <app> with no `frame`
+  // shows the newest.
+  [CallWith=ScriptState, RaisesException] undefined syncFrames();
+
+  // Put the pointer at a place in this page, in the page's own coordinates --
+  // the ones a PointerEvent reports as clientX/clientY.
+  //
+  // For focus that follows the cursor: when a key moves the focus, the shell
+  // moves the cursor too, or the next pointer event hands the focus back to
+  // whatever the pointer is still over. A page cannot otherwise move the
+  // pointer.
+  //
+  // Doubles because a place in a page is a CSS pixel, which is fractional. A
+  // coordinate outside this page is clamped to its own box -- what a page may
+  // move is the pointer over itself -- and NaN throws.
+  //
+  // The warp happens only while the pointer is over one of `onlyOver`, boxes
+  // in the same coordinates, and not over `unlessOver`. The page cannot see
+  // the pointer over a browser window's page; the browser process can.
+  [CallWith=ScriptState, RaisesException] undefined warpPointer(
+      double x, double y, sequence<DOMRectReadOnly> onlyOver,
+      optional DOMRectReadOnly? unlessOver = null);
+
+  // Ask a client to close. Not a kill -- the client decides, which is why a
+  // window can refuse and show a save dialog instead.
+  [CallWith=ScriptState, RaisesException] undefined closeApp(DOMString appId);
+
+  // Take a window from the agent seat holding it, as the user's click or key
+  // in it does: the agent lets go, and can't drive it until giveBack(). Does
+  // nothing to a window no agent holds.
+  [CallWith=ScriptState, RaisesException] undefined takeOver(DOMString appId);
+
+  // Let agents drive a window the user took again.
+  [CallWith=ScriptState, RaisesException] undefined giveBack(DOMString appId);
+
+  // Answer agent seat `seatId` asking for window `appId`
+  // (DomicileSeat.askingFor): `handOver` lets it drive the window, as
+  // giveBack() does one the user took; move the user's keyboard off the
+  // window first. Otherwise the user said not now. Does nothing once the
+  // seat no longer asks for it.
+  [CallWith=ScriptState, RaisesException] undefined answerAgent(
+      DOMString seatId, DOMString appId, boolean handOver);
+
+  // Say this page took the pointer for a window's `pointerConstraint`
+  // (`active`), as a pointer lock on its <app>, or let it go. Only once taken
+  // is the client told its pointer is locked or confined; letting go unlocks
+  // it. The compositor drops an answer for a window it is not offering one
+  // to.
+  [CallWith=ScriptState, RaisesException] undefined pointerConstrained(
+      DOMString appId, boolean active);
+
+  // Hold the pointer inside `boxes`, in this page's CSS pixels, for a window
+  // whose `pointerConstraint` is "confine": the pointer stops at their edges,
+  // even where a box reaches onto another monitor. An empty list lets go; so
+  // does this page going away. A later call replaces the boxes. Clipped to
+  // this page's own box.
+  //
+  // Resolves true once the pointer is held, and false where this engine does
+  // not move the pointer itself -- nested in another compositor, or headless
+  // -- or none of the boxes is on this page. The shell still answers
+  // `pointerConstrained` either way; the client's own motion stays its own.
+  // A box with a NaN or infinite edge throws.
+  [CallWith=ScriptState, RaisesException] Promise<boolean> confinePointer(
+      sequence<DOMRectReadOnly> boxes);
+
+  // Where the pointer is on the desk, in the shell page's CSS pixels, or null
+  // when it is off the desk. Over a browser window's page too, which this
+  // page cannot see the pointer over. `z` is 0 and `w` is 1.
+  [CallWith=ScriptState, RaisesException] Promise<DOMPointReadOnly?>
+      pointerPosition();
+
+  // Where the page put an <app>, in the page's CSS pixels. The client draws at
+  // the scale of the monitor holding most of that box. Layout still places the
+  // window; this only tells the compositor where it ended up.
+  [CallWith=ScriptState, RaisesException] undefined setAppBounds(
+      DOMString appId, double x, double y, double width, double height);
+
+  // Draw the desktop the other way round.
+  //
+  // Answered with `themechanged` to every chrome on the desk, this one
+  // included, so a shell renders from `theme` rather than from its own click.
+  //
+  // The theme lives in the compositor because it also answers the settings
+  // portal that GTK, Qt and Electron read a color scheme from. A theme kept in
+  // the page would leave client windows light while the shell went dark.
+  //
+  // A DomicileTheme rather than a DOMString, so a word that is not one of the
+  // two is refused at the call instead of at the socket -- see
+  // domicile_theme.idl.
+  [CallWith=ScriptState, RaisesException] undefined setTheme(
+      DomicileTheme theme);
+
+  // Offer a passphrase at a locked desk.
+  //
+  // While the desk is locked, the compositor passes nothing this page forwards
+  // to the Wayland seat, and this call is the only way to unlock it. The page
+  // still gets its own keys, so a lock screen can take a passphrase.
+  //
+  // Answered with `lockedchanged` to every chrome, and only when the desk
+  // unlocked. A wrong passphrase produces no event; the compositor logs it,
+  // without the passphrase. A shell clears its lock screen on `lockedchanged`,
+  // never on its own check, or anyone with the devtools could open it.
+  [CallWith=ScriptState, RaisesException] undefined unlock(DOMString passphrase);
+
+  // Lock the desk now, whoever is at it. Answered like unlock(): with
+  // `lockedchanged` to every chrome, and only when the desk actually shut.
+  [CallWith=ScriptState, RaisesException] undefined lock();
+
+  // This page's old frame is held for `theme`: turn the desk's windows now.
+  //
+  // Called from inside a shell's wipe, once the frame it wipes away from is
+  // captured, so that the wipe passes across windows that turn inside it
+  // rather than over windows that had already turned. Answered with a
+  // `windowsthemechanged` once every chrome has called it and the windows have
+  // had their chance to repaint -- or once the compositor stopped waiting.
+  [CallWith=ScriptState, RaisesException] undefined themeCaptured(
+      DomicileTheme theme);
+
+  // Route a key combination to the page rather than to the focused client, by
+  // name: `grabShortcut("Meta+Shift+l")`, in sway's grammar. The
+  // engine finds the key the keysym is on, from the keyboard the compositor
+  // describes, and finds it again whenever the layout changes. The press comes
+  // back as a `shortcut` event whose `chord` is this string -- pressed in a
+  // `<webview>` or on this page, where it is taken from the page.
+  //
+  // Throws a SyntaxError for a chord written wrong, and a NotFoundError for a
+  // keysym the keyboard cannot type; before any keyboard is described, that
+  // one is a console warning once it is.
+  //
+  // A modifier alone, `grabShortcut("Meta")` (or `Super`, `Alt`, `Ctrl`,
+  // `Shift`, in any spelling a chord takes), is a tap of it: either side's key
+  // pressed and let go with nothing else in between. Another key, a click, a
+  // scroll, a pinch, a touch or a touchpad gesture the shell takes makes it no
+  // tap, so `Meta+Return` and Super-dragging a window still work. Nor does a
+  // hold longer than `longestTap` milliseconds, 300 unless given, as on
+  // GNOME: Super held and let go does nothing. A tap comes back as a
+  // `shortcut` and then a `shortcutrelease` with `keyCode` 0, once the key is
+  // up. The engine hears it before any page or window does, and the key still
+  // reaches the focused client as it always did. `longestTap` means nothing
+  // to a chord.
+  [CallWith=ScriptState, RaisesException] undefined grabShortcut(
+      DOMString chord, optional boolean whileInhibited = false,
+      optional unsigned long longestTap = 300);
+
+  // Answer one grabShortcut() of that name. Once every grab of it is
+  // answered, its key reaches the focused client or site again, so two parts
+  // of a shell can grab one chord and each give it back. A chord not grabbed
+  // is a no-op. Throws a SyntaxError for a chord written wrong.
+  //
+  // While the window with the keyboard holds a shortcuts inhibitor
+  // (`DomicileWindow.inhibitsShortcuts`), a grabbed chord pressed on this
+  // page is its key, not a `shortcut`, unless a grab of it passed
+  // `whileInhibited`, as sway's `bindsym --inhibited` does.
+  [CallWith=ScriptState, RaisesException] undefined ungrabShortcut(
+      DOMString chord);
+
+  // Route a touchpad gesture to the page rather than to the window under the
+  // pointer, in sway's grammar without the direction: `swipe:3`, `pinch:4`,
+  // `hold`. A count left out is any of three fingers or more; two are the
+  // page's, for its scrolling, zoom and history. Or a touchscreen finger in
+  // from a display's edge: `edge:left`, `right`, `top` or `bottom`, or `edge`
+  // for any. Each phase comes back as a `gesture` event. Counted, like
+  // grabShortcut(). While the window with the keyboard holds a shortcuts
+  // inhibitor, a grabbed gesture fires nothing.
+  //
+  // Throws a SyntaxError for a gesture written wrong, or of fewer than three
+  // fingers.
+  [CallWith=ScriptState, RaisesException] undefined grabGesture(
+      DOMString gesture);
+
+  // Answer one grabGesture() of that name. A gesture not grabbed is a no-op.
+  // Throws a SyntaxError for a gesture written wrong.
+  [CallWith=ScriptState, RaisesException] undefined ungrabGesture(
+      DOMString gesture);
+
+  // Click an extension's action, popup or not: the extension is granted
+  // activeTab on the active tab, as a toolbar click grants it in Chrome. Then
+  // an action with no popup has its `action.onClicked` dispatched; one with a
+  // popup is the shell's to open, as a <webview> at the `popup` its
+  // `extensions` entry names, and is opened after this call.
+  //
+  // Handled by the browser process, not the compositor, over the tray's own
+  // pipe: see components/domicile/mojom/extension_tray.mojom. An id that
+  // names no extension with an action now is a click that raced an
+  // uninstall, and does nothing; an empty one throws.
+  [CallWith=ScriptState, RaisesException] undefined activateExtension(
+      DOMString id);
+
+  // Keep `keys`, each as `Ctrl+T`, from extensions, in place of those given
+  // before: a command bound to one has no keys, and the page gets them, then
+  // the shell. None are kept by default. Over the tray's pipe, as
+  // activateExtension().
+  [CallWith=ScriptState, RaisesException] undefined reserveExtensionKeys(
+      sequence<DOMString> keys);
+
+  // Run command `name` of extension `id`, one of `extensionCommands`, as its
+  // keys do in Chrome: the extension is granted activeTab on the active tab
+  // and hears `commands.onCommand`. The action's own command,
+  // `_execute_action`, runs the action, and is `extensionpopuprequested`
+  // when the action has a popup. A command that is gone does nothing; an
+  // empty id or name throws. Over the tray's pipe, as activateExtension().
+  [CallWith=ScriptState, RaisesException] undefined runExtensionCommand(
+      DOMString id,
+      DOMString name);
+
+  // The items extension `id` adds to its action's menu (chrome.contextMenus),
+  // matched now, as JSON: an array of entries as DomicileBrowserWindow.menu's,
+  // `[]` for none. Over the tray's pipe, as activateExtension(). An empty id
+  // throws.
+  [CallWith=ScriptState, RaisesException] Promise<DOMString> extensionMenu(
+      DOMString id);
+
+  // Run entry `item`, the `id` of one in the newest extensionMenu(), on the
+  // active tab: its extension is granted activeTab there and hears
+  // `contextMenus.onClicked`. An entry of an older menu does nothing.
+  [CallWith=ScriptState, RaisesException] undefined runExtensionMenuItem(
+      long item);
+
+  // Show the actions of browser profile `profile`'s extensions in
+  // `extensions`, and have activateExtension() click them there, on the
+  // active tab of its pages: as Chrome's toolbar shows its window's
+  // profile's. A shell names the profile of the page it last focused. The
+  // default profile's until called, and while `profile` loads; one the desk
+  // does not have shows the default's. Each entry's `profile` says which it
+  // is. Over the tray's pipe, as activateExtension(). An empty id throws.
+  [CallWith=ScriptState, RaisesException] undefined setExtensionsProfile(
+      DOMString profile);
+
+  // Switch installed extension `id` on or off, as chrome://extensions does.
+  // Resolves once switched; `installedExtensions` and `extensions` follow.
+  // Rejects with an OperationError saying why, in words to show, when it is
+  // not. Over the tray's pipe, as activateExtension().
+  [CallWith=ScriptState, RaisesException] Promise<undefined>
+      setExtensionEnabled(DOMString id, boolean enabled);
+
+  // Set each of `settings` present on installed extension `id`, or none.
+  // Rejects with an OperationError saying why, in words to show: a setting
+  // the extension cannot use, one the desk's config sets (its `configured`),
+  // or a site that is not a host. Throws a TypeError for a `siteAccess` that
+  // is not one of its three, or `sites` without "specific_sites".
+  [CallWith=ScriptState, RaisesException] Promise<undefined>
+      configureExtension(DOMString id, DomicileExtensionSettings settings);
+
+  // Uninstall extension `id`, as its user would. Rejects with an
+  // OperationError saying why, in words to show: one the config installed
+  // (its `fromConfig`) is only the config's to remove.
+  [CallWith=ScriptState, RaisesException] Promise<undefined>
+      uninstallExtension(DOMString id);
+
+  // No input forwarding: an <app> sends its client what lands on it, and the
+  // page's keys go to the window with the keyboard. See HTMLAppElement.
+
+  // A grabbed shortcut fired, as a DomicileShortcutEvent.
+  attribute EventHandler onshortcut;
+
+  // A shortcut that fired was let go: its key came up, or one of its
+  // modifiers did, wherever the keyboard is. As a DomicileShortcutEvent.
+  attribute EventHandler onshortcutrelease;
+
+  // A phase of a grabbed gesture, as a DomicileGestureEvent.
+  attribute EventHandler ongesture;
+
+  // A client asked for the keyboard, as a DomicileAppEvent naming it; nothing
+  // has moved. The shell answers by calling focusApp(), or does not, which
+  // refuses it.
+  attribute EventHandler onfocusrequested;
+
+  // The screens of the desktop.
+  //
+  // An attribute rather than an event payload, so a component that mounts
+  // after the description arrived can still read it.
+  //
+  // Null until the compositor has described the desktop, and an empty array
+  // for a desktop with no screens. A shell renders these differently: null
+  // means wait, empty means there is no screen. The compositor always
+  // describes at least one output; the `domicile` daemon sends the empty one.
+  //
+  // A different array after every `displayschanged`: the compositor sends the
+  // whole desktop on each change.
+  readonly attribute FrozenArray<DomicileDisplay>? displays;
+
+  // The desktop changed: a screen arrived or left, a display was resized, or
+  // its density moved. Read `displays` for what it is now.
+  attribute EventHandler ondisplayschanged;
+
+  // Every client window on the desktop, in the order they appeared: what the
+  // compositor has said about each so far. Reading it binds the channel, and
+  // the compositor announces the windows already running as it does, so a
+  // shell that reads late misses nothing -- it reads, then listens for
+  // `windowschanged`. A different array after every change, for `displays`'s
+  // reason.
+  readonly attribute FrozenArray<DomicileWindow> windows;
+
+  // A window appeared, closed, or changed: its title, size, limits, cursor or
+  // popup placement. Read `windows` for what they are now.
+  attribute EventHandler onwindowschanged;
+
+  // The window holding the keyboard, or null when the shell's page holds it.
+  readonly attribute DOMString? focusedWindow;
+
+  // The compositor said where the keyboard is: `focusedWindow` may have
+  // changed. Every time, and once after the windows already running are
+  // replayed to a page that has just connected -- which is how a page tells a
+  // window opened now from one that was running.
+  attribute EventHandler onfocusedwindowchanged;
+
+  // The desk's state, as attributes. Each is what the compositor last said,
+  // null until it has said anything, and a bare `<name>changed` event says it
+  // moved: a shell reads, then listens, and one that listens late misses
+  // nothing. See platform/sdk/core/README.md.
+  readonly attribute FrozenArray<DomicileClipboardEntry>? clipboard;
+  attribute EventHandler onclipboardchanged;
+  // The agent seats, each with a pointer and keyboard of its own. The user's
+  // seat isn't listed: it holds every window no agent seat does.
+  readonly attribute FrozenArray<DomicileSeat>? seats;
+  attribute EventHandler onseatschanged;
+  readonly attribute FrozenArray<DomicileTrayItem>? tray;
+  attribute EventHandler ontraychanged;
+  readonly attribute FrozenArray<DomicileNotification>? notifications;
+  attribute EventHandler onnotificationschanged;
+  readonly attribute FrozenArray<DomicileExtension>? extensions;
+  attribute EventHandler onextensionschanged;
+  // An extension called `action.openPopup()`, as a
+  // DomicileExtensionPopupEvent. The shell opens the popup it names as it
+  // opens a clicked action's. Not held for a late listener: a popup the user
+  // did not see asked for is not one to open later.
+  attribute EventHandler onextensionpopuprequested;
+  // Every extension with commands (chrome.commands), as JSON: an array of its
+  // `id`, `name`, `profile` and `commands`, each with its `name`,
+  // `description`, `keys` (`Ctrl+Shift+L`, or empty for none) and whether
+  // they are `global`. Those of the profile setExtensionsProfile() named.
+  // Null until the browser says.
+  readonly attribute DOMString? extensionCommands;
+  attribute EventHandler onextensioncommandschanged;
+  // The keys of an extension's command were pressed in a page: a MessageEvent
+  // whose `data` is the extension's `id`, the command's `name` and the page's
+  // `profile`, as JSON. The engine runs the command on that page, unless this
+  // has a listener: the shell then does, by runExtensionCommand().
+  attribute EventHandler onextensioncommandpressed;
+  // Every extension installed in the shell's profile, switched on or off,
+  // with its settings, for a menu that manages them. Null until the browser
+  // lists them, which it does as soon as this page listens. No [SameObject],
+  // for `displays`' reason.
+  readonly attribute FrozenArray<DomicileInstalledExtension>? installedExtensions;
+  // Fires when one is installed, uninstalled, switched on or off, or
+  // reconfigured, or its icon loads.
+  attribute EventHandler oninstalledextensionschanged;
+  readonly attribute boolean? idle;
+  attribute EventHandler onidlechanged;
+  readonly attribute boolean? locked;
+  attribute EventHandler onlockedchanged;
+  readonly attribute DomicileTheme? theme;
+  attribute EventHandler onthemechanged;
+  readonly attribute DomicileTheme? windowsTheme;
+  attribute EventHandler onwindowsthemechanged;
+  // The compositor seat's modifiers, which count only keys forwarded to a
+  // client. Read a page's own key events instead; see "Reading held
+  // modifiers" in platform/sdk/core/docs/ELEMENTS.md.
+  readonly attribute boolean? altKey;
+  readonly attribute boolean? ctrlKey;
+  readonly attribute boolean? shiftKey;
+  readonly attribute boolean? metaKey;
+  attribute EventHandler onmodifierschanged;
+  // The config's accent color, contrast and reduced motion, which the
+  // settings portal also serves applications. `accentColor` is "#rrggbb", or
+  // null where the config leaves it to the shell. `highContrast` and
+  // `reducedMotion` are null until the compositor says.
+  readonly attribute DOMString? accentColor;
+  readonly attribute boolean? highContrast;
+  readonly attribute boolean? reducedMotion;
+  attribute EventHandler onappearancechanged;
+  // The config's `shell_options` as JSON text: the values of the options the
+  // shell declares. Null until the compositor says. Text rather than an
+  // object, so the page parses it against its own declaration; see the SDK's
+  // `watchShellOptions`.
+  readonly attribute DOMString? shellOptions;
+  attribute EventHandler onshelloptionschanged;
+
+  // The desk's browser windows, oldest first. Null until the browser lists
+  // them, which it does as soon as this page listens. The browser holds each
+  // page; draw one with `<webview window="id">`. A shell loaded over this one
+  // gets the same windows and pages. See
+  // components/domicile/mojom/browser_windows.mojom.
+  //
+  // A window a program opens (`domicile open-url`, a page's target="_blank",
+  // an extension) appears here in the next `browserwindowschanged`. No
+  // [SameObject], for `displays`' reason.
+  readonly attribute FrozenArray<DomicileBrowserWindow>? browserWindows;
+
+  // Fires when a window opens, closes, navigates or changes title. Read
+  // `browserWindows` for the current list.
+  attribute EventHandler onbrowserwindowschanged;
+
+  // A MessageEvent whose `data` is the ids of the windows whose pages may be
+  // unloaded, hidden longest first, as a JSON array. Fires every few seconds
+  // while the computer is short of memory. The engine unloads the first one's
+  // page, unless this has a listener: the shell then decides, by
+  // discardBrowserWindow().
+  attribute EventHandler onbrowsermemoryshort;
+
+  // The desk's browser profiles, in the config's order: sets of sign-ins,
+  // site data and extensions, as the config's `browser.profiles` names them.
+  // Null until the browser lists them. No [SameObject], for `displays`'
+  // reason. See docs/architecture/BROWSER-PROFILES.md.
+  readonly attribute FrozenArray<DomicileBrowserProfile>? browserProfiles;
+
+  // Fires when a profile is added, removed, renamed or recolored, the
+  // defaults move, a site is pinned, or an extension is installed,
+  // uninstalled or switched in one. Read `browserProfiles` for the current
+  // list.
+  attribute EventHandler onbrowserprofileschanged;
+
+  // Opens a browser window at `url`, for the shell's own UI such as a `+`
+  // button or a launcher. It appears in the next `browserwindowschanged`. A
+  // domicile:// address shows blocked, as in a <webview>.
+  //
+  // `partition` gives its page storage of its own, as a <webview>'s
+  // `partition` attribute does. Throws TypeError for "persist:" with no name.
+  //
+  // `profile` opens it in that browser profile, one of `browserProfiles`;
+  // empty for the one `url`'s site opens in (browserProfileFor). A profile
+  // the desk no longer has opens in the default one.
+  [CallWith=ScriptState, RaisesException] undefined openBrowserWindow(
+      USVString url,
+      optional DOMString partition = "",
+      optional DOMString profile = "");
+
+  // Opens a private browser window at `url`, as openBrowserWindow does, in
+  // the default private profile; see DomicileBrowserWindow's `isPrivate`. To
+  // open one in another private profile, name it to openBrowserWindow.
+  [CallWith=ScriptState, RaisesException] undefined openPrivateBrowserWindow(
+      USVString url);
+
+  // Opens an app window at `url`, as `domicile open --app` does, for a
+  // shell's own launcher. It appears in the next `browserwindowschanged` with
+  // `isApp` set and `appId`. A domicile:// address shows blocked, as in a
+  // <webview>.
+  //
+  // `reuse` says what to do when an app window with `appId` is open: "new"
+  // opens another, "focus" brings the oldest such window to the front, as
+  // its page's window.focus() would, and "navigate" also loads `url` in it.
+  // The browser matches the window, so two quick calls never open two.
+  // Throws TypeError for another `reuse`, and for "focus" or "navigate" with
+  // no `appId`.
+  //
+  // `profile` opens a new window in that browser profile, one of
+  // `browserProfiles`; empty for the one `url`'s site opens in
+  // (browserProfileFor), as for openBrowserWindow.
+  [CallWith=ScriptState, RaisesException] undefined openAppWindow(
+      USVString url, optional DOMString appId = "",
+      optional DOMString reuse = "new", optional DOMString profile = "");
+
+  // How many elements in browser window `id`'s main document match the CSS
+  // `selector`, as a <webview>'s countMatches() counts them. A hidden window
+  // answers. Throws SyntaxError for a selector that does not parse. Rejects
+  // with InvalidStateError for an unknown window, and when the page gave no
+  // number, as when it navigated first.
+  [CallWith=ScriptState, RaisesException] Promise<long>
+      countBrowserWindowMatches(DOMString id, DOMString selector);
+
+  // Clicks the first shown element in browser window `id`'s main document that
+  // matches the CSS `selector`, as a <webview>'s clickMatch() clicks it. A
+  // hidden window is clicked too. Resolves whether an element matched. Throws
+  // SyntaxError for a selector that does not parse. Rejects with
+  // InvalidStateError for an unknown window, and when the page gave no answer,
+  // as when it navigated first.
+  [CallWith=ScriptState, RaisesException] Promise<boolean>
+      clickBrowserWindowMatch(DOMString id, DOMString selector);
+
+  // Closes window `id`; it leaves the next `browserwindowschanged`. A page
+  // with a `beforeunload` handler may first ask to stay, as a `domicile-dialog`
+  // on its <webview>; Cancel keeps the window. An unknown id does nothing.
+  [CallWith=ScriptState, RaisesException] undefined closeBrowserWindow(
+      DOMString id);
+
+  // Unloads window `id`'s page to free its memory. Its history and scroll
+  // stay, and it loads again when a <webview> next shows the window; what was
+  // typed into it is not kept. Throws TypeError for an empty id. An unknown
+  // window, one a <webview> shows, an extension's popup window, a DevTools
+  // window, and an app module's or Electron app's do nothing.
+  [CallWith=ScriptState, RaisesException] undefined discardBrowserWindow(
+      DOMString id);
+
+  // Moves window `id`'s page to browser profile `profile`, one of
+  // `browserProfiles`, as a new page under the same id: the window keeps its
+  // place, its <webview> shows the new page, and its back and forward list
+  // comes along as addresses. The page reloads; what was typed into it is
+  // not kept. Throws TypeError for an empty id or profile. An unknown window
+  // or profile, or an app window, does nothing: the shell's lists may be a
+  // change behind.
+  [CallWith=ScriptState, RaisesException] undefined reopenBrowserWindow(
+      DOMString id, DOMString profile);
+
+  // The browser profile `url` opens in: the most specific of the config's
+  // `browser.sites` that matches it, else the default profile. The engine
+  // routes every new window and every page the user takes to another site
+  // by this. Throws TypeError for a `url` that is no address.
+  [CallWith=ScriptState, RaisesException] Promise<DOMString>
+      browserProfileFor(USVString url);
+
+  // The site that routes `url` to its profile: the entry of the config's
+  // `browser.sites`, or of the sites the user pinned, that browserProfileFor
+  // matched. Empty when none did, so it opens in the default profile.
+  // Throws TypeError for a `url` that is no address.
+  [CallWith=ScriptState, RaisesException] Promise<DOMString>
+      browserSiteFor(USVString url);
+
+  // Opens `site` in browser profile `profile` from now on, kept across
+  // restarts; the default profile unpins it. `site` is a host, `*.host`, or
+  // a host and path, as the config's `browser.sites` keys are; it shows in
+  // the profile's `pinnedSites` from the next `browserprofileschanged`.
+  // Pages already open stay where they are. Throws TypeError for an empty
+  // site or profile. Rejects with an OperationError saying why for a site
+  // the config's sites name, which only the config changes, for one that is
+  // no such key, and for a profile the desk does not have.
+  [CallWith=ScriptState, RaisesException] Promise<undefined> pinBrowserSite(
+      DOMString site, DOMString profile);
+
+  // Switches extension `id` on or off in browser profile `profile`, kept
+  // across restarts: it runs in that profile's pages, or nowhere in them, and
+  // keeps its data while off. The profile's `enabledExtensions` shows it from
+  // the next `browserprofileschanged`. Throws TypeError for an empty profile
+  // or id. Rejects with an OperationError saying why for a profile the desk
+  // does not have or has not loaded, an extension it does not have, and one
+  // in its `lockedExtensions`, which only the config switches.
+  [CallWith=ScriptState, RaisesException] Promise<undefined>
+      setBrowserProfileExtensionEnabled(
+          DOMString profile, DOMString id, boolean enabled);
+
+  // The user clicked entry `command` of window `id`'s menu bar
+  // (DomicileBrowserWindow.menu); its Electron app runs the entry. Throws a
+  // TypeError for a `command` below 1. A window that closed meanwhile, or has
+  // no menu, does nothing.
+  [CallWith=ScriptState, RaisesException] undefined clickBrowserWindowMenu(
+      DOMString id, long command);
+
+  // The user chose entry `command` (its `id`) of the popup menu window `id`
+  // shows (DomicileBrowserWindow.popupMenu), or put it away with nothing
+  // chosen for 0. Throws a TypeError for a negative `command`. A window that
+  // closed meanwhile, or shows no popup menu, does nothing.
+  [CallWith=ScriptState, RaisesException] undefined answerBrowserWindowPopupMenu(
+      DOMString id, long command);
+
+  // The shell made browser window `id` maximized, minimized and fullscreen as
+  // these say, whether or not its app asked (DomicileBrowserWindow.
+  // wantsMaximized and the rest). An Electron app's window tells its app of
+  // each change; any other window, or one that closed meanwhile, does
+  // nothing.
+  [CallWith=ScriptState, RaisesException] undefined setBrowserWindowState(
+      DOMString id, boolean maximized, boolean minimized, boolean fullscreen);
+
+  // The user answered the message box window `id` shows
+  // (DomicileBrowserWindow.messageBox) with button `response`, an index into
+  // its `buttons`, leaving its checkbox `checkboxChecked`. Throws a TypeError
+  // for a negative `response`. A window that closed meanwhile, or shows no
+  // box, does nothing.
+  [CallWith=ScriptState, RaisesException] undefined answerBrowserWindowMessageBox(
+      DOMString id, long response, boolean checkboxChecked);
+
+  // The TVs the desktop can cast to: the Google Cast receivers the browser
+  // finds, by name. Null until the browser lists them, which it does as soon
+  // as this page listens; empty when the profile turns casting off. No
+  // [SameObject], for `displays`' reason. See
+  // components/domicile/mojom/cast_sinks.mojom.
+  readonly attribute FrozenArray<DomicileCastSink>? castSinks;
+
+  // Fires when a TV appears or goes, or a cast to one starts or ends. Read
+  // `castSinks` for the current list.
+  attribute EventHandler oncastsinkschanged;
+
+  // Casts the desktop to TV `id`: its picture is what the desktop's ScreenCast
+  // portal picks, which asks this page, and its sound is the desktop's.
+  // Resolves with the cast's route, which the TV's `route` shows from the
+  // next `castsinkschanged`, once the TV takes it. Rejects with an
+  // OperationError saying why, in words to show, when it does not.
+  [CallWith=ScriptState, RaisesException] Promise<DOMString> startCasting(
+      DOMString id);
+
+  // Stops cast `route`; its TV's `route` is null in the next
+  // `castsinkschanged`. An unknown route does nothing.
+  [CallWith=ScriptState, RaisesException] undefined stopCasting(
+      DOMString route);
+
+  // The desk's downloads, oldest first: each one a browser window's page
+  // started while the browser runs, until removeDownload() or
+  // clearDownloads(). Null until the browser lists them, which it does as soon
+  // as this page listens. No [SameObject], for `displays`' reason. See
+  // components/domicile/mojom/downloads.mojom.
+  readonly attribute FrozenArray<DomicileDownload>? downloads;
+
+  // Fires when a download starts, progresses, finishes, fails, or leaves the
+  // list. Read `downloads` for the current list.
+  attribute EventHandler ondownloadschanged;
+
+  // Cancels download `id`; it leaves the next `downloadschanged`. An unknown
+  // id, or one no longer in progress, does nothing.
+  [CallWith=ScriptState, RaisesException] undefined cancelDownload(
+      DOMString id);
+
+  // Removes download `id` from `downloads`. The file stays. A download in
+  // progress, or an unknown id, does nothing.
+  [CallWith=ScriptState, RaisesException] undefined removeDownload(
+      DOMString id);
+
+  // Removes every download not in progress from `downloads`. The files stay.
+  [CallWith=ScriptState, RaisesException] undefined clearDownloads();
+
+  // The videos in picture-in-picture, oldest first: each one a page's
+  // `requestPictureInPicture()` or its video controls' button, until it
+  // leaves picture-in-picture. Null until the browser lists them, which it
+  // does as soon as this page listens. Show one with
+  // `<app picture-in-picture="id">`. No [SameObject], for `displays`'
+  // reason. See components/domicile/mojom/picture_in_picture.mojom.
+  readonly attribute FrozenArray<DomicilePictureInPictureVideo>? pictureInPictureVideos;
+
+  // Fires when a video enters or leaves picture-in-picture, plays, pauses,
+  // or changes shape or controls. Read `pictureInPictureVideos` for the
+  // current list.
+  attribute EventHandler onpictureinpicturevideoschanged;
+
+  // Acts on video `id`, as its controls do. "back-to-page" and "close" end
+  // picture-in-picture; it leaves the next `pictureinpicturevideoschanged`.
+  // An unknown id does nothing.
+  [CallWith=ScriptState, RaisesException] undefined
+      actOnPictureInPictureVideo(DOMString id,
+                                 DomicilePictureInPictureAction action);
+
+  // Moves video `id` to `seconds` in, as its progress bar does. Throws
+  // RangeError for a negative time. An unknown id does nothing.
+  [CallWith=ScriptState, RaisesException] undefined
+      seekPictureInPictureVideo(DOMString id, double seconds);
+
+  // Says video `id` is shown `width` by `height` CSS pixels big; its page
+  // hears it as its PictureInPictureWindow's size. An unknown id does
+  // nothing.
+  [CallWith=ScriptState, RaisesException] undefined
+      resizePictureInPictureVideo(DOMString id,
+                                  unsigned long width,
+                                  unsigned long height);
+
+  // Compiles `init` in the GPU process as shader effect `name`, which
+  // `filter: domicile-shader(name, …)` and `backdrop-filter` then draw. Its
+  // fragment program's children are `uniform shader content` and the
+  // images, its first uniform `uniform float2 size`, then the function's
+  // numbers in order, at most 16 floats, then its arrays, which
+  // updateShaderEffect() sets. A `vertex` program makes it a mesh effect.
+  //
+  // Resolves with how many numbers it takes. Rejects with an OperationError
+  // whose message is the compiler's. A second register of `name` replaces
+  // the first. Throws a RangeError for a negative outset.
+  //
+  // Handled by the browser process, over its own pipe: see
+  // components/domicile/mojom/shader_effects.mojom.
+  [CallWith=ScriptState, RaisesException] Promise<unsigned long>
+      registerShaderEffect(DOMString name, DomicileShaderEffectInit init);
+
+  // Sets array `uniform` of shader effect `name` for `element`'s filters to
+  // `values`, and the rest of that array to zero; the element draws them in
+  // its next frame. An element's arrays hold at most 64 KiB. Throws a
+  // NotFoundError for an unknown effect or array, and a RangeError for too
+  // many values.
+  [RaisesException] undefined updateShaderEffect(Element element,
+                                                 DOMString name,
+                                                 DOMString uniform,
+                                                 Float32Array values);
+
+  // Sends `method`, "GET" or "POST", to `url` from the browser process with
+  // the cookies of browser profile `profile`, one of `browserProfiles`, or
+  // for an empty one the default profile's, so a bar item can read a site
+  // the user is signed in to. A POST sends `body`, as a
+  // same-origin CORS request from `url`'s own origin.
+  // Resolves with the response, whatever its status. Rejects with a
+  // NetworkError for a network failure or a refusal: an address that is not
+  // https, another method, a GET with a body, a `Cookie` or `Origin` header
+  // or one the browser sets itself, or a locked desk. A GET follows redirects on https
+  // only, and one that leaves the origin drops `headers`; a POST follows
+  // none.
+  //
+  // With `sapisidHashOrigin`, an https origin such as
+  // "https://mail.google.com", the browser also sends the `Authorization:
+  // SAPISIDHASH` header Google's first-party APIs take, computed from the
+  // SAPISID cookie, and follows no redirect. The page never sees the cookie.
+  //
+  // Also rejects with a NetworkError for a profile the desk does not have,
+  // or a private one, which keeps no sign-ins to fetch with.
+  //
+  // Handled by the browser process, over its own pipe: see
+  // components/domicile/mojom/shell_fetch.mojom.
+  [CallWith=ScriptState, RaisesException] Promise<DomicileFetchResponse>
+      fetchWithCookies(USVString url,
+                       DOMString method,
+                       sequence<DomicileFetchHeader> headers,
+                       USVString? body,
+                       DOMString? sapisidHashOrigin,
+                       optional DOMString profile = "");
+
+  // An answer to callSystem(), as a MessageEvent whose `data` is the
+  // compositor's `system_reply`, `system_event` or `system_end` line.
+  attribute EventHandler onsystem;
+
+  // Every unanswered portal request, as a MessageEvent whose `data` is the
+  // compositor's `portal_requests` line. Fired on every change. A listener
+  // added later is sent the latest line, so a shell that listens late still
+  // sees pending dialogs.
+  attribute EventHandler onportalrequests;
+
+  // An answer to changeConfig(), as a MessageEvent whose `data` is the
+  // compositor's `config_overrides` line: every temporary change after it,
+  // and why it was refused if it was.
+  attribute EventHandler onconfigoverrides;
+
+  // The compositor exited and a new one took over. Fired after every window
+  // of the old one has closed and every system call it had has ended with
+  // `compositor_gone`; the new one's windows and desk state follow. The page's
+  // size and density go to the new one on their own, and the SDK's watches
+  // listen again. Wayland clients do not survive a compositor: their windows
+  // open again only if something starts them.
+  attribute EventHandler oncompositorreplaced;
+
+  // The engine dropped a shader effect, as a MessageEvent whose `data` is
+  // its name: the GPU process went while drawing it, which a hung effect
+  // does. Its filters draw nothing until it is registered again.
+  attribute EventHandler onshadereffectlost;
+};

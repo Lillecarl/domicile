@@ -1,0 +1,11 @@
+{
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Downloads the page a browser window shows twice, once with saveAs false and once naming no saveAs, for guard-extension-download.sh.",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "manifest_version": 3,
+  "name": "Domicile extension download guard",
+  "permissions": ["downloads", "tabs"],
+  "version": "1"
+}

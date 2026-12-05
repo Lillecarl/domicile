@@ -20,13 +20,13 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
 
 | Piece | Where |
 |---|---|
-| Wire types: `HostMessage::Tray`, `ChromeMessage::ActivateTrayItem`, `TrayItem`, `TrayAction` | `packages/domicile-protocol` |
-| Item properties → title, image, hidden; the `Registry`; pixmap → PNG | `packages/domicile-host/src/tray.rs`, `png.rs` |
-| D-Bus: watcher, host name, signals, clicks | `packages/domicile-compositor/src/tray.rs` |
+| Wire types: `HostMessage::Tray`, `ChromeMessage::ActivateTrayItem`, `TrayItem`, `TrayAction` | `platform/core/protocol` |
+| Item properties → title, image, hidden; the `Registry`; pixmap → PNG | `platform/core/host/src/tray.rs`, `png.rs` |
+| D-Bus: watcher, host name, signals, clicks | `platform/core/compositor/src/tray.rs` |
 | `tray` attribute, `activateTrayItem()` | `components/domicile/mojom/control_channel.mojom`, `modules/domicile/domicile_tray_*`, patch 0063 |
 | SDK: `DomicileTrayItem`, `tray`, `activateTrayItem`; `TrayItem`, `TrayAction` | `@domicile-desktop/sdk/domicile-host`, `@domicile-desktop/sdk/tray` |
 | Menus: `watchMenu` reads, follows and clicks an item's dbusmenu | `@domicile-desktop/sdk/dbusmenu` |
-| Manganese tray: one reorderable row shared with extension actions, with a menu of every icon to pin or unpin it; menus drawn with `ContextMenu`, entry icons looked up with `@domicile-desktop/system-apps/app-icons` | `packages/manganese-bar-module-tray/src/` |
+| Manganese tray: one reorderable row shared with extension actions, with a menu of every icon to pin or unpin it; menus drawn with `ContextMenu`, entry icons looked up with `@domicile-desktop/system-apps/app-icons` (`domicile.apps.icons`) | `shells/manganese/bar-modules/tray/src/` |
 
 ## Key decisions
 
@@ -36,14 +36,15 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
   connection; pages have none. The desktop portal in `portals/` works the
   same way.
 - **The compositor sends the full tray** on every change and on connect, as it
-  does for `clipboard`. `Host::set_tray` sends nothing when nothing changed.
+  does for `clipboard`. `DesktopState::set_tray` sends nothing when nothing changed.
 - **Icons are sent as `data:` URLs.**
   - Named icons are looked up at 16 pixels, scale 2, in the item's
     `IconThemePath`, then in the config's `theme.icon_theme`, its parents and
-    `hicolor` (`status`, `apps`, `devices`, `panel`), as
-    `domicile_host::icon_theme` reads their `index.theme`. A reload that
-    changes the theme redraws every icon. Notification icons use the same
-    lookup.
+    `hicolor` (`status`, `apps`, `devices`, `panel`), then as
+    `<name>-symbolic`, as `domicile_xdg::icon_theme` reads their
+    `index.theme`. A reload that changes the theme redraws every icon.
+    Notification icons and a shell's `domicile.apps.icons` use the same
+    lookup, `domicile_host::named_icons`.
   - Pixmaps are encoded as uncompressed (stored-deflate) PNGs, with no new
     dependency.
 - **Items are keyed by their `Id`.** The bus name changes every run; the `Id`
@@ -64,8 +65,10 @@ shell menu ─ domicile.dbus.call / match ──────▶ compositor ─�
     within 10 seconds, as a notification press does (`activation::invites`).
   - A shell's D-Bus call clicking a menu entry (`com.canonical.dbusmenu`
     `Event` `clicked`, as "Show Slack" is) gets the same, for the item on the
-    call's bus (`tray::menu_clicked`). The token is minted before the call
-    runs.
+    call's bus (`tray::menu_clicked`). The click is a call on another bus
+    connection, which the bus doesn't order after the token's, so the call
+    waits until the item answers `ProvideXdgActivationToken` (at most 3
+    seconds), or the hand-off is refused or has no tray.
 - **Reads never block the D-Bus worker.** Each `GetAll` runs on its own thread,
   because a call waits as long as its application does.
   - An item has at most one read in flight. Signals during a read cause one

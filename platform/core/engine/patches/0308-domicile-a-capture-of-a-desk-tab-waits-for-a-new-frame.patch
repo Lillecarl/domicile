@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Wed, 2 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a capture of a desk tab waits for a new frame, not
+ the next one
+
+tabs.captureVisibleTab copied the tab's surface with CopyFromSurface, which
+waits for the page's next frame. A page in a <webview> draws only when it
+changes, so a capture of an idle desk tab never answered: Claude in
+Chrome's GIF recorder hung each action for 60 seconds and recorded no
+frame. DevTools' Page.captureScreenshot, which works there, asks the page
+to draw first.
+
+WebContentsCaptureClient::CaptureAsync now copies through
+content::CopyDomicileViewAfterRedraw (src/content/browser/domicile), which
+does what DevTools does: RenderWidgetHostImpl::GetSnapshotFromBrowser from
+the surface, cut to the asked rect.
+
+Verified: not built. Headless guards cannot draw a guest to a display, so
+this is checked on a desk.
+---
+ .../browser/api/web_contents_capture_client.cc  | 17 +++++++----------
+ 1 file changed, 7 insertions(+), 10 deletions(-)
+
+diff --git a/extensions/browser/api/web_contents_capture_client.cc b/extensions/browser/api/web_contents_capture_client.cc
+index 0984744..7e28ed1 100644
+--- a/extensions/browser/api/web_contents_capture_client.cc
++++ b/extensions/browser/api/web_contents_capture_client.cc
+@@ -11,7 +11,7 @@
+ #include "base/syslog_logging.h"
+ #include "base/types/expected_macros.h"
+ #include "build/chromeos_buildflags.h"
+-#include "components/viz/common/frame_sinks/copy_output_result.h"
++#include "content/public/browser/domicile_desk.h"
+ #include "content/public/browser/render_widget_host.h"
+ #include "content/public/browser/render_widget_host_view.h"
+ #include "content/public/browser/web_contents.h"
+@@ -79,15 +79,12 @@ WebContentsCaptureClient::CaptureResult WebContentsCaptureClient::CaptureAsync(
+     }
+   }
+ 
+-  view->CopyFromSurface(
+-      source_rect,        // An empty rect will capture the entire surface.
+-      gfx::Size(),        // Capture the entire surface.
+-      base::TimeDelta(),  // No timeout.
+-      // `result` contains device-level detail.
+-      base::BindOnce([](const content::CopyFromSurfaceResult& result) {
+-        // TODO(crbug.com/466199824): Update callsite to handle error case.
+-        return result.value_or(viz::CopyOutputBitmapWithMetadata()).bitmap;
+-      }).Then(std::move(callback)));
++  // Domicile's engine fork: copy once the page has drawn a new frame, as
++  // DevTools' screenshots do. A page in a <webview> draws only when it
++  // changes, and a plain CopyFromSurface waits for its next frame, so a
++  // capture of an idle desk tab never answered.
++  content::CopyDomicileViewAfterRedraw(*view, source_rect,
++                                       std::move(callback));
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   SYSLOG(INFO) << "Screenshot taken";
+-- 
+2.43.0
+

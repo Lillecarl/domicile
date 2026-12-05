@@ -1,0 +1,13 @@
+{
+  "description": "The handle that starts and stops screen casts and takes screenshots on the compositor's Wayland thread, and what it carries.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/casting",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

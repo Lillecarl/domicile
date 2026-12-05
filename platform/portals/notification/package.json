@@ -1,0 +1,13 @@
+{
+  "description": "The Notification portal: notifications from sandboxed applications, into the desk's notification history.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-notification",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

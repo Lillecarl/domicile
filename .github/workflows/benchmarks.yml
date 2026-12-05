@@ -3,7 +3,7 @@ name: Benchmarks
 # Measures Domicile against other desktops in identical VMs: memory and CPU at
 # rest, with Slack and a browser, and with an editor too. Started by hand only,
 # as it signs in to the Slack test workspace with this repository's secrets.
-# See packages/benchmarks/README.md.
+# See tools/benchmarks/README.md.
 on:
   workflow_dispatch:
     inputs:
@@ -37,13 +37,26 @@ jobs:
   github:
     if: inputs.host == 'github'
     runs-on: ubuntu-latest
+    # The Slack bench account's cookie lives in the main-only environment,
+    # out of reach of any branch's workflow.
+    environment: publish
     # 3 workloads x 3 boots x ~10 minutes, plus building the VM.
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         desktop: ${{ fromJSON(inputs.desktops) }}
+    env:
+      # Never in a script itself: the dispatcher writes them, and this job
+      # holds the `publish` environment's secrets.
+      DESKTOP: ${{ matrix.desktop }}
+      RUNS: ${{ inputs.runs }}
     steps:
+      - name: Check the inputs
+        run: |
+          [[ "$RUNS" =~ ^[1-9][0-9]?$ ]] || { echo "runs is not a count: $RUNS" >&2; exit 1; }
+          [[ "$DESKTOP" =~ ^[a-z0-9-]+$ ]] || { echo "not a desktop: $DESKTOP" >&2; exit 1; }
+
       - uses: actions/checkout@v7
 
       # A VM image of a full desktop's closure doesn't fit beside the
@@ -64,10 +77,18 @@ jobs:
             experimental-features = nix-command flakes
             system-features = nixos-test benchmark big-parallel kvm
             accept-flake-config = true
+            # A download from Domicile's cache sometimes stalls. Resume it after 30 s
+            # without data, not nix's default 300 (seen costing 5-10 min a run).
+            stalled-download-timeout = 30
+            download-attempts = 10
+            # A stalled download stays stalled across its retries (same offset, no
+            # bytes) though the file downloads fine elsewhere: over HTTP/2 a retry can
+            # share the connection that stalled. Over HTTP/1.1 it gets its own.
+            http2 = false
 
-      - run: nix build --print-build-logs .#benchmarks.drivers.${{ matrix.desktop }} -o driver
+      - run: nix build --print-build-logs ".#benchmarks.drivers.$DESKTOP" -o driver
 
-      - run: nix run .#benchmarks.run -- ${{ matrix.desktop }} ./driver results ${{ inputs.runs }}
+      - run: nix run .#benchmarks.run -- "$DESKTOP" ./driver results "$RUNS"
         env:
           BENCH_SLACK_WORKSPACE: ${{ secrets.BENCH_SLACK_WORKSPACE }}
           BENCH_SLACK_COOKIE: ${{ secrets.BENCH_SLACK_COOKIE }}
@@ -89,6 +110,7 @@ jobs:
     # config/machines/crux/domicile-ci.nix. Safe only while fork pull
     # requests need approval, and this workflow is started by hand anyway.
     runs-on: [self-hosted, crux]
+    environment: publish
     # 6 desktops x ~90 minutes.
     timeout-minutes: 720
     permissions:
@@ -124,8 +146,10 @@ jobs:
       - name: Run every desktop
         run: |
           set -uo pipefail
+          [[ "$RUNS" =~ ^[1-9][0-9]?$ ]] || { echo "runs is not a count: $RUNS" >&2; exit 1; }
           failed=()
           for desktop in $(nix shell --inputs-from . nixpkgs#jq -c jq -r '.[]' <<<"$DESKTOPS"); do
+            [[ "$desktop" =~ ^[a-z0-9-]+$ ]] || { echo "not a desktop: $desktop" >&2; exit 1; }
             if ! nix build --print-build-logs ".#benchmarks.gpuDrivers.$desktop" -o "driver-$desktop" ||
               ! nix run .#benchmarks.run -- "$desktop" "./driver-$desktop" "results/$desktop" "$RUNS"; then
               failed+=("$desktop")
@@ -174,12 +198,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+        # Not from the Actions cache: any job on main can write it.
+        with:
+          no-cache: true
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:
           pattern: benchmark-*
           path: results
-      - run: bun packages/benchmarks/src/main.ts results | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: bun tools/benchmarks/src/main.ts results | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: benchmark-summary

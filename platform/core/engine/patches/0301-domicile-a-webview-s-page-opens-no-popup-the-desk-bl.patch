@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 29 Nov 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a webview's page opens no popup the desk blocks
+
+Chrome's popup blocker, in ChromeContentBrowserClient::CanCreateWindow,
+asks a PopupBlockerTabHelper, which no <webview> guest has, so every
+window a guest's page opened was let through, clicked or not.
+domicile::MayOpenWindow refuses, where the page's profile blocks
+popups, one opened without a click and one the lists' `$popup` rules
+name, and lists it for the shell, which may open it after all; so
+window.open() returns null, as in Chrome. See
+components/domicile/browser/popup_blocking.h.
+
+The bindings also build DomicileBlockedPopup, the dictionary
+HTMLWebViewElement.blockedPopups() lists them as.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ chrome/browser/chrome_content_browser_client.cc          | 9 +++++++++
+ .../blink/renderer/bindings/generated_in_core.gni        | 2 ++
+ third_party/blink/renderer/bindings/idl_in_core.gni      | 1 +
+ 3 files changed, 12 insertions(+)
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index b73b58a..4756a1a 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -11,6 +11,7 @@
+ #include "chrome/browser/domicile/domicile_identity_dialog.h"
+ #include "chrome/browser/domicile/domicile_picture_in_picture.h"
+ #include "components/domicile/browser/force_dark.h"
++#include "components/domicile/browser/popup_blocking.h"
+ #include "components/domicile/browser/shell_origin.h"
+ #include "components/domicile/browser/shell_source.h"
+ #include "components/domicile/browser/shell_url_loader_factory.h"
+@@ -4700,6 +4701,14 @@ bool ChromeContentBrowserClient::CanCreateWindow(
+   }
+ #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE) && BUILDFLAG(ENABLE_GUEST_VIEW)
+ 
++  // DOMICILE: Chrome's popup blocker below needs a tab helper no <webview>
++  // guest has, so it lets every window a guest's page opens through.
++  // Domicile's refuses one opened without a click, and one the lists'
++  // `$popup` rules name. See components/domicile/browser/popup_blocking.h.
++  if (!domicile::MayOpenWindow(*opener, target_url, referrer, user_gesture)) {
++    return false;
++  }
++
+ #if BUILDFLAG(ENABLE_PLATFORM_APPS)
+   if (target_url.SchemeIs(extensions::kExtensionScheme)) {
+     // Intentionally duplicating |registry| code from above because we want to
+diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
+index b569b09..858303e 100644
+--- a/third_party/blink/renderer/bindings/generated_in_core.gni
++++ b/third_party/blink/renderer/bindings/generated_in_core.gni
+@@ -208,6 +208,8 @@ generated_dictionary_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_quad_init.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_rect_init.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_rect_init.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_blocked_popup.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_blocked_popup.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_history.cc",
+diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
+index 91cd59f..487d6a3 100644
+--- a/third_party/blink/renderer/bindings/idl_in_core.gni
++++ b/third_party/blink/renderer/bindings/idl_in_core.gni
+@@ -480,6 +480,7 @@ static_idl_files_in_core = [
+   "//third_party/blink/renderer/core/html/domicile/domicile_identity_provider.idl",
+   "//third_party/blink/renderer/core/html/domicile/domicile_history.idl",
+   "//third_party/blink/renderer/core/html/domicile/domicile_history_entry.idl",
++  "//third_party/blink/renderer/core/html/domicile/domicile_blocked_popup.idl",
+   "//third_party/blink/renderer/core/html/html_geolocation_element.idl",
+   "//third_party/blink/renderer/core/html/html_head_element.idl",
+   "//third_party/blink/renderer/core/html/html_heading_element.idl",

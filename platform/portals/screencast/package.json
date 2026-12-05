@@ -1,0 +1,13 @@
+{
+  "description": "The ScreenCast portal: an application casts windows, monitors or regions it picks; and the shell's screen recordings, which share its picker. Both through the casting handle.",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "license": "MIT",
+  "name": "@domicile-desktop/portal-screencast",
+  "policy": {
+    "layer": "platform"
+  },
+  "private": true,
+  "version": "0.0.0"
+}

@@ -1,7 +1,7 @@
 name: Distro packages
 
-# Build the Debian, RPM and Arch packages (`packages/distro/build.sh`) and their signed
-# repositories (`packages/distro/repo.sh`), install each from its repository in its
+# Build the Debian, RPM and Arch packages (`distro/build.sh`) and their signed
+# repositories (`distro/repo.sh`), install each from its repository in its
 # distribution's container (`distro`' `test:distro`), and publish them
 # as `packages-latest` in cprussin/domicile-builds when stable.yml calls this
 # for a commit it promoted.
@@ -11,12 +11,12 @@ name: Distro packages
 on:
   pull_request:
     paths:
-      - packages/distro/**
+      - distro/**
       - flake.nix
       - flake.lock
-      - packages/domicile-engine/engine-*.nix
-      - packages/check-runner/**
-      - packages/distro/**
+      - platform/core/engine/engine-*.nix
+      - test/runner/**
+      - distro/**
       - .github/scripts/distro-packages-publish.sh
       - .github/workflows/distro-packages.yml
   workflow_call:
@@ -37,29 +37,15 @@ on:
         description: Version the packages as a prerelease of what changesets gave them
         type: boolean
         default: false
-  # To publish again after a failure: the commit stable.yml promoted, and
-  # `publish`.
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: The commit to package
-        type: string
-        required: true
-      publish:
-        description: Publish the packages as packages-latest
-        type: boolean
-        default: false
-      release:
-        description: Version the packages as changesets did, not by commit time
-        type: boolean
-        default: false
-      prerelease:
-        description: Version the packages as a prerelease of what changesets gave them
-        type: boolean
-        default: false
+  # No `workflow_dispatch`: a dispatch from main passes `publish`'s branch rule
+  # and would then run any commit's scripts with DOMICILE_BUILDS_TOKEN. To
+  # publish again after a failure, re-run stable.yml's failed jobs.
 
+# A call's group is its caller's run's: a release and a dry run of one commit
+# each build, and neither evicts the other while it waits. A push or pull
+# request evicts only an older one of its ref.
 concurrency:
-  group: distro-packages-${{ inputs.ref || github.ref }}
+  group: distro-packages-${{ inputs.ref && format('{0}-{1}', inputs.ref, github.run_id) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -83,8 +69,11 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
+      # On a pull request only: any job on main can write the Actions cache,
+      # and a release ships these binaries.
       - uses: Swatinem/rust-cache@v2
-      - run: packages/distro/binaries.sh binaries
+        if: github.event_name == 'pull_request'
+      - run: distro/binaries.sh binaries
       - uses: actions/upload-artifact@v7
         with:
           name: binaries
@@ -106,7 +95,7 @@ jobs:
         with:
           name: binaries
           path: binaries/
-      - run: packages/distro/build.sh binaries distro-out
+      - run: distro/build.sh binaries distro-out
         env:
           DOMICILE_RELEASE: ${{ inputs.release && '1' || '' }}
           DOMICILE_PRERELEASE: ${{ inputs.prerelease && '1' || '' }}
@@ -114,9 +103,9 @@ jobs:
       # Releases sign with the real key.
       - name: Make the signed repositories
         run: |
-          mapfile -t tools < <(sed -n 's/^\([a-z]\)/nixpkgs#\1/p' packages/distro/repo-tools)
+          mapfile -t tools < <(sed -n 's/^\([a-z]\)/nixpkgs#\1/p' distro/repo-tools)
           nix shell --inputs-from . "${tools[@]}" --command sh -c \
-            'DOMICILE_SIGNING_KEY="$(packages/distro/repo-test-key.sh)" packages/distro/repo.sh distro-out distro-repo'
+            'DOMICILE_SIGNING_KEY="$(distro/repo-test-key.sh)" distro/repo.sh distro-out distro-repo'
       - uses: actions/upload-artifact@v7
         with:
           name: repo
@@ -149,6 +138,10 @@ jobs:
           name: repo
           path: distro-repo/
       - uses: oven-sh/setup-bun@v2
+        # The Actions cache on a pull request only: any job on main can write
+        # it, and these checks pass what a release ships.
+        with:
+          no-cache: ${{ github.event_name != 'pull_request' }}
       # Absolute: turbo runs the check from its package.
       - run: bun run turbo run test:distro
         env:
@@ -157,8 +150,10 @@ jobs:
 
   publish:
     needs: installs
-    if: inputs.publish
+    if: github.event_name != 'pull_request' && inputs.publish
     runs-on: ubuntu-latest
+    # DOMICILE_BUILDS_TOKEN is only in `publish`, which only main may use.
+    environment: publish
     steps:
       - uses: actions/checkout@v7
         with:

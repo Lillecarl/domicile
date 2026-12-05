@@ -14,6 +14,21 @@ claude mcp add domicile -- domicile mcp
 
 Other agents that run on your computer take the same command, `domicile mcp`.
 
+## Codex
+
+Add your desktop to Codex, the app or the CLI, as a local server in
+`~/.codex/config.toml`:
+
+```toml
+[mcp_servers.domicile]
+command = "domicile"
+args = ["mcp"]
+```
+
+Use this rather than a ChatGPT connector when Codex runs on your desktop. A
+connector's calls go through OpenAI's servers and take about 4 seconds each.
+The local server answers in about a tenth of a second.
+
 ## claude.ai and ChatGPT
 
 1. Open **Settings**, then **Agents**, and turn on **Connect from the web**.
@@ -23,7 +38,8 @@ Other agents that run on your computer take the same command, `domicile mcp`.
    - **claude.ai**: add it as a custom connector.
    - **ChatGPT**: turn on **Developer mode** in **Settings › Apps › Advanced
      settings**, then **Create** an app with the address as its MCP server
-     URL and OAuth to sign in.
+     URL and OAuth to sign in. For Codex on your desktop, use the
+     [local server](#codex) instead.
 4. Connect. Your desktop asks whether to let it sign in: click **Allow** if
    it shows the same number as your browser.
 
@@ -51,7 +67,14 @@ less, or **Stop** to end it. **Stop all** ends every session.
 
 A window the agent is using has a violet ring with the agent's name, and its
 pointer is violet with its name too. The pill's panel lists the windows it's
-using now: **Take over** makes one yours.
+using now: **Take over** makes one yours, and so does clicking, touching or
+typing in it. Moving the pointer over it, scrolling it, or switching windows
+past it with the keyboard leaves it with the agent.
+
+Agents usually work on a workspace you aren't on, so they stay out of your
+way, unless what you asked is better done in front of you. Their windows keep
+working there while you can't see them, and a violet dot on the workspace's
+number in the bar shows an agent is working there.
 
 **Settings › Agents** lists every agent connected or remembered. **Stop** ends
 it, **Forget** makes it ask again, and **Sign out** makes an agent on the web
@@ -72,12 +95,20 @@ ask to sign in again.
   replaces what you copied, and what it copies stays out of your clipboard
   history.
 - An app or browser window you're using is yours. Click or type in one the
-  agent is using and it lets go at once. The window says **Yours now**, and
-  the agent waits until you click **Give back**. **Close** hides the note and keeps
-  the window yours, and the pill's panel can still give it back.
+  agent is using and it lets go at once. A banner on the window says
+  **You're using this window**, the agent's pill turns amber and says
+  **Paused**, and the agent waits until you click **Give back**. **Hide** puts
+  the banner away and keeps the window yours, and the pill's panel can still
+  give it back.
+- An agent that needs a window you're using asks for it on the window, with
+  its reason. **Hand over** moves your typing off the window and lets the
+  agent work there until you click or type in it again. **Not now** turns it
+  away, and it can't ask for that window again for a minute. Unanswered, the
+  ask goes after two minutes.
 - An agent waits to run shell commands, like switching workspaces, until
   you've left the keyboard and mouse alone for 30 seconds.
-- Private browser windows are never offered to an agent.
+- Private browser windows are never offered to an agent, and an agent's
+  screenshots black them out, title, address and menus included.
 - An agent you cancel or stop asks again the next time it tries.
 - An agent can leave on its own when it's done, and its pill goes away. It
   asks again the next time it needs your desktop.

@@ -1,0 +1,19 @@
+[package]
+name = "domicile-portal-settings"
+description = "The Settings portal: the desk's theme, accent color, contrast and motion, for applications."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+domicile-config = { path = "../../core/config" }
+domicile-host = { path = "../../core/host" }
+domicile-protocol = { path = "../../core/protocol" }
+zbus.workspace = true
+
+[dev-dependencies]
+zbus = { workspace = true, features = ["p2p"] }
+
+[lints]
+workspace = true

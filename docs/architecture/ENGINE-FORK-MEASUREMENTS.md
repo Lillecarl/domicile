@@ -4,7 +4,7 @@ The evidence behind [ENGINE-FORK.md](ENGINE-FORK.md) and the host shortcut
 inhibitor in [ENGINE-BROWSER-BEHAVIOR.md](ENGINE-BROWSER-BEHAVIOR.md). All runs are on `crux`
 (GTX 970, proprietary NVIDIA driver, no display connected), except
 [Engine size by subsystem](#engine-size-by-subsystem), which reads a published
-release. Scripts live in `packages/domicile-engine/scripts/` unless noted.
+release. Scripts live in `platform/core/engine/scripts/` unless noted.
 
 Every pixel here is read back from a `CopyOutputRequest`, which forces the draw
 it reads. Nothing measures presentation on a lit screen yet.
@@ -17,7 +17,7 @@ it reads. Nothing measures presentation on a lit screen yet.
 | A page embeds a surface it did not allocate | yes, and it moves with CSS | `spike.sh` |
 | CSS treats `<app>` like a `<div>` | bit-exact for 7 properties on the GPU | `guard-css-and-resize.sh` |
 | A client frame adds a compositing stage | no, same frame as the page | `css_parity.cc` |
-| Keystroke to pixel | 1.7 display frames (limit 2) | `guard-latency.sh` |
+| A client's frame waits on a stage of its own | no: drawn within a display frame of its commit | `guard-latency.sh` |
 | A real Wayland client's window is on the page | yes, exact color | `guard-client-window.sh` |
 | A dmabuf is imported and released | yes | `spike-dmabuf.sh` |
 | The host honors the shortcut inhibitor | yes, on sway | `guard-shortcuts-inhibitor-chord.sh` |
@@ -44,7 +44,7 @@ gets `FrameSinkId(0, 2)` from the broker and submits solid colors.
 Embedded through a page:
 
 ```
-$ ... packages/domicile-engine/scripts/spike.sh /build/chromium/src -- --color=FF00C853
+$ ... platform/core/engine/scripts/spike.sh /build/chromium/src -- --color=FF00C853
 brokered frame sink: FrameSinkId(0, 2)
 waiting for a page to embed it...
 a page embedded us: LocalSurfaceId(1, 1, E8F6...) at 1024x681
@@ -96,7 +96,7 @@ rasterization.
   - The last cell's control uses a color the producer never submits, so a diff
     that cannot see differences fails there.
 - `spike-css-page.html` and `spike-resize-page.html` use `<app app-id="…">`.
-  `packages/domicile-engine/tests/test-parity-page-uses-the-native-tag.sh` keeps them that way. It
+  `platform/core/engine/tests/test-parity-page-uses-the-native-tag.sh` keeps them that way. It
   runs in the shell group, because a page back on the canvas path would
   measure the wrong element and still pass.
 - The canvas path (`embedExternalSurface()`) gives the same numbers in both
@@ -155,20 +155,66 @@ the pixel reaching the page. It uses a real Wayland client under
 | 3 | 28.18 ms | 16.67 ms | 1.69 |
 | 4 | 28.24 ms | 16.67 ms | 1.71 |
 
-- The limit is the probe's floor plus one display frame, with the floor
-  counted as at most two frames (`latency_allowance`). A limit in
-  milliseconds would measure whatever else the runner was doing.
+The runs above pressed every key at the same point of the frame. Later runs
+on `crux` read commit to pixel as 15, 31 or 40 ms and the floor as 16 or 33,
+in whole frames, on unrelated trees (2026-11-28). The probe is a blocking
+`CopyOutputRequest` and a readback, so where it lands in the frame decides how
+many frames it reads. So:
+
+- Each round presses its key at a different point of the frame
+  (`key_phase` in `latency.rs`, a golden-ratio step), so the median covers
+  every phase instead of whichever one the run fell on.
+- The guard asserts `commit to draw`: the client's commit to viz starting the
+  draw that shows it, from the engine's `presented_timed`
+  (`FrameTimingDetails::draw_start_timestamp`). Its median is within one
+  display frame (`DRAW_FRAMES`). A frame waits half a frame for viz's next
+  draw on average, and a stage more moves every round by a whole frame.
+- `commit to present` is reported, not asserted. Nested, presenting waits for
+  the host compositor's next frame, whose phase against viz's is set for the
+  whole run. With the keys spread, two runs of the same code read 12.06 and
+  22.99 ms. `commit to swap` (the end of viz's swap) is reported too.
+- The probe still has to see each key's color, or the round is abandoned,
+  moved or late and the run fails. `commit to pixel` and the floor are
+  reported with their spreads, not asserted.
 - The frame is the interval viz reports with each presented frame. Headless
   sway presents nothing, so there the run takes the frame of
   `under-wayland.sh`'s output mode.
 - `guard-latency.sh`'s header has the full reasoning.
+
+The two runs with the keys spread over the frame and `commit to present`
+asserted, on `crux` at 60 Hz (2026-11-28), on the same code:
+
+| Stage | Run 1 | Run 2 |
+|---|---|---|
+| Floor | 16.35 ms | 32.66 ms |
+| Commit to present | 12.06 ms (3.67 to 23.83) | 22.99 ms |
+| Commit to pixel | 31.81 ms (16.75 to 46.73) | 23.28 ms |
+
+The first run asserting `commit to draw`, on `crux` at 60 Hz (2026-11-28):
+
+| Stage | Min | Median | Max | Median frames |
+|---|---|---|---|---|
+| Floor | 21.46 ms | 32.68 ms | 43.27 ms | 2.0 |
+| Commit to draw | 0.47 ms | 8.77 ms | 16.24 ms | 0.53 |
+| Commit to swap | 3.35 ms | 11.34 ms | 19.08 ms | 0.68 |
+| Commit to present | 15.31 ms | 23.59 ms | 31.04 ms | 1.4 |
+| Commit to pixel | 12.68 ms | 22.95 ms | 32.04 ms | 1.4 |
+
+- Commit to draw spans one frame, as a frame waiting for viz's next draw
+  should, with its median half a frame in. A stage of its own would put it
+  at about 1.5 frames, 25 ms here.
 
 Two rules keep each round tied to its keystroke. The negative control (a
 client that ignores keys) found both:
 
 - **A pixel that changes before the client commits is discarded.** It came from
   an earlier frame. Counted as `round(s) whose pixel moved before the client
-  answered`.
+  answered`. A commit sooner than an eighth of a frame after the key is passed
+  over, but if the pixel then changes with no commit since, that commit drew it
+  and is the answer: kitty 0.51 answers an Enter in about 2 ms. Counted as
+  `round(s) answered by a commit that came sooner than expected`. A commit
+  whose buffer the engine has not imported yet counts once its frame goes up,
+  timed from the commit, so the import counts as ours.
 - **A commit more than eight display frames after the key is discarded.** The
   worst real `key to commit` over 60 rounds was 44.11 ms (2.6 frames), so the
   cutoff leaves three times that. Counted as `round(s) whose commit came too
@@ -185,10 +231,10 @@ that compositor's. `PLATFORM=drm` runs on the scanout platform:
 - The run refuses `drm` inside a session (no DRM master) and `wayland` outside
   one (no compositor).
 - `latency_window_flags` and `latency_platform_refusal` in `lib-latency.sh`
-  implement this. `packages/domicile-engine/tests/test-the-latency-run-picks-its-platform.sh` tests
+  implement this. `platform/core/engine/tests/test-the-latency-run-picks-its-platform.sh` tests
   it.
-- `commit to present` comes from viz's presentation feedback. It is reported,
-  not asserted: nested, it includes the host compositor's own pass.
+- Nested in a desktop session, `commit to present` includes the host
+  compositor's own pass. Set `PRESENT_FRAMES` to allow the host's frame too.
 
 One run on lyra (Framework 13, Radeon 890M, 2880x1920 panel modeset at
 120 Hz), 60 rounds, 2026-10-22:
@@ -229,8 +275,8 @@ Nested in a domicile session on the same panel, 2026-10-25:
 
 ```
 $ nix develop .#full --command \
-    packages/domicile-engine/scripts/under-wayland.sh /build/chromium/src \
-    packages/domicile-engine/scripts/guard-client-window.sh /build/chromium/src
+    platform/core/engine/scripts/under-wayland.sh /build/chromium/src \
+    platform/core/engine/scripts/guard-client-window.sh /build/chromium/src
 the engine is listening on /tmp/domicile-client-window-broker
 driving kitty, drawing #3366CC
 the engine drew #FF3366CC; the client drew #3366CC

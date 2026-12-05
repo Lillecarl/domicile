@@ -1,0 +1,52 @@
+# Copyright 2026 Connor Prussin
+# SPDX-License-Identifier: MIT
+
+import("//mojo/public/tools/bindings/mojom.gni")
+
+mojom("mojom") {
+  # The Blink half of the fork links `:mojom_blink`, and since `3d77360` the
+  # template emits that variant only for a target that asks. It used to emit it
+  # for everything that did not opt out, so this line reads as a no-op against
+  # any older Chromium and is load-bearing against this one.
+  generate_blink = true
+
+  sources = [
+    "app_channel.mojom",
+    "browser_windows.mojom",
+    "cast_sinks.mojom",
+    "control_channel.mojom",
+    "cosmetic_filters.mojom",
+    "device_details.mojom",
+    "downloads.mojom",
+    "electron_frame.mojom",
+    "extension_tray.mojom",
+    "external_surface.mojom",
+    "frame_editor.mojom",
+    "frame_sink_broker.mojom",
+    "picture_in_picture.mojom",
+    "shader_effects.mojom",
+    "shell_fetch.mojom",
+    "web_view_guest.mojom",
+    "web_view_names.mojom",
+    "wire_enums.mojom",
+  ]
+
+  public_deps = [
+    "//gpu/ipc/common:interfaces",
+
+    # frame_sink_broker.mojom sends a captured frame in shared memory when the
+    # browser composites in software.
+    "//mojo/public/mojom/base",
+    "//services/viz/public/mojom",
+    "//services/viz/public/mojom:surfaces",
+
+    # web_view_guest.mojom names the placeholder frame by its LocalFrameToken
+    # and the guest's address by a URL. The mojom template rewrites both of
+    # these per variant, so the Blink half of the fork gets the `-blink`
+    # bindings of each without naming them here.
+    "//third_party/blink/public/mojom/tokens",
+    "//ui/gfx/geometry/mojom",
+    "//ui/gfx/mojom",
+    "//url/mojom:url_mojom_gurl",
+  ]
+}

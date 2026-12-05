@@ -79,8 +79,38 @@ code under test may be doing too much, or dependencies aren't injectable.
 Fix the seam first; don't paper over it with a heavier integration test.
 
 When integration tests are necessary, keep them in a dedicated folder
-separate from unit tests (e.g. `src/__integration__/` or
-`tests/integration/`). Don't mix them into the unit test tree.
+separate from unit tests; see [Where a test lives](#where-a-test-lives).
+
+## Where a test lives
+
+**A test lives in the package whose behavior it asserts**, in the place its
+kind takes, and runs from that package's turbo task:
+
+| Kind | Where | Task |
+|---|---|---|
+| TypeScript unit test | `src/**/*.test.ts(x)`, beside the code | `test:unit` |
+| TypeScript integration test | `src/__integration__/` | `test:unit` |
+| Rust test | the crate's `#[cfg(test)]` modules or `tests/` | `test:rust` |
+| Shell check, bun only | `tests/test-*.sh` | `test:shell` |
+| Shell check against a running compositor | `tests/e2e-*.sh` | `test:e2e` |
+| Check that builds with nix | `tests/nix-*.sh`, its derivation in `tests/nix/<name>.nix` | `test:nix` |
+| Check that needs the npm registry | `tests/npm-*.sh` | `test:npm` |
+| NixOS VM test | `tests/vm/<name>.nix` and `<name>.sh` | `test:nix` |
+| Engine guard, needing a Chromium build | `platform/core/engine/scripts/guard-*.sh` | `test:engine` |
+
+- A test that spans packages lives with the one whose behavior fails when it
+  fails: an Electron app on the engine is the Electron runtime's test, a
+  window reaching the screen on a card with no 3D is the engine's.
+- Machinery several packages' tests share (helpers, stand-ins, runners) lives
+  in `test/harnesses/`. A rule about the whole repo lives in a `test-*`
+  package under `test/`.
+- Never put a test in `flake.nix`'s `checks`, a `.github` workflow's `run:`
+  step or `.github/scripts/`. A workflow only installs what a task needs and
+  runs the task; a script there is CI plumbing, and its own test lives in
+  `test/ci-workflows`.
+- See [Script verdicts](/test/harnesses/e2e/docs/SCRIPT-VERDICTS.md) for how a
+  shell check reports, and
+  [Nix and VM tests](/test/harnesses/e2e/README.md#nix-and-vm-tests) for writing one.
 
 ## Selectors
 
@@ -181,6 +211,26 @@ alongside the green summary (`console.error`, deprecation notices, etc.).
 Fix the cause; don't suppress a warning to make the suite "clean," and don't
 add filters. If the cause is genuinely in a dependency you can't reach,
 escalate rather than silence it.
+
+## A test that fails is never rerun unchanged
+
+**Flaky tests are not accepted.** A failed test, check, guard or CI run is not retried on the same code. A test
+that can fail and then pass on identical code is invalid: it tells you nothing
+either way.
+
+- A failure is a bug in the code or in the test. Find which, fix it, and the
+  fix's commit reruns the suite.
+- "Flaky", "load-sensitive" or "timing" is a bug to fix, not a reason to
+  rerun. That includes a real timing bug in the code under test.
+- Don't add retries, longer waits or skips to make a test pass. Make it wait
+  on the event it checks for.
+- Run a delay the code sets, such as a tooltip's or a long press's, on fake
+  timers: `restOn` from `@domicile-desktop/test-support/rest-on`, or
+  `jest.useFakeTimers()`. A Testing Library query or `waitFor` given its own
+  `timeout` fails `test/support/tests/test-no-test-waits-on-a-longer-timeout.sh`.
+- A run whose tests never started (GitHub created no jobs, a runner died
+  before the job's steps) has no test result, so starting it again is not a
+  retry.
 
 ## Package-specific guidance
 

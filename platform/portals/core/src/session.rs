@@ -1,15 +1,32 @@
 //! `org.freedesktop.impl.portal.Session`: the frontend's handle on a
 //! session that outlives one dialog, such as a screen cast.
 
+use std::sync::Mutex;
+
 use zbus::object_server::{ObjectServer, SignalEmitter};
 use zbus::OwnedObjectPath;
 
 /// The `org.freedesktop.impl.portal.Session` version implemented.
 const INTERFACE_VERSION: u32 = 1;
 
-/// One session's object. `closed` ends what the session started.
+/// One session's object. `closed` ends what the session started, taken by
+/// whichever of `Close` and [`end`] comes first.
+///
+/// Neither holds the interface's write lock: `Close` removes the object
+/// while it holds the interface's lock, which needs the object server's,
+/// and [`end`] holds the object server's while it takes the interface's. A
+/// write lock on either side deadlocked the two, and the whole object server
+/// with them.
 pub struct Session {
-    closed: Option<Box<dyn FnOnce() + Send + Sync>>,
+    closed: Mutex<Option<Closed>>,
+}
+
+type Closed = Box<dyn FnOnce() + Send + Sync>;
+
+impl Session {
+    fn take_closed(&self) -> Option<Closed> {
+        self.closed.lock().unwrap().take()
+    }
 }
 
 /// Export a session at `handle`. `closed` runs once, when the application
@@ -23,7 +40,7 @@ pub async fn open(
         .at(
             handle,
             Session {
-                closed: Some(Box::new(closed)),
+                closed: Mutex::new(Some(Box::new(closed))),
             },
         )
         .await
@@ -36,14 +53,24 @@ pub async fn open(
 pub async fn end(server: &ObjectServer, handle: &OwnedObjectPath) -> zbus::Result<()> {
     match server.interface::<_, Session>(handle).await {
         Ok(session) => {
-            if let Some(closed) = session.get_mut().await.closed.take() {
-                closed();
-            }
+            // The application closed it meanwhile: its `Close` takes it down.
+            let Some(closed) = session.get().await.take_closed() else {
+                return Ok(());
+            };
+            closed();
             Session::closed_signal(session.signal_emitter()).await?;
-            server.remove::<Session, _>(handle).await?;
-            Ok(())
+            gone(server.remove::<Session, _>(handle).await)
         }
         Err(zbus::Error::InterfaceNotFound) => Ok(()),
+        Err(other) => Err(other),
+    }
+}
+
+/// A removal's result, where an object the other side removed first is gone
+/// all the same.
+fn gone(removed: zbus::Result<bool>) -> zbus::Result<()> {
+    match removed {
+        Ok(_) | Err(zbus::Error::InterfaceNotFound) => Ok(()),
         Err(other) => Err(other),
     }
 }
@@ -52,15 +79,14 @@ pub async fn end(server: &ObjectServer, handle: &OwnedObjectPath) -> zbus::Resul
 impl Session {
     /// The application ended the session. The object goes with it.
     async fn close(
-        &mut self,
+        &self,
         #[zbus(object_server)] server: &ObjectServer,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
-        if let Some(closed) = self.closed.take() {
+        if let Some(closed) = self.take_closed() {
             closed();
         }
-        server.remove::<Session, _>(emitter.path()).await?;
-        Ok(())
+        Ok(gone(server.remove::<Session, _>(emitter.path()).await)?)
     }
 
     /// The desktop ended the session. See [`end`].
@@ -77,6 +103,8 @@ impl Session {
 mod tests {
     use super::*;
     use std::sync::mpsc::channel;
+    use std::thread;
+    use std::time::Duration;
     use zbus::export::ordered_stream::OrderedStreamExt;
 
     use domicile_protocol::Theme;
@@ -85,6 +113,8 @@ mod tests {
     use domicile_portal_settings::{Appearance, Settings};
 
     const HANDLE: &str = "/org/freedesktop/portal/desktop/session/1_7/s";
+    /// Far longer than either side takes to answer.
+    const ANSWER: Duration = Duration::from_secs(10);
 
     #[test]
     fn closing_a_session_ends_what_it_started_and_takes_it_down() {
@@ -118,6 +148,63 @@ mod tests {
 
         assert_eq!(heard.try_recv(), Ok(()));
         assert!(close().is_err(), "the session is gone");
+    }
+
+    #[test]
+    fn the_desktop_ending_a_session_the_application_is_closing_ends_both() {
+        let (server, client) = connected(|builder| {
+            builder.serve_at(
+                "/",
+                Settings {
+                    theme: Theme::Dark,
+                    appearance: Appearance::default(),
+                },
+            )
+        });
+        let (entered, closing) = channel();
+        let (go, held) = channel::<()>();
+        let held = Mutex::new(held);
+        let handle = OwnedObjectPath::try_from(HANDLE).expect("a path");
+        zbus::block_on(open(server.object_server(), &handle, move || {
+            entered.send(()).expect("the test listens");
+            // Held inside `Close` until the desktop's end is under way.
+            held.lock().expect("unpoisoned").recv().ok();
+        }))
+        .expect("opened");
+        let (closed, close_answered) = channel();
+        thread::spawn(move || {
+            closed
+                .send(zbus::block_on(client.call_method(
+                    None::<&str>,
+                    HANDLE,
+                    Some("org.freedesktop.impl.portal.Session"),
+                    "Close",
+                    &(),
+                )))
+                .ok();
+        });
+        closing.recv_timeout(ANSWER).expect("Close ran");
+        let (ended, end_answered) = channel();
+        let ending = server.clone();
+        thread::spawn(move || {
+            let handle = OwnedObjectPath::try_from(HANDLE).expect("a path");
+            ended
+                .send(zbus::block_on(end(ending.object_server(), &handle)))
+                .ok();
+        });
+        // The desktop's end has reached the session before `Close` goes on.
+        thread::sleep(Duration::from_millis(200));
+        go.send(()).expect("Close waits");
+
+        let close = close_answered.recv_timeout(ANSWER).expect("Close answered");
+        let end = end_answered.recv_timeout(ANSWER).expect("the end finished");
+
+        assert!(close.is_ok(), "{close:?}");
+        assert!(end.is_ok(), "{end:?}");
+        assert!(
+            zbus::block_on(server.object_server().interface::<_, Session>(HANDLE)).is_err(),
+            "the session is gone"
+        );
     }
 
     #[test]

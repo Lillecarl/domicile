@@ -101,7 +101,7 @@ said() {
   fi
   if [ -s "$WORK/portal.log" ]; then
     echo "  the portal frontend said:"
-    grep -aiE 'restore|persist|token|transient|screencast|screen cast' "$WORK/portal.log" |
+    grep -aiE 'restore|persist|token|transient|screencast|screen cast|failed to close' "$WORK/portal.log" |
       tail -12 | cut -c1-240 | sed 's/^/    /'
   fi
   for daemon in wireplumber; do

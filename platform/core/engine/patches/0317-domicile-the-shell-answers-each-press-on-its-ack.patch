@@ -3,7 +3,7 @@ From: domicile CI <ci@domicile.invalid>
 Date: Thu, 3 Dec 2026 00:00:00 +0000
 Subject: [PATCH] domicile: the shell answers each press on its ack
 
-The shell page's focus owner (patch 0308) has to know what a press on
+The shell page's focus owner (patch 0315) has to know what a press on
 the shell did before it moves the focus or sends the keys typed after
 it. Only the shell's document knows: a menu drawn over a window keeps
 the focus, the window under it takes it. So the answer travels with the

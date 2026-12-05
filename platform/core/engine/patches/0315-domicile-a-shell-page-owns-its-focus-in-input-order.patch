@@ -11,7 +11,7 @@ as it arrives. On the desk two things went wrong:
   <webview> with rounded corners makes the router ask the shell's
   renderer for the target, and a key typed meanwhile went to the old
   focus.
-- Patch 0307 left a press on the shell to the shell's renderer while a
+- Patch 0314 left a press on the shell to the shell's renderer while a
   guest had the focus, so a key typed right after a press on a native
   window went to the page (guard-focus-app-then-key, red at 50 ms).
 
@@ -35,7 +35,7 @@ does (chrome/browser/domicile/domicile_desk_focus.h). For such a page:
   sent later through the same path, so it picks its widget after the
   press moved the focus.
 - OnInputEventPreDispatch no longer moves the focus: the owner decided.
-  0307's early return in FocusOwningWebContents goes with it.
+  0314's early return in FocusOwningWebContents goes with it.
 
 An agent's press into a browser window (patch 0276) gets no ticket and
 moves nothing. A page without an owner behaves as upstream.
@@ -399,18 +399,18 @@ index 41f694e246fec..e200a681eeaf9 100644
    // Returns true if the RenderWidgetHost thinks it is active. This
    // is different than `is_focused` but must always be true if `is_focused`
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index 9b7535d96fad2..47ef64fc2396a 100644
+index 46a1c8cef6f46..a287d11367ae7 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -37,6 +37,7 @@
- #include "components/viz/common/surfaces/local_surface_id.h"
+@@ -38,6 +38,7 @@
  #include "content/browser/accessibility/browser_accessibility_state_impl.h"
  #include "content/browser/bad_message.h"
+ #include "content/browser/domicile/domicile_agent_input.h"
 +#include "content/browser/domicile/domicile_focus_owner.h"
  #include "content/browser/gpu/compositor_util.h"
  #include "content/browser/renderer_host/delegated_frame_host_client_aura.h"
  #include "content/browser/renderer_host/dip_util.h"
-@@ -3762,6 +3763,23 @@
+@@ -3769,6 +3770,23 @@
      const input::NativeWebKeyboardEvent& event,
      const ui::LatencyInfo& latency,
      bool* update_event) {

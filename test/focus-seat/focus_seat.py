@@ -47,7 +47,17 @@ DELAYS_MS: Final = (0, 5, 50, 300)
 SETTLE_S: Final = 0.4
 STARTUP_S: Final = 90.0
 # Evdev codes on the default (us) keymap, as a native window reports them.
-EVDEV_NAMES: Final = {45: "x", 21: "y", 44: "z", 16: "q", 42: "Shift"}
+EVDEV_NAMES: Final = {
+    125: "Meta",
+    3: "2",
+    45: "x",
+    21: "y",
+    44: "z",
+    16: "q",
+    42: "Shift",
+    108: "Down",
+    1: "Escape",
+}
 SHIFT_MASK: Final = 1
 KEY_LINE: Final = re.compile(r"^wl_keyboard@\d+\.key\(\d+, \d+, (\d+), (\d)\)$")
 KEYS_ENTER: Final = re.compile(r"^wl_keyboard@\d+\.enter\(")
@@ -55,6 +65,8 @@ KEYS_LEFT: Final = re.compile(r"^wl_keyboard@\d+\.keys_left\(")
 MODIFIERS: Final = re.compile(r"^wl_keyboard@\d+\.modifiers\(\d+, (\d+),")
 POINTER_SEEN: Final = re.compile(r"^wl_pointer@\d+\.(enter|motion)\(")
 APP_SOCKET: Final = re.compile(r"^wayland-\d+$")
+MENU_OPENED: Final = re.compile(r"\.opened\(")
+POPUP_DONE: Final = re.compile(r"\.popup_done\(\)$")
 PAGE_KEY: Final = re.compile(r"^key(down|up) (\S+) shift=(true|false)")
 
 PAGE: Final = """<!doctype html>
@@ -458,6 +470,54 @@ def find_points(
     raise RuntimeError(f"no point inside {missing}")
 
 
+def find_chrome(
+    nest: Nest, targets: list[Target], width: int, height: int
+) -> dict[str, tuple[int, int]]:
+    """Points on the shell that no window covers: bar, bar button, gap."""
+    tree = json.loads(
+        nest.cli("devtools", "--window", "shell", "Accessibility.getFullAXTree", "{}")
+    )
+    boxes: dict[str, list[float]] = {}
+    for node in tree.get("nodes", []):
+        if node.get("role", {}).get("value") not in ("button", "group"):
+            continue
+        quads = json.loads(
+            nest.cli(
+                "devtools",
+                "--window",
+                "shell",
+                "DOM.getContentQuads",
+                json.dumps({"backendNodeId": node["backendDOMNodeId"]}),
+            )
+        ).get("quads")
+        if quads:
+            boxes[node.get("name", {}).get("value", "")] = quads[0]
+    # The current workspace's button: a press on it changes nothing.
+    workspace = boxes.get("1")
+    if workspace is None:
+        raise RuntimeError("the shell's bar has no button named 1")
+    bar_y = round((workspace[1] + workspace[5]) / 2)
+    # Past the rightmost item, on the bar's own padding. Spaces inside the bar
+    # move: the middle holds the focused page's controls (Back, Reload, the
+    # address), which take presses of their own.
+    right_end = max(box[2] for box in boxes.values())
+    if right_end > width - 2:
+        raise RuntimeError(f"the bar's items reach its right edge: {right_end}")
+    spots = {
+        "button": (round((workspace[0] + workspace[2]) / 2), bar_y),
+        "bar": (round((right_end + width) / 2), bar_y),
+        "gap": (width // 2, height // 2),
+    }
+    for name, spot in spots.items():
+        marks = [t.mark() for t in targets]
+        nest.emulate(point_to(*spot))
+        time.sleep(0.1)
+        for target, mark in zip(targets, marks, strict=True):
+            if any(target.pointer_seen.search(line) for line in target.since(mark)):
+                raise RuntimeError(f"{target.title} covers the {name} spot {spot}")
+    return spots
+
+
 @dataclasses.dataclass
 class Case:
     scenario: str
@@ -475,15 +535,18 @@ class Run:
 
     nest: Nest
     scenario: str
+    pair: str
     a: Target
     b: Target
     points: dict[str, tuple[int, int]]
     delay: int
     marks: dict[str, int] = dataclasses.field(default_factory=dict)
+    # A's log before the press that gave it the keys: that press opens a menu.
+    started: int = 0
 
     def start(self) -> None:
         """Give A the keyboard, then mark both logs."""
-        mark = self.a.mark()
+        mark = self.started = self.a.mark()
         self.nest.emulate(
             point_to(*self.points[self.a.title]), button(True), button(False)
         )
@@ -502,8 +565,7 @@ class Run:
     def verdict(self, why: str) -> Case:
         evidence = {t.title: t.evidence(self.marks[t.title]) for t in (self.a, self.b)}
         evidence["focused"] = self.nest.focused()
-        pair = f"{type(self.a).__name__.lower()}->{type(self.b).__name__.lower()}"
-        return Case(self.scenario, pair, self.delay, not why, why, evidence)
+        return Case(self.scenario, self.pair, self.delay, not why, why, evidence)
 
     def keys_land_in_b(self, typed: str) -> str:
         wanted = [(c, pressed) for c in typed for pressed in (True, False)]
@@ -517,6 +579,40 @@ class Run:
         if focused != [self.b.title]:
             return f"desk says {focused} has the keyboard"
         return ""
+
+    def keys_stay_in_a(self, typed: str) -> str:
+        wanted = [(c, pressed) for c in typed for pressed in (True, False)]
+        got = self.a.keys(self.marks[self.a.title])
+        stray = self.b.keys(self.marks[self.b.title])
+        if stray:
+            return f"{self.b.title} got {stray}"
+        if any(
+            self.a.lost.search(line) for line in self.a.since(self.marks[self.a.title])
+        ):
+            return f"{self.a.title} lost the keyboard"
+        if got != wanted:
+            return f"{self.a.title} got {got}, wanted {wanted}"
+        focused = self.nest.focused()
+        if focused != [self.a.title]:
+            return f"desk says {focused} has the keyboard"
+        return ""
+
+
+def chrome_press(spot: str) -> Callable[[Run], str]:
+    """A has the keys; press the shell at `spot`, release, wait, type: A keeps them."""
+
+    def scenario(run: Run) -> str:
+        run.nest.emulate(
+            point_to(*run.points[spot]),
+            button(True),
+            button(False),
+            wait(run.delay),
+            text("xyz"),
+        )
+        time.sleep(SETTLE_S)
+        return run.keys_stay_in_a("xyz")
+
+    return scenario
 
 
 def press_then_type(run: Run) -> str:
@@ -583,18 +679,168 @@ def held_modifier(run: Run) -> str:
     return ""
 
 
+def menu_keys(run: Run) -> str:
+    """A's press opened a grabbing menu: Down and Escape reach A, none B."""
+    if not any(MENU_OPENED.search(line) for line in run.a.since(run.started)):
+        return f"no menu opened in {run.a.title}"
+    run.nest.emulate(
+        key("Down", True),
+        key("Down", False),
+        wait(run.delay),
+        key("Escape", True),
+        key("Escape", False),
+    )
+    time.sleep(SETTLE_S)
+    got = run.a.keys(run.marks[run.a.title])
+    stray = run.b.keys(run.marks[run.b.title])
+    # The test client keeps its menu open on Escape; the next case opens its own.
+    run.nest.emulate(point_to(*run.points["gap"]), button(True), button(False))
+    time.sleep(SETTLE_S)
+    if stray:
+        return f"{run.b.title} got {stray}"
+    wanted = [("Down", True), ("Down", False), ("Escape", True), ("Escape", False)]
+    if got != wanted:
+        return f"{run.a.title} got {got}, wanted {wanted}"
+    return ""
+
+
+def menu_press_out(run: Run) -> str:
+    """A's grabbing menu is open; press B, wait, type.
+
+    The press dismisses the menu. Whether it also moves the keys to B is the
+    desk's choice; every key lands in one window, the one the desk names.
+    """
+    if not any(MENU_OPENED.search(line) for line in run.a.since(run.started)):
+        return f"no menu opened in {run.a.title}"
+    run.nest.emulate(
+        point_to(*run.at(run.b)),
+        button(True),
+        button(False),
+        wait(run.delay),
+        text("xyz"),
+    )
+    time.sleep(SETTLE_S)
+    if not any(POPUP_DONE.search(line) for line in run.a.since(run.marks[run.a.title])):
+        return f"the press on {run.b.title} left {run.a.title}'s menu open"
+    wanted = [(c, pressed) for c in "xyz" for pressed in (True, False)]
+    got = {t.title: t.keys(run.marks[t.title]) for t in (run.a, run.b)}
+    holders = [title for title, keys in got.items() if keys]
+    focused = run.nest.focused()
+    if len(holders) != 1 or got[holders[0]] != wanted:
+        return f"keys split or lost: {got}"
+    if focused != holders:
+        return f"keys went to {holders[0]}, desk says {focused} has the keyboard"
+    return ""
+
+
+def chord(modifier: str, name: str, delay: int) -> list[dict[str, object]]:
+    return [
+        key(modifier, True),
+        wait(delay),
+        key(name, True),
+        key(name, False),
+        key(modifier, False),
+    ]
+
+
+def inhibited_chord(run: Run) -> str:
+    """A inhibits shortcuts: the shell's Meta+2 reaches A as keys, and the
+    desk stays on A's workspace."""
+    run.nest.emulate(*chord("Super_L", "2", run.delay))
+    time.sleep(SETTLE_S)
+    got = run.a.keys(run.marks[run.a.title])
+    wanted = [("Meta", True), ("2", True), ("2", False), ("Meta", False)]
+    if got != wanted:
+        return f"{run.a.title} got {got}, wanted {wanted}"
+    focused = run.nest.focused()
+    if focused != [run.a.title]:
+        return f"desk says {focused} has the keyboard"
+    return ""
+
+
+def while_inhibited(run: Run) -> str:
+    """A inhibits shortcuts: Meta+Escape, grabbed `whileInhibited`, reaches
+    the desk, not A, and takes the shortcuts back: Meta+2 then switches the
+    workspace away from A."""
+    run.nest.emulate(*chord("Super_L", "Escape", run.delay))
+    time.sleep(SETTLE_S)
+    escaped = ("Escape", True) in run.a.keys(run.marks[run.a.title])
+    mark = run.a.mark()
+    run.nest.emulate(*chord("Super_L", "2", run.delay))
+    time.sleep(SETTLE_S)
+    two = ("2", True) in run.a.keys(mark)
+    focused = run.nest.focused()
+    # Back as the next case wants it: workspace 1, shortcuts to A.
+    run.nest.emulate(*chord("Super_L", "1", 0), *chord("Super_L", "Escape", 0))
+    time.sleep(SETTLE_S)
+    if escaped:
+        return f"Meta+Escape reached {run.a.title}"
+    if two:
+        return f"Meta+2 still reached {run.a.title}: the shortcuts stayed inhibited"
+    if focused == [run.a.title]:
+        return f"Meta+2 left {run.a.title} with the keyboard: no workspace switch"
+    return ""
+
+
 SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "press-then-type": press_then_type,
     "type-while-pressed": type_while_pressed,
     "held-modifier": held_modifier,
+    "bar-press": chrome_press("bar"),
+    "bar-button-press": chrome_press("button"),
+    "gap-press": chrome_press("gap"),
+    "menu-keys": menu_keys,
+    "menu-press-out": menu_press_out,
+    "inhibited-chord": inhibited_chord,
+    "while-inhibited": while_inhibited,
 }
+MENU: Final = frozenset({"menu-keys", "menu-press-out"})
+INHIBIT: Final = frozenset({"inhibited-chord", "while-inhibited"})
+PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT
 
 
-# Each setup opens two windows; a pair names which has the keys first (A) and
-# which the press moves them to (B), as indexes into those two.
+@dataclasses.dataclass(frozen=True)
+class Window:
+    """A window a setup opens: a test-client with flags, or the page."""
+
+    title: str
+    flags: tuple[str, ...] = ()
+
+    def open(self, nest: Nest) -> Target:
+        if self.title == "focus-page":
+            return nest.open_page()
+        return nest.open_native(self.title, *self.flags)
+
+
+@dataclasses.dataclass(frozen=True)
+class Setup:
+    """Two windows, and the pairs run on them.
+
+    A pair names which window has the keys first (A) and which the press moves
+    them to (B), as indexes into `windows`.
+    """
+
+    windows: tuple[Window, Window]
+    pairs: dict[str, tuple[int, int]]
+    scenarios: frozenset[str]
+
+
+NATIVE_A: Final = Window("focus-a")
+NATIVE_B: Final = Window("focus-b")
+PAGE_WINDOW: Final = Window("focus-page")
+MENU_WINDOW: Final = Window("focus-menu", ("--grabbing-menu",))
+INHIBIT_WINDOW: Final = Window("focus-inhibit", ("--inhibit-shortcuts",))
+# One nest per setup: the shell shows only two windows on a workspace.
 SETUPS: Final = {
-    "natives": {"native->native": (0, 1)},
-    "mixed": {"native->page": (0, 1), "page->native": (1, 0)},
+    "natives": Setup((NATIVE_A, NATIVE_B), {"native->native": (0, 1)}, PLAIN),
+    "mixed": Setup(
+        (NATIVE_A, PAGE_WINDOW),
+        {"native->page": (0, 1), "page->native": (1, 0)},
+        PLAIN,
+    ),
+    "menu": Setup((MENU_WINDOW, NATIVE_B), {"menu->native": (0, 1)}, MENU),
+    "menu-page": Setup((MENU_WINDOW, PAGE_WINDOW), {"menu->page": (0, 1)}, MENU),
+    "inhibit": Setup((INHIBIT_WINDOW, NATIVE_B), {"inhibit->native": (0, 1)}, INHIBIT),
 }
 
 
@@ -645,7 +891,8 @@ def main() -> int:
         default=1,
         help="run each case this many times; races fail some runs",
     )
-    parser.add_argument("--pairs", default="native->native,native->page,page->native")
+    every_pair = ",".join(pair for setup in SETUPS.values() for pair in setup.pairs)
+    parser.add_argument("--pairs", default=every_pair)
     parser.add_argument(
         "scenarios", nargs="*", default=list(SCENARIOS), help=", ".join(SCENARIOS)
     )
@@ -656,29 +903,28 @@ def main() -> int:
     width, height = (int(n) for n in arguments.size.split("x"))
     wanted = set(arguments.pairs.split(","))
     failed = 0
-    # One nest per window set: a shell may show only two windows at once.
-    for setup, pairs in SETUPS.items():
-        if not wanted & set(pairs):
+    for name, setup in SETUPS.items():
+        scenarios = [s for s in arguments.scenarios if s in setup.scenarios]
+        if not wanted & set(setup.pairs) or not scenarios:
             continue
-        with nest_from(arguments, setup) as nest:
-            first = nest.open_native("focus-a")
-            second = (
-                nest.open_native("focus-b") if setup == "natives" else nest.open_page()
-            )
-            windows = (first, second)
+        with nest_from(arguments, name) as nest:
+            windows = [window.open(nest) for window in setup.windows]
             time.sleep(1)
-            points = find_points(nest, [first, second], width, height)
-            log(f"{setup}: windows at {points}")
-            for name in arguments.scenarios:
-                for pair, (a, b) in pairs.items():
+            points = find_points(nest, windows, width, height)
+            points |= find_chrome(nest, windows, width, height)
+            log(f"{name}: windows at {points}")
+            for scenario in scenarios:
+                for pair, (a, b) in setup.pairs.items():
                     if pair not in wanted:
                         continue
                     for delay in [
                         d for d in arguments.delays for _ in range(arguments.repeat)
                     ]:
-                        run = Run(nest, name, windows[a], windows[b], points, delay)
+                        run = Run(
+                            nest, scenario, pair, windows[a], windows[b], points, delay
+                        )
                         run.start()
-                        case = run.verdict(SCENARIOS[name](run))
+                        case = run.verdict(SCENARIOS[scenario](run))
                         failed += not case.ok
                         print(json.dumps(dataclasses.asdict(case)), flush=True)
     return 1 if failed else 0

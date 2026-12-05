@@ -361,7 +361,8 @@ view.addEventListener(WEBVIEW_HISTORY_CHANGE_EVENT, readHistory);
   means unknown, not neutral. Always pair `security` with `url`, never with
   `src`, or the padlock can describe a different page.
 - **`favicon`** is the best icon the page links (SVG first, then largest), as
-  an absolute URL.
+  an absolute URL. An icon off the web, such as an extension page's, is a PNG
+  `data:` URL, since the shell may not load its address.
 
 ## Focus
 

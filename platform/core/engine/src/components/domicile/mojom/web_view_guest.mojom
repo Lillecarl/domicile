@@ -402,7 +402,9 @@ interface WebViewGuestClient {
 
   // The best icon the page declares: an SVG, else the largest of its icon and
   // touch icon links, else `/favicon.ico`. Empty when it has none, and sent
-  // empty on each commit before the head is parsed.
+  // empty on each commit before the head is parsed. A web address is sent as
+  // it is; any other, such as an extension page's, as a PNG `data:` URL the
+  // guest read, since the shell may not load it.
   //
   // Exists because some sites show their icon only to signed-in users, which
   // the compositor's anonymous fetch cannot see. Sent only when it changes.

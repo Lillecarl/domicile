@@ -4,14 +4,17 @@
 #include <memory>
 #include <vector>
 
+#include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/test/mock_log.h"
 #include "base/test/test_mock_time_task_runner.h"
 #include "base/time/tick_clock.h"
 #include "base/time/time.h"
 #include "components/viz/common/frame_sinks/begin_frame_args.h"
 #include "components/viz/common/frame_sinks/begin_frame_source.h"
 #include "components/viz/common/frame_sinks/delay_based_time_source.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace viz {
@@ -178,6 +181,31 @@ TEST_F(BeginFrameTimeTest, AStartJustBeforeAVsyncTicksAtIt) {
   const std::vector<Received> ticks = Ticks();
   ASSERT_EQ(ticks.size(), 1u);
   EXPECT_EQ(ticks[0].args.frame_time, start_ + kInterval);
+}
+
+// A tick held back by a busy thread says so: no frame sink on the source got
+// a begin frame meanwhile.
+TEST_F(BeginFrameTimeTest, ATickASecondLateIsLogged) {
+  base::test::MockLog log;
+  EXPECT_CALL(log, Log(logging::LOGGING_WARNING, testing::_, testing::_,
+                       testing::_, testing::HasSubstr("s late: its thread")))
+      .Times(1);
+  log.StartCapturingLogs();
+  Start();
+
+  task_runner_->AdvanceMockTickClock(base::Seconds(3));
+  task_runner_->RunUntilIdle();
+}
+
+TEST_F(BeginFrameTimeTest, TicksOnTimeAreNotLogged) {
+  base::test::MockLog log;
+  EXPECT_CALL(log, Log(testing::_, testing::_, testing::_, testing::_,
+                       testing::HasSubstr("late")))
+      .Times(0);
+  log.StartCapturingLogs();
+  Start();
+
+  AdvanceTo(start_ + 60 * kInterval);
 }
 
 }  // namespace

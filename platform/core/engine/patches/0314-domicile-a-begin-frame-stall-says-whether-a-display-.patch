@@ -1,0 +1,233 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a begin frame stall says whether a display or a
+ sink is stuck
+
+On lyra the starved frame sink line from 0255 fired at startup for a
+sink with no begin frame source ("begin frame source none ... needs
+begin frame no"): a sink that is not yet under a display. It is not a
+stall, and a line that fires for it hides the ones that are. Another
+line had every sink on a source stop at the same begin frame for 3 s,
+and nothing said why the source stopped.
+
+- A frame sink under no display counts as starved only after 30 s; one
+  under a display 3 s after the latest of wanting begin frames, getting
+  its source and its last begin frame (domicile::StarvedAt).
+- A starved sink says when it gets a begin frame again, or stops
+  wanting them, and after how long.
+- DelayBasedTimeSource says when its tick ran 1 s or more late: its
+  thread was busy, so no sink on it got a begin frame.
+- StarvationTest and BeginFrameTimeTest in domicile_unittests.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../frame_sinks/delay_based_time_source.cc    | 15 ++++++
+ components/viz/service/BUILD.gn               |  3 ++
+ .../compositor_frame_sink_support.cc          | 53 +++++++++++++++----
+ .../compositor_frame_sink_support.h           | 11 ++--
+ 4 files changed, 69 insertions(+), 13 deletions(-)
+
+diff --git a/components/viz/common/frame_sinks/delay_based_time_source.cc b/components/viz/common/frame_sinks/delay_based_time_source.cc
+index c5786a0..549a624 100644
+--- a/components/viz/common/frame_sinks/delay_based_time_source.cc
++++ b/components/viz/common/frame_sinks/delay_based_time_source.cc
+@@ -12,6 +12,7 @@
+ #include "base/check_op.h"
+ #include "base/functional/bind.h"
+ #include "base/location.h"
++#include "base/logging.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/time/time.h"
+ #include "base/trace_event/trace_event.h"
+@@ -27,6 +28,11 @@ namespace {
+ // Upstream's allowance for a vblank timebase with some variance.
+ constexpr base::TimeDelta kMaxJudderAllowed = base::Microseconds(500);
+ 
++// DOMICILE: how late a tick can be before it is logged. Every frame sink on
++// this source gets no begin frame while its tick waits, so a late one is a
++// stall of the whole display.
++constexpr base::TimeDelta kLateTick = base::Seconds(1);
++
+ }  // namespace
+ 
+ // The following methods correspond to the DelayBasedTimeSource that uses
+@@ -82,6 +88,15 @@ void DelayBasedTimeSource::OnTimerTick() {
+   DCHECK(active_);
+ 
+   const base::TimeTicks now = Now();
++  // DOMICILE: a tick this late waited on a thread busy with something else.
++  // A source that stopped ticking logs nothing here; the starved frame sinks'
++  // lines say when it last ticked.
++  if (now - next_tick_time_ >= kLateTick) {
++    LOG(WARNING) << "domicile: viz's begin frame timer ticked "
++                 << (now - next_tick_time_).InSecondsF()
++                 << " s late: its thread was busy, so no frame sink on it got "
++                    "a begin frame.";
++  }
+   // DOMICILE: a timebase that moved since the timer was set can put a vsync
+   // just ahead of `now`. Ticking now would name that vsync before it happens,
+   // a frame time in the future. Wait for it instead.
+diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
+index 449e89e..f3dbbbd 100644
+--- a/components/viz/service/BUILD.gn
++++ b/components/viz/service/BUILD.gn
+@@ -306,6 +306,9 @@ viz_component("service") {
+ 
+     # Domicile: what the shell hides from captures of the desk.
+     "//components/viz/service/display/domicile:hidden_from_captures",
++
++    # Domicile: when a frame sink that gets no begin frames says so.
++    "//components/viz/service/frame_sinks/domicile:starvation",
+     "//gpu/command_buffer/client",
+     "//gpu/config",
+     "//gpu/ipc/client",
+diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
+index 2fbeab8..7daf6dd 100644
+--- a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
++++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
+@@ -45,6 +45,7 @@
+ #include "components/viz/common/surfaces/video_capture_target.h"
+ #include "components/viz/common/viz_utils.h"
+ #include "components/viz/service/display/display.h"
++#include "components/viz/service/frame_sinks/domicile/starvation.h"
+ #include "components/viz/service/frame_sinks/frame_counter.h"
+ #include "components/viz/service/frame_sinks/frame_sink_bundle_impl.h"
+ #include "components/viz/service/frame_sinks/frame_sink_manager_impl.h"
+@@ -256,6 +257,15 @@ void CompositorFrameSinkSupport::SetBeginFrameSource(
+ 
+   auto* old_source = begin_frame_source_.get();
+   begin_frame_source_ = begin_frame_source;
++  // Domicile: a sink starves only once it is under a display, so its wait
++  // counts from here. See DomicileCheckStarved.
++  if (old_source != begin_frame_source) {
++    domicile_source_since_ =
++        begin_frame_source ? base::TimeTicks::Now() : base::TimeTicks();
++    if (client_needs_begin_frame_) {
++      DomicileArmStarvedCheck();
++    }
++  }
+ 
+   FrameSinkBundleImpl* bundle = nullptr;
+   if (bundle_id_) {
+@@ -649,8 +659,16 @@ void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
+   if (needs_begin_frame && !client_needs_begin_frame_) {
+     domicile_wanted_since_ = base::TimeTicks::Now();
+     domicile_offered_since_sent_ = 0;
+-    DomicileArmStarvedCheck(kDomicileStarvedAfter);
++    client_needs_begin_frame_ = needs_begin_frame;
++    DomicileArmStarvedCheck();
+   } else if (!needs_begin_frame) {
++    if (domicile_reported_starved_) {
++      LOG(WARNING) << "domicile: frame sink " << frame_sink_id_.ToString()
++                   << " stopped wanting begin frames, starved for "
++                   << (base::TimeTicks::Now() - DomicileStarvedSince())
++                          .InSecondsF()
++                   << " s.";
++    }
+     domicile_starved_timer_.Stop();
+     domicile_reported_starved_ = false;
+   }
+@@ -658,10 +676,17 @@ void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
+   UpdateNeedsBeginFramesInternal();
+ }
+ 
+-void CompositorFrameSinkSupport::DomicileArmStarvedCheck(
+-    base::TimeDelta delay) {
++base::TimeTicks CompositorFrameSinkSupport::DomicileStarvedSince() const {
++  return std::max(domicile_wanted_since_, domicile_last_sent_);
++}
++
++void CompositorFrameSinkSupport::DomicileArmStarvedCheck() {
++  // After a report, the next check is another kDomicileStarvedAfter on.
++  const base::TimeTicks now = base::TimeTicks::Now();
++  const base::TimeTicks starved_at = domicile::StarvedAt(
++      domicile_wanted_since_, domicile_source_since_, domicile_last_sent_);
+   domicile_starved_timer_.Start(
+-      FROM_HERE, delay,
++      FROM_HERE, starved_at > now ? starved_at - now : kDomicileStarvedAfter,
+       base::BindOnce(&CompositorFrameSinkSupport::DomicileCheckStarved,
+                      base::Unretained(this)));
+ }
+@@ -671,10 +696,10 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
+     return;
+   }
+   const base::TimeTicks now = base::TimeTicks::Now();
+-  const base::TimeTicks since =
+-      std::max(domicile_wanted_since_, domicile_last_sent_);
+-  if (now - since < kDomicileStarvedAfter) {
+-    DomicileArmStarvedCheck(kDomicileStarvedAfter - (now - since));
++  const base::TimeTicks since = DomicileStarvedSince();
++  if (now < domicile::StarvedAt(domicile_wanted_since_, domicile_source_since_,
++                                domicile_last_sent_)) {
++    DomicileArmStarvedCheck();
+     return;
+   }
+   if (!domicile_reported_starved_) {
+@@ -690,7 +715,8 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
+                << (now - domicile_wanted_since_).InSecondsF()
+                << " s and got none for " << (now - since).InSecondsF()
+                << " s: begin frame source "
+-               << (begin_frame_source_ ? "set" : "none") << " (paused "
++               << (begin_frame_source_ ? "set" : "none, so under no display")
++               << " (paused "
+                << (domicile_source_paused_ ? "yes" : "no") << "), observing it "
+                << (added_frame_observer_ ? "yes" : "no") << ", bundled "
+                << (bundle_id_.has_value() ? "yes" : "no")
+@@ -708,7 +734,7 @@ void CompositorFrameSinkSupport::DomicileCheckStarved() {
+                << ", client " << (client_ ? "bound" : "none")
+                << ", last sent " << last_sent << ".";
+   }
+-  DomicileArmStarvedCheck(kDomicileStarvedAfter);
++  DomicileArmStarvedCheck();
+ }
+ 
+ void CompositorFrameSinkSupport::SetWantsAnimateOnlyBeginFrames() {
+@@ -1324,6 +1350,13 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
+       client_->OnBeginFrame(adjusted_args, frame_timing_details_,
+                             std::vector<ReturnedResource>());
+       frame_timing_details_.clear();
++      if (domicile_reported_starved_) {
++        LOG(WARNING) << "domicile: frame sink " << frame_sink_id_.ToString()
++                     << " got a begin frame after "
++                     << (base::TimeTicks::Now() - DomicileStarvedSince())
++                            .InSecondsF()
++                     << " s without one.";
++      }
+       domicile_last_sent_ = base::TimeTicks::Now();
+       domicile_offered_since_sent_ = 0;
+       domicile_reported_starved_ = false;
+diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.h b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
+index 97a40f1..69af88a 100644
+--- a/components/viz/service/frame_sinks/compositor_frame_sink_support.h
++++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
+@@ -336,10 +336,13 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+   bool WantsAnimateOnlyBeginFrames() const override;
+ 
+   void UpdateNeedsBeginFramesInternal();
+-  // Domicile: logs a client that has wanted begin frames for 3 s and got
+-  // none, and keeps checking while it wants them.
++  // Domicile: logs a client that has wanted begin frames and got none (see
++  // domicile::StarvedAt), and keeps checking while it wants them. Logs again
++  // when it gets one or stops wanting them.
+   void DomicileCheckStarved();
+-  void DomicileArmStarvedCheck(base::TimeDelta delay);
++  void DomicileArmStarvedCheck();
++  // When the client last had a begin frame, or began wanting one.
++  base::TimeTicks DomicileStarvedSince() const;
+   void StartObservingBeginFrameSource();
+   void StopObservingBeginFrameSource();
+ 
+@@ -472,6 +475,8 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+   // and the page looks frozen. These say why viz sent none.
+   base::OneShotTimer domicile_starved_timer_;
+   base::TimeTicks domicile_wanted_since_;
++  // When `begin_frame_source_` was set; null while there is none.
++  base::TimeTicks domicile_source_since_;
+   base::TimeTicks domicile_last_sent_;
+   int domicile_offered_since_sent_ = 0;
+   const char* domicile_last_decision_ = "none";
+-- 
+2.43.0
+

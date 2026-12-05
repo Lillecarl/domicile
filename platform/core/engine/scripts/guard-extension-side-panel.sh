@@ -21,6 +21,9 @@
 # - the shell was given a popup window showing the fixture's side panel page,
 #   with no size asked, so the shell tiles it
 # - sidePanel.open() answered without an error
+# - the shell is given the panel's page icon as a PNG data: URL, which any
+#   page draws, though the fixture does not list it in
+#   web_accessible_resources, as Claude in Chrome's is not
 #
 # Control: NEGATIVE=1 opens the window at `?nopanel`, where the listener turns
 # its side panel off before calling sidePanel.open(). Chrome refuses that, so
@@ -160,12 +163,16 @@ wait_for_line "$TRIES" '"GUARD listening"' "$ENGINE_LOG" ||
   echo "the shell module never said it was listening; the verdict below says what that means" >&2
 
 # 4. The wait. Both legs end on the fixture's answer. The request reaches the
-#    shell before the answer, so a moment after it is enough to see one.
+#    shell before the answer, so a moment after it is enough to see one. The
+#    claim then waits for the panel's icon to be drawn or refused.
 for _ in $(seq 1 "$TRIES"); do
   grep -qF -e "\"GUARD page url=${A}#opened" -e "\"GUARD page url=${A}#refused" \
     -e "\"GUARD page url=${A}#error-" "$ENGINE_LOG" 2>/dev/null && break
   sleep 0.25
 done
+if [ "$NEGATIVE" != "1" ]; then
+  wait_for_line "$TRIES" '"GUARD icon ' "$ENGINE_LOG" || true
+fi
 sleep 1
 
 # THE READINGS, each anchored on the quote Chromium puts after a console
@@ -187,25 +194,32 @@ else
   REQUESTED=$(saw "\"GUARD window url=$PANEL size=$PANEL_SIZE\"")
 fi
 ANSWERED=$(saw "\"GUARD page url=${A}#$ANSWER\"")
+# The control opens no panel, so it has no icon to draw.
+if [ "$NEGATIVE" = "1" ]; then
+  DRAWN=$(saw '"GUARD icon ')
+else
+  DRAWN=$(saw '"GUARD icon drawn"')
+fi
 
-MEASURED="$LEG $SENT $CLEARED $CLICKED $REQUESTED $ANSWERED"
+MEASURED="$LEG $SENT $CLEARED $CLICKED $REQUESTED $ANSWERED $DRAWN"
 echo
 echo "measured: $MEASURED"
 echo "what the shell heard, and what the fixture answered:"
-grep -F -e '"GUARD window ' -e '"GUARD popup ' -e '"GUARD page ' "$ENGINE_LOG" | tail -4 || true
+grep -F -e '"GUARD window ' -e '"GUARD popup ' -e '"GUARD page ' -e '"GUARD icon ' \
+  "$ENGINE_LOG" | tail -5 || true
 
 # WHICH END TO BLAME. `platform/core/engine/tests/test-extension-side-panel-guard.sh`
 # runs this block directly. MEASURED is "<leg> <sent> <cleared> <clicked>
-# <requested> <answered>".
+# <requested> <answered> <drawn>".
 FAILURE=""
 PASSED=""
 case "$MEASURED" in
-"panel 1 1 1 1 1")
+"panel 1 1 1 1 1 1")
   PASSED="the fixture's sidePanel.open() gave the shell a popup window \
-showing its side panel's page with no size asked, and answered without \
-an error"
+showing its side panel's page with no size asked, answered without \
+an error, and the shell drew the panel's icon"
   ;;
-"control 1 1 1 0 1")
+"control 1 1 1 0 1 0")
   PASSED="the control is sharp: sidePanel.open() with the side panel turned \
 off asked the shell for nothing and was refused with Chrome's error -- so the \
 claim's window is the panel the fixture names"
@@ -230,17 +244,27 @@ sidePanel.open answered in place of the desk's (RegisterDeskFunctions), or the \
 popup window never reached the list (RequestPopupWindow), or not at the side \
 panel's size. The GUARD window and page lines say what it opened and answered"
   ;;
-"panel 1 1 1 1 0")
+"panel 1 1 1 1 0 "*)
   FAILURE="the shell got the window and sidePanel.open did not answer \
 \"opened\": the GUARD page lines say what it answered"
+  ;;
+"panel 1 1 1 1 1 0")
+  FAILURE="the shell was not given the panel's page icon as a PNG data: URL: \
+the guest reported its chrome-extension:// address, which the shell may not load, \
+in place of the icon itself (WebViewGuest::DidUpdateFaviconURL), or \
+reported none. GUARD icon says which"
   ;;
 "control 1 1 1 1 "*)
   FAILURE="sidePanel.open with the side panel turned off still reached the \
 shell: the desk's function does not check the panel's options"
   ;;
-"control 1 1 1 0 0")
+"control 1 1 1 0 0 "*)
   FAILURE="sidePanel.open with the side panel turned off was not refused with \
 Chrome's error: the GUARD page lines say what it answered"
+  ;;
+"control 1 1 1 0 1 1")
+  FAILURE="the shell drew an icon with the side panel turned off: something \
+opened a page the control asked for nothing to open"
   ;;
 *)
   FAILURE="there is no measurement here of any kind ($MEASURED) -- the run did \

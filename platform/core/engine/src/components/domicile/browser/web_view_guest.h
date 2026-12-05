@@ -63,6 +63,8 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
+
+class SkBitmap;
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -1406,6 +1408,23 @@ class WebViewGuest : public mojom::WebViewGuest,
   // Sends the page's description to the element if it changed.
   void ReportDescription(const std::string& description);
 
+  // Reports `icon`, the page's best linked icon. The shell may load a web
+  // address, so that is sent as it is. Any other, such as an extension page's
+  // or a file's, is read in the guest, whose page may load it, and sent as a
+  // PNG `data:` URL.
+  void ReportFaviconAt(const GURL& icon);
+
+  // Sends the largest of `bitmaps`, the icon ReportFaviconAt read, as a PNG
+  // `data:` URL, or no icon when the guest could not read one.
+  void FaviconRead(int id,
+                   int http_status_code,
+                   const GURL& image_url,
+                   const std::vector<SkBitmap>& bitmaps,
+                   const std::vector<gfx::Size>& sizes);
+
+  // Sends the page's icon to the element if it changed.
+  void ReportFavicon(const GURL& icon);
+
   // Sets page fullscreen and tells the renderer and the element, if it
   // changed. The renderer reads it from the widget's visual properties.
   void SetPageFullscreen(bool fullscreen);
@@ -1571,6 +1590,9 @@ class WebViewGuest : public mojom::WebViewGuest,
       mojom::WebViewSecurity::kNeutral;
   double reported_zoom_ = 1.0;
   GURL reported_favicon_;
+  // The icon the page links, which `reported_favicon_` may hold as a `data:`
+  // URL. See ReportFaviconAt.
+  GURL linked_favicon_;
   std::string reported_description_;
   GURL reported_target_url_;
   mojom::WebViewRenderProcess reported_render_process_ =
@@ -1702,6 +1724,10 @@ class WebViewGuest : public mojom::WebViewGuest,
   // of their own. Each leaves when the page is answered.
   std::map<int, std::unique_ptr<ScreenChoice>> screen_choices_;
   int next_screen_choice_ = 0;
+
+  // Invalidated when the page links another icon or commits, so a read of
+  // the last one reports nothing.
+  base::WeakPtrFactory<WebViewGuest> favicon_reads_{this};
 
   base::WeakPtrFactory<WebViewGuest> weak_factory_{this};
 };

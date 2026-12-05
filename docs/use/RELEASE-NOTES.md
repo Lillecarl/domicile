@@ -91,6 +91,8 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - A Wi-Fi network's sign-in page, as at a hotel or an airport, now opens even when the network is slow to answer at first.
 - Switching tabs no longer slides the new tab past the edge of its group.
 - `domicile logs` and `domicile export-logs` include casting's lines and those of `domicile` commands run from a binding.
+- An extension's page, such as Claude in Chrome's side panel, shows its icon, and no longer logs an error each time it opens.
+- The desktop's log no longer shows a frame stall error for a window that is still opening.
 - A tab or window drag that the system cancels, such as a touch taken over by a gesture, no longer drops it, and a tab moved along its strip goes back where it was.
 - Element no longer says it is open in another window after you log out and quickly in again.
 - Text files no app claims by type, such as a `.pem` key, open in your text editor instead of saying no app can open them.

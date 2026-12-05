@@ -731,7 +731,8 @@ bool ReadFields(const base::DictValue& dict, Owner& out, Path& at) {
 }
 
 bool ReadFields(const base::DictValue& dict, HostLineAppAppeared& out, Path& at) {
-  return Required(dict, "app_id", out.app_id, at) &&
+  return Optional(dict, "already_open", out.already_open, at) &&
+         Required(dict, "app_id", out.app_id, at) &&
          Required(dict, "client_frame", out.client_frame, at) &&
          Optional(dict, "desktop_id", out.desktop_id, at) &&
          Required(dict, "dialog", out.dialog, at) &&

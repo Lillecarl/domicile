@@ -652,6 +652,7 @@ fn wire_shape_is_pinned() {
         toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".into(),
         frame: 0,
         transient_for: None,
+        already_open: false,
     })
     .unwrap();
     assert_eq!(v["size"], serde_json::json!([640.0, 480.0]));
@@ -874,6 +875,7 @@ fn a_window_appears_at_its_synced_frame() {
             toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".into(),
             frame,
             transient_for: None,
+            already_open: false,
         })
         .unwrap()
     };
@@ -903,11 +905,42 @@ fn a_dialog_appears_with_its_parent() {
             toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".into(),
             frame: 0,
             transient_for,
+            already_open: false,
         })
         .unwrap()
     };
     assert_eq!(appeared(None).get("transient_for"), None);
     assert_eq!(appeared(Some("app-1".into()))["transient_for"], "app-1");
+}
+
+/// A chrome that said `hello` hears again of each window open then, and is
+/// told so: it is not a window that opened.
+#[test]
+fn a_window_heard_of_again_says_it_was_open_already() {
+    let appeared = |already_open| {
+        serde_json::to_value(HostMessage::AppAppeared {
+            app_id: "app-2".into(),
+            title: None,
+            desktop_id: None,
+            size: [240.0, 236.0],
+            dialog: false,
+            client_frame: false,
+            owner: Owner {
+                pid: 1,
+                uid: 1000,
+                gid: 1000,
+                pidfd_inode: None,
+                sandbox: None,
+            },
+            toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa".into(),
+            frame: 0,
+            transient_for: None,
+            already_open,
+        })
+        .unwrap()
+    };
+    assert_eq!(appeared(false).get("already_open"), None);
+    assert_eq!(appeared(true)["already_open"], true);
 }
 
 /// A page that renders `<app frame>` asks for synced frames with the tag

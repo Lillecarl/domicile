@@ -922,6 +922,12 @@ pub enum HostMessage {
         /// heard of the parent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         transient_for: Option<String>,
+        /// The window was open before the chrome said `hello`: the chrome
+        /// hears of it again, as a page that started again does, and not of
+        /// a window that opened. A shell that focuses new windows leaves it
+        /// alone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        already_open: bool,
     },
 
     /// Each browser window's identifier on `ext-foreign-toplevel-list-v1`, by

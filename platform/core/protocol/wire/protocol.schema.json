@@ -4180,6 +4180,10 @@
           "description": "A Wayland toplevel drew its first frame; the chrome decides where to\nmount its `<app id=\"…\">` element.\n\nSent at the first buffer commit, so it carries everything the client\nset before drawing. Later changes follow in their own messages.",
           "type": "object",
           "properties": {
+            "already_open": {
+              "description": "The window was open before the chrome said `hello`: the chrome\nhears of it again, as a page that started again does, and not of\na window that opened. A shell that focuses new windows leaves it\nalone.",
+              "type": "boolean"
+            },
             "app_id": {
               "type": "string"
             },

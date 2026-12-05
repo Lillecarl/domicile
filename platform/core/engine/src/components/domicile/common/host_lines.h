@@ -444,6 +444,11 @@ struct Owner {
 // Sent at the first buffer commit, so it carries everything the client
 // set before drawing. Later changes follow in their own messages.
 struct HostLineAppAppeared {
+  // The window was open before the chrome said `hello`: the chrome
+  // hears of it again, as a page that started again does, and not of
+  // a window that opened. A shell that focuses new windows leaves it
+  // alone.
+  std::optional<bool> already_open;
   std::string app_id;
   // The client asked to draw its own frame (client-side decorations).
   // The compositor still answers "server side"; a shell can leave its

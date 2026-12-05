@@ -854,13 +854,16 @@ impl DomicileCompositor {
                 // [`crate::which_engine`]. Rejoin before announcing windows, so
                 // each has a frame sink again.
                 self.rejoin_the_engine(served_by);
+                // Before the windows, so the page hears an agent's window held
+                // as it hears of it, as at its first frame
+                // (`agents_window_appeared`).
+                self.tell_the_chromes_the_seats(true);
                 // Catch up the new page on state it would otherwise only learn
                 // on the next change.
                 announce_open_apps(&self.hub);
                 // An empty clipboard is a valid message, so the normal
                 // broadcast works.
                 self.tell_the_chromes_the_clipboard();
-                self.tell_the_chromes_the_seats(true);
                 // A shell that reloaded while the screens were dark would
                 // otherwise assume someone is present.
                 self.tell_a_new_chrome_whether_anybody_is_here();

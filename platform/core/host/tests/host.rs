@@ -369,7 +369,9 @@ fn a_window_names_the_process_that_owns_it() {
         "{announced:?}"
     );
     // The replay for a reloading chrome includes it.
-    assert_eq!(host.windows.open_apps().first(), announced.first());
+    assert!(
+        matches!(host.windows.open_apps().first(), Some(HostMessage::AppAppeared { owner: told, .. }) if *told == owner)
+    );
 }
 
 #[test]
@@ -392,7 +394,11 @@ fn a_window_names_its_handle_for_capture_tools() {
         ),
         "{announced:?}"
     );
-    assert_eq!(host.windows.open_apps().first(), announced.first());
+    assert!(matches!(
+        host.windows.open_apps().first(),
+        Some(HostMessage::AppAppeared { toplevel_id, .. })
+            if toplevel_id == "kD3mQ7nW1zT5yB8vC2xF6hJ9pL4sR0gA"
+    ));
 }
 
 #[test]
@@ -479,6 +485,7 @@ fn a_window_says_what_it_is_called_when_the_client_says_it() {
             toplevel_id: LISTED.to_string(),
             frame: 0,
             transient_for: None,
+            already_open: true,
         })
     );
     // An unchanged title sends nothing.
@@ -520,6 +527,7 @@ fn a_window_says_which_desktop_entry_it_is_when_the_client_says_it() {
             toplevel_id: LISTED.to_string(),
             frame: 0,
             transient_for: None,
+            already_open: true,
         })
     );
     // An unchanged id sends nothing.
@@ -729,6 +737,7 @@ fn a_window_is_announced_when_it_first_draws_with_what_its_client_said_before() 
             toplevel_id: LISTED.to_string(),
             frame: 0,
             transient_for: None,
+            already_open: false,
         },
         HostMessage::AppMinSize {
             app_id: app.clone(),
@@ -859,8 +868,13 @@ fn what_a_window_said_before_drawing_comes_with_its_announcement() {
             urgent: true,
         }]
     );
+    // A reloading chrome hears the same, marked open already.
+    let mut again = announced[0].clone();
+    if let HostMessage::AppAppeared { already_open, .. } = &mut again {
+        *already_open = true;
+    }
     assert!(host.windows.open_apps().ends_with(&[
-        announced[0].clone(),
+        again,
         announced[1].clone(),
         HostMessage::FocusChanged { app_id: None },
     ]));
@@ -907,7 +921,8 @@ fn a_chrome_that_arrives_late_is_told_about_every_window_already_open() {
     let announcements = host.windows.open_apps();
 
     // In arrival order, so the chrome mounts windows the same way on each
-    // reload.
+    // reload. Each says it was open already, so a shell that focuses new
+    // windows leaves it alone.
     let expected: Vec<HostMessage> = [
         HostMessage::AppAppeared {
             app_id: first,
@@ -920,6 +935,7 @@ fn a_chrome_that_arrives_late_is_told_about_every_window_already_open() {
             toplevel_id: LISTED.to_string(),
             frame: 0,
             transient_for: None,
+            already_open: true,
         },
         HostMessage::AppAppeared {
             app_id: second,
@@ -932,6 +948,7 @@ fn a_chrome_that_arrives_late_is_told_about_every_window_already_open() {
             toplevel_id: LISTED.to_string(),
             frame: 0,
             transient_for: None,
+            already_open: true,
         },
     ]
     .into_iter()
@@ -946,6 +963,7 @@ fn a_chrome_that_arrives_late_is_told_about_every_window_already_open() {
         toplevel_id: LISTED.to_string(),
         frame: 0,
         transient_for: None,
+        already_open: true,
     }))
     // Then the focus holder: the chrome, since no app has focus.
     .chain(std::iter::once(HostMessage::FocusChanged { app_id: None }))

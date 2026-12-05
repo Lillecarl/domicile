@@ -208,7 +208,7 @@ impl Windows {
             Some(app) if app.mapped.is_none() => {
                 app.mapped = Some(mapped);
                 app.size = Some(mapped.size);
-                announced(app, mapped)
+                announced(app, mapped, false)
             }
             _ => Vec::new(),
         }
@@ -226,7 +226,7 @@ impl Windows {
         let mut open: Vec<(u64, Vec<HostMessage>)> = self
             .apps
             .values()
-            .filter_map(|app| Some((app.arrival, announced(app, app.mapped?))))
+            .filter_map(|app| Some((app.arrival, announced(app, app.mapped?, true))))
             .chain(
                 self.popups
                     .values()
@@ -746,8 +746,9 @@ fn placed(popup: &Popup) -> HostMessage {
 
 /// Messages announcing a window with its parent, then its size limits,
 /// urgency, any shortcuts inhibitor, its anchor and the launch it answered.
-/// Those come second because a chrome needs the window first.
-fn announced(app: &App, mapped: Mapped) -> Vec<HostMessage> {
+/// Those come second because a chrome needs the window first. `already_open`
+/// when the chrome hears of it again, as [`Windows::open_apps`] tells it.
+fn announced(app: &App, mapped: Mapped, already_open: bool) -> Vec<HostMessage> {
     let appeared = HostMessage::AppAppeared {
         app_id: app.app_id.clone(),
         title: app.title.clone(),
@@ -759,6 +760,7 @@ fn announced(app: &App, mapped: Mapped) -> Vec<HostMessage> {
         toplevel_id: app.toplevel_id.clone(),
         frame: app.frame,
         transient_for: app.transient_for.clone(),
+        already_open,
     };
     let min = (app.min_size != NO_LIMIT).then(|| HostMessage::AppMinSize {
         app_id: app.app_id.clone(),

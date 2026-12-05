@@ -38,6 +38,13 @@ const WHILE_BUILDING: Duration = Duration::from_millis(500);
 /// How long to gather a burst of filesystem events before announcing.
 const SETTLE: Duration = Duration::from_millis(250);
 
+/// The longest a burst is gathered before announcing.
+///
+/// A home with steady activity, such as an app rewriting a dotfile every few
+/// milliseconds, never pauses for [`SETTLE`], so a new file would otherwise
+/// never reach the launcher.
+const GATHERED_AT_MOST: Duration = Duration::from_secs(1);
+
 /// How long the on-disk cache may lag the index in memory.
 ///
 /// The cache holds the whole list, so writing it on every change would rewrite
@@ -307,8 +314,11 @@ fn hold_it_current(
     while let Ok(first) = heard.recv() {
         // Gather a burst (a `git checkout` is thousands of events) so the
         // index is announced once, not per file.
-        let gathered =
-            std::iter::once(first).chain(std::iter::from_fn(|| heard.recv_timeout(SETTLE).ok()));
+        let until = Instant::now() + GATHERED_AT_MOST;
+        let gathered = std::iter::once(first).chain(std::iter::from_fn(|| {
+            let left = until.checked_duration_since(Instant::now())?;
+            heard.recv_timeout(SETTLE.min(left)).ok()
+        }));
 
         let mut rescan = false;
         let mut omitting = None;
@@ -400,13 +410,14 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::symlink;
     use std::path::Path;
-    use std::sync::mpsc::{channel, Receiver, Sender};
+    use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
     use std::thread;
     use std::time::Duration;
 
     use domicile_config::Omit;
+    use notify::event::{CreateKind, EventKind};
 
-    use super::{keep_the_index, Heard};
+    use super::{keep_the_index, Heard, SETTLE};
 
     /// Timeout for an expected announcement.
     ///
@@ -495,6 +506,33 @@ mod tests {
     }
 
     #[test]
+    fn a_file_is_offered_while_the_home_never_goes_quiet() {
+        // Something rewriting a dotfile in the home every few milliseconds
+        // never leaves a pause of `SETTLE`. A new file, such as a finished
+        // download, must still reach the launcher.
+        let home = tempfile::tempdir().expect("a home to lay out");
+        let (told, heard) = channel::<Heard>();
+        let churn = told.clone();
+        let (announcements, go_on) = keeping_on(home.path(), (told, heard));
+
+        walked(&announcements, &go_on);
+        let (_stop, stopped) = channel::<()>();
+        let rewritten = home.path().join(".history");
+        thread::spawn(move || {
+            while stopped.recv_timeout(SETTLE / 5) == Err(RecvTimeoutError::Timeout) {
+                let event = notify::Event::new(EventKind::Create(CreateKind::File))
+                    .add_path(rewritten.clone());
+                // Fails only after the test has ended.
+                let _ = churn.send(Heard::Filesystem(Ok(event)));
+            }
+        });
+        fs::write(home.path().join("report.pdf"), "").expect("the file");
+        go_on.send(()).expect("the index goes on");
+
+        until(&announcements, &go_on, "report.pdf");
+    }
+
+    #[test]
     fn a_directory_that_appears_after_the_walk_is_watched_too() {
         // A new directory is walked when it appears, and that walk watches it.
         let home = tempfile::tempdir().expect("a home to lay out");
@@ -536,9 +574,13 @@ mod tests {
     /// Runs the index of `home` on a thread that blocks after each
     /// announcement until the test resumes it, so tests control timing.
     fn keeping(home: &Path) -> Keeping {
+        keeping_on(home, channel::<Heard>())
+    }
+
+    /// [`keeping`], hearing on a channel the test can also send to.
+    fn keeping_on(home: &Path, (told, heard): (Sender<Heard>, Receiver<Heard>)) -> Keeping {
         let (announced, announcements) = channel();
         let (go_on, resumed) = channel();
-        let (told, heard) = channel::<Heard>();
         let home = home.to_path_buf();
         thread::spawn(move || {
             keep_the_index(home, None, Omit::default(), (told, heard), move |offered| {

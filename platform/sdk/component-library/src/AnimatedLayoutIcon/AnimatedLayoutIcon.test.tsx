@@ -29,7 +29,7 @@ describe(AnimatedLayoutIcon, () => {
     const column = render(<AnimatedLayoutIcon layout="column" size={14} />);
     const shownDivider = (container: HTMLElement) =>
       container
-        .querySelector("[data-part=divider][data-state=shown] path")
+        .querySelector("path[data-part=divider][data-state=shown]")
         ?.getAttribute("d");
     expect(shownDivider(row.container)).not.toBe(
       shownDivider(column.container),

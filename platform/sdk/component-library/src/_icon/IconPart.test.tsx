@@ -12,7 +12,7 @@ describe(IconPart, () => {
         <IconPart d="M1 1Z" name="dot" />
       </svg>,
     );
-    expect(container.querySelector("[data-part=dot] path")).toHaveAttribute(
+    expect(container.querySelector("path[data-part=dot]")).toHaveAttribute(
       "d",
       "M1 1Z",
     );
@@ -47,13 +47,13 @@ describe(IconPart, () => {
     expect(pathOf(container)).not.toBe(first);
   });
 
-  it("groups only the motions it has", () => {
+  it("groups only the motions it has, and is its path alone with none", () => {
     const { container, rerender } = render(
       <svg>
         <IconPart d="M1 1Z" name="dot" />
       </svg>,
     );
-    expect(container.querySelectorAll("g")).toHaveLength(1);
+    expect(container.querySelectorAll("g")).toHaveLength(0);
     rerender(
       <svg>
         <IconPart cueStyles="swing" d="M1 1Z" hoverStyles="nudge" name="dot" />

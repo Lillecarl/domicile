@@ -32,7 +32,8 @@ type Props = {
  * One part of an animated icon. Its state, its cue and its hover motion each
  * get their own group, so they add up rather than replace one another: the
  * bell can swing for a new notification while it is pointed at. A motion the
- * part doesn't have, or can't play yet (see `IconFrame`), gets no group.
+ * part doesn't have, or can't play yet (see `IconFrame`), gets no group, and
+ * a part with none is its path alone.
  */
 export const IconPart = ({
   cue = 0,
@@ -47,27 +48,30 @@ export const IconPart = ({
   stateStyles,
 }: Props) => {
   const live = useIconLive();
+  const part = {
+    className: cx(partStyles, stateStyles),
+    "data-part": name,
+    "data-state": state,
+    style: {
+      "--part-order": order,
+      "--part-origin": `${origin[0].toString()}px ${origin[1].toString()}px`,
+      "--part-x": direction[0],
+      "--part-y": direction[1],
+    } as CSSProperties,
+  };
+  const hovers = hoverStyles !== undefined && live;
+  // A part with no motion to play is its path alone, carrying its state.
+  if (!hovers && cueStyles === undefined) {
+    return <path d={d} {...part} />;
+  }
   const path = <path d={d} />;
-  const hovered =
-    hoverStyles === undefined || !live ? (
-      path
-    ) : (
-      <g className={cx(partStyles, hoverStyles)}>{path}</g>
-    );
+  const hovered = hovers ? (
+    <g className={cx(partStyles, hoverStyles)}>{path}</g>
+  ) : (
+    path
+  );
   return (
-    <g
-      className={cx(partStyles, stateStyles)}
-      data-part={name}
-      data-state={state}
-      style={
-        {
-          "--part-order": order,
-          "--part-origin": `${origin[0].toString()}px ${origin[1].toString()}px`,
-          "--part-x": direction[0],
-          "--part-y": direction[1],
-        } as CSSProperties
-      }
-    >
+    <g {...part}>
       {cueStyles === undefined ? (
         hovered
       ) : (

@@ -31,10 +31,14 @@ export const named = <Item extends { id: string }>(
   }
 };
 
+/** The signals that stop a run, such as turbo stopping its other tasks once one fails. */
+const STOPS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+
 /**
  * Chromium: the one at `executablePath`, or Playwright's own. Exits as a skip
  * when neither is given nor installed, saying how to get one for `harness`
- * or which variable, `variable`, names one.
+ * or which variable, `variable`, names one. A signal in {@link STOPS} ends the
+ * harness without a verdict, by {@link stoppedBy}.
  */
 export const launched = async ({
   executablePath,
@@ -47,15 +51,38 @@ export const launched = async ({
   options?: LaunchOptions;
   variable: string;
 }): Promise<Browser> => {
+  // Playwright's own handlers close the browser on a stop, which fails the
+  // check waiting on it as though its page had closed.
+  const launch = {
+    ...options,
+    handleSIGHUP: false,
+    handleSIGINT: false,
+    handleSIGTERM: false,
+  };
+  stoppedBy(harness);
   if (executablePath !== undefined) {
-    return chromium.launch({ ...options, executablePath });
+    return chromium.launch({ ...launch, executablePath });
   } else if (await Bun.file(chromium.executablePath()).exists()) {
-    return chromium.launch(options);
+    return chromium.launch(launch);
   } else {
     said(
       `SKIP: no Chromium for Playwright; run \`node_modules/.bin/playwright install --with-deps chromium\` in the ${harness} package, or set ${variable}`,
     );
     process.exit(77);
+  }
+};
+
+/**
+ * Makes each signal in {@link STOPS} end `harness` by that signal, so the
+ * runner and the shell running it see a stopped check, not a failed one. The
+ * browser exits as its pipe to the harness closes.
+ */
+const stoppedBy = (harness: string) => {
+  for (const signal of STOPS) {
+    process.once(signal, () => {
+      said(`${harness}: stopped by ${signal}, before a verdict`);
+      process.kill(process.pid, signal);
+    });
   }
 };
 

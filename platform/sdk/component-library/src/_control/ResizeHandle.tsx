@@ -104,7 +104,7 @@ const startResize = (
       ? Number.POSITIVE_INFINITY
       : parsedMax;
     const previousBodyCursor = document.body.style.cursor;
-    document.body.style.cursor = "ns-resize";
+    document.body.style.setProperty("cursor", "ns-resize");
     // Keeps the wrapper's hover border while the pointer is outside it.
     textarea.setAttribute("data-resizing", "");
     const handleMove = (moveEvent: globalThis.MouseEvent) => {
@@ -117,7 +117,7 @@ const startResize = (
     const finish = () => {
       document.removeEventListener("mousemove", handleMove);
       document.removeEventListener("mouseup", finish);
-      document.body.style.cursor = previousBodyCursor;
+      document.body.style.setProperty("cursor", previousBodyCursor);
       textarea.removeAttribute("data-resizing");
     };
     const cleanup = () => {

@@ -95,14 +95,15 @@ export const Button = ({
       setRenderedLoading(true);
     } else if (renderedLoading === true && loading === false) {
       if (elementRef.current !== null) {
-        elementRef.current.style.opacity = getComputedStyle(
-          elementRef.current,
-        ).opacity;
+        elementRef.current.style.setProperty(
+          "opacity",
+          getComputedStyle(elementRef.current).opacity,
+        );
       }
       setRenderedLoading(false);
       requestAnimationFrame(() => {
         if (elementRef.current !== null) {
-          elementRef.current.style.opacity = "";
+          elementRef.current.style.removeProperty("opacity");
         }
       });
     }

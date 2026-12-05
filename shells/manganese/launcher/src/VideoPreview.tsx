@@ -33,7 +33,10 @@ export const VideoPreview = ({
         onError={onError}
         onLoadedMetadata={(event) => {
           const video = event.currentTarget;
-          video.currentTime = stillAt(video.duration);
+          // The still: a tenth in, or 0 for a video with no duration.
+          video.currentTime = Number.isFinite(video.duration)
+            ? video.duration / 10
+            : 0;
           setDuration(video.duration);
         }}
         preload="metadata"
@@ -50,10 +53,6 @@ export const VideoPreview = ({
     </div>
   );
 };
-
-/** Time of the still: a tenth in, or 0 for a video with no duration. */
-const stillAt = (duration: number): number =>
-  Number.isFinite(duration) ? duration / 10 : 0;
 
 const paneStyles = css({
   blockSize: "100%",

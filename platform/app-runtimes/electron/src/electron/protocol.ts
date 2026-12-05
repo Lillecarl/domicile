@@ -466,7 +466,8 @@ export const withLegacyProtocols = <P extends Protocol>(protocol: P) => {
   const intercept =
     (kind: LegacyKind) => (scheme: string, handler: LegacyHandler) =>
       protocol.intercept(scheme, fromLegacy(kind, handler));
-  return Object.assign(protocol, {
+  return {
+    ...protocol,
     interceptBufferProtocol: intercept("buffer"),
     interceptFileProtocol: intercept("file"),
     interceptHttpProtocol: intercept("http"),
@@ -487,7 +488,7 @@ export const withLegacyProtocols = <P extends Protocol>(protocol: P) => {
       }
       return had;
     },
-  });
+  };
 };
 
 /** An Electron 24-style handler, which answers through its callback. */

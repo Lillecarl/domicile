@@ -3,7 +3,7 @@
  * objects without checking it out: what `approve` shows beside each policy
  * entry, so an approver reads every place a package uses what it lists.
  */
-import { packageOf } from "./package-of";
+import { isUncounted, packageOf, uncountedPackagesOf } from "./package-of";
 import { runCommand } from "./run-command";
 import type { PlacedUse } from "./uses";
 import { readsUses, usesInFile } from "./uses";
@@ -40,6 +40,30 @@ export const packageRoots = async (
 ): Promise<string[]> =>
   rootsOf(
     (await Promise.all(commits.map((commit) => filesAt(commit, run)))).flat(),
+  );
+
+/**
+ * The workspace packages at `commit` whose code counts for nothing, by name:
+ * shipped code that imports one runs code no policy reads.
+ */
+export const uncountedPackagesAt = async (
+  commit: string,
+  run: typeof runCommand = runCommand,
+): Promise<Set<string>> =>
+  uncountedPackagesOf(
+    await Promise.all(
+      (await filesAt(commit, run))
+        .filter(
+          (file) => /(?:^|\/)package\.json$/u.test(file) && isUncounted(file),
+        )
+        .map(
+          async (file) =>
+            [
+              file.slice(0, file.lastIndexOf("/")),
+              await run(["git", "show", `${commit}:${file}`]),
+            ] as const,
+        ),
+    ),
   );
 
 /** Each blob tracked at `commit`, by path. */
@@ -163,6 +187,7 @@ export const packageUses = async (
 ): Promise<Map<string, PlacedUse[]>> => {
   const blobs = await blobsAt(commit, run);
   const roots = rootsOf([...blobs.keys()]);
+  const uncounted = await uncountedPackagesAt(commit, run);
   const wantedRoots = new Set(wanted);
   const read = [...blobs].filter(
     ([path]) => readsUses(path) && wantedRoots.has(packageOf(path, roots)),
@@ -176,7 +201,7 @@ export const packageUses = async (
       root,
       read.flatMap(([path, blob]) =>
         packageOf(path, roots) === root
-          ? usesInFile(path, textOf(texts, blob))
+          ? usesInFile(path, textOf(texts, blob), uncounted)
           : [],
       ),
     ]),

@@ -15,42 +15,45 @@
 // first, in case the step crashes the browser.
 //
 // Read from `globalThis` because the linter does not know the `chrome` global.
-const { runtime, tabs } = globalThis.chrome;
+// A block, so its names stay its own rather than the page's globals.
+{
+  const { runtime, tabs } = globalThis.chrome;
 
-const AFTER_MS = 1000;
+  const AFTER_MS = 1000;
 
-/** Runs `then` a second after this page loads. */
-const later = (then) => {
-  window.addEventListener("load", () => {
-    setTimeout(then, AFTER_MS);
-  });
-};
+  /** Runs `then` a second after this page loads. */
+  const later = (then) => {
+    window.addEventListener("load", () => {
+      setTimeout(then, AFTER_MS);
+    });
+  };
 
-const say = (contexts, tab) => {
-  location.replace(`popup.html?${new URLSearchParams({ contexts, tab })}`);
-};
+  const say = (contexts, tab) => {
+    location.replace(`popup.html?${new URLSearchParams({ contexts, tab })}`);
+  };
 
-const ours = (found) => {
-  const types = found
-    .filter((context) => context.documentUrl === location.href)
-    .map((context) => context.contextType)
-    .join(",");
-  return types === "" ? "none" : types;
-};
+  const ours = (found) => {
+    const types = found
+      .filter((context) => context.documentUrl === location.href)
+      .map((context) => context.contextType)
+      .join(",");
+    return types === "" ? "none" : types;
+  };
 
-if (new URLSearchParams(location.search).has("contexts")) {
-  later(() => {
-    window.close();
-  });
-} else {
-  later(() => {
-    Promise.all([runtime.getContexts({}), tabs.getCurrent()]).then(
-      ([found, tab]) => {
-        say(ours(found), tab === undefined ? "none" : String(tab.id));
-      },
-      (error) => {
-        say(`error-${error.message}`, "error");
-      },
-    );
-  });
+  if (new URLSearchParams(location.search).has("contexts")) {
+    later(() => {
+      window.close();
+    });
+  } else {
+    later(() => {
+      Promise.all([runtime.getContexts({}), tabs.getCurrent()]).then(
+        ([found, tab]) => {
+          say(ours(found), tab === undefined ? "none" : String(tab.id));
+        },
+        (error) => {
+          say(`error-${error.message}`, "error");
+        },
+      );
+    });
+  }
 }

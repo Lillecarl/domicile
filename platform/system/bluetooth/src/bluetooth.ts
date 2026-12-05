@@ -11,7 +11,7 @@ import type {
   Listening,
   SystemError,
 } from "@domicile-desktop/sdk/system";
-import { Bus, ListenedKind } from "@domicile-desktop/sdk/system";
+import { Bus, ListenedKind, WatchState } from "@domicile-desktop/sdk/system";
 import { z } from "zod";
 
 const SERVICE = "org.bluez";
@@ -63,7 +63,7 @@ export const watchBluetooth = (
   domicile: BluetoothDesktop,
   onBluetooth: (bluetooth: Result<Bluetooth, SystemError>) => void,
 ): (() => void) => {
-  const watch: Watch = { listening: undefined, stopped: false };
+  const watch = new WatchState<Listened<DbusSignal>>();
   const report = (bluetooth: Result<Bluetooth, SystemError>) => {
     if (!watch.stopped) {
       onBluetooth(bluetooth);
@@ -74,8 +74,7 @@ export const watchBluetooth = (
     console.error("Failed to watch Bluetooth", error);
   });
   return () => {
-    watch.stopped = true;
-    watch.listening?.stop();
+    watch.stop();
   };
 };
 
@@ -179,16 +178,10 @@ const call = async (
     })
   ).map(() => "done");
 
-/** A watch's state, shared by its loop and its stop function. */
-type Watch = {
-  listening: Listening<Listened<DbusSignal>> | undefined;
-  stopped: boolean;
-};
-
 /** Listen, read, then read again on each change until the match ends. */
 const follow = async (
   domicile: BluetoothDesktop,
-  watch: Watch,
+  watch: WatchState<Listened<DbusSignal>>,
   report: (bluetooth: Result<Bluetooth, SystemError>) => void,
 ): Promise<void> => {
   const matched = await domicile.dbus.match({
@@ -201,10 +194,7 @@ const follow = async (
       return Promise.resolve();
     },
     Ok: async (listening) => {
-      watch.listening = listening;
-      if (watch.stopped) {
-        listening.stop();
-      }
+      watch.listen(listening);
       await changes(domicile, listening, report);
       const ended = await listening.ended;
       ended.match({

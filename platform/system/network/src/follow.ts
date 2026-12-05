@@ -10,7 +10,7 @@ import type {
   Listening,
   SystemError,
 } from "@domicile-desktop/sdk/system";
-import { ListenedKind } from "@domicile-desktop/sdk/system";
+import { ListenedKind, WatchState } from "@domicile-desktop/sdk/system";
 
 import type { NetworkDesktop } from "./network-state";
 
@@ -30,7 +30,7 @@ export const followBus = <T extends NonNullable<unknown>>(
   read: () => Promise<Reading<T>>,
   onValue: (value: Result<T, SystemError>) => void,
 ): (() => void) => {
-  const watch: Watch = { listening: undefined, stopped: false };
+  const watch = new WatchState<Listened<DbusSignal>>();
   const report = (value: Result<T, SystemError>) => {
     if (!watch.stopped) {
       onValue(value);
@@ -41,22 +41,15 @@ export const followBus = <T extends NonNullable<unknown>>(
     console.error("Failed to watch the network", error);
   });
   return () => {
-    watch.stopped = true;
-    watch.listening?.stop();
+    watch.stop();
   };
-};
-
-/** A watch's state, shared by its loop and its stop function. */
-type Watch = {
-  listening: Listening<Listened<DbusSignal>> | undefined;
-  stopped: boolean;
 };
 
 const follow = async <T extends NonNullable<unknown>>(
   domicile: NetworkDesktop,
   match: DbusMatch,
   read: () => Promise<Reading<T>>,
-  watch: Watch,
+  watch: WatchState<Listened<DbusSignal>>,
   report: (value: Result<T, SystemError>) => void,
 ): Promise<void> => {
   const matched = await domicile.dbus.match(match);
@@ -66,10 +59,7 @@ const follow = async <T extends NonNullable<unknown>>(
       return Promise.resolve();
     },
     Ok: async (listening) => {
-      watch.listening = listening;
-      if (watch.stopped) {
-        listening.stop();
-      }
+      watch.listen(listening);
       await changes(listening, read, report);
       const ended = await listening.ended;
       ended.match({

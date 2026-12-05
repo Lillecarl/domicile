@@ -51,19 +51,50 @@ const electronState = (state: EngineDownloadState): ElectronDownloadState => {
 type Action = "pause" | "resume" | "cancel";
 
 /** What this module keeps of an item, out of the app's reach. */
-type Link = {
-  readonly details: IncomingWillDownload;
-  readonly control: (action: Action) => void;
-  progress: IncomingDownloadUpdate | undefined;
+class Link {
+  #progress: IncomingDownloadUpdate | undefined;
+  #answered = false;
+  #canceledEarly = false;
+
+  constructor(
+    readonly details: IncomingWillDownload,
+    readonly control: (action: Action) => void,
+  ) {}
+
+  /** What the engine last said of it. */
+  get progress(): IncomingDownloadUpdate | undefined {
+    return this.#progress;
+  }
+
   /** The engine heard where it goes; until then a cancel is the answer. */
-  answered: boolean;
-  canceledEarly: boolean;
-};
+  get answered(): boolean {
+    return this.#answered;
+  }
+
+  get canceledEarly(): boolean {
+    return this.#canceledEarly;
+  }
+
+  /** Keeps what the engine said of it. */
+  updated(progress: IncomingDownloadUpdate) {
+    this.#progress = progress;
+  }
+
+  /** The engine was told where it goes. */
+  answer() {
+    this.#answered = true;
+  }
+
+  /** Canceled before the engine was told where it goes. */
+  cancelEarly() {
+    this.#canceledEarly = true;
+  }
+}
 
 /** Electron's DownloadItem: what the app reads of a download, and does to it. */
 export class DownloadItem extends EventEmitter {
   /** Where it is saved: the app's to set in will-download. */
-  savePath = "";
+  #savePath = "";
   readonly #link: Link;
   #saveDialogOptions: Record<string, unknown> = {};
 
@@ -84,7 +115,7 @@ export class DownloadItem extends EventEmitter {
     if (this.#link.answered) {
       this.#link.control("cancel");
     } else {
-      this.#link.canceledEarly = true;
+      this.#link.cancelEarly();
     }
   }
 
@@ -100,12 +131,20 @@ export class DownloadItem extends EventEmitter {
     return electronState(this.#link.progress?.state ?? "progressing");
   }
 
+  get savePath() {
+    return this.#savePath;
+  }
+
+  set savePath(path: string) {
+    this.#savePath = path;
+  }
+
   getSavePath() {
-    return this.savePath;
+    return this.#savePath;
   }
 
   setSavePath(path: string) {
-    this.savePath = path;
+    this.#savePath = path;
   }
 
   getSaveDialogOptions() {
@@ -197,15 +236,9 @@ export const createDownloads = (
   /** Asks `incoming`'s session's will-download, and answers the engine. */
   const hearWillDownload = (incoming: IncomingWillDownload) => {
     const { download } = incoming;
-    const link: Link = {
-      answered: false,
-      canceledEarly: false,
-      control: (action) => {
-        send({ action, download, type: "download_control" });
-      },
-      details: incoming,
-      progress: undefined,
-    };
+    const link = new Link(incoming, (action) => {
+      send({ action, download, type: "download_control" });
+    });
     const item = new DownloadItem(link);
     made.set(download, { item, link });
     const event = {
@@ -229,7 +262,7 @@ export const createDownloads = (
       send(
         answerFor(download, item, event.defaultPrevented || link.canceledEarly),
       );
-      link.answered = true;
+      link.answer();
     }
   };
 
@@ -241,9 +274,9 @@ export const createDownloads = (
         `the engine updated download ${String(incoming.download)}, which it never started`,
       );
     } else {
-      found.link.progress = incoming;
+      found.link.updated(incoming);
       if (incoming.save_path !== "") {
-        found.item.savePath = incoming.save_path;
+        found.item.setSavePath(incoming.save_path);
       }
       found.item.emit(
         incoming.done ? "done" : "updated",

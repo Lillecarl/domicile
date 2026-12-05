@@ -40,6 +40,13 @@
   "policy": {
     "clusterReason": "What a launcher knows of the desk's applications: which are installed and how each is drawn, how one is found by a query, and which the launcher leaves out.",
     "layer": "system",
+    "network": {
+      "files": {
+        "src/fake-desktop.ts": 1,
+        "src/favicon.ts": 1
+      },
+      "why": "Parses a fetched site's page as HTML (favicon.ts) only to read its icon links; the parsed document is never shown, so nothing in it loads. fake-desktop.ts, the tests' stand-in desktop, looks up the openers a test gave it for a path, by the path, in its own fixture data; another binding named found is called in that file, so the reader counts the lookup."
+    },
     "programs": {
       "curl": {
         "files": {

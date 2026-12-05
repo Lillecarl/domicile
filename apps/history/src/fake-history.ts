@@ -71,9 +71,12 @@ export const fakeBrowser = (pages: FakePage[]) => {
     clearSiteData: unused,
     copyText: unused,
     deleteVisits: (visits) => {
-      for (const page of pages) {
-        page.visits = page.visits.filter((visit) => !visits.includes(visit));
-      }
+      // New pages in the same list, as a read before keeps what it read.
+      const kept = pages.map((page) => ({
+        ...page,
+        visits: page.visits.filter((visit) => !visits.includes(visit)),
+      }));
+      pages.splice(0, pages.length, ...kept);
       changed();
       return Promise.resolve();
     },

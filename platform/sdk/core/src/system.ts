@@ -240,6 +240,37 @@ export type Listening<T> = {
   ended: Promise<Result<"stopped", SystemError>>;
 };
 
+/**
+ * A watch's state, shared by the loop that listens and the function that
+ * stops it: whether it was stopped, and the listening to stop with it.
+ */
+export class WatchState<T> {
+  #listening: Listening<T> | undefined;
+  #stopped = false;
+
+  /** Whether {@link WatchState.stop} was called. */
+  get stopped(): boolean {
+    return this.#stopped;
+  }
+
+  /**
+   * Keeps `listening` to stop with the watch, and stops it now if the watch
+   * already was.
+   */
+  listen(listening: Listening<T>): void {
+    this.#listening = listening;
+    if (this.#stopped) {
+      listening.stop();
+    }
+  }
+
+  /** Stops the watch, and what it listens to. */
+  stop(): void {
+    this.#stopped = true;
+    this.#listening?.stop();
+  }
+}
+
 /** What a watch or a D-Bus match heard. */
 export enum ListenedKind {
   /** A change or a signal. */

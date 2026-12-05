@@ -313,7 +313,7 @@ class Model {
    */
   readonly ahead = new Set<string>();
   /** How many lists deep the type being read is, in this definition. */
-  private inList = 0;
+  #inList = 0;
 
   constructor(private readonly root: RootSchema) {}
 
@@ -321,7 +321,7 @@ class Model {
   definition(name: string): string {
     if (this.declared.has(name)) {
       return name;
-    } else if (this.declaring.has(name) && this.inList > 0) {
+    } else if (this.declaring.has(name) && this.#inList > 0) {
       this.ahead.add(name);
       return name;
     } else if (this.declaring.has(name)) {
@@ -330,12 +330,12 @@ class Model {
       );
     }
     // A list in the definition that holds this one is not a list in this.
-    const inList = this.inList;
-    this.inList = 0;
+    const inList = this.#inList;
+    this.#inList = 0;
     this.declaring.add(name);
     this.declare(name, definitionOf(this.root.$defs, name));
     this.declaring.delete(name);
-    this.inList = inList;
+    this.#inList = inList;
     return name;
   }
 
@@ -720,9 +720,9 @@ class Model {
         : undefined;
     // A `std::array` holds its items in itself, so only a vector's may be
     // declared ahead.
-    this.inList += length === undefined ? 1 : 0;
+    this.#inList += length === undefined ? 1 : 0;
     const of = this.typeOf(schema.items, `${name}Item`);
-    this.inList -= length === undefined ? 1 : 0;
+    this.#inList -= length === undefined ? 1 : 0;
     return length === undefined
       ? { kind: "vector", of }
       : { kind: "array", length, of };

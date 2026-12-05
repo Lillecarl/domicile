@@ -55,7 +55,10 @@ export type FakeHostState = {
  * A host over `state`, which writes change; `writes`, `opened` and the rest
  * record each request.
  */
-export const fakeHost = (state: FakeHostState) => {
+export const fakeHost = (initial: FakeHostState) => {
+  // Its own copy, which each write replaces a part of: the test reads it back
+  // as `state`.
+  const state = structuredClone(initial);
   const changes = new Set<() => void>();
   /** What the config file (or the evaluated module) has at `path`. */
   const writtenAt = (path: ConfigPath): unknown => {
@@ -130,9 +133,12 @@ export const fakeHost = (state: FakeHostState) => {
     extensions: () => Promise.resolve(structuredClone(state.installed)),
     forgetAgent: (agent) => {
       if (state.agents !== undefined) {
-        state.agents.remembered = state.agents.remembered.filter(
-          (remembered) => remembered.agent !== agent,
-        );
+        state.agents = {
+          ...state.agents,
+          remembered: state.agents.remembered.filter(
+            (remembered) => remembered.agent !== agent,
+          ),
+        };
       }
       return Promise.resolve();
     },
@@ -178,10 +184,13 @@ export const fakeHost = (state: FakeHostState) => {
       const profiles = state.profiles;
       if (profiles !== undefined) {
         const others = profiles.sites.filter((each) => each.site !== site);
-        profiles.sites =
-          profile === profiles.defaultProfile
-            ? others
-            : [...others, { pinned: true, profile, site }];
+        state.profiles = {
+          ...profiles,
+          sites:
+            profile === profiles.defaultProfile
+              ? others
+              : [...others, { pinned: true, profile, site }],
+        };
       }
       return Promise.resolve();
     },
@@ -219,21 +228,35 @@ export const fakeHost = (state: FakeHostState) => {
     setExtensionEnabled: (id, enabled, profile) => {
       if (profile !== undefined) {
         switched.push({ enabled, id, profile });
-        const found = state.profiles?.profiles
+        const profiles = state.profiles;
+        const found = profiles?.profiles
           .find((each) => each.id === profile)
           ?.extensions.find((extension) => extension.id === id);
-        if (found === undefined) {
+        if (profiles === undefined || found === undefined) {
           throw new Error(`No extension ${id} in ${profile}`);
         }
-        found.enabled = enabled;
+        state.profiles = {
+          ...profiles,
+          profiles: profiles.profiles.map((each) =>
+            each.id === profile
+              ? {
+                  ...each,
+                  extensions: each.extensions.map((extension) =>
+                    extension.id === id ? { ...extension, enabled } : extension,
+                  ),
+                }
+              : each,
+          ),
+        };
         return Promise.resolve();
       }
-      const found = state.installed.find((extension) => extension.id === id);
-      if (found === undefined) {
-        throw new Error(`No extension ${id}`);
-      } else {
-        found.enabled = enabled;
+      if (state.installed.some((extension) => extension.id === id)) {
+        state.installed = state.installed.map((extension) =>
+          extension.id === id ? { ...extension, enabled } : extension,
+        );
         return Promise.resolve();
+      } else {
+        throw new Error(`No extension ${id}`);
       }
     },
     setMediaDevice: (kind, id) => {
@@ -294,9 +317,12 @@ export const fakeHost = (state: FakeHostState) => {
     },
     signOutWebAgent: (client) => {
       if (state.webAgents !== undefined) {
-        state.webAgents.signedIn = state.webAgents.signedIn.filter(
-          (signedIn) => signedIn.client !== client,
-        );
+        state.webAgents = {
+          ...state.webAgents,
+          signedIn: state.webAgents.signedIn.filter(
+            (signedIn) => signedIn.client !== client,
+          ),
+        };
       }
       return Promise.resolve();
     },
@@ -306,9 +332,12 @@ export const fakeHost = (state: FakeHostState) => {
       Promise.resolve(structuredClone(state.sitePrivacy ?? [])),
     stopAgent: (session) => {
       if (state.agents !== undefined) {
-        state.agents.connected = state.agents.connected.filter(
-          (connected) => connected.session !== session,
-        );
+        state.agents = {
+          ...state.agents,
+          connected: state.agents.connected.filter(
+            (connected) => connected.session !== session,
+          ),
+        };
       }
       return Promise.resolve();
     },

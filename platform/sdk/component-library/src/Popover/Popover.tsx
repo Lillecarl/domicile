@@ -150,10 +150,10 @@ const PopoverComponent = ({
     [attach, setTriggerRef],
   );
   // The trigger that opened it, which may be outside this component.
-  const opener = useRef<Element | undefined>(undefined);
+  const openerRef = useRef<Element | undefined>(undefined);
   // When it last opened, to tell a focus thief from the user moving on.
   const openedAt = useRef(0);
-  const within = useRef<FocusEvent | undefined>(undefined);
+  const withinRef = useRef<FocusEvent | undefined>(undefined);
   const container = useContext(PopoverContainer);
   const heard = useClosedWithScene(actions, {
     defaultOpen: rootProps.defaultOpen,
@@ -165,7 +165,7 @@ const PopoverComponent = ({
         openedAt.current = performance.now();
       }
       if (open && details.trigger !== undefined) {
-        opener.current = details.trigger;
+        openerRef.current = details.trigger;
         attach(details.trigger);
       }
       onOpenChange?.(open, details);
@@ -189,7 +189,7 @@ const PopoverComponent = ({
           className={positionerStyles}
           collisionBoundary={boundary}
           onFocus={(event) => {
-            within.current = event.nativeEvent;
+            withinRef.current = event.nativeEvent;
           }}
           side={side}
           sideOffset={tone === "overPhoto" ? 6 : 8}
@@ -229,10 +229,10 @@ const PopoverComponent = ({
             <CloseOnFocusOut
               actions={actions}
               openedAt={openedAt}
-              opener={opener}
+              opener={openerRef}
               popup={popupRef}
               trigger={triggerRef}
-              within={within}
+              within={withinRef}
             />
             {title !== undefined && (
               <BasePopover.Title className={titleStyles}>

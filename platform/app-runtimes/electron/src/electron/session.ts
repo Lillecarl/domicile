@@ -126,11 +126,9 @@ export class Session extends EventEmitter {
     stopLogging: () => Promise.resolve(),
   };
 
-  #spellCheck = {
-    enabled: true,
-    languages: ["en-US"],
-    words: new Set<string>(),
-  };
+  #spellCheckEnabled = true;
+  #spellCheckLanguages = ["en-US"];
+  readonly #spellCheckWords = new Set<string>();
   #preloads: PreloadScript[] = [];
   /** The ids setPreloads registered, which its next call replaces. */
   #setPreloadIds = new Set<string>();
@@ -140,31 +138,31 @@ export class Session extends EventEmitter {
    * so what the app sets here is kept for it to read back, not applied.
    */
   setSpellCheckerEnabled(enabled: boolean) {
-    this.#spellCheck.enabled = enabled;
+    this.#spellCheckEnabled = enabled;
   }
 
   isSpellCheckerEnabled() {
-    return this.#spellCheck.enabled;
+    return this.#spellCheckEnabled;
   }
 
   get spellCheckerEnabled() {
-    return this.#spellCheck.enabled;
+    return this.#spellCheckEnabled;
   }
 
   set spellCheckerEnabled(enabled: boolean) {
-    this.#spellCheck.enabled = enabled;
+    this.#spellCheckEnabled = enabled;
   }
 
   setSpellCheckerLanguages(languages: readonly string[]) {
-    this.#spellCheck.languages = [...languages];
+    this.#spellCheckLanguages = [...languages];
   }
 
   getSpellCheckerLanguages() {
-    return [...this.#spellCheck.languages];
+    return [...this.#spellCheckLanguages];
   }
 
   get availableSpellCheckerLanguages() {
-    return [...this.#spellCheck.languages];
+    return [...this.#spellCheckLanguages];
   }
 
   setSpellCheckerDictionaryDownloadURL(_url: string): void {
@@ -172,16 +170,16 @@ export class Session extends EventEmitter {
   }
 
   addWordToSpellCheckerDictionary(word: string) {
-    this.#spellCheck.words.add(word);
+    this.#spellCheckWords.add(word);
     return true;
   }
 
   removeWordFromSpellCheckerDictionary(word: string) {
-    return this.#spellCheck.words.delete(word);
+    return this.#spellCheckWords.delete(word);
   }
 
   listWordsInSpellCheckerDictionary() {
-    return Promise.resolve([...this.#spellCheck.words]);
+    return Promise.resolve([...this.#spellCheckWords]);
   }
 
   /**

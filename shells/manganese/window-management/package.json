@@ -91,6 +91,13 @@
   "policy": {
     "clusterReason": "The windows and the icons their clients name are one window manager.",
     "layer": "manganese",
+    "network": {
+      "files": {
+        "src/BrowserWindow.tsx": 6,
+        "src/useWindows.ts": 7
+      },
+      "why": "The browser window points its page at the address the user typed or a link opened in it (BrowserWindow.tsx's navigate), as any browser does, and opens a link, a dropped tab, a searched clipboard address or a page in another profile in a new browser window (BrowserWindow.tsx, useWindows.ts). Each page loads in the engine, under its own network rules, not the shell's. BrowserWindow.tsx calls a webview's find with the search text and a direction flag, which the reader takes for an array's find given a callback and a this."
+    },
     "programs": {
       "{}": {
         "files": {

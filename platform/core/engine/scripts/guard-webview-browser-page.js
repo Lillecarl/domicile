@@ -58,3 +58,5 @@ view.addEventListener("domicile-loading-change", () => {
 // document.
 document.body.append(view);
 view.setAttribute("src", first);
+
+export {};

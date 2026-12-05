@@ -7,46 +7,49 @@
 //
 // Read from `globalThis` because the repo's linter does not know the
 // extension global `chrome`.
-const { downloads, tabs } = globalThis.chrome;
+// A block, so its names stay its own rather than the page's globals.
+{
+  const { downloads, tabs } = globalThis.chrome;
 
-// The file names the guard looks for. Must match the guard's `QUIET` and
-// `ASKED`.
-const QUIET = "quiet.html";
-const ASKED = "asked.html";
+  // The file names the guard looks for. Must match the guard's `QUIET` and
+  // `ASKED`.
+  const QUIET = "quiet.html";
+  const ASKED = "asked.html";
 
-const say = (what) => {
-  console.log(`GUARD ${what}`);
-};
+  const say = (what) => {
+    console.log(`GUARD ${what}`);
+  };
 
-const names = new Map();
+  const names = new Map();
 
-downloads.onChanged.addListener((delta) => {
-  if (delta.state !== undefined) {
-    say(`state name=${names.get(delta.id)} ${delta.state.current}`);
-  }
-});
+  downloads.onChanged.addListener((delta) => {
+    if (delta.state !== undefined) {
+      say(`state name=${names.get(delta.id)} ${delta.state.current}`);
+    }
+  });
 
-const download = (url, filename, options) =>
-  downloads.download({ filename, url, ...options }).then(
-    (id) => {
-      names.set(id, filename);
-      say(`started name=${filename}`);
-    },
-    (error) => {
-      say(`refused name=${filename} ${error.message}`);
-    },
-  );
+  const download = (url, filename, options) =>
+    downloads.download({ filename, url, ...options }).then(
+      (id) => {
+        names.set(id, filename);
+        say(`started name=${filename}`);
+      },
+      (error) => {
+        say(`refused name=${filename} ${error.message}`);
+      },
+    );
 
-let downloaded = false;
-tabs.onUpdated.addListener((_id, change, tab) => {
-  if (
-    !downloaded &&
-    change.status === "complete" &&
-    tab.url.startsWith("http")
-  ) {
-    downloaded = true;
-    download(tab.url, QUIET, { saveAs: false });
-    download(tab.url, ASKED, {});
-  }
-});
-say("listening");
+  let downloaded = false;
+  tabs.onUpdated.addListener((_id, change, tab) => {
+    if (
+      !downloaded &&
+      change.status === "complete" &&
+      tab.url.startsWith("http")
+    ) {
+      downloaded = true;
+      download(tab.url, QUIET, { saveAs: false });
+      download(tab.url, ASKED, {});
+    }
+  });
+  say("listening");
+}

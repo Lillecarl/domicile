@@ -30,6 +30,20 @@ type WebSocketOptions<S> = {
 
 type BinaryType = "nodebuffer" | "arraybuffer" | "blob";
 
+/** Sets `socket`'s `binaryType` to `type`, as one of the three it takes. */
+const setBinaryType = (socket: globalThis.WebSocket, type: BinaryType) => {
+  switch (type) {
+    case "arraybuffer":
+      socket.binaryType = "arraybuffer";
+      break;
+    case "blob":
+      socket.binaryType = "blob";
+      break;
+    default:
+      socket.binaryType = "nodebuffer";
+  }
+};
+
 const CONNECTING = 0;
 const OPEN = 1;
 const CLOSING = 2;
@@ -123,7 +137,7 @@ export const createWebSocket = <S extends SocketSession>(
     set binaryType(type: BinaryType) {
       this.#binaryType = type;
       if (this.#socket !== undefined) {
-        this.#socket.binaryType = type;
+        setBinaryType(this.#socket, type);
       }
     }
 
@@ -168,7 +182,7 @@ export const createWebSocket = <S extends SocketSession>(
         headers,
         protocols,
       } as unknown as string[]);
-      socket.binaryType = this.#binaryType;
+      setBinaryType(socket, this.#binaryType);
       for (const type of FORWARDED) {
         socket.addEventListener(type, (event) => {
           this.#emit(type, copyOf(event));

@@ -196,7 +196,7 @@ const main = async ([resources, ...args]: string[]) => {
     const userAgentFallback = createUserAgentFallback(engine, () =>
       electronUserAgent(engine.browser, app.getName(), app.getVersion()),
     );
-    hooks.userAgentFallback = userAgentFallback;
+    hooks.userAgentFallback = { ...userAgentFallback };
     const sessionCalls = createSessionCalls(engine.send, userAgentFallback.get);
     engine.events.on("sessionResult", sessionCalls.hear);
     engine.events.on("cookieChanged", sessionCalls.heardCookie);

@@ -7,8 +7,8 @@ import { Err, None, Ok, Some } from "@cprussin/option-result";
 import { z } from "zod";
 import type { Dbus } from "./desktop/dbus";
 
-import type { DbusSignal, Listened, Listening, SystemError } from "./system";
-import { Bus, ListenedKind } from "./system";
+import type { DbusSignal, Listened, SystemError } from "./system";
+import { Bus, ListenedKind, WatchState } from "./system";
 
 const DESTINATION = "org.freedesktop.impl.portal.desktop.domicile";
 const PATH = "/org/freedesktop/portal/desktop";
@@ -50,10 +50,7 @@ export const watchIconTheme = (
   domicile: IconThemeDesktop,
   listener: (theme: Result<Option<string>, SystemError>) => void,
 ): (() => void) => {
-  const watch: {
-    listening: Listening<Listened<DbusSignal>> | undefined;
-    stopped: boolean;
-  } = { listening: undefined, stopped: false };
+  const watch = new WatchState<Listened<DbusSignal>>();
   const report = (theme: Result<Option<string>, SystemError>) => {
     if (!watch.stopped) {
       listener(theme);
@@ -64,8 +61,7 @@ export const watchIconTheme = (
     console.error("Failed to watch the icon theme", error);
   });
   return () => {
-    watch.stopped = true;
-    watch.listening?.stop();
+    watch.stop();
   };
 };
 
@@ -75,10 +71,7 @@ export const watchIconTheme = (
  */
 const follow = async (
   domicile: IconThemeDesktop,
-  watch: {
-    listening: Listening<Listened<DbusSignal>> | undefined;
-    stopped: boolean;
-  },
+  watch: WatchState<Listened<DbusSignal>>,
   report: (theme: Result<Option<string>, SystemError>) => void,
 ): Promise<void> => {
   // Listen before reading, so a change between the two is not missed.
@@ -95,10 +88,7 @@ const follow = async (
       report(await readIconTheme(domicile));
     },
     Ok: async (listening) => {
-      watch.listening = listening;
-      if (watch.stopped) {
-        listening.stop();
-      }
+      watch.listen(listening);
       report(await readIconTheme(domicile));
       const reader = listening.items.getReader();
       for (

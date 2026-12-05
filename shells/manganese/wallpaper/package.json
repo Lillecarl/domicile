@@ -45,7 +45,13 @@
         "why": "Manganese's wallpaper photos, from a fixed list of Wikimedia Commons files."
       }
     },
-    "layer": "manganese"
+    "layer": "manganese",
+    "network": {
+      "files": {
+        "src/order.ts": 2
+      },
+      "why": "Not a load: order is the array of photos the wallpaper shuffles, and order[first] = atSecond swaps two of them. The reader counts a write by a key it can't pin, since an element's src could be set that way."
+    }
   },
   "private": false,
   "publishConfig": {

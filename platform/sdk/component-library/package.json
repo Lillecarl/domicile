@@ -164,7 +164,13 @@
         "why": "Test only: loads each package's panda config from the checkout to check it uses the preset."
       }
     },
-    "layer": "ui-kit"
+    "layer": "ui-kit",
+    "network": {
+      "files": {
+        "src/_control/useStableRef.ts": 1
+      },
+      "why": "useStableRef.ts hands the element a component renders to the ref its caller forwarded, setting the ref's current as React does. The reader counts it because the ref is the caller's object, which another file can call a member of; what it stores is the rendered element, never a function, and nothing here loads an address."
+    }
   },
   "private": false,
   "publishConfig": {

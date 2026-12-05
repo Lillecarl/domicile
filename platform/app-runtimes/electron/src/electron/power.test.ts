@@ -157,6 +157,20 @@ describe("powerMonitor", () => {
     expect(held).toEqual(["sleep"]);
   });
 
+  it("reads onBatteryPower each time it's asked", () => {
+    let unplugged = false;
+    const monitor = createPowerMonitor(
+      () => undefined,
+      () => 0,
+      quietLogind,
+      () => unplugged,
+    );
+    expect(monitor.onBatteryPower).toBe(false);
+    unplugged = true;
+    expect(monitor.onBatteryPower).toBe(true);
+    expect(monitor.isOnBatteryPower()).toBe(true);
+  });
+
   it("reads the battery from sysfs", () => {
     expect(
       onBattery(

@@ -44,10 +44,10 @@ export const meters = (
     // A meter whose source changed restarts: a stream moved to another
     // device keeps its id.
     meter: (wanted) => {
-      for (const [id, recording] of running) {
+      for (const [id, kept] of running) {
         const meter = wanted.get(id);
-        if (meter === undefined || !sameMeter(meter, recording.meter)) {
-          stop(recording);
+        if (meter === undefined || !sameMeter(meter, kept.meter)) {
+          stop(kept);
           running.delete(id);
         }
       }
@@ -59,8 +59,8 @@ export const meters = (
     },
     stop: () => {
       clearInterval(ticking);
-      for (const recording of running.values()) {
-        stop(recording);
+      for (const kept of running.values()) {
+        stop(kept);
       }
       running.clear();
     },
@@ -87,7 +87,7 @@ const record = (
   report: Report,
   said: { cannotRecord: boolean },
 ): Recording => {
-  const recording: Recording = {
+  const made: Recording = {
     loudest: undefined,
     meter,
     process: undefined,
@@ -111,11 +111,11 @@ const record = (
           return Promise.resolve();
         },
         Ok: (process) => {
-          recording.process = process;
-          if (recording.stopped) {
+          made.process = process;
+          if (made.stopped) {
             process.kill();
           }
-          return listen(process.stdout, recording);
+          return listen(process.stdout, made);
         },
       });
     })
@@ -123,7 +123,7 @@ const record = (
       // biome-ignore lint/suspicious/noConsole: a meter has no caller to return to
       console.error("a level meter broke", error);
     });
-  return recording;
+  return made;
 };
 
 /** Keeps `recording.loudest` at the loudest sample `samples` carried. */

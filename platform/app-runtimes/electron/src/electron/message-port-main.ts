@@ -26,7 +26,9 @@ type Control = {
   readonly end: () => void;
   readonly link: (peer: Peer) => void;
   /** The other end, while it's a port here. */
-  partner: MessagePortMain | undefined;
+  readonly partner: MessagePortMain | undefined;
+  /** Makes `to` the other end, or none. */
+  readonly pair: (to: MessagePortMain | undefined) => void;
 };
 
 const controls = new WeakMap<MessagePortMain, Control>();
@@ -45,6 +47,7 @@ export class MessagePortMain extends EventEmitter<{
 
   constructor() {
     super();
+    let partner: MessagePortMain | undefined;
     controls.set(this, {
       deliver: (data) => {
         if (this.#started) {
@@ -62,7 +65,12 @@ export class MessagePortMain extends EventEmitter<{
       link: (peer) => {
         this.#peer = peer;
       },
-      partner: undefined,
+      pair: (to) => {
+        partner = to;
+      },
+      get partner() {
+        return partner;
+      },
     });
   }
 
@@ -235,11 +243,11 @@ export const createPagePorts = (send: (request: PortRequest) => void) => {
 
 const entangle = (from: MessagePortMain, to: MessagePortMain) => {
   const link = control(from);
-  link.partner = to;
+  link.pair(to);
   link.link({
     close: () => {
-      link.partner = undefined;
-      control(to).partner = undefined;
+      link.pair(undefined);
+      control(to).pair(undefined);
       control(to).end();
     },
     post: (data) => {
@@ -259,9 +267,9 @@ const transfer = (port: MessagePortMain) => {
       "a MessagePortMain goes elsewhere once, from its MessageChannelMain",
     );
   } else {
-    control(port).partner = undefined;
+    control(port).pair(undefined);
     control(port).link({ close: () => undefined, post: () => undefined });
-    control(partner).partner = undefined;
+    control(partner).pair(undefined);
     return partner;
   }
 };

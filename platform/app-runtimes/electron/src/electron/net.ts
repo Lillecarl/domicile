@@ -21,11 +21,11 @@ type RequestOptions = {
 
 /** Electron's `IncomingMessage`: a readable body with the status and headers. */
 const incomingMessage = (response: Response) => {
-  const headers: Record<string, string | string[]> = {};
+  const byName: Record<string, string | string[]> = {};
   const rawHeaders: string[] = [];
   response.headers.forEach((value, name) => {
     rawHeaders.push(name, value);
-    headers[name] =
+    byName[name] =
       name === "set-cookie" ? response.headers.getSetCookie() : value;
   });
   const body =
@@ -34,14 +34,15 @@ const incomingMessage = (response: Response) => {
       : Readable.fromWeb(
           response.body as import("node:stream/web").ReadableStream,
         );
+  // Copies, as numbers and strings, onto the stream the app reads.
   return Object.assign(body, {
-    headers,
+    headers: byName,
     httpVersion: "1.1",
     httpVersionMajor: 1,
     httpVersionMinor: 1,
     rawHeaders,
-    statusCode: response.status,
-    statusMessage: response.statusText,
+    statusCode: Number(response.status),
+    statusMessage: String(response.statusText),
   });
 };
 

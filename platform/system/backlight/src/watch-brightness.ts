@@ -58,23 +58,16 @@ export const watchBrightness = async (
   every: typeof everyInterval = everyInterval,
 ): Promise<Result<BrightnessWatch, SystemError>> =>
   (await monitor(host)).map((udevadm) => {
-    const watch: Watching = {
-      failure: undefined,
-      reading: Promise.resolve(),
-      shown: undefined,
-      stopped: false,
-      udevadm,
-    };
+    const watch = new Watching(udevadm);
     const reread = () => {
-      watch.reading = watch.reading.then(() => readOnce(host, watch, onLevel));
+      watch.queue(() => readOnce(host, watch, onLevel));
     };
     reread();
     const stopClock = every(BACKSTOP_MS, reread);
     return {
       ended: ended(host, watch, reread, stopClock),
       stop: () => {
-        watch.stopped = true;
-        watch.udevadm.kill();
+        watch.stop();
       },
     };
   });
@@ -87,16 +80,71 @@ const everyInterval = (ms: number, tick: () => void): (() => void) => {
   };
 };
 
-type Watching = {
+/** A watch's state, shared by its reads, its `udevadm` loop and its stop. */
+class Watching {
   /** The level last reported, in whole percent; `undefined` with no backlight. */
-  shown: number | undefined;
+  #shown: number | undefined;
   /** The reads in order, so a slow one cannot report after a newer one. */
-  reading: Promise<void>;
-  stopped: boolean;
-  failure: SystemError | undefined;
+  #reading = Promise.resolve();
+  #stopped = false;
+  #failure: SystemError | undefined;
   /** The one running: a new one under each new compositor. */
-  udevadm: Subprocess;
-};
+  #udevadm: Subprocess;
+
+  constructor(udevadm: Subprocess) {
+    this.#udevadm = udevadm;
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
+  }
+
+  get failure(): SystemError | undefined {
+    return this.#failure;
+  }
+
+  get udevadm(): Subprocess {
+    return this.#udevadm;
+  }
+
+  /** The read in flight, or the last one. */
+  get reading(): Promise<void> {
+    return this.#reading;
+  }
+
+  /** Runs `read` after every read queued before it. */
+  queue(read: () => Promise<void>): void {
+    this.#reading = this.#reading.then(read);
+  }
+
+  /** Whether `shown` differs from the level last reported, keeping it if so. */
+  changedTo(shown: number | undefined): boolean {
+    if (shown === this.#shown) {
+      return false;
+    }
+    this.#shown = shown;
+    return true;
+  }
+
+  /** Ends the watch on `error`. */
+  fail(error: SystemError): void {
+    this.#failure = error;
+    this.#udevadm.kill();
+  }
+
+  /** Takes `udevadm` as the one running, killing it at once if stopped. */
+  replace(udevadm: Subprocess): void {
+    this.#udevadm = udevadm;
+    if (this.#stopped) {
+      udevadm.kill();
+    }
+  }
+
+  stop(): void {
+    this.#stopped = true;
+    this.#udevadm.kill();
+  }
+}
 
 const readOnce = async (
   host: SysfsHost,
@@ -109,8 +157,7 @@ const readOnce = async (
       // udevadm ends with it, and the read after the next one starts stands in.
       Err: (error) => {
         if (error.kind !== SystemErrorKind.CompositorGone) {
-          watch.failure = error;
-          watch.udevadm.kill();
+          watch.fail(error);
         }
       },
       Ok: (backlight) => {
@@ -119,8 +166,7 @@ const readOnce = async (
           None: () => undefined,
           Some: (now) => Math.round(now * 100),
         });
-        if (shown !== watch.shown) {
-          watch.shown = shown;
+        if (watch.changedTo(shown)) {
           level.match({ None: () => undefined, Some: onLevel });
         }
       },
@@ -156,10 +202,7 @@ const ended = async (
         return false;
       },
       Ok: (udevadm) => {
-        watch.udevadm = udevadm;
-        if (watch.stopped) {
-          udevadm.kill();
-        }
+        watch.replace(udevadm);
         reread();
         return true;
       },

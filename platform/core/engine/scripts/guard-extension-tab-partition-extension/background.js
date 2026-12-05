@@ -8,50 +8,53 @@
 //
 // Read from `globalThis` because the repo's linter does not know the
 // extension global `chrome`.
-const { scripting, tabs } = globalThis.chrome;
+// A block, so its names stay its own rather than the page's globals.
+{
+  const { scripting, tabs } = globalThis.chrome;
 
-const say = (what) => {
-  console.log(`GUARD ${what}`);
-};
+  const say = (what) => {
+    console.log(`GUARD ${what}`);
+  };
 
-const asked = new Set();
+  const asked = new Set();
 
-const probe = (tab, as) =>
-  scripting
-    .executeScript({
-      func: () => globalThis.guardContentScript === true,
-      target: { tabId: tab.id },
-    })
-    .then(
-      ([injected]) => {
-        say(`content-script as=${as} ran=${injected?.result === true}`);
-      },
-      (error) => {
-        say(`content-script as=${as} refused ${error.message}`);
-      },
-    );
+  const probe = (tab, as) =>
+    scripting
+      .executeScript({
+        func: () => globalThis.guardContentScript === true,
+        target: { tabId: tab.id },
+      })
+      .then(
+        ([injected]) => {
+          say(`content-script as=${as} ran=${injected?.result === true}`);
+        },
+        (error) => {
+          say(`content-script as=${as} refused ${error.message}`);
+        },
+      );
 
-tabs.onUpdated.addListener((_id, change, tab) => {
-  const as =
-    change.status === "complete" && tab.url.startsWith("http")
-      ? new URL(tab.url).searchParams.get("as")
-      : null;
-  if (as === null || asked.has(as)) {
-    return;
-  }
-  asked.add(as);
-  probe(tab, as);
-  if (as === "app") {
-    const created = new URL(tab.url);
-    created.searchParams.set("as", "created");
-    tabs.create({ url: created.href }).then(
-      () => {
-        say("created");
-      },
-      (error) => {
-        say(`create refused ${error.message}`);
-      },
-    );
-  }
-});
-say("listening");
+  tabs.onUpdated.addListener((_id, change, tab) => {
+    const as =
+      change.status === "complete" && tab.url.startsWith("http")
+        ? new URL(tab.url).searchParams.get("as")
+        : null;
+    if (as === null || asked.has(as)) {
+      return;
+    }
+    asked.add(as);
+    probe(tab, as);
+    if (as === "app") {
+      const created = new URL(tab.url);
+      created.searchParams.set("as", "created");
+      tabs.create({ url: created.href }).then(
+        () => {
+          say("created");
+        },
+        (error) => {
+          say(`create refused ${error.message}`);
+        },
+      );
+    }
+  });
+  say("listening");
+}

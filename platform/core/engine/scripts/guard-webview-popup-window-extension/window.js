@@ -7,28 +7,34 @@
 // keeps history to one entry: a page with history may not close itself.
 //
 // Read from `globalThis` because the linter does not know the `chrome` global.
-const { tabs, windows } = globalThis.chrome;
+// A block, so its names stay its own rather than the page's globals.
+{
+  const { tabs, windows } = globalThis.chrome;
 
-const asked = new URLSearchParams(location.search);
+  const asked = new URLSearchParams(location.search);
 
-const say = (answer) => {
-  location.replace(`window.html?${new URLSearchParams(answer)}`);
-};
+  const say = (answer) => {
+    location.replace(`window.html?${new URLSearchParams(answer)}`);
+  };
 
-if (asked.has("current")) {
-  // In the control this is the shell's own window, so removal is refused and
-  // the shell must see no close. The refusal goes to the engine's log.
-  windows.remove(Number(asked.get("current"))).catch((error) => {
-    console.log(`window remove refused: ${error.message}`);
-  });
-} else {
-  // A failed read writes `current=error-<message>`.
-  Promise.all([windows.getCurrent(), tabs.query({ windowType: "popup" })]).then(
-    ([current, found]) => {
-      say({ current: current.id, found: found.length, type: current.type });
-    },
-    (error) => {
-      say({ current: `error-${error.message}`, found: 0, type: "none" });
-    },
-  );
+  if (asked.has("current")) {
+    // In the control this is the shell's own window, so removal is refused and
+    // the shell must see no close. The refusal goes to the engine's log.
+    windows.remove(Number(asked.get("current"))).catch((error) => {
+      console.log(`window remove refused: ${error.message}`);
+    });
+  } else {
+    // A failed read writes `current=error-<message>`.
+    Promise.all([
+      windows.getCurrent(),
+      tabs.query({ windowType: "popup" }),
+    ]).then(
+      ([current, found]) => {
+        say({ current: current.id, found: found.length, type: current.type });
+      },
+      (error) => {
+        say({ current: `error-${error.message}`, found: 0, type: "none" });
+      },
+    );
+  }
 }

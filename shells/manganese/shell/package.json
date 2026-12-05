@@ -94,7 +94,13 @@
   "license": "MIT",
   "name": "@domicile-desktop/manganese",
   "policy": {
-    "layer": "app"
+    "layer": "app",
+    "network": {
+      "files": {
+        "src/inbox-drawer.ts": 2
+      },
+      "why": "Opens an inbox the user picks in the inbox drawer in its app window (inbox-drawer.ts)."
+    }
   },
   "private": false,
   "productName": "domicile-shell-manganese",

@@ -44,6 +44,15 @@
       }
     },
     "layer": "app",
+    "network": {
+      "files": {
+        "src/App.tsx": 2,
+        "src/pages/CodePage.tsx": 1,
+        "src/pages/PrivacyPage.tsx": 1,
+        "src/pages/ProfilesPage.tsx": 1
+      },
+      "why": "Not the SDK's browser: settings.browser is the browser section of the desktop's settings, read on the privacy page and written on the profiles page as data. The reader counts any object's browser handed on, since the desktop's own can have any name. App.tsx and CodePage.tsx destructure write from useSettingsFiles and from their props: the hook's function that saves a settings file through the host, not document.write. The reader counts any destructured write, since it can't tell a document from what else hands one out."
+    },
     "programs": {
       "domicile-app-host": {
         "files": {

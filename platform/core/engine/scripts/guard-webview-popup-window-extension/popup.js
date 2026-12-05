@@ -7,21 +7,24 @@
 // what the control expects.
 //
 // Read from `globalThis` because the linter does not know the `chrome` global.
-const { windows } = globalThis.chrome;
+// A block, so its names stay its own rather than the page's globals.
+{
+  const { windows } = globalThis.chrome;
 
-const say = (answer) => {
-  location.replace(`popup.html?${new URLSearchParams(answer)}`);
-};
+  const say = (answer) => {
+    location.replace(`popup.html?${new URLSearchParams(answer)}`);
+  };
 
-if (!new URLSearchParams(location.search).has("created")) {
-  windows
-    .create({ height: 360, type: "popup", url: "window.html", width: 420 })
-    .then(
-      (window) => {
-        say({ created: window.id, tabs: window.tabs.length });
-      },
-      (error) => {
-        say({ created: `error-${error.message}`, tabs: 0 });
-      },
-    );
+  if (!new URLSearchParams(location.search).has("created")) {
+    windows
+      .create({ height: 360, type: "popup", url: "window.html", width: 420 })
+      .then(
+        (window) => {
+          say({ created: window.id, tabs: window.tabs.length });
+        },
+        (error) => {
+          say({ created: `error-${error.message}`, tabs: 0 });
+        },
+      );
+  }
 }

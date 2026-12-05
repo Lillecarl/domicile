@@ -1,10 +1,10 @@
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { eachOf } from "@domicile-desktop/sdk/streams";
 import type {
-  Listening,
   UnlockRefusal,
   UnlockRefused,
 } from "@domicile-desktop/sdk/system";
+import { WatchState } from "@domicile-desktop/sdk/system";
 import { watchHost } from "@domicile-desktop/sdk-react/watch-host";
 import { useCallback, useEffect, useState } from "react";
 import { uptime } from "./uptime";
@@ -118,29 +118,21 @@ const hearRefusals = (
   domicile: Pick<Domicile, "session">,
   onRefused: (refused: UnlockRefused) => void,
 ): (() => void) => {
-  const state: {
-    stopped: boolean;
-    listening: Listening<UnlockRefused> | undefined;
-  } = { listening: undefined, stopped: false };
+  const watch = new WatchState<UnlockRefused>();
   domicile.session
     .unlockRefusals()
     .then((result) => {
       result.match({
         Err: reportToConsole,
         Ok: (listening) => {
-          if (state.stopped) {
-            listening.stop();
-          } else {
-            state.listening = listening;
-          }
+          watch.listen(listening);
           eachOf(listening.items, onRefused).catch(reportToConsole);
         },
       });
     })
     .catch(reportToConsole);
   return () => {
-    state.stopped = true;
-    state.listening?.stop();
+    watch.stop();
   };
 };
 

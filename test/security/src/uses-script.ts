@@ -11,9 +11,11 @@
  * at worst asks for a why the code doesn't need.
  */
 import { isBuiltin } from "node:module";
+import { posix } from "node:path";
 
 import { parseSync } from "oxc-parser";
 
+import { isUncounted } from "./package-of";
 import type { Use } from "./use";
 import { COMPUTED, collapsed, namesEnviron } from "./use";
 
@@ -220,6 +222,9 @@ const SHARED = new Set([
   "setTimeout",
   "structuredClone",
   "unescape",
+  "CSSStyleSheet",
+  "encodeURI",
+  "decodeURI",
 ]);
 
 /** Modules whose import starts programs. */
@@ -376,6 +381,53 @@ const isReadBunMember = (name: string): boolean =>
  */
 const PLAIN_SPECIFIER =
   /^(?:(?:node:|bun:)?@?[A-Za-z0-9_][\w@.+-]*(?:\/[\w@.+-]+)*|\.\.?(?:\/[\w@.+-]+)+)$/u;
+/**
+ * A specifier that leaves where its name says it goes: through a
+ * `node_modules` folder, which reaches any installed or workspace package by
+ * a path, or a package's path that climbs out of the package with `.` or
+ * `..`.
+ */
+const LEAVES = /(?:^|\/)node_modules(?:\/|$)|^[^.].*?\/\.\.?(?:\/|$)/u;
+/**
+ * A worker's `importScripts` path that names a script in this file's folder
+ * or under it, which the gate reads as a script: no scheme, no absolute
+ * path, no `..` (enough reach the origin's root), no query, and a script's
+ * extension, since a worker runs what it fetches whatever its name.
+ */
+const SCRIPT_PATH =
+  /^(?:\.\/)?(?:[\w@+-][\w@+-]*(?:\.[\w@+-]+)*\/)*[\w@+-]+(?:\.[\w@+-]+)*\.[cm]?[jt]sx?$/u;
+/**
+ * Whether a file at `path`, whose uses count, loads by `module` a file whose
+ * uses don't: a test, fixture or example, or the website's. By a relative
+ * path, or a package's name: one of `packages`, or a path in any package
+ * named like a test's. Bun resolves a name with no extension, or a folder's
+ * index, so each is read as either.
+ */
+const reachesUncounted = (
+  path: string,
+  module: string,
+  packages: ReadonlySet<string>,
+): boolean => {
+  if (isUncounted(path)) {
+    return false;
+  }
+  const reaches = (file: string) =>
+    [file, `${file}/`, `${file}.js`].some(isUncounted);
+  if (module.startsWith(".")) {
+    const target = posix.normalize(posix.join(posix.dirname(path), module));
+    // Above the repository: a file anywhere, which nothing reads.
+    return target === ".." || target.startsWith("../") || reaches(target);
+  }
+  const name = module
+    .split("/")
+    .slice(0, module.startsWith("@") ? 2 : 1)
+    .join("/");
+  return (
+    packages.has(name) ||
+    (module.length > name.length &&
+      reaches(posix.normalize(`package${module.slice(name.length)}`)))
+  );
+};
 /** Modules whose import reads the environment. */
 const PROCESS = new Set(["process", "node:process"]);
 /** Modules whose import reaches the network. */
@@ -495,6 +547,11 @@ const DESCRIBES = new Set([
   "Object.getOwnPropertyDescriptors",
   "Reflect.getOwnPropertyDescriptor",
 ]);
+/**
+ * What setting a member loads: an address, HTML, or a part of an address
+ * (`a.host`) or a refresh (`meta.httpEquiv`), which nothing pins.
+ */
+type Loads = "address" | "html" | "part";
 /** What a global object is called. */
 const GLOBAL_OBJECTS = new Set(["global", "globalThis", "self", "window"]);
 /**
@@ -508,18 +565,556 @@ const isNative = (module: string): boolean =>
   (module.startsWith("bun:") && module !== "bun:test");
 /** The SDK's `processes` methods that start a program. */
 const STARTS = new Set(["launch", "run", "spawn"]);
+/**
+ * Properties and attributes that load the address they're given: set to one
+ * the reader can't pin to the package's own files, they reach the network.
+ */
+const LOADS_ADDRESS = new Set([
+  "action",
+  "background",
+  // An SVG element's `href` is an `SVGAnimatedString`, set through this.
+  "baseVal",
+  "data",
+  "formAction",
+  "formaction",
+  "href",
+  "imageSrcset",
+  "imagesrcset",
+  "ping",
+  "poster",
+  "src",
+  "srcset",
+  "srcSet",
+]);
+/**
+ * Attributes that load the address they're given, lowercased as HTML has
+ * them, with SVG animation's values: a `<set>` or `<animate>` of `href` loads
+ * what its `to`, `from`, `by` or `values` gives.
+ */
+const ADDRESS_ATTRIBUTES = new Set([
+  ...[...LOADS_ADDRESS].map((name) => name.toLowerCase()),
+  "by",
+  "from",
+  "to",
+  "values",
+]);
+/**
+ * Methods that make, find or set an attribute's node, whose `value` sets the
+ * attribute: `getAttributeNode("src").value = u`.
+ */
+const ATTRIBUTE_NODES = new Set([
+  "createAttribute",
+  "createAttributeNS",
+  "getAttributeNode",
+  "getAttributeNodeNS",
+  "getNamedItem",
+  "getNamedItemNS",
+  "setAttributeNode",
+  "setAttributeNodeNS",
+  "setNamedItem",
+  "setNamedItemNS",
+]);
+/** A `NamedNodeMap`'s methods, which hand out an element's attribute nodes. */
+const NAMED_NODE_MAP = new Set([
+  "getNamedItem",
+  "getNamedItemNS",
+  "item",
+  "removeNamedItem",
+  "removeNamedItemNS",
+  "setNamedItem",
+  "setNamedItemNS",
+]);
+/** Methods that call a function they're given with the `this` they're given. */
+const INVOKERS = new Set(["apply", "bind", "call"]);
+/** Methods that call a function they're given with a `this` given after it. */
+const ITERATORS = new Set([
+  "every",
+  "filter",
+  "find",
+  "findIndex",
+  "findLast",
+  "findLastIndex",
+  "flatMap",
+  "forEach",
+  "map",
+  "some",
+]);
+/** Properties and attributes that parse the HTML they're given. */
+const LOADS_HTML = new Set(["innerHTML", "outerHTML", "srcdoc"]);
+/** Methods that parse HTML, by the index of the argument they parse. */
+const PARSES_HTML = new Map([
+  ["createContextualFragment", 0],
+  ["insertAdjacentHTML", 1],
+  ["parseFromString", 0],
+  ["parseHTML", 0],
+  ["parseHTMLUnsafe", 0],
+  ["setHTML", 0],
+  ["setHTMLUnsafe", 0],
+]);
+/**
+ * A file of the package a bundler gives an address for: an image, a sound, a
+ * video or a font, by a relative path with no query.
+ */
+const ASSET =
+  /^\.\.?\/[^?#]*\.(?:avif|gif|ico|jpe?g|mp3|mp4|ogg|otf|png|svg|ttf|wav|webm|webp|woff2?)$/u;
+/** Where a pinned address is read from, to tell whether it leaves the page. */
+const PAGE = "https://pinned.invalid/a/";
+/** Schemes whose address carries its content, or the page's own. */
+const CONTENT_SCHEMES = new Set(["about:", "blob:", "data:"]);
+/**
+ * Media types a `data:` address can carry and still stay: none a frame or a
+ * stylesheet reads as a document that loads more (HTML, SVG, XML, CSS).
+ */
+const INERT_DATA =
+  /^(?:text\/plain|application\/(?:json|octet-stream)|image\/(?:avif|bmp|gif|jpeg|png|webp|x-icon|vnd\.microsoft\.icon)|(?:audio|video|font)\/[\w.-]+)?$/u;
+
+/** Whether the `data:` address `address` carries only an inert media type. */
+const inertData = (address: string): boolean => {
+  let header: string;
+  try {
+    header = decodeURIComponent(
+      address.slice("data:".length).split(",")[0] ?? "",
+    )
+      .trim()
+      .toLowerCase();
+  } catch {
+    return false;
+  }
+  return (
+    !/html|xml|svg/u.test(header) &&
+    INERT_DATA.test(header.split(";")[0]?.trim() ?? "")
+  );
+};
+
+/** Whether the one address `address` resolves on the page's own host or carries inert content. */
+const staysOne = (address: string): boolean => {
+  if (!URL.canParse(address, PAGE)) {
+    return false;
+  }
+  // A scheme of its own leaves the page whatever the page's scheme is:
+  // `https:evil.com` stays on an `https:` page but not on `domicile:`.
+  const scheme = /^([A-Za-z][\w+.-]*):/u
+    .exec(
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: URL parsers strip these.
+      address.replace(/[\t\n\r]/gu, "").replace(/^[\u0000-\u0020]+/u, ""),
+    )?.[1]
+    ?.toLowerCase();
+  if (scheme === "data") {
+    return inertData(
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: URL parsers strip these.
+      address.replace(/[\t\n\r]/gu, "").replace(/^[\u0000-\u0020]+/u, ""),
+    );
+  } else if (scheme !== undefined) {
+    return CONTENT_SCHEMES.has(`${scheme}:`);
+  }
+  return new URL(address, PAGE).host === new URL(PAGE).host;
+};
+
+/**
+ * Whether the address text `address` stays: whole, each run of it between
+ * spaces, and each run between spaces or commas: each address a list of them
+ * could hold (`srcset`'s candidates, which a comma ends after a descriptor,
+ * `ping`'s).
+ */
+const addressStays = (address: string): boolean =>
+  staysOne(address) &&
+  // A list of candidates (`srcset`), of addresses (`ping`) or of SVG
+  // animation values (`values="a.png;//evil.com/x"`).
+  [/[\t\n\f\r ]+/u, /[\t\n\f\r ,]+/u, /[\t\n\f\r ;]+/u].every((between) =>
+    address
+      .split(between)
+      .every(
+        (piece) => piece === "" || staysOne(piece.replace(/^,+|,+$/gu, "")),
+      ),
+  );
+
+/** Attributes whose value loads nothing: CSS, namespaces and plain text. */
+const INERT_ATTRIBUTE =
+  /^(?:alt|aria-[\w-]*|class|data-[\w-]*|dir|id|lang|role|style|title|xml:\w+|xmlns(?::\w+)?)$/u;
+/** The character references an attribute's value may use and still be read. */
+const NAMED_REFERENCES: Readonly<Record<string, string>> = {
+  amp: "&",
+  apos: "'",
+  gt: ">",
+  lt: "<",
+  quot: '"',
+};
+
+/**
+ * An attribute's value as the HTML parser reads it, its character references
+ * decoded; `undefined` for a named one other than `NAMED_REFERENCES`, whose
+ * reading depends on the parser's whole table (`&colon;`).
+ */
+const attributeValue = (raw: string): string | undefined => {
+  let known = true;
+  const value = raw.replace(
+    /&(?:#(\d+);?|#[xX]([\da-fA-F]+);?|([A-Za-z][A-Za-z\d]*)(;?))/gu,
+    (
+      whole,
+      decimal: string | undefined,
+      hex: string | undefined,
+      name: string | undefined,
+      end: string | undefined,
+    ) => {
+      if (decimal !== undefined) {
+        return codePoint(Number(decimal));
+      } else if (hex !== undefined) {
+        return codePoint(Number.parseInt(hex, 16));
+      }
+      const named =
+        end === ";" && Object.hasOwn(NAMED_REFERENCES, name ?? "")
+          ? NAMED_REFERENCES[name ?? ""]
+          : undefined;
+      if (named === undefined) {
+        known = false;
+        return whole;
+      }
+      return named;
+    },
+  );
+  return known ? value : undefined;
+};
+
+/**
+ * Whether the HTML `html` loads nothing off the page once parsed: no
+ * `http-equiv` (a refresh navigates), each attribute's value but those of
+ * `INERT_ATTRIBUTE` an address that stays, and a `srcdoc` HTML that does the
+ * same. It reads every `<` that starts a tag, even in a comment or in another
+ * attribute's value, so it reads at least each tag the parser does.
+ */
+const htmlStays = (html: string, depth = 0): boolean => {
+  if (depth > 4) {
+    return false;
+  }
+  const space = /[\t\n\f\r ]/u;
+  for (const tag of html.matchAll(/<[A-Za-z][^\t\n\f\r />]*/gu)) {
+    let at = tag.index + tag[0].length;
+    for (;;) {
+      while (at < html.length && /[\t\n\f\r /]/u.test(html[at] ?? "")) {
+        at += 1;
+      }
+      if (at >= html.length || html[at] === ">") {
+        break;
+      }
+      const nameStart = at;
+      at += 1;
+      while (at < html.length && !/[\t\n\f\r />=]/u.test(html[at] ?? "")) {
+        at += 1;
+      }
+      const name = html.slice(nameStart, at).toLowerCase();
+      while (at < html.length && space.test(html[at] ?? "")) {
+        at += 1;
+      }
+      let raw = "";
+      if (html[at] === "=") {
+        at += 1;
+        while (at < html.length && space.test(html[at] ?? "")) {
+          at += 1;
+        }
+        const quote = html[at];
+        if (quote === '"' || quote === "'") {
+          const end = html.indexOf(quote, at + 1);
+          if (end === -1) {
+            return false;
+          }
+          raw = html.slice(at + 1, end);
+          at = end + 1;
+        } else {
+          const start = at;
+          while (at < html.length && !/[\t\n\f\r >]/u.test(html[at] ?? "")) {
+            at += 1;
+          }
+          raw = html.slice(start, at);
+        }
+      }
+      if (!attributeStays(name, raw, depth)) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+/** Whether the attribute `name`, written `raw` in HTML, loads nothing off the page. */
+const attributeStays = (name: string, raw: string, depth: number): boolean => {
+  if (name === "http-equiv") {
+    return false;
+  } else if (INERT_ATTRIBUTE.test(name)) {
+    return true;
+  }
+  const value = attributeValue(raw);
+  if (value === undefined) {
+    return false;
+  }
+  return name === "srcdoc" ? htmlStays(value, depth + 1) : addressStays(value);
+};
+/** The parts of an address its own setters change: never pinned. */
+const ADDRESS_PARTS = new Set([
+  "host",
+  "hostname",
+  "httpEquiv",
+  "port",
+  "protocol",
+]);
+/**
+ * Methods that load an address or HTML they're given, on some object: what a
+ * call by a key the tree can't pin, or a descriptor read, could reach.
+ */
+const LOAD_METHODS = new Set([
+  "assign",
+  "execCommand",
+  "navigate",
+  "open",
+  "openApp",
+  "openPrivate",
+  "replace",
+  "setAttribute",
+  "setAttributeNS",
+  "write",
+  "writeln",
+  ...PARSES_HTML.keys(),
+]);
+/** `execCommand` commands that insert HTML or an address. */
+const LOADING_COMMANDS = new Set(["createlink", "inserthtml", "insertimage"]);
+/** Names of a page's other windows, each with its own `location` and `open`. */
+const WINDOWS = new Set([
+  "contentWindow",
+  "defaultView",
+  "frames",
+  "opener",
+  "parent",
+  "top",
+]);
+/** The SDK's `browser` methods that open an address. */
+const BROWSER_OPENS = new Set(["open", "openApp", "openPrivate"]);
+/** The host's methods that open an address in a browser window. */
+const HOST_OPENS = new Set([
+  "openAppWindow",
+  "openBrowserWindow",
+  "openPrivateBrowserWindow",
+]);
+/** Globals that make a plain value, never an element: `new Uint8Array(n)`. */
+const PLAIN_MAKERS = new Set([
+  "Array",
+  "Array.from",
+  "Buffer.alloc",
+  "Buffer.from",
+  "CustomEvent",
+  "Error",
+  "Event",
+  "Float32Array",
+  "Float64Array",
+  "Int16Array",
+  "Int32Array",
+  "Int8Array",
+  "Map",
+  "Object.create",
+  "Object.fromEntries",
+  "Set",
+  // A deep copy of plain data: it throws on a function or an element.
+  "structuredClone",
+  "Uint16Array",
+  "Uint32Array",
+  "Uint8Array",
+  "Uint8ClampedArray",
+  "URL",
+  "URLSearchParams",
+  "WeakMap",
+]);
+/** Operators whose result is a number or a boolean, never a name or address. */
+const NUMERIC_OPERATORS = new Set([
+  "!=",
+  "!==",
+  "%",
+  "&",
+  "*",
+  "**",
+  "-",
+  "/",
+  "<",
+  "<<",
+  "<=",
+  "==",
+  "===",
+  ">",
+  ">=",
+  ">>",
+  ">>>",
+  "^",
+  "in",
+  "instanceof",
+  "|",
+]);
+
+/**
+ * Whether `node` is a number or a boolean by its form: a literal, `a * 4`,
+ * `-x`, `i++`, or `at + 3` (a number, or a string ending in digits, which
+ * names no member that loads). As a value, it can't leave the page.
+ */
+const isNumeric = (node: Node | undefined): boolean => {
+  const bare = unwrap(node);
+  switch (bare?.type) {
+    case "Literal":
+      return typeof bare.value === "number" || typeof bare.value === "boolean";
+    case "UpdateExpression":
+      return true;
+    case "UnaryExpression":
+      return ["-", "+", "~", "!"].includes(stringField(bare, "operator") ?? "");
+    case "BinaryExpression": {
+      const operator = stringField(bare, "operator") ?? "";
+      const left = unwrap(child(bare, "left"));
+      return (
+        NUMERIC_OPERATORS.has(operator) ||
+        (operator === "+" &&
+          (isNumeric(child(bare, "right")) ||
+            (left?.type === "Literal" && isNumeric(left))))
+      );
+    }
+    default:
+      return false;
+  }
+};
+
+/** Names of a document other than through `document`. */
+const DOCUMENTS = new Set(["contentDocument", "document", "ownerDocument"]);
+/** Methods whose result is never a function: copies, strings, numbers. */
+const DATA_METHODS = new Set([
+  "concat",
+  "entries",
+  "filter",
+  "flat",
+  "flatMap",
+  "from",
+  "join",
+  "keys",
+  "map",
+  "now",
+  "padEnd",
+  "padStart",
+  "parse",
+  "repeat",
+  "replace",
+  "replaceAll",
+  "slice",
+  "sort",
+  "splice",
+  "split",
+  "stringify",
+  "toFixed",
+  "toLowerCase",
+  "toSorted",
+  "toSpliced",
+  "toString",
+  "toUpperCase",
+  "trim",
+  "trimEnd",
+  "trimStart",
+  "values",
+  "with",
+  "max",
+  "min",
+  "round",
+  "floor",
+  "ceil",
+  "abs",
+  "random",
+  "getTime",
+  "indexOf",
+  "includes",
+  "some",
+  "every",
+  "findIndex",
+  "lastIndexOf",
+  "localeCompare",
+  "startsWith",
+  "endsWith",
+  "has",
+  "test",
+]);
+/** Globals whose `DATA_METHODS` never return a function. */
+const DATA_NAMESPACES = new Set([
+  "Array",
+  "Date",
+  "JSON",
+  "Math",
+  "Number",
+  "Object",
+  "String",
+  "performance",
+]);
+/** Built-in constructors whose `new` never makes a function. */
+const DATA_MAKERS = new Set([
+  "AbortController",
+  "Array",
+  "ArrayBuffer",
+  "CSSStyleSheet",
+  "Date",
+  "Error",
+  "Map",
+  "RangeError",
+  "RegExp",
+  "Set",
+  "TextDecoder",
+  "TextEncoder",
+  "TypeError",
+  "URL",
+  "URLSearchParams",
+  "Uint8Array",
+  "WeakMap",
+  "WeakSet",
+]);
+/** Global functions whose result is never a function. */
+const DATA_FUNCTIONS = new Set([
+  "Boolean",
+  "Number",
+  "String",
+  "BigInt",
+  "parseFloat",
+  "parseInt",
+  "encodeURIComponent",
+  "decodeURIComponent",
+  "encodeURI",
+  "decodeURI",
+  "setTimeout",
+  "setInterval",
+  "structuredClone",
+]);
+/** `Object` and `Reflect` functions that write a member by a name given as a value. */
+const WRITES = new Set([
+  "Object.assign",
+  "Object.defineProperties",
+  "Object.defineProperty",
+  "Reflect.defineProperty",
+  "Reflect.set",
+]);
+/** Where an identifier is written to rather than read: a pattern's target. */
+const PATTERNS = new Set([
+  "ArrayPattern",
+  "AssignmentPattern",
+  "ObjectPattern",
+  "RestElement",
+]);
 /** Bun's members that reach the network. */
 const BUN_NETWORK = new Set(["connect", "listen", "serve", "udpSocket"]);
 
-/**
- * Each use in the TS or JS `text` of the file at `path`. With `partial`, the
- * tree the parser recovers from text it reports errors in is read too.
- */
+/** How `scriptUses` reads a file. */
+export type ScriptReading = {
+  /** Read too the tree the parser recovers from text it reports errors in. */
+  readonly partial?: boolean;
+  /** The file's own path, when `path` only names the dialect it's read in. */
+  readonly file?: string;
+  /** The workspace packages whose code counts for nothing (./package-of). */
+  readonly uncountedPackages?: ReadonlySet<string>;
+};
+
+/** Each use in the TS or JS `text` of the file at `path`. */
 export const scriptUses = (
   path: string,
   text: string,
-  { partial = false }: { readonly partial?: boolean } = {},
+  reading: ScriptReading = {},
 ): Use[] => {
+  const { file: own = path, partial = false } = reading;
+  const uncountedPackages = reading.uncountedPackages ?? new Set<string>();
   const { comments, errors, program } = parseSync(path, text);
   const failure = errors[0];
   if ((failure !== undefined && !partial) || !isNode(program)) {
@@ -542,6 +1137,23 @@ export const scriptUses = (
     ),
   );
   const source = (node: Node) => collapsed(text.slice(node.start, node.end));
+  const called = calledNames(program);
+  for (const declaration of classicDeclarations(program, path)) {
+    const kind = stringField(declaration, "kind") ?? "function";
+    const names =
+      declaration.type === "VariableDeclaration"
+        ? children(declaration, "declarations").flatMap((declarator) =>
+            patternNames(child(declarator, "id")),
+          )
+        : [nameOf(child(declaration, "id"))];
+    for (const name of names) {
+      uses.push({
+        at: declaration.start,
+        entry: `${declaration.type === "ClassDeclaration" ? "class" : kind} ${name}`,
+        key: "globals",
+      });
+    }
+  }
 
   /** Whether `name` is the global of that name here. */
   const global = (name: string) => !file.topLevel.has(name);
@@ -666,6 +1278,22 @@ export const scriptUses = (
         );
       default:
         return false;
+    }
+  };
+
+  /** The text a string built from parts starts with, `"s"` in `"s" + x`. */
+  const leadingText = (node: Node | undefined, depth = 0): string => {
+    const bare = depth > 8 ? undefined : unwrap(node);
+    switch (bare?.type) {
+      case "TemplateLiteral":
+        return cooked(children(bare, "quasis")[0]) ?? "";
+      case "BinaryExpression":
+        return (
+          stringOf(child(bare, "left")) ??
+          leadingText(child(bare, "left"), depth + 1)
+        );
+      default:
+        return stringOf(bare) ?? "";
     }
   };
 
@@ -979,6 +1607,24 @@ export const scriptUses = (
       // A bundler plugin's hook: what it answers is loaded as code.
       uses.push({ at: node.start, entry: source(node), key: "eval" });
     }
+    if (named === "importScripts") {
+      // A worker fetches each script and runs it. A literal path beside
+      // this file is read like an import of it; anything else, a URL or a
+      // name built at run time, is code from a place no reader follows.
+      // Counted whether or not the name is the global.
+      file.counted.add(callee);
+      const scripts = children(node, "arguments");
+      const paths = scripts.map((script) =>
+        script?.type === "SpreadElement" ? undefined : stringOf(script),
+      );
+      if (paths.every((path) => path !== undefined && SCRIPT_PATH.test(path))) {
+        for (const path of paths) {
+          imported(node, path?.startsWith(".") ? path : `./${path}`, false);
+        }
+      } else {
+        uses.push({ at: node.start, entry: source(node), key: "eval" });
+      }
+    }
     if (hook === "open" && opensWindow(node)) {
       // `document.open(url, name, features)`: a new window, as `open`.
       uses.push({ at: node.start, entry: source(node), key: "globals" });
@@ -1045,6 +1691,9 @@ export const scriptUses = (
         builtString(children(node, "arguments")[1]))
     ) {
       uses.push({ at: node.start, entry: source(node), key: "globals" });
+    } else if (/^import\.meta\.glob/u.test(named)) {
+      // Vite's glob import: each file it matches is bundled and run.
+      uses.push({ at: node.start, entry: source(node), key: "eval" });
     } else if (
       LOADERS.has(named) &&
       isGlobal(callee, path, named.split(".")[0] ?? "")
@@ -1082,7 +1731,12 @@ export const scriptUses = (
    * a `require` or a re-export hands the module on whole, so it counts here.
    */
   const imported = (node: Node, module: string, bound: boolean) => {
-    if (!PLAIN_SPECIFIER.test(module)) {
+    if (reachesUncounted(own, module, uncountedPackages)) {
+      // Shipped code running a test, fixture or the website's file, whose
+      // uses but eval no policy counts.
+      uses.push({ at: node.start, entry: source(node), key: "eval" });
+    }
+    if (!PLAIN_SPECIFIER.test(module) || LEAVES.test(module)) {
       // Code from a place no reader follows: a URL, data, or a file anywhere.
       uses.push({ at: node.start, entry: source(node), key: "eval" });
     } else if (isNetworkModule(module)) {
@@ -1224,7 +1878,10 @@ export const scriptUses = (
       });
     } else if (NETWORK_GLOBALS.has(name) && global(name)) {
       uses.push({ at: node.start, key: "network" });
-    } else if ((name === "eval" || name === "Function") && global(name)) {
+    } else if (
+      ((name === "eval" || name === "Function") && global(name)) ||
+      name === "importScripts"
+    ) {
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
@@ -1352,6 +2009,1415 @@ export const scriptUses = (
   };
 
   /**
+   * Whether `node` is a name bound and never read: the file's text holds it
+   * once, as `_old` in `const { [key]: _old, ...others } = o`.
+   */
+  const unread = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    if (
+      bare?.type !== "Identifier" ||
+      /\\u/u.test(text) ||
+      file.topLevel.has(nameOf(bare))
+    ) {
+      // A name can be written with escapes (`\u005fold`), which no text
+      // search finds, and one bound at the top level can be exported
+      // (`export const { [k]: f } = host`) and read by another file.
+      return false;
+    }
+    const name = nameOf(bare).replace(/[$]/gu, "\\$&");
+    return (
+      text.match(new RegExp(`(?<![\\w$])${name}(?![\\w$])`, "gu"))?.length === 1
+    );
+  };
+
+  /**
+   * Whether `node` reads a method by a key the tree can't pin that could be
+   * one that loads: `host[k]`, or a `const` bound once to one.
+   */
+  const anyMethod = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    return (
+      bare?.type === "MemberExpression" &&
+      bare.computed === true &&
+      memberName(bare) === undefined &&
+      mayName(child(bare, "object"), child(bare, "property"), loadMethods)
+    );
+  };
+
+  /**
+   * What `node`'s value can be, through what passes a value on unchanged:
+   * a sequence's last, either branch of `?:`, `||`, `&&` or `??`, `await`.
+   */
+  const origins = (node: Node | undefined, depth = 0): (Node | undefined)[] => {
+    const bare = unwrap(node);
+    if (depth > 8) {
+      return [bare];
+    }
+    switch (bare?.type) {
+      case "SequenceExpression":
+        return origins(children(bare, "expressions").at(-1), depth + 1);
+      case "ConditionalExpression":
+        return [
+          ...origins(child(bare, "consequent"), depth + 1),
+          ...origins(child(bare, "alternate"), depth + 1),
+        ];
+      case "LogicalExpression":
+        return [
+          ...origins(child(bare, "left"), depth + 1),
+          ...origins(child(bare, "right"), depth + 1),
+        ];
+      case "AwaitExpression":
+        return origins(child(bare, "argument"), depth + 1);
+      case "AssignmentExpression": {
+        // `(x = v)` is `v`; `(x ||= v)` either. Any other operator makes a
+        // number or a string.
+        const operator = stringField(bare, "operator") ?? "=";
+        if (operator === "=") {
+          return origins(child(bare, "right"), depth + 1);
+        } else if (["||=", "&&=", "??="].includes(operator)) {
+          return [
+            ...origins(child(bare, "left"), depth + 1),
+            ...origins(child(bare, "right"), depth + 1),
+          ];
+        }
+        return [bare];
+      }
+      default:
+        return [bare];
+    }
+  };
+
+  /** Methods by a key the tree can't pin that `node`'s value can be. */
+  const methodsIn = (node: Node | undefined): Node[] =>
+    origins(node).filter(
+      (origin): origin is Node => origin !== undefined && anyMethod(origin),
+    );
+
+  /** Reads of a method by an unpinned key already counted where they flow. */
+  const flowed = new Set<Node>();
+
+  /** A use where a method by a key the tree can't pin flows from `node`. */
+  const flows = (at: Node, node: Node | undefined) => {
+    const methods = methodsIn(node);
+    if (methods.length > 0) {
+      for (const method of methods) {
+        flowed.add(method);
+      }
+      uses.push({ at: at.start, key: "network" });
+    }
+  };
+
+  /**
+   * Whether `node` is a function the reader knows by what it is: a function
+   * of the file's own, or a member by a name the tree pins (one that loads is
+   * counted where it's read). Members that call what they're given
+   * (`Function.prototype.call`, `Array.prototype.forEach`) aren't, and
+   * neither is a method by a key the tree can't pin, a parameter, an import
+   * or what a call returns.
+   */
+  const knownFunction = (
+    node: Node | undefined,
+    self?: Node,
+    depth = 0,
+  ): boolean => {
+    const bare = unwrap(node);
+    switch (bare?.type) {
+      case "FunctionExpression":
+      case "ArrowFunctionExpression":
+      case "ClassExpression":
+        return true;
+      case "MemberExpression": {
+        const name = memberName(bare);
+        if (
+          bare.computed === true &&
+          stringOf(child(bare, "property")) === undefined
+        ) {
+          // `list[0]`, `o[k]`: an element can hold any value.
+          return false;
+        }
+        if (name === undefined) {
+          return !anyMethod(bare) && !isOwnLiteral(child(bare, "object"));
+        }
+        const root = pathOf(bare)?.[0];
+        const holder = unwrap(child(bare, "object"));
+        if (
+          (holder !== undefined && sameObject(holder, self)) ||
+          (["get", "set"].includes(name) &&
+            holder?.type === "CallExpression" &&
+            DESCRIBES.has(globalNamed(pathOf(child(holder, "callee")) ?? [])))
+        ) {
+          // `o.f.bind(o)`: a method called on its own object, as `o.f(…)`
+          // is. `getOwnPropertyDescriptor(p, "value").set`: a descriptor's
+          // accessor, counted there if its key loads.
+          return !INVOKERS.has(name);
+        }
+        return (
+          !passesThis(bare) &&
+          !takesThisAfter(bare) &&
+          // A built-in's method (`Object.prototype.hasOwnProperty`). Any
+          // other object's member can hold what was stored there (`o.f =
+          // img[k]`, `{ f: img[k] }`, `class { m = img[k] }`).
+          root !== undefined &&
+          SHARED.has(root) &&
+          global(root)
+        );
+      }
+      case "Identifier": {
+        const name = nameOf(bare);
+        const value = file.constant(name);
+        return (
+          // A global (`require`, `open`), which the rules for it read.
+          !isLocal(bare) ||
+          // A method by a key the tree can't pin, counted where it's bound.
+          flowed.has(unwrap(value) ?? bare) ||
+          (file.functions.has(name) &&
+            file.boundOnce(name) &&
+            !file.reassigned.has(name)) ||
+          (value !== undefined &&
+            depth < 8 &&
+            knownFunction(value, undefined, depth + 1))
+        );
+      }
+      case "CallExpression": {
+        // `Reflect.get(img, "setAttribute")`, read as the member it names,
+        // which counts where it's read if it loads.
+        // Only off a built-in, as `o.<name>` would be.
+        const [target, keyNode] = children(bare, "arguments");
+        const key = stringOf(keyNode);
+        const root = pathOf(target)?.[0];
+        return (
+          globalNamed(pathOf(child(bare, "callee")) ?? []) === "Reflect.get" &&
+          global("Reflect") &&
+          key !== undefined &&
+          !INVOKERS.has(key) &&
+          !ITERATORS.has(key) &&
+          root !== undefined &&
+          SHARED.has(root) &&
+          global(root)
+        );
+      }
+      default:
+        return false;
+    }
+  };
+
+  /**
+   * Whether `holder`, the object a method is read off, is the `this` it's
+   * called with, `self`: the same `this`, or the same name bound once (or
+   * a global) and never written. A
+   * call or a member can be another object each time it's read.
+   */
+  const sameObject = (holder: Node, self: Node | undefined): boolean => {
+    const other = unwrap(self);
+    if (holder.type === "ThisExpression") {
+      return other?.type === "ThisExpression";
+    }
+    return (
+      holder.type === "Identifier" &&
+      other?.type === "Identifier" &&
+      nameOf(holder) === nameOf(other) &&
+      (file.boundOnce(nameOf(holder)) || !isLocal(holder)) &&
+      !file.reassigned.has(nameOf(holder))
+    );
+  };
+
+  /**
+   * Whether `self`, the `this` a function is called with, is one no method
+   * that loads accepts: none at all, a value the file makes (an object, array
+   * or function literal), or a string, number, `null` or `undefined`. A
+   * method that loads checks its `this` is a host object (an element, a
+   * document, a location), and throws otherwise.
+   */
+  const plainThis = (self: Node | undefined): boolean => {
+    const bare = unwrap(self);
+    switch (bare?.type) {
+      case undefined:
+      case "Literal":
+      case "TemplateLiteral":
+      case "FunctionExpression":
+      case "ArrowFunctionExpression":
+      case "ClassExpression":
+        return true;
+      case "Identifier":
+        return nameOf(bare) === "undefined" && !isLocal(bare);
+      case "UnaryExpression":
+        return stringField(bare, "operator") === "void";
+      default:
+        return isOwnLiteral(bare);
+    }
+  };
+
+  /**
+   * Uses a call that calls a function another way makes, with a `this` of
+   * its choosing: `f.call(img, "src", u)`, `f.bind(document)`,
+   * `Reflect.apply(f, host, [u])`, `[h].forEach(f, document)`. A method that
+   * loads checks its `this`, so this is where one taken off an element, an
+   * alias of the document or a helper's return (`pick(host, k)`) is called.
+   * It counts unless the function is one the reader knows.
+   */
+  const invoked = (node: Node) => {
+    const callee = unwrap(child(node, "callee"));
+    const args = children(node, "arguments");
+    const name =
+      callee?.type === "MemberExpression" ? memberName(callee) : undefined;
+    const named = globalNamed(pathOf(callee) ?? []);
+    let called: Node | undefined;
+    let self: Node | undefined;
+    if (named === "Reflect.apply" && global("Reflect")) {
+      [called, self] = args;
+    } else if (
+      name !== undefined &&
+      INVOKERS.has(name) &&
+      // A method called with nothing (`f.call(x)`, `f.apply(x)`) loads
+      // nothing; one bound can be called with anything later.
+      (args.length >= (name === "bind" ? 1 : 2) ||
+        args.some((arg) => arg?.type === "SpreadElement"))
+    ) {
+      [called, self] = [child(callee, "object"), args[0]];
+    } else if (resolvedOrigins(callee).some(takesThisAfter)) {
+      // `Array.from(a, f, d)`, `Uint8Array.from(…)`, `const { from } =
+      // Array; from(a, f, d)`.
+      [, called, self] = args;
+    } else if (name !== undefined && ITERATORS.has(name)) {
+      [called, self] = args;
+    }
+    if (called === undefined) {
+      return;
+    }
+    if (
+      named === "Reflect.apply" || (name !== undefined && INVOKERS.has(name))
+        ? resolvedOrigins(called).some(
+            (origin) => takesThisAfter(origin) || passesThis(origin),
+          )
+        : false
+    ) {
+      // `Array.prototype.forEach.call(list, d[k], d)`, `const fe =
+      // [].forEach; fe.call([h], d[k], d)`: the `this` that matters is a
+      // later argument.
+      uses.push({ at: node.start, key: "network" });
+      return;
+    }
+    if (plainThis(self)) {
+      return;
+    }
+    const unknown = origins(called).filter(
+      (origin) => !knownFunction(origin, self),
+    );
+    if (unknown.length > 0) {
+      for (const origin of unknown) {
+        if (origin !== undefined) {
+          flowed.add(origin);
+        }
+      }
+      uses.push({ at: node.start, key: "network" });
+    }
+  };
+
+  /**
+   * Whether `node` is a value that is never a function: a literal, an
+   * object, array or JSX the file makes, what an operator or `new` gives, or
+   * `this`.
+   */
+  const plainValue = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    switch (bare?.type) {
+      case "Literal":
+      case "TemplateLiteral":
+      case "ObjectExpression":
+      case "ArrayExpression":
+      case "BinaryExpression":
+      case "UnaryExpression":
+      case "UpdateExpression":
+      case "AssignmentExpression":
+      case "JSXElement":
+      case "JSXFragment":
+        return true;
+      case "ThisExpression":
+        // A plain class's own instance; any other `this` is whatever the
+        // function is called on (`o.m.call(f)`).
+        return file.instanceThis.has(bare);
+      case "NewExpression": {
+        // A built-in that only makes data, or a plain class of the file's
+        // own. Any other global can be one another file defines.
+        const maker = unwrap(child(bare, "callee"));
+        return (
+          maker?.type === "Identifier" &&
+          (isLocal(maker)
+            ? file.plainClasses.has(nameOf(maker))
+            : DATA_MAKERS.has(nameOf(maker)) && SHARED.has(nameOf(maker)))
+        );
+      }
+      case "Identifier":
+        return (
+          (nameOf(bare) === "undefined" && !isLocal(bare)) ||
+          isOwnLiteral(bare) ||
+          assetImport(bare)
+        );
+      default:
+        return false;
+    }
+  };
+
+  /**
+   * Whether `object` is never an element: a plain value the file makes, a
+   * class's own instance (`this` in a class that extends nothing), or a
+   * React ref (`const ref = useRef(…)`).
+   */
+  const plainHolder = (object: Node | undefined): boolean => {
+    const bare = unwrap(object);
+    if (bare?.type === "ThisExpression") {
+      return file.instanceThis.has(bare);
+    }
+    const made = unwrap(
+      bare?.type === "Identifier" ? file.constant(nameOf(bare)) : undefined,
+    );
+    const maker = importOf(child(made, "callee"));
+    return (
+      isOwnLiteral(bare) ||
+      (made?.type === "CallExpression" &&
+        maker?.source === "react" &&
+        (maker.name === "useRef" || maker.name === "createRef"))
+    );
+  };
+
+  /**
+   * Whether `holder` stays in this file, so a member stored on it is called
+   * only here: a `const` the file makes with `new` of a plain or own class,
+   * never exported and only ever read as a member's object. Anything else
+   * leaves: an import or export, a parameter, a global, `this` in a method,
+   * a member, a call's result, an element (the DOM reaches it from any file).
+   */
+  const staysHere = (holder: Node | undefined): boolean => {
+    const bare = unwrap(holder);
+    if (bare?.type !== "Identifier" || !isLocal(bare)) {
+      return false;
+    }
+    const name = nameOf(bare);
+    const made = unwrap(file.constant(name));
+    const maker = unwrap(child(made, "callee"));
+    return (
+      made?.type === "NewExpression" &&
+      maker?.type === "Identifier" &&
+      (isLocal(maker)
+        ? file.plainClasses.has(nameOf(maker))
+        : PLAIN_BASES.has(nameOf(maker))) &&
+      file.onlyMembers(name)
+    );
+  };
+
+  /**
+   * Uses a store onto a named member makes when what it stores could be a
+   * method by a key the reader can't pin, however it got there (`img.go =
+   * pick(img, k)`, then `img.go("src", u)`): anything but a plain value or
+   * a function the reader knows (`value`; `undefined` when the reader can't
+   * tell what is stored, as in a pattern), onto anything but a plain value
+   * the file makes. `name` is the member as `.go`, or `undefined` when its
+   * key isn't pinned. A holder that stays in the file counts only when the
+   * file calls that member.
+   */
+  const storeOnto = (
+    at: number,
+    holder: Node | undefined,
+    name: string | undefined,
+    value: Node | undefined,
+  ) => {
+    if (
+      plainHolder(holder) ||
+      ownFunction(holder) ||
+      // A prototype's member, written, is `eval` where it's written, as is
+      // `process` or a member of it.
+      isPrototype(holder) ||
+      (pathOf(holder)?.[0] === "process" && global("process")) ||
+      // `img.go = img[k]`: counted where it flows.
+      (value !== undefined && methodsIn(value).length > 0) ||
+      // By a key the tree can't pin, it's called by one too
+      // (`img[n] = v; img[n]("src", u)`), which counts there.
+      name === undefined ||
+      // A private member is reached only inside its class, so in this file,
+      // and only on the class's own instances: `this.#go = v` on any other
+      // object throws.
+      (!called.has(name) && (name.startsWith(".#") || staysHere(holder)))
+    ) {
+      return;
+    }
+    if (
+      value === undefined ||
+      resolvedOrigins(value).some(
+        (origin) =>
+          !plainValue(origin) &&
+          !knownFunction(origin) &&
+          !madeData(origin) &&
+          !sameMember(origin, holder, name),
+      )
+    ) {
+      uses.push({ at, key: "network" });
+    }
+  };
+
+  /**
+   * Whether `origin` reads the member a store writes, off the same name
+   * (`cc.queue = cc.queue || new Set`): what is already there, put back.
+   * The name is never written, so it holds the same object at both ends.
+   */
+  const sameMember = (
+    origin: Node | undefined,
+    holder: Node | undefined,
+    name: string,
+  ): boolean => {
+    const bare = unwrap(origin);
+    const object = unwrap(child(bare, "object"));
+    const held = unwrap(holder);
+    return (
+      bare?.type === "MemberExpression" &&
+      calledAs(bare) === name &&
+      object?.type === "Identifier" &&
+      held?.type === "Identifier" &&
+      nameOf(object) === nameOf(held) &&
+      !file.reassigned.has(nameOf(held))
+    );
+  };
+
+  /**
+   * Whether `holder` is a function or class the file makes as a `const`
+   * (`const Menu = () => …`), so never an element: a method stored on it is
+   * called with it as `this`, where a DOM method throws. Taken off it, the
+   * method is counted where it's read (`img.go = Menu.go`) or called with
+   * another `this` (`Menu.go.call(img, …)`).
+   */
+  const ownFunction = (holder: Node | undefined): boolean => {
+    const bare = unwrap(holder);
+    if (bare?.type !== "Identifier" || !isLocal(bare)) {
+      return false;
+    }
+    const made = unwrap(file.constant(nameOf(bare)));
+    return (
+      made?.type === "ArrowFunctionExpression" ||
+      made?.type === "FunctionExpression" ||
+      made?.type === "ClassExpression"
+    );
+  };
+
+  /**
+   * Whether `node` is a call that never returns a function: an array's or
+   * string's copy, a number, a parse, a timer's id.
+   */
+  const madeData = (node: Node | undefined, depth = 0): boolean => {
+    const bare = unwrap(node);
+    if (bare?.type !== "CallExpression" || depth > 8) {
+      return false;
+    }
+    const callee = unwrap(child(bare, "callee"));
+    if (callee?.type === "MemberExpression") {
+      // Only off a value written right there, or made by another such call:
+      // any object, an object literal too, can have a `map` that returns a
+      // function.
+      const receiver = unwrap(child(callee, "object"));
+      if (
+        memberName(callee) === "parse" &&
+        receiver?.type === "Identifier" &&
+        nameOf(receiver) === "JSON" &&
+        (children(bare, "arguments").length !== 1 ||
+          children(bare, "arguments")[0]?.type === "SpreadElement")
+      ) {
+        // `JSON.parse(text, reviver)` returns whatever the reviver does.
+        return false;
+      }
+      return (
+        DATA_METHODS.has(memberName(callee) ?? "") &&
+        (["ArrayExpression", "Literal", "TemplateLiteral"].includes(
+          receiver?.type ?? "",
+        ) ||
+          madeData(receiver, depth + 1) ||
+          (receiver?.type === "Identifier" &&
+            DATA_NAMESPACES.has(nameOf(receiver)) &&
+            SHARED.has(nameOf(receiver)) &&
+            !isLocal(receiver)))
+      );
+    }
+    return (
+      callee?.type === "Identifier" &&
+      DATA_FUNCTIONS.has(nameOf(callee)) &&
+      SHARED.has(nameOf(callee)) &&
+      !isLocal(callee)
+    );
+  };
+
+  /** A member's name as `calledNames` keeps it: `.go`, `.#go`. */
+  const calledAs = (target: Node): string | undefined => {
+    const property = child(target, "property");
+    const name =
+      target.computed === true
+        ? stringOf(property)
+        : stringField(property, "name");
+    return name === undefined
+      ? undefined
+      : `.${property?.type === "PrivateIdentifier" ? "#" : ""}${name}`;
+  };
+
+  /**
+   * What `node`'s value can be, through `origins` and each `const` it names
+   * (`const fe = [].forEach`).
+   */
+  const resolvedOrigins = (
+    node: Node | undefined,
+    depth = 0,
+  ): (Node | undefined)[] =>
+    origins(node).flatMap((origin) => {
+      const value =
+        origin?.type === "Identifier"
+          ? file.constant(nameOf(origin))
+          : undefined;
+      return value !== undefined && depth < 8
+        ? resolvedOrigins(value, depth + 1)
+        : [origin];
+    });
+
+  /** The name `node` is read by: a member's, or a name's own. */
+  const readName = (node: Node | undefined): string | undefined => {
+    if (node?.type === "MemberExpression") {
+      return memberName(node);
+    }
+    return node?.type === "Identifier" ? nameOf(node) : undefined;
+  };
+
+  /** Whether `node` is a `from` (any array's or typed array's), whose `this` for its function comes third. */
+  const takesThisAfter = (node: Node | undefined): boolean =>
+    ["from", "fromAsync"].includes(readName(node) ?? "") &&
+    // `Buffer.from(buffer, offset, length)` takes no function.
+    !(
+      node?.type === "MemberExpression" &&
+      pathOf(node)?.join(".") === "Buffer.from" &&
+      global("Buffer")
+    );
+
+  /** Whether `node` is a method that calls a function with a `this` it's given: `call`, `forEach`. */
+  const passesThis = (node: Node | undefined): boolean => {
+    const name = readName(node) ?? "";
+    return INVOKERS.has(name) || ITERATORS.has(name);
+  };
+
+  /**
+   * Uses a function that returns a method off the object it's given, by the
+   * key it's given, makes: `const pick = (o, n) => o[n]`, then
+   * `img.go = pick(img, k)`. A callback handed to a call (`reduce((at, key)
+   * => at[key])`) passes, since only that call gets what it returns.
+   */
+  const picks = (node: Node, place: Place) => {
+    if (place.parent?.type === "CallExpression" && place.key === "arguments") {
+      return;
+    }
+    const parameters = new Set(
+      children(node, "params").flatMap((parameter) => patternNames(parameter)),
+    );
+    const body = child(node, "body");
+    const returned: (Node | undefined)[] = [];
+    if (body?.type !== "FunctionBody" && body?.type !== "BlockStatement") {
+      returned.push(body);
+    } else if (body !== undefined) {
+      const collect = (next: Node, nextPlace: Place) => {
+        if (
+          next.type === "FunctionDeclaration" ||
+          next.type === "FunctionExpression" ||
+          next.type === "ArrowFunctionExpression"
+        ) {
+          return;
+        } else if (next.type === "ReturnStatement") {
+          returned.push(child(next, "argument"));
+        }
+        walkChildren(next, nextPlace, collect);
+      };
+      walkChildren(body, { key: "body", parent: node }, collect);
+    }
+    for (const value of returned) {
+      const methods = methodsIn(value).filter((method) =>
+        [child(method, "object"), child(method, "property")].every(
+          (part) =>
+            unwrap(part)?.type === "Identifier" &&
+            parameters.has(nameOf(unwrap(part))),
+        ),
+      );
+      if (methods.length > 0) {
+        uses.push({ at: (value ?? node).start, key: "network" });
+      }
+    }
+  };
+
+  /**
+   * Whether what's written to `target` goes where a method in it can be
+   * called with the right `this`: a name the file calls (`f(…)`, `new f`,
+   * ``f`…` `` or `.call`/`.apply`/`.bind` off it), a name the file exports, or any object's member (`img.go = img[k]`, then
+   * `img.go("src", u)`).
+   */
+  const stores = (target: Node | undefined): boolean => {
+    const bare = unwrap(target);
+    if (bare?.type === "MemberExpression") {
+      // By a key the tree can't pin, it's called by one too
+      // (`img[n] = img[k]; img[n]("src", u)`), which counts there.
+      return memberName(bare) !== undefined;
+    } else if (PATTERNS.has(bare?.type ?? "")) {
+      return targetsOf(bare).some(stores);
+    }
+    return (
+      bare?.type === "Identifier" &&
+      (called.has(nameOf(bare)) || file.exported.has(nameOf(bare)))
+    );
+  };
+
+  /**
+   * Whether `object` holds methods that load by the kind of object it is,
+   * not by a name the file gives it: the host and the SDK's browser, a
+   * document, a window or the global object, a location, the navigation, or
+   * a prototype (`Document.prototype`), or a `const` bound once to one
+   * (`const d = document`).
+   */
+  const sinkBearing = (object: Node | undefined, depth = 0): boolean => {
+    const bare = unwrap(object);
+    const path = pathOf(bare) ?? [];
+    const last = path.at(-1) ?? "";
+    return (
+      (bare?.type === "Identifier" &&
+        depth < 8 &&
+        sinkBearing(file.constant(nameOf(bare)), depth + 1)) ||
+      // The SDK's host: `host`, or the desktop's (`domicile.host`).
+      (last === "host" &&
+        (path.length === 1 ||
+          ["desk", "desktop", "domicile"].includes(path.at(-2) ?? ""))) ||
+      GLOBAL_OBJECTS.has(last) ||
+      isWindow(bare) ||
+      isDocument(bare) ||
+      isLocation(bare) ||
+      isNavigation(bare) ||
+      isBrowser(bare) ||
+      isPrototype(bare)
+    );
+  };
+
+  /** Every method that loads an address or HTML on some object. */
+  const loadMethods: ReadonlySet<string> = new Set([
+    ...LOAD_METHODS,
+    ...ATTRIBUTE_NODES,
+    ...HOST_OPENS,
+    ...BROWSER_OPENS,
+  ]);
+
+  /**
+   * Whether `node` is a file of the package imported for its address (`import
+   * icon from "./icon.svg"`), a string, under a name the file binds nowhere
+   * else.
+   */
+  const assetImport = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    const from = importOf(bare);
+    return (
+      from !== undefined &&
+      from.name === "default" &&
+      ASSET.test(from.source) &&
+      file.boundOnce(nameOf(bare))
+    );
+  };
+
+  /**
+   * Whether `node`, an address, is one the reader pins to the page: a string
+   * that resolves on the page's own host or carries its content, or a file of
+   * the package imported for its address (`import icon from "./icon.svg"`)
+   * under a name the file binds nowhere else.
+   */
+  const stays = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    if (assetImport(bare)) {
+      return true;
+    }
+    const address = stringOf(bare);
+    return address !== undefined && addressStays(address);
+  };
+
+  /**
+   * Whether `node` is a plain value the file makes itself, never an element:
+   * an object or array literal, a typed array, a `Map`, or a `const` bound
+   * once to one. No write to it loads anything.
+   */
+  const isOwnLiteral = (node: Node | undefined, depth = 0): boolean => {
+    const bare = unwrap(node);
+    if (bare?.type === "ObjectExpression" || bare?.type === "ArrayExpression") {
+      return true;
+    } else if (
+      bare?.type === "NewExpression" ||
+      bare?.type === "CallExpression"
+    ) {
+      const callee = pathOf(child(bare, "callee"))?.join(".") ?? "";
+      return PLAIN_MAKERS.has(callee) && global(callee.split(".")[0] ?? "");
+    }
+    return (
+      bare?.type === "Identifier" &&
+      depth < 8 &&
+      isOwnLiteral(file.constant(nameOf(bare)), depth + 1)
+    );
+  };
+
+  /**
+   * Whether `value`, set to load `kind` by `operator`, is pinned to the page:
+   * an address that stays, or HTML whose every address does. A part of an
+   * address (`a.host`) never is: it moves whatever address is there.
+   */
+  const pinned = (
+    kind: Loads,
+    value: Node | undefined,
+    operator = "=",
+  ): boolean => {
+    if (operator !== "=" || kind === "part") {
+      return false;
+    } else if (isNumeric(value)) {
+      return true;
+    } else if (kind === "html") {
+      const html = stringOf(value);
+      return html !== undefined && htmlStays(html);
+    }
+    return stays(value);
+  };
+
+  /**
+   * Whether `key`, a computed key the tree doesn't pin, could name a member
+   * that loads on `object`: any, unless `object` is a plain value of the
+   * file's own, the key a number, or a template whose text rules them out.
+   */
+  const mayName = (
+    object: Node | undefined,
+    key: Node | undefined,
+    names: Iterable<string>,
+  ): boolean => {
+    const start = builtString(key) ? leadingText(key) : undefined;
+    const symbol = pathOf(key);
+    return !(
+      isOwnLiteral(object) ||
+      isNumeric(key) ||
+      // `x[Symbol.iterator]`: a symbol, never a name.
+      (symbol?.length === 2 && symbol[0] === "Symbol" && global("Symbol")) ||
+      (start !== undefined &&
+        start !== "" &&
+        ![...names].some((loads) => loads.startsWith(start)))
+    );
+  };
+
+  /**
+   * Whether `node` is a window other than through a binding of the file's:
+   * `window`, `top`, `opener`, `frame.contentWindow`, `document.defaultView`.
+   */
+  const isWindow = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    if (bare?.type === "Identifier") {
+      const name = nameOf(bare);
+      return (GLOBAL_OBJECTS.has(name) || WINDOWS.has(name)) && !isLocal(bare);
+    }
+    return (
+      bare?.type === "MemberExpression" &&
+      (WINDOWS.has(memberName(bare) ?? "") ||
+        (GLOBAL_OBJECTS.has(memberName(bare) ?? "") &&
+          isWindow(child(bare, "object"))))
+    );
+  };
+
+  /**
+   * Whether `node` is a window's location: the global `location`, or any
+   * object's `location`, as `top.location` or `frame.contentWindow.location`.
+   */
+  const isLocation = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    return bare?.type === "Identifier"
+      ? nameOf(bare) === "location" && !isLocal(bare)
+      : bare?.type === "MemberExpression" && memberName(bare) === "location";
+  };
+
+  /** Whether `node` is a document: `document` or any object's `document`. */
+  const isDocument = (node: Node | undefined): boolean =>
+    DOCUMENTS.has(pathOf(node)?.at(-1) ?? "");
+
+  /** Whether `node` is the page's navigation: `navigation`, `window.navigation`. */
+  const isNavigation = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    return bare?.type === "Identifier"
+      ? nameOf(bare) === "navigation" && !isLocal(bare)
+      : bare?.type === "MemberExpression" && memberName(bare) === "navigation";
+  };
+
+  /** Whether `node` is the SDK's `browser`: `browser` or any object's `browser`. */
+  const isBrowser = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    return bare?.type === "Identifier"
+      ? nameOf(bare) === "browser"
+      : bare?.type === "MemberExpression" && memberName(bare) === "browser";
+  };
+
+  /** Whether `node`, a callee, is a window's `open`. */
+  const isOpen = (node: Node | undefined): boolean => {
+    const bare = unwrap(node);
+    return bare?.type === "Identifier"
+      ? nameOf(bare) === "open" && !isLocal(bare)
+      : bare?.type === "MemberExpression" &&
+          memberName(bare) === "open" &&
+          isWindow(child(bare, "object"));
+  };
+
+  /**
+   * What setting `object`'s member `name` loads: an address, HTML, or
+   * nothing. A name the tree doesn't pin could be any of them.
+   */
+  const loadsBy = (
+    object: Node | undefined,
+    name: string | undefined,
+    key?: Node | undefined,
+  ): Loads | undefined => {
+    if (name === undefined) {
+      // A key the tree doesn't pin could name any of them
+      // (`img["SRC".toLowerCase()]`), unless it is a plain object of the
+      // file's own, or a template whose text already rules them all out
+      // (`el[`on${name}`]`).
+      return (isLocation(object) && !isNumeric(key)) ||
+        mayName(object, key, [
+          ...LOADS_ADDRESS,
+          ...LOADS_HTML,
+          ...ADDRESS_PARTS,
+          "location",
+        ])
+        ? "address"
+        : undefined;
+    } else if (name === "background" && pathOf(object)?.at(-1) === "style") {
+      // `el.style.background`: CSS, not the `background` attribute.
+      return undefined;
+    } else if (ADDRESS_PARTS.has(name)) {
+      // `a.host = "evil.com"`, `location.protocol = …`, `meta.httpEquiv =
+      // "refresh"`: an address moved part by part, or a refresh.
+      return isOwnLiteral(object) ? undefined : "part";
+    } else if (
+      name === "location" ||
+      LOADS_ADDRESS.has(name) ||
+      (isLocation(object) && name !== "hash")
+    ) {
+      return "address";
+    }
+    return LOADS_HTML.has(name) ? "html" : undefined;
+  };
+
+  /** What setting `target`, an assignment's or a pattern's, loads. */
+  const loadsAt = (target: Node | undefined): Loads | undefined => {
+    const bare = unwrap(target);
+    if (isLocation(bare)) {
+      return "address";
+    } else if (bare?.type !== "MemberExpression") {
+      return undefined;
+    }
+    return loadsBy(
+      child(bare, "object"),
+      memberName(bare),
+      child(bare, "property"),
+    );
+  };
+
+  /** The targets a pattern or an assignment's left side writes. */
+  const targetsOf = (node: Node | undefined): (Node | undefined)[] => {
+    const bare = unwrap(node);
+    switch (bare?.type) {
+      case "ObjectPattern":
+        return children(bare, "properties").flatMap((property) =>
+          targetsOf(
+            property?.type === "RestElement"
+              ? child(property, "argument")
+              : child(property, "value"),
+          ),
+        );
+      case "ArrayPattern":
+        return children(bare, "elements").flatMap(targetsOf);
+      case "RestElement":
+        return targetsOf(child(bare, "argument"));
+      case "AssignmentPattern":
+        return targetsOf(child(bare, "left"));
+      default:
+        return [bare];
+    }
+  };
+
+  /**
+   * Uses an assignment makes: loading an address or HTML by setting what loads
+   * it, `img.src = …`, `location.href = …`, `top.location = …`,
+   * `el.innerHTML = …`, also through a destructuring or a `for…of`.
+   */
+  const assigned = (node: Node) => {
+    const left = unwrap(child(node, "left"));
+    const value = child(node, "right");
+    const operator = stringField(node, "operator") ?? "=";
+    const direct = !PATTERNS.has(left?.type ?? "");
+    for (const target of targetsOf(left)) {
+      const kind = loadsAt(target);
+      if (
+        kind !== undefined &&
+        !(
+          direct &&
+          node.type === "AssignmentExpression" &&
+          pinned(kind, value, operator)
+        )
+      ) {
+        // Counted already, whatever it stores.
+        uses.push({ at: node.start, key: "network" });
+      } else if (
+        target?.type === "MemberExpression" &&
+        ["=", "||=", "&&=", "??="].includes(operator)
+      ) {
+        storeOnto(
+          node.start,
+          child(target, "object"),
+          calledAs(target),
+          direct && node.type === "AssignmentExpression" ? value : undefined,
+        );
+      }
+    }
+  };
+
+  /**
+   * Uses a write through `Object` or `Reflect` makes: `Object.assign(img, {
+   * src })`, `Reflect.set(img, "src", …)`, `Object.defineProperty(…)`.
+   */
+  const written = (node: Node, named: string) => {
+    const [target, ...rest] = children(node, "arguments");
+    const network = () => uses.push({ at: node.start, key: "network" });
+    const fromObject = (
+      object: Node | undefined,
+      setTo: (value: Node | undefined) => Node | undefined,
+    ) => {
+      const bare = unwrap(object);
+      if (isOwnLiteral(target)) {
+        return;
+      } else if (bare?.type !== "ObjectExpression") {
+        // `Object.assign(img, o)`: any key, set to anything.
+        network();
+        return;
+      }
+      for (const property of children(bare, "properties")) {
+        if (property?.type !== "Property") {
+          // `{ ...o }`: any key, set to anything.
+          network();
+          continue;
+        }
+        const key = child(property, "key");
+        const name =
+          property.computed === true
+            ? stringOf(key)
+            : (stringField(key, "name") ?? stringOf(key));
+        // A getter is called, and what it returns is stored.
+        const value =
+          property.kind === "get" ? undefined : setTo(child(property, "value"));
+        storeOnto(
+          node.start,
+          target,
+          name === undefined ? undefined : `.${name}`,
+          value,
+        );
+        const kind = loadsBy(target, name, key);
+        if (kind !== undefined && !pinned(kind, value)) {
+          network();
+        }
+      }
+    };
+    const descriptorValue = (descriptor: Node | undefined) => {
+      const bare = unwrap(descriptor);
+      return bare?.type === "ObjectExpression"
+        ? child(
+            children(bare, "properties").find(
+              (property) =>
+                property?.type === "Property" &&
+                property.computed !== true &&
+                stringField(child(property, "key"), "name") === "value",
+            ),
+            "value",
+          )
+        : undefined;
+    };
+    if (named === "Object.assign") {
+      for (const source of rest) {
+        fromObject(source, (value) => value);
+      }
+    } else if (named === "Object.defineProperties") {
+      fromObject(rest[0], descriptorValue);
+    } else {
+      const kind = loadsBy(target, stringOf(rest[0]), rest[0]);
+      const value =
+        named === "Reflect.set" ? rest[1] : descriptorValue(rest[1]);
+      const name = stringOf(rest[0]);
+      storeOnto(
+        node.start,
+        target,
+        name === undefined ? undefined : `.${name}`,
+        value,
+      );
+      if (kind !== undefined && !pinned(kind, value)) {
+        network();
+      }
+    }
+  };
+
+  /** What setting the attribute `name` loads; a name not pinned could be any. */
+  const attributeLoads = (name: string | undefined): Loads | undefined => {
+    if (name === undefined || ADDRESS_ATTRIBUTES.has(name)) {
+      return "address";
+    } else if (name === "http-equiv") {
+      return "part";
+    }
+    return LOADS_HTML.has(name) ? "html" : undefined;
+  };
+
+  /**
+   * Uses a call that loads an address or HTML makes: a window's `open`,
+   * `location.assign`, `navigation.navigate`, `setAttribute("src", …)`,
+   * `insertAdjacentHTML`, `document.write`, the SDK's `browser.open`.
+   */
+  const loaded = (node: Node) => {
+    const callee = unwrap(child(node, "callee"));
+    const args = children(node, "arguments");
+    const [first] = args;
+    const object =
+      callee?.type === "MemberExpression"
+        ? unwrap(child(callee, "object"))
+        : undefined;
+    const name =
+      callee?.type === "MemberExpression" ? memberName(callee) : undefined;
+    const named = globalNamed(pathOf(callee) ?? []);
+    const network = () => uses.push({ at: node.start, key: "network" });
+    if (isOpen(callee)) {
+      network();
+    } else if (
+      (name === "assign" || name === "replace") &&
+      isLocation(object)
+    ) {
+      network();
+    } else if (name === "navigate" && isNavigation(object) && !stays(first)) {
+      network();
+    } else if (
+      name === "open" &&
+      isDocument(object) &&
+      (args.length >= 3 || args.some((arg) => arg?.type === "SpreadElement"))
+    ) {
+      // `document.open(url, name, features)` is `window.open`.
+      network();
+    } else if (
+      (name === "write" || name === "writeln") &&
+      isDocument(object) &&
+      !args.every((arg) => pinned("html", arg))
+    ) {
+      network();
+    } else if (
+      name !== undefined &&
+      PARSES_HTML.has(name) &&
+      !pinned("html", args[PARSES_HTML.get(name) ?? 0])
+    ) {
+      network();
+    } else if (name === "setAttribute" || name === "setAttributeNS") {
+      const attribute = stringOf(args.at(-2))
+        ?.toLowerCase()
+        .replace(/^xlink:/u, "");
+      const value = args.at(-1);
+      const kind = attributeLoads(attribute);
+      if (kind !== undefined && !pinned(kind, value)) {
+        network();
+      }
+    } else if (
+      ((name !== undefined && BROWSER_OPENS.has(name) && isBrowser(object)) ||
+        (name !== undefined && HOST_OPENS.has(name))) &&
+      !stays(first)
+    ) {
+      network();
+    } else if (name !== undefined && ATTRIBUTE_NODES.has(name)) {
+      // `getAttributeNode("src").value = u`,
+      // `setAttributeNode(createAttribute("src"))`: an attribute set through
+      // its node, unless the node is one by a name that loads nothing.
+      const attribute = stringOf(args.at(-1))
+        ?.toLowerCase()
+        .replace(/^xlink:/u, "");
+      if (
+        name.startsWith("set") ||
+        attribute === undefined ||
+        attributeLoads(attribute) !== undefined
+      ) {
+        network();
+      }
+    } else if (name === "execCommand") {
+      // `document.execCommand("insertImage", false, u)` once `designMode`
+      // is on.
+      const command = stringOf(first)?.toLowerCase();
+      const kind = command === "inserthtml" ? "html" : "address";
+      if (
+        command === undefined ||
+        (LOADING_COMMANDS.has(command) && !pinned(kind, args[2]))
+      ) {
+        network();
+      }
+    } else if (methodsIn(callee).length > 0) {
+      // `host[k](u)`, `(0, host[k])(u)`, `(c ? host[k] : g)(u)`: a method by
+      // a key the tree can't pin could be any that loads.
+      flows(node, callee);
+    } else if (named === "Reflect.get" && global("Reflect")) {
+      // `Reflect.get(host, "openBrowserWindow")`: a member read like
+      // `host.openBrowserWindow`, handed on.
+      const [target, key] = args;
+      const member = stringOf(key);
+      if (flowed.has(node)) {
+        // Called another way, and counted there.
+        return;
+      }
+      const reaches = [
+        ...loadMethods,
+        ...ATTRIBUTE_NODES,
+        "attributes",
+        "browser",
+        "location",
+        "navigation",
+      ];
+      if (
+        member === undefined
+          ? mayName(target, key, reaches)
+          : reaches.includes(member) && !isOwnLiteral(target)
+      ) {
+        network();
+      }
+    } else if (DESCRIBES.has(named) && global(named.split(".")[0] ?? "")) {
+      described(node, named);
+    } else if (WRITES.has(named) && global(named.split(".")[0] ?? "")) {
+      written(node, named);
+    }
+  };
+
+  /**
+   * Uses a descriptor read makes: a setter or a method that loads, taken off
+   * its object to be called another way:
+   * `Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src").set`.
+   */
+  const described = (node: Node, named: string) => {
+    const [target, key] = children(node, "arguments");
+    const name = stringOf(key);
+    let loads: boolean;
+    if (named === "Object.getOwnPropertyDescriptors") {
+      loads = !isOwnLiteral(target);
+    } else if (name === undefined) {
+      loads = mayName(target, key, [
+        ...loadMethods,
+        ...LOADS_ADDRESS,
+        ...LOADS_HTML,
+        ...ADDRESS_PARTS,
+        "attributes",
+        "location",
+      ]);
+    } else {
+      loads =
+        loadsBy(target, name) !== undefined ||
+        loadMethods.has(name) ||
+        ATTRIBUTE_NODES.has(name) ||
+        name === "attributes";
+    }
+    if (loads) {
+      uses.push({ at: node.start, key: "network" });
+    }
+  };
+
+  /**
+   * Whether destructuring `name` out of what `declaration` (a declarator or an
+   * assignment) destructures hands on what loads addresses: the SDK's
+   * `browser`, or a window's `location`, `navigation` or `open`.
+   */
+  const destructuresLoading = (
+    name: string,
+    declaration: Node | undefined,
+  ): boolean => {
+    const source = child(
+      declaration,
+      declaration?.type === "AssignmentExpression" ? "right" : "init",
+    );
+    return (
+      name === "browser" ||
+      // `const { openBrowserWindow } = host`, `const { write } = document`,
+      // `const { setAttribute } = img`: a method that loads, off any object.
+      name === "setAttribute" ||
+      name === "setAttributeNS" ||
+      name === "write" ||
+      name === "writeln" ||
+      name === "execCommand" ||
+      name === "attributes" ||
+      ATTRIBUTE_NODES.has(name) ||
+      PARSES_HTML.has(name) ||
+      HOST_OPENS.has(name) ||
+      (BROWSER_OPENS.has(name) && isBrowser(source)) ||
+      ((name === "assign" || name === "replace") && isLocation(source)) ||
+      (name === "navigate" && isNavigation(source)) ||
+      (["location", "navigation", "open"].includes(name) &&
+        (isWindow(source) || isDocument(source) || isPrototype(source)))
+    );
+  };
+
+  /** Whether the read at `place` is only tested for truth or compared. */
+  const onlyTested = (place: Place): boolean => {
+    const { key, parent } = place;
+    return (
+      onlyCompared(place) ||
+      (key === "test" &&
+        (parent?.type === "IfStatement" ||
+          parent?.type === "ConditionalExpression" ||
+          parent?.type === "WhileStatement" ||
+          parent?.type === "DoWhileStatement")) ||
+      (parent?.type === "UnaryExpression" &&
+        stringField(parent, "operator") === "!")
+    );
+  };
+
+  /** Whether the read at `place` is a call's callee, so the call counts it. */
+  const isCallee = ({ key, parent }: Place): boolean =>
+    parent?.type === "CallExpression" && key === "callee";
+
+  /** Whether `place` is where a value is written, not read. */
+  const isWritten = ({ grand, key, parent }: Place): boolean =>
+    (parent?.type === "AssignmentExpression" && key === "left") ||
+    ((parent?.type === "ForOfStatement" || parent?.type === "ForInStatement") &&
+      key === "left") ||
+    PATTERNS.has(parent?.type ?? "") ||
+    (parent?.type === "Property" &&
+      grand?.type === "ObjectPattern" &&
+      key === "value");
+
+  /** Whether the read at `place` is only of one of its members: `x.y`. */
+  const isMemberObject = ({ key, parent }: Place): boolean =>
+    parent?.type === "MemberExpression" && key === "object";
+
+  /**
+   * Whether `node`, read at `place`, hands on what loads addresses: a
+   * window's `location`, `open` or a location's `assign`, `navigation` or its
+   * `navigate`, or the SDK's `browser`. A reader can't follow what is then
+   * done with it.
+   */
+  /**
+   * Whether the value read at `place` is a function handed on to be called
+   * another way: `.call`/`.apply`/`.bind` read off it, or `Reflect.apply`.
+   */
+  const handsOnValue = (place: Place): boolean => {
+    const { key, parent } = place;
+    if (parent?.type === "MemberExpression" && key === "object") {
+      return ["apply", "bind", "call"].includes(memberName(parent) ?? "");
+    }
+    return (
+      parent?.type === "CallExpression" &&
+      key === "arguments" &&
+      globalNamed(pathOf(child(parent, "callee")) ?? []) === "Reflect.apply" &&
+      global("Reflect")
+    );
+  };
+
+  /**
+   * Whether the value read at `place` goes anywhere at all: bound, passed,
+   * stored, returned or called, rather than only read a member of (other
+   * than `.call`/`.apply`/`.bind`), compared, tested or dropped.
+   */
+  const valueUsed = (place: Place): boolean => {
+    const { key, parent } = place;
+    if (parent?.type === "MemberExpression" && key === "object") {
+      return handsOnValue(place);
+    }
+    return !(
+      onlyTested(place) ||
+      onlyTypeOf(place) ||
+      parent?.type === "ExpressionStatement" ||
+      (parent?.type === "BinaryExpression" &&
+        stringField(parent, "operator") !== "+") ||
+      (parent?.type === "UnaryExpression" &&
+        stringField(parent, "operator") !== "void")
+    );
+  };
+
+  /**
+   * Whether `attributes`, read at `place`, is only counted (`.length`) or
+   * has a member called that a `NamedNodeMap` doesn't have (`.map(…)`), which
+   * on an element calls an attribute's node and throws.
+   */
+  const inertAttributes = ({ grand, key, parent }: Place): boolean => {
+    if (parent?.type !== "MemberExpression" || key !== "object") {
+      return false;
+    }
+    const member = memberName(parent);
+    return (
+      member === "length" ||
+      (member !== undefined &&
+        !NAMED_NODE_MAP.has(member) &&
+        grand?.type === "CallExpression" &&
+        unwrap(child(grand, "callee")) === parent)
+    );
+  };
+
+  const handsOnLoading = (node: Node, place: Place): boolean => {
+    const path = pathOf(node);
+    if (onlyTypeOf(place) || isWritten(place)) {
+      return false;
+    } else if (
+      path !== undefined &&
+      globalNamed(path) === "Audio" &&
+      isGlobal(node, path, "Audio") &&
+      !(place.parent?.type === "TSEnumMember" && place.key === "id")
+    ) {
+      // `const A = Audio`, `Reflect.construct(Audio, [u])`: what loads its
+      // argument, handed on to be made another way.
+      return (
+        !(place.parent?.type === "NewExpression" && place.key === "callee") &&
+        !isMemberObject(place) &&
+        !onlyCompared(place) &&
+        !(
+          place.parent?.type === "BinaryExpression" &&
+          stringField(place.parent, "operator") === "instanceof"
+        )
+      );
+    } else if (
+      (isLocation(node) || isNavigation(node)) &&
+      (unwrap(node)?.type === "Identifier" ||
+        isWindow(child(node, "object")) ||
+        isDocument(child(node, "object")))
+    ) {
+      return !isMemberObject(place);
+    } else if (isOpen(node)) {
+      return !isCallee(place);
+    }
+    const bare = unwrap(node);
+    if (bare?.type !== "MemberExpression") {
+      return false;
+    }
+    const name = memberName(bare);
+    const object = child(bare, "object");
+    return (
+      ((((name === "assign" || name === "replace") && isLocation(object)) ||
+        (name === "navigate" && isNavigation(object)) ||
+        (name !== undefined && BROWSER_OPENS.has(name) && isBrowser(object)) ||
+        // `img.setAttribute.call(img, "src", u)`, `const f = host.openAppWindow`:
+        // a method that loads, handed on to be called another way.
+        name === "setAttribute" ||
+        name === "setAttributeNS" ||
+        name === "execCommand" ||
+        (name !== undefined && ATTRIBUTE_NODES.has(name)) ||
+        (name !== undefined && PARSES_HTML.has(name)) ||
+        (name !== undefined && HOST_OPENS.has(name)) ||
+        // `Document.prototype.write.call(document, h)`,
+        // `Window.prototype.open.call(window, u)`.
+        ((name === "write" || name === "writeln" || name === "open") &&
+          (isDocument(object) || isPrototype(object)))) &&
+        !isCallee(place)) ||
+      // `host[k].call(host, u)`: a method by a key the tree can't pin,
+      // handed on. Off an object that holds such methods by its kind
+      // (`run(host[k], u)`), any use of it at all.
+      (!isCallee(place) &&
+        !flowed.has(bare) &&
+        anyMethod(bare) &&
+        (handsOnValue(place) || (sinkBearing(object) && valueUsed(place)))) ||
+      // Any object's `browser`, since the desktop can have any name, but
+      // only tested: `if (window.browser)`, `w.browser ? a : b`.
+      (name === "browser" && !isMemberObject(place) && !onlyTested(place)) ||
+      // An element's attribute nodes, whose `value` sets each attribute:
+      // `img.attributes.src.value = u`, other than counted.
+      (name === "attributes" &&
+        !isOwnLiteral(object) &&
+        !inertAttributes(place))
+    );
+  };
+
+  /**
    * A member of `process`, by a fail-closed list: one no rule reads and no
    * review cleared (`loadEnvFile`, which sets variables from a file) is
    * `eval`. Its listener methods return `process` itself, so they pass only
@@ -1433,7 +3499,7 @@ export const scriptUses = (
       uses.push({ at: node.start, entry: source(node), key: "eval" });
     }
     if (
-      isWritten(place) &&
+      isChanged(place) &&
       !isPrototype(object) &&
       (isBuiltIn(object) ||
         (isGlobalObject(object) && SHARED.has(property ?? "")))
@@ -1446,7 +3512,7 @@ export const scriptUses = (
         key: "eval",
       });
     }
-    if (isPrototype(object) && isWritten(place)) {
+    if (isPrototype(object) && isChanged(place)) {
       // `Object.prototype.zz = …`: see `prototypeValue`.
       uses.push({ at: node.start, entry: source(node), key: "eval" });
     }
@@ -1464,7 +3530,7 @@ export const scriptUses = (
       // `globalThis.self`, `globalThis.valueOf()`: the global object itself,
       // under a name the reader doesn't follow.
       uses.push({ at: node.start, entry: source(node), key: "globals" });
-    } else if (isGlobalObject(object) && isWritten(place) && !inert(place)) {
+    } else if (isGlobalObject(object) && isChanged(place) && !inert(place)) {
       // `globalThis.zz = function () { return this; }`: a function on the
       // global object, called as its method, gets it as `this`.
       uses.push({
@@ -1635,7 +3701,9 @@ export const scriptUses = (
         });
       }
     } else if (
-      (property === "eval" || property === "Function") &&
+      (property === "eval" ||
+        property === "Function" ||
+        property === "importScripts") &&
       GLOBAL_OBJECTS.has(root) &&
       global(root) &&
       !(place.parent?.type === "CallExpression" && place.key === "callee")
@@ -1781,7 +3849,7 @@ export const scriptUses = (
       const name = nameOf(base);
       const from = file.imports.get(name);
       return from === undefined
-        ? !bound.has(name) && SHARED.has(name)
+        ? !isLocal(base) && SHARED.has(name)
         : isBuiltinModule(from.source);
     } else if (base?.type === "ImportExpression") {
       return isBuiltinModule(stringOf(child(base, "source")) ?? "");
@@ -1987,7 +4055,7 @@ export const scriptUses = (
       parent?.type === "ExpressionStatement" ||
       onlyTypeOf(place) ||
       onlyCompared(place) ||
-      isWritten(place)
+      isChanged(place)
     ) {
       return false;
     }
@@ -2255,8 +4323,30 @@ export const scriptUses = (
         break;
       }
       case "CallExpression":
+        call(node);
+        loaded(node);
+        invoked(node);
+        if (
+          memberName(unwrap(child(node, "callee")) ?? node) === "getPrototypeOf"
+        ) {
+          prototypeValue(node, place);
+        }
+        break;
       case "NewExpression":
         call(node);
+        if (
+          globalNamed(pathOf(child(node, "callee")) ?? []) === "Audio" &&
+          isGlobal(
+            child(node, "callee"),
+            pathOf(child(node, "callee")) ?? [],
+            "Audio",
+          ) &&
+          children(node, "arguments").length > 0 &&
+          !stays(children(node, "arguments")[0])
+        ) {
+          // `new Audio(u)` is `audio.src = u`.
+          uses.push({ at: node.start, key: "network" });
+        }
         if (
           memberName(unwrap(child(node, "callee")) ?? node) === "getPrototypeOf"
         ) {
@@ -2352,9 +4442,47 @@ export const scriptUses = (
           procFile(node);
         }
         break;
+      case "AssignmentExpression":
+        assigned(node);
+        // `f = host[k]`, then `f(u)` or `run(f)`; `img.go = img[k]`, then
+        // `img.go("src", u)`; `export let f; f = img[k]`.
+        if (stores(child(node, "left"))) {
+          flows(node, child(node, "right"));
+        }
+        break;
+      case "FunctionDeclaration":
+      case "FunctionExpression":
+      case "ArrowFunctionExpression":
+        picks(node, place);
+        break;
+      case "ExportDefaultDeclaration":
+        flows(node, child(node, "declaration"));
+        break;
+      case "ForInStatement":
+      case "ForOfStatement":
+        assigned(node);
+        break;
+      case "VariableDeclarator":
+      case "AssignmentPattern":
+        // `let f = host[k]`, `(f = host[k]) => f(u)`, `export const f = img[k]`.
+        if (
+          stores(
+            child(node, node.type === "VariableDeclarator" ? "id" : "left"),
+          )
+        ) {
+          flows(
+            node,
+            child(node, node.type === "VariableDeclarator" ? "init" : "right"),
+          );
+        }
+        break;
       case "MemberExpression":
         objects.add(unwrap(child(node, "object")));
         member(node, place);
+        // Counted already where it's called another way.
+        if (!flowed.has(node) && handsOnLoading(node, place)) {
+          uses.push({ at: node.start, key: "network" });
+        }
         break;
       case "MetaProperty":
         // `import.meta` handed on whole, with its `require`.
@@ -2388,11 +4516,14 @@ export const scriptUses = (
       case "JSXText":
         if (node.type === "Identifier" && isReference(place)) {
           reference(node, place);
+          if (handsOnLoading(node, place)) {
+            uses.push({ at: node.start, key: "network" });
+          }
         }
         if (
           node.type === "Identifier" &&
-          isWritten(place) &&
-          !bound.has(nameOf(node)) &&
+          isChanged(place) &&
+          !isLocal(node) &&
           !file.imports.has(nameOf(node)) &&
           SHARED.has(nameOf(node))
         ) {
@@ -2444,6 +4575,41 @@ export const scriptUses = (
           uses.push({ at: node.start, entry: COMPUTED, key: "programs" });
         } else if (
           place.parent?.type === "ObjectPattern" &&
+          node.computed !== true &&
+          stringField(child(node, "key"), "name") === "browser"
+        ) {
+          // `({ browser: b }) => b.open(u)`: the SDK's browser, by any name,
+          // from a desktop that can have any name.
+          uses.push({ at: node.start, key: "network" });
+        } else if (
+          place.parent?.type === "ObjectPattern" &&
+          destructuresLoading(
+            (node.computed === true
+              ? stringOf(child(node, "key"))
+              : stringField(child(node, "key"), "name")) ?? "",
+            place.grand,
+          )
+        ) {
+          // `const { location } = window`: what loads addresses, handed on.
+          uses.push({ at: node.start, key: "network" });
+        } else if (
+          place.parent?.type === "ObjectPattern" &&
+          node.computed === true &&
+          stringOf(child(node, "key")) === undefined &&
+          !unread(child(node, "value")) &&
+          mayName(
+            child(
+              place.grand,
+              place.grand?.type === "AssignmentExpression" ? "right" : "init",
+            ),
+            child(node, "key"),
+            [...loadMethods, "browser", "location", "navigation"],
+          )
+        ) {
+          // `const { location } = window`: what loads addresses, handed on.
+          uses.push({ at: node.start, key: "network" });
+        } else if (
+          place.parent?.type === "ObjectPattern" &&
           isPluginHook(keyName(node))
         ) {
           // `const { onLoad } = build`: a hook taken off its object, so no
@@ -2471,6 +4637,18 @@ export const scriptUses = (
     // Until no new name is bound to a prototype.
   }
   visit(program, { key: "", parent: undefined });
+  // TypeScript that is JavaScript too is read as both: a page may load it as
+  // written, where it means what JavaScript says. `Object<import(u)>(0)` is
+  // a type argument to TypeScript, and an import of `u` to a browser.
+  const asScript = path.replace(/\.[cm]?ts(x?)$/u, ".js$1");
+  if (asScript !== path && parseSync(asScript, text).errors.length === 0) {
+    const read = new Set(uses.map((use) => JSON.stringify(use)));
+    uses.push(
+      ...scriptUses(asScript, text, { ...reading, file: own }).filter(
+        (use) => !read.has(JSON.stringify(use)),
+      ),
+    );
+  }
   return uses;
 };
 
@@ -2776,10 +4954,10 @@ const INERT = new Set([
 ]);
 
 /**
- * Whether a node at `place` is written, not read: an assignment's target, an
+ * Whether a node at `place` is changed, not read: an assignment's target, an
  * update, a `delete`, or a target in a destructuring or a `for` head.
  */
-const isWritten = ({ grand, key, parent }: Place): boolean => {
+const isChanged = ({ grand, key, parent }: Place): boolean => {
   switch (parent?.type) {
     case "AssignmentExpression":
     case "AssignmentPattern":
@@ -2865,14 +5043,41 @@ type FileFacts = {
   readonly imports: ReadonlyMap<string, { source: string; name: string }>;
   /** What the `const` bound once in the file under `name` holds. */
   readonly constant: (name: string) => Node | undefined;
+  /** Whether the file binds `name` exactly once, in any scope. */
+  readonly boundOnce: (name: string) => boolean;
+  /** Names the file exports, which other files read. */
+  readonly exported: ReadonlySet<string>;
+  /** Names a function declaration of the file binds. */
+  readonly functions: ReadonlySet<string>;
+  /**
+   * Names written after they're bound: by an assignment, a pattern, a
+   * `for…in`/`for…of` or `++`.
+   */
+  readonly reassigned: ReadonlySet<string>;
+  /**
+   * Each `this` in a method of a class that extends nothing: its own plain
+   * instance, never an element.
+   */
+  readonly instanceThis: ReadonlySet<Node>;
   /** Whether every use of the array `const` `name` only reads it. */
   readonly readOnly: (name: string) => boolean;
+  /** Names a class declaration of the file binds, once. */
+  readonly classes: ReadonlySet<string>;
+  /** Of those, the ones whose `new` is always their own plain instance. */
+  readonly plainClasses: ReadonlySet<string>;
+  /**
+   * Whether `name` is never exported and every reference to it is a
+   * member's object (`x.go`): it is never passed, returned or stored.
+   */
+  readonly onlyMembers: (name: string) => boolean;
   /** Nodes already counted, which the walk passes over. */
   readonly counted: Set<Node | undefined>;
   /** `processes` nodes a start was called on: counted there. */
   readonly started: Set<Node | undefined>;
   /** Identifiers in code that name a binding of the file, in any scope. */
   readonly locals: ReadonlySet<Node>;
+  /** Identifiers in code that name a parameter of a function they're in. */
+  readonly parameters: ReadonlySet<Node>;
   /** Each `this` that is the global object: in a sloppy script's plain function. */
   readonly globalThis: ReadonlySet<Node>;
   /** Each `arguments` outside any plain function: a CommonJS wrapper's. */
@@ -2889,6 +5094,9 @@ const readFile = (program: Node, path: string): FileFacts => {
   // Argvs handed to a start, which only read their array.
   const argvs = new Set<Node | undefined>();
   const exported = new Set<string>();
+  const functions = new Set<string>();
+  const classNames = new Set<string>();
+  const reassigned = new Set<string>();
 
   const bind = (name: string) => {
     bindings.set(name, (bindings.get(name) ?? 0) + 1);
@@ -2958,6 +5166,22 @@ const readFile = (program: Node, path: string): FileFacts => {
   }
 
   const collect = (node: Node, place: Place): void => {
+    if (node.type === "AssignmentExpression") {
+      for (const name of patternNames(unwrap(child(node, "left")))) {
+        reassigned.add(name);
+      }
+    } else if (
+      (node.type === "ForInStatement" || node.type === "ForOfStatement") &&
+      child(node, "left")?.type !== "VariableDeclaration"
+    ) {
+      for (const name of patternNames(unwrap(child(node, "left")))) {
+        reassigned.add(name);
+      }
+    } else if (node.type === "UpdateExpression") {
+      for (const name of patternNames(unwrap(child(node, "argument")))) {
+        reassigned.add(name);
+      }
+    }
     if (node.type === "VariableDeclarator") {
       const id = child(node, "id");
       const kind = stringField(place.parent, "kind");
@@ -2975,6 +5199,9 @@ const readFile = (program: Node, path: string): FileFacts => {
       const name = stringField(child(node, "id"), "name");
       if (name !== undefined) {
         bind(name);
+        if (node.type === "FunctionDeclaration") {
+          functions.add(name);
+        }
       }
       for (const parameter of children(node, "params")) {
         for (const name of patternNames(parameter)) {
@@ -2988,6 +5215,9 @@ const readFile = (program: Node, path: string): FileFacts => {
       const name = stringField(child(node, "id"), "name");
       if (name !== undefined) {
         bind(name);
+        if (node.type === "ClassDeclaration") {
+          classNames.add(name);
+        }
       }
     } else if (node.type === "CatchClause") {
       for (const name of patternNames(child(node, "param"))) {
@@ -3051,12 +5281,26 @@ const readFile = (program: Node, path: string): FileFacts => {
   collect(program, { key: "", parent: undefined });
 
   return {
+    boundOnce: (name) => bindings.get(name) === 1,
     constant: (name) =>
       bindings.get(name) === 1 ? constants.get(name) : undefined,
     counted: new Set(),
+    exported,
+    functions,
     globalThis: globalThisReferences(program, path),
     imports,
-    locals: localReferences(program),
+    instanceThis: instanceThis(program, imports, bindings, reassigned),
+    plainClasses: plainClasses(program, imports, bindings, reassigned),
+    ...localReferences(program, path),
+    classes: new Set(
+      [...classNames].filter((name) => bindings.get(name) === 1),
+    ),
+    onlyMembers: (name) =>
+      !exported.has(name) &&
+      (references.get(name) ?? []).every(
+        ({ place: { key, parent } }) =>
+          parent?.type === "MemberExpression" && key === "object",
+      ),
     readOnly: (name) =>
       !exported.has(name) &&
       (references.get(name) ?? []).every(
@@ -3064,6 +5308,7 @@ const readFile = (program: Node, path: string): FileFacts => {
           (parent?.type === "SpreadElement" && key === "argument") ||
           argvs.has(node),
       ),
+    reassigned,
     started: new Set(),
     topLevel,
     wrapperArguments: wrapperArguments(program),
@@ -3087,21 +5332,40 @@ const LOOPS = new Set(["ForInStatement", "ForOfStatement", "ForStatement"]);
  * `process` parameter is that parameter, while `process` beside it is the
  * global.
  */
-const localReferences = (program: Node): Set<Node> => {
+const localReferences = (
+  program: Node,
+  path: string,
+): { locals: Set<Node>; parameters: Set<Node> } => {
   const locals = new Set<Node>();
+  const parameters = new Set<Node>();
+  // In a classic script a top-level declaration is no local: see
+  // `classicScript`.
+  const classic = classicScript(program, path);
+  // Each scope's names, and which of them are its function's parameters.
+  const params = new WeakMap<Set<string>, Set<string>>();
+  // Children that run outside the scope their node opens: a parameter's
+  // default runs before the body's names exist, a `switch`'s discriminant
+  // before its cases', a class expression's decorators before its name.
+  const outside = (node: Node, key: string): boolean =>
+    (key === "discriminant" && node.type === "SwitchStatement") ||
+    (key === "decorators" && node.type === "ClassExpression");
   const walk = (node: Node, place: Place, scopes: readonly Set<string>[]) => {
     let inner = scopes;
+    let head: readonly Set<string>[] | undefined;
     if (node.type === "Program" || FUNCTIONS.has(node.type)) {
+      const body = node.type === "Program" ? node : child(node, "body");
+      const own = new Set<string>(
+        children(node, "params").flatMap(patternNames),
+      );
       const names = new Set<string>([
-        ...children(node, "params").flatMap(patternNames),
-        ...hoisted(node.type === "Program" ? node : child(node, "body")),
-        ...lexical(
-          children(
-            node.type === "Program" ? node : child(node, "body"),
-            "body",
-          ),
-        ),
+        ...own,
+        ...(node.type === "Program" && classic
+          ? []
+          : [...hoisted(body), ...lexical(children(body, "body"))]),
       ]);
+      // The parameters, and the function expression's own name, without the
+      // body's declarations.
+      head = [...scopes, own];
       if (node.type === "Program") {
         for (const statement of children(node, "body")) {
           for (const specifier of children(statement, "specifiers")) {
@@ -3124,12 +5388,24 @@ const localReferences = (program: Node): Set<Node> => {
         }
       }
       if (node.type === "FunctionExpression") {
-        const own = stringField(child(node, "id"), "name");
-        if (own !== undefined) {
-          names.add(own);
+        const name = stringField(child(node, "id"), "name");
+        if (name !== undefined) {
+          names.add(name);
+          own.add(name);
         }
       }
+      params.set(
+        names,
+        new Set(children(node, "params").flatMap(patternNames)),
+      );
+      params.set(own, new Set(children(node, "params").flatMap(patternNames)));
       inner = [...scopes, names];
+    } else if (node.type === "TSModuleBlock") {
+      // A namespace's body: its declarations are its own.
+      inner = [
+        ...scopes,
+        new Set([...hoisted(node), ...lexical(children(node, "body"))]),
+      ];
     } else if (BLOCKS.has(node.type)) {
       const statements =
         node.type === "SwitchStatement"
@@ -3148,17 +5424,28 @@ const localReferences = (program: Node): Set<Node> => {
       inner = [...scopes, new Set(own === undefined ? [] : [own])];
     } else if (
       node.type === "Identifier" &&
-      isReference(place) &&
+      // A pattern's target too: `const { process } = o` binds a local.
+      (isReference(place) || isChanged(place)) &&
       scopes.some((scope) => scope.has(nameOf(node)))
     ) {
       locals.add(node);
+      const scope = scopes.findLast((names) => names.has(nameOf(node)));
+      if (scope !== undefined && params.get(scope)?.has(nameOf(node))) {
+        parameters.add(node);
+      }
     }
+    const scopeOf = (key: string): readonly Set<string>[] => {
+      if (head !== undefined && key === "params") {
+        return head;
+      }
+      return outside(node, key) ? scopes : inner;
+    };
     walkChildren(node, place, (next, nextPlace) =>
-      walk(next, nextPlace, inner),
+      walk(next, nextPlace, scopeOf(nextPlace.key)),
     );
   };
   walk(program, { key: "", parent: undefined }, []);
-  return locals;
+  return { locals, parameters };
 };
 
 /** Module syntax, which makes a `.js` file strict. */
@@ -3182,6 +5469,53 @@ const isModuleSyntax = (statement: Node | undefined): boolean =>
     (statement.importKind === "type" ||
       children(statement, "specifiers").length > 0)
   );
+
+/**
+ * Whether the file at `path` may be a browser's classic script: a `.js` file
+ * with no module syntax. There every top-level declaration is shared with
+ * the page's other scripts, strict or not: a `var` or function is the global
+ * itself (`var location = u` navigates, `function fetch` replaces it), and a
+ * `let`, `const` or class shadows the global for every other script.
+ */
+const classicScript = (program: Node, path: string): boolean =>
+  /\.[cm]?jsx?$/u.test(path) &&
+  !children(program, "body").some((statement) =>
+    MODULE_SYNTAX.has(statement?.type ?? ""),
+  );
+
+/**
+ * Each declaration of a classic script that writes its globals: a `let`,
+ * `const` or class at the top; a `var` anywhere outside a function, in a
+ * block or a loop's head too; and a function outside a function, since a
+ * sloppy block's function is also the global's (Annex B).
+ */
+const classicDeclarations = (program: Node, path: string): Node[] => {
+  const found: Node[] = [];
+  if (!classicScript(program, path)) {
+    return found;
+  }
+  const walk = (node: Node, place: Place) => {
+    const top = place.parent?.type === "Program";
+    if (
+      (node.type === "VariableDeclaration" &&
+        (top || stringField(node, "kind") === "var")) ||
+      node.type === "FunctionDeclaration" ||
+      (node.type === "ClassDeclaration" && top)
+    ) {
+      found.push(node);
+    }
+    // A function's or a class's body, and a static block, has its own scope.
+    if (
+      !FUNCTIONS.has(node.type) &&
+      node.type !== "ClassBody" &&
+      node.type !== "StaticBlock"
+    ) {
+      walkChildren(node, place, walk);
+    }
+  };
+  walk(program, { key: "", parent: undefined });
+  return found;
+};
 
 /** Whether `body`'s directives include `"use strict"`. */
 const strictBody = (body: Node | undefined): boolean =>
@@ -3393,12 +5727,257 @@ const patternNames = (node: Node | undefined): string[] => {
       return patternNames(child(node, "left"));
     case "TSParameterProperty":
       return patternNames(child(node, "parameter"));
+    case "TSAsExpression":
+    case "TSSatisfiesExpression":
+    case "TSNonNullExpression":
+    case "TSTypeAssertion":
+    case "ParenthesizedExpression":
+      // `[C as any] = …`, `({ a: C! } = …)`: still a write to `C`.
+      return patternNames(child(node, "expression"));
     default:
       return [];
   }
 };
 
+/**
+ * Globals a class can extend and still never be an element, a document or
+ * a location: what a method that loads checks its `this` is.
+ */
+const PLAIN_BASES = new Set(["Array", "Error", "EventTarget", "Map", "Set"]);
+
+/**
+ * The classes the file declares once, and whether a class with a given base
+ * is never an element: one that extends nothing, a plain global
+ * (`EventTarget`), a built-in module's class (`EventEmitter` from
+ * `node:events`) or such a class of the file's own.
+ */
+const plainBases = (
+  program: Node,
+  imports: ReadonlyMap<string, { source: string; name: string }>,
+  bindings: ReadonlyMap<string, number>,
+  reassigned: ReadonlySet<string>,
+): {
+  classes: ReadonlyMap<string, Node>;
+  plain: (base: Node | undefined) => boolean;
+} => {
+  const classes = new Map<string, Node>();
+  const declared = new Map<string, number>();
+  const gather = (node: Node, place: Place): void => {
+    if (node.type === "ClassDeclaration") {
+      const name = stringField(child(node, "id"), "name") ?? "";
+      classes.set(name, node);
+      // A decorator can replace the class with anything: never `once`.
+      declared.set(
+        name,
+        (declared.get(name) ?? 0) +
+          (children(node, "decorators").length > 0 ? 2 : 1),
+      );
+    }
+    walkChildren(node, place, gather);
+  };
+  gather(program, { key: "", parent: undefined });
+  // A class by its name only when nothing else in the file takes that name
+  // (a parameter, a block's `const`) or writes it (`C = function () {…}`).
+  const once = (name: string) =>
+    declared.get(name) === 1 &&
+    bindings.get(name) === 1 &&
+    !reassigned.has(name);
+  const plain = (base: Node | undefined, depth = 0): boolean => {
+    const bare = unwrap(base);
+    if (bare === undefined) {
+      return true;
+    } else if (bare.type !== "Identifier" || depth > 8) {
+      return false;
+    }
+    const name = nameOf(bare);
+    const from = imports.get(name);
+    if (from !== undefined) {
+      return from.source === "node:events" || from.source === "events";
+    } else if (classes.has(name)) {
+      return (
+        once(name) && plain(child(classes.get(name), "superClass"), depth + 1)
+      );
+    }
+    return PLAIN_BASES.has(name) && !bindings.has(name);
+  };
+  return {
+    classes: new Map([...classes].filter(([name]) => once(name))),
+    plain,
+  };
+};
+
+/**
+ * Each `this` in a method or field of a class whose instances are never an
+ * element: see {@link plainBases}.
+ */
+const instanceThis = (
+  program: Node,
+  imports: ReadonlyMap<string, { source: string; name: string }>,
+  bindings: ReadonlyMap<string, number>,
+  reassigned: ReadonlySet<string>,
+): ReadonlySet<Node> => {
+  const found = new Set<Node>();
+  const { classes, plain } = plainBases(program, imports, bindings, reassigned);
+  const plainOwn = plainClasses(program, imports, bindings, reassigned);
+  // `this` in a derived class is what the base's constructor returned: a
+  // base of the file's own must return nothing, up the chain.
+  const plainThis = (node: Node): boolean => {
+    const base = unwrap(child(node, "superClass"));
+    return (
+      plain(base) &&
+      (base?.type !== "Identifier" ||
+        !classes.has(nameOf(base)) ||
+        plainOwn.has(nameOf(base)))
+    );
+  };
+  const inside = (node: Node, place: Place, own: boolean): void => {
+    if (node.type === "ThisExpression" && own) {
+      found.add(node);
+    }
+    const isClass =
+      node.type === "ClassDeclaration" || node.type === "ClassExpression";
+    walkChildren(node, place, (next, nextPlace) => {
+      let nextOwn = own;
+      if (isClass) {
+        // Only the body: `extends`, a name and decorators run outside it.
+        nextOwn = nextPlace.key === "body" && plainThis(node);
+      } else if (nextPlace.key === "decorators") {
+        // A member's or parameter's decorator runs as the class is made,
+        // with the enclosing function's `this`.
+        nextOwn = false;
+      } else if (nextPlace.key === "key" && node.computed === true) {
+        // `[this.x] = 1`, `static [this.x]`: a key runs as the class is
+        // made, with the enclosing function's `this`.
+        nextOwn = false;
+      } else if (next.type === "MethodDefinition") {
+        // A method's `this` is whatever it's called on (a listener's
+        // element, `.call(img)`); only the constructor's is the new instance.
+        nextOwn = own && stringField(next, "kind") === "constructor";
+      } else if (
+        next.type === "FunctionDeclaration" ||
+        (next.type === "FunctionExpression" &&
+          !(
+            nextPlace.parent?.type === "MethodDefinition" &&
+            nextPlace.key === "value"
+          ))
+      ) {
+        // A plain function's `this` is whatever it's called with.
+        nextOwn = false;
+      }
+      inside(next, nextPlace, nextOwn);
+    });
+  };
+  inside(program, { key: "", parent: undefined }, false);
+  return found;
+};
+
+/**
+ * Classes the file declares once whose `new` is always their own instance,
+ * never a function: a plain base (see {@link plainBases}) and a constructor
+ * that returns nothing.
+ */
+const plainClasses = (
+  program: Node,
+  imports: ReadonlyMap<string, { source: string; name: string }>,
+  bindings: ReadonlyMap<string, number>,
+  reassigned: ReadonlySet<string>,
+): ReadonlySet<string> => {
+  const { classes, plain } = plainBases(program, imports, bindings, reassigned);
+  const returnsValue = (node: Node): boolean => {
+    let found = false;
+    const look = (next: Node, place: Place) => {
+      if (
+        next.type === "FunctionDeclaration" ||
+        next.type === "FunctionExpression" ||
+        next.type === "ArrowFunctionExpression"
+      ) {
+        return;
+      } else if (
+        next.type === "ReturnStatement" &&
+        child(next, "argument") !== undefined
+      ) {
+        found = true;
+      }
+      walkChildren(next, place, look);
+    };
+    walkChildren(node, { key: "", parent: undefined }, look);
+    return found;
+  };
+  // `super()` is what the base's constructor returns, so every class of the
+  // file's own up the chain must return nothing.
+  const returnsNothing = (node: Node | undefined, depth = 0): boolean => {
+    if (node === undefined || depth > 8) {
+      return node === undefined;
+    }
+    const base = unwrap(child(node, "superClass"));
+    return (
+      !children(child(node, "body"), "body").some(
+        (member) =>
+          member?.type === "MethodDefinition" &&
+          stringField(member, "kind") === "constructor" &&
+          returnsValue(child(member, "value") as Node),
+      ) &&
+      (base?.type !== "Identifier" ||
+        !classes.has(nameOf(base)) ||
+        returnsNothing(classes.get(nameOf(base)), depth + 1))
+    );
+  };
+  return new Set(
+    [...classes]
+      .filter(
+        ([, node]) => plain(child(node, "superClass")) && returnsNothing(node),
+      )
+      .map(([name]) => name),
+  );
+};
+
 /** Calls `visit` on each child of `node` that holds code, not only types. */
+/**
+ * Every name the program calls, by any binding of it: a callee (`f(…)`,
+ * `new f`), a tag (``f`…` ``) or the object of `.call`, `.apply` or `.bind`.
+ */
+const calledNames = (program: Node): ReadonlySet<string> => {
+  const names = new Set<string>();
+  const add = (node: Node | undefined) => {
+    const bare = unwrap(node);
+    if (bare?.type === "Identifier") {
+      names.add(nameOf(bare));
+    } else if (bare?.type === "MemberExpression") {
+      // `img.go(…)`, `img["go"](…)`, `this.#go(…)`: a member called as a
+      // method, as `.go` or `.#go`.
+      const property = child(bare, "property");
+      const pinned =
+        property?.type === "Literal"
+          ? stringField(property, "value")
+          : undefined;
+      const name =
+        bare.computed === true ? pinned : stringField(property, "name");
+      if (name !== undefined) {
+        names.add(
+          `.${property?.type === "PrivateIdentifier" ? "#" : ""}${name}`,
+        );
+      }
+    }
+  };
+  const visit = (node: Node, place: Place) => {
+    if (node.type === "CallExpression" || node.type === "NewExpression") {
+      add(child(node, "callee"));
+    } else if (node.type === "TaggedTemplateExpression") {
+      add(child(node, "tag"));
+    } else if (
+      node.type === "MemberExpression" &&
+      ["apply", "bind", "call"].includes(
+        stringField(child(node, "property"), "name") ?? "",
+      )
+    ) {
+      add(child(node, "object"));
+    }
+    walkChildren(node, place, visit);
+  };
+  visit(program, { key: "", parent: undefined });
+  return names;
+};
+
 const walkChildren = (
   node: Node,
   place: Place,

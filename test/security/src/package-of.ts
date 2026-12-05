@@ -3,12 +3,35 @@
  * ships.
  */
 
-/** Tests, stories, fixtures and benchmarks: run by CI, not shipped. */
+/** Tests, stories and their Storybook config, fixtures and benchmarks: run by CI, not shipped. */
 export const NOT_SHIPPED =
-  /(?:\.(?:test|spec|stories|fixture|bench)\.[a-z]+$|(?:^|\/)(?:tests?|__tests__|benches|fixtures|examples)\/|(?:^|\/)[a-z_]*unittest[a-z_]*\.cc$|_browsertest\.cc$)/u;
+  /(?:\.(?:test|spec|stories|fixture|bench)\.[a-z]+$|(?:^|\/)(?:tests?|__tests__|benches|fixtures|examples|\.storybook)\/|(?:^|\/)[a-z_]*unittest[a-z_]*\.cc$|_browsertest\.cc$)/u;
 
 /** The website: it runs on visitors' browsers and Vercel, never on a desktop. */
 export const NOT_DESKTOP = /^site\//u;
+
+/** Whether `path`'s uses, but eval, count for nothing: not shipped or not a desktop's. */
+export const isUncounted = (path: string): boolean =>
+  NOT_SHIPPED.test(path) || NOT_DESKTOP.test(path);
+
+/**
+ * The names of the packages among `manifests` (each package.json's text by
+ * its package's root) whose code counts for nothing: a test, fixture or
+ * example package, or the website. Bun links every workspace package by
+ * name, declared as a dependency or not.
+ */
+export const uncountedPackagesOf = (
+  manifests: Iterable<readonly [string, string]>,
+): Set<string> =>
+  new Set(
+    [...manifests].flatMap(([root, text]) => {
+      if (!isUncounted(`${root}/package.json`)) {
+        return [];
+      }
+      const { name } = JSON.parse(text) as { name?: unknown };
+      return typeof name === "string" ? [name] : [];
+    }),
+  );
 
 /** A line that is only a comment: `//`, `#` in GN, or a block comment's `/*` or `*`. */
 export const COMMENT = /^\s*(?:\/\/|\/\*|\*|#(?!include))/u;

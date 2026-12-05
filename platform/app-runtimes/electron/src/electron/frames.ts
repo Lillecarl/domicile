@@ -14,9 +14,9 @@ export type IdentifiedFrame = {
 
 /** A frame of a page but its main frame, as Electron's events give one. */
 export class SubFrame<Top> {
-  url = "";
+  #url = "";
   /** Its document's origin, as the engine committed it. */
-  origin = "null";
+  #origin = "null";
   /** Its document went with the main frame's, and it with it. */
   #gone = false;
 
@@ -26,9 +26,20 @@ export class SubFrame<Top> {
     readonly top: Top,
   ) {}
 
+  get url() {
+    return this.#url;
+  }
+  get origin() {
+    return this.#origin;
+  }
   get detached() {
     return this.#gone;
   }
+  /** The engine committed a document at `url`, of `origin`, in it. */
+  readonly committed = (url: string, origin: string) => {
+    this.#url = url;
+    this.#origin = origin;
+  };
   readonly isDestroyed = () => this.#gone;
   /** The main frame's new document took this frame's away. */
   readonly destroy = () => {

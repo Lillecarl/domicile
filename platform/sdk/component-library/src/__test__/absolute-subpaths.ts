@@ -57,7 +57,9 @@ export const absoluteSubpaths = (d: string): Command[][] => {
           pen.startY = values[1] ?? Number.NaN;
         }
         currentOf(subpaths).push({ name: command, values });
-        moveTo(pen, command, values);
+        const end = endOf(pen, command, values);
+        pen.x = end.x;
+        pen.y = end.y;
       }
     }
   }
@@ -75,42 +77,46 @@ const currentOf = (subpaths: Command[][]): Command[] => {
 };
 
 /** What a relative command's `index`th number is measured from. */
-const offsetOf = (command: string, index: number, pen: Pen): number => {
+const offsetOf = (command: string, index: number, from: Pen): number => {
   switch (command) {
     case "H":
-      return pen.x;
+      return from.x;
     case "V":
-      return pen.y;
+      return from.y;
     case "A":
       // Only an arc's end point moves; its radii, rotation and flags do not.
-      return arcOffsetOf(index, pen);
+      return arcOffsetOf(index, from);
     default:
-      return index % 2 === 0 ? pen.x : pen.y;
+      return index % 2 === 0 ? from.x : from.y;
   }
 };
 
-const arcOffsetOf = (index: number, pen: Pen): number => {
+const arcOffsetOf = (index: number, from: Pen): number => {
   switch (index) {
     case 5:
-      return pen.x;
+      return from.x;
     case 6:
-      return pen.y;
+      return from.y;
     default:
       return 0;
   }
 };
 
-/** Puts the pen where `command` ended. */
-const moveTo = (pen: Pen, command: string, values: readonly number[]) => {
+/** Where the pen is after `command`, drawn from `from`. */
+const endOf = (
+  from: Pen,
+  command: string,
+  values: readonly number[],
+): { x: number; y: number } => {
   switch (command) {
     case "H":
-      pen.x = values[0] ?? Number.NaN;
-      break;
+      return { x: values[0] ?? Number.NaN, y: from.y };
     case "V":
-      pen.y = values[0] ?? Number.NaN;
-      break;
+      return { x: from.x, y: values[0] ?? Number.NaN };
     default:
-      pen.x = values.at(-2) ?? Number.NaN;
-      pen.y = values.at(-1) ?? Number.NaN;
+      return {
+        x: values.at(-2) ?? Number.NaN,
+        y: values.at(-1) ?? Number.NaN,
+      };
   }
 };

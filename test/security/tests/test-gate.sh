@@ -151,7 +151,7 @@ policy() { # policy-json
 
 branch hidden
 mkdir -p pkg && policy '{}'
-printf 'const a = "\xe2\x80\xae";\n' > pkg/a.ts
+printf 'export const a = "\xe2\x80\xae";\n' > pkg/a.ts
 hidden="$(commit hidden)"
 expect "hidden text fails, even signed" \
   '{"description":"1 problem to fix: no signature passes it","state":"failure"}' \
@@ -196,7 +196,7 @@ expect "a pinned binary that changed fails" \
 # it is now, not to the older copy it carries.
 branch stale
 mkdir -p pkg && policy '{"network": {"files": {"a.ts": 1}, "why": "It fetches."}}'
-echo 'const a = 1;' > pkg/a.ts
+echo 'export const a = 1;' > pkg/a.ts
 listed="$(commit "an entry, before any use")"
 git checkout -q -B dropped "$listed"
 policy '{}'
@@ -214,7 +214,7 @@ expect "while main still has it, it passes" \
   '{"description":"Nothing needs approval","state":"success"}' \
   "$(base="$listed" gate "$stale" '[[]]')"
 git checkout -q -B conflicted "$listed"
-echo 'const a = 2;' > pkg/a.ts
+echo 'export const a = 2;' > pkg/a.ts
 conflicted="$(commit "the same line, changed on main")"
 expect "a branch that doesn't merge cleanly into main fails" \
   '{"description":"Doesn'"'"'t merge cleanly into main: merge main into it","state":"failure"}' \

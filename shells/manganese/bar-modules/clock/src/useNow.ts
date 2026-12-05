@@ -25,19 +25,20 @@ const stepOf = (time: Date, step: number): number =>
 /**
  * Reads `now` at each boundary of `step` and at least every
  * {@link RECHECK_MS}, handing a reading to `show` when it crosses into a new
- * step past `shown`. Returns what stops it.
+ * step past `from`, the reading shown. Returns what stops it.
  */
 const tick = (
   now: typeof wallClock,
   step: number,
-  shown: { current: Date },
+  from: Date,
   show: (time: Date) => void,
 ): (() => void) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = from;
   const read = () => {
     const current = now();
-    if (stepOf(current, step) !== stepOf(shown.current, step)) {
-      shown.current = current;
+    if (stepOf(current, step) !== stepOf(last, step)) {
+      last = current;
       show(current);
     }
     timer = setTimeout(
@@ -74,7 +75,13 @@ export const useNow = (
   // A layout effect, so a clock that starts running is right in its first
   // frame.
   useLayoutEffect(
-    () => (running ? tick(now, step, shown, setTime) : undefined),
+    () =>
+      running
+        ? tick(now, step, shown.current, (reading) => {
+            shown.current = reading;
+            setTime(reading);
+          })
+        : undefined,
     [now, step, running],
   );
 

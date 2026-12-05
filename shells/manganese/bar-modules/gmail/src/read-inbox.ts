@@ -154,7 +154,7 @@ type Read = {
 const readMail = async (
   domicile: Fetch,
   token: string,
-  seen: ReadonlySet<string> | undefined,
+  seenIds: ReadonlySet<string> | undefined,
   known: ReadonlyMap<string, Mail>,
 ): Promise<Result<Read, string>> => {
   const [counts, unread] = await Promise.all([
@@ -165,7 +165,8 @@ const readMail = async (
     .andThen((counted) => unread.map((listed) => ({ counted, listed })))
     .andThenAsync(async ({ counted, listed }) => {
       const ids = listed.map(({ id }) => id);
-      const fresh = seen === undefined ? [] : ids.filter((id) => !seen.has(id));
+      const fresh =
+        seenIds === undefined ? [] : ids.filter((id) => !seenIds.has(id));
       const newest = newestPerThread(listed);
       const asked = [...new Set([...fresh, ...newest])].filter(
         (id) => !known.has(id),

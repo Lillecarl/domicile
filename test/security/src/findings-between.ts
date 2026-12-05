@@ -19,7 +19,7 @@ import { fileModes } from "./file-modes";
 import type { Finding, Findings } from "./finding";
 import { hiddenTextFindings } from "./hidden-text";
 import { inPackage, packageOf } from "./package-of";
-import { packageRoots } from "./package-uses";
+import { packageRoots, uncountedPackagesAt } from "./package-uses";
 import type { Policy } from "./policy";
 import { endpointsIn } from "./policy";
 import { readPolicyAt } from "./policy-file";
@@ -83,6 +83,7 @@ export const findingsBetween = async (
   const files = await changedFiles(from, to);
   const added = await addedLines(from, to);
   const roots = await packageRoots([from, to]);
+  const uncounted = await uncountedPackagesAt(to);
   const policy = await readPolicyAt(to, roots);
   const content = [
     ...hiddenTextFindings({ added, modes: await fileModes(from, to) }),
@@ -171,7 +172,7 @@ export const findingsBetween = async (
             files.filter(({ path }) => readsUses(path)),
           )
         ).flatMap(({ after, path }) =>
-          after === undefined ? [] : usesInFile(path, after),
+          after === undefined ? [] : usesInFile(path, after, uncounted),
         ),
         roots,
         policy,

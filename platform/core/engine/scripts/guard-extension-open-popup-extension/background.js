@@ -16,53 +16,56 @@
 // `#opened`, `#refused` for Chrome's error, or `#error-<message>`.
 //
 // Read from `globalThis` because the linter does not know the `chrome` global.
-const { action, sidePanel, tabs } = globalThis.chrome;
+// A block, so its names stay its own rather than the page's globals.
+{
+  const { action, sidePanel, tabs } = globalThis.chrome;
 
-const NO_POPUP = "Extension does not have a popup on the active tab.";
-const NO_PANEL = "No active side panel for windowId: ";
+  const NO_POPUP = "Extension does not have a popup on the active tab.";
+  const NO_PANEL = "No active side panel for windowId: ";
 
-action.setPopup({ popup: "" });
+  action.setPopup({ popup: "" });
 
-/** The call each address makes, and the start of the error that refuses it. */
-const call = (mode, tab) => {
-  switch (mode) {
-    case "panel":
-      return [() => sidePanel.open({ windowId: tab.windowId }), NO_PANEL];
-    case "nopanel":
-      return [
-        () =>
-          sidePanel
-            .setOptions({ enabled: false })
-            .then(() => sidePanel.open({ windowId: tab.windowId })),
-        NO_PANEL,
-      ];
-    case "bare":
-      return [() => action.openPopup({ windowId: tab.windowId }), NO_POPUP];
-    default:
-      return [
-        () =>
-          action
-            .setPopup({ popup: "popup.html" })
-            .then(() => action.openPopup({ windowId: tab.windowId })),
-        NO_POPUP,
-      ];
-  }
-};
+  /** The call each address makes, and the start of the error that refuses it. */
+  const call = (mode, tab) => {
+    switch (mode) {
+      case "panel":
+        return [() => sidePanel.open({ windowId: tab.windowId }), NO_PANEL];
+      case "nopanel":
+        return [
+          () =>
+            sidePanel
+              .setOptions({ enabled: false })
+              .then(() => sidePanel.open({ windowId: tab.windowId })),
+          NO_PANEL,
+        ];
+      case "bare":
+        return [() => action.openPopup({ windowId: tab.windowId }), NO_POPUP];
+      default:
+        return [
+          () =>
+            action
+              .setPopup({ popup: "popup.html" })
+              .then(() => action.openPopup({ windowId: tab.windowId })),
+          NO_POPUP,
+        ];
+    }
+  };
 
-action.onClicked.addListener((tab) => {
-  const say = (answer) =>
-    tabs.update(tab.id, { url: `${tab.url.split("#")[0]}#${answer}` });
-  const mode = new URL(tab.url).search.slice(1);
-  const [open, refusal] = call(mode, tab);
-  open()
-    .then(
-      () => say("opened"),
-      (error) =>
-        say(
-          error.message.startsWith(refusal)
-            ? "refused"
-            : `error-${encodeURIComponent(error.message)}`,
-        ),
-    )
-    .finally(() => action.setPopup({ popup: "" }));
-});
+  action.onClicked.addListener((tab) => {
+    const say = (answer) =>
+      tabs.update(tab.id, { url: `${tab.url.split("#")[0]}#${answer}` });
+    const mode = new URL(tab.url).search.slice(1);
+    const [open, refusal] = call(mode, tab);
+    open()
+      .then(
+        () => say("opened"),
+        (error) =>
+          say(
+            error.message.startsWith(refusal)
+              ? "refused"
+              : `error-${encodeURIComponent(error.message)}`,
+          ),
+      )
+      .finally(() => action.setPopup({ popup: "" }));
+  });
+}

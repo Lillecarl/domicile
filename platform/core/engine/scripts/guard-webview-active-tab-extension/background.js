@@ -11,28 +11,31 @@
 //
 // Read from `globalThis` because the repo's linter does not know the
 // extension global `chrome`.
-const { action, scripting } = globalThis.chrome;
+// A block, so its names stay its own rather than the page's globals.
+{
+  const { action, scripting } = globalThis.chrome;
 
-// Runs in the page, so it must not close over anything: executeScript sends
-// its source.
-const paint = () => {
-  const mark = document.createElement("style");
-  mark.textContent = "html, body { background: #00897B !important; }";
-  document.documentElement.append(mark);
-};
+  // Runs in the page, so it must not close over anything: executeScript sends
+  // its source.
+  const paint = () => {
+    const mark = document.createElement("style");
+    mark.textContent = "html, body { background: #00897B !important; }";
+    document.documentElement.append(mark);
+  };
 
-action.onClicked.addListener((tab) => {
-  // Log refusals; they explain a failing guard.
-  scripting
-    .executeScript({ func: paint, target: { tabId: tab.id } })
-    .catch((error) => {
-      console.error(`GUARD refused ${error.message}`);
-    });
-});
+  action.onClicked.addListener((tab) => {
+    // Log refusals; they explain a failing guard.
+    scripting
+      .executeScript({ func: paint, target: { tabId: tab.id } })
+      .catch((error) => {
+        console.error(`GUARD refused ${error.message}`);
+      });
+  });
 
-// Set the badge only after registering the listener: the shell waits for it
-// before clicking. The tray row appears at install, before this worker runs,
-// and a click dispatched with no listener is dropped.
-action.setBadgeText({ text: "on" }).catch((error) => {
-  console.error(`GUARD refused ${error.message}`);
-});
+  // Set the badge only after registering the listener: the shell waits for it
+  // before clicking. The tray row appears at install, before this worker runs,
+  // and a click dispatched with no listener is dropped.
+  action.setBadgeText({ text: "on" }).catch((error) => {
+    console.error(`GUARD refused ${error.message}`);
+  });
+}

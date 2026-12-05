@@ -28,7 +28,13 @@
   "license": "MIT",
   "name": "@domicile-desktop/manganese-inbox-gmail",
   "policy": {
-    "layer": "manganese"
+    "layer": "manganese",
+    "network": {
+      "files": {
+        "src/gmail-inbox.ts": 1
+      },
+      "why": "Opens the user's Gmail inbox in its app window (gmail-inbox.ts)."
+    }
   },
   "private": false,
   "publishConfig": {

@@ -9,7 +9,7 @@
  * constant holding it, an alias it is imported under, a formatter's line
  * break. A use the reader can't pin to a literal is `{}`, never left out.
  */
-import { NOT_DESKTOP, NOT_SHIPPED } from "./package-of";
+import { isUncounted } from "./package-of";
 import { isGenerated } from "./unreadable-code";
 import type { Use } from "./use";
 import { CPP, GN, RUST, SCRIPT } from "./use";
@@ -29,9 +29,12 @@ export type PlacedUse = Use & {
 /** The reader for `path`'s language, or `undefined` for a file none reads. */
 const readerOf = (
   path: string,
-): ((path: string, text: string) => Use[]) | undefined => {
+):
+  | ((path: string, text: string, packages: ReadonlySet<string>) => Use[])
+  | undefined => {
   if (SCRIPT.test(path)) {
-    return scriptUses;
+    return (file, text, uncountedPackages) =>
+      scriptUses(file, text, { uncountedPackages });
   } else if (RUST.test(path)) {
     return rustUses;
   } else if (CPP.test(path)) {
@@ -70,8 +73,12 @@ const NOT_SCRIPT = /\.(?:json|jsonc|toml|ya?ml|css|html|txt|xml)$/u;
  * but a macro call there (which bun runs as it loads the file, and which the
  * transpiler is kept from running) can't be read past, so it throws.
  */
-const anyNameUses = (path: string, text: string): Use[] => {
-  const { clean, uses } = dialectUses(path, text);
+const anyNameUses = (
+  path: string,
+  text: string,
+  packages: ReadonlySet<string>,
+): Use[] => {
+  const { clean, uses } = dialectUses(path, text, packages);
   if (clean) {
     return uses;
   }
@@ -79,7 +86,7 @@ const anyNameUses = (path: string, text: string): Use[] => {
   for (const loader of LOADERS) {
     let read: Use[];
     try {
-      read = dialectUses(path, transpiled(text, loader)).uses;
+      read = dialectUses(path, transpiled(text, loader), packages).uses;
     } catch (error) {
       if (refusesMacros(error)) {
         // Bun runs a macro's module as it loads the file, and with macros
@@ -184,17 +191,21 @@ const excess = (
 const dialectUses = (
   path: string,
   text: string,
+  uncountedPackages: ReadonlySet<string>,
 ): { clean: boolean; uses: Use[] } => {
+  // Each dialect is a name for the parser; what the file imports is the
+  // file's own path's to resolve.
+  const reading = { file: path, uncountedPackages };
   const uses = new Map<string, Use>();
   let clean = false;
   for (const as of [".ts", ".tsx", ".js", ".jsx", ".cjs", ".cts"]) {
     let read: Use[];
     try {
-      read = scriptUses(`${path}${as}`, text);
+      read = scriptUses(`${path}${as}`, text, reading);
       clean = true;
     } catch {
       try {
-        read = scriptUses(`${path}${as}`, text, { partial: true });
+        read = scriptUses(`${path}${as}`, text, { ...reading, partial: true });
       } catch {
         continue;
       }
@@ -216,21 +227,26 @@ export const readsUses = (path: string): boolean =>
  * counts only in code a desktop ships.
  */
 const counts = (key: Use["key"], path: string): boolean =>
-  key === "eval" || !(NOT_SHIPPED.test(path) || NOT_DESKTOP.test(path));
+  key === "eval" || !isUncounted(path);
 
 /**
  * Each use in `text`, the whole of the file at `path`, in order, with its line.
+ * Importing one of `uncountedPackages` (./package-of) is code run unread.
  * A file its reader can't parse throws: a use the gate can't read is never
  * passed over.
  */
-export const usesInFile = (path: string, text: string): PlacedUse[] => {
+export const usesInFile = (
+  path: string,
+  text: string,
+  uncountedPackages: ReadonlySet<string>,
+): PlacedUse[] => {
   const read = readerOf(path);
   if (read === undefined || isGenerated(path)) {
     return [];
   }
   const starts = lineStarts(text);
   const lines = text.split("\n");
-  return read(path, text)
+  return read(path, text, uncountedPackages)
     .filter((use) => counts(use.key, path))
     .sort((a, b) => a.at - b.at)
     .map((use) => {

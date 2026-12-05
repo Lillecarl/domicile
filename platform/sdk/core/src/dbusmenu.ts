@@ -14,7 +14,7 @@ import type {
   Listening,
   SystemError,
 } from "./system";
-import { Bus, ListenedKind } from "./system";
+import { Bus, ListenedKind, WatchState } from "./system";
 
 const DBUSMENU = "com.canonical.dbusmenu";
 
@@ -101,11 +101,9 @@ export const watchMenu = (
   address: MenuAddress,
   onMenu: (menu: Result<readonly MenuEntry[], SystemError>) => void,
 ): WatchedMenu => {
-  const watch: Watch = {
-    listening: undefined,
-    reading: Promise.resolve(),
-    stopped: false,
-  };
+  const watch = new WatchState<Listened<DbusSignal>>();
+  /** The read in flight, or the last one. */
+  let reading = Promise.resolve();
   const report = (menu: Result<readonly MenuEntry[], SystemError>) => {
     if (!watch.stopped) {
       onMenu(menu);
@@ -113,10 +111,10 @@ export const watchMenu = (
   };
   // Reads one at a time, so an older read never reports after a newer one.
   const reread = (): Promise<void> => {
-    watch.reading = watch.reading.then(async () => {
+    reading = reading.then(async () => {
       report(await read(domicile, address));
     });
-    return watch.reading;
+    return reading;
   };
   follow(domicile, address, watch, report, reread).catch((error: unknown) => {
     // biome-ignore lint/suspicious/noConsole: surfacing a background failure
@@ -143,25 +141,16 @@ export const watchMenu = (
         ])
       ).map(() => "clicked"),
     stop: () => {
-      watch.stopped = true;
-      watch.listening?.stop();
+      watch.stop();
     },
   };
-};
-
-/** A watch's state, shared by its loop, its requests and its stop function. */
-type Watch = {
-  listening: Listening<Listened<DbusSignal>> | undefined;
-  /** The read in flight, or the last one. */
-  reading: Promise<void>;
-  stopped: boolean;
 };
 
 /** Listen, read, then read again on each change until the match ends. */
 const follow = async (
   domicile: MenuDesktop,
   address: MenuAddress,
-  watch: Watch,
+  watch: WatchState<Listened<DbusSignal>>,
   report: (menu: Result<readonly MenuEntry[], SystemError>) => void,
   reread: () => Promise<void>,
 ): Promise<void> => {
@@ -177,10 +166,7 @@ const follow = async (
       return Promise.resolve();
     },
     Ok: async (listening) => {
-      watch.listening = listening;
-      if (watch.stopped) {
-        listening.stop();
-      }
+      watch.listen(listening);
       await changes(listening, reread);
       const ended = await listening.ended;
       ended.match({

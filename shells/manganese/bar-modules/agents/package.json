@@ -35,7 +35,13 @@
   "license": "MIT",
   "name": "@domicile-desktop/manganese-bar-module-agents",
   "policy": {
-    "layer": "manganese"
+    "layer": "manganese",
+    "network": {
+      "files": {
+        "src/Agents.tsx": 1
+      },
+      "why": "Takes the desktop's browser (Agents.tsx) to list and follow its windows for the agents' pages; it opens none."
+    }
   },
   "private": false,
   "publishConfig": {

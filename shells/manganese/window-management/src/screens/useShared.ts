@@ -8,11 +8,18 @@ import { sharedWith } from "./structural-sharing";
  */
 export const useShared = <T>(value: T): T => {
   // A cache, so mutated in place, as `useStageScreens`'s is.
-  const [last] = useState<{ value: T | undefined }>(() => ({
-    value: undefined,
-  }));
-  return useMemo(() => {
-    last.value = sharedWith(last.value, value);
-    return last.value;
-  }, [last, value]);
+  const [last] = useState(() => new LastShared<T>());
+  return useMemo(() => last.share(value), [last, value]);
 };
+
+/** The last value {@link useShared} returned. */
+class LastShared<T> {
+  #value: T | undefined;
+
+  /** `value`, sharing every part equal to the last one, kept as the last. */
+  share(value: T): T {
+    const shared = sharedWith(this.#value, value);
+    this.#value = shared;
+    return shared;
+  }
+}

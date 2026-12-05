@@ -78,7 +78,13 @@ export const createPowerMonitor = (
   logind: LoginManager,
   battery = onBattery,
 ) => {
-  const monitor = new EventEmitter();
+  /** `onBatteryPower` is read each time it's asked. */
+  class Monitor extends EventEmitter {
+    get onBatteryPower() {
+      return battery();
+    }
+  }
+  const monitor = new Monitor();
   let locked: boolean | undefined;
   let following = false;
   // Followed once the app listens or asks whether the desktop is locked.
@@ -156,9 +162,6 @@ export const createPowerMonitor = (
     },
     getSystemIdleTime: () => idleSeconds(),
     isOnBatteryPower: () => battery(),
-    get onBatteryPower() {
-      return battery();
-    },
   });
 };
 

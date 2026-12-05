@@ -89,10 +89,15 @@
     "layer": "manganese",
     "network": {
       "files": {
+        "src/bar-item.tsx": 1,
         "src/gmail-api.ts": 1,
-        "src/google-token.ts": 1
+        "src/google-token.ts": 1,
+        "src/mail-notices.ts": 1,
+        "src/open-mail.ts": 2,
+        "src/sign-in.ts": 2,
+        "src/write-mail.ts": 1
       },
-      "why": "Calls Gmail's API and Google's token endpoint through the browser for the unread count and replies."
+      "why": "Calls Gmail's API and Google's token endpoint through the browser for the unread count and replies, and opens Gmail, a message, a new message or Google's sign-in consent page in a browser window (bar-item.tsx, open-mail.ts, write-mail.ts, mail-notices.ts, sign-in.ts)."
     }
   },
   "private": false,

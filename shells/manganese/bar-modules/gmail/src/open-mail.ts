@@ -52,8 +52,9 @@ export const openMail = (
   const id = gmailAppId(email);
   const inProfile = profile === undefined ? {} : { profile };
   const goTo = (started: URL, hash: string) => {
-    started.hash = hash;
-    browser.openApp(started.href, {
+    const target = new URL(started);
+    target.hash = hash;
+    browser.openApp(target.href, {
       id,
       reuse: AppReuse.Navigate,
       ...inProfile,
@@ -61,7 +62,7 @@ export const openMail = (
   };
   const show = (started: URL): (() => void) => {
     if (started.hash !== INBOX) {
-      goTo(new URL(started), INBOX);
+      goTo(started, INBOX);
     }
     return thread === undefined
       ? () => undefined

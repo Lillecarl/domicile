@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { AddedLine } from "./added-line";
+import { uncountedPackagesOf } from "./package-of";
 import { rootsOf } from "./package-uses";
 import { runCommand } from "./run-command";
 import type { PlacedUse } from "./uses";
@@ -21,12 +22,25 @@ const tracked = async (): Promise<{ root: string; files: string[] }> => {
 /** Every use in the checkout's tracked files that a reader in ./uses parses. */
 export const treeUses = async (): Promise<PlacedUse[]> => {
   const { files, root } = await tracked();
+  const uncounted = uncountedPackagesOf(
+    await Promise.all(
+      files
+        .filter((file) => /(?:^|\/)package\.json$/u.test(file))
+        .map(
+          async (file) =>
+            [
+              file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".",
+              await readFile(join(root, file), "utf8"),
+            ] as const,
+        ),
+    ),
+  );
   return (
     await Promise.all(
       files
         .filter((file) => readsUses(file))
         .map(async (path) =>
-          usesInFile(path, await readFile(join(root, path), "utf8")),
+          usesInFile(path, await readFile(join(root, path), "utf8"), uncounted),
         ),
     )
   ).flat();

@@ -52,6 +52,12 @@
   "name": "@domicile-desktop/manganese-bar-module-tray",
   "policy": {
     "layer": "manganese",
+    "network": {
+      "files": {
+        "src/TrayIconsMenu.tsx": 1
+      },
+      "why": "Opens a tray item's own options page in a browser window when the user picks Options in its menu (TrayIconsMenu.tsx)."
+    },
     "programs": {
       "domicile-settings": {
         "files": {

@@ -79,110 +79,115 @@ export const HostShell = (_root, desktop) => {
     );
   }
 
-  // Each name's on<name> handler, set by its own name: a computed name could
+  // What the name being checked heard. Its on<name> handler is `markHeard`,
+  // a function of this file's, set by its own name: a computed name could
   // set any of the desktop's members.
+  let heard = { handler: false, listener: false };
+  const markHeard = () => {
+    heard.handler = true;
+  };
   const setHandler = {
-    appearancechanged: (handler) => {
-      host.onappearancechanged = handler;
+    appearancechanged: (on) => {
+      host.onappearancechanged = on ? markHeard : null;
     },
-    browsermemoryshort: (handler) => {
-      host.onbrowsermemoryshort = handler;
+    browsermemoryshort: (on) => {
+      host.onbrowsermemoryshort = on ? markHeard : null;
     },
-    browserprofileschanged: (handler) => {
-      host.onbrowserprofileschanged = handler;
+    browserprofileschanged: (on) => {
+      host.onbrowserprofileschanged = on ? markHeard : null;
     },
-    browserwindowschanged: (handler) => {
-      host.onbrowserwindowschanged = handler;
+    browserwindowschanged: (on) => {
+      host.onbrowserwindowschanged = on ? markHeard : null;
     },
-    castsinkschanged: (handler) => {
-      host.oncastsinkschanged = handler;
+    castsinkschanged: (on) => {
+      host.oncastsinkschanged = on ? markHeard : null;
     },
-    clipboardchanged: (handler) => {
-      host.onclipboardchanged = handler;
+    clipboardchanged: (on) => {
+      host.onclipboardchanged = on ? markHeard : null;
     },
-    compositorreplaced: (handler) => {
-      host.oncompositorreplaced = handler;
+    compositorreplaced: (on) => {
+      host.oncompositorreplaced = on ? markHeard : null;
     },
-    configoverrides: (handler) => {
-      host.onconfigoverrides = handler;
+    configoverrides: (on) => {
+      host.onconfigoverrides = on ? markHeard : null;
     },
-    displayschanged: (handler) => {
-      host.ondisplayschanged = handler;
+    displayschanged: (on) => {
+      host.ondisplayschanged = on ? markHeard : null;
     },
-    downloadschanged: (handler) => {
-      host.ondownloadschanged = handler;
+    downloadschanged: (on) => {
+      host.ondownloadschanged = on ? markHeard : null;
     },
-    extensioncommandpressed: (handler) => {
-      host.onextensioncommandpressed = handler;
+    extensioncommandpressed: (on) => {
+      host.onextensioncommandpressed = on ? markHeard : null;
     },
-    extensioncommandschanged: (handler) => {
-      host.onextensioncommandschanged = handler;
+    extensioncommandschanged: (on) => {
+      host.onextensioncommandschanged = on ? markHeard : null;
     },
-    extensionpopuprequested: (handler) => {
-      host.onextensionpopuprequested = handler;
+    extensionpopuprequested: (on) => {
+      host.onextensionpopuprequested = on ? markHeard : null;
     },
-    extensionschanged: (handler) => {
-      host.onextensionschanged = handler;
+    extensionschanged: (on) => {
+      host.onextensionschanged = on ? markHeard : null;
     },
-    focusedwindowchanged: (handler) => {
-      host.onfocusedwindowchanged = handler;
+    focusedwindowchanged: (on) => {
+      host.onfocusedwindowchanged = on ? markHeard : null;
     },
-    focusrequested: (handler) => {
-      host.onfocusrequested = handler;
+    focusrequested: (on) => {
+      host.onfocusrequested = on ? markHeard : null;
     },
-    gesture: (handler) => {
-      host.ongesture = handler;
+    gesture: (on) => {
+      host.ongesture = on ? markHeard : null;
     },
-    idlechanged: (handler) => {
-      host.onidlechanged = handler;
+    idlechanged: (on) => {
+      host.onidlechanged = on ? markHeard : null;
     },
-    installedextensionschanged: (handler) => {
-      host.oninstalledextensionschanged = handler;
+    installedextensionschanged: (on) => {
+      host.oninstalledextensionschanged = on ? markHeard : null;
     },
-    lockedchanged: (handler) => {
-      host.onlockedchanged = handler;
+    lockedchanged: (on) => {
+      host.onlockedchanged = on ? markHeard : null;
     },
-    modifierschanged: (handler) => {
-      host.onmodifierschanged = handler;
+    modifierschanged: (on) => {
+      host.onmodifierschanged = on ? markHeard : null;
     },
-    notificationschanged: (handler) => {
-      host.onnotificationschanged = handler;
+    notificationschanged: (on) => {
+      host.onnotificationschanged = on ? markHeard : null;
     },
-    pictureinpicturevideoschanged: (handler) => {
-      host.onpictureinpicturevideoschanged = handler;
+    pictureinpicturevideoschanged: (on) => {
+      host.onpictureinpicturevideoschanged = on ? markHeard : null;
     },
-    portalrequests: (handler) => {
-      host.onportalrequests = handler;
+    portalrequests: (on) => {
+      host.onportalrequests = on ? markHeard : null;
     },
-    seatschanged: (handler) => {
-      host.onseatschanged = handler;
+    seatschanged: (on) => {
+      host.onseatschanged = on ? markHeard : null;
     },
-    shadereffectlost: (handler) => {
-      host.onshadereffectlost = handler;
+    shadereffectlost: (on) => {
+      host.onshadereffectlost = on ? markHeard : null;
     },
-    shelloptionschanged: (handler) => {
-      host.onshelloptionschanged = handler;
+    shelloptionschanged: (on) => {
+      host.onshelloptionschanged = on ? markHeard : null;
     },
-    shortcut: (handler) => {
-      host.onshortcut = handler;
+    shortcut: (on) => {
+      host.onshortcut = on ? markHeard : null;
     },
-    shortcutrelease: (handler) => {
-      host.onshortcutrelease = handler;
+    shortcutrelease: (on) => {
+      host.onshortcutrelease = on ? markHeard : null;
     },
-    system: (handler) => {
-      host.onsystem = handler;
+    system: (on) => {
+      host.onsystem = on ? markHeard : null;
     },
-    themechanged: (handler) => {
-      host.onthemechanged = handler;
+    themechanged: (on) => {
+      host.onthemechanged = on ? markHeard : null;
     },
-    traychanged: (handler) => {
-      host.ontraychanged = handler;
+    traychanged: (on) => {
+      host.ontraychanged = on ? markHeard : null;
     },
-    windowschanged: (handler) => {
-      host.onwindowschanged = handler;
+    windowschanged: (on) => {
+      host.onwindowschanged = on ? markHeard : null;
     },
-    windowsthemechanged: (handler) => {
-      host.onwindowsthemechanged = handler;
+    windowsthemechanged: (on) => {
+      host.onwindowsthemechanged = on ? markHeard : null;
     },
   };
   const missing = EVENT_NAMES.flatMap((name) => {
@@ -190,17 +195,15 @@ export const HostShell = (_root, desktop) => {
     if (set === undefined) {
       throw new Error(`guard-windows-state: no on${name} setter for ${name}`);
     }
-    const heard = { handler: false, listener: false };
+    heard = { handler: false, listener: false };
     const listener = () => {
       heard.listener = true;
     };
     host.addEventListener(name, listener);
-    set(() => {
-      heard.handler = true;
-    });
+    set(true);
     host.dispatchEvent(new Event(name));
     host.removeEventListener(name, listener);
-    set(null);
+    set(false);
     return [
       ...(heard.listener ? [] : [name]),
       ...(heard.handler ? [] : [`on${name}`]),

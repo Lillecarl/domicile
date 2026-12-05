@@ -1,8 +1,22 @@
 import { describe, expect, it } from "bun:test";
 
-import { readsUses, usesInFile } from "./uses";
+import { readsUses, usesInFile as usesInFileOf } from "./uses";
 
-describe(usesInFile, () => {
+/** `usesInFile` in a workspace with no uncounted packages. */
+const usesInFile = (path: string, text: string) =>
+  usesInFileOf(path, text, new Set());
+
+describe(usesInFileOf, () => {
+  it("reads a file named like a test, but with no extension, as shipped", () => {
+    expect(
+      usesInFileOf(
+        "platform/x/src/a.test",
+        'import "./tests/n.ts";',
+        new Set(),
+      ).map(({ key }) => key),
+    ).toContain("eval");
+  });
+
   it("places each use on its line, with the line's text", () => {
     expect(
       usesInFile(
@@ -10,6 +24,15 @@ describe(usesInFile, () => {
         'const a = 1;\n  process.env.HOME;\nBun.spawn([\n  "git",\n]);\n',
       ),
     ).toEqual([
+      // With no module syntax, a page may load it as a classic script.
+      {
+        at: 0,
+        entry: "const a",
+        key: "globals",
+        line: 1,
+        path: "pkg/src/a.ts",
+        text: "const a = 1;",
+      },
       {
         at: 15,
         entry: "HOME",
@@ -52,7 +75,7 @@ describe(usesInFile, () => {
     expect(
       usesInFile(
         "pkg/src/view",
-        "const a = <div>{process.env.HOME}</div>;\n",
+        "const a = <div>{process.env.HOME}</div>;\nexport {};\n",
       ).map(({ key }) => key),
     ).toEqual(["env"]);
     expect(usesInFile("LICENSE", "MIT License\n\nCopyright (c) you\n")).toEqual(
@@ -86,10 +109,10 @@ describe(usesInFile, () => {
       "class A { abstract m() {} }",
     ]) {
       expect(
-        usesInFile(
-          "pkg/src/boot",
-          `process.env.HOME;\nfetch(url);\n${last}\n`,
-        ).map(({ key }) => key),
+        usesInFile("pkg/src/boot", `process.env.HOME;\nfetch(url);\n${last}\n`)
+          // Read as a classic script, the declaration is a global too.
+          .filter(({ key }) => key !== "globals")
+          .map(({ key }) => key),
       ).toEqual(["env", "network"]);
     }
   });
@@ -112,6 +135,8 @@ describe(usesInFile, () => {
       ).toEqual([
         ["env", 1],
         ["network", 1],
+        // Read as a classic script, the class is a global.
+        ["globals", 1],
       ]);
     }
   });

@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { CastBackend, CastTarget, Sending } from "./cast";
 import type { Dbus } from "./desktop/dbus";
 import type { DbusSignal, Listened, Listening, SystemError } from "./system";
-import { Bus, ListenedKind } from "./system";
+import { Bus, ListenedKind, WatchState } from "./system";
 
 const SERVICE = "com.domicile_desktop.Miracast";
 const PATH = "/com/domicile_desktop/Miracast";
@@ -49,10 +49,8 @@ const backends = new WeakMap<MiracastDesktop, CastBackend>();
 type Shared = {
   listeners: Set<(targets: readonly CastTarget[]) => void>;
   last: readonly CastTarget[] | undefined;
-  watch: Watch | undefined;
+  watch: WatchState<Listened<DbusSignal>> | undefined;
 };
-
-type Watch = { listening?: Listening<Listened<DbusSignal>>; stopped: boolean };
 
 const backend = (domicile: MiracastDesktop): CastBackend => {
   const shared: Shared = {
@@ -68,7 +66,7 @@ const backend = (domicile: MiracastDesktop): CastBackend => {
     watchTargets: (listener) => {
       shared.listeners.add(listener);
       if (shared.watch === undefined) {
-        const watch: Watch = { stopped: false };
+        const watch = new WatchState<Listened<DbusSignal>>();
         shared.watch = watch;
         void watchSinks(domicile, watch, (targets) => {
           shared.last = targets;
@@ -82,8 +80,7 @@ const backend = (domicile: MiracastDesktop): CastBackend => {
       return () => {
         shared.listeners.delete(listener);
         if (shared.listeners.size === 0 && shared.watch !== undefined) {
-          shared.watch.stopped = true;
-          shared.watch.listening?.stop();
+          shared.watch.stop();
           shared.watch = undefined;
           shared.last = undefined;
         }
@@ -133,7 +130,7 @@ const sinks = async (domicile: MiracastDesktop): Promise<CastTarget[]> =>
 
 const watchSinks = async (
   domicile: MiracastDesktop,
-  watch: Watch,
+  watch: WatchState<Listened<DbusSignal>>,
   listener: (targets: readonly CastTarget[]) => void,
 ): Promise<void> => {
   const tell = async () => {
@@ -147,10 +144,7 @@ const watchSinks = async (
   await matched.match({
     Err: () => Promise.resolve(),
     Ok: async (listening) => {
-      watch.listening = listening;
-      if (watch.stopped) {
-        listening.stop();
-      }
+      watch.listen(listening);
       const reader = listening.items.getReader();
       for (
         let next = await reader.read();

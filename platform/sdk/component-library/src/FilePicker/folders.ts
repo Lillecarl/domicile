@@ -88,7 +88,7 @@ const follow = async (
     if (watching.stopped) {
       watch.stop();
     } else {
-      watching.stop = watch.stop;
+      watching.stop = () => watch.stop();
       for await (const _ of watch.items) {
         changed();
       }

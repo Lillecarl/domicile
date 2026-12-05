@@ -121,7 +121,7 @@ expect "the guard names its color" "yes" \
   "$([ -n "$COLOR" ] && echo yes || echo no)"
 expect "and gives it to the page as the answer's" "yes" \
   "$(grep -qF -- '--answered "$COLOR"' "$GUARD" && echo yes || echo no)"
-FIXTURE="$(sed -n 's/^const ANSWER = "\(.*\)";$/\1/p' \
+FIXTURE="$(sed -n 's/^ *const ANSWER = "\(.*\)";$/\1/p' \
   "$SCRIPTS/guard-webview-passkey-extension-extension/background.js")"
 PAGE="$(sed -n 's/^ANSWER = "\(.*\)"$/\1/p' \
   "$SCRIPTS/guard-webview-passkey-extension-server.py")"

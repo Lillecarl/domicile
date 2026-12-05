@@ -1097,7 +1097,15 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     origin = "null";
     /** Its page's session. */
     readonly session: Session;
-    protected title: string;
+    #title: string;
+    /** The window's title, its page's unless set. */
+    protected get title(): string {
+      return this.#title;
+    }
+    /** Sets the window's title to `title`. */
+    protected retitle(title: string) {
+      this.#title = title;
+    }
     protected opened = false;
     /** Whether the engine has its page: whether a load has started. */
     readonly isOpen = () => this.opened;
@@ -1184,7 +1192,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
               : { preload: resolve(preferences.preload) }),
           };
       this.session = session;
-      this.title = title;
+      this.#title = title;
       this.#view = view;
       if (preferences.enablePreferredSizeMode === true) {
         this.webContents.pageEvents.enablePreferredSizeMode();
@@ -1606,8 +1614,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
                     this.webContents.frames.clear();
                   }
                 } else if (frame instanceof SubFrame) {
-                  frame.url = url;
-                  frame.origin = origin;
+                  frame.committed(url, origin);
                 }
               },
               emit: (name, ...args) => this.webContents.emit(name, ...args),
@@ -1696,7 +1703,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
 
     /** The page's title changed to `title`. */
     protected titled(title: string) {
-      this.title = title;
+      this.#title = title;
       this.webContents.emit("page-title-updated", eventObject(), title, false);
     }
 
@@ -2421,7 +2428,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     readonly isVisible = () => this.#shown && !this.#hidden && !this.destroyed;
     /** The title the desktop shows for the window, over its page's. */
     readonly setTitle = (title: string) => {
-      this.title = title;
+      this.retitle(title);
       if (this.opened && !this.destroyed) {
         toEngine({ title, type: "set_title", window: this.id });
       }

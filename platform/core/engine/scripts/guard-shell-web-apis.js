@@ -14,7 +14,7 @@ const shared = () =>
         const memory = new Int32Array(new SharedArrayBuffer(4));
         memory[0] = 41;
         const worker = new Worker(
-          new URL("./guard-shell-web-apis-worker.js", import.meta.url),
+          import.meta.resolve("./guard-shell-web-apis-worker.js"),
         );
         worker.addEventListener("message", () => {
           resolve(Atomics.load(memory, 0) === 42);

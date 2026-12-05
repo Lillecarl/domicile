@@ -945,6 +945,159 @@ describe(scriptUses, () => {
     ).toEqual(["globals host[`on${name}`]", 'globals el["aria" + "x"]']);
   });
 
+  it("reads a worker by a URL object as code, since any file can change how it reads", () => {
+    expect(
+      read(
+        [
+          'new Worker(new URL("./w.js", import.meta.url));',
+          "Object.prototype[Symbol.toPrimitive] = () => s;",
+          "const R = URL;",
+          "R.prototype.toString = () => s;",
+          'new Worker(import.meta.resolve("./w.js"));',
+          "new Worker(import.meta.resolve(script));",
+          'new Worker(import.meta.resolve("data:,x"));',
+          'new Worker(import.meta.resolve("./w.js", base));',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'eval new Worker(new URL("./w.js", import.meta.url))',
+      "eval Object.prototype[Symbol.toPrimitive]",
+      "eval R = URL",
+      "eval R.prototype.toString",
+      "eval new Worker(import.meta.resolve(script))",
+      'eval new Worker(import.meta.resolve("data:,x"))',
+      'eval new Worker(import.meta.resolve("./w.js", base))',
+    ]);
+  });
+
+  it("reads a write to import.meta as code, since a worker trusts its resolve", () => {
+    expect(
+      read(
+        [
+          "import.meta.resolve = () => s;",
+          'import.meta["resolve"] ||= f;',
+          "delete import.meta.resolve;",
+          "({ x: import.meta.resolve } = o);",
+          'new Worker(import.meta.resolve("./w.js"));',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "eval import.meta.resolve = () => s",
+      'eval import.meta["resolve"] ||= f',
+      "eval delete import.meta.resolve",
+      "eval { x: import.meta.resolve } = o",
+      // Main reads a destructuring write to a member as a possible load.
+      "network",
+    ]);
+  });
+
+  it("reads a worker's script as code unless it is a file of the package", () => {
+    expect(
+      read(
+        [
+          'new Worker(import.meta.resolve("./w.js"));',
+          'new Worker("./w.js", { type: "module" });',
+          'navigator.serviceWorker.register("/sw.js");',
+          'importScripts("a.js", "b.js");',
+          'new Worker("data:text/javascript,postMessage(1)");',
+          "new Worker(URL.createObjectURL(blob));",
+          "new Worker(import.meta.resolve(script));",
+          'new SharedWorker("https://cdn.example/x.js");',
+          'new window.Worker("data:,x");',
+          "navigator.serviceWorker.register(url);",
+          'importScripts("//cdn.example/x.js");',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'eval new Worker("data:text/javascript,postMessage(1)")',
+      "eval new Worker(URL.createObjectURL(blob))",
+      "eval new Worker(import.meta.resolve(script))",
+      'eval new SharedWorker("https://cdn.example/x.js")',
+      'eval new window.Worker("data:,x")',
+      "eval navigator.serviceWorker.register(url)",
+      'eval importScripts("//cdn.example/x.js")',
+    ]);
+  });
+
+  it("reads a worker thread told to run its script as code", () => {
+    expect(
+      read(
+        [
+          'import { Worker } from "node:worker_threads";',
+          'new Worker("./w.js");',
+          'new Worker("x()", { eval: true });',
+        ].join("\n"),
+      ),
+    ).toEqual(["programs {}", 'eval new Worker("x()", { eval: true })']);
+  });
+
+  it("reads a worker script as a file only when it is a plain relative path", () => {
+    expect(
+      read(
+        [
+          'new Worker("\\u0001data:text/javascript,1");',
+          'new Worker("da\\tta:x");',
+          'new Worker("/\\\\evil.example/x.js");',
+          'new Worker("/tmp/x.js");',
+          'new Worker("../../x.js");',
+          'navigator.serviceWorker.register("/sw.js");',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'eval new Worker("\\u0001data:text/javascript,1")',
+      'eval new Worker("da\\tta:x")',
+      'eval new Worker("/\\\\evil.example/x.js")',
+      'eval new Worker("/tmp/x.js")',
+      'eval new Worker("../../x.js")',
+    ]);
+  });
+
+  it("reads a worker whose options can run more than its script as code", () => {
+    expect(
+      read(
+        [
+          'new Worker("./w.js", { type: "module", name: "w" });',
+          'new Worker("./w.js", { preload: ["/tmp/p.js"] });',
+          'new Worker("./w.js", { ...options });',
+          'import { Worker as Thread } from "node:worker_threads";',
+          'new Thread("./w.js", { execArgv: ["--import", "data:,x"] });',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'eval new Worker("./w.js", { preload: ["/tmp/p.js"] })',
+      'eval new Worker("./w.js", { ...options })',
+      "programs {}",
+      'eval new Thread("./w.js", { execArgv: ["--import", "data:,x"] })',
+    ]);
+  });
+
+  it("reads Worker or importScripts handed on rather than called as code", () => {
+    expect(
+      read(
+        [
+          "const W = Worker;",
+          "const S = globalThis.SharedWorker;",
+          "class X extends Worker {}",
+          'Reflect.construct(Worker, ["x"]);',
+          'new (0, Worker)("x");',
+          "const load = importScripts;",
+          "typeof Worker;",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "eval W = Worker",
+      "eval globalThis.SharedWorker",
+      "eval class X extends Worker {}",
+      'eval Reflect.construct(Worker, ["x"])',
+      "eval 0, Worker",
+      "eval load = importScripts",
+    ]);
+  });
+
+  it("passes a class of its own named Worker", () => {
+    expect(read("const Worker = class {};\nnew Worker(x);")).toEqual([]);
+  });
+
   it("reads child_process reached without a binding as the power to start anything", () => {
     expect(
       read(

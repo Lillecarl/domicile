@@ -15,10 +15,38 @@ const REPLY_MS = 15_000;
 
 export const HostShell = () => {
   Promise.all([
-    reply(dedicated("guard-shell-workers-classic.js", "classic")),
-    reply(dedicated("guard-shell-workers-module.js", "module")),
-    reply(shared("guard-shell-workers-classic.js", "classic")),
-    reply(shared("guard-shell-workers-module.js", "module")),
+    // Each worker on a literal path beside this file, so the security gate
+    // reads each one as a file of the package.
+    reply(
+      dedicated(
+        new Worker(import.meta.resolve("./guard-shell-workers-classic.js"), {
+          type: "classic",
+        }),
+      ),
+    ),
+    reply(
+      dedicated(
+        new Worker(import.meta.resolve("./guard-shell-workers-module.js"), {
+          type: "module",
+        }),
+      ),
+    ),
+    reply(
+      shared(
+        new SharedWorker(
+          import.meta.resolve("./guard-shell-workers-classic.js"),
+          { name: "guard-shell-workers-classic", type: "classic" },
+        ),
+      ),
+    ),
+    reply(
+      shared(
+        new SharedWorker(
+          import.meta.resolve("./guard-shell-workers-module.js"),
+          { name: "guard-shell-workers-module", type: "module" },
+        ),
+      ),
+    ),
   ])
     .then(([classic, module, sharedClassic, sharedModule]) => {
       console.log(
@@ -30,18 +58,11 @@ export const HostShell = () => {
     });
 };
 
-/** A dedicated worker of `type` on `script`, as a port to ask and an error target. */
-const dedicated = (script, type) => {
-  const worker = new Worker(new URL(script, import.meta.url), { type });
-  return { failed: worker, port: worker };
-};
+/** A dedicated worker, as a port to ask and an error target. */
+const dedicated = (worker) => ({ failed: worker, port: worker });
 
-/** A shared worker of `type` on `script`, as a port to ask and an error target. */
-const shared = (script, type) => {
-  const worker = new SharedWorker(new URL(script, import.meta.url), {
-    name: `guard-shell-workers-${type}`,
-    type,
-  });
+/** A shared worker, as a port to ask and an error target. */
+const shared = (worker) => {
   worker.port.start();
   return { failed: worker, port: worker.port };
 };

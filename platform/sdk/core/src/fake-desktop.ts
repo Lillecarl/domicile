@@ -362,6 +362,7 @@ export const fakeWindow = (
   appId: string,
   fields: Partial<ClientWindow> = {},
 ): ClientWindow => ({
+  alreadyOpen: false,
   anchor: undefined,
   appId,
   clientFrame: false,

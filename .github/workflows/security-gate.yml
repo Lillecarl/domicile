@@ -218,8 +218,9 @@ jobs:
         with:
           client-id: ${{ vars.GATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.GATE_APP_PRIVATE_KEY }}
+          # Statuses only: the app isn't granted pull requests, and the list
+          # of a public repository's pull requests needs no permission.
           permission-statuses: write
-          permission-pull-requests: read
       # Only the script, from main's own checkout: nothing from a pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -42,7 +42,6 @@ An agent's press into a browser window (patch 0276) gets no ticket and
 moves nothing. A page without an owner behaves as upstream.
 ---
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 8c3d30c512a62..4fff42c771290 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -8,6 +8,7 @@
@@ -53,7 +52,7 @@ index 8c3d30c512a62..4fff42c771290 100644
  #include "chrome/browser/domicile/domicile_downloads.h"
  #include "chrome/browser/domicile/domicile_extension_tray.h"
  #include "chrome/browser/domicile/domicile_picture_in_picture.h"
-@@ -575,6 +576,10 @@
+@@ -592,6 +593,10 @@
                "domicile: only the shell may control the compositor.");
            return;
          }
@@ -65,7 +64,6 @@ index 8c3d30c512a62..4fff42c771290 100644
          // net::SocketPosix, which DCHECKs that it is on a thread with an IO
          // message pump. Binders run on the UI thread, so this has to hop.
 diff --git a/components/input/render_widget_host_view_input.cc b/components/input/render_widget_host_view_input.cc
-index 2ce7cc013a9a3..f4e157bba3bac 100644
 --- a/components/input/render_widget_host_view_input.cc
 +++ b/components/input/render_widget_host_view_input.cc
 @@ -261,6 +261,11 @@
@@ -81,7 +79,6 @@ index 2ce7cc013a9a3..f4e157bba3bac 100644
      const blink::WebGestureEvent& event,
      blink::mojom::InputEventResultState ack_result) {
 diff --git a/components/input/render_widget_host_view_input.h b/components/input/render_widget_host_view_input.h
-index ba296119b9bc3..86112ef9dcfb8 100644
 --- a/components/input/render_widget_host_view_input.h
 +++ b/components/input/render_widget_host_view_input.h
 @@ -286,6 +286,19 @@
@@ -105,10 +102,9 @@ index ba296119b9bc3..86112ef9dcfb8 100644
    // but not consumed.
    virtual void StopFlingingIfNecessary(
 diff --git a/components/input/render_widget_targeter.cc b/components/input/render_widget_targeter.cc
-index bd52a04f5a778..5c4511e047d81 100644
 --- a/components/input/render_widget_targeter.cc
 +++ b/components/input/render_widget_targeter.cc
-@@ -165,6 +165,12 @@
+@@ -178,6 +178,12 @@
    }
  
    TargetingRequest request(root_view->GetInputWeakPtr(), event, latency);
@@ -121,27 +117,26 @@ index bd52a04f5a778..5c4511e047d81 100644
  
    ResolveTargetingRequest(std::move(request));
  }
-@@ -482,9 +488,15 @@
-   }
- 
-   if (request->IsWebInputEventRequest()) {
-+    if (request->domicile_press) {
-+      request->domicile_press->Landed(target,
-+                                      target_location.value_or(gfx::PointF()));
-+    }
-     delegate_->DispatchEventToTarget(request->GetRootView(), target,
-                                      request->GetEvent(), request->GetLatency(),
-                                      target_location);
-+    // Keys the press released as it landed go after it.
-+    request->domicile_press.reset();
-   } else {
-     request->RunCallback(target, target_location);
-   }
+@@ -704,9 +710,15 @@
+     base::WeakAutoReset<RenderWidgetTargeter, bool> prevent_nested_flush =
+         MaybePreventNestedFlush();
+     if (request->IsWebInputEventRequest()) {
++      if (request->domicile_press) {
++        request->domicile_press->Landed(
++            target, resolved_location.value_or(gfx::PointF()));
++      }
+       delegate_->DispatchEventToTarget(
+           request->GetRootView(), target, request->GetEvent(),
+           request->GetLatency(), resolved_location);
++      // Keys the press released as it landed go after it.
++      request->domicile_press.reset();
+     } else {
+       request->RunCallback(target, resolved_location);
+     }
 diff --git a/components/input/render_widget_targeter.h b/components/input/render_widget_targeter.h
-index 011bf17d49139..1b1f6e7965be2 100644
 --- a/components/input/render_widget_targeter.h
 +++ b/components/input/render_widget_targeter.h
-@@ -163,6 +163,11 @@
+@@ -168,6 +168,11 @@
      gfx::PointF GetLocation() const;
      const ui::LatencyInfo& GetLatency() const;
  
@@ -154,7 +149,6 @@ index 011bf17d49139..1b1f6e7965be2 100644
      base::WeakPtr<RenderWidgetHostViewInput> root_view;
  
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index cd0584628b12e..4190ea55300a8 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
 @@ -973,6 +973,8 @@
@@ -167,7 +161,6 @@ index cd0584628b12e..4190ea55300a8 100644
      "domicile/domicile_frame_sink_broker.h",
      "domicile/domicile_log_levels.cc",
 diff --git a/content/browser/devtools/protocol/input_handler.cc b/content/browser/devtools/protocol/input_handler.cc
-index 439cc638f7db2..84e958f72cd53 100644
 --- a/content/browser/devtools/protocol/input_handler.cc
 +++ b/content/browser/devtools/protocol/input_handler.cc
 @@ -30,6 +30,7 @@
@@ -178,7 +171,7 @@ index 439cc638f7db2..84e958f72cd53 100644
  #include "content/browser/renderer_host/data_transfer_util.h"
  #include "content/browser/renderer_host/frame_tree_node.h"
  #include "content/browser/renderer_host/input/touch_emulator_impl.h"
-@@ -1174,8 +1175,9 @@
+@@ -1218,8 +1219,9 @@
    if (!drag_state_) {
      // Dragging ended, perhaps due to a previous mouse up or a drag
      // cancellation.
@@ -190,7 +183,7 @@ index 439cc638f7db2..84e958f72cd53 100644
      return;
    }
    auto* host = RenderWidgetHostImpl::From(view->GetRenderWidgetHost());
-@@ -1314,6 +1316,32 @@
+@@ -1358,6 +1360,32 @@
      return;
    }
  
@@ -223,7 +216,7 @@ index 439cc638f7db2..84e958f72cd53 100644
    RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
    if (WebContentsImpl* inner = DomicileInnerPageOf(host_)) {
      DomicileFocusForAgent(inner);
-@@ -1478,11 +1506,20 @@
+@@ -1522,11 +1550,20 @@
          if (!self || !widget_host)
            return;
          gfx::PointF position = event->PositionInWidget();
@@ -245,7 +238,7 @@ index 439cc638f7db2..84e958f72cd53 100644
        },
        weak_factory_.GetWeakPtr(), widget_host->GetWeakPtr(), std::move(event),
        std::move(callback));
-@@ -1693,6 +1730,8 @@
+@@ -1736,6 +1773,8 @@
  void InputHandler::OnWidgetForDispatchMouseEvent(
      std::unique_ptr<DispatchMouseEventCallback> callback,
      std::unique_ptr<blink::WebMouseEvent> event,
@@ -254,7 +247,7 @@ index 439cc638f7db2..84e958f72cd53 100644
      base::WeakPtr<RenderWidgetHostViewBase> target,
      std::optional<gfx::PointF> point) {
    if (!target || !point.has_value()) {
-@@ -1717,6 +1756,9 @@
+@@ -1760,6 +1799,9 @@
      }
      widget_host->set_dispatch_keeps_focus(true);
    }
@@ -264,7 +257,7 @@ index 439cc638f7db2..84e958f72cd53 100644
    if (event->GetType() == blink::WebInputEvent::Type::kMouseWheel) {
      EnsureInjector(widget_host)
          ->InjectWheelEvent(static_cast<blink::WebMouseWheelEvent*>(event.get()),
-@@ -1727,6 +1769,8 @@
+@@ -1770,6 +1812,8 @@
    if (inner && keeping) {
      keeping->set_dispatch_keeps_focus(false);
    }
@@ -273,7 +266,7 @@ index 439cc638f7db2..84e958f72cd53 100644
  }
  
  void InputHandler::DispatchTouchEvent(
-@@ -1799,11 +1843,20 @@
+@@ -1842,11 +1886,20 @@
            return;
          }
          gfx::PointF point(events[0].touches[0].PositionInWidget());
@@ -295,7 +288,7 @@ index 439cc638f7db2..84e958f72cd53 100644
        },
        weak_factory_.GetWeakPtr(), widget_host->GetWeakPtr(), std::move(events),
        std::move(callback)));
-@@ -1812,6 +1865,8 @@
+@@ -1855,6 +1908,8 @@
  void InputHandler::OnWidgetForDispatchWebTouchEvent(
      std::unique_ptr<DispatchTouchEventCallback> callback,
      std::vector<blink::WebTouchEvent> events,
@@ -304,7 +297,7 @@ index 439cc638f7db2..84e958f72cd53 100644
      base::WeakPtr<RenderWidgetHostViewBase> target,
      std::optional<gfx::PointF> transformed) {
    if (!target || !transformed.has_value()) {
-@@ -1849,7 +1904,12 @@
+@@ -1892,7 +1947,12 @@
            CHECK_DEREF(root_view), event.touches[j].PositionInWidget()));
      }
    }
@@ -318,7 +311,6 @@ index 439cc638f7db2..84e958f72cd53 100644
  
  void InputHandler::DispatchSyntheticPointerActionTouch(
 diff --git a/content/browser/devtools/protocol/input_handler.h b/content/browser/devtools/protocol/input_handler.h
-index 4c25a8c1c26c3..9a5c8107e2c5d 100644
 --- a/content/browser/devtools/protocol/input_handler.h
 +++ b/content/browser/devtools/protocol/input_handler.h
 @@ -16,6 +16,7 @@
@@ -341,10 +333,10 @@ index 4c25a8c1c26c3..9a5c8107e2c5d 100644
 +      std::unique_ptr<Array<std::string>> commands,
 +      std::unique_ptr<DispatchKeyEventCallback> callback);
 +
-   class DragController {
+   class DragController : public RenderWidgetHost::InputEventObserver {
     public:
      // `handler` must live as long as the drag controller.
-@@ -290,6 +299,8 @@
+@@ -303,6 +312,8 @@
    void OnWidgetForDispatchMouseEvent(
        std::unique_ptr<DispatchMouseEventCallback> callback,
        std::unique_ptr<blink::WebMouseEvent> mouse_event,
@@ -353,7 +345,7 @@ index 4c25a8c1c26c3..9a5c8107e2c5d 100644
        base::WeakPtr<RenderWidgetHostViewBase> target,
        std::optional<gfx::PointF> point);
  
-@@ -306,6 +317,8 @@
+@@ -319,6 +330,8 @@
    void OnWidgetForDispatchWebTouchEvent(
        std::unique_ptr<DispatchTouchEventCallback> callback,
        std::vector<blink::WebTouchEvent> events,
@@ -363,10 +355,9 @@ index 4c25a8c1c26c3..9a5c8107e2c5d 100644
        std::optional<gfx::PointF> point);
  
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index 1d75e877d911c..d2b12c6428f53 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -70,6 +70,7 @@
+@@ -71,6 +71,7 @@
  #include "content/browser/compositor/surface_utils.h"
  #include "content/browser/devtools/devtools_instrumentation.h"
  #include "content/browser/domicile/domicile_agent_input.h"
@@ -374,7 +365,7 @@ index 1d75e877d911c..d2b12c6428f53 100644
  #include "content/browser/file_system/browser_file_system_helper.h"
  #include "content/browser/gpu/compositor_util.h"
  #include "content/browser/renderer_host/agent_scheduling_group_host.h"
-@@ -3233,6 +3234,15 @@
+@@ -3301,6 +3302,15 @@
      return;
    }
  
@@ -391,10 +382,9 @@ index 1d75e877d911c..d2b12c6428f53 100644
        event.GetType() == WebInputEvent::Type::kTouchStart ||
        event.GetType() == WebInputEvent::Type::kGestureTap) {
 diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
-index 41f694e246fec..e200a681eeaf9 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.h
 +++ b/content/browser/renderer_host/render_widget_host_impl.h
-@@ -583,6 +583,7 @@
+@@ -582,6 +582,7 @@
    // DevTools input into a browser window sets it, so the agent never moves the
    // user's focus. See OnInputEventPreDispatch.
    void set_dispatch_keeps_focus(bool keeps) { dispatch_keeps_focus_ = keeps; }
@@ -403,18 +393,17 @@ index 41f694e246fec..e200a681eeaf9 100644
    // Returns true if the RenderWidgetHost thinks it is active. This
    // is different than `is_focused` but must always be true if `is_focused`
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index 9b7535d96fad2..47ef64fc2396a 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -37,6 +37,7 @@
- #include "components/viz/common/surfaces/local_surface_id.h"
+@@ -40,6 +40,7 @@
  #include "content/browser/accessibility/browser_accessibility_state_impl.h"
  #include "content/browser/bad_message.h"
+ #include "content/browser/domicile/domicile_agent_input.h"
 +#include "content/browser/domicile/domicile_focus_owner.h"
  #include "content/browser/gpu/compositor_util.h"
  #include "content/browser/renderer_host/delegated_frame_host_client_aura.h"
  #include "content/browser/renderer_host/dip_util.h"
-@@ -3762,6 +3763,23 @@
+@@ -3889,6 +3890,23 @@
      const input::NativeWebKeyboardEvent& event,
      const ui::LatencyInfo& latency,
      bool* update_event) {
@@ -439,10 +428,9 @@ index 9b7535d96fad2..47ef64fc2396a 100644
  
    // If there are multiple widgets on the page (such as when there are
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
-index c28c6b05c36d3..83199b1bf85b1 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.h
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.h
-@@ -455,6 +455,11 @@
+@@ -457,6 +457,11 @@
        const input::NativeWebKeyboardEvent& event,
        const ui::LatencyInfo& latency,
        bool* update_event) override;
@@ -455,7 +443,6 @@ index c28c6b05c36d3..83199b1bf85b1 100644
    bool NeedsMouseCapture() override;
    void SetTooltipsEnabled(bool enable) override;
 diff --git a/content/browser/renderer_host/render_widget_host_view_base.cc b/content/browser/renderer_host/render_widget_host_view_base.cc
-index fc96b62244b6e..11b9300dbc483 100644
 --- a/content/browser/renderer_host/render_widget_host_view_base.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_base.cc
 @@ -26,6 +26,7 @@
@@ -466,7 +453,7 @@ index fc96b62244b6e..11b9300dbc483 100644
  #include "content/browser/gpu/gpu_data_manager_impl.h"
  #include "content/browser/renderer_host/delegated_frame_host.h"
  #include "content/browser/renderer_host/frame_tree.h"
-@@ -459,6 +460,11 @@
+@@ -476,6 +477,11 @@
    return GetHostFrameSinkManager()->GetDisplayHitTestQuery();
  }
  
@@ -479,7 +466,6 @@ index fc96b62244b6e..11b9300dbc483 100644
      GetIsPointerLockedUnadjustedMovementForTesting() {
    return false;
 diff --git a/content/browser/renderer_host/render_widget_host_view_base.h b/content/browser/renderer_host/render_widget_host_view_base.h
-index 21cc89118ea08..e8426fee1aa03 100644
 --- a/content/browser/renderer_host/render_widget_host_view_base.h
 +++ b/content/browser/renderer_host/render_widget_host_view_base.h
 @@ -178,6 +178,7 @@
@@ -491,7 +477,6 @@ index 21cc89118ea08..e8426fee1aa03 100644
    float GetDeviceScaleFactor() const final;
    bool IsPointerLocked() override;
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index 89ab8ba4e6ec5..2931eb6a6b494 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -172,6 +172,7 @@
@@ -502,5 +487,3 @@ index 89ab8ba4e6ec5..2931eb6a6b494 100644
      "domicile_log_levels.h",
      "download_item_utils.h",
      "download_manager.cc",
---
-2.50.1

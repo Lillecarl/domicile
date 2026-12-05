@@ -3,7 +3,7 @@ From: domicile CI <ci@domicile.invalid>
 Date: Thu, 3 Dec 2026 00:00:00 +0000
 Subject: [PATCH] domicile: the shell answers each press on its ack
 
-The shell page's focus owner (patch 0308) has to know what a press on
+The shell page's focus owner (patch 0314) has to know what a press on
 the shell did before it moves the focus or sends the keys typed after
 it. Only the shell's document knows: a menu drawn over a window keeps
 the focus, the window under it takes it. So the answer travels with the
@@ -30,7 +30,6 @@ press itself, and the owner holds the keys until it arrives.
 Pages without an owner number nothing and behave as upstream.
 ---
 diff --git a/components/input/input_router_client.h b/components/input/input_router_client.h
-index 90cfa90563731..6e5f4c40d6ae6 100644
 --- a/components/input/input_router_client.h
 +++ b/components/input/input_router_client.h
 @@ -137,6 +137,12 @@
@@ -47,11 +46,10 @@ index 90cfa90563731..6e5f4c40d6ae6 100644
  
  }  // namespace input
 diff --git a/components/input/input_router_impl.cc b/components/input/input_router_impl.cc
-index d0140d4a01cb3..9288875238a4a 100644
 --- a/components/input/input_router_impl.cc
 +++ b/components/input/input_router_impl.cc
-@@ -663,7 +663,8 @@
-         .Run(input_event, DispatchToRendererResult::kNotDispatched);
+@@ -730,7 +730,8 @@
+     }
      if (filtered_state != blink::mojom::InputEventResultState::kUnknown) {
        std::move(callback).Run(blink::mojom::InputEventResultSource::kBrowser,
 -                              latency_info, filtered_state, nullptr, nullptr);
@@ -60,7 +58,7 @@ index d0140d4a01cb3..9288875238a4a 100644
      }
      return;
    }
-@@ -684,7 +685,8 @@
+@@ -754,7 +755,8 @@
                 const ui::LatencyInfo& latency,
                 blink::mojom::InputEventResultState state,
                 blink::mojom::DidOverscrollParamsPtr overscroll,
@@ -70,7 +68,7 @@ index d0140d4a01cb3..9288875238a4a 100644
                // Filter source to ensure only valid values are sent from the
                // renderer.
                if (source == blink::mojom::InputEventResultSource::kBrowser) {
-@@ -695,7 +697,8 @@
+@@ -765,7 +767,8 @@
  
                std::move(callback).Run(source, latency, state,
                                        std::move(overscroll),
@@ -80,7 +78,7 @@ index d0140d4a01cb3..9288875238a4a 100644
              },
              std::move(callback), weak_this_);
      {
-@@ -742,7 +745,8 @@
+@@ -812,7 +815,8 @@
  
      std::move(callback).Run(
          blink::mojom::InputEventResultSource::kBrowser, latency_info,
@@ -90,7 +88,7 @@ index d0140d4a01cb3..9288875238a4a 100644
    }
    // Ensure that the associated PendingTask for the WidgetInputHandler is
    // recorded when tasking long-running chrome tasks. This is needed to
-@@ -757,7 +761,8 @@
+@@ -837,7 +841,8 @@
      const ui::LatencyInfo& latency,
      blink::mojom::InputEventResultState state,
      blink::mojom::DidOverscrollParamsPtr overscroll,
@@ -100,7 +98,7 @@ index d0140d4a01cb3..9288875238a4a 100644
    TRACE_EVENT2("input", "InputRouterImpl::KeyboardEventHandled", "type",
                 WebInputEvent::GetName(event.event.GetType()), "ack",
                 InputEventResultStateToString(state));
-@@ -780,7 +785,8 @@
+@@ -861,7 +866,8 @@
      const ui::LatencyInfo& latency,
      blink::mojom::InputEventResultState state,
      blink::mojom::DidOverscrollParamsPtr overscroll,
@@ -110,9 +108,9 @@ index d0140d4a01cb3..9288875238a4a 100644
    TRACE_EVENT2("input", "InputRouterImpl::MouseEventHandled", "type",
                 WebInputEvent::GetName(event.event.GetType()), "ack",
                 InputEventResultStateToString(state));
-@@ -788,6 +794,11 @@
-   if (source != blink::mojom::InputEventResultSource::kBrowser)
-     client_->DecrementInFlightEventCount(source);
+@@ -870,6 +876,11 @@
+     return;
+   }
    event.latency.AddNewLatencyFrom(latency);
 +  // Domicile: see ui::LatencyInfo::domicile_press.
 +  if (domicile_press && event.latency.domicile_press()) {
@@ -122,7 +120,7 @@ index d0140d4a01cb3..9288875238a4a 100644
    std::move(event_result_callback).Run(event, source, state);
  }
  
-@@ -797,7 +808,8 @@
+@@ -879,7 +890,8 @@
      const ui::LatencyInfo& latency,
      blink::mojom::InputEventResultState state,
      blink::mojom::DidOverscrollParamsPtr overscroll,
@@ -132,8 +130,8 @@ index d0140d4a01cb3..9288875238a4a 100644
    int64_t trace_id = latency.trace_id();
    TRACE_EVENT("input,benchmark,latencyInfo", "LatencyInfo.Flow",
                [&](perfetto::EventContext ctx) {
-@@ -822,6 +834,12 @@
-       OnSetCompositorAllowedTouchAction(touch_action->touch_action);
+@@ -910,6 +922,12 @@
+     }
    }
  
 +  // Domicile: see ui::LatencyInfo::domicile_press.
@@ -145,7 +143,7 @@ index d0140d4a01cb3..9288875238a4a 100644
    // TODO(crbug.com/40623448): find a proper way to stop the timeout monitor.
    bool should_stop_timeout_monitor = true;
    // |touch_event_queue_| will forward to OnTouchEventAck when appropriate.
-@@ -836,7 +854,8 @@
+@@ -924,7 +942,8 @@
      const ui::LatencyInfo& latency,
      blink::mojom::InputEventResultState state,
      blink::mojom::DidOverscrollParamsPtr overscroll,
@@ -155,8 +153,8 @@ index d0140d4a01cb3..9288875238a4a 100644
    int64_t trace_id = latency.trace_id();
    TRACE_EVENT("input,benchmark,latencyInfo", "LatencyInfo.Flow",
                [&](perfetto::EventContext ctx) {
-@@ -857,6 +876,12 @@
-     DidOverscroll(std::move(overscroll));
+@@ -950,6 +969,12 @@
+     }
    }
  
 +  // Domicile: see ui::LatencyInfo::domicile_press.
@@ -168,7 +166,7 @@ index d0140d4a01cb3..9288875238a4a 100644
    // |gesture_event_queue_| will forward to OnGestureEventAck when appropriate.
    gesture_event_queue_.ProcessGestureAck(
        source, state, gesture_event.event.GetType(), latency);
-@@ -869,7 +894,8 @@
+@@ -962,7 +987,8 @@
      const ui::LatencyInfo& latency,
      blink::mojom::InputEventResultState state,
      blink::mojom::DidOverscrollParamsPtr overscroll,
@@ -179,7 +177,6 @@ index d0140d4a01cb3..9288875238a4a 100644
                 WebInputEvent::GetName(event.event.GetType()), "ack",
                 InputEventResultStateToString(state));
 diff --git a/components/input/input_router_impl.h b/components/input/input_router_impl.h
-index 016e12288ec35..ffb64931a48b2 100644
 --- a/components/input/input_router_impl.h
 +++ b/components/input/input_router_impl.h
 @@ -213,27 +213,31 @@
@@ -226,33 +223,32 @@ index 016e12288ec35..ffb64931a48b2 100644
 +      blink::mojom::TouchActionOptionalPtr touch_action,
 +      blink::mojom::DomicilePressAnswerPtr domicile_press);
  
-   // Called when a touch timeout-affecting bit has changed, in turn toggling the
-   // touch ack timeout feature of the |touch_event_queue_| as appropriate. Input
+   // Decrements the in-flight event count on `client_` when `source` is not
+   // `kBrowser`. Returns false if `this` was synchronously destroyed during the
 diff --git a/components/input/render_input_router.cc b/components/input/render_input_router.cc
-index f50634d22e0b0..d747d6952d59b 100644
 --- a/components/input/render_input_router.cc
 +++ b/components/input/render_input_router.cc
-@@ -635,6 +635,9 @@
-     const input::TouchEventWithLatencyInfo& event,
+@@ -658,6 +658,9 @@
      blink::mojom::InputEventResultSource ack_source,
      blink::mojom::InputEventResultState ack_result) {
+   auto weak_this = weak_factory_.GetWeakPtr();
 +  if (const uint64_t press = event.latency.domicile_press()) {
 +    delegate_->DomicilePressAcked(press);
 +  }
    latency_tracker_->OnInputEventAck(event.event, &event.latency, ack_result);
    delegate_->NotifyObserversOfInputEventAcks(ack_source, ack_result,
                                               event.event);
-@@ -661,6 +664,9 @@
-     blink::mojom::InputEventResultState ack_result) {
+@@ -688,6 +691,9 @@
    TRACE_EVENT1("input", "RenderInputRouter::OnGestureEventAck", "type",
                 blink::WebInputEvent::GetName(event.event.GetType()));
+   auto weak_this = weak_factory_.GetWeakPtr();
 +  if (const uint64_t press = event.latency.domicile_press()) {
 +    delegate_->DomicilePressAcked(press);
 +  }
    latency_tracker_->OnInputEventAck(event.event, &event.latency, ack_result);
    delegate_->NotifyObserversOfInputEventAcks(ack_source, ack_result,
                                               event.event);
-@@ -714,6 +720,11 @@
+@@ -747,6 +753,11 @@
        touch_with_latency.event, &touch_with_latency.latency,
        &touch_with_latency.event.GetModifiableEventLatencyMetadata());
  
@@ -264,7 +260,7 @@ index f50634d22e0b0..d747d6952d59b 100644
    {
      ScopedDispatchToRendererCallback dispatch_callback(
          GetDispatchToRendererCallback());
-@@ -722,6 +733,12 @@
+@@ -755,6 +766,12 @@
    }
  }
  
@@ -277,7 +273,7 @@ index f50634d22e0b0..d747d6952d59b 100644
  std::unique_ptr<RenderInputRouterIterator>
  RenderInputRouter::GetEmbeddedRenderInputRouters() {
    return delegate_->GetEmbeddedRenderInputRouters();
-@@ -783,6 +800,13 @@
+@@ -816,6 +833,13 @@
        // shows the end of a scroll sequence and resets is_in_gesture_scroll_.
      }
    }
@@ -292,7 +288,6 @@ index f50634d22e0b0..d747d6952d59b 100644
  }
  
 diff --git a/components/input/render_input_router.h b/components/input/render_input_router.h
-index b326f67b723f2..de70942b87dc3 100644
 --- a/components/input/render_input_router.h
 +++ b/components/input/render_input_router.h
 @@ -113,6 +113,9 @@
@@ -331,7 +326,6 @@ index b326f67b723f2..de70942b87dc3 100644
    mojo::Remote<blink::mojom::RenderInputRouterClient> client_remote_;
    scoped_refptr<base::SingleThreadTaskRunner> task_runner_;
 diff --git a/components/input/render_input_router_delegate.h b/components/input/render_input_router_delegate.h
-index 55e352924b5f2..fc58860b94250 100644
 --- a/components/input/render_input_router_delegate.h
 +++ b/components/input/render_input_router_delegate.h
 @@ -6,6 +6,7 @@
@@ -358,10 +352,9 @@ index 55e352924b5f2..fc58860b94250 100644
  
  }  // namespace input
 diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
-index fb3640fddd1c7..18678e2025737 100644
 --- a/components/input/render_widget_host_input_event_router.cc
 +++ b/components/input/render_widget_host_input_event_router.cc
-@@ -1948,7 +1948,21 @@
+@@ -1987,7 +1987,21 @@
          ->input_router()
          ->ForceSetTouchActionAuto();
    }
@@ -384,10 +377,9 @@ index fb3640fddd1c7..18678e2025737 100644
    if (gesture_event.GetType() ==
        blink::WebInputEvent::Type::kGestureFlingStart) {
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index d2b12c6428f53..7a9791fe9b6e5 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -1868,6 +1868,11 @@
+@@ -1890,6 +1890,11 @@
    GetRenderInputRouter()->DispatchInputEventWithLatencyInfo(
        mouse_with_latency.event, &mouse_with_latency.latency,
        &mouse_with_latency.event.GetModifiableEventLatencyMetadata());
@@ -399,7 +391,7 @@ index d2b12c6428f53..7a9791fe9b6e5 100644
    {
      input::ScopedDispatchToRendererCallback dispatch_callback(
          GetRenderInputRouter()->GetDispatchToRendererCallback());
-@@ -2854,10 +2859,30 @@
+@@ -2911,11 +2916,31 @@
           new_content_rendering_timeout_->IsRunning();
  }
  
@@ -424,6 +416,7 @@ index d2b12c6428f53..7a9791fe9b6e5 100644
      const input::MouseEventWithLatencyInfo& mouse_event,
      blink::mojom::InputEventResultSource ack_source,
      blink::mojom::InputEventResultState ack_result) {
+   const auto weak_this = weak_factory_.GetWeakPtr();
 +  if (const uint64_t press = mouse_event.latency.domicile_press()) {
 +    DomicilePressAcked(press);
 +  }
@@ -431,10 +424,9 @@ index d2b12c6428f53..7a9791fe9b6e5 100644
        mouse_event.event, &mouse_event.latency, ack_result);
    NotifyObserversOfInputEventAcks(ack_source, ack_result, mouse_event.event);
 diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
-index e200a681eeaf9..cf8b2b5c19310 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.h
 +++ b/content/browser/renderer_host/render_widget_host_impl.h
-@@ -422,6 +422,10 @@
+@@ -421,6 +421,10 @@
        blink::mojom::InputEventResultSource ack_source,
        blink::mojom::InputEventResultState ack_result,
        const blink::WebInputEvent& event) override;
@@ -446,7 +438,6 @@ index e200a681eeaf9..cf8b2b5c19310 100644
    TouchEmulatorImpl* GetTouchEmulator(bool create_if_necessary) override;
    std::unique_ptr<viz::PeakGpuMemoryTracker> MakePeakGpuMemoryTracker(
 diff --git a/third_party/blink/public/mojom/input/input_handler.mojom b/third_party/blink/public/mojom/input/input_handler.mojom
-index 0d4e067d85549..0e93ad591885a 100644
 --- a/third_party/blink/public/mojom/input/input_handler.mojom
 +++ b/third_party/blink/public/mojom/input/input_handler.mojom
 @@ -233,6 +233,15 @@
@@ -476,10 +467,9 @@ index 0d4e067d85549..0e93ad591885a 100644
    // Sends a non-blocking input event to the render widget. The behaviour
    // of this API is the same as DispatchEvent just that there is no callback
 diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
-index c2567e37ce75e..55924408ee3fd 100644
 --- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
 +++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
-@@ -4891,6 +4891,11 @@
+@@ -4980,6 +4980,11 @@
    widget_base_->ProcessTouchAction(touch_action);
  }
  
@@ -492,10 +482,9 @@ index c2567e37ce75e..55924408ee3fd 100644
    if (!widget_base_->widget_input_handler_manager()) {
      return;
 diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
-index 65132fcd521c6..69f80ec39999f 100644
 --- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
 +++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
-@@ -728,6 +728,8 @@
+@@ -732,6 +732,8 @@
  
    void ShowVirtualKeyboardOnElementFocus();
    void ProcessTouchAction(WebTouchAction touch_action);
@@ -505,7 +494,6 @@ index 65132fcd521c6..69f80ec39999f 100644
  
    // Called to update whether low latency input mode is enabled or not.
 diff --git a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
-index 51f8997c20b3f..ffc6bdb69826b 100644
 --- a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
 +++ b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
 @@ -161,6 +161,10 @@
@@ -565,7 +553,6 @@ index 51f8997c20b3f..ffc6bdb69826b 100644
    if (!handling_input_state_)
      return false;
 diff --git a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
-index 349a4dde561de..f24b600fa3179 100644
 --- a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
 +++ b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
 @@ -14,6 +14,7 @@
@@ -599,7 +586,6 @@ index 349a4dde561de..f24b600fa3179 100644
    // cursor.
    bool DidChangeCursor(const ui::Cursor& cursor);
 diff --git a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc
-index db54a6566ac86..52bd62d02de35 100644
 --- a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc
 +++ b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.cc
 @@ -90,7 +90,8 @@
@@ -659,7 +645,7 @@ index db54a6566ac86..52bd62d02de35 100644
        std::move(handled_callback));
    widget_->input_handler().HandleInputEvent(event, std::move(metrics),
                                              std::move(blink_callback));
-@@ -776,7 +785,7 @@
+@@ -830,7 +839,7 @@
              mojom::blink::InputEventResultSource::kMainThread,
              ui::LatencyInfo(),
              mojom::blink::InputEventResultState::kNotConsumed, nullptr,
@@ -668,7 +654,7 @@ index db54a6566ac86..52bd62d02de35 100644
        }
        return;
      }
-@@ -971,7 +980,7 @@
+@@ -1025,7 +1034,7 @@
        std::move(callback).Run(mojom::blink::InputEventResultSource::kMainThread,
                                event->latency_info(),
                                mojom::blink::InputEventResultState::kNotConsumed,
@@ -677,7 +663,7 @@ index db54a6566ac86..52bd62d02de35 100644
      }
      return;
    }
-@@ -1001,7 +1010,7 @@
+@@ -1055,7 +1064,7 @@
          .Run(mojom::blink::InputEventResultSource::kMainThread,
               ui::LatencyInfo(),
               mojom::blink::InputEventResultState::kNotConsumed, nullptr,
@@ -686,7 +672,7 @@ index db54a6566ac86..52bd62d02de35 100644
      return;
    }
  
-@@ -1150,7 +1159,8 @@
+@@ -1204,7 +1213,8 @@
          ToDidOverscrollParams(overscroll_params.get()),
          touch_action
              ? mojom::blink::TouchActionOptional::New(touch_action.value())
@@ -696,7 +682,7 @@ index db54a6566ac86..52bd62d02de35 100644
    }
  }
  
-@@ -1160,8 +1170,10 @@
+@@ -1214,8 +1224,10 @@
      const ui::LatencyInfo& latency_info,
      std::unique_ptr<blink::InputHandlerProxy::DidOverscrollParams>
          overscroll_params,
@@ -708,7 +694,7 @@ index db54a6566ac86..52bd62d02de35 100644
    DidHandleInputEventSentToMain(
        std::move(callback), std::nullopt, ack_state, latency_info,
        ToDidOverscrollParams(overscroll_params.get()), touch_action);
-@@ -1174,6 +1186,12 @@
+@@ -1228,6 +1240,12 @@
      const ui::LatencyInfo& latency_info,
      mojom::blink::DidOverscrollParamsPtr overscroll_params,
      std::optional<cc::TouchAction> touch_action_from_main) {
@@ -721,7 +707,7 @@ index db54a6566ac86..52bd62d02de35 100644
    if (!callback)
      return;
  
-@@ -1214,7 +1232,8 @@
+@@ -1268,7 +1286,8 @@
      compositor_thread_default_task_runner_->PostTask(
          FROM_HERE, base::BindOnce(CallCallback, std::move(callback), ack_state,
                                    latency_info, std::move(overscroll_params),
@@ -731,7 +717,7 @@ index db54a6566ac86..52bd62d02de35 100644
    } else {
      // Otherwise call the callback immediately.
      std::move(callback).Run(
-@@ -1224,7 +1243,8 @@
+@@ -1278,7 +1297,8 @@
          latency_info, ack_state, std::move(overscroll_params),
          touch_action_for_ack ? mojom::blink::TouchActionOptional::New(
                                     touch_action_for_ack.value())
@@ -742,10 +728,9 @@ index db54a6566ac86..52bd62d02de35 100644
  }
  
 diff --git a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h
-index d1e7d07f0e97d..acd189a050d5c 100644
 --- a/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h
 +++ b/third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h
-@@ -294,7 +294,8 @@
+@@ -305,7 +305,8 @@
        const ui::LatencyInfo& latency_info,
        std::unique_ptr<blink::InputHandlerProxy::DidOverscrollParams>
            overscroll_params,
@@ -755,7 +740,7 @@ index d1e7d07f0e97d..acd189a050d5c 100644
  
    void ObserveGestureEventOnInputHandlingThread(
        const WebGestureEvent& gesture_event,
-@@ -355,6 +356,11 @@
+@@ -367,6 +368,11 @@
    // only be accessed on the compositor thread!
    std::optional<cc::TouchAction> compositor_allowed_touch_action_;
  
@@ -768,7 +753,6 @@ index d1e7d07f0e97d..acd189a050d5c 100644
    // callback is set from and must be invoked from the Mojo-bound thread (i.e.
    // the InputThreadTaskRunner thread), it will invoke the Mojo reply.
 diff --git a/ui/latency/latency_info.h b/ui/latency/latency_info.h
-index 6d3dcf60220b5..06a37e3ad0f83 100644
 --- a/ui/latency/latency_info.h
 +++ b/ui/latency/latency_info.h
 @@ -176,6 +176,12 @@
@@ -792,5 +776,3 @@ index 6d3dcf60220b5..06a37e3ad0f83 100644
  
  #if BUILDFLAG(USE_BLINK)
    friend struct IPC::ParamTraits<ui::LatencyInfo>;
---
-2.50.1

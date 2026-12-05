@@ -8,7 +8,7 @@ them on to the compositor for the window it last focused. A key typed
 right after a press on a page could still reach that window, because the
 renderer learned of the press too late.
 
-The page's focus owner (patch 0308) now sees each key once the presses
+The page's focus owner (patch 0314) now sees each key once the presses
 ahead of it settled, and before content sends it to a widget. It takes a
 key for the window that holds the keyboard and sends it itself, so the
 window hears exactly the keys typed while it had the focus. Keys from

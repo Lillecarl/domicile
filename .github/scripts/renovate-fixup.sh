@@ -31,9 +31,11 @@ bun install --frozen-lockfile
 (cd platform/sdk/core && bun run generate)
 
 # Swaps each stale hash nix reports for the one it got. Any other nix failure
-# fails the job.
+# fails the job. A hash left unchanged names an output the binary cache may
+# hold, which nix substitutes rather than build, so it is rebuilt to check.
 for attr in node-modules shell-modules; do
-  if log="$(nix build --no-link ".#$attr" 2>&1)"; then
+  if log="$(nix build --no-link ".#$attr" 2>&1 &&
+    nix build --no-link --rebuild ".#$attr" 2>&1)"; then
     continue
   fi
   specified="$(printf '%s\n' "$log" | sed -n 's/^ *specified: *\(sha256-[^ ]*\)$/\1/p')"

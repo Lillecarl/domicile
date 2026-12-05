@@ -9,7 +9,7 @@ older than the last click. It needs to know which inputs the shell had
 handled when it asked.
 
 - A press on the shell carries the serial the owner gave it to the
-  renderer: ui::LatencyInfo::domicile_press (patch 0310) crosses in the
+  renderer: ui::LatencyInfo::domicile_press (patch 0316) crosses in the
   LatencyInfo mojo struct. Unnumbered events carry 0.
 - WidgetBaseInputHandler records the newest serial it handled before
   the page's handlers run (DomicileHandledSerial). The shell's

@@ -624,10 +624,12 @@ interface ControlChannelClient {
   // window that appeared before this page. `transient_for` is the window it is
   // a dialog for, empty for none: one named before the first frame comes here,
   // not in a later AppTransientFor, so the page places the dialog by it.
+  // `already_open`: the window was open before this page said hello, so the
+  // page hears of it again and not of a window that opened.
   AppAppeared(string app_id, string title, string desktop_id, double width,
               double height, bool dialog, bool client_frame,
               WindowOwner? owner, string toplevel_id, uint32 frame,
-              string transient_for);
+              string transient_for, bool already_open);
 
   AppResized(string app_id, double width, double height);
 

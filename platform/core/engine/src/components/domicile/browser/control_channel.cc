@@ -1339,7 +1339,8 @@ void ControlChannel::Handle(wire::HostLineAppAppeared line) {
                        line.size[1], line.dialog, line.client_frame,
                        OwnerOf(std::move(line.owner)), line.toplevel_id,
                        line.frame.value_or(0),
-                       line.transient_for.value_or(std::string()));
+                       line.transient_for.value_or(std::string()),
+                       line.already_open.value_or(false));
 }
 
 template <>

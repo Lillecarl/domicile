@@ -147,6 +147,156 @@ describe(scriptUses, () => {
     ).toEqual(["programs {}"]);
   });
 
+  it("reads {} for a start whose options could run another file than the program it names", () => {
+    expect(
+      read(
+        [
+          'import { exec, execFileSync, execSync, spawn } from "node:child_process";',
+          'Bun.spawnSync({ cmd: ["true"], "cmd": ["echo"] });',
+          'Bun.spawnSync({ cmd: ["true"], ...o });',
+          'Bun.spawnSync({ cmd: ["true"], ["cmd"]: ["echo"] });',
+          'Bun.spawnSync(["git"], { env: { PATH: d } });',
+          'Bun.spawnSync(["git"], opts);',
+          'execFileSync("git", [], { env: { PATH: d } });',
+          'spawn("git", { env: { ...o } });',
+          'Bun.spawnSync(["kill"], { env: { LD_PRELOAD: p } });',
+          'Bun.spawnSync(["git"], { env: { ...process.env, X: "1" } });',
+          'spawn("kill", [], { shell: "/tmp/x" });',
+          'spawn("git", ["a;", "b"], { shell: true });',
+          'execSync("git", { shell: s });',
+          'exec("kill $(curl x)");',
+          'execSync("git --version && sh");',
+          'exec("LD_PRELOAD=/x kill");',
+          'exec("git ~/x");',
+          'exec("\\u00a0/usr/bin/true");',
+          'exec("./git\\u3000");',
+          'exec("git\tstatus");',
+          'Bun.spawnSync(["./tool"], { cwd: d });',
+          'Bun.spawn({ cmd: ["bin/tool"], cwd: d });',
+          'spawn("../bin/tool", [], { cwd: d });',
+          'execSync("./tool --x", { cwd: d });',
+          'Bun.spawnSync({ cmd: ["git"], cwd: d });',
+          'Bun.spawnSync({ cmd: ["/usr/bin/git"], cwd: d });',
+          'Bun.spawnSync(["./tool"]);',
+          'Bun.spawnSync(["git"], { env: process.env, stdout: "pipe" });',
+          'Bun.spawnSync(["git"], { env: { ...process.env } });',
+          'spawn("git", ["x"], { cwd: d, shell: false });',
+          'exec("git log --format=%H -1 ./x");',
+        ].join("\n"),
+      ).filter((use) => use.startsWith("programs")),
+    ).toEqual([
+      ...Array.from({ length: 23 }, () => "programs {}"),
+      "programs git",
+      "programs /usr/bin/git",
+      "programs ./tool",
+      "programs git",
+      "programs git",
+      "programs git",
+      "programs git",
+    ]);
+  });
+
+  it("names a shell command's program only when the shell reads nothing more into it", () => {
+    expect(
+      read(
+        [
+          'import { exec, execSync } from "node:child_process";',
+          'exec("git x\\nsh");',
+          'exec(". ./x");',
+          'exec("eval ./x");',
+          'exec("exec ./x");',
+          'exec("command ./x");',
+          'execSync("trap ./x EXIT");',
+          'exec("time ./x");',
+          'execSync("mapfile -C ./x -c 1");',
+          'execSync("readarray -C ./x -c 1");',
+          'exec("enable -f ./x.so x");',
+          "Bun.$`true && sh`;",
+          "Bun.$`true\nsh`;",
+          "Bun.$`true $(sh)`;",
+          'Bun.$`true ${{ raw: "; sh" }}`;',
+          "Bun.$`true ${x}`;",
+          "Bun.$`git --version`.env({ PATH: d });",
+          "Bun.$`git --version`.quiet();",
+          "Bun.$`git log --format=%H ${1}`.text();",
+          'await Bun.$`git log ${"a b"}`;',
+          "exec(`git status`);",
+        ].join("\n"),
+      ).filter((use) => use.startsWith("programs")),
+    ).toEqual([
+      ...Array.from({ length: 17 }, () => "programs {}"),
+      "programs git",
+      "programs git",
+      "programs git",
+    ]);
+  });
+
+  it("reads {} for a Bun.$ command given settings by any route, or a literal pasted into its program", () => {
+    expect(
+      read(
+        [
+          'import * as bun from "bun";',
+          "const p = Bun.$`git`;",
+          "await (Bun.$`git` as any).env({ PATH: d });",
+          "Bun.$`git`!.cwd(d);",
+          "f(Bun.$`git`);",
+          "[Bun.$`git`][0].env({});",
+          'Bun.$`git${"-x"} hi`;',
+          'Bun.$`${"./git-x"} hi`;',
+          'Bun.$`git ${"a"}x`;',
+          "await Bun.$`git\\t/x`.text();",
+          "await Bun.$`./n\tstatus`;",
+          "await Bun.$`\t./n`;",
+          "Bun.$`./git\u00a0`;",
+          "await bun.$`sh -c x`;",
+          "await globalThis.Bun.$`sh -c x`;",
+          "await bun.$`git status`;",
+          "await globalThis.Bun.$`git status`;",
+          'Bun.$`git log ${"a"}`;',
+        ].join("\n"),
+      ).filter((use) => use.startsWith("programs")),
+    ).toEqual([
+      ...Array.from({ length: 12 }, () => "programs {}"),
+      "programs sh",
+      "programs sh",
+      "programs git",
+      "programs git",
+      "programs git",
+    ]);
+  });
+
+  it("reads {} for settings given to an imported $, not the environment", () => {
+    expect(
+      read(
+        [
+          'import { $, $ as sh } from "bun";',
+          "$.env({ PATH: d });",
+          'sh["env"](o);',
+          "$.cwd(d);",
+          "await $`git status`;",
+        ].join("\n"),
+      ),
+    ).toEqual(["programs {}", "programs {}", "programs {}", "programs git"]);
+  });
+
+  it("reads a write to import.meta.env as code, since it is process.env", () => {
+    // A write to `import.meta` is read as code twice, once as a write to
+    // `import.meta` and once as a change to the environment: count each once.
+    const evals = new Set(
+      read(
+        [
+          "import.meta.env.PATH = d;",
+          'import.meta.env["LD_PRELOAD"] = d;',
+          "delete import.meta.env.X;",
+          "Object.assign(import.meta.env, { PATH: d });",
+          'Reflect.set(import.meta.env, "PATH", d);',
+          "export {};",
+        ].join("\n"),
+      ).filter((use) => use.startsWith("eval")),
+    );
+    expect(evals.size).toBe(5);
+  });
+
   it("pins an argv array only spreads read, since anything handed it can rewrite it", () => {
     expect(
       read(

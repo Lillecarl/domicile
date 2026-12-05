@@ -74,6 +74,18 @@ const cooked = (element: Node | undefined): string | undefined => {
     : undefined;
 };
 
+/** Whether a template part holds no escape, so its raw text is its cooked. */
+const unescaped = (element: Node | undefined): boolean => {
+  const value = element?.value;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "raw" in value &&
+    typeof value.raw === "string" &&
+    !value.raw.includes("\\")
+  );
+};
+
 /** An identifier's name, which every one has. */
 const nameOf = (node: Node | undefined): string => {
   const name = stringField(node, "name");
@@ -130,6 +142,37 @@ type Place = {
 
 /** An identifier that reads a name, and where it sits. */
 type Reference = { readonly node: Node; readonly place: Place };
+
+/**
+ * Shell builtins and keywords that run, call or load another file rather
+ * than one of their name: `eval ./x`, `. ./x` and `trap ./x EXIT` run `./x`,
+ * bash's `mapfile -C ./x` calls it for each line read, and `enable -f ./x.so`
+ * loads it. `/bin/sh` is bash on NixOS.
+ */
+const SHELL_RUNNERS = new Set([
+  ".",
+  "builtin",
+  "command",
+  "coproc",
+  "enable",
+  "eval",
+  "exec",
+  "mapfile",
+  "readarray",
+  "source",
+  "time",
+  "trap",
+]);
+
+/** What a `Bun.$` command's output can be read as, which sets nothing. */
+const SHELL_OUTPUTS = new Set([
+  "arrayBuffer",
+  "blob",
+  "bytes",
+  "json",
+  "lines",
+  "text",
+]);
 
 /**
  * The globals every script in a Bun process shares and calls: the language's
@@ -1358,6 +1401,82 @@ export const scriptUses = (
     return stringOf(first) ?? COMPUTED;
   };
 
+  /** A property's key as written, or undefined when it is built. */
+  const keyOf = (property: Node | undefined): string | undefined => {
+    if (property?.type !== "Property") {
+      return undefined;
+    }
+    const key = child(property, "key");
+    return property.computed === true
+      ? stringOf(key)
+      : (stringField(key, "name") ?? stringOf(key));
+  };
+
+  /** Whether `node` is the process's own environment, `process.env`. */
+  const isProcessEnv = (node: Node | undefined): boolean => {
+    const path = pathOf(unwrap(node)) ?? [];
+    return (
+      globalNamed(path) === "process.env" &&
+      isGlobal(unwrap(node), path, "process")
+    );
+  };
+
+  /**
+   * Whether a start's options may run a file other than the program it
+   * names: options the reader can't see, a spread or built key, a `shell`
+   * other than `false` (`{ shell: "/tmp/x" }` runs `/tmp/x -c git`, and any
+   * shell runs what the arguments spell), or an `env` that sets anything
+   * (`PATH` picks the file a bare name runs, `LD_PRELOAD` loads one into
+   * it). An `env` of `process.env`, or a literal of only its spread, sets
+   * nothing new. `undefined` sets nothing.
+   */
+  const runsOther = (options: Node | undefined): boolean => {
+    const bare = unwrap(options);
+    if (bare === undefined) {
+      return false;
+    } else if (bare.type !== "ObjectExpression") {
+      return true;
+    }
+    return children(bare, "properties").some((property) => {
+      const key = keyOf(property);
+      const value = unwrap(child(property, "value"));
+      if (key === undefined) {
+        return true;
+      } else if (key === "shell") {
+        return !(value?.type === "Literal" && value.value === false);
+      } else if (key !== "env") {
+        return false;
+      }
+      const env = value;
+      if (isProcessEnv(env)) {
+        return false;
+      } else if (env?.type !== "ObjectExpression") {
+        return true;
+      }
+      return children(env, "properties").some(
+        (entry) =>
+          entry?.type !== "SpreadElement" ||
+          !isProcessEnv(child(entry, "argument")),
+      );
+    });
+  };
+
+  /**
+   * `program` as a start runs it: a path that isn't absolute (`./tool`,
+   * `bin/tool`) is found from the start's `cwd`, so a `cwd` option picks the
+   * file it runs. A bare name is found on `PATH`, which `runsOther` reads.
+   */
+  const fromCwd = (program: string, options: (Node | undefined)[]) =>
+    program.includes("/") &&
+    !program.startsWith("/") &&
+    options.some((option) =>
+      children(unwrap(option), "properties").some(
+        (property) => keyOf(property) === "cwd",
+      ),
+    )
+      ? COMPUTED
+      : program;
+
   /** What `node` names as a dotted path, `process.env`, if it is one. */
   const pathOf = (node: Node | undefined): string[] | undefined => {
     const bare = unwrap(node);
@@ -1479,10 +1598,13 @@ export const scriptUses = (
       (PROCESS.has(imported.source) || imported.source === "bun")
     ) {
       // `import { env }`, or `import process` then `process.env`; `bun`'s
-      // likewise.
+      // likewise. Another name's `env`, `import { $ } from "bun"` then
+      // `$.env(o)`, is that name's.
       return imported.name === "env"
         ? rest.length === 0
-        : rest.length === 1 && rest[0] === "env";
+        : (imported.name === "*" || imported.name === "default") &&
+            rest.length === 1 &&
+            rest[0] === "env";
     }
     const named = (GLOBAL_OBJECTS.has(root) && global(root) ? rest : path).join(
       ".",
@@ -1625,13 +1747,31 @@ export const scriptUses = (
     }
   };
 
+  /**
+   * The program a shell command runs, when the shell reads nothing into it
+   * but words: none holds a separator (`;`, a newline), `$(…)`, a glob,
+   * `~`, a quote, or (in the first) `=`, which makes `a=b git` set `a`.
+   * Words part at spaces alone: Bun's shell keeps a tab in its word, and
+   * neither shell takes a no-break space or other Unicode space as one.
+   */
+  const inertCommand = (command: string): string | undefined => {
+    const program = /^[ \n]*[\w@%+:,./-]+(?: +[\w@%+=:,./-]+)*[ \n]*$/u.test(
+      command,
+    )
+      ? command.trim().split(/[ \n]/u)[0]
+      : undefined;
+    return program === undefined || SHELL_RUNNERS.has(program)
+      ? undefined
+      : program;
+  };
+
   /** The program a `child_process` function call starts. */
   const childProcessProgram = (name: string, argument: Node | undefined) => {
     if (["spawn", "spawnSync", "execFile", "execFileSync"].includes(name)) {
       return stringOf(argument) ?? COMPUTED;
     } else if (["exec", "execSync"].includes(name)) {
-      const command = stringOf(argument);
-      return command?.trim().split(/\s+/u)[0] || COMPUTED;
+      // A shell runs the string: see `inertCommand`.
+      return inertCommand(stringOf(argument) ?? "") ?? COMPUTED;
     } else {
       return COMPUTED;
     }
@@ -1652,7 +1792,7 @@ export const scriptUses = (
         named === "Object.defineProperties" ||
         named === "Reflect.set" ||
         named === "Reflect.defineProperty") &&
-      isBuiltIn(first) &&
+      (isBuiltIn(first) || isEnvironment(first)) &&
       !isPrototype(first)
     ) {
       // `Object.assign(require("node:fs/promises"), { readFile })`: a
@@ -1698,18 +1838,28 @@ export const scriptUses = (
       file.counted.add(callee);
       file.counted.add(unwrap(child(callee, "object")));
       const options = unwrap(first);
-      const command =
-        options?.type === "ObjectExpression"
-          ? child(
-              children(options, "properties").find(
-                (property) =>
-                  property?.type === "Property" &&
-                  stringField(child(property, "key"), "name") === "cmd",
-              ),
-              "value",
-            )
-          : first;
-      uses.push({ at: node.start, entry: programOf(command), key: "programs" });
+      let command = first;
+      let settings = children(node, "arguments")[1];
+      if (options?.type === "ObjectExpression") {
+        // Bun takes the last `cmd`: name one only when it is the only one,
+        // with no spread or built key that could carry another.
+        const properties = children(options, "properties");
+        const keys = properties.map(keyOf);
+        const only =
+          !keys.includes(undefined) &&
+          keys.filter((key) => key === "cmd").length === 1;
+        command = only
+          ? child(properties[keys.indexOf("cmd")], "value")
+          : undefined;
+        settings = options;
+      }
+      uses.push({
+        at: node.start,
+        entry: runsOther(settings)
+          ? COMPUTED
+          : fromCwd(programOf(command), [settings]),
+        key: "programs",
+      });
     } else if (
       callee?.type === "MemberExpression" &&
       callee.computed !== true &&
@@ -1790,9 +1940,15 @@ export const scriptUses = (
             : from.name;
         file.counted.add(callee);
         file.counted.add(unwrap(child(callee, "object")));
+        // Its options come after the program, and after an argv array.
+        const rest = children(node, "arguments").slice(1);
+        const options =
+          unwrap(rest[0])?.type === "ArrayExpression" ? rest.slice(1) : rest;
         uses.push({
           at: node.start,
-          entry: childProcessProgram(name ?? "", first),
+          entry: options.some(runsOther)
+            ? COMPUTED
+            : fromCwd(childProcessProgram(name ?? "", first), options),
           key: "programs",
         });
       }
@@ -3588,10 +3744,12 @@ export const scriptUses = (
       isChanged(place) &&
       !isPrototype(object) &&
       (isBuiltIn(object) ||
+        isEnvironment(object) ||
         (isGlobalObject(object) && SHARED.has(property ?? "")))
     ) {
       // `JSON.parse = f`, `require("node:fs/promises").readFile = f`: what
-      // every other file calls, changed.
+      // every other file calls, changed. `import.meta.env.PATH = d` too:
+      // it is `process.env`, which picks the file each start runs.
       uses.push({
         at: node.start,
         entry: source(place.parent ?? node),
@@ -3884,29 +4042,67 @@ export const scriptUses = (
   };
 
   /** Uses a `Bun.$` or imported `$` template makes. */
-  const tagged = (node: Node) => {
+  const tagged = (node: Node, place: Place) => {
     const tag = unwrap(child(node, "tag"));
     const path = pathOf(tag) ?? [];
     const from = importOf(tag);
+    const whole = importOf(child(tag, "object"));
     if (
       (globalNamed(path) === "Bun.$" && isGlobal(tag, path, "Bun")) ||
-      (from !== undefined && from.source === "bun" && from.name === "$")
+      (from?.source === "bun" && from.name === "$") ||
+      // `import * as bun from "bun"`, then `bun.$`.
+      (tag?.type === "MemberExpression" &&
+        memberName(tag) === "$" &&
+        whole?.source === "bun" &&
+        (whole.name === "*" || whole.name === "default"))
     ) {
-      const quasi = child(node, "quasi");
-      const leading = (cooked(children(quasi, "quasis")[0]) ?? "").trimStart();
-      const word = leading.split(/\s/u)[0] ?? "";
-      // Pinned when the first word ends before anything interpolated.
-      const pinned =
-        word !== "" &&
-        (leading.length > word.length ||
-          children(quasi, "expressions").length === 0);
       uses.push({
         at: node.start,
-        entry: pinned ? word : COMPUTED,
+        entry: shellProgram(child(node, "quasi"), place) ?? COMPUTED,
         key: "programs",
       });
       file.counted.add(tag);
     }
+  };
+
+  /**
+   * The program a `Bun.$` command runs, if the reader can pin it. Bun's
+   * shell runs the whole text, so it must be inert words (`inertCommand`),
+   * and anything interpolated a string or number literal, which it escapes
+   * (`{ raw: "; sh" }` it doesn't) but pastes into the word around it
+   * (`git${"-x"}` runs `git-x`): so each stands apart, between spaces, after
+   * the program. A setting on the command, `.env({ PATH })` or `.cwd(d)`,
+   * can pick the file a bare name runs, so the command may only be awaited,
+   * stand alone, or be read (`.text()`) where it is written.
+   */
+  const shellProgram = (quasi: Node | undefined, place: Place) => {
+    // Bun's shell reads the raw text, where `\t` is a `t`: a part with an
+    // escape reads apart from its cooked text, so isn't pinned.
+    const parts = children(quasi, "quasis").map((part) =>
+      unescaped(part) ? cooked(part) : undefined,
+    );
+    const expressions = children(quasi, "expressions");
+    const apart = expressions.every((part, i) => {
+      const bare = unwrap(part);
+      const after = parts[i + 1];
+      return (
+        bare?.type === "Literal" &&
+        (typeof bare.value === "string" || typeof bare.value === "number") &&
+        /\S $/u.test(parts[i] ?? "") &&
+        after !== undefined &&
+        (after.startsWith(" ") ||
+          (after === "" && i === expressions.length - 1))
+      );
+    });
+    const read =
+      place.parent?.type === "AwaitExpression" ||
+      place.parent?.type === "ExpressionStatement" ||
+      (place.parent?.type === "MemberExpression" &&
+        place.key === "object" &&
+        SHELL_OUTPUTS.has(memberName(place.parent) ?? ""));
+    return apart && read && parts.every((part) => part !== undefined)
+      ? inertCommand(parts.join(" x "))
+      : undefined;
   };
 
   /**
@@ -4625,7 +4821,7 @@ export const scriptUses = (
         }
         break;
       case "TaggedTemplateExpression":
-        tagged(node);
+        tagged(node, place);
         break;
       case "BinaryExpression":
         if (

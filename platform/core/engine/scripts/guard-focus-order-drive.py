@@ -23,7 +23,7 @@ Cases:
                 --keep the <app> stays.
   release-then-key
                 a press on `term` and the key `a`; then a press on the
-                shell's background and the key `a` written at once, the shell
+                shell's text field and the key `a` written at once, the shell
                 busy --busy ms first. With --keep the shell refuses to release
                 `term` first.
   stale-app     a press on `term` and the key `a`; with --guest a press in
@@ -261,7 +261,8 @@ def release_then_key(driver, busy_ms, keep):
         driver.evaluate("keepTerm()")
         driver.settled("keeping")
     driver.evaluate("busyFor(%d)" % busy_ms)
-    driver.run_at_once(press(ON_THE_SHELL) + key_a())
+    # The field takes the focus; the background would leave it with `term`.
+    driver.run_at_once(press(ON_THE_FIELD) + key_a())
     driver.settled("typed")
 
 

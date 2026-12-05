@@ -59,6 +59,8 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # DownloadFileWatch 4, DeskFocus 45, WindowKeys 13, DeskFocusInterleaving 7,
 # DeskFocusOwner 15.
 #
+# 1385, and it was 1384 — a page hearing the pointer only while it watches
+# it is one ControlChannel case. Before that
 # 1384, and it was 1377 — the second review of the desk's focus is two
 # DeskFocus cases (a new compositor's window ids, a waiting focus of a window
 # off the page), four DeskFocusOwner cases (a key held behind a press when
@@ -503,7 +505,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1384
+FLOOR=1385
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

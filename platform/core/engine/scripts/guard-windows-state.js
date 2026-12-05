@@ -55,6 +55,7 @@ const EVENT_NAMES = [
   "installedextensionschanged",
   "idlechanged",
   "lockedchanged",
+  "watchedpointerchanged",
   "themechanged",
   "windowsthemechanged",
   "modifierschanged",
@@ -182,6 +183,9 @@ export const HostShell = (_root, desktop) => {
     },
     traychanged: (on) => {
       host.ontraychanged = on ? markHeard : null;
+    },
+    watchedpointerchanged: (on) => {
+      host.onwatchedpointerchanged = on ? markHeard : null;
     },
     windowschanged: (on) => {
       host.onwindowschanged = on ? markHeard : null;

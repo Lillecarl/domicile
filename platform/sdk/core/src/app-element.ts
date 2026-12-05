@@ -36,12 +36,15 @@ export type AppFocusRequest = {
 };
 
 /**
- * Fired on the focused `<app>` when a press lands outside every window.
+ * Fired on the focused `<app>` when a press lands outside every window, on
+ * something that takes the focus: a text field, an editable region, or an
+ * element marked `domicile-focus="takes"`. A press on anything else leaves
+ * the keyboard with the window and fires nothing.
  *
  * Left uncanceled, keyboard focus returns to the page. A shell that draws
- * chrome for a window, such as a title bar, calls `preventDefault()` when the
- * press hit that chrome; the engine cannot tell which window a `<div>` belongs
- * to. Read {@link AppFocusReleaseRequest.pressed} to decide. It bubbles.
+ * such an element for a window, such as a title renamed in place, calls
+ * `preventDefault()` when the press hit it; the engine cannot tell which
+ * window an element belongs to. Read {@link AppFocusReleaseRequest.pressed} to decide. It bubbles.
  */
 export const APP_FOCUS_RELEASE_REQUESTED_EVENT =
   "domicile-focus-release-requested";

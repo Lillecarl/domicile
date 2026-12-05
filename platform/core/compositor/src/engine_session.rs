@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::buffer_transform::Sampled;
 use crate::frame_descriptor::FrameDescriptor;
@@ -18,7 +18,7 @@ use smithay::reexports::wayland_server::Resource as _;
 
 use crate::engine::{
     BufferId, Capture, Clipboard, Color, Connector, Dmabuf, Engine, EngineError, Event, Pointer,
-    Request, Subsurface, SurfaceId, VirtualDisplay, LIBRARY, NEWEST_BOX,
+    Request, Shown, Subsurface, SurfaceId, VirtualDisplay, LIBRARY, NEWEST_BOX,
 };
 use crate::engine_buffers::{AtTheDeadline, HeldBuffers, Returned};
 use crate::engine_imports::{Imports, Route, Then};
@@ -744,7 +744,9 @@ impl EngineSession {
 
     /// Runs the engine's pending work, and puts up the frames whose imports
     /// finished.
-    pub fn dispatch(&mut self, now: Instant) -> Dispatched {
+    ///
+    /// `monotonic` is `now` on `CLOCK_MONOTONIC`, the engine's clock.
+    pub fn dispatch(&mut self, now: Instant, monotonic: Duration) -> Dispatched {
         let events = self.engine.dispatch();
         let mut dispatched = Dispatched {
             events: Vec::new(),
@@ -769,9 +771,19 @@ impl EngineSession {
                 // A page embedded this surface, so `submit` may now hold
                 // buffers for it. See `engine_surfaces`.
                 Event::Configure { surface, .. } => self.surfaces.embedded(*surface),
-                // Viz shows no older frame, so their copies' deadlines start.
-                // See `engine_buffers`.
-                Event::FrameDone { surface, frame } => self.held.frame_done(*surface, *frame, now),
+                // Viz took a newer frame, and a display draw after this lets
+                // go of older ones. See `engine_buffers`.
+                Event::FrameDone { surface, frame } => {
+                    self.held.frame_done(*surface, *frame, monotonic);
+                }
+                Event::Presented {
+                    shown:
+                        Some(Shown {
+                            draw_start: Some(draw_start),
+                            ..
+                        }),
+                    ..
+                } => self.held.display_drew(*draw_start, now),
                 Event::Imported {
                     request, buffer, ..
                 } => self.import_finished(*request, *buffer, now, &mut dispatched),
@@ -846,13 +858,13 @@ impl EngineSession {
                 Some(app_id) => tracing::error!(
                     app_id,
                     buffer = id,
-                    "viz kept a copy of this window's frame past the deadline after it took a \
+                    "viz kept a copy of this window's frame past the deadline after it drew a \
                      newer one: viz is leaking it or stalled. It stays with viz, since \
                      copying a frame into it while viz shows it would tear the window"
                 ),
                 None => tracing::error!(
                     buffer = id,
-                    "viz kept a copy of a frame past the deadline after it took a newer \
+                    "viz kept a copy of a frame past the deadline after it drew a newer \
                      one, for a window that has since gone. It stays with viz"
                 ),
             }

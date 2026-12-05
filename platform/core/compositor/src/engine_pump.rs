@@ -96,6 +96,7 @@ impl DomicileCompositor {
     /// Called only from calloop sources, the engine's and the hold deadline's,
     /// because the ABI's callbacks fire inside `dispatch`.
     fn pump_the_engine(&mut self) {
+        let monotonic = self.monotonic();
         let Some(session) = self.engine.as_mut() else {
             return;
         };
@@ -103,7 +104,7 @@ impl DomicileCompositor {
             events,
             releases,
             shown,
-        } = session.dispatch(Instant::now());
+        } = session.dispatch(Instant::now(), monotonic);
         let overdue = session.overdue(Instant::now());
         self.take_back(releases.into_iter().chain(overdue));
         for (app_id, frame) in shown {

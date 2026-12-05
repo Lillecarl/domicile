@@ -20,11 +20,13 @@
 //! when every one is out, so taking it back frees nothing, and copying the
 //! next frame into it while viz still shows it tears the window.
 //!
-//! A copy's deadline runs from viz taking a newer frame of its window
-//! (`Event::FrameDone`), not from the commit: viz cannot let go of the copy
-//! before it shows the newer frame, and a machine under load can take longer
-//! than the deadline to get there. Kept past the deadline after that, the copy
-//! is leaked or viz stalled between frames, and only that is reported.
+//! A copy's deadline runs from the first display draw that starts after viz
+//! took a newer frame of its window (`Event::FrameDone`), as `Event::Presented`
+//! reports it. Viz acks a frame it never drew when a newer one replaces it, but
+//! the display keeps the last frame it drew until it draws again, and a machine
+//! under load can take longer than the deadline to get there. Kept past the
+//! deadline after that draw, the copy is leaked or viz stalled, and only that is
+//! reported. A display that never draws again reports nothing.
 //!
 //! The cost is memory while viz is stuck. A stalled viz leaves out a copy for
 //! each frame the window commits meanwhile, which come back when viz catches
@@ -56,9 +58,12 @@ struct Held<B> {
     /// When a newer commit for the same surface replaced this one. A client
     /// buffer's deadline starts here. `None` while it is the frame on screen.
     superseded: Option<Instant>,
-    /// When viz reported taking a newer frame of its surface. A copy's
-    /// deadline starts here.
-    outdrawn: Option<Instant>,
+    /// When viz reported taking a newer frame of its surface, on
+    /// `CLOCK_MONOTONIC`.
+    outdrawn: Option<Duration>,
+    /// When the compositor heard of a display draw that started after
+    /// `outdrawn`. A copy's deadline starts here.
+    drawn_past: Option<Instant>,
     /// Whether [`HeldBuffers::overstayed`] has reported it.
     reported: bool,
 }
@@ -66,12 +71,13 @@ struct Held<B> {
 impl<B: AtTheDeadline> Held<B> {
     /// When its deadline started, if it has: for a client's buffer, the
     /// commit that replaced it, since its client waits from then; for a copy,
-    /// viz taking a newer frame, since viz shows the copy until then.
+    /// a draw after viz took a newer frame, since viz shows the copy until
+    /// then.
     fn deadline_from(&self) -> Option<Instant> {
         if self.buffer.taken_back() {
             self.superseded
         } else {
-            self.outdrawn
+            self.drawn_past
         }
     }
 
@@ -170,6 +176,7 @@ impl<B> HeldBuffers<B> {
                     frame,
                     superseded: None,
                     outdrawn: None,
+                    drawn_past: None,
                     reported: false,
                 },
             )
@@ -191,10 +198,11 @@ impl<B> HeldBuffers<B> {
         }
     }
 
-    /// Viz took `surface`'s frame number `frame` at `now`
-    /// (`Event::FrameDone`): it shows no older one, so the copies of older
-    /// frames' deadlines start.
-    pub fn frame_done(&mut self, surface: SurfaceId, frame: u64, now: Instant) {
+    /// Viz took `surface`'s frame number `frame`, heard at `at` on
+    /// `CLOCK_MONOTONIC` (`Event::FrameDone`): it activated no older one
+    /// since, so the display lets go of older frames' copies at its next
+    /// draw.
+    pub fn frame_done(&mut self, surface: SurfaceId, frame: u64, at: Duration) {
         for held in self
             .held
             .get_mut(&surface)
@@ -202,7 +210,18 @@ impl<B> HeldBuffers<B> {
             .flat_map(HashMap::values_mut)
         {
             if held.frame < frame && held.outdrawn.is_none() {
-                held.outdrawn = Some(now);
+                held.outdrawn = Some(at);
+            }
+        }
+    }
+
+    /// The display started a draw at `draw_start` on `CLOCK_MONOTONIC`
+    /// (`Event::Presented`), heard at `now`: it draws no frame viz had
+    /// replaced before then, so their copies' deadlines start.
+    pub fn display_drew(&mut self, draw_start: Duration, now: Instant) {
+        for held in self.held.values_mut().flat_map(HashMap::values_mut) {
+            if held.drawn_past.is_none() && held.outdrawn.is_some_and(|at| at < draw_start) {
+                held.drawn_past = Some(now);
             }
         }
     }
@@ -348,14 +367,15 @@ mod tests {
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
         held.hold(SURFACE, 1, 1, Copied("old"), now);
         held.hold(SURFACE, 2, 2, Copied("new"), at(now, 50));
-        held.frame_done(SURFACE, 2, at(now, 100));
+        held.frame_done(SURFACE, 2, mono(100));
+        held.display_drew(mono(110), at(now, 120));
 
-        assert_eq!(held.next_expiry(), Some(at(now, 600)));
+        assert_eq!(held.next_expiry(), Some(at(now, 620)));
         assert!(
-            held.expired(at(now, 600)).is_empty(),
+            held.expired(at(now, 620)).is_empty(),
             "a copy taken back would be drawn into while viz may show it"
         );
-        assert_eq!(held.overstayed(at(now, 600)), vec![(SURFACE, 1)]);
+        assert_eq!(held.overstayed(at(now, 620)), vec![(SURFACE, 1)]);
         assert!(
             held.overstayed(at(now, 5_000)).is_empty(),
             "it is reported once"
@@ -380,7 +400,8 @@ mod tests {
             HeldBuffers::with_deadline(Duration::from_millis(500));
         held.hold(SURFACE, 1, 1, Err(Copied("copy")), now);
         held.hold(SURFACE, 2, 2, Ok("client"), at(now, 10));
-        held.frame_done(SURFACE, 2, at(now, 10));
+        held.frame_done(SURFACE, 2, mono(10));
+        held.display_drew(mono(11), at(now, 10));
         held.hold(SURFACE, 3, 3, Ok("on screen"), at(now, 20));
 
         assert_eq!(
@@ -390,23 +411,51 @@ mod tests {
         assert_eq!(held.overstayed(at(now, 600)), vec![(SURFACE, 1)]);
     }
 
-    // A loaded machine can take longer than the deadline to draw the newer
+    // A loaded machine can take longer than the deadline to take the newer
     // frame, and viz shows the copy until it does: that is no leak.
     #[test]
-    fn a_copys_deadline_runs_from_viz_taking_a_newer_frame() {
+    fn a_copys_deadline_waits_for_viz_to_take_a_newer_frame() {
         let now = Instant::now();
         let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
         held.hold(SURFACE, 1, 1, Copied("old"), now);
         held.hold(SURFACE, 2, 2, Copied("new"), at(now, 100));
+        held.display_drew(mono(4_000), at(now, 4_000));
 
         assert_eq!(held.next_expiry(), None, "viz still shows the old one");
         assert!(held.overstayed(at(now, 5_000)).is_empty());
 
-        held.frame_done(SURFACE, 2, at(now, 5_000));
+        held.frame_done(SURFACE, 2, mono(5_000));
+        held.display_drew(mono(5_010), at(now, 5_020));
 
-        assert_eq!(held.next_expiry(), Some(at(now, 5_500)));
-        assert!(held.overstayed(at(now, 5_499)).is_empty());
-        assert_eq!(held.overstayed(at(now, 5_500)), vec![(SURFACE, 1)]);
+        assert_eq!(held.next_expiry(), Some(at(now, 5_520)));
+        assert!(held.overstayed(at(now, 5_519)).is_empty());
+        assert_eq!(held.overstayed(at(now, 5_520)), vec![(SURFACE, 1)]);
+    }
+
+    // Viz acks a frame it never drew as soon as a newer one replaces it, but
+    // the display keeps the frame it last drew until it draws again, which a
+    // loaded machine can put off past the deadline: that is no leak either.
+    #[test]
+    fn a_copys_deadline_waits_for_the_display_to_draw_after_viz_took_a_newer_frame() {
+        let now = Instant::now();
+        let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
+        held.hold(SURFACE, 1, 1, Copied("drawn last"), now);
+        held.hold(SURFACE, 2, 2, Copied("newer"), at(now, 10));
+        held.frame_done(SURFACE, 2, mono(20));
+        held.display_drew(mono(15), at(now, 900));
+
+        assert_eq!(
+            held.next_expiry(),
+            None,
+            "a draw that started before viz took the newer frame still shows the old one"
+        );
+        assert!(held.overstayed(at(now, 5_000)).is_empty());
+
+        held.display_drew(mono(5_000), at(now, 5_100));
+
+        assert_eq!(held.next_expiry(), Some(at(now, 5_600)));
+        assert!(held.overstayed(at(now, 5_599)).is_empty());
+        assert_eq!(held.overstayed(at(now, 5_600)), vec![(SURFACE, 1)]);
     }
 
     // Viz taking a frame says nothing of newer ones, which it may show yet.
@@ -426,11 +475,13 @@ mod tests {
             at(now, 20),
         );
 
-        held.frame_done(SURFACE, 2, at(now, 100));
+        held.frame_done(SURFACE, 2, mono(100));
+        held.display_drew(mono(101), at(now, 100));
 
         assert_eq!(held.overstayed(at(now, 600)), vec![(SURFACE, 1)]);
 
-        held.frame_done(SURFACE, 3, at(now, 700));
+        held.frame_done(SURFACE, 3, mono(700));
+        held.display_drew(mono(701), at(now, 700));
 
         assert_eq!(held.overstayed(at(now, 1_200)), vec![(SURFACE, 2)]);
     }
@@ -443,6 +494,11 @@ mod tests {
 
     fn at(base: Instant, millis: u64) -> Instant {
         base + Duration::from_millis(millis)
+    }
+
+    /// A time on `CLOCK_MONOTONIC`, as the engine reports draws.
+    fn mono(millis: u64) -> Duration {
+        Duration::from_millis(millis)
     }
 
     #[test]

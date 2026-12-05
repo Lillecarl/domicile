@@ -1,7 +1,10 @@
+import { posix } from "node:path";
+
 import { z } from "zod";
 
 import type { ChangedContent } from "./changed-content";
 import type { Finding } from "./finding";
+import { hasDuplicateKey } from "./json-keys";
 
 /** The files whose before and after text the supply-chain rules read. */
 export const SUPPLY_CHAIN_FILES = new Bun.Glob(
@@ -51,11 +54,30 @@ export const supplyChainFindings = (
     } else {
       switch (name) {
         case "bun.lock":
-          return newNames(
-            file,
-            bunLockNames,
-            "A package new to the lockfile, from npm.",
-          );
+          return [
+            ...duplicateKeyFindings(file),
+            ...(file.before !== undefined && file.after === undefined
+              ? [
+                  finding(
+                    file.path,
+                    "new-dependency",
+                    "It removes the lockfile, so bun install resolves every dependency afresh, from wherever package.json says.",
+                    file.before,
+                  ),
+                ]
+              : []),
+            ...newNames(
+              file,
+              bunLockNames,
+              "A package new to the lockfile, from npm.",
+            ),
+            ...newNames(
+              file,
+              bunLockSources,
+              "A package the lockfile installs from somewhere other than npm at a plain version: a tarball URL, git, GitHub, a file or link, or another registry.",
+            ),
+            ...patchedDependencyFindings(file, (text) => bunLock(text)),
+          ];
         case "Cargo.lock":
           return newNames(
             file,
@@ -101,13 +123,66 @@ const newNames = (
     : [];
 };
 
-/** `"<install path>": ["<name>@<version>", ...]`, leaving out workspace packages. */
-const bunLockNames = (text: string): Set<string> =>
-  new Set(
-    [...text.matchAll(/^\s+"[^"]+": \["((?:@[^@"/]+\/)?[^@"]+)@([^"]*)"/gmu)]
-      .filter(([, , version]) => !version?.startsWith("workspace:"))
-      .map(([, name]) => `${name}`),
-  );
+/**
+ * The name of each package the lockfile installs, from its parsed `packages`
+ * entries, leaving out the workspace's own. A lockfile that doesn't parse is
+ * one name, its whole text.
+ */
+const bunLockNames = (text: string): Set<string> => {
+  if (text === "") {
+    return new Set();
+  }
+  const packages = lockPackages(text);
+  return packages === undefined
+    ? new Set([text])
+    : new Set(
+        packages.flatMap(({ name, workspace }) =>
+          workspace ? [] : [name ?? ""],
+        ),
+      );
+};
+
+/** A lockfile package entry: where it's installed, and what from. */
+type LockPackage = {
+  readonly path: string;
+  readonly spec: unknown;
+  readonly registry: unknown;
+  /** The name in its spec: up to the first `@` after an optional scope. */
+  readonly name: string | undefined;
+  /** What follows that `@`. */
+  readonly version: string | undefined;
+  /** Whether it is one of the workspace's own packages: `workspace:<path>`, where `<path>` is one of the lockfile's `workspaces`. */
+  readonly workspace: boolean;
+};
+
+/** `text`'s `packages` entries, or `undefined` for a lockfile that doesn't parse. */
+const lockPackages = (text: string): LockPackage[] | undefined => {
+  const lock = bunLock(text);
+  const packages = lock?.packages;
+  const workspaces = lock?.workspaces;
+  if (
+    typeof packages !== "object" ||
+    packages === null ||
+    typeof workspaces !== "object" ||
+    workspaces === null
+  ) {
+    return undefined;
+  }
+  return Object.entries(packages).map(([path, entry]) => {
+    const [spec, registry] = Array.isArray(entry) ? entry : [];
+    const at =
+      typeof spec === "string"
+        ? spec.indexOf("@", spec.startsWith("@") ? 1 : 0)
+        : -1;
+    const name = at > 0 ? (spec as string).slice(0, at) : undefined;
+    const version = at > 0 ? (spec as string).slice(at + 1) : undefined;
+    const workspace =
+      version?.startsWith("workspace:") === true &&
+      Object.hasOwn(workspaces, version.slice("workspace:".length)) &&
+      version.slice("workspace:".length) !== "";
+    return { name, path, registry, spec, version, workspace };
+  });
+};
 
 /** `[[package]]` entries with a `source`: the workspace's own crates have none. */
 const cargoLockNames = (text: string): Set<string> =>
@@ -122,7 +197,164 @@ const cargoLockNames = (text: string): Set<string> =>
       ),
   );
 
-const packageJsonFindings = (file: ChangedContent): Finding[] => {
+/** `bun.lock` read as the JSONC it is, or `undefined` for text that isn't. */
+const bunLock = (text: string): Record<string, unknown> | undefined => {
+  try {
+    const parsed: unknown = Bun.JSONC.parse(text);
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** A version npm serves by number: `1.2.3`, `1.2.3-beta.1`. */
+const PLAIN_VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*)?$/u;
+
+/**
+ * Each lockfile package that doesn't come from npm's registry at a plain
+ * version, as `<install path> <name@spec> <registry>`: what `bun install
+ * --frozen-lockfile` fetches from wherever its spec or registry says (a
+ * tarball URL, `github:`, `git+`, `file:`, `link:`), under any name. A
+ * workspace's own packages are the repository's code. A lockfile that
+ * doesn't parse is one entry, its whole text.
+ */
+const bunLockSources = (text: string): Set<string> => {
+  if (text === "") {
+    return new Set();
+  }
+  const packages = lockPackages(text);
+  if (packages === undefined) {
+    return new Set([text]);
+  }
+  return new Set(
+    packages.flatMap(({ path, registry, spec, version, workspace }) =>
+      workspace ||
+      (version !== undefined &&
+        PLAIN_VERSION.test(version) &&
+        (registry === undefined || registry === ""))
+        ? []
+        : [`${path} ${JSON.stringify(spec)} ${JSON.stringify(registry)}`],
+    ),
+  );
+};
+
+/**
+ * Flags a lockfile or package.json with an object holding the same key twice:
+ * bun reads the first, the gate's parsers the last, so what the gate checks
+ * would not be what bun installs. Text the scan can't finish is held too.
+ */
+const duplicateKeyFindings = (file: ChangedContent): Finding[] => {
+  if (file.after === undefined) {
+    return [];
+  }
+  let duplicated: boolean;
+  try {
+    duplicated = hasDuplicateKey(file.after);
+  } catch {
+    duplicated = true;
+  }
+  return duplicated
+    ? [
+        finding(
+          file.path,
+          "install-script",
+          "It has the same key twice in one object, or a comment or single quote bun never writes, which bun and the gate may read differently.",
+          new Bun.CryptoHasher("sha256").update(file.after).digest("hex"),
+        ),
+      ]
+    : [];
+};
+
+/**
+ * Flags a change to `patchedDependencies`, which has `bun install` apply a
+ * patch file to a dependency's code (none is patched today).
+ */
+const patchedDependencyFindings = (
+  file: ChangedContent,
+  read: (text: string) => Record<string, unknown> | undefined,
+): Finding[] => {
+  const patched = (text: string | undefined) =>
+    JSON.stringify(read(text ?? "{}")?.patchedDependencies ?? null);
+  return patched(file.before) === patched(file.after)
+    ? []
+    : [
+        finding(
+          file.path,
+          "install-script",
+          "It changes which dependencies bun install patches, and with what.",
+          JSON.stringify([patched(file.before), patched(file.after)]),
+        ),
+      ];
+};
+
+/**
+ * The files `patchedDependencies` in `lock`, the root `bun.lock`, names: the
+ * patches `bun install` applies, which change a dependency's code.
+ */
+export const patchFilesOf = (lock: string | undefined): string[] => {
+  const patched = bunLock(lock ?? "")?.patchedDependencies;
+  return typeof patched === "object" && patched !== null
+    ? Object.values(patched)
+        .filter((path): path is string => typeof path === "string")
+        // As git spells it: `./patches/x.patch` and `patches//x.patch` are
+        // `patches/x.patch`.
+        .map((path) => posix.normalize(path))
+    : [];
+};
+
+/**
+ * Whether `path`, from `patchFilesOf`, names a file in the repository the
+ * way git does: relative, and inside it. `../<checkout>/patches/x.patch` is
+ * the same file to bun but never matches the path git reports a change to.
+ */
+const isPlainPatchPath = (path: string): boolean =>
+  !path.startsWith("/") && !path.split("/").includes("..");
+
+/**
+ * Flags a change to a file `patchedDependencies` names. A patch named by a
+ * path whose changes the gate can't see is held on every pull request until
+ * the lockfile names it plainly.
+ */
+export const patchFileFindings = (
+  paths: readonly string[],
+  patchFiles: readonly string[],
+): Finding[] => [
+  ...paths
+    .filter((path) => patchFiles.includes(path))
+    .map((path) =>
+      finding(
+        path,
+        "install-script",
+        "bun install applies it to a dependency's code.",
+        path,
+      ),
+    ),
+  ...[...new Set(patchFiles.filter((path) => !isPlainPatchPath(path)))].map(
+    (path) =>
+      finding(
+        "bun.lock",
+        "install-script",
+        "It names a patch bun install applies by an absolute path or one outside the repository, so the gate can't see changes to it.",
+        path,
+      ),
+  ),
+];
+
+const packageJsonFindings = (file: ChangedContent): Finding[] => [
+  ...duplicateKeyFindings(file),
+  ...trustedFindings(file),
+  ...patchedDependencyFindings(file, (text) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { patchedDependencies: text };
+    }
+  }),
+];
+
+const trustedFindings = (file: ChangedContent): Finding[] => {
   const before = packageJson.parse(JSON.parse(file.before ?? "{}"));
   const after = packageJson.parse(JSON.parse(file.after ?? "{}"));
   const changed =

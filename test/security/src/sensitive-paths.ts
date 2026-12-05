@@ -1,6 +1,7 @@
 import type { ChangedContent } from "./changed-content";
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
+import { hasDuplicateKey } from "./json-keys";
 import { readPolicyChange, rootOfManifest } from "./policy-changes";
 import { GENERATED } from "./unreadable-code";
 
@@ -26,9 +27,9 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
     },
     {
       glob: new Bun.Glob(
-        "{turbo.json,**/turbo.json,turbo.jsonc,**/turbo.jsonc,bunfig.toml,**/bunfig.toml,renovate.json,.gitattributes,**/.gitattributes,.gitmodules,**/.npmrc}",
+        "{turbo.json,**/turbo.json,turbo.jsonc,**/turbo.jsonc,bunfig.toml,**/bunfig.toml,renovate.json,.gitattributes,**/.gitattributes,.gitmodules,**/.npmrc,.env*,**/.env*}",
       ),
-      why: "It configures what CI runs, installs or updates.",
+      why: "It configures what CI runs, installs or updates. An .env file can point bun install at another registry.",
     },
     {
       glob: new Bun.Glob("{.cargo/**,**/.cargo/**}"),
@@ -91,58 +92,6 @@ const heldOf = (text: string | undefined, keys: readonly string[]): string => {
   } catch {
     return text;
   }
-};
-
-/**
- * Whether JSON `text` has an object with the same key twice, at any depth.
- * Text that isn't JSON throws, as `JSON.parse` would.
- */
-export const hasDuplicateKey = (text: string): boolean => {
-  // One entry per open object (its keys so far) or array (`undefined`).
-  const open: (Set<string> | undefined)[] = [];
-  let keyNext = false;
-  let at = 0;
-  while (at < text.length) {
-    const char = text[at];
-    if (char === '"') {
-      const end = stringEnd(text, at);
-      const keys = open.at(-1);
-      if (keyNext && keys !== undefined) {
-        const key: string = JSON.parse(text.slice(at, end));
-        if (keys.has(key)) {
-          return true;
-        }
-        keys.add(key);
-        keyNext = false;
-      }
-      at = end;
-      continue;
-    }
-    if (char === "{") {
-      open.push(new Set());
-      keyNext = true;
-    } else if (char === "[") {
-      open.push(undefined);
-    } else if (char === "}" || char === "]") {
-      open.pop();
-    } else if (char === ",") {
-      keyNext = open.at(-1) !== undefined;
-    }
-    at += 1;
-  }
-  return false;
-};
-
-/** The offset just past the JSON string that starts at `start`. */
-const stringEnd = (text: string, start: number): number => {
-  for (let at = start + 1; at < text.length; at += 1) {
-    if (text[at] === "\\") {
-      at += 1;
-    } else if (text[at] === '"') {
-      return at + 1;
-    }
-  }
-  throw new SyntaxError("Unterminated string in JSON");
 };
 
 /**

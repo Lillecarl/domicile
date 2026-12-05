@@ -29,7 +29,12 @@ import {
   policyFindings,
   sensitivePathFindings,
 } from "./sensitive-paths";
-import { SUPPLY_CHAIN_FILES, supplyChainFindings } from "./supply-chain";
+import {
+  patchFileFindings,
+  patchFilesOf,
+  SUPPLY_CHAIN_FILES,
+  supplyChainFindings,
+} from "./supply-chain";
 import { unreadableCodeFindings } from "./unreadable-code";
 import { useFindings } from "./use-findings";
 import { readsUses, usesInFile } from "./uses";
@@ -110,7 +115,26 @@ export const findingsBetween = async (
         await changedContents(
           from,
           to,
-          files.filter((file) => SUPPLY_CHAIN_FILES.match(file.path)),
+          files.flatMap(({ oldPath, path }) =>
+            // A lockfile or manifest renamed away is checked at its old
+            // path, as removed.
+            [path, ...(oldPath === undefined ? [] : [oldPath])]
+              .filter((at) => SUPPLY_CHAIN_FILES.match(at))
+              .map((at) => ({ path: at })),
+          ),
+        ),
+      ),
+      // The patches `bun install` applies, as the root lockfile names them
+      // before or after the change.
+      ...patchFileFindings(
+        files.flatMap(({ oldPath, path }) =>
+          oldPath === undefined ? [path] : [path, oldPath],
+        ),
+        (await changedContents(from, to, [{ path: "bun.lock" }])).flatMap(
+          ({ after, before }) => [
+            ...patchFilesOf(after),
+            ...patchFilesOf(before),
+          ],
         ),
       ),
       ...engineFootprintFindings(

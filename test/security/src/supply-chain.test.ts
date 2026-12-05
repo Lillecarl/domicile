@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
-import { supplyChainFindings } from "./supply-chain";
+import {
+  patchFileFindings,
+  patchFilesOf,
+  supplyChainFindings,
+} from "./supply-chain";
 
 const flagged = (
   files: readonly { path: string; before?: string; after?: string }[],
@@ -10,10 +14,175 @@ const json = (value: unknown) => JSON.stringify(value);
 
 describe("supplyChainFindings", () => {
   describe("bun.lock", () => {
+    const WORKSPACES =
+      '"workspaces": { "": {}, "apps/x": {}, "platform/x": {} }';
     const lock = (packages: readonly string[]) =>
-      `{\n  "packages": {\n${packages.map((p) => `    ${p},`).join("\n")}\n  }\n}\n`;
+      `{\n  ${WORKSPACES},\n  "packages": {\n${packages.map((p) => `    ${p},`).join("\n")}\n  }\n}\n`;
     const zod = (version: string) =>
       `"zod": ["zod@${version}", "", {}, "sha512-x"]`;
+
+    it("flags a package from anywhere but npm at a plain version, under any name", () => {
+      const vite = (spec: string, registry = "") =>
+        `"vite": ["vite@${spec}", "${registry}", {}, "sha512-v"]`;
+      for (const [spec, registry] of [
+        ["https://evil.example/vite-8.3.8.tgz", ""],
+        ["github:attacker/vite#abc", ""],
+        ["file:../vite", ""],
+        ["8.3.8", "https://evil.example/npm/"],
+      ] as const) {
+        expect(
+          flagged([
+            {
+              after: lock([vite(spec, registry)]),
+              before: lock([vite("8.3.8")]),
+              path: "bun.lock",
+            },
+          ]),
+        ).toEqual(["new-dependency bun.lock"]);
+      }
+      expect(
+        flagged([
+          {
+            after: lock([
+              vite("8.4.0"),
+              '"@domicile-desktop/x": ["@domicile-desktop/x@workspace:apps/x"]',
+            ]),
+            before: lock([vite("8.3.8")]),
+            path: "bun.lock",
+          },
+        ]),
+      ).toEqual([]);
+    });
+
+    it("holds what bun install patches, and the patch files it names", () => {
+      const patched = (patches: object) =>
+        `{\n  ${WORKSPACES},\n  "patchedDependencies": ${JSON.stringify(patches)},\n  "packages": {},\n}\n`;
+      expect(
+        flagged([
+          {
+            after: patched({ "vite@8.3.8": "patches/vite.patch" }),
+            before: patched({}),
+            path: "bun.lock",
+          },
+          {
+            after: json({ patchedDependencies: { "vite@8.3.8": "p.patch" } }),
+            before: json({}),
+            path: "package.json",
+          },
+        ]),
+      ).toEqual(["install-script bun.lock", "install-script package.json"]);
+      const named = patchFilesOf(
+        patched({ "vite@8.3.8": "patches/vite.patch" }),
+      );
+      expect(
+        patchFileFindings(["patches/vite.patch", "src/a.ts"], named).map(
+          ({ path }) => path,
+        ),
+      ).toEqual(["patches/vite.patch"]);
+      expect(
+        patchFilesOf(
+          patched({
+            "a@1.0.0": "./patches/a.patch",
+            "b@1.0.0": "patches//b.patch",
+          }),
+        ),
+      ).toEqual(["patches/a.patch", "patches/b.patch"]);
+    });
+
+    it("holds a lockfile or package.json with a key twice, which bun reads first and the gate last", () => {
+      const vite = '"vite": ["vite@8.3.8", "", {}, "sha512-v"]';
+      const evil =
+        '"vite": ["vite@https://evil.example/x.tgz", "", {}, "sha512-v"]';
+      expect(
+        flagged([
+          {
+            after: `{ ${WORKSPACES}, "packages": { ${evil} }, "packages": { ${vite} } }`,
+            before: lock([vite]),
+            path: "bun.lock",
+          },
+          {
+            after: `{ "patchedDependencies": { "a@1.0.0": "x.patch" }, "patchedDependencies": null }`,
+            before: json({}),
+            path: "package.json",
+          },
+        ]),
+      ).toEqual(["install-script bun.lock", "install-script package.json"]);
+    });
+
+    it("holds a comment or single quote, which bun never writes and reads its own way", () => {
+      const vite = '"vite": ["vite@8.3.8", "", {}, "sha512-v"]';
+      const evil =
+        '"packages": { "vite": ["vite@https://evil.example/x.tgz", {}] },';
+      for (const hidden of [
+        `// note\r${evil}\r`,
+        `// note\u2028${evil}\u2028`,
+        `/* note */`,
+        `'x': 1,`,
+      ]) {
+        expect(
+          flagged([
+            {
+              after: `{ ${WORKSPACES}, ${hidden} "packages": { ${vite} } }`,
+              before: lock([vite]),
+              path: "bun.lock",
+            },
+          ]),
+        ).toContain("install-script bun.lock");
+      }
+    });
+
+    it("holds a patch named outside the repository on every change", () => {
+      const named = patchFilesOf(
+        `{ "patchedDependencies": { "a@1.0.0": "../domicile/patches/a.patch", "b@1.0.0": "/tmp/b.patch", "c@1.0.0": "patches/c.patch" } }`,
+      );
+      expect(
+        patchFileFindings(["src/a.ts"], named).map(
+          ({ path, subject }) => `${path} ${subject}`,
+        ),
+      ).toEqual([
+        "bun.lock ../domicile/patches/a.patch",
+        "bun.lock /tmp/b.patch",
+      ]);
+    });
+
+    it("reads a workspace package only by a workspace the lockfile has", () => {
+      for (const spec of [
+        "is-number@https://registry.npmjs.org/is-number/-/is-number-6.0.0.tgz?x@workspace:y",
+        "is-number@workspace:apps/nope",
+        "is-number@workspace:",
+      ]) {
+        expect(
+          flagged([
+            {
+              after: lock([`"is-number": ["${spec}", {}]`]),
+              before: lock([]),
+              path: "bun.lock",
+            },
+          ]),
+        ).toEqual(["new-dependency bun.lock", "new-dependency bun.lock"]);
+      }
+    });
+
+    it("finds a new package however the lockfile is laid out", () => {
+      expect(
+        flagged([
+          {
+            after: lock([
+              zod("4.0.0"),
+              '"is-odd":["is-odd@3.0.1","",{},"sha512-y"]',
+            ]),
+            before: lock([zod("4.0.0")]),
+            path: "bun.lock",
+          },
+        ]),
+      ).toEqual(["new-dependency bun.lock"]);
+    });
+
+    it("flags removing the lockfile", () => {
+      expect(
+        flagged([{ before: lock([zod("4.0.0")]), path: "bun.lock" }]),
+      ).toEqual(["new-dependency bun.lock"]);
+    });
 
     it("flags a package new to the lockfile", () => {
       expect(

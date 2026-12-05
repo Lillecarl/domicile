@@ -58,6 +58,8 @@ describe("sensitivePathFindings", () => {
         { path: "bunfig.toml" },
         { path: "renovate.json" },
         { path: "apps/history/.npmrc" },
+        { path: ".env" },
+        { path: "apps/history/.env.local" },
         { path: ".gitattributes" },
         { path: "apps/history/src/.gitattributes" },
       ]).map((finding) => finding.path),
@@ -66,6 +68,8 @@ describe("sensitivePathFindings", () => {
       "bunfig.toml",
       "renovate.json",
       "apps/history/.npmrc",
+      ".env",
+      "apps/history/.env.local",
       ".gitattributes",
       "apps/history/src/.gitattributes",
     ]);

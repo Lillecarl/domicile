@@ -1192,7 +1192,23 @@ export const scriptUses = (
     name: string,
   ): boolean =>
     globalNamed(path).split(".")[0] === name &&
-    (path[0] !== name || !isLocal(rootOf(node)));
+    (path[0] !== name ||
+      !isLocal(rootOf(node)) ||
+      importsWhole(name, name === "Bun" ? ["bun"] : [...PROCESS]));
+
+  /**
+   * Whether the file binds `name` to a namespace or default import of one of
+   * `sources`: `import Bun from "bun"` is the module itself under the
+   * global's own name, not a binding that shadows it.
+   */
+  const importsWhole = (name: string, sources: readonly string[]): boolean => {
+    const from = file.imports.get(name);
+    return (
+      from !== undefined &&
+      (from.name === "*" || from.name === "default") &&
+      sources.includes(from.source)
+    );
+  };
 
   /**
    * Uses of handing `name`, one of `ALIASED`, on whole, where a reader can't
@@ -1422,8 +1438,12 @@ export const scriptUses = (
     }
     const [root = "", ...rest] = path;
     const imported = global(root) ? undefined : file.imports.get(root);
-    if (imported !== undefined && PROCESS.has(imported.source)) {
-      // `import { env }`, or `import process` then `process.env`.
+    if (
+      imported !== undefined &&
+      (PROCESS.has(imported.source) || imported.source === "bun")
+    ) {
+      // `import { env }`, or `import process` then `process.env`; `bun`'s
+      // likewise.
       return imported.name === "env"
         ? rest.length === 0
         : rest.length === 1 && rest[0] === "env";
@@ -3715,10 +3735,10 @@ export const scriptUses = (
   /** Uses a `Bun.$` or imported `$` template makes. */
   const tagged = (node: Node) => {
     const tag = unwrap(child(node, "tag"));
-    const path = pathOf(tag)?.join(".");
+    const path = pathOf(tag) ?? [];
     const from = importOf(tag);
     if (
-      (path === "Bun.$" && global("Bun")) ||
+      (globalNamed(path) === "Bun.$" && isGlobal(tag, path, "Bun")) ||
       (from !== undefined && from.source === "bun" && from.name === "$")
     ) {
       const quasi = child(node, "quasi");

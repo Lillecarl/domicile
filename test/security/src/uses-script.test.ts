@@ -1698,6 +1698,39 @@ describe(scriptUses, () => {
     ]);
   });
 
+  it("reads bun or process imported whole under the global's own name as the global", () => {
+    expect(
+      read(
+        [
+          'import Bun from "bun";',
+          'Bun.spawnSync(["x"]);',
+          "Bun.env.HOME;",
+          "Bun.$`ls`;",
+          'Bun.FFI.dlopen("l", {});',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "programs x",
+      "env HOME",
+      "programs ls",
+      'eval Bun.FFI.dlopen("l", {})',
+    ]);
+    expect(
+      read(
+        [
+          'import * as b from "bun";',
+          "b.env.HOME;",
+          "b.$`ls`;",
+          'import * as process from "node:process";',
+          'process.binding("x");',
+        ].join("\n"),
+      ),
+    ).toEqual(["env HOME", "programs ls", "eval process.binding"]);
+    expect(read("const Bun = { env: {} };\nBun.env.HOME;\nexport {};")).toEqual(
+      [],
+    );
+  });
+
   it("reads a harmless Bun member handed on as code, as any shared object is", () => {
     expect(
       read(

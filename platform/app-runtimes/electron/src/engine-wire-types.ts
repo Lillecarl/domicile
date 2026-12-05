@@ -108,6 +108,8 @@ export type ElectronRequest =
       window: number;
     }
   | {
+      /** Whether, as the app last heard, one of its pages had the keyboard. The engine refuses the request if none has it now: the app asked for a keyboard it had already lost, before it heard so. */
+      focused: boolean;
       type: "focus_window";
       /** The window, numbered by the host from 1. */
       window: number;

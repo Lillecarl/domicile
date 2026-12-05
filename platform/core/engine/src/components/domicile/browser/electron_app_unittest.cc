@@ -509,7 +509,7 @@ TEST_F(ElectronAppTest, RequestsReachTheDesksWindow) {
   desk_.calls.clear();
 
   app_->Take(R"({"type":"load_url","window":1,"url":"https://a.test/x"})");
-  app_->Take(R"({"type":"focus_window","window":1})");
+  app_->Take(R"({"type":"focus_window","window":1,"focused":false})");
   app_->Take(R"({"type":"close_window","window":1})");
   app_->Take(R"({"type":"destroy_window","window":1})");
 
@@ -517,10 +517,52 @@ TEST_F(ElectronAppTest, RequestsReachTheDesksWindow) {
                                 "ask to close 10", "close 10"}));
 }
 
+// Claude Desktop focuses its page while it still thinks it has the keyboard.
+// Asked just after the user picked another tab in its group, before the app
+// heard so, the request would take the window back.
+TEST_F(ElectronAppTest, AFocusRequestForAKeyboardAlreadyLostIsRefused) {
+  Hello();
+  app_->Take(R"({"type":"open_window","window":1,"url":"https://a.test/"})");
+  desk_.pages.at("10").state.Run(ElectronPageState{.focused = true});
+  desk_.pages.at("10").state.Run(ElectronPageState{.focused = false});
+  desk_.calls.clear();
+
+  app_->Take(R"({"type":"focus_window","window":1,"focused":true})");
+
+  EXPECT_TRUE(desk_.calls.empty());
+}
+
+TEST_F(ElectronAppTest, AnAppWithTheKeyboardMovesItBetweenItsWindows) {
+  Hello();
+  app_->Take(R"({"type":"open_window","window":1,"url":"https://a.test/"})");
+  app_->Take(R"({"type":"open_window","window":2,"url":"https://a.test/"})");
+  desk_.pages.at("11").state.Run(ElectronPageState{.focused = true});
+  desk_.calls.clear();
+
+  // The app has not heard yet that window 2 took the keyboard from window 1.
+  app_->Take(R"({"type":"focus_window","window":1,"focused":true})");
+
+  EXPECT_EQ(desk_.calls, Lines{"focus 10"});
+}
+
+// As a tray click shows the window of an app that knows it is in the
+// background.
+TEST_F(ElectronAppTest, AnAppThatHeardItLostTheKeyboardMayAskForIt) {
+  Hello();
+  app_->Take(R"({"type":"open_window","window":1,"url":"https://a.test/"})");
+  desk_.pages.at("10").state.Run(ElectronPageState{.focused = true});
+  desk_.pages.at("10").state.Run(ElectronPageState{.focused = false});
+  desk_.calls.clear();
+
+  app_->Take(R"({"type":"focus_window","window":1,"focused":false})");
+
+  EXPECT_EQ(desk_.calls, Lines{"focus 10"});
+}
+
 TEST_F(ElectronAppTest, ARequestForAWindowNotOpenIsRefused) {
   Hello();
 
-  app_->Take(R"({"type":"focus_window","window":4})");
+  app_->Take(R"({"type":"focus_window","window":4,"focused":false})");
 
   EXPECT_EQ(sent_, Lines{"{\"type\":\"window_refused\",\"why\":\"window 4 "
                          "is not open\",\"window\":4}\n"});
@@ -545,7 +587,7 @@ TEST_F(ElectronAppTest, AWindowGoneFromTheListIsClosed) {
   sent_.clear();
 
   app_->Listed({});
-  app_->Take(R"({"type":"focus_window","window":1})");
+  app_->Take(R"({"type":"focus_window","window":1,"focused":false})");
 
   EXPECT_EQ(sent_,
             (Lines{"{\"type\":\"window_closed\",\"window\":1}\n",
@@ -2288,7 +2330,7 @@ TEST_F(ElectronAppTest, AnAllowedHeldWindowBecomesTheAppsWindow) {
   app_->Take(
       R"({"type":"window_open_answer","ask":1,"action":"allow","window":2,)"
       R"json("preload":"p()","hidden":true})json");
-  app_->Take(R"({"type":"focus_window","window":2})");
+  app_->Take(R"({"type":"focus_window","window":2,"focused":false})");
 
   EXPECT_EQ(desk_.calls,
             (Lines{"adopt popup as com.anthropic.Claude with p() hidden",

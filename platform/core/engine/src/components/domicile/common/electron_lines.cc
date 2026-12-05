@@ -583,7 +583,8 @@ bool ReadFields(const base::DictValue& dict, RequestLoadUrl& out, Path& at) {
 }
 
 bool ReadFields(const base::DictValue& dict, RequestFocusWindow& out, Path& at) {
-  return Required(dict, "window", out.window, at);
+  return Required(dict, "focused", out.focused, at) &&
+         Required(dict, "window", out.window, at);
 }
 
 bool ReadFields(const base::DictValue& dict, RequestGoToIndex& out, Path& at) {

@@ -25,6 +25,7 @@
 #include "chrome/browser/domicile/domicile_desk_pointer.h"
 #include "components/domicile/browser/agent_clipboards.h"
 #include "components/domicile/browser/agent_input_lines.h"
+#include "components/domicile/browser/agent_seat_takeover.h"
 #include "components/domicile/browser/control_channel.h"
 #include "components/domicile/browser/keyboard_layout.h"
 #include "components/domicile/browser/web_view_guest.h"
@@ -234,7 +235,8 @@ class AgentSeatsInPages : public ui::EventObserver {
     env->AddEventObserver(
         this, env,
         {ui::EventType::kMouseMoved, ui::EventType::kMouseDragged,
-         ui::EventType::kMousePressed, ui::EventType::kKeyPressed});
+         ui::EventType::kMousePressed, ui::EventType::kTouchPressed,
+         ui::EventType::kKeyPressed});
   }
 
   static AgentSeatsInPages& Get() {
@@ -300,6 +302,13 @@ class AgentSeatsInPages : public ui::EventObserver {
       return true;
     }
     return false;
+  }
+
+  // The user's own key reached `page` (WebViewGuest's PersonKeyedCallback): a
+  // key the page gets, not the shell's chord or a modifier on the way to one,
+  // as when focus passes over a window.
+  void PersonKeyed(content::WebContents& page) {
+    PersonUsed(PersonInput::kKeyDelivered, BrowserWindowOfPage(&page));
   }
 
  private:
@@ -897,45 +906,48 @@ class AgentSeatsInPages : public ui::EventObserver {
     if (event.IsLocatedEvent()) {
       users_pointer_ = ShellPointOf(*event.AsLocatedEvent());
     }
-    const bool pressed = event.type() == ui::EventType::kMousePressed;
-    // The user's own press or key takes the window's file requests back from
-    // any agent, whether or not an agent seat is here now.
-    if (pressed) {
-      NoteInputIn(UsersPointerWindow(), std::nullopt);
-    } else if (event.type() == ui::EventType::kKeyPressed) {
-      content::WebContents* shell = DeskShellContents();
-      content::WebContents* users = content::DomicileUsersFocusedPage(shell);
-      if (users != nullptr && users != shell) {
-        NoteInputIn(BrowserWindowOfPage(users), std::nullopt);
-      }
-    }
-    if (seats_.empty() || !tell_) {
-      return;
-    }
-    if (event.IsMouseEvent()) {
-      const std::string window = UsersPointerWindow();
-      if (window.empty()) {
+    switch (event.type()) {
+      case ui::EventType::kMousePressed:
+      case ui::EventType::kTouchPressed: {
+        // The user's own press takes the window's file requests back from
+        // any agent, whether or not an agent seat is here now.
+        const std::string window = UsersPointerWindow();
+        NoteInputIn(window, std::nullopt);
+        PersonUsed(PersonInput::kPressed, window);
         return;
       }
-      for (auto& [id, seat] : seats_) {
-        const bool pointing = seat.pointing == window;
-        const bool typing = pressed && seat.typing_window == window;
-        if (pointing || typing) {
-          PersonIn(id, seat, window, typing);
+      case ui::EventType::kMouseMoved:
+      case ui::EventType::kMouseDragged:
+        if (!seats_.empty()) {
+          PersonUsed(PersonInput::kPointerMoved, UsersPointerWindow());
         }
+        return;
+      case ui::EventType::kKeyPressed: {
+        // So does their key, though only a key the page gets takes the
+        // window from an agent: see PersonKeyed.
+        content::WebContents* shell = DeskShellContents();
+        content::WebContents* users = content::DomicileUsersFocusedPage(shell);
+        if (users != nullptr && users != shell) {
+          NoteInputIn(BrowserWindowOfPage(users), std::nullopt);
+        }
+        return;
       }
-      return;
+      default:
+        NOTREACHED() << "observed only the events above";
     }
-    content::WebContents* shell = DeskShellContents();
-    content::WebContents* users = content::DomicileUsersFocusedPage(shell);
-    const std::string window =
-        users && users != shell ? BrowserWindowOfPage(users) : "";
-    if (window.empty()) {
+  }
+
+  // The user's `input` reached browser window `window`, or none: each agent
+  // seat there loses what it takes (TakenBy).
+  void PersonUsed(PersonInput input, const std::string& window) {
+    if (window.empty() || !tell_) {
       return;
     }
     for (auto& [id, seat] : seats_) {
-      if (seat.typing_window == window) {
-        PersonIn(id, seat, window, /*keyboard=*/true);
+      const std::optional<Takeover> taken =
+          TakenBy(input, seat.pointing == window, seat.typing_window == window);
+      if (taken) {
+        PersonIn(id, seat, window, taken->keyboard);
       }
     }
   }
@@ -986,9 +998,18 @@ void StartAgentInput() {
          blink::DragOperationsMask allowed) {
         return AgentSeatsInPages::Get().TakeDrag(source, data, allowed);
       }));
+  content::SetDomicileAgentsPopupTest(
+      base::BindRepeating([](content::WebContents* page) {
+        WebViewGuest* guest = WebViewGuest::FromWebContents(page);
+        return guest != nullptr && guest->agent_drove_last();
+      }));
   content::SetDomicileClipboardChooser(
       base::BindRepeating([](content::RenderFrameHost& frame) {
         return AgentSeatsInPages::Get().ClipboardFor(frame);
+      }));
+  WebViewGuest::SetPersonKeyed(
+      base::BindRepeating([](content::WebContents& page) {
+        AgentSeatsInPages::Get().PersonKeyed(page);
       }));
 }
 

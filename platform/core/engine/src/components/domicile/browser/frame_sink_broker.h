@@ -31,7 +31,6 @@
 #include "mojo/public/cpp/bindings/remote_set.h"
 #include "ui/gfx/color_space.h"
 #include "ui/gfx/geometry/size.h"
-#include "ui/gfx/gpu_fence_handle.h"
 
 namespace viz {
 class HostFrameSinkManager;
@@ -265,10 +264,6 @@ class FrameSinkBroker : public mojom::FrameSinkBroker {
   void SubmitBuffer(const viz::FrameSinkId& frame_sink_id,
                     uint64_t buffer_id,
                     const gfx::Rect& damage) override;
-  void FenceBuffer(const viz::FrameSinkId& frame_sink_id,
-                   uint64_t buffer_id,
-                   gfx::GpuFenceHandle fence,
-                   FenceBufferCallback callback) override;
   void DestroyBuffer(const viz::FrameSinkId& frame_sink_id,
                      uint64_t buffer_id,
                      const std::vector<gpu::SyncToken>& read_done) override;

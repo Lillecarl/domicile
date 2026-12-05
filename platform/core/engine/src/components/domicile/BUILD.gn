@@ -1473,6 +1473,14 @@ source_set("agent_clipboards") {
   deps = [ "//ui/base/clipboard" ]
 }
 
+# What the person's own input in a browser window takes from an agent seat.
+source_set("agent_seat_takeover") {
+  sources = [
+    "browser/agent_seat_takeover.cc",
+    "browser/agent_seat_takeover.h",
+  ]
+}
+
 # The control channel's agent seat messages, its own target for
 # :input_method_lines' reason.
 source_set("agent_input_lines") {
@@ -2085,6 +2093,7 @@ source_set("unit_tests") {
     "browser/identity_dialog_unittest.cc",
     "browser/agent_clipboards_unittest.cc",
     "browser/agent_input_lines_unittest.cc",
+    "browser/agent_seat_takeover_unittest.cc",
     "browser/input_method_lines_unittest.cc",
     "browser/line_framer_unittest.cc",
     "browser/memory_stall_unittest.cc",
@@ -2197,6 +2206,7 @@ source_set("unit_tests") {
     ":identity_dialog",
     ":agent_clipboards",
     ":agent_input_lines",
+    ":agent_seat_takeover",
     ":input_method_lines",
     ":keyboard_layout",
     ":line_framer",
@@ -2239,6 +2249,7 @@ source_set("unit_tests") {
     "//components/domicile/engine:broker_socket_unit_tests",
     "//components/domicile/engine:buffer_color_unit_tests",
     "//components/domicile/engine:event_queue_unit_tests",
+    "//components/domicile/engine:fence_waits_unit_tests",
     "//components/domicile/engine:probe_wait_unit_tests",
     "//components/domicile/engine:surface_alpha_unit_tests",
     "//components/domicile/engine:surface_crop_unit_tests",

@@ -190,6 +190,12 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     app's. A picture past the engine's 2 MB URL limit throws.
 - **`loadURL`, `loadFile`, title, show, focus and close** map to existing
   window requests.
+  - **Focus:** `focus_window` says whether the app last heard one of its
+    pages had the keyboard. The engine refuses it if so and none has it now:
+    the app asked before it heard the user moved on, as Claude Desktop does
+    just after the user picks another tab in its group. xdg-activation drops
+    a native window's request from before the keyboard last moved the same
+    way.
   - **Title:** a window has its own title, which the desktop shows (the
     shell's tab, capture tools) over its page's: `title` with `open_window`,
     then `set_title {window, title}` on `setTitle` and on each page title the

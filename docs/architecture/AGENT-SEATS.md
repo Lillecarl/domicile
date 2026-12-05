@@ -95,24 +95,42 @@ it does to a client. It asks the browser instead:
   that an agent first clicks into, on a workspace nobody is looking at, is
   laid out only once the agent's keyboard follows that click, so that first
   click by ref still misses.
+- A popup an agent's input opens, such as a `<select>`'s list, grabs nothing
+  of the user's: no mouse capture, and the shell's view hands it none of the
+  user's keys (patch 0311). Upstream's grab sent the user's next click
+  anywhere to the popup, which only closed it and focused the agent's page.
+  The agent's keys still reach it through its page. Upstream still closes
+  it when the user presses in its page, when its page loses a focus the
+  user gave it, or when another popup opens over the same shell.
 - A drag that starts from an agent's press is carried page to page by the
   browser, never as a platform drag that would move the user's pointer
   (patch 0277).
 - The browser answers each ask with `agent_input_reached`: the window it
   reached, or why it refused. The compositor holds the agent's next steps
   until it does, so the agent's tool call answers with the real outcome.
-- The person wins here too. The browser watches the user's own pointer and
-  keys; a press or key in a window an agent holds is reported with
-  `person_in_agents_window`, and the compositor takes it from the agent, as
-  it does for a client window.
+- The person wins here too. The browser watches the user's own presses and
+  the keys a page gets (`WebViewGuest`'s `KeyDelivered`); one in a window an
+  agent holds is reported with `person_in_agents_window`, and the compositor
+  takes it from the agent, as it does for a client window. Their pointer
+  moving over it takes nothing (`TakenBy` in
+  `components/domicile/browser/agent_seat_takeover.h`).
 
 ### Taking over
 
-- The user wins. Their click or key in a window an agent holds moves it to
-  the user's seat at once. Any agent's next raw call there, or in its
-  popups, fails with "the user took over this window"; refs keep working.
-  Focusing another window of the same app only moves the agent's keyboard
-  off; it takes nothing.
+- The user wins, on real use only. Their click, touch, or key the window
+  gets moves it to the user's seat at once. Any agent's next raw call there,
+  or in its popups, fails with "the user took over this window"; refs keep
+  working.
+- Focus alone takes nothing. The shell's focus moving onto a native window
+  an agent is in leaves the user's keyboard waiting outside the app, so the
+  agent keeps it; their first key that isn't a modifier or a repeat, or
+  their press, sends it in. Alt-Tab passing over a window, or the shell's
+  own chords, take nothing. The keyboard also goes in once the agent leaves.
+- The user's pointer moving or scrolling over a native window moves the
+  agent's pointer off while it is there, since a client has one pointer
+  focus, but takes nothing. Agent refs survive the scroll: a browser ref is
+  scrolled into view and measured when the agent acts on it, and an app ref
+  is an AT-SPI action.
 - A taken window is recorded on the seat it was taken from, so it frees up
   when that agent leaves or the window closes.
 - **Give back** returns it. **Take over** in the bar pill's list does the
@@ -147,8 +165,7 @@ An agent refused a window the user is in, or took, asks for it:
   it back. Until then a native window is lent: the user's pointer passes
   over it without entering it, so the agent's pointer keeps it, and their
   click there only takes it back. A browser window isn't: the browser takes
-  the agent's input apart from the user's, and the user's pointer there
-  still moves the agent's off.
+  the agent's input apart from the user's.
 
 ### Clipboard
 

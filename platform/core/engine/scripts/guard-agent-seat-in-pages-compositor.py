@@ -28,13 +28,16 @@ import guard_browser_profiles
 # The desk's keymap: the keys qwerty has a and b on type b and a. The agent's
 # keys are chosen on it, as the compositor chooses them on the desk's, and the
 # engine's own layout engine, headless, is a qwerty stub that refuses it, as a
-# nested engine's holds the host seat's keymap instead.
+# nested engine's holds the host seat's keymap instead. Down and Return are
+# where qwerty has them, for guard-agent-popup.sh's <select>.
 KEYMAP = """xkb_keymap {
   xkb_keycodes "guard" {
     minimum = 8;
     maximum = 255;
     <AC01> = 38;
     <AB05> = 56;
+    <DOWN> = 116;
+    <RTRN> = 36;
   };
   xkb_types "guard" {
     virtual_modifiers NumLock;
@@ -47,6 +50,8 @@ KEYMAP = """xkb_keymap {
   xkb_symbols "guard" {
     key <AC01> { type = "ONE_LEVEL", [ b ] };
     key <AB05> { type = "ONE_LEVEL", [ a ] };
+    key <DOWN> { type = "ONE_LEVEL", [ Down ] };
+    key <RTRN> { type = "ONE_LEVEL", [ Return ] };
   };
 };
 """

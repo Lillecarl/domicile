@@ -197,8 +197,12 @@ struct RequestLoadUrl {
                          const RequestLoadUrl&) = default;
 };
 
-// win.focus.
+// win.focus, and webContents.focus.
 struct RequestFocusWindow {
+  // Whether, as the app last heard, one of its pages had the keyboard. The
+  // engine refuses the request if none has it now: the app asked for a keyboard
+  // it had already lost, before it heard so.
+  bool focused = false;
   // The window, numbered by the host from 1.
   int32_t window = 0;
 

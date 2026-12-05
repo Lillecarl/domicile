@@ -4,6 +4,7 @@ import { PopupBoundary } from "@domicile-desktop/sdk-component-library/PopupBoun
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef } from "react";
 
+import type { Press } from "./handed-drag";
 import { seenAt, seenClip, seenStyles } from "./overview/seen-styles";
 import type { Seen } from "./overview/sight";
 import type { Spot } from "./pointer-warp";
@@ -46,6 +47,14 @@ type Props = {
    * tell a real pointer move from a window appearing under a still pointer.
    */
   onHover: (at: Spot) => void;
+  /**
+   * Takes a press made with Meta held from the window and starts its grab
+   * there, resizing if Shift was held too, or `undefined` for a window that
+   * has no grab. Meta mounts the
+   * grab sheets only once the shell draws, so a press made with Meta, or
+   * just after it, can land on the window first.
+   */
+  onModifierPress: ((press: Press, resizes: boolean) => void) | undefined;
   /**
    * Called on every press in this window, even when it is already active:
    * focus follows the cursor, but only a press raises the window. Also on
@@ -100,6 +109,7 @@ export const WindowFrame = ({
   frame,
   motion,
   onHover,
+  onModifierPress,
   onReach,
   revealedFrom,
   rewound,
@@ -135,7 +145,20 @@ export const WindowFrame = ({
       className={screenClipStyles}
       ref={element}
       {...{ [WINDOW_FRAME]: "" }}
+      // Capture phase, before an `<app>` sends the press to its client.
+      onContextMenuCapture={(event) => {
+        if (event.metaKey && onModifierPress !== undefined) {
+          event.preventDefault();
+        }
+      }}
       onPointerDown={onReach}
+      onPointerDownCapture={(event) => {
+        if (event.metaKey && onModifierPress !== undefined) {
+          event.preventDefault();
+          const { button, clientX, clientY, pointerId, shiftKey } = event;
+          onModifierPress({ button, clientX, clientY, pointerId }, shiftKey);
+        }
+      }}
       // `pointerover` bubbles from whichever part the pointer entered.
       onPointerOver={(event) => {
         onHover([event.clientX, event.clientY]);

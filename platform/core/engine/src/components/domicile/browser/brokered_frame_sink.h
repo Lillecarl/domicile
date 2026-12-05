@@ -34,7 +34,6 @@
 #include "ui/gfx/color_space.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
-#include "ui/gfx/gpu_fence_handle.h"
 #include "ui/gfx/gpu_memory_buffer_handle.h"
 
 namespace gpu {
@@ -148,12 +147,6 @@ class BrokeredFrameSink : public viz::HostFrameSinkClient,
   // Submits a frame showing `buffer_id`. False if there is no such buffer, or
   // no surface to submit to yet.
   bool SubmitBuffer(uint64_t buffer_id, const gfx::Rect& damage);
-
-  // Makes the GPU wait for `fence` before reading `buffer_id`, and returns the
-  // verified sync token a frame showing it must carry. Nullopt if there is no
-  // such buffer or no GPU.
-  std::optional<gpu::SyncToken> FenceBuffer(uint64_t buffer_id,
-                                            gfx::GpuFenceHandle fence);
 
   // Drops an imported buffer and its SharedImage, which this holds the only
   // reference to. Viz draws a fallback image over any frame still showing it,

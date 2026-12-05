@@ -10,13 +10,17 @@
 //! - An agent can't point into a client the user's pointer or keyboard is in,
 //!   nor type into one the user's keyboard is in. It is told so, and acts by
 //!   ref instead.
-//! - The user wins. Their pointer entering a client takes it from the
-//!   agent's pointer, and their keyboard entering one takes it from the
-//!   agent's pointer and keyboard both, before the user's seat says `enter`.
-//!   The window the agent typed in, if that is the window the user's
-//!   keyboard went to, is then taken: every agent is refused it and its
-//!   popups until the shell gives it back (`ChromeMessage::GiveBack`), or
-//!   the agent it was taken from leaves.
+//! - The user wins, on real use. Their pointer entering a client takes it
+//!   from the agent's pointer. Their key, press or touch there takes it from
+//!   the agent's pointer and keyboard both, before the user's seat says
+//!   `enter`. The window the agent typed in, if that is the window the user
+//!   used, is then taken: every agent is refused it and its popups until the
+//!   shell gives it back (`ChromeMessage::GiveBack`), or the agent it was
+//!   taken from leaves.
+//! - Focus alone takes nothing. The shell's focus moving into a client an
+//!   agent is in leaves the user's keyboard waiting outside it until they key
+//!   or press there, so focus passing over a window, as Alt-Tab's does,
+//!   leaves the agent typing.
 //! - A window that closes leaves every seat.
 //! - The shell hears every agent seat (`HostMessage::Seats`) to draw them.
 //!
@@ -133,6 +137,14 @@ pub struct AgentSeats {
     /// When the user last said not now to each agent session asking for
     /// each window.
     turned_away: HashMap<(u32, String), Instant>,
+    /// Where the shell sent the user's keyboard, into an app an agent is in.
+    /// It waits there, outside the app, until the user keys or presses in it:
+    /// focus passing over takes nothing. See
+    /// [`DomicileCompositor::the_users_keyboard_goes_to`].
+    users_keyboard_waits: Option<WlSurface>,
+    /// The window the user handed an agent that the user's pointer passes
+    /// over, which their press there takes back.
+    users_pointer_passes: Option<String>,
 }
 
 /// An agent asking the user for a window, until they answer.
@@ -545,6 +557,11 @@ impl DomicileCompositor {
         self.agent_pointer_leaves(&pointer);
         self.seat_state.remove_seat(&agent.seat);
         debug!(session, "an agent's seat went with its session");
+        // The user's keyboard waiting on the app goes in, unless another
+        // agent is still there.
+        if let Some(waiting) = self.agent_seats.users_keyboard_waits.take() {
+            self.the_users_keyboard_goes_to(Some(waiting));
+        }
         self.activate(self.seat.get_keyboard().unwrap().current_focus().as_ref());
         self.tell_the_chromes_the_seats(false);
     }
@@ -593,6 +610,97 @@ impl DomicileCompositor {
             }
         }
         self.tell_the_chromes_the_seats(false);
+    }
+
+    /// The shell gives the user's keyboard to `surface`, or to nothing. Into
+    /// an app an agent is in, it waits outside the app, so the agent keeps it,
+    /// until the user keys or presses there ([`Self::the_person_acts_in`]):
+    /// focus moving over a window on its way elsewhere, as Alt-Tab's does,
+    /// takes nothing.
+    pub fn the_users_keyboard_goes_to(&mut self, surface: Option<WlSurface>) {
+        let waits = surface.as_ref().is_some_and(|surface| {
+            surface.client().is_some_and(|client| {
+                self.agent_seats.seats.values().any(|agent| {
+                    let (keyboard, pointer) = agent.devices();
+                    [keyboard.current_focus(), pointer.current_focus()]
+                        .into_iter()
+                        .flatten()
+                        .any(|on| on.client().as_ref() == Some(&client))
+                })
+            })
+        });
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let serial = SERIAL_COUNTER.next_serial();
+        if waits {
+            debug!("the user's keyboard waits outside an app an agent is in");
+            self.agent_seats.users_keyboard_waits = surface;
+            keyboard.set_focus(self, None, serial);
+        } else {
+            self.agent_seats.users_keyboard_waits = None;
+            if let Some(surface) = &surface {
+                self.yield_to_the_person(surface, true);
+            }
+            keyboard.set_focus(self, surface, serial);
+        }
+    }
+
+    /// The user pressed evdev key `keycode`, which the shell sent the app it
+    /// gave their keyboard. A key that types or runs a shortcut there takes
+    /// the app from an agent the user's keyboard waits on. A modifier, or a
+    /// key already down, takes nothing: it is on its way past, as Alt is in
+    /// Alt-Tab.
+    pub fn the_person_keys(&mut self, keycode: u32) {
+        let Some(waiting) = self.agent_seats.users_keyboard_waits.clone() else {
+            return;
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let key: Keycode = (keycode + 8).into();
+        let passing = keyboard.pressed_keys().contains(&key)
+            || keyboard.with_xkb_state(self, |context| {
+                let xkb = context.xkb().lock().unwrap();
+                xkb.raw_syms_for_key_in_layout(key, xkb.active_layout())
+                    .iter()
+                    .any(|sym| sym.is_modifier_key())
+            });
+        if !passing {
+            self.the_person_acts_in(&waiting);
+        }
+    }
+
+    /// The user pressed the pointer's button: in the app under it, or in the
+    /// window they handed an agent that it passes over, which takes it back.
+    pub fn the_person_presses(&mut self) {
+        let lent = self
+            .agent_seats
+            .users_pointer_passes
+            .as_deref()
+            .and_then(|window| self.surface_for(window));
+        if let Some(surface) = self.pointer.surface.clone().or(lent) {
+            self.the_person_acts_in(&surface);
+        }
+    }
+
+    /// The user's pointer passes over window `app_id`, which they handed an
+    /// agent, without entering it; or over no such window.
+    pub fn the_users_pointer_passes(&mut self, app_id: Option<&str>) {
+        self.agent_seats.users_pointer_passes = app_id.map(|app_id| self.window_named(app_id));
+    }
+
+    /// The user keyed, pressed or touched in `surface`'s app: real use, which
+    /// takes it from any agent there ([`Self::yield_to_the_person`]). Their
+    /// keyboard, if it waits on that app, goes in.
+    pub fn the_person_acts_in(&mut self, surface: &WlSurface) {
+        self.agent_seats.users_pointer_passes = None;
+        self.yield_to_the_person(surface, true);
+        let waiting = self
+            .agent_seats
+            .users_keyboard_waits
+            .take_if(|waiting| waiting.client() == surface.client());
+        if let Some(waiting) = waiting {
+            debug!("the user's keyboard goes into the app they used");
+            let keyboard = self.seat.get_keyboard().unwrap();
+            keyboard.set_focus(self, Some(waiting), SERIAL_COUNTER.next_serial());
+        }
     }
 
     /// The user's input reached browser window `window`, which agent seat

@@ -300,6 +300,12 @@ ExtensionKeysCallback& ExtensionKeysSlot() {
   return *keys;
 }
 
+// Storage for SetPersonKeyed's callback.
+PersonKeyedCallback& PersonKeyedSlot() {
+  static base::NoDestructor<PersonKeyedCallback> keyed;
+  return *keyed;
+}
+
 // The guests' camera and microphone. See SetMediaAccess.
 MediaAccess* g_media_access = nullptr;
 
@@ -335,6 +341,13 @@ const ExtensionMenusCallback& ExtensionMenus() {
   // //chrome sets it in StartDesk, with the window host.
   CHECK(!ExtensionMenusSlot().is_null());
   return ExtensionMenusSlot();
+}
+
+// Tells the agent seats of the person's key. See SetPersonKeyed.
+const PersonKeyedCallback& PersonKeyed() {
+  // //chrome sets it in StartDesk, with the agent seats.
+  CHECK(!PersonKeyedSlot().is_null());
+  return PersonKeyedSlot();
 }
 
 // Finds an extension's key. See SetExtensionKeys.
@@ -1164,6 +1177,11 @@ void WebViewGuest::SetExtensionMenus(ExtensionMenusCallback menus) {
 }
 
 // static
+void WebViewGuest::SetPersonKeyed(PersonKeyedCallback keyed) {
+  CHECK(PersonKeyedSlot().is_null());
+  PersonKeyedSlot() = std::move(keyed);
+}
+
 void WebViewGuest::SetExtensionKeys(ExtensionKeysCallback keys) {
   CHECK(ExtensionKeysSlot().is_null());
   ExtensionKeysSlot() = std::move(keys);
@@ -2024,6 +2042,10 @@ content::KeyboardEventProcessingResult WebViewGuest::PreHandleKeyboardEvent(
   }
   if (!ui::KeycodeConverter::IsDomKeyForModifier(key)) {
     client_->KeyDelivered();
+    // An Electron app's page is no browser window, which agent seats hold.
+    if (!app_page_) {
+      PersonKeyed().Run(*guest_contents_);
+    }
   }
   return content::KeyboardEventProcessingResult::NOT_HANDLED;
 }

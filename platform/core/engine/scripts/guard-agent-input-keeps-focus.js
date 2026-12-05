@@ -10,6 +10,8 @@
 //   GUARD shell-loaded           this module ran, and the field has focus
 //   GUARD window id=…            a browser window was drawn
 //   GUARD user-input value=…     something typed into the user's field
+//   GUARD user-pressed           the user's own press reached their field.
+//                                guard-agent-popup.sh reads it.
 //   GUARD window-reached         a browser window's page took the focus
 //                                (`domicile-guest-focus`), which is what a
 //                                shell raises and focuses a window on
@@ -59,6 +61,9 @@ export const HostShell = (root, desktop) => {
   field.style.insetBlockStart = "0";
   field.style.insetInline = "0";
   field.style.blockSize = `${strip}px`;
+  field.addEventListener("pointerdown", () => {
+    say("user-pressed");
+  });
   field.addEventListener("input", () => {
     say(`user-input value=${field.value}`);
     if (field.value === "hide") {

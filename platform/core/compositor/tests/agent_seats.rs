@@ -8,8 +8,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 
 use domicile_protocol::{
-    AgentPageInput, AgentReach, ChromeMessage, EmulatedInput, HostMessage, PointerButton,
-    PortalAnswer, PortalKind, ShellCommandHelp, SystemEvent, SystemReply, SystemRequest,
+    touch::Touch, AgentPageInput, AgentReach, ChromeMessage, EmulatedInput, HostMessage,
+    PointerAxisSource, PointerButton, PortalAnswer, PortalKind, ShellCommandHelp, SystemEvent,
+    SystemReply, SystemRequest,
 };
 
 use crate::running::{Client, Compositor};
@@ -21,6 +22,9 @@ const ONE_DISPLAY: &str = r#"
 /// The evdev codes for `a` and `b`.
 const EVDEV_KEY_A: u32 = 30;
 const EVDEV_KEY_B: u32 = 48;
+
+/// The evdev code for the left Alt key.
+const EVDEV_LEFT_ALT: u32 = 56;
 
 /// The Linux code for the left mouse button.
 const BTN_LEFT: u32 = 0x110;
@@ -696,10 +700,120 @@ fn a_menu_an_agent_opens_takes_the_agents_keyboard_and_pointer() {
     );
 }
 
-/// The user focusing the window an agent types in takes it: the agent's keys
-/// stop there, and its next is refused.
+/// The user's keyboard passing over a window an agent drives, as Alt-Tab's
+/// does, takes nothing: a modifier held on the way, the focus on it and off
+/// again. The agent types there all along.
 #[test]
-fn the_user_takes_a_window_from_an_agent_by_focusing_it() {
+fn the_users_focus_passing_over_an_agents_window_takes_nothing() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let (users, other) = (desk.users.1.clone(), desk.other.1.clone());
+
+    the_user_keys(&mut desk.chrome, &users, EVDEV_LEFT_ALT, true);
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+    assert_eq!(
+        as_the_agent(&compositor, session, tap("a")),
+        None,
+        "the user's focus alone took the window"
+    );
+    the_user_focuses(&compositor, &mut desk.chrome, &users, 3);
+    the_user_keys(&mut desk.chrome, &users, EVDEV_LEFT_ALT, false);
+
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None,
+        "the user's focus passing over took the window"
+    );
+}
+
+/// The user's keyboard waiting on a window an agent drives goes in once the
+/// agent leaves.
+#[test]
+fn the_users_keyboard_goes_into_a_window_the_agent_leaves() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let other = desk.other.1.clone();
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+
+    drop(held);
+
+    assert!(
+        desk.other.0.wait_for_trace(".enter(wl_surface", 2),
+        "the user's keyboard never went into the window the agent left; it traced:\n{}",
+        desk.other.0.trace()
+    );
+}
+
+/// The user's key into a window an agent drives takes it: the key reaches
+/// the window, and the agent's next input there is refused.
+#[test]
+fn the_user_takes_a_window_from_an_agent_by_typing_in_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let other = desk.other.1.clone();
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+
+    the_user_keys(&mut desk.chrome, &other, EVDEV_KEY_B, true);
+
+    assert!(
+        desk.other
+            .0
+            .wait_for_trace(&format!(", {EVDEV_KEY_B}, 1)"), 1),
+        "the user's key never reached the window they typed in; it traced:\n{}",
+        desk.other.0.trace()
+    );
+    let refused = as_the_agent(&compositor, session, click_at(1100.0, 100.0));
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|why| why.contains("took over")),
+        "the agent clicked in the window the user typed in: {refused:?}"
+    );
+}
+
+/// The user's click in a window an agent drives takes it, wherever the
+/// shell's focus came first.
+#[test]
+fn the_user_takes_a_window_from_an_agent_by_clicking_in_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let other = desk.other.1.clone();
+    the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+
+    the_user_presses_in(&mut desk.chrome, &other);
+
+    let refused = as_the_agent(&compositor, session, click_at(1100.0, 100.0));
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|why| why.contains("took over")),
+        "the agent clicked in the window the user clicked in: {refused:?}"
+    );
+}
+
+/// The user's finger on a window an agent drives takes it.
+#[test]
+fn the_user_takes_a_window_from_an_agent_by_touching_it() {
     let compositor = Compositor::started_with(ONE_DISPLAY);
     let mut desk = two_windows(&compositor);
     let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
@@ -709,17 +823,111 @@ fn the_user_takes_a_window_from_an_agent_by_focusing_it() {
     );
 
     desk.chrome
-        .say(&ChromeMessage::FocusApp {
+        .say(&ChromeMessage::Touch {
             app_id: desk.other.1.clone(),
+            touch: Touch::Down {
+                id: 0,
+                time: 0,
+                x: 100.0,
+                y: 100.0,
+            },
         })
-        .expect("the chrome forwards the user's focus");
-    compositor.wait_for_log_times("keyboard focus -> client", 2);
+        .expect("the chrome forwards the user's finger");
 
-    let refused = as_the_agent(&compositor, session, tap("a"));
+    let refused = as_the_agent(&compositor, session, click_at(1100.0, 100.0));
     assert!(
-        refused.is_some(),
-        "the agent typed into the window the user took"
+        refused
+            .as_deref()
+            .is_some_and(|why| why.contains("took over")),
+        "the agent clicked in the window the user touched: {refused:?}"
     );
+}
+
+/// The user's pointer moving and scrolling over a window an agent drives
+/// takes nothing: once it moves on, the agent clicks there again.
+#[test]
+fn the_users_pointer_over_an_agents_window_takes_nothing() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None
+    );
+    let (users, other) = (desk.users.1.clone(), desk.other.1.clone());
+
+    for message in [
+        ChromeMessage::PointerMotion {
+            app_id: other.clone(),
+            x: 100.0,
+            y: 100.0,
+            moved: true,
+        },
+        ChromeMessage::PointerAxis {
+            app_id: other.clone(),
+            dx: 0.0,
+            dy: 40.0,
+            v120_x: 0,
+            v120_y: 120,
+            source: PointerAxisSource::Wheel,
+            stop_x: false,
+            stop_y: false,
+        },
+        ChromeMessage::PointerMotion {
+            app_id: users,
+            x: 10.0,
+            y: 10.0,
+            moved: true,
+        },
+    ] {
+        desk.chrome
+            .say(&message)
+            .expect("the chrome forwards the user's pointer");
+    }
+
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None,
+        "the user's pointer passing over took the window"
+    );
+    assert_eq!(as_the_agent(&compositor, session, tap("a")), None);
+}
+
+/// The user's key `keycode`, which the shell forwards to `app_id`.
+fn the_user_keys(chrome: &mut test_chrome::Chrome, app_id: &str, keycode: u32, pressed: bool) {
+    chrome
+        .say(&ChromeMessage::Key {
+            app_id: app_id.to_string(),
+            keycode,
+            pressed,
+        })
+        .expect("the chrome forwards the user's key");
+}
+
+/// The user's pointer moves into `app_id` and clicks there.
+fn the_user_presses_in(chrome: &mut test_chrome::Chrome, app_id: &str) {
+    for message in [
+        ChromeMessage::PointerMotion {
+            app_id: app_id.to_string(),
+            x: 100.0,
+            y: 100.0,
+            moved: true,
+        },
+        ChromeMessage::PointerButton {
+            app_id: app_id.to_string(),
+            button: BTN_LEFT,
+            pressed: true,
+        },
+        ChromeMessage::PointerButton {
+            app_id: app_id.to_string(),
+            button: BTN_LEFT,
+            pressed: false,
+        },
+    ] {
+        chrome
+            .say(&message)
+            .expect("the chrome forwards the user's click");
+    }
 }
 
 /// An agent that has gone has no seat to send on.
@@ -1149,6 +1357,12 @@ fn the_users_pointer_passes_over_a_window_they_handed_an_agent() {
     );
 
     the_user_focuses(&compositor, &mut desk.chrome, &other, 3);
+    assert_eq!(
+        as_the_agent(&compositor, session, click_at(1100.0, 100.0)),
+        None,
+        "the user's focus alone took the window back"
+    );
+    the_user_presses_in(&mut desk.chrome, &other);
     assert!(
         as_the_agent(&compositor, session, click_at(1100.0, 100.0)).is_some(),
         "the user's click left the window with the agent"
@@ -1243,6 +1457,8 @@ fn a_window_the_user_took_stays_theirs_after_they_leave_it() {
         None
     );
     the_user_focuses(&compositor, &mut desk.chrome, &desk.other.1, 2);
+    the_user_keys(&mut desk.chrome, &desk.other.1, EVDEV_KEY_B, true);
+    the_user_keys(&mut desk.chrome, &desk.other.1, EVDEV_KEY_B, false);
     the_user_focuses(&compositor, &mut desk.chrome, &desk.users.1, 3);
 
     let refused = as_the_agent(&compositor, session, click_at(1100.0, 100.0));

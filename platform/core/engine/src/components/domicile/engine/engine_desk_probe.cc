@@ -10,7 +10,16 @@
 //
 // With `--clicked` and `--typed`, it then drives the desk as an EIS client
 // would through the compositor: a click on the right display must turn it
-// `--clicked`, and the A key the left one `--typed`. Exit status:
+// `--clicked`, and the A key the left one `--typed`.
+//
+// With `--click-at=X,Y` instead, it lays the desk out on one display of
+// `--desk=WxH` (1024x768 unless given), clicks desk point X,Y as the user's
+// own pointer, and with `--key=CODE` presses and releases evdev key CODE, then
+// exits 0. With `--click-when=PATH` it lays the desk out first and waits for
+// PATH to exist before it clicks. It checks nothing itself: the guard that
+// runs it reads what the input reached. guard-agent-popup.sh does.
+//
+// Exit status:
 //
 //   0  both displays came on their connectors and show their color
 //   1  a display shows another color, before or after the input
@@ -27,6 +36,8 @@
 
 #include "base/command_line.h"
 #include "base/compiler_specific.h"
+#include "base/files/file_path.h"
+#include "base/files/file_util.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/time/time.h"
@@ -42,6 +53,10 @@ constexpr char kRightSwitch[] = "right";
 constexpr char kForSecondsSwitch[] = "for-seconds";
 constexpr char kClickedSwitch[] = "clicked";
 constexpr char kTypedSwitch[] = "typed";
+constexpr char kClickAtSwitch[] = "click-at";
+constexpr char kDeskSwitch[] = "desk";
+constexpr char kKeySwitch[] = "key";
+constexpr char kClickWhenSwitch[] = "click-when";
 
 // evdev codes.
 constexpr uint32_t kBtnLeft = 0x110;
@@ -276,6 +291,78 @@ Verdict Probe(Seen* seen, base::TimeTicks deadline) {
   return Verdict::kFound;
 }
 
+// Parses "A<separator>B" into two ints.
+bool ParsePair(const std::string& text, char separator, int* a, int* b) {
+  const size_t at = text.find(separator);
+  return at != std::string::npos && base::StringToInt(text.substr(0, at), a) &&
+         base::StringToInt(text.substr(at + 1), b);
+}
+
+// `--click-at`: lays the desk out on one display, then clicks `x`,`y` and
+// types `key` (0 for none) as the user's own devices do, once `when` exists
+// (now, for an empty path).
+Verdict ClickAt(Seen* seen,
+                int x,
+                int y,
+                uint32_t key,
+                const base::FilePath& when,
+                base::TimeTicks deadline) {
+  const Wanted& desk = seen->wanted[0];
+  const DomicileVirtualDisplay display = {.id = desk.id,
+                                          .width = desk.width,
+                                          .height = desk.height,
+                                          .refresh_mhz = 60000,
+                                          .name = desk.name.c_str()};
+  const DomicileDisplayLayout layout = {
+      .id = desk.id,
+      .enabled = 1,
+      .x = 0,
+      .y = 0,
+      .transform = DOMICILE_DISPLAY_TRANSFORM_NORMAL,
+      .scale = 1.0,
+      .desk_x = 0,
+      .desk_y = 0,
+      .desk_width = desk.width,
+      .desk_height = desk.height};
+  domicile_virtual_displays_configure(seen->engine, &display, 1);
+  domicile_displays_configure(seen->engine, &layout, 1);
+  DispatchUntil(seen, deadline, [seen] { return seen->displays_found == 1; });
+  if (seen->displays_found != 1) {
+    fprintf(stderr, "the browser never listed the desk's display\n");
+    return Verdict::kNoFrame;
+  }
+  printf("the desk is on its display\n");
+  fflush(stdout);
+  if (!when.empty()) {
+    DispatchUntil(seen, deadline, [&when] { return base::PathExists(when); });
+    if (!base::PathExists(when)) {
+      fprintf(stderr, "%s never appeared\n", when.value().c_str());
+      return Verdict::kNoFrame;
+    }
+  }
+  Inject(seen, {.kind = DOMICILE_DESK_INPUT_POINTER,
+                .x = static_cast<double>(x),
+                .y = static_cast<double>(y)});
+  for (uint32_t pressed : {1u, 0u}) {
+    Inject(seen, {.kind = DOMICILE_DESK_INPUT_BUTTON,
+                  .code = kBtnLeft,
+                  .pressed = pressed});
+  }
+  printf("clicked desk point %d,%d\n", x, y);
+  if (key != 0) {
+    for (uint32_t pressed : {1u, 0u}) {
+      Inject(
+          seen,
+          {.kind = DOMICILE_DESK_INPUT_KEY, .code = key, .pressed = pressed});
+    }
+    printf("typed key %u\n", key);
+  }
+  // Let the engine take the input before the connection closes.
+  DispatchUntil(seen, base::TimeTicks::Now() + base::Seconds(1),
+                [] { return false; });
+  return Verdict::kFound;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -301,6 +388,51 @@ int main(int argc, char** argv) {
   };
   const std::string socket = command_line.GetSwitchValueASCII(kSocketSwitch);
   int seconds = kDefaultSeconds;
+  if (command_line.HasSwitch(kClickAtSwitch)) {
+    int x = 0;
+    int y = 0;
+    int width = 1024;
+    int height = 768;
+    uint32_t key = 0;
+    if (socket.empty() ||
+        !ParsePair(command_line.GetSwitchValueASCII(kClickAtSwitch), ',', &x,
+                   &y) ||
+        (command_line.HasSwitch(kDeskSwitch) &&
+         !ParsePair(command_line.GetSwitchValueASCII(kDeskSwitch), 'x', &width,
+                    &height)) ||
+        (command_line.HasSwitch(kKeySwitch) &&
+         !base::StringToUint(command_line.GetSwitchValueASCII(kKeySwitch),
+                             &key)) ||
+        (command_line.HasSwitch(kForSecondsSwitch) &&
+         !base::StringToInt(command_line.GetSwitchValueASCII(kForSecondsSwitch),
+                            &seconds))) {
+      fprintf(stderr, "%s",
+              "usage: domicile_desk_probe --domicile-broker-socket=<path> "
+              "--click-at=X,Y [--desk=WxH] [--key=CODE] [--click-when=PATH] "
+              "[--for-seconds=60]\n");
+      return static_cast<int>(Verdict::kUnusable);
+    }
+    seen.wanted = {{.id = kVirtualBit | 1,
+                    .name = "Desk",
+                    .connector = "virtual-1",
+                    .x = 0,
+                    .width = width,
+                    .height = height}};
+    DomicileEngineCallbacks callbacks = {};
+    callbacks.user_data = &seen;
+    callbacks.connected_displays = &OnDisplays;
+    seen.engine = domicile_engine_connect(socket.c_str(), callbacks);
+    if (!seen.engine) {
+      fprintf(stderr, "could not join the browser's mojo graph at %s\n",
+              socket.c_str());
+      return static_cast<int>(Verdict::kUnusable);
+    }
+    const Verdict verdict = ClickAt(
+        &seen, x, y, key, command_line.GetSwitchValuePath(kClickWhenSwitch),
+        base::TimeTicks::Now() + base::Seconds(seconds));
+    domicile_engine_destroy(seen.engine);
+    return static_cast<int>(verdict);
+  }
   const bool drives = command_line.HasSwitch(kClickedSwitch);
   uint32_t clicked = 0;
   uint32_t typed = 0;

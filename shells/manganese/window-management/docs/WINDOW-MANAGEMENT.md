@@ -189,6 +189,11 @@ its own frame leaves out its shadow, rounded corners and resize border:
   the whole float.
 - **Meta+drag** moves a float. **Meta+Shift+drag** or **Meta+right-drag**
   resizes from the nearest corner. The mode is fixed when the drag starts.
+- A Meta press can land before the sheets that catch it are drawn: Meta
+  mounts them only once the shell renders. The window's frame then takes the
+  press from its `<app>` (`WindowFrame`'s `onModifierPress`) and starts the
+  grab from it, as from a client's handed drag. The engine sends a Meta press
+  over a `<webview>` to the page, so it reaches the frame too.
 - The Shift used to float a window does not count as the resize modifier until
   it is released and pressed again.
 - **Edges resize without a modifier**: a strip along each edge and a larger

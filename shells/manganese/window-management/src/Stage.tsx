@@ -26,7 +26,7 @@ import { ScratchpadBackdrop } from "./floating/ScratchpadBackdrop";
 import { GrabbingSheet } from "./GrabbingSheet";
 import { GroupTitleBar } from "./GroupTitleBar";
 import { GroupWell } from "./GroupWell";
-import type { HandedDrag } from "./handed-drag";
+import type { HandedDrag, Press } from "./handed-drag";
 import { holdableWindows } from "./holdable-windows";
 import type { Modifiers } from "./keyboard/useModifiers";
 import { seenAt, seenClip, seenStyles } from "./overview/seen-styles";
@@ -319,19 +319,32 @@ export const Stage = memo(
     // The handed drag its grab already started, so a grab remounted mid-drag,
     // such as on another screen, does not start it over.
     const [taken, setTaken] = useState<HandedDrag | undefined>(undefined);
+    // A press made with Meta held that landed on a window before its grab was
+    // drawn, which that grab starts from as from a handed drag.
+    const [metaPress, setMetaPress] = useState<HandedDrag | undefined>(
+      undefined,
+    );
+    const offered = metaPress ?? handed;
     const handing =
-      handed !== taken &&
-      handed !== undefined &&
-      !desk.fullscreen.has(handed.window)
-        ? handed
+      offered !== taken &&
+      offered !== undefined &&
+      !desk.fullscreen.has(offered.window)
+        ? offered
         : undefined;
     const grabbed = useCallback(
       (id: string) => {
         setPulled(false);
         setTaken(handing);
+        setMetaPress(undefined);
         onGrab(id);
       },
       [handing, onGrab],
+    );
+    const pressedWithMeta = useCallback(
+      (id: string, press: Press, resizes: boolean) => {
+        setMetaPress({ press, resizes, window: id });
+      },
+      [],
     );
     const groupGrabbed = useCallback(
       (group: NodeRef) => {
@@ -535,6 +548,15 @@ export const Stage = memo(
                 onFocusRequest={onFocusRequest}
                 onHover={onHover}
                 onIcon={onIcon}
+                // The windows that take a modifier grab. See `WindowFrame`.
+                onModifierPress={
+                  working &&
+                  !desk.fullscreen.has(window.id) &&
+                  (desk.targeted.has(window.id) ||
+                    desk.floatsFocusing.has(window.id))
+                    ? pressedWithMeta
+                    : undefined
+                }
                 onPageFullscreen={onPageFullscreen}
                 onPlayedOut={onPlayedOut}
                 onSelect={selected}
@@ -1022,6 +1044,13 @@ type WindowContentsProps = {
   onFocusRequest: (id: string) => void;
   onHover: (id: string, at: Spot) => void;
   onIcon: (window: string, icon: string) => void;
+  /**
+   * Starts its grab from a press made with Meta held, as a resize if Shift was
+   * held too, or `undefined` for a window with no grab. See `WindowFrame`.
+   */
+  onModifierPress:
+    | ((id: string, press: Press, resizes: boolean) => void)
+    | undefined;
   onPageFullscreen: (id: string, fullscreen: boolean) => void;
   onPlayedOut: WindowMotions["onPlayedOut"];
   onSelect: (id: string) => void;
@@ -1066,6 +1095,7 @@ const WindowContents = memo(
     onFocusRequest,
     onHover,
     onIcon,
+    onModifierPress,
     onPageFullscreen,
     onPlayedOut,
     onSelect,
@@ -1099,6 +1129,15 @@ const WindowContents = memo(
     const asked = useCallback(() => {
       onFocusRequest(id);
     }, [id, onFocusRequest]);
+    const pressedWithMeta = useMemo(
+      () =>
+        onModifierPress === undefined
+          ? undefined
+          : (press: Press, resizes: boolean) => {
+              onModifierPress(id, press, resizes);
+            },
+      [id, onModifierPress],
+    );
     const ended = useCallback(() => {
       onPlayedOut(id, motion, screen, "contents");
     }, [id, motion, onPlayedOut, screen]);
@@ -1119,6 +1158,7 @@ const WindowContents = memo(
         frame={placement?.frame}
         motion={motion}
         onHover={hovered}
+        onModifierPress={pressedWithMeta}
         onReach={reached}
         revealedFrom={revealedFrom}
         rewound={rewound}
@@ -1320,6 +1360,8 @@ const WindowBar = memo(
         frame={placement.frame}
         motion={motion}
         onHover={hovered}
+        // The bar takes no modifier press: its own drag moves the window.
+        onModifierPress={undefined}
         onReach={reached}
         revealedFrom={undefined}
         rewound={rewound}

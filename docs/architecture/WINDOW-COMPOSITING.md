@@ -407,23 +407,23 @@ GBM buffer and submits that (`uploads.rs`, `shm_upload.rs`).
   for a one-cell change cost 0.44 % of an Arc A380's render engine for foot at
   10 Hz (2026-12-01).
 - **The copy is fenced, not waited for.** The compositor submits with the
-  draw's sync_file (`domicile_surface_submit_fenced`). The browser gives the
-  fence to the SharedImage (`FenceBuffer`, `UpdateSharedImage`) and returns a
-  sync token, which the engine puts on the frame's resource. Viz waits on the
-  token, and the GPU waits on the fence before the read.
+  draw's sync_file (`domicile_surface_submit_fenced`). The engine's thread
+  watches the sync_file and sends the frame to viz once it signals
+  (`fence_waits.cc`).
+  - Not the GPU: a GPU process whose EGL cannot import a sync_file skips the
+    fence's wait (`GLTexturePassthroughOzoneImageRepresentation::BeginAccess`)
+    and draws the copy half done. `guard-scrolling-bubble` fails on such a
+    frame.
   - The engine holds the surface's later submits behind a fenced one
     (`surface_submits.cc`), so frames reach viz in commit order.
-  - Each fenced frame costs the browser one synchronous flush to the GPU
-    process, to verify the token. Viz refuses an unverified one, and the
-    engine has no GPU channel to verify it.
-  - A refused fence drops the frame and releases the buffer.
+- **A buffer goes back only once viz's GPU drew from it.** Viz returns a
+  buffer with a sync token that passes when its last draw is issued. Without
+  GPU fences, a read's `EndAccess` (patch 0313) waits on the GPU, so the token
+  passes only once the draw is done; otherwise the compositor's next copy into
+  the buffer tears a draw still queued.
 - **The copy waits for the GPU on the Wayland thread** with an older engine,
   or a driver that cannot export a sync_file (no
   `EGL_ANDROID_native_fence_sync`).
-- Unverified: a GPU process without `EGL_ANDROID_native_fence_sync` skips the
-  fence's wait (`GLTexturePassthroughOzoneImageRepresentation::BeginAccess`),
-  as for exo, and may show an unfinished copy. No check reads a lit screen,
-  so torn shm frames on hardware are unmeasured.
 
 ### `wl_shm` clients on the CPU
 

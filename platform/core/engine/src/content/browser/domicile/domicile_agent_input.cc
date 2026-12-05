@@ -26,6 +26,11 @@ DomicileDragTaker& DragTaker() {
   return *taker;
 }
 
+DomicileAgentsPopupTest& AgentsPopupTest() {
+  static base::NoDestructor<DomicileAgentsPopupTest> test;
+  return *test;
+}
+
 RenderWidgetHostViewBase* ViewOf(WebContents* page) {
   return page ? static_cast<RenderWidgetHostViewBase*>(
                     page->GetRenderWidgetHostView())
@@ -143,6 +148,25 @@ bool DomicileTakesDrag(RenderWidgetHostImpl* source,
                        const DropData& data,
                        blink::DragOperationsMask allowed) {
   return !DragTaker().is_null() && DragTaker().Run(source, data, allowed);
+}
+
+void SetDomicileAgentsPopupTest(DomicileAgentsPopupTest test) {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK(AgentsPopupTest().is_null() || test.is_null());
+  AgentsPopupTest() = std::move(test);
+}
+
+bool DomicileIsAgentsPopup(RenderWidgetHostImpl* popup) {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  WebContents* page = DomicilePageOfWidget(popup);
+  if (AgentsPopupTest().is_null() || page == nullptr ||
+      !AgentsPopupTest().Run(page)) {
+    return false;
+  }
+  VLOG(1) << "domicile: an agent's popup opened over "
+          << page->GetLastCommittedURL().GetWithEmptyPath()
+          << "; it grabs none of the user's input";
+  return true;
 }
 
 }  // namespace content

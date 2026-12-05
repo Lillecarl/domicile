@@ -573,6 +573,8 @@ class ElectronApp {
     bool view = false;
     // Its webContents has a listener its navigations wait on.
     bool listens_for_navigation = false;
+    // Its page has the keyboard, as the last page_state said.
+    bool focused = false;
 
     // webContents.setUserAgent's, over its session's; empty for none.
     std::string user_agent;
@@ -645,6 +647,13 @@ class ElectronApp {
              const GURL& url);
 
   void Open(const ElectronOpenWindow& open);
+  // Asks the desk for window `id`, unless the app asked believing it had the
+  // keyboard (`focused`) and none of its pages has it now. Such a request was
+  // made before the app heard the user had moved on, as an app focusing its
+  // page just after the user picked another tab in its group: granting it would
+  // take the keyboard back from the user's choice. xdg-activation drops a
+  // native window's request from before the keyboard last moved the same way.
+  void FocusWindow(const std::string& id, bool focused);
   // What window `number`'s page calls the app with.
   ElectronPageCalls CallsFor(ElectronWindow number);
   // Window `number`'s page asked for a window: the app's handler decides.

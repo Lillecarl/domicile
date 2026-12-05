@@ -96,6 +96,7 @@ TOGETHER=(
   guard-webview-fullscreen
   guard-webview-moved
   guard-agent-seat-in-pages
+  guard-agent-popup
   guard-agent-hidden-window
   guard-agent-clipboard
   guard-shell-local-network

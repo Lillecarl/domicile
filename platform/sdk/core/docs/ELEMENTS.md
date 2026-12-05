@@ -62,6 +62,10 @@ Event names and full types are in `src/app-element.ts` and
   wherever the pointer goes. A page that captures the pointer itself in its
   `pointerdown` listener loses that capture to the element; call
   `preventDefault()` to keep the press.
+- **Meta presses:** a press made with Meta held, and its drag and release,
+  reach the page over every element, so a shell can take a Meta+drag before
+  it has drawn anything over the window. Over an `<app>` the client still gets
+  it unless the page calls `preventDefault()`.
 - **Keyboard:** the engine sends the keystrokes `document` hears to the window
   that has the keyboard. `domicile.windows.focus(appId)` and `domicile.windows.focusShell()`
   move it in code, both in the compositor's seat and for the page's keys.
@@ -87,6 +91,9 @@ Event names and full types are in `src/app-element.ts` and
 the desk's browser windows, which the engine owns; the engine reads `window`
 once, when the view connects. The SDK provides types only.
 
+- **Meta presses:** a press made with Meta held, and its drag and release,
+  go to the page, never to the page in the view, so a shell can take a
+  Meta+drag before it has drawn anything over the view.
 - **Moving:** a view moved in the document, as React's `insertBefore` does,
   connects again where it lands. A browser window shows there; a `src` view
   loads `src` again, as an `<iframe>` does.

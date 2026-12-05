@@ -7,9 +7,6 @@
 #include <optional>
 #include <vector>
 
-#include "gpu/command_buffer/common/command_buffer_id.h"
-#include "gpu/command_buffer/common/constants.h"
-#include "gpu/command_buffer/common/sync_token.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size_f.h"
@@ -33,11 +30,6 @@ SurfaceSubmit SubmitWithChildAt(uint64_t buffer, float y) {
   return submit;
 }
 
-gpu::SyncToken TokenOf(uint64_t release) {
-  return gpu::SyncToken(gpu::CommandBufferNamespace::GPU_IO,
-                        gpu::CommandBufferId::FromUnsafeValue(1), release);
-}
-
 // The buffers of `submits`, in order.
 std::vector<uint64_t> BuffersOf(const std::vector<SurfaceSubmit>& submits) {
   std::vector<uint64_t> buffers;
@@ -59,11 +51,7 @@ TEST(SurfaceSubmitsTest, ALaterSubmitWaitsForAnEarlierFence) {
   const uint64_t ticket = submits.Hold(SubmitOf(1));
   EXPECT_TRUE(submits.Push(SubmitOf(2)).empty());
 
-  const std::vector<SurfaceSubmit> ready = submits.Fenced(ticket, TokenOf(7));
-
-  EXPECT_EQ(BuffersOf(ready), (std::vector<uint64_t>{1, 2}));
-  EXPECT_EQ(ready[0].sync_token, TokenOf(7));
-  EXPECT_FALSE(ready[1].sync_token.HasData());
+  EXPECT_EQ(BuffersOf(submits.Fenced(ticket)), (std::vector<uint64_t>{1, 2}));
 }
 
 // A redraw waits for a frame still on its way, which shows what it would.
@@ -73,34 +61,18 @@ TEST(SurfaceSubmitsTest, SubmitsAreQueuedOnlyWhileAFenceIsAwaited) {
   EXPECT_TRUE(submits.empty());
   const uint64_t ticket = submits.Hold(SubmitOf(2));
   EXPECT_FALSE(submits.empty());
-  submits.Fenced(ticket, TokenOf(7));
+  submits.Fenced(ticket);
   EXPECT_TRUE(submits.empty());
 }
 
-TEST(SurfaceSubmitsTest, FencesPutInPlaceOutOfOrderGoInOrder) {
+TEST(SurfaceSubmitsTest, FencesThatSignalOutOfOrderGoInOrder) {
   SurfaceSubmits submits;
   const uint64_t first = submits.Hold(SubmitOf(1));
   const uint64_t second = submits.Hold(SubmitOf(2));
 
-  EXPECT_TRUE(submits.Fenced(second, TokenOf(8)).empty());
-  const std::vector<SurfaceSubmit> ready = submits.Fenced(first, TokenOf(7));
+  EXPECT_TRUE(submits.Fenced(second).empty());
 
-  EXPECT_EQ(BuffersOf(ready), (std::vector<uint64_t>{1, 2}));
-  EXPECT_EQ(ready[0].sync_token, TokenOf(7));
-  EXPECT_EQ(ready[1].sync_token, TokenOf(8));
-}
-
-// Its buffer may be unfinished, so viz must not sample it.
-TEST(SurfaceSubmitsTest, ARefusedFenceComesBackRefused) {
-  SurfaceSubmits submits;
-  const uint64_t ticket = submits.Hold(SubmitOf(1));
-
-  const std::vector<SurfaceSubmit> ready =
-      submits.Fenced(ticket, std::nullopt);
-
-  ASSERT_EQ(BuffersOf(ready), std::vector<uint64_t>{1});
-  EXPECT_TRUE(ready[0].fence_refused);
-  EXPECT_EQ(BuffersOf(submits.Push(SubmitOf(2))), std::vector<uint64_t>{2});
+  EXPECT_EQ(BuffersOf(submits.Fenced(first)), (std::vector<uint64_t>{1, 2}));
 }
 
 // A window's frame draws the subsurfaces committed with it, however long its
@@ -110,7 +82,7 @@ TEST(SurfaceSubmitsTest, ASubmitHeldForItsFenceKeepsItsSubsurfaces) {
   const uint64_t ticket = submits.Hold(SubmitWithChildAt(1, 8));
   submits.Push(SubmitWithChildAt(2, 16));
 
-  const std::vector<SurfaceSubmit> ready = submits.Fenced(ticket, TokenOf(7));
+  const std::vector<SurfaceSubmit> ready = submits.Fenced(ticket);
 
   ASSERT_EQ(ready.size(), 2u);
   EXPECT_EQ(ready[0].children, SubmitWithChildAt(1, 8).children);

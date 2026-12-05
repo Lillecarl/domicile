@@ -283,15 +283,18 @@ TEST(ElectronProtocolTest, AProtocolRequestIsOneLine) {
 
 TEST(ElectronProtocolTest, AWindowNumberIsAWholeNumberFromOne) {
   constexpr char kWhy[] = "\"window\" must be a whole number from 1";
-  EXPECT_EQ(WhyRefused(R"({"type":"focus_window","window":0})"), kWhy);
-  EXPECT_EQ(WhyRefused(R"({"type":"focus_window","window":1.5})"), kWhy);
-  EXPECT_EQ(WhyRefused(R"({"type":"focus_window"})"),
+  EXPECT_EQ(WhyRefused(R"({"type":"focus_window","window":0,"focused":false})"),
+            kWhy);
+  EXPECT_EQ(
+      WhyRefused(R"({"type":"focus_window","window":1.5,"focused":false})"),
+      kWhy);
+  EXPECT_EQ(WhyRefused(R"({"type":"focus_window","focused":false})"),
             "focus_window: has no `window`");
 }
 
 TEST(ElectronProtocolTest, EachWindowRequestIsItsOwnKind) {
-  const auto focus =
-      ParseElectronRequest(R"({"type":"focus_window","window":2})");
+  const auto focus = ParseElectronRequest(
+      R"({"type":"focus_window","window":2,"focused":false})");
   const auto close =
       ParseElectronRequest(R"({"type":"close_window","window":2})");
   const auto destroy =

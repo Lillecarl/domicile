@@ -86,7 +86,7 @@ namespace domicile {
 //                                           address "url" is)
 //
 //   {"type":"load_url","window":1,"url":"https://claude.ai/new"}
-//   {"type":"focus_window","window":1}
+//   {"type":"focus_window","window":1,"focused":true}
 //   {"type":"go_to_index","window":1,"index":0}
 //                                          (navigationHistory.goToIndex,
 //                                           and goBack and goForward: an
@@ -541,6 +541,8 @@ struct ElectronLoadUrl {
 
 struct ElectronFocusWindow {
   ElectronWindow window;
+  // Whether, as the app last heard, one of its pages had the keyboard.
+  bool focused = false;
 };
 
 // navigationHistory.goToIndex: shows entry `index` of the history the last

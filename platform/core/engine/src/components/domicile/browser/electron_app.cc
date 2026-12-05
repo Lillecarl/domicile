@@ -254,7 +254,7 @@ void ElectronApp::Take(std::string_view line) {
     }
   } else if (const auto* focus = std::get_if<ElectronFocusWindow>(&*request)) {
     if (const std::optional<std::string> id = IdOf(focus->window)) {
-      desk_->Focus(*id);
+      FocusWindow(*id, focus->focused);
     }
   } else if (const auto* go = std::get_if<ElectronGoToIndex>(&*request)) {
     if (const std::optional<std::string> id = IdOf(go->window)) {
@@ -469,6 +469,18 @@ void ElectronApp::SpellcheckDictionaryInitialized(const std::string& language) {
 void ElectronApp::GpuInfoUpdated() {
   if (hello_.has_value()) {
     send_.Run(ElectronGpuInfoUpdated());
+  }
+}
+
+void ElectronApp::FocusWindow(const std::string& id, bool focused) {
+  if (focused && std::ranges::none_of(windows_, [](const auto& window) {
+        return window.second.focused;
+      })) {
+    VLOG(1) << "domicile: refused an Electron app's focus request for " << id
+            << ": it asked believing it had the keyboard, which it had already "
+               "lost.";
+  } else {
+    desk_->Focus(id);
   }
 }
 
@@ -944,7 +956,8 @@ void ElectronApp::CloseAsked(ElectronWindow number) {
 
 void ElectronApp::PageStateChanged(ElectronWindow number,
                                    ElectronPageState state) {
-  if (windows_.contains(number)) {
+  if (auto window = windows_.find(number); window != windows_.end()) {
+    window->second.focused = state.focused;
     send_.Run(ElectronPageStateChanged(number, state));
   }
 }

@@ -11,7 +11,6 @@
 
 #include "base/containers/circular_deque.h"
 #include "components/domicile/engine/surface_transform.h"
-#include "gpu/command_buffer/common/sync_token.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size_f.h"
@@ -45,12 +44,6 @@ struct SurfaceSubmit {
   // The synced frame the submit goes up at (common/synced_frame.h).
   uint32_t frame = 0;
   BufferTransform transform = BufferTransform::kNormal;
-  // What viz waits on before it samples the buffer: the browser's token for
-  // the buffer's acquire fence. Empty for a buffer the compositor finished
-  // drawing before it submitted.
-  gpu::SyncToken sync_token;
-  // The browser refused the acquire fence, so viz must not sample the buffer.
-  bool fence_refused = false;
   // The subsurfaces set when it was submitted, bottom to top. Its frame draws
   // these, not any set while it waited for its fence or for viz: those go
   // with a later commit's frame.
@@ -61,8 +54,8 @@ struct SurfaceSubmit {
   bool opaque = false;
 };
 
-// A surface's submits, held in order behind any whose acquire fence the
-// browser has not yet put in place.
+// A surface's submits, held in order behind any whose acquire fence has not
+// signaled (FenceWaits).
 //
 // Viz takes a surface's frames in the order they are sent, and the compositor
 // numbers them in the order it submits, so a fenced submit holds back every
@@ -78,16 +71,14 @@ class SurfaceSubmits {
   // itself unless an earlier one waits for its fence.
   std::vector<SurfaceSubmit> Push(const SurfaceSubmit& submit);
 
-  // Queues `submit` until its fence is in place. Returns the ticket to pass to
+  // Queues `submit` until its fence signals. Returns the ticket to pass to
   // Fenced.
   uint64_t Hold(const SurfaceSubmit& submit);
 
-  // The browser put `ticket`'s fence in place behind `sync_token`, or refused
-  // it when `sync_token` is nullopt. Returns the submits ready to go, in
-  // order. A ticket Hold did not return, or one already fenced, aborts.
-  std::vector<SurfaceSubmit> Fenced(
-      uint64_t ticket,
-      const std::optional<gpu::SyncToken>& sync_token);
+  // `ticket`'s fence signaled, so its buffer is drawn. Returns the submits
+  // ready to go, in order. A ticket Hold did not return, or one already
+  // fenced, aborts.
+  std::vector<SurfaceSubmit> Fenced(uint64_t ticket);
 
   // Whether no submit waits for a fence.
   bool empty() const { return queued_.empty(); }

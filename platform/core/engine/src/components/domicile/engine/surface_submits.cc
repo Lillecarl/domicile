@@ -40,20 +40,13 @@ uint64_t SurfaceSubmits::Hold(const SurfaceSubmit& submit) {
   return queued.ticket;
 }
 
-std::vector<SurfaceSubmit> SurfaceSubmits::Fenced(
-    uint64_t ticket,
-    const std::optional<gpu::SyncToken>& sync_token) {
+std::vector<SurfaceSubmit> SurfaceSubmits::Fenced(uint64_t ticket) {
   auto iter = std::find_if(queued_.begin(), queued_.end(),
                            [ticket](const Queued& queued) {
                              return queued.waiting && queued.ticket == ticket;
                            });
   CHECK(iter != queued_.end());
   iter->waiting = false;
-  if (sync_token.has_value()) {
-    iter->submit.sync_token = *sync_token;
-  } else {
-    iter->submit.fence_refused = true;
-  }
   return TakeReady();
 }
 

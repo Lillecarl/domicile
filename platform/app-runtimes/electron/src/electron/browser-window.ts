@@ -344,6 +344,20 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     }
     engine.send(request);
   };
+
+  /**
+   * Asks the engine to give `window` the keyboard, saying whether the app
+   * last heard one of its pages had it. The engine refuses a request made
+   * believing so once none has it: the user moved on before the app heard.
+   */
+  const askForKeyboard = (window: number) => {
+    toEngine({
+      focused: [...pages.values()].some((page) => page.webContents.isFocused()),
+      type: "focus_window",
+      window,
+    });
+  };
+
   const ports = createPagePorts(toEngine);
   let nextId = 1;
   /** Numbers the app's executeJavaScript calls, across its pages. */
@@ -694,7 +708,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
       if (this.owner instanceof BaseWindow) {
         this.owner.focus();
       } else if (this.owner.isOpen()) {
-        toEngine({ type: "focus_window", window: this.owner.id });
+        askForKeyboard(this.owner.id);
       }
     };
     /** What the engine last said of the page; nothing before it has. */
@@ -2408,7 +2422,7 @@ export const createBrowserWindow = <Menu extends EventEmitter>(
     readonly focus = () => {
       this.assertAlive();
       if (this.opened) {
-        toEngine({ type: "focus_window", window: this.id });
+        askForKeyboard(this.id);
       }
     };
 

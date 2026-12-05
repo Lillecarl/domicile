@@ -43,6 +43,7 @@
 #include "components/domicile/engine/broker_socket.h"
 #include "components/domicile/engine/buffer_color.h"
 #include "components/domicile/engine/engine_event_queue.h"
+#include "components/domicile/engine/fence_waits.h"
 #include "components/domicile/engine/domicile_engine_spike.h"
 #include "components/domicile/engine/probe_wait.h"
 #include "components/domicile/engine/surface_alpha.h"
@@ -89,7 +90,6 @@
 #include "ui/gfx/geometry/size_f.h"
 #include "ui/gfx/gpu_memory_buffer_handle.h"
 #include "ui/gfx/geometry/transform.h"
-#include "ui/gfx/gpu_fence_handle.h"
 #include "ui/gfx/native_pixmap_handle.h"
 #include "ui/gfx/presentation_feedback.h"
 
@@ -293,10 +293,10 @@ class Surface : public mojom::SurfaceObserver,
         newest);
   }
 
-  // Holds `submit` until the browser puts its buffer's acquire fence in
-  // place. Returns the ticket for Fenced.
-  uint64_t Hold(const SurfaceSubmit& submit) {
-    return submits_.Hold(AtFrame(submit));
+  // Holds `submit`, and every later one, until `fence` signals: the
+  // compositor's draw into its buffer is done then (FenceWaits).
+  void HoldUntil(const SurfaceSubmit& submit, base::ScopedFD fence) {
+    fence_waits_.Wait(submits_.Hold(AtFrame(submit)), std::move(fence));
   }
 
   // Later submits go up at synced frame `frame`. Frames only grow, because
@@ -306,14 +306,10 @@ class Surface : public mojom::SurfaceObserver,
     frame_ = frame;
   }
 
-  // The browser put `ticket`'s fence in place behind `sync_token`, or refused
-  // it when `sync_token` is nullopt.
-  void Fenced(uint64_t ticket,
-              const std::optional<gpu::SyncToken>& sync_token) {
-    Send(submits_.Fenced(ticket, sync_token));
-  }
-
  private:
+  // `ticket`'s fence signaled.
+  void Fenced(uint64_t ticket) { Send(submits_.Fenced(ticket)); }
+
   // Stamped when queued, not when sent, so a submit held behind a fence or
   // for viz keeps the frame it was made in and the subsurfaces committed
   // with it. Stamped when sent, a held window frame would draw the next
@@ -377,13 +373,8 @@ class Surface : public mojom::SurfaceObserver,
   // not submit and so is answered to no one.
   void SubmitNow(const SurfaceSubmit& submit, bool redraw = false) {
     auto iter = buffers_.find(submit.buffer);
-    if (iter == buffers_.end() || boxes_.empty() || submit.fence_refused) {
-      if (submit.fence_refused) {
-        LOG(ERROR) << "domicile: the browser would not fence buffer "
-                   << submit.buffer << ", so its frame is dropped";
-      }
-      // A refused fence's buffer may be unfinished, so viz must not read it.
-      Drop(submit.buffer, /*release=*/submit.fence_refused, /*answer=*/true);
+    if (iter == buffers_.end() || boxes_.empty()) {
+      Drop(submit.buffer, /*release=*/false, /*answer=*/true);
       return;
     }
     const gfx::Rect& crop = submit.crop;
@@ -452,13 +443,7 @@ class Surface : public mojom::SurfaceObserver,
     } else {
       frames_.Sent(frame.metadata.frame_token);
     }
-    viz::TransferableResource resource = iter->second.resource;
-    // Viz waits on the token, which comes after the creation token on the
-    // same stream, so it orders viz's read after the fence too.
-    if (submit.sync_token.HasData()) {
-      resource.set_sync_token(submit.sync_token);
-    }
-    frame.resource_list.push_back(resource);
+    frame.resource_list.push_back(iter->second.resource);
     frame.render_pass_list.push_back(std::move(pass));
 
     sink_->SubmitCompositorFrame(
@@ -717,6 +702,10 @@ class Surface : public mojom::SurfaceObserver,
   SurfaceHolds holds_;
   SurfaceSubmits submits_;
   SurfaceBacklog backlog_;
+  // Declared after `submits_`, so no wait reports into it once it is gone.
+  // Unretained: it owns the waits, whose destruction stops them.
+  FenceWaits fence_waits_{
+      base::BindRepeating(&Surface::Fenced, base::Unretained(this))};
 
   // The subsurfaces its next submit embeds, bottom to top.
   std::vector<Subsurface> children_;
@@ -2360,33 +2349,14 @@ struct DomicileEngine {
     }
   }
 
-  // Holds the submit until the browser has put the fence in place, so the
-  // compositor need not wait for its draw.
-  //
-  // Unretained: the reply is dropped when TearDown resets `broker_`.
+  // Holds the submit until its fence signals, so the compositor need not
+  // wait for its draw.
   void SubmitFencedBufferOnThread(DomicileSurfaceId surface,
                                   const domicile::SurfaceSubmit& submit,
                                   base::ScopedFD fence) {
     auto iter = surfaces_.find(surface);
-    if (iter == surfaces_.end()) {
-      return;
-    }
-    const uint64_t ticket = iter->second->Hold(submit);
-    gfx::GpuFenceHandle handle;
-    handle.Adopt(std::move(fence));
-    broker_->FenceBuffer(
-        iter->second->frame_sink_id(), submit.buffer, std::move(handle),
-        base::BindOnce(&DomicileEngine::OnFenced, base::Unretained(this),
-                       surface, ticket));
-  }
-
-  // The surface may have gone while the browser fenced.
-  void OnFenced(DomicileSurfaceId surface,
-                uint64_t ticket,
-                const std::optional<gpu::SyncToken>& sync_token) {
-    auto iter = surfaces_.find(surface);
     if (iter != surfaces_.end()) {
-      iter->second->Fenced(ticket, sync_token);
+      iter->second->HoldUntil(submit, std::move(fence));
     }
   }
 

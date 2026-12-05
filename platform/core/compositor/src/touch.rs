@@ -178,6 +178,7 @@ impl DomicileCompositor {
             tracing::debug!(%app_id, "touch down: no surface");
             return;
         };
+        self.the_person_acts_in(&surface);
         let native = surface
             .client()
             .is_some_and(|client| self.touch_clients.reads_touch(&client.id()));

@@ -29,9 +29,11 @@ namespace domicile {
 // - Each event is answered with the browser window it reached
 //   (`agent_input_reached`), which the compositor tells the shell the seat
 //   holds.
-// - The person wins: the user's pointer over a window an agent points in, or
-//   their press or key into a window an agent types in, says so
-//   (`person_in_agents_window`), and the compositor takes it from the agent.
+// - The person wins, on real use: their press or touch in a window an agent
+//   points or types in, or a key the page gets in one an agent types in, says
+//   so (`person_in_agents_window`), and the compositor takes it from the
+//   agent. Their pointer moving over it, and the shell's own keys as focus
+//   passes over it, take nothing. See TakenBy.
 //
 // Starts it: the control channel's sink, content's drag taker, and the watch
 // on the user's input. Once, from StartDesk, on the UI thread.

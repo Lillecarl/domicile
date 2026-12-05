@@ -350,7 +350,7 @@ Read Convert(electron_wire::RequestLoadUrl line) {
 }
 
 Read Convert(electron_wire::RequestFocusWindow line) {
-  return ElectronFocusWindow{.window = line.window};
+  return ElectronFocusWindow{.window = line.window, .focused = line.focused};
 }
 
 Read Convert(electron_wire::RequestGoToIndex line) {

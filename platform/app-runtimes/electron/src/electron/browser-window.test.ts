@@ -675,8 +675,8 @@ describe(createBrowserWindow, () => {
         window: 1,
       },
       { hidden: false, type: "set_hidden", window: 1 },
-      { type: "focus_window", window: 1 },
-      { type: "focus_window", window: 1 },
+      { focused: false, type: "focus_window", window: 1 },
+      { focused: false, type: "focus_window", window: 1 },
       { hidden: true, type: "set_hidden", window: 1 },
       { hidden: false, type: "set_hidden", window: 1 },
     ]);
@@ -1075,7 +1075,39 @@ describe(createBrowserWindow, () => {
     window.focusOnWebView();
     window.blurWebView();
 
-    expect(sent).toEqual([{ type: "focus_window", window: 1 }]);
+    expect(sent).toEqual([{ focused: false, type: "focus_window", window: 1 }]);
+  });
+
+  // The engine refuses a request made believing the app had the keyboard once
+  // none of its pages has it, so one asked before the app heard the user moved
+  // on can't take the window back.
+  it("says whether it thinks it has the keyboard when it asks for it", () => {
+    const { BrowserWindow, say, sent } = setUp();
+    const window = new BrowserWindow();
+    void window.loadURL("https://a.test/");
+    say({
+      crashed: false,
+      entries: [{ title: "", url: "https://a.test/" }],
+      focused: true,
+      frame_token: "T",
+      index: 0,
+      loading: false,
+      pid: 7,
+      process_id: 4,
+      routing_id: 1,
+      type: "page_state",
+      waiting: false,
+      window: 1,
+    });
+    sent.length = 0;
+
+    window.webContents.focus();
+    window.focus();
+
+    expect(sent).toEqual([
+      { focused: true, type: "focus_window", window: 1 },
+      { focused: true, type: "focus_window", window: 1 },
+    ]);
   });
 
   it("drops what it sends before its page opens, as Electron has no page to give it", () => {

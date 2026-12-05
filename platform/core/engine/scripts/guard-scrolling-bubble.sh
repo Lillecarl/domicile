@@ -16,6 +16,10 @@
 # where both colors are in each frame. The claim: in every frame that shows
 # the bubble, its top is the stripe's.
 #
+# Frames whose stripe is not the bubble's height are counted and printed
+# (`torn`), but fail nothing yet: some are the cast's own frames cut off
+# partway, which a follow-up fixes before the count becomes a claim.
+#
 # Control: NEGATIVE=1 runs the client with `--late-bubble`, which moves the
 # bubble to where the stripe was the frame before. The bubble must be off its
 # stripe in at least one frame, so the claim's frames can show a lag.
@@ -220,8 +224,9 @@ wait "$READING"
 echo "the reader stopped with $? after $(grep -c '^frame ' "$FRAMES_LOG") frame(s)"
 
 # How many frames came, how many show the bubble, at how many stripe tops,
-# and in how many the bubble is not at the stripe: more than a pixel of
-# rounding from its top, or with no stripe at all.
+# in how many the bubble is not at the stripe (more than a pixel of rounding
+# from its top, or with no stripe at all), and in how many the stripe is not
+# the bubble's height (more than a pixel of rounding).
 #
 # `platform/core/engine/tests/test-scrolling-bubble-guard.sh` runs this function directly.
 measure() { # the reader's frames
@@ -233,8 +238,9 @@ measure() { # the reader's frames
       for (i = 1; i < NF; i++) {
         if ($(i + 1) != "at") continue
         split($(i + 2), place, ",")
-        if ($i == bubble) at_bubble = place[2]
-        if ($i == stripe) at_stripe = place[2]
+        split($(i + 3), size, "x")
+        if ($i == bubble) { at_bubble = place[2]; bubble_tall = size[2] }
+        if ($i == stripe) { at_stripe = place[2]; stripe_tall = size[2] }
       }
       if (at_bubble == "") next
       with++
@@ -242,21 +248,23 @@ measure() { # the reader's frames
       if (!(at_stripe in seen)) { seen[at_stripe] = 1; tops++ }
       apart = at_bubble - at_stripe
       if (apart < -1 || apart > 1) off++
+      taller = stripe_tall - bubble_tall
+      if (taller < -1 || taller > 1) torn++
     }
-    END { print frames + 0, with + 0, tops + 0, off + 0 }
+    END { print frames + 0, with + 0, tops + 0, off + 0, torn + 0 }
   ' "$1"
 }
 
 MEASURED="$MODE $(measure "$FRAMES_LOG")"
 echo
 echo "measured: $MEASURED"
-echo "  (mode frames with-the-bubble stripe-tops off)"
+echo "  (mode frames with-the-bubble stripe-tops off torn)"
 
 # Which end to blame. `platform/core/engine/tests/test-scrolling-bubble-guard.sh` runs this block
-# directly. MEASURED is "<mode> <frames> <with> <tops> <off>".
+# directly. MEASURED is "<mode> <frames> <with> <tops> <off> <torn>".
 FAILURE=""
 PASSED=""
-read -r MODE_READ FRAMES_READ WITH TOPS OFF <<<"$MEASURED"
+read -r MODE_READ FRAMES_READ WITH TOPS OFF TORN <<<"$MEASURED"
 if [ "${MODE_READ:-}" != "sync" ] && [ "${MODE_READ:-}" != "control" ]; then
   FAILURE="there is no measurement here this guard can place ($MEASURED): \
 the run did not get as far as reading, or ran a mode this guard does not know"
@@ -295,7 +303,7 @@ echo "the frames, first and last:" >&2
 head -5 "$FRAMES_LOG" | sed 's/^/  /' >&2
 tail -5 "$FRAMES_LOG" | sed 's/^/  /' >&2
 # The first and last frames are often fine: a lag shows in a few between.
-echo "the frames with the bubble off its stripe, by number (at most 20):" >&2
+echo "the frames with the bubble off its stripe or the stripe torn, by number (at most 10):" >&2
 awk -v bubble="#$BUBBLE" -v stripe="#$STRIPE" '
   /^frame / {
     frames++
@@ -304,14 +312,16 @@ awk -v bubble="#$BUBBLE" -v stripe="#$STRIPE" '
     for (i = 1; i < NF; i++) {
       if ($(i + 1) != "at") continue
       split($(i + 2), place, ",")
-      if ($i == bubble) at_bubble = place[2]
-      if ($i == stripe) at_stripe = place[2]
+      split($(i + 3), size, "x")
+      if ($i == bubble) { at_bubble = place[2]; bubble_tall = size[2] }
+      if ($i == stripe) { at_stripe = place[2]; stripe_tall = size[2] }
     }
     if (at_bubble == "") next
     apart = at_bubble - at_stripe
-    if (at_stripe == "" || apart < -1 || apart > 1) print "  " frames ": " $0
+    taller = stripe_tall - bubble_tall
+    if (at_stripe == "" || apart < -1 || apart > 1 || taller < -1 || taller > 1) print "  " frames ": " $0
   }
-' "$FRAMES_LOG" | head -20 >&2
+' "$FRAMES_LOG" | head -10 >&2
 echo "the reader said:" >&2
 tail -10 "$READER_LOG" | sed 's/^/  /' >&2
 echo "the page said:" >&2
@@ -322,4 +332,33 @@ echo "the compositor's last words:" >&2
 grep -aE "cast|engine|frame sink|subsurface|ERROR|WARN" "$COMP_LOG" | tail -30 | sed 's/^/  /' >&2
 echo "the client said:" >&2
 tail -5 "$CLI_LOG" | sed 's/^/  /' >&2
+# Last, since the runner keeps only a log's tail. Each torn frame comes with
+# the frames on either side, which show where the stripe was and went.
+echo "the torn frames, each between its neighbors (at most 4):" >&2
+awk -v stripe="#$STRIPE" -v bubble="#$BUBBLE" '
+  /^frame / {
+    frames++
+    line[frames] = $0
+    at_bubble = ""
+    stripe_tall = ""
+    for (i = 1; i < NF; i++) {
+      if ($(i + 1) != "at") continue
+      split($(i + 3), size, "x")
+      if ($i == bubble) { at_bubble = 1; bubble_tall = size[2] }
+      if ($i == stripe) stripe_tall = size[2]
+    }
+    if (at_bubble == "" || stripe_tall == "") next
+    taller = stripe_tall - bubble_tall
+    if (taller < -1 || taller > 1) torn[++count] = frames
+  }
+  END {
+    for (n = 1; n <= count && n <= 4; n++) {
+      f = torn[n]
+      for (g = f - 1; g <= f + 1; g++)
+        if (g in line) print "  " (g == f ? "TORN " : "     ") g ": " line[g]
+    }
+  }
+' "$FRAMES_LOG" >&2
+echo "the verdict ($MODE_READ): $FAILURE" >&2
+echo "measured: $MEASURED (mode frames with-the-bubble stripe-tops off torn)" >&2
 exit 1

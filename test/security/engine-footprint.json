@@ -90,6 +90,7 @@
     "extensions/renderer",
     "google_apis/gcm/engine",
     "gpu/command_buffer/client",
+    "gpu/command_buffer/service/shared_image",
     "gpu/config",
     "gpu/ipc/client",
     "gpu/ipc/service",

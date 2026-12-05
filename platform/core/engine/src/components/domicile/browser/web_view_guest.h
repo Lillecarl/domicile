@@ -254,6 +254,13 @@ using ExtensionKeysCallback = base::RepeatingCallback<base::OnceClosure(
     content::WebContents& page,
     const input::NativeWebKeyboardEvent& event)>;
 
+// Runs when the person's own key reaches `page`, a browser window's page: not
+// a modifier, a repeat, or a chord the shell grabbed. An agent's keys never
+// do. Provided by //chrome, whose agent seats lose the window to the person:
+// see //chrome/browser/domicile/domicile_agent_input.h.
+using PersonKeyedCallback =
+    base::RepeatingCallback<void(content::WebContents& page)>;
+
 // Prints `guest`'s page through the desktop's print dialog. Provided by
 // //chrome, which owns printing: see
 // //chrome/browser/domicile/domicile_printing.h.
@@ -440,6 +447,10 @@ class WebViewGuest : public mojom::WebViewGuest,
   // in a page. See ExtensionKeysCallback.
   static void SetExtensionKeys(ExtensionKeysCallback keys);
 
+  // Set once by //chrome, before any guest exists. Runs for each key the
+  // person delivers to a browser window's page. See PersonKeyedCallback.
+  static void SetPersonKeyed(PersonKeyedCallback keyed);
+
   // Set once by //chrome, before any guest exists. See MediaAccess.
   static void SetMediaAccess(MediaAccess* access);
 
@@ -533,6 +544,11 @@ class WebViewGuest : public mojom::WebViewGuest,
   // docs/architecture/AGENT-SEATS.md. `seat` is the agent's seat ("agent-3"),
   // or nullopt for DevTools sent with none (`domicile devtools` by hand).
   void NoteAgentInput(std::optional<std::string> seat);
+
+  // Whether an agent's input, not a person's, last pressed or keyed in this
+  // page. A popup the page opens then is the agent's, and grabs none of the
+  // user's input: see content::SetDomicileAgentsPopupTest.
+  bool agent_drove_last() const { return agent_drove_last_; }
 
   // The agent seat whose input last pressed or keyed in this page, or nullopt
   // when a person's did, or an agent's with no seat named. Its copies and

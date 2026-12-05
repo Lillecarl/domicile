@@ -487,7 +487,9 @@ describe("View", () => {
 
     chat.webContents.focus();
 
-    expect(sent).toEqual([{ type: "focus_window", window: chat.id }]);
+    expect(sent).toEqual([
+      { focused: false, type: "focus_window", window: chat.id },
+    ]);
   });
 });
 

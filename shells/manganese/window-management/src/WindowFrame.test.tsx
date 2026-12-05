@@ -12,6 +12,7 @@ import {
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useContext } from "react";
+import type { Press } from "./handed-drag";
 import type { Seen } from "./overview/sight";
 import type { Point } from "./settle";
 import { SlidingScreen } from "./sliding-screen";
@@ -54,6 +55,7 @@ describe("WindowFrame", () => {
         frame={{ height: 800, width: 400, x: 0, y: 0 }}
         motion="resting"
         onHover={noHover}
+        onModifierPress={undefined}
         onReach={noReach}
         revealedFrom={undefined}
         rewound={0}
@@ -88,6 +90,7 @@ describe("WindowFrame", () => {
         onHover={(at) => {
           crossed.push(at);
         }}
+        onModifierPress={undefined}
         onReach={noReach}
         revealedFrom={undefined}
         rewound={0}
@@ -118,6 +121,7 @@ describe("WindowFrame", () => {
         frame={undefined}
         motion="resting"
         onHover={noHover}
+        onModifierPress={undefined}
         onReach={() => {
           reached.push("reach");
         }}
@@ -136,6 +140,83 @@ describe("WindowFrame", () => {
     expect(reached).toStrictEqual(["reach"]);
   });
 
+  describe("a press with Meta held", () => {
+    // A press can come before the shell has drawn the window's grab for the
+    // Meta held with it, so the frame takes it from the window instead.
+    const pressed = (
+      init: PointerEventInit,
+      onModifierPress: ((press: Press, resizes: boolean) => void) | undefined,
+    ) => {
+      render(
+        <WindowFrame
+          depth={0}
+          fillsScreen={false}
+          frame={undefined}
+          motion="resting"
+          onHover={noHover}
+          onModifierPress={onModifierPress}
+          onReach={noReach}
+          revealedFrom={undefined}
+          rewound={0}
+          screen={undefined}
+          seen={undefined}
+          travel={undefined}
+        >
+          <button type="button">part</button>
+        </WindowFrame>,
+      );
+      return fireEvent.pointerDown(screen.getByRole("button"), init);
+    };
+
+    it("is taken from the window and reported", () => {
+      const presses: [Press, boolean][] = [];
+      const reached = pressed(
+        { button: 2, clientX: 30, clientY: 40, metaKey: true, pointerId: 7 },
+        (press, resizes) => {
+          presses.push([press, resizes]);
+        },
+      );
+
+      expect(reached).toBe(false);
+      expect(presses).toStrictEqual([
+        [{ button: 2, clientX: 30, clientY: 40, pointerId: 7 }, false],
+      ]);
+    });
+
+    it("resizes with Shift held too", () => {
+      const resized: boolean[] = [];
+      pressed({ metaKey: true, shiftKey: true }, (_press, resizes) => {
+        resized.push(resizes);
+      });
+
+      expect(resized).toStrictEqual([true]);
+    });
+
+    it("reaches a window that cannot be grabbed", () => {
+      expect(pressed({ metaKey: true }, undefined)).toBe(true);
+    });
+
+    it("leaves a plain press to the window", () => {
+      const presses: Press[] = [];
+      const reached = pressed({ metaKey: false }, (press) => {
+        presses.push(press);
+      });
+
+      expect(reached).toBe(true);
+      expect(presses).toStrictEqual([]);
+    });
+
+    it("keeps the window's menu from opening", () => {
+      pressed({ metaKey: true }, () => {
+        // Reported; this case reads the menu.
+      });
+
+      expect(
+        fireEvent.contextMenu(screen.getByRole("button"), { metaKey: true }),
+      ).toBe(false);
+    });
+  });
+
   describe("on a screen", () => {
     const SCREEN = { height: 800, width: 1280, x: 0, y: 100 };
     const styleOf = (
@@ -152,6 +233,7 @@ describe("WindowFrame", () => {
           frame={{ height: 400, width: 600, x: 40, y: 300 }}
           motion={motion}
           onHover={noHover}
+          onModifierPress={undefined}
           onReach={noReach}
           revealedFrom={revealedFrom}
           rewound={0}
@@ -263,6 +345,7 @@ describe("WindowFrame", () => {
           frame={{ height: 400, width: 600, x: 40, y: 300 }}
           motion={motion}
           onHover={noHover}
+          onModifierPress={undefined}
           onReach={noReach}
           revealedFrom={undefined}
           rewound={0}
@@ -299,6 +382,7 @@ describe("WindowFrame", () => {
         frame={undefined}
         motion="resting"
         onHover={noHover}
+        onModifierPress={undefined}
         onReach={() => {
           reaches += 1;
         }}

@@ -545,8 +545,10 @@ impl DomicileCompositor {
                     // click or type there: the shell focuses it, which takes
                     // it back. That click only takes it back.
                     self.handle_client_request(ClientRequest::PointerLeave);
+                    self.the_users_pointer_passes(Some(&app_id));
                     return;
                 }
+                self.the_users_pointer_passes(None);
                 self.yield_to_the_person(&surface, false);
                 // `cursor_surface` outlives the motion: a client sets it once,
                 // on enter, and Smithay resets it through `cursor_image` when
@@ -587,6 +589,7 @@ impl DomicileCompositor {
                 self.page_constrained(&app_id, active);
             }
             ClientRequest::PointerLeave => {
+                self.the_users_pointer_passes(None);
                 self.cancel_pinch();
                 self.cancel_swipe();
                 self.cast_pointer(None);
@@ -610,6 +613,7 @@ impl DomicileCompositor {
             ClientRequest::PointerButton { button, pressed } => {
                 tracing::debug!(button, pressed, "pointer button -> client");
                 let state = if pressed {
+                    self.the_person_presses();
                     self.let_go_of_lost_presses();
                     self.pointer.held_buttons.push(button);
                     ButtonState::Pressed
@@ -670,6 +674,7 @@ impl DomicileCompositor {
                 // on screen and would time some unrelated redraw.
                 if pressed {
                     self.pending_key.get_or_insert_with(Instant::now);
+                    self.the_person_keys(keycode);
                 }
                 self.inject_key(keycode, pressed);
                 self.tell_the_chromes_the_modifiers();
@@ -712,12 +717,7 @@ impl DomicileCompositor {
                         .as_ref()
                         .map(|toplevel| toplevel.wl_surface().clone())
                 });
-                if let Some(surface) = &surface {
-                    self.yield_to_the_person(surface, true);
-                }
-                let keyboard = self.seat.get_keyboard().unwrap();
-                let serial = SERIAL_COUNTER.next_serial();
-                keyboard.set_focus(self, surface, serial);
+                self.the_users_keyboard_goes_to(surface);
             }
             ClientRequest::ClipboardCopied {
                 clipboard,

@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: viz's reads of a window's buffer finish before it
+ goes back
+
+Without GPU fences (`gl::GLFence::IsGpuFenceSupported()` is false, as on
+NVIDIA's driver), an ozone image's read access ended with no fence. Viz
+then gave a window's buffer back with a sync token that passes once the
+draw reading it is issued, not once the GPU drew it. Under load the
+compositor copied the window's next frame into the buffer while that
+draw was still queued, and the frame showed parts of two commits
+(guard-scrolling-bubble's torn frames on `crux`).
+
+- `EndAccess` of a read waits on the GPU, through a GL fence, or
+  glFinish if none, when no GPU fence can carry the wait instead.
+- With GPU fences nothing changes.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../service/shared_image/gl_ozone_image_representation.cc | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/gpu/command_buffer/service/shared_image/gl_ozone_image_representation.cc b/gpu/command_buffer/service/shared_image/gl_ozone_image_representation.cc
+index 057db5c..ce95385 100644
+--- a/gpu/command_buffer/service/shared_image/gl_ozone_image_representation.cc
++++ b/gpu/command_buffer/service/shared_image/gl_ozone_image_representation.cc
+@@ -82,6 +82,8 @@ bool GLTexturePassthroughOzoneImageRepresentation::BeginAccess(GLenum mode) {
+ 
+ void GLTexturePassthroughOzoneImageRepresentation::EndAccess() {
+   gfx::GpuFenceHandle fence;
++  bool readonly =
++      current_access_mode_ != GL_SHARED_IMAGE_ACCESS_MODE_READWRITE_CHROMIUM;
+   // ChromeOS VMs don't support gpu fences, so there is no good way to
+   // synchronize with GL.
+   if (gl::GLFence::IsGpuFenceSupported() && need_end_fence_) {
+@@ -91,9 +93,18 @@ void GLTexturePassthroughOzoneImageRepresentation::EndAccess() {
+     } else {
+       DLOG(ERROR) << "Failed to create GPU fence";
+     }
++  } else if (!gl::GLFence::IsGpuFenceSupported() && readonly) {
++    // domicile: without a fence to hand over, the read must be done on the
++    // GPU before the access ends. A buffer's next writer may be another
++    // process, such as the compositor copying a window's next frame into a
++    // buffer viz just gave back: it waits only for the sync token released
++    // after this, which otherwise passes once the draw is issued, not drawn.
++    if (auto gl_fence = gl::GLFence::Create()) {
++      gl_fence->ClientWait();
++    } else {
++      glFinish();
++    }
+   }
+-  bool readonly =
+-      current_access_mode_ != GL_SHARED_IMAGE_ACCESS_MODE_READWRITE_CHROMIUM;
+   GetOzoneBacking()->EndAccess(readonly, OzoneImageBacking::AccessStream::kGL,
+                                std::move(fence));
+   current_access_mode_ = 0;
+-- 
+2.43.0
+

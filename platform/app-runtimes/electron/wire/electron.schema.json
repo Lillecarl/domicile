@@ -2711,8 +2711,12 @@
           "type": "object"
         },
         {
-          "description": "win.focus.",
+          "description": "win.focus, and webContents.focus.",
           "properties": {
+            "focused": {
+              "description": "Whether, as the app last heard, one of its pages had the keyboard. The engine refuses the request if none has it now: the app asked for a keyboard it had already lost, before it heard so.",
+              "type": "boolean"
+            },
             "type": {
               "const": "focus_window",
               "type": "string"
@@ -2723,7 +2727,7 @@
               "type": "integer"
             }
           },
-          "required": ["type", "window"],
+          "required": ["type", "window", "focused"],
           "type": "object"
         },
         {

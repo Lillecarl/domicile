@@ -197,8 +197,8 @@ source_set("surface_holds_unit_tests") {
   ]
 }
 
-# Holds a window's submits in order behind any whose acquire fence the browser
-# has not yet put in place, and its newest while viz is behind.
+# Holds a window's submits in order behind any whose acquire fence has not
+# signaled, and its newest while viz is behind.
 source_set("surface_submits") {
   sources = [
     "surface_submits.cc",
@@ -208,7 +208,6 @@ source_set("surface_submits") {
   public_deps = [
     ":surface_transform",
     "//base",
-    "//gpu/command_buffer/common",
     "//ui/gfx/geometry",
   ]
 }
@@ -220,9 +219,31 @@ source_set("surface_submits_unit_tests") {
 
   deps = [
     ":surface_submits",
-    "//gpu/command_buffer/common",
     "//testing/gtest",
     "//ui/gfx/geometry",
+  ]
+}
+
+# Waits for a window's acquire fences on the engine's thread.
+source_set("fence_waits") {
+  sources = [
+    "fence_waits.cc",
+    "fence_waits.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+source_set("fence_waits_unit_tests") {
+  testonly = true
+
+  sources = [ "fence_waits_unittest.cc" ]
+
+  deps = [
+    ":fence_waits",
+    "//base",
+    "//base/test:test_support",
+    "//testing/gtest",
   ]
 }
 
@@ -312,6 +333,7 @@ shared_library("domicile_engine") {
     ":broker_socket",
     ":buffer_color",
     ":event_queue",
+    ":fence_waits",
     ":probe_wait",
     ":process_allocator",
     ":surface_alpha",

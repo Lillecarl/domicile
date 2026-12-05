@@ -4,8 +4,9 @@
 #
 # Runs the guard's own `measure` function and verdict block, not copies. Key
 # cases: a bubble at its stripe in every frame passes, one frame off fails the
-# claim and passes the control, and a run that captured too little or never
-# scrolled fails either way.
+# claim and passes the control, a stripe from two commits in one frame fails
+# either way, and a run that captured too little or never scrolled fails
+# either way.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -36,11 +37,11 @@ expect() {
   fi
 }
 
-# Frames as the cast reader prints them, given `top bubble-top` pairs; `-` is
-# a color that is nowhere.
+# Frames as the cast reader prints them, given `top bubble-top` pairs and the
+# stripe's height, 40 if left out; `-` is a color that is nowhere.
 frames() {
-  local stripe bubble
-  while read -r stripe bubble; do
+  local stripe bubble tall
+  while read -r stripe bubble tall; do
     printf 'frame 1024x768 80 48 32 255'
     case "$bubble" in
     -) printf ' #C04020 nowhere' ;;
@@ -48,7 +49,7 @@ frames() {
     esac
     case "$stripe" in
     -) printf ' #339966 nowhere\n' ;;
-    *) printf ' #339966 at 0,%s 320x40\n' "$stripe" ;;
+    *) printf ' #339966 at 0,%s 320x%s\n' "$stripe" "${tall:-40}" ;;
     esac
   done
 }
@@ -70,18 +71,26 @@ measured() { # frames on stdin
 }
 
 echo "reading frames"
-expect "a bubble at its stripe in every frame is never off" "100 100 25 0" \
+expect "a bubble at its stripe in every frame is never off" "100 100 25 0 0" \
   "$(scrolling 100 0 | measured)"
-expect "a bubble a frame behind is off in every frame" "100 100 25 100" \
+expect "a bubble a frame behind is off in every frame" "100 100 25 100 0" \
   "$(scrolling 100 1 | measured)"
-expect "a pixel of rounding is not off" "1 1 1 0" \
+expect "a pixel of rounding is not off" "1 1 1 0 0" \
   "$(echo "40 41" | frames | measured)"
-expect "frames without the bubble are not counted together" "3 1 1 0" \
+expect "frames without the bubble are not counted together" "3 1 1 0 0" \
   "$(printf '8 -\n16 -\n24 24\n' | frames | measured)"
-expect "a bubble with no stripe under it is off" "1 1 0 1" \
+expect "a bubble with no stripe under it is off" "1 1 0 1 0" \
   "$(echo "- 24" | frames | measured)"
-expect "lines that are not frames are not read" "0 0 0 0" \
+expect "lines that are not frames are not read" "0 0 0 0 0" \
   "$(echo "reader state: Streaming" | measured)"
+# Run 47405585567's frame 77: the stripe at 80 and at 112, the bubble at 112.
+expect "a stripe from two commits is torn, and off" "1 1 1 1 1" \
+  "$(echo "80 112 72" | frames | measured)"
+# The older stripe below the newer one: the tops agree, the height does not.
+expect "a stripe from two commits is torn even with the bubble at its top" \
+  "1 1 1 0 1" "$(echo "8 8 72" | frames | measured)"
+expect "a pixel of rounding is not torn" "1 1 1 0 0" \
+  "$(echo "40 40 41" | frames | measured)"
 
 verdict() { # $1 MEASURED
   (
@@ -108,29 +117,29 @@ says() { # $1 MEASURED, $2 what the sentence must contain
   esac
 }
 
-# MEASURED is "<mode> <frames> <together> <tops> <off>".
+# MEASURED is "<mode> <frames> <together> <tops> <off> <torn>".
 echo
 echo "the claim — the window's frame draws its subsurface"
-expect "every frame at its stripe is the pass" "pass" "$(verdict "sync 240 200 25 0")"
-expect "one frame off is a failure" "fail" "$(verdict "sync 240 200 25 1")"
-expect "and says the bubble lagged" "yes" "$(says "sync 240 200 25 1" "LAGGED")"
+expect "every frame at its stripe is the pass" "pass" "$(verdict "sync 240 200 25 0 0")"
+expect "one frame off is a failure" "fail" "$(verdict "sync 240 200 25 1 0")"
+expect "and says the bubble lagged" "yes" "$(says "sync 240 200 25 1 0" "LAGGED")"
 
 echo
 echo "the control — the client moves its bubble a frame late"
-expect "a frame off is the control's pass" "pass" "$(verdict "control 240 200 25 3")"
-expect "no frame off is the control's failure" "fail" "$(verdict "control 240 200 25 0")"
+expect "a frame off is the control's pass" "pass" "$(verdict "control 240 200 25 3 0")"
+expect "no frame off is the control's failure" "fail" "$(verdict "control 240 200 25 0 0")"
 expect "and says the guard cannot see a lag" "yes" \
-  "$(says "control 240 200 25 0" "cannot see a lag")"
+  "$(says "control 240 200 25 0 0" "cannot see a lag")"
 
 echo
 echo "a run that measured too little"
-expect "no frames is a failure" "fail" "$(verdict "sync 0 0 0 0")"
-expect "and says the cast sent none" "yes" "$(says "sync 0 0 0 0" "no frame")"
-expect "too few frames with both is a failure" "fail" "$(verdict "sync 240 10 10 0")"
-expect "a window that did not scroll is a failure" "fail" "$(verdict "control 240 200 1 3")"
-expect "and says so" "yes" "$(says "control 240 200 1 3" "did not scroll")"
+expect "no frames is a failure" "fail" "$(verdict "sync 0 0 0 0 0")"
+expect "and says the cast sent none" "yes" "$(says "sync 0 0 0 0 0" "no frame")"
+expect "too few frames with both is a failure" "fail" "$(verdict "sync 240 10 10 0 0")"
+expect "a window that did not scroll is a failure" "fail" "$(verdict "control 240 200 1 3 0")"
+expect "and says so" "yes" "$(says "control 240 200 1 3 0" "did not scroll")"
 expect "an empty measurement is a failure" "fail" "$(verdict "")"
-expect "and so is a mode nobody runs" "fail" "$(verdict "elephant 240 200 25 0")"
+expect "and so is a mode nobody runs" "fail" "$(verdict "elephant 240 200 25 0 0")"
 
 if [ "$FAILED" -eq 0 ]; then
   echo "the scrolling bubble guard reads frames and names the right end in every case"

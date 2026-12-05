@@ -72,6 +72,16 @@ using DomicileDragTaker =
                                  blink::DragOperationsMask allowed)>;
 CONTENT_EXPORT void SetDomicileDragTaker(DomicileDragTaker taker);
 
+// Answers whether a popup `page` opens now, such as a <select>'s list, is an
+// agent's: its last press or key was an agent's, not the user's. Upstream a
+// popup grabs the pointer and the keyboard until it closes, so the user's
+// next click anywhere on the desk only closes it, and lands in the agent's
+// page. An agent's grabs neither. Process-wide, set once by //chrome, UI
+// thread.
+using DomicileAgentsPopupTest =
+    base::RepeatingCallback<bool(WebContents* page)>;
+CONTENT_EXPORT void SetDomicileAgentsPopupTest(DomicileAgentsPopupTest test);
+
 }  // namespace content
 
 #endif  // CONTENT_PUBLIC_BROWSER_DOMICILE_AGENT_INPUT_H_

@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a press made with Meta held goes to the desk
+
+The shell takes Meta+drag to move and resize windows, and draws the
+grab that catches it once it hears Meta. A press made with Meta, or
+just after it, could arrive before that grab was drawn, and hit testing
+handed it to the <webview> guest under the pointer: the drag went to
+the page and the shell never saw it.
+
+- `RenderWidgetHostInputEventRouter` sends a press made with Meta held,
+  and its drag and release, to the root view, the desk's page, without
+  hit testing into a guest. The page's DOM sees the press on the
+  `<webview>` element. An `<app>` still sends it to its client unless
+  the shell takes it with `preventDefault()`.
+- A pointer lock still wins.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../render_widget_host_input_event_router.cc  | 26 +++++++++++++++++++
+ .../render_widget_host_input_event_router.h   | 12 +++++++++
+ 2 files changed, 38 insertions(+)
+
+diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
+index fb3640f..f367f5d 100644
+--- a/components/input/render_widget_host_input_event_router.cc
++++ b/components/input/render_widget_host_input_event_router.cc
+@@ -541,6 +541,12 @@ RenderWidgetTargetResult RenderWidgetHostInputEventRouter::FindMouseEventTarget(
+         root_view->GetViewRenderInputRouter()->delegate()->GetPointerLockView();
+   }
+ 
++  // domicile: a press made with Meta held, and its drag and release, go to
++  // the desk, the outermost page, wherever they land. See `desk_press_`.
++  if (!target && IsDeskPress(event)) {
++    target = root_view;
++  }
++
+   gfx::PointF transformed_point;
+ 
+   // Ignore mouse_capture_target_ if there are no mouse buttons currently down
+@@ -589,6 +595,17 @@ RenderWidgetTargetResult RenderWidgetHostInputEventRouter::FindMouseEventTarget(
+   return {target, /*should_query_view=*/false, transformed_point};
+ }
+ 
++bool RenderWidgetHostInputEventRouter::IsDeskPress(
++    const blink::WebMouseEvent& event) const {
++  if (event.GetType() == blink::WebInputEvent::Type::kMouseDown) {
++    return desk_press_ ||
++           (event.GetModifiers() & blink::WebInputEvent::kMetaKey) != 0;
++  }
++  return desk_press_ &&
++         (event.GetType() == blink::WebInputEvent::Type::kMouseUp ||
++          IsMouseButtonDown(event));
++}
++
+ RenderWidgetTargetResult
+ RenderWidgetHostInputEventRouter::FindMouseWheelEventTarget(
+     RenderWidgetHostViewInput* root_view,
+@@ -694,6 +711,15 @@ void RenderWidgetHostInputEventRouter::DispatchMouseEvent(
+     return;
+   }
+ 
++  // domicile: dispatch runs in the order events came, each after
++  // FindMouseEventTarget chose its target, so the press's state follows here.
++  if (mouse_event.GetType() == blink::WebInputEvent::Type::kMouseDown) {
++    desk_press_ = target == root_view && IsDeskPress(mouse_event);
++  } else if (mouse_event.GetType() == blink::WebInputEvent::Type::kMouseUp ||
++             !IsMouseButtonDown(mouse_event)) {
++    desk_press_ = false;
++  }
++
+   ScopedInputDispatchPin pin(target);
+ 
+   // Implicitly release any capture when a MouseUp arrives, so that if any
+diff --git a/components/input/render_widget_host_input_event_router.h b/components/input/render_widget_host_input_event_router.h
+index 8a276f9..9c450a3 100644
+--- a/components/input/render_widget_host_input_event_router.h
++++ b/components/input/render_widget_host_input_event_router.h
+@@ -295,6 +295,9 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+   void RouteTouchpadGestureEvent(RenderWidgetHostViewInput* root_view,
+                                  const blink::WebGestureEvent* event,
+                                  const ui::LatencyInfo& latency);
++  // domicile: whether `event` belongs to a press that goes to the desk. See
++  // `desk_press_`.
++  bool IsDeskPress(const blink::WebMouseEvent& event) const;
+   // domicile: magnifies `root_view`'s page by `scale` around `wheel`'s
+   // position, as one touchpad pinch, for Meta+scroll.
+   void ZoomDeskBy(RenderWidgetHostViewInput* root_view,
+@@ -442,6 +445,15 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+   // domicile: whether the touchpad pinch in progress began with Meta held,
+   // and so magnifies the desk.
+   bool desk_pinch_ = false;
++  // domicile: whether the mouse press in progress began with Meta held, and
++  // so goes to the desk, the outermost page, with its drag and release. The
++  // shell takes Meta+drag to move and resize windows, and draws the grab that
++  // catches it only once it hears Meta. A press made with Meta, or just after
++  // it, can arrive before that grab is drawn, and hit testing would hand it
++  // to the <webview> guest under the pointer, where the shell never sees it.
++  // In the desk's page, an `<app>` still sends the press to its client unless
++  // the shell takes it.
++  bool desk_press_ = false;
+   raw_ptr<RenderWidgetHostViewInput> bubbling_gesture_scroll_target_ = nullptr;
+   raw_ptr<RenderWidgetHostViewInput> bubbling_gesture_scroll_origin_ = nullptr;
+   // Used to target wheel events for the duration of a scroll.
+-- 
+2.43.0
+

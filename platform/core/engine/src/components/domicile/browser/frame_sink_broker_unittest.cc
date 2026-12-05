@@ -59,8 +59,6 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
-#include "ui/gfx/gpu_fence.h"
-#include "ui/gfx/gpu_fence_handle.h"
 #include "ui/gfx/gpu_memory_buffer_handle.h"
 #include "ui/gfx/native_pixmap_handle.h"
 
@@ -88,49 +86,30 @@ constexpr double kEmbeddedZoom = 1.25;
 constexpr uint32_t kArgb8888 = 0x34325241;
 constexpr gfx::Size kBufferSize(64, 48);
 
-// The browser's SharedImageInterface, recording the images it is told to read
-// only after an acquire fence, and the tokens it is told to wait for.
-class FenceRecordingSharedImageInterface : public gpu::TestSharedImageInterface {
+// The browser's SharedImageInterface, recording the tokens it is told to wait
+// for.
+class TokenRecordingSharedImageInterface
+    : public gpu::TestSharedImageInterface {
  public:
-  FenceRecordingSharedImageInterface();
-
-  using gpu::TestSharedImageInterface::UpdateSharedImage;
-  void UpdateSharedImage(const gpu::SyncToken& sync_token,
-                         std::unique_ptr<gfx::GpuFence> acquire_fence,
-                         const gpu::Mailbox& mailbox) override;
+  TokenRecordingSharedImageInterface();
 
   void WaitSyncToken(const gpu::SyncToken& sync_token) override;
-
-  // Every image given a fence, in order.
-  const std::vector<gpu::Mailbox>& fenced() const { return fenced_; }
 
   // Every token waited for, in order.
   const std::vector<gpu::SyncToken>& waited() const { return waited_; }
 
  private:
-  ~FenceRecordingSharedImageInterface() override;
+  ~TokenRecordingSharedImageInterface() override;
 
-  std::vector<gpu::Mailbox> fenced_;
   std::vector<gpu::SyncToken> waited_;
 };
 
-FenceRecordingSharedImageInterface::FenceRecordingSharedImageInterface() =
+TokenRecordingSharedImageInterface::TokenRecordingSharedImageInterface() =
     default;
-FenceRecordingSharedImageInterface::~FenceRecordingSharedImageInterface() =
+TokenRecordingSharedImageInterface::~TokenRecordingSharedImageInterface() =
     default;
 
-void FenceRecordingSharedImageInterface::UpdateSharedImage(
-    const gpu::SyncToken& sync_token,
-    std::unique_ptr<gfx::GpuFence> acquire_fence,
-    const gpu::Mailbox& mailbox) {
-  CHECK(acquire_fence);
-  CHECK(!acquire_fence->GetGpuFenceHandle().is_null());
-  fenced_.push_back(mailbox);
-  gpu::TestSharedImageInterface::UpdateSharedImage(
-      sync_token, std::move(acquire_fence), mailbox);
-}
-
-void FenceRecordingSharedImageInterface::WaitSyncToken(
+void TokenRecordingSharedImageInterface::WaitSyncToken(
     const gpu::SyncToken& sync_token) {
   // TestSharedImageInterface's own is NOTREACHED.
   waited_.push_back(sync_token);
@@ -183,16 +162,6 @@ gfx::GpuMemoryBufferHandle ADmabuf(const gfx::Size& size) {
   pixmap.planes.emplace_back(4 * size.width(), /*offset=*/0, /*size=*/0,
                              std::move(read_end));
   return gfx::GpuMemoryBufferHandle(std::move(pixmap));
-}
-
-// A fence for the producer's draw. Any fd crosses mojo as one.
-gfx::GpuFenceHandle AFence() {
-  base::ScopedFD read_end;
-  base::ScopedFD write_end;
-  CHECK(base::CreatePipe(&read_end, &write_end));
-  gfx::GpuFenceHandle fence;
-  fence.Adopt(std::move(read_end));
-  return fence;
 }
 
 // The sync token viz returns a buffer with once its read on GPU stream
@@ -767,8 +736,8 @@ class FrameSinkBrokerTest : public testing::Test {
   viz::FakeHostFrameSinkClient page_frame_sink_client_;
 
   base::test::SingleThreadTaskEnvironment task_environment_;
-  scoped_refptr<FenceRecordingSharedImageInterface> sii_ =
-      base::MakeRefCounted<FenceRecordingSharedImageInterface>();
+  scoped_refptr<TokenRecordingSharedImageInterface> sii_ =
+      base::MakeRefCounted<TokenRecordingSharedImageInterface>();
   raw_ptr<gpu::SharedImageInterface> gpu_ = nullptr;
   scoped_refptr<SoftwareSharedImageInterface> software_sii_ =
       base::MakeRefCounted<SoftwareSharedImageInterface>();
@@ -2079,26 +2048,6 @@ TEST_F(FrameSinkBrokerTest, AnImportIsRefusedIfTheGpuGoesBeforeItsImage) {
   EXPECT_FALSE(exported.has_value());
 }
 
-// The producer submits without waiting for its draw. The GPU waits for the
-// draw's fence before reading the buffer, and the token orders viz's read
-// after the fence is in place.
-TEST_F(FrameSinkBrokerTest, AFencedBufferIsReadOnlyAfterItsFence) {
-  UseTheGpu();
-  const std::unique_ptr<Producer> producer = ConnectAProducer();
-  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
-  const auto [buffer_id, mailbox] = ImportABuffer(remote, frame_sink_id);
-
-  base::test::TestFuture<const std::optional<gpu::SyncToken>&> fenced;
-  remote->FenceBuffer(frame_sink_id, buffer_id, AFence(),
-                      fenced.GetCallback());
-
-  ASSERT_TRUE(fenced.Get().has_value());
-  EXPECT_EQ(*fenced.Get(), sii_->MostRecentGeneratedToken());
-  // The producer has no GPU channel to verify it with.
-  EXPECT_TRUE(fenced.Get()->verified_flush());
-  EXPECT_EQ(sii_->fenced(), std::vector<gpu::Mailbox>{mailbox});
-}
-
 // Viz returns a buffer before its GPU is done reading it. The image goes only
 // after that read, or the read finds no image and viz draws its fallback over
 // the window until the client draws again.
@@ -2188,19 +2137,6 @@ TEST_F(FrameSinkBrokerTest, AReturnedBufferIsFreeWhenTheGpuChannelGoes) {
   held_signals_.clear();
 
   EXPECT_TRUE(free.Wait());
-}
-
-TEST_F(FrameSinkBrokerTest, FencingABufferNeverImportedIsRefused) {
-  UseTheGpu();
-  const std::unique_ptr<Producer> producer = ConnectAProducer();
-  auto& [remote, sink_client, sink, frame_sink_id] = *producer;
-
-  base::test::TestFuture<const std::optional<gpu::SyncToken>&> fenced;
-  remote->FenceBuffer(frame_sink_id, /*buffer_id=*/1, AFence(),
-                      fenced.GetCallback());
-
-  EXPECT_FALSE(fenced.Get().has_value());
-  EXPECT_TRUE(sii_->fenced().empty());
 }
 
 // Each fourcc a client may draw in, as the SharedImage viz samples. DRM names

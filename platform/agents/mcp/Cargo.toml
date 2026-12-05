@@ -21,8 +21,11 @@ ed25519-dalek = { version = "3", default-features = false }
 libc.workspace = true
 # Certificates from ACME, and TLS for agents on the web, through the relay.
 rcgen = "0.14"
+# ACME's account key, and random bytes for the web server.
 ring = "0.17"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# aws-lc-rs: ring's provider has no post-quantum key exchange, and ureq's
+# `rustls` feature builds aws-lc-rs anyway.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12"] }
 # The app host's schema names `WebStatus` and `SignedIn`.
 schemars.workspace = true
 serde.workspace = true

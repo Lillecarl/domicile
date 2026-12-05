@@ -83,12 +83,13 @@ fn connected(local: std::net::SocketAddr) -> (StreamOwned<ClientConnection, TcpS
 
     let mut roots = RootCertStore::empty();
     roots.add(authority.der().clone()).unwrap();
-    let mut client_config =
-        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+    let mut client_config = ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(roots)
+    .with_no_client_auth();
     client_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     let connection = ClientConnection::new(
         Arc::new(client_config),

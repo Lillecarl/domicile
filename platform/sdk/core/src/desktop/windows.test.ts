@@ -10,6 +10,7 @@ describe("windows", () => {
 
     expect(desktop(fake.host).windows.list).toStrictEqual([
       {
+        alreadyOpen: false,
         anchor: undefined,
         appId: "1",
         clientFrame: false,

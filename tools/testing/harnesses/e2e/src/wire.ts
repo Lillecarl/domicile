@@ -2914,6 +2914,7 @@ export const hostMessageSchema = z.union([
     type: z.literal("modifiers"),
   }),
   z.object({
+    already_open: z.boolean().optional(),
     app_id: z.string(),
     client_frame: z.boolean(),
     desktop_id: z

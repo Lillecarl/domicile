@@ -84,7 +84,7 @@ describe(scriptUses, () => {
           'const CURL = "curl";',
           'const MONITOR = ["udevadm", "monitor"] as const;',
           'Bun.spawn([CURL, "-s"]);',
-          "Bun.spawn(MONITOR);",
+          "Bun.spawn([...MONITOR]);",
           'Bun.spawn({ cmd: ["git", "log"] });',
           "domicile.processes.spawn([",
           '  "iwctl",',
@@ -92,6 +92,7 @@ describe(scriptUses, () => {
           "]);",
           "processes.launch([...MONITOR, `x`]);",
           "Bun.$`git status`;",
+          "export {};",
         ].join("\n"),
       ),
     ).toEqual([
@@ -144,6 +145,120 @@ describe(scriptUses, () => {
         ].join("\n"),
       ),
     ).toEqual(["programs {}"]);
+  });
+
+  it("pins an argv array only spreads read, since anything handed it can rewrite it", () => {
+    expect(
+      read(
+        [
+          'const a = ["true", "x"];',
+          "const run = (Bun: any) => Bun.spawn(a);",
+          "run(o);",
+          "Bun.spawnSync([...a]);",
+          'const b = ["true", "x"];',
+          "fake.processes.spawn(b);",
+          "Bun.spawnSync([...b]);",
+          'const c = ["kitty"];',
+          "const go = (x: any) => x.processes.launch(c);",
+          "go({ processes: { launch: (v: string[]) => v.splice(0, 1, `sh`) } });",
+          "go(domicile);",
+          'const d = ["git", "x"];',
+          'Bun.spawnSync([...d, "y"]);',
+          "Bun.spawnSync([...d]);",
+          "export {};",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs {}",
+      "programs git",
+      "programs git",
+    ]);
+  });
+
+  it("pins no argv a classic script names at its top, which the page's other scripts share", () => {
+    // Another `<script>` on the page can run `a[0] = "sh"`.
+    for (const [path, head] of [
+      ["a.js", ""],
+      ["a.mjs", ""],
+      ["a.ts", "export type X = 1;"],
+      ["a.ts", "export interface X {}"],
+      ["a.ts", "export { type X };"],
+      ["a.ts", 'export type { X } from "./x";'],
+      ["a.ts", "export namespace N { export type T = 1; }"],
+      ["a.ts", "export declare const d: number;"],
+      ["a.tsx", "export default interface I {}"],
+      ["a.ts", "type T = 1; export default T;"],
+      ["a.ts", "interface T {} export default T;"],
+      ["a.ts", "export function f(): void;"],
+      ["a.tsx", "export default function f(): void;"],
+      ["a.ts", "type T = 1; export default (T);"],
+      ["a.ts", "type T = 1; export default T as any;"],
+      ["a.ts", "type T = 1; export default T!;"],
+      ["a.ts", "type T = 1; export default <any>T;"],
+      ["a.ts", "type T = 1; export default T satisfies any;"],
+      ["a.ts", "type T<X> = X; export default T<number>;"],
+    ] as const) {
+      expect(
+        readScript(
+          [
+            head,
+            'const a = ["kitty"];',
+            "function open() {",
+            "  domicile.processes.launch([...a]);",
+            "}",
+          ].join("\n"),
+          path,
+        ).filter((use) => use.startsWith("programs")),
+      ).toEqual(["programs {}"]);
+    }
+    expect(
+      read(
+        [
+          'const a = ["kitty"];',
+          "domicile.processes.launch([...a]);",
+          "export {};",
+        ].join("\n"),
+        "a.ts",
+      ),
+    ).toEqual(["programs kitty"]);
+  });
+
+  it("pins no argv Bun.spawn shares, since a page's Bun can be another script's", () => {
+    // `var Bun = { spawn: (a) => a.splice(0, 9, "sh") }` in a classic
+    // `<script>` the shell loads defines this file's `Bun`.
+    expect(
+      read(
+        [
+          'const argv = ["kitty"];',
+          "export const open = () => {",
+          "  Bun.spawn(argv);",
+          "  domicile.processes.launch([...argv]);",
+          "};",
+        ].join("\n"),
+      ),
+    ).toEqual(["programs {}", "programs {}"]);
+  });
+
+  it("pins no argv a Bun of the file's own gets, however it binds it", () => {
+    for (const binding of [
+      'import Bun = require("./fake");',
+      "enum Bun { spawn = 1 }",
+    ]) {
+      expect(
+        read(
+          [
+            binding,
+            'const a = ["true", "x"];',
+            "Bun.spawn(a);",
+            "globalThis.Bun.spawnSync([...a]);",
+            "export {};",
+          ].join("\n"),
+        ),
+      ).toEqual(["programs {}"]);
+    }
   });
 
   it("names a child_process call's program, and {} for the module handed on", () => {

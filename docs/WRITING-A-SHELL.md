@@ -703,7 +703,9 @@ that takes it:
   move through, or a button whose click opens a popup to type into.
 
 A press on the background, a plain button or a toolbar leaves the focus where
-it was: in a browser window's page, or in your own text field. Mark an element
+it was: in a native window, in a browser window's page, or in your own text
+field. So a bar button that acts on the focused window, such as one that moves
+it, finds that window still focused. Mark an element
 `domicile-focus="keeps"` to stop it taking the focus, such as a text field you
 only show. The nearest element that decides, at or above the one pressed,
 decides. What is drawn on top where the press lands decides, so a press on a
@@ -719,10 +721,12 @@ page the person clicked into since.
 
 ### A click on your window decorations
 
-A press outside every `<app>` takes the keyboard from the window that holds it,
-to the page. That is wrong for a title bar or drag handle you drew for a window.
-Before taking it, the engine fires a cancelable `domicile-focus-release-requested` on the
-`<app>` that holds the keyboard. Cancel it to keep focus on the window:
+A press outside every `<app>` that lands on something that takes the focus
+takes the keyboard from the window that holds it, to the page. That is wrong
+for a decoration you drew for a window that takes the focus, such as a title
+you can rename in place. Before taking it, the engine fires a cancelable
+`domicile-focus-release-requested` on the `<app>` that holds the keyboard.
+Cancel it to keep focus on the window:
 
 <!-- tab: React -->
 

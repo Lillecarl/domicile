@@ -370,7 +370,7 @@ elif case == "release-then-key":
     elif keys_to_term == 1:
         verdict("the key typed with a press that released term stayed on the page (%s)" % said, None)
     else:
-        verdict(None, "A KEY WENT TO THE WINDOW A PRESS RELEASED: %s. The press on the shell's background let term go, and the key typed with it still reached term" % said)
+        verdict(None, "A KEY WENT TO THE WINDOW A PRESS RELEASED: %s. The press on the shell's text field let term go, and the key typed with it still reached term" % said)
 elif case == "popup-key":
     said = "term was sent %d key presses, the popup's field heard %d, the shell's document %d; the driver saw %s" % (
         keys_to_term, popup_keys, shell_keys, drive)

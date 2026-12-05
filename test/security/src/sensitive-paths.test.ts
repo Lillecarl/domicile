@@ -48,7 +48,7 @@ describe("sensitivePathFindings", () => {
         { path: "tools/auth/lib/auth.sh" },
         { path: "tools/npm-claim/bin/npm-claim.sh" },
       ]).map((finding) => finding.path),
-    ).toEqual(["tools/auth/lib/auth.sh"]);
+    ).toEqual(["tools/auth/lib/auth.sh", "tools/npm-claim/bin/npm-claim.sh"]);
   });
 
   it("flags a change to what configures CI, installs or updates", () => {
@@ -72,6 +72,27 @@ describe("sensitivePathFindings", () => {
       "apps/history/.env.local",
       ".gitattributes",
       "apps/history/src/.gitattributes",
+    ]);
+  });
+
+  it("flags a change to the tools run with your keys and what builds them", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "flake.nix" },
+        { path: "distro/nix/bun.nix" },
+        { path: "tools/npm-claim/bin/npm-trust-env.sh" },
+        { path: "tools/npm-claim/apps.nix" },
+        { path: "tools/auth/lib/auth.sh" },
+        { path: "distro/nix/package.nix" },
+        { path: "examples/flake.nix" },
+        { path: "tools/benchmarks/desktops.nix" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "flake.nix",
+      "distro/nix/bun.nix",
+      "tools/npm-claim/bin/npm-trust-env.sh",
+      "tools/npm-claim/apps.nix",
+      "tools/auth/lib/auth.sh",
     ]);
   });
 

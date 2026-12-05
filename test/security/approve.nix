@@ -19,11 +19,20 @@ let
     "tree-sitter-rust"
     "tree-sitter-cpp"
   ];
+  # Each module's one entry in bun.lock: a whole line, at the indent of its
+  # `packages`, whose version is only a version's characters, so a comment or
+  # a version with `/` in it can't steer the URL. Exactly one, or it fails.
   fetchModule = name:
     let
-      pin = builtins.head (builtins.filter builtins.isList (builtins.split
-        "\"${name}\": \\[\"${name}@([^\"]+)\", \"\", [^\n]*\"(sha512-[^\"]+)\"]"
-        (builtins.readFile (root + "/bun.lock"))));
+      quoted = pkgs.lib.escapeRegex name;
+      lines = builtins.filter builtins.isString
+        (builtins.split "\n" (builtins.readFile (root + "/bun.lock")));
+      pins = builtins.filter (pin: pin != null) (map (builtins.match
+        "    \"${quoted}\": \\[\"${quoted}@([0-9A-Za-z.+-]+)\", \"\", .*\"(sha512-[A-Za-z0-9+/]+=*)\"],?")
+        lines);
+      pin =
+        if builtins.length pins == 1 then builtins.head pins
+        else throw "bun.lock has ${toString (builtins.length pins)} entries for ${name}, not one";
       version = builtins.elemAt pin 0;
       file = builtins.baseNameOf name;
     in

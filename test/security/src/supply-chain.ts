@@ -33,16 +33,20 @@ const cargoToml = z.looseObject({
 const flakeLock = z.object({
   nodes: z.record(
     z.string(),
-    z.looseObject({ original: z.unknown().optional() }),
+    z.looseObject({
+      locked: z.unknown().optional(),
+      original: z.unknown().optional(),
+    }),
   ),
 });
 
 /**
  * Flags what brings in code from outside the repository or runs it at install
  * or build time: a package or crate new to a lockfile, an install or build
- * script, a flake input from a new place, and a Nix download from a new place.
- * A workspace package's own scripts are source like any other, so they pass.
- * A new version of what is already there passes.
+ * script, a flake input from a new place or at a new revision, and a Nix
+ * download from a new place. A workspace package's own scripts are source like
+ * any other, so they pass. A new version of a package or crate already there
+ * passes.
  */
 export const supplyChainFindings = (
   files: readonly ChangedContent[],
@@ -396,12 +400,18 @@ const cargoTomlFindings = (file: ChangedContent): Finding[] => {
       ];
 };
 
+// Nix fetches what `locked` names, not `original`: a new revision can be any
+// commit GitHub serves through the repository, a fork's among them, so each
+// is held like a new source.
 const flakeLockFindings = (file: ChangedContent): Finding[] => {
   const origins = (text: string | undefined) =>
     new Map(
       Object.entries(
         flakeLock.parse(JSON.parse(text ?? '{"nodes":{}}')).nodes,
-      ).map(([name, node]) => [name, JSON.stringify(node.original)]),
+      ).map(([name, { locked, original }]) => [
+        name,
+        JSON.stringify({ locked, original }),
+      ]),
     );
   const before = origins(file.before);
   const moved = [...origins(file.after)]
@@ -412,7 +422,7 @@ const flakeLockFindings = (file: ChangedContent): Finding[] => {
         finding(
           file.path,
           "flake-input",
-          "A flake input that is new or comes from somewhere else.",
+          "A flake input that is new, comes from somewhere else or is locked to another revision.",
           JSON.stringify(moved),
         ),
       ]

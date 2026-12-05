@@ -32,6 +32,12 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
       why: "It configures what CI runs, installs or updates. An .env file can point bun install at another registry.",
     },
     {
+      // The flake also names the binary caches and their keys, and its
+      // nixpkgs overlay builds the bun `approve` runs.
+      glob: new Bun.Glob("{flake.nix,distro/nix/bun.nix,tools/npm-claim/**}"),
+      why: "It builds or is a tool you run with your GPG key or npm login (`approve`, `npm-claim`, `npm-trust-env`), or names whose binaries `nix run` trusts.",
+    },
+    {
       glob: new Bun.Glob("{.cargo/**,**/.cargo/**}"),
       why: "Cargo reads it when CI builds on crux: a rustc-wrapper, linker, runner or [env] there runs or steers any program.",
     },

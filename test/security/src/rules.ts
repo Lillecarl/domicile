@@ -12,7 +12,7 @@ export const VERIFY: Readonly<Record<string, string>> = {
   "engine-network":
     "Read the patch closely: it edits code that sends data off the machine. It must add no new destination and send nothing new.",
   "flake-input":
-    "Check the input's owner and repository are the ones meant, spelled exactly, and that the pull request needs it.",
+    "Check the input's owner and repository are the ones meant, spelled exactly, that the pull request needs it, and that a new revision is on the branch it follows upstream, not only in a fork.",
   "install-script":
     "Check which package may now run scripts on install, and read what its install script does.",
   "new-dependency":

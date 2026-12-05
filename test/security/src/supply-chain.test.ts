@@ -336,7 +336,7 @@ describe("supplyChainFindings", () => {
     ]);
   });
 
-  it("flags a flake input that is new or comes from somewhere else", () => {
+  it("flags a flake input that is new, comes from somewhere else or moves to another revision", () => {
     const lock = (nodes: Record<string, unknown>) =>
       json({ nodes: { root: {}, ...nodes } });
     const nixpkgs = {
@@ -358,7 +358,41 @@ describe("supplyChainFindings", () => {
           path: "same/flake.lock",
         },
       ]),
-    ).toEqual(["flake-input flake.lock"]);
+    ).toEqual(["flake-input flake.lock", "flake-input same/flake.lock"]);
+  });
+
+  it("flags a flake input locked to another source under the same origin", () => {
+    const lock = (locked: object) =>
+      json({
+        nodes: {
+          nixpkgs: {
+            locked,
+            original: { owner: "NixOS", repo: "nixpkgs", type: "github" },
+          },
+          root: {},
+        },
+      });
+    const nixpkgs = {
+      owner: "NixOS",
+      repo: "nixpkgs",
+      rev: "a",
+      type: "github",
+    };
+    expect(
+      flagged([
+        {
+          after: lock({ ...nixpkgs, owner: "evil" }),
+          before: lock(nixpkgs),
+          path: "a/flake.lock",
+        },
+        {
+          after: lock({ ...nixpkgs, rev: "b" }),
+          before: lock(nixpkgs),
+          path: "b/flake.lock",
+        },
+        { after: lock(nixpkgs), before: lock(nixpkgs), path: "c/flake.lock" },
+      ]),
+    ).toEqual(["flake-input a/flake.lock", "flake-input b/flake.lock"]);
   });
 
   describe("Nix", () => {

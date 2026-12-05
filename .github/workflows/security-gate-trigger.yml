@@ -12,7 +12,8 @@ name: Security gate trigger
 # request's event.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # `edited`: a title that now skips CI, or a base moved away and back.
+    types: [opened, synchronize, reopened, edited]
 
 permissions: {}
 

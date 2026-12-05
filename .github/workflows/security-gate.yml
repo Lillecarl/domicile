@@ -1,4 +1,8 @@
 name: Security gate
+# Names the pull request or head each run judges, so `recheck` can tell which
+# have a run coming (test/security/scripts/recheck.sh). Numbers and hashes only.
+run-name: >-
+  Security gate${{ inputs.pull-request && format(' #{0}', inputs.pull-request) || '' }}${{ github.event.issue.number && format(' #{0}', github.event.issue.number) || '' }}${{ github.event.workflow_run.head_sha && format(' {0}', github.event.workflow_run.head_sha) || '' }}
 
 # Fails a pull request whose changes a person must approve, until that person
 # signs an approval of its head. See test/security/README.md.
@@ -18,6 +22,14 @@ name: Security gate
 # environment, which only main may use, so a pull request's own workflow
 # cannot post the status.
 on:
+  # main moved: every open pull request is judged again (`recheck`).
+  push:
+    branches: [main]
+  # A push to main that started no run (`[skip ci]` in its message, an event
+  # GitHub dropped) or a recheck cut short: `recheck` again until main's tip
+  # carries its mark.
+  schedule:
+    - cron: "*/10 * * * *"
   # A push to a pull request (security-gate-trigger.yml).
   workflow_run:
     workflows: [Security gate trigger]
@@ -92,7 +104,9 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     outputs:
-      head: ${{ steps.pr.outputs.head }}
+      base: ${{ steps.gate.outputs.base }}
+      head: ${{ steps.gate.outputs.head }}
+      target: ${{ steps.gate.outputs.target }}
       verdict: ${{ steps.gate.outputs.verdict }}
     steps:
       # main: the default for every event.
@@ -110,121 +124,185 @@ jobs:
         with:
           no-cache: true
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Read the pull request
-        id: pr
+      - name: Judge the pull request
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.find.outputs.number }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > pr.json
-          head="$(jq -r .head.sha pr.json)"
-          base_ref="$(jq -r .base.ref pr.json)"
-          # Objects only: nothing from the pull request is checked out.
-          git fetch -q --no-tags "https://github.com/$GITHUB_REPOSITORY" \
-            "+refs/pull/$PR/head:refs/gate/head" "+refs/heads/$base_ref:refs/gate/base"
-          [ "$(git rev-parse refs/gate/head)" = "$head" ] || {
-            echo "the pull request moved while it was read; its next run checks it" >&2
-            exit 1
-          }
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments" > comments.json
-          # The run of write-backs at the head, newest first: commits Write
-          # back pushed (writeback.yml), by the stamp only the gate's app can
-          # post. It ends at the first commit without one.
-          for commit in $(git rev-list --first-parent --max-count=20 refs/gate/base..refs/gate/head); do
-            stamped="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/statuses?per_page=100" --jq \
-              'any(.[]; .context == "domicile-writeback" and .state == "success" and .creator.login == "domicile-gate[bot]" and .creator.type == "Bot")')"
-            [ "$stamped" = true ] || break
-            echo "$commit"
-          done | jq -R . | jq -s . > writeback-stamps.json
-          {
-            echo "number=$PR"
-            echo "head=$head"
-            echo "target=$base_ref"
-          } >> "$GITHUB_OUTPUT"
-      - name: Check
-        id: gate
-        env:
-          HEAD: ${{ steps.pr.outputs.head }}
-          PR: ${{ steps.pr.outputs.number }}
-          # Anything but main fails: a status belongs to a commit, so one
-          # judged against another base would pass into main too.
-          TARGET: ${{ steps.pr.outputs.target }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           # Where to download the approvers' keys (test/security/approvers.txt).
           # Every source that answers is used.
           KEY: EEE7C55211F97C63F0180F00426ABF93ACE024D0
         run: |
-          verdict="$(bun test/security/src/main.ts \
-            --repository "$GITHUB_REPOSITORY" --pull-request "$PR" \
-            --base refs/gate/base --head "$HEAD" \
-            --target "$TARGET" --default-branch "$DEFAULT_BRANCH" \
-            --comments comments.json --writeback-stamps writeback-stamps.json \
-            --keys-url https://connor.prussin.net/pubkey.asc \
-            --keys-url "https://keys.openpgp.org/vks/v1/by-fingerprint/$KEY" \
-            --keys-url "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$KEY" \
-            --keys-url "https://pgp.mit.edu/pks/lookup?op=get&options=mr&search=0x$KEY" \
-            --summary "$GITHUB_STEP_SUMMARY")"
-          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+          line="$(test/security/scripts/judge.sh "$PR")"
+          {
+            echo "base=$(jq -r .base <<< "$line")"
+            echo "head=$(jq -r .head <<< "$line")"
+            echo "target=$(jq -r .target <<< "$line")"
+            echo "verdict=$(jq -r .verdict <<< "$line")"
+          } >> "$GITHUB_OUTPUT"
 
-  # Posts the verdict with the gate's key. Runs nothing from the pull request
-  # or the checkout: no code, no install. The verdict and head come from `run`,
-  # which parsed the pull request's code, so both are checked here: the head
-  # must still be the pull request's, and the verdict only a state and a short
-  # plain description.
+  # Posts the verdict with the gate's key. Runs nothing from the pull request,
+  # and from main's checkout only test/security/scripts/post.sh, which trusts
+  # nothing from `run` but the verdict's narrow form: the head must still be
+  # the pull request's, the base still its branch's tip.
   post:
     needs: [find, run]
-    # Same group as `run`: a newer run cancels this one before it posts a stale
-    # verdict.
+    # One post at a time per head, whichever pull request it is for: a status
+    # belongs to the commit, and the count of its statuses before posting
+    # must not race another post's. Queued, not canceled: a post checks for
+    # itself that its verdict is still the head's and main's, and stamps the
+    # main it was judged on, so `recheck` judges a stale one again.
     concurrency:
-      group: security-gate-${{ needs.find.outputs.number }}
-      cancel-in-progress: true
+      group: security-gate-post-${{ needs.run.outputs.head }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: gate
     steps:
-      - name: Check what `run` found
-        id: verdict
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ needs.find.outputs.number }}
-          HEAD: ${{ needs.run.outputs.head }}
-          VERDICT: ${{ needs.run.outputs.verdict }}
-        run: |
-          [[ "$HEAD" =~ ^[0-9a-f]{40}$ ]] || {
-            echo "::error::run's head is not a commit" >&2
-            exit 1
-          }
-          current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)"
-          [ "$current" = "$HEAD" ] || {
-            echo "the pull request moved since it was checked; its next run checks it" >&2
-            exit 1
-          }
-          state="$(jq -er '.state | select(. == "success" or . == "failure")' <<< "$VERDICT")" || {
-            echo "::error::run's verdict has no state" >&2
-            exit 1
-          }
-          description="$(jq -er '.description | select(type == "string" and test("^[A-Za-z0-9 :,.]{1,140}$"))' <<< "$VERDICT")" || {
-            echo "::error::run's verdict has no plain description" >&2
-            exit 1
-          }
-          {
-            echo "state=$state"
-            echo "description=$description"
-          } >> "$GITHUB_OUTPUT"
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app
         with:
           client-id: ${{ vars.GATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.GATE_APP_PRIVATE_KEY }}
           permission-statuses: write
+      # Only the script, from main's own checkout: nothing from a pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: test/security/scripts/post.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Post the status
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR: ${{ needs.find.outputs.number }}
           HEAD: ${{ needs.run.outputs.head }}
-          STATE: ${{ steps.verdict.outputs.state }}
-          DESCRIPTION: ${{ steps.verdict.outputs.description }}
+          BASE: ${{ needs.run.outputs.base }}
+          TARGET: ${{ needs.run.outputs.target }}
+          VERDICT: ${{ needs.run.outputs.verdict }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" \
-            -f context=security-gate \
-            -f state="$STATE" \
-            -f description="$DESCRIPTION" \
-            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          jq -cn --arg number "$PR" --arg base "$BASE" --arg head "$HEAD" \
+            --arg target "$TARGET" --arg verdict "$VERDICT" \
+            '{number: ($number | tonumber), base: $base, head: $head, target: $target, verdict: $verdict}' |
+            test/security/scripts/post.sh
+
+  # main moved, so every open pull request's verdict is stale: it was judged
+  # against the old main's policies and merge base. Each is marked pending
+  # and judged again. Every open pull request, whatever its base: one moved
+  # off main and back would keep its pass. A pass can still merge in the
+  # seconds before the pending lands (docs/KNOWN-GAPS.md). Once main's tip is
+  # marked rechecked, each run sweeps up a pull request whose run ended
+  # without a verdict. See test/security/scripts/recheck.sh.
+  #
+  # A push to main cancels the recheck of an older main; a scheduled sweep
+  # waits its turn.
+  recheck:
+    if: github.event_name == 'push' || github.event_name == 'schedule'
+    concurrency:
+      group: security-gate-recheck
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    environment: gate
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      pull-requests: ${{ steps.hold.outputs.pull-requests }}
+    steps:
+      # The app's own rate limit, not GITHUB_TOKEN's, for everything but the
+      # list of gate runs: a spent GITHUB_TOKEN can't stop a single pending.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.GATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GATE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+          permission-pull-requests: read
+      # Only the script, from main's own checkout: nothing from a pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: test/security/scripts/recheck.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Hold each open pull request
+        id: hold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          MAIN: ${{ github.ref_name }}
+        run: test/security/scripts/recheck.sh
+
+  # Judges every pull request `recheck` held, in one job without the gate's
+  # key, as `run` judges one: a run per pull request would fill the runners
+  # each time main moves. A pull request it can't judge stays pending, and
+  # the sweep holds it again. Once main moves on, it stops: the recheck of
+  # the new tip judges them all, and nothing judged here could be posted.
+  rejudge:
+    needs: recheck
+    if: ${{ !cancelled() && needs.recheck.outputs.pull-requests != '' }}
+    runs-on: ubuntu-latest
+    outputs:
+      verdicts: ${{ steps.judge.outputs.verdicts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Judge each pull request
+        id: judge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUESTS: ${{ needs.recheck.outputs.pull-requests }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          KEY: EEE7C55211F97C63F0180F00426ABF93ACE024D0
+        run: |
+          delimiter="$(openssl rand -hex 16)"
+          {
+            echo "verdicts<<$delimiter"
+            for number in $PULL_REQUESTS; do
+              tip="$(gh api "repos/$GITHUB_REPOSITORY/branches/$DEFAULT_BRANCH" --jq .commit.sha)"
+              [ "$tip" = "$GITHUB_SHA" ] || break
+              test/security/scripts/judge.sh "$number" || echo "::warning::#$number wasn't judged" >&2
+            done
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+  # Posts `rejudge`'s failures with the gate's key, and has each pass judged
+  # again in a run of its own before it is posted: one pull request that
+  # broke `rejudge` could have written every other's verdict.
+  repost:
+    needs: rejudge
+    if: ${{ !cancelled() && needs.rejudge.outputs.verdicts != '' }}
+    runs-on: ubuntu-latest
+    environment: gate
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.GATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GATE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      # Only the script, from main's own checkout: nothing from a pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: test/security/scripts/post.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Post the failures, and judge each pass again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VERDICTS: ${{ needs.rejudge.outputs.verdicts }}
+        run: test/security/scripts/post.sh --confirm-passes <<< "$VERDICTS"

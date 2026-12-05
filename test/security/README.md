@@ -34,11 +34,24 @@ bun run turbo test --filter=@domicile-desktop/test-security
   `gate` environment, which only main may use.
 - The job that parses the pull request's code has no key, so a parser
   exploited can't take it, and its status can only be that pull request's at
-  its head. A second job, with the key and nothing from the checkout, posts
-  the verdict only if the head is still the pull request's and the verdict is
-  just a state and a short plain description. The parsing job still runs on
+  its head. A second job, with the key and nothing from the checkout but
+  [scripts/post.sh](scripts/post.sh), posts the verdict only if the head is
+  still the pull request's and the verdict is just a state and a short plain
+  description. The parsing job still runs on
   main's ref, with what any such job can reach, such as main's Actions cache:
   nothing that publishes may restore from it.
+- A verdict holds only against the main it was judged on: its policies and
+  the merge base decide it. Each push to main marks every open pull request
+  pending and judges them all again in one job without the key, and a
+  verdict is posted only if main is still where it was judged. That job's
+  failures are posted, but each pass is judged again in a run of its own
+  before it is: one pull request that broke the shared job could have
+  written any other's verdict. A schedule rechecks a tip of main no recheck
+  marked (a dropped event, a recheck cut short), and once it is marked,
+  judges again a pull request left pending with no gate run coming, up to
+  three times ([scripts/recheck.sh](scripts/recheck.sh)). A pull request whose
+  commits, title or body skip CI fails. A pass can still merge before its
+  pending lands ([KNOWN-GAPS.md](/docs/KNOWN-GAPS.md#security-gate)).
 - The workflow's own jobs pass whenever the gate ran: the verdict is only in
   the status. A job that shares the status's name would hold a stale failure,
   since a comment's run reports its check on main, not on the pull request.

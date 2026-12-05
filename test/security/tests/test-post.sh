@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Tests `scripts/post.sh`, which posts the gate's verdicts with its key. `gh`
+# is a stub: it answers from files in a state directory and logs each status
+# it posts and each run it dispatches, with the token used.
+set -u
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+POST="$ROOT/scripts/post.sh"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+FAILED=0
+expect() {
+  if [ "$3" = "$2" ]; then
+    printf '  ok    %s\n' "$1"
+  else
+    printf '  FAIL  %s\n    wanted: %s\n    got:    %s\n' "$1" "$2" "$3"
+    FAILED=$((FAILED + 1))
+  fi
+}
+
+TIP=1111111111111111111111111111111111111111
+OLD=2222222222222222222222222222222222222222
+A=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+mkdir "$WORK/bin"
+# The stub. A pull request: state/pull.<n> ("<head> <base branch>"). A
+# branch's tip: state/branch.<name>.<n> for the n-th read, else
+# state/branch.<name>. A head's gate statuses: state/count.<sha>.
+cat >"$WORK/bin/gh" <<'GH'
+#!/usr/bin/env bash
+set -u
+state="$STATE"
+args=()
+fields=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  -f) fields+=("$2"); shift 2 ;;
+  --jq | -X | --repo | --ref) shift 2 ;;
+  --paginate) shift ;;
+  *) args+=("$1"); shift ;;
+  esac
+done
+case "${args[*]}" in
+"workflow run security-gate.yml")
+  echo "dispatch $GH_TOKEN ${fields[*]}" >>"$state/log"
+  ;;
+api\ repos/o/r/pulls/*)
+  read -r head base <"$state/pull.${args[1]##*/}"
+  echo "$head $base"
+  ;;
+api\ repos/o/r/branches/*)
+  name="${args[1]##*/}"
+  n=$(($(cat "$state/reads.$name" 2>/dev/null || echo 0) + 1))
+  echo "$n" >"$state/reads.$name"
+  file="$state/branch.$name.$n"
+  [ -e "$file" ] || file="$state/branch.$name"
+  cat "$file"
+  ;;
+api\ repos/o/r/commits/*/statuses*)
+  sha="${args[1]#repos/o/r/commits/}"
+  cat "$state/count.${sha%%/*}" 2>/dev/null || echo 0
+  ;;
+api\ repos/o/r/statuses/*)
+  echo "status $GH_TOKEN ${args[1]##*/} ${fields[*]}" >>"$state/log"
+  ;;
+*) echo "stub gh: unexpected: $*" >&2; exit 1 ;;
+esac
+GH
+chmod +x "$WORK/bin/gh"
+
+fresh() {
+  STATE="$WORK/$1"
+  mkdir "$STATE"
+  : >"$STATE/log"
+  echo "$TIP" >"$STATE/branch.main"
+}
+pull() { # number head base-branch
+  echo "$2 $3" >"$STATE/pull.$1"
+}
+verdict() { # number head base target state description
+  jq -cn --argjson n "$1" --arg h "$2" --arg b "$3" --arg t "$4" \
+    --arg v "$(jq -cn --arg s "$5" --arg d "$6" '{state: $s, description: $d}')" \
+    '{number: $n, head: $h, base: $b, target: $t, verdict: $v}'
+}
+run() { # [flag] < lines
+  PATH="$WORK/bin:$PATH" STATE="$STATE" GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=9 \
+    GITHUB_SERVER_URL=https://github.test DEFAULT_BRANCH=main \
+    APP_TOKEN=app GH_TOKEN=actions "$POST" "$@" >/dev/null 2>"$STATE/stderr"
+  echo "$?"
+}
+logged() { tr '\n' ';' <"$STATE/log"; }
+RUN=https://github.test/o/r/actions/runs/9
+
+echo "a pass on main's tip"
+fresh pass
+pull 7 "$A" main
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run)"
+expect "is posted with the app's token, naming the main it was judged on" \
+  "status app $A context=security-gate state=success description=Approved target_url=$RUN?base=$TIP;" "$(logged)"
+
+echo "a failure"
+fresh failure
+pull 7 "$A" main
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main failure "1 finding needs a signed approval" | run)"
+expect "is posted" "status app $A context=security-gate state=failure description=1 finding needs a signed approval target_url=$RUN?base=$TIP;" "$(logged)"
+
+echo "a head that moved"
+fresh moved-head
+pull 7 "$B" main
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run)"
+expect "posts nothing" "" "$(logged)"
+
+echo "a verdict judged on an older main"
+fresh moved-main
+pull 7 "$A" main
+expect "exits 0" 0 "$(verdict 7 "$A" "$OLD" main success "Approved" | run)"
+expect "posts nothing" "" "$(logged)"
+
+echo "a pass retargeted to a branch at the main it was judged on"
+fresh retargeted
+pull 7 "$A" release
+echo "$OLD" >"$STATE/branch.release"
+echo "$TIP" >"$STATE/branch.main"
+expect "exits 0" 0 "$(verdict 7 "$A" "$OLD" main success "Approved" | run)"
+expect "posts nothing" "" "$(logged)"
+
+echo "a pass judged on another branch"
+fresh other-branch
+pull 7 "$A" release
+echo "$OLD" >"$STATE/branch.release"
+expect "exits 0" 0 "$(verdict 7 "$A" "$OLD" release success "Approved" | run)"
+expect "posts nothing" "" "$(logged)"
+
+echo "a failure judged on another branch"
+fresh other-branch-failure
+pull 7 "$A" release
+echo "$OLD" >"$STATE/branch.release"
+expect "exits 0" 0 "$(verdict 7 "$A" "$OLD" release failure "Only main" | run)"
+expect "is posted" 1 "$(grep -c "status app $A context=security-gate state=failure" "$STATE/log")"
+
+echo "main moving as a pass is posted"
+fresh put-back
+pull 7 "$A" main
+echo "$TIP" >"$STATE/branch.main.1"
+echo "$OLD" >"$STATE/branch.main"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run)"
+expect "puts the pending back after the pass" \
+  "status app $A context=security-gate state=success description=Approved target_url=$RUN?base=$TIP;status app $A context=security-gate state=pending description=main moved, so this is checked against it again target_url=$RUN;" \
+  "$(logged)"
+
+echo "a tip that can't be read after a pass is posted"
+fresh unread-tip
+pull 7 "$A" main
+echo "$TIP" >"$STATE/branch.main.1"
+: >"$STATE/branch.main"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run)"
+expect "puts the pending back" 1 "$(grep -c "state=pending" "$STATE/log")"
+
+echo "a head near GitHub's 1000 statuses"
+fresh full
+pull 7 "$A" main
+echo 950 >"$STATE/count.$A"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" | run)"
+expect "fails" 1 "$(grep -c "state=failure description=The gate ran too often on this commit" "$STATE/log")"
+
+echo "verdicts judged together"
+fresh together
+pull 7 "$A" main
+pull 8 "$B" main
+expect "exits 0" 0 "$({
+  verdict 7 "$A" "$TIP" main success "Approved"
+  verdict 8 "$B" "$TIP" main failure "1 finding needs a signed approval"
+} | run --confirm-passes)"
+expect "post only the failure, and have the pass judged in a run of its own" \
+  "dispatch actions pull-request=7;status app $B context=security-gate state=failure description=1 finding needs a signed approval target_url=$RUN?base=$TIP;" \
+  "$(logged)"
+
+echo "a verdict that isn't one"
+fresh forged
+pull 7 "$A" main
+expect "fails" 1 "$({
+  echo '{"number":"7; rm -rf /","head":"'"$A"'","base":"'"$TIP"'","target":"main","verdict":"{}"}'
+  verdict 7 "x$A" "$TIP" main success "Approved"
+  verdict 7 "$A" "$TIP" main pending "Approved"
+  verdict 7 "$A" "$TIP" main success "Approved; see https://e"
+  echo 'not json'
+} | run)"
+expect "posts nothing" "" "$(logged)"
+
+echo "a bad verdict among good ones"
+fresh mixed
+pull 7 "$A" main
+pull 8 "$B" main
+expect "fails" 1 "$({
+  verdict 7 "$A" "$TIP" main maybe "Approved"
+  verdict 8 "$B" "$TIP" main failure "1 finding needs a signed approval"
+} | run)"
+expect "still posts the good one" 1 "$(grep -c "status app $B" "$STATE/log")"
+
+if [ "$FAILED" -gt 0 ]; then
+  echo "$FAILED case(s) wrong"
+  exit 1
+fi
+echo "post posts only a verdict still the head's and main's"

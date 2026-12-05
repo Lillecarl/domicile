@@ -43,6 +43,10 @@ fi
 # Each checkout, as one line of its keys.
 while IFS= read -r keys; do
   [ -n "$keys" ] || continue
+  # A checkout of a few named files (`recheck`'s script) reads no history.
+  case " $keys " in
+    *" sparse-checkout: "*) continue ;;
+  esac
   case " $keys " in
     *" fetch-depth: 0 "*) ok "a checkout keeps the whole history" ;;
     *) fail "a checkout keeps the whole history" "its keys: $keys" ;;

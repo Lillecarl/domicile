@@ -114,3 +114,30 @@ the detail, when there is one. Remove a gap when it's fixed.
   `FcConfigSubstituteWithPat` → `FcStrHashIgnoreCase`), seen once in
   `guard-webview-tabs`. Not the shared font cache. Rerun it; an ASan engine
   build would find what freed the string.
+
+## Security gate
+
+- **A gate pass can merge for a while after main moves.** Each push to main
+  marks every open pull request pending and judges it again, but until that
+  pending lands, the pass judged against the old main stands: seconds after
+  a push that starts its run, up to the 10-minute schedule after one that
+  doesn't (an event GitHub dropped). A head that passed against an older
+  main can come back the same way, until its pull request's run posts or
+  the next sweep holds it: a closed pull request reopened, an open one
+  pushed back to that head, or a new one opened at it. A merge queue would
+  close both, and a repository owned by a user has none. The gate fails any
+  pull request whose commits, title or body skip CI, since those start no run.
+  [test/security/README.md](/test/security/README.md#how-it-runs).
+- **Many open pull requests can hold every one of them pending.** A
+  recheck judges every open pull request with `GITHUB_TOKEN`, and dispatches
+  a run for each pass, and pull requests' own runs share that token's rate
+  limit. Enough pull requests spend it, so judging fails and every pull
+  request stays pending until they stop. It fails closed: nothing stale
+  passes. The sweep also reads at most the 1000 gate runs GitHub lists:
+  past that, it judges again one with a run already coming, which spends a
+  try.
+- **Another pull request with the same head can fail or hold one.** A status
+  belongs to a commit, not a pull request, so anyone can open a pull request
+  from a fork at another's head and have its runs post over that head's
+  verdict: a failure, or a run that ends with none and leaves it pending.
+  It fails closed: nothing passes that the gate didn't pass.

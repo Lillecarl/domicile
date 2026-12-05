@@ -49,7 +49,7 @@ export const intoDefaultBranch = (
  * thing until its conflicts are fixed.
  */
 export const mergesInto = (defaultBranch: string): Verdict => ({
-  description: `Doesn't merge cleanly into ${defaultBranch}: merge ${defaultBranch} into it`,
+  description: `Does not merge cleanly into ${defaultBranch}: merge ${defaultBranch} into it`,
   state: "failure",
   summary: `## Security gate\n\nThis pull request doesn't merge cleanly into \`${defaultBranch}\`. The gate judges what merging it would land, so merge \`${defaultBranch}\` into it and fix the conflicts.\n`,
 });

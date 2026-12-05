@@ -73,8 +73,37 @@ describe("intoDefaultBranch", () => {
 describe("mergesInto", () => {
   it("fails a pull request that doesn't merge cleanly, naming the branch to merge in", () => {
     expect(mergesInto("main")).toMatchObject({
-      description: "Doesn't merge cleanly into main: merge main into it",
+      description: "Does not merge cleanly into main: merge main into it",
       state: "failure",
     });
+  });
+});
+
+describe("descriptions", () => {
+  // post.sh posts a description only when it reads as this plain text, since
+  // the job that judged it parsed pull requests' code.
+  const POSTABLE = /^[A-Za-z0-9 :,.]{1,140}$/;
+
+  it("posts every description the gate can give", () => {
+    const all = [
+      verdict({ held: [], refused: [] }, false),
+      verdict({ held: [HELD], refused: [] }, false),
+      verdict({ held: [HELD, HELD], refused: [] }, false),
+      verdict({ held: [HELD], refused: [] }, true),
+      verdict({ held: [HELD], refused: [REFUSED] }, true),
+      verdict({ held: [], refused: [REFUSED, REFUSED] }, false),
+      intoDefaultBranch("evil", "main"),
+      mergesInto("main"),
+    ];
+    for (const v of all) {
+      expect(v?.description).toMatch(POSTABLE);
+    }
+  });
+
+  it("matches the filter post.sh applies", async () => {
+    const post = await Bun.file(
+      new URL("../scripts/post.sh", import.meta.url),
+    ).text();
+    expect(post).toContain(`test("${POSTABLE.source}")`);
   });
 });

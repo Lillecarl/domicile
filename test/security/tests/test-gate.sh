@@ -217,7 +217,7 @@ git checkout -q -B conflicted "$listed"
 echo 'export const a = 2;' > pkg/a.ts
 conflicted="$(commit "the same line, changed on main")"
 expect "a branch that doesn't merge cleanly into main fails" \
-  '{"description":"Doesn'"'"'t merge cleanly into main: merge main into it","state":"failure"}' \
+  '{"description":"Does not merge cleanly into main: merge main into it","state":"failure"}' \
   "$(base="$conflicted" gate "$stale" '[[]]')"
 
 mv "$WORK/keys.asc" "$WORK/gone.asc"

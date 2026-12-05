@@ -47,6 +47,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
 
       - name: Fetch the engine this checkout pins
         run: |

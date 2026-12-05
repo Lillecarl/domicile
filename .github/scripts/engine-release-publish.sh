@@ -39,6 +39,13 @@ if [ -z "$STAGE" ] || [ -z "$TARBALL" ]; then
   echo "usage: engine-release-publish.sh <stage dir> <tarball name>" >&2
   exit 1
 fi
+# The name comes from the build on crux, which a pull request's code can
+# reach: hold it to what engine-release-package.sh names, so it can't point
+# this upload at another file, such as this process's environment.
+if ! [[ "$TARBALL" =~ ^domicile-engine-s[0-9a-f]{12}-linux-x64\.tar\.zst$ ]]; then
+  echo "'$TARBALL' is not a name engine-release-package.sh gives a release" >&2
+  exit 1
+fi
 [ -f "$STAGE/$TARBALL" ] || { echo "no $STAGE/$TARBALL to publish" >&2; exit 1; }
 
 API="https://api.github.com/repos/$BUILDS_REPO"

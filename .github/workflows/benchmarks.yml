@@ -121,6 +121,9 @@ jobs:
       JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
 
       - name: Wait for the other runner to be held
         run: |
@@ -185,6 +188,9 @@ jobs:
       JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
       - run: |
           nix shell --inputs-from . nixpkgs#gh -c bash -euo pipefail -c '
             until [ "$(gh api "$JOBS" --jq ".jobs[] | select(.name == \"crux\") | .status")" = completed ]; do

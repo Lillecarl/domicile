@@ -110,8 +110,9 @@ contains "only for a pull request from this repository" "head.repo.full_name == 
 cancel="$(step "Cancel this run, its commit was replaced")"
 contains "a superseded wait cancels the run" "steps.slot.outputs.superseded == 'true'" "$cancel"
 contains "the run cancels itself" 'actions/runs/$GITHUB_RUN_ID/cancel' "$cancel"
-grep -A3 '^permissions:' "$WORKFLOW" | grep -q 'actions: write'
-expect "which needs actions: write" 0 "$?"
+awk '/^  build:/ {on=1; next} on && /^  [a-z]/ {exit} on' "$WORKFLOW" |
+  grep -A6 '^    permissions:' | grep -q 'actions: write'
+expect "which needs the build job's actions: write" 0 "$?"
 
 # The pathspecs are engine.yml's `paths:`, written as git pathspecs.
 want="$(awk '/^  pull_request:/ {on=1; next} on && /^  [^ ]/ {exit} on && /^      - / {

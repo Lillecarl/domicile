@@ -113,9 +113,24 @@ else
   fail "and makes sure it still holds the tree before checking it" \
     "holds at line $holds, the checks at line $checks"
 fi
-for what in 'test:engine' 'engine-release-package\.sh' 'check-the-packaged-release\.sh' \
-            'engine-release-publish\.sh' 'engine-release-repin\.sh' 'engine-proof\.sh record'; do
+for what in 'test:engine' 'engine-release-package\.sh' 'check-the-packaged-release\.sh'; do
   has "runs $what" "$what" "$engine"
+done
+# Crux runs pull requests' code, so what needs a secret or writes is the
+# release job's, off crux (BUILD-MACHINE.md#secrets-stay-off-crux).
+for what in 'engine-release-publish\.sh' 'engine-release-repin\.sh' 'engine-proof\.sh record' 'secrets\.'; do
+  lacks "and leaves $what to the release job" "$what" "$engine"
+done
+has "and hands the release on" 'name: engine-release$' "$engine"
+
+echo "the release job"
+release="$(job release)"
+has "engine.yml has a release job" '^  release:' "$release"
+has "after the checks" 'needs: \[gate, build, engine\]' "$release"
+has "only when they passed" "needs\\.engine\\.result == 'success'" "$release"
+has "on GitHub's machines, not crux" 'runs-on: ubuntu-latest' "$release"
+for what in 'engine-release-publish\.sh' 'engine-release-repin\.sh' 'engine-proof\.sh record'; do
+  has "runs $what" "$what" "$release"
 done
 has "drops the tree whatever happened" \
   'if: \$\{\{ always\(\)' "$(step_running "$engine" 'engine-tree-lock\.sh drop')"

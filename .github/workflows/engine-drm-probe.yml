@@ -65,6 +65,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
 
       # /tmp belongs to the runner service, which outlives each job, so the
       # last run's log and sentinels are still there.

@@ -69,15 +69,12 @@ concurrency:
   group: engine-${{ github.ref }}
   cancel-in-progress: false
 
-# `contents: write` lets the engine job push `engine-release.nix` back onto the
-# branch. See platform/core/engine/docs/RELEASES.md.
-#
-# `actions: write` lets a run cancel itself when its commit was replaced.
+# Read only by default: crux runs pull requests' code, so a job there holds
+# only what it must. The build job cancels its own run and posts its
+# progress; the release job, off crux, publishes and writes back. See
+# platform/core/engine/docs/BUILD-MACHINE.md#secrets-stay-off-crux.
 permissions:
-  contents: write
-  actions: write
-  # The build posts its progress as a commit status.
-  statuses: write
+  contents: read
 
 env:
   # Names who holds the tree and the compile slot, readable in a held-lock
@@ -128,6 +125,9 @@ jobs:
       cold: ${{ steps.pool.outputs.cold }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
       - name: Would this run compile?
         id: pool
         run: |
@@ -168,6 +168,12 @@ jobs:
     #
     # It runs on `pull_request` so an engine change is checked before it merges.
     runs-on: [self-hosted, crux]
+    permissions:
+      contents: read
+      # Cancels its own run when its commit was replaced.
+      actions: write
+      # Posts the build's progress as a commit status.
+      statuses: write
 
     # Sized for a pin roll plus a wait for the compile slot. A pin roll is two
     # cold builds (~9h measured), and the slot wait can be another run's pin
@@ -190,6 +196,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
 
       # A per-job TMPDIR. `nix-shell` and `nix develop` leave directories in
       # TMPDIR, and the last step drops this one. It also holds
@@ -403,6 +412,12 @@ jobs:
     # Runs when the build failed, so the check is red rather than skipped.
     if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     runs-on: [self-hosted, crux]
+    # Read only: crux runs pull requests' code, so its jobs hold no token
+    # that writes. The release job below does the writing.
+    permissions:
+      contents: read
+    outputs:
+      tarball: ${{ steps.package.outputs.tarball }}
 
     # Most of this is the latency guard's wait for a quiet machine, which can
     # be another run's cold build.
@@ -427,6 +442,9 @@ jobs:
           exit 1
 
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
 
       # The runner service's /tmp outlives jobs, so old guard logs and control
       # budgets would be read as this run's. See lib-control-budget.sh.
@@ -502,14 +520,83 @@ jobs:
           TARBALL: ${{ steps.package.outputs.tarball }}
         run: platform/core/engine/scripts/check-the-packaged-release.sh "$CHROMIUM" "$STAGE/$TARBALL"
 
+      # Handed to the release job below, which publishes it from GitHub's
+      # machines: no secret reaches crux, where every pull request's code
+      # runs. See platform/core/engine/docs/BUILD-MACHINE.md#secrets-stay-off-crux.
+      - name: Hand the release to the release job
+        if: ${{ needs.build.outputs.build == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-release
+          path: |
+            ${{ env.STAGE }}/${{ steps.package.outputs.tarball }}
+            ${{ env.STAGE }}/${{ steps.package.outputs.tarball }}.sha256
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+      # Prints the guards' logs, which are not on stdout and are lost when the
+      # runner unit's private /tmp goes. In a script so the log does not echo
+      # a long dump before the failure. Skipped when the build failed, since
+      # no guard ran.
+      - name: What the guards wrote down
+        if: ${{ failure() && needs.build.result == 'success' }}
+        run: .github/scripts/engine-diagnostics.sh
+
+      - name: Drop this job's temp directory
+        # `env.DOMICILE_JOB_TMP != ''` because a job that failed before
+        # making one has none to drop.
+        if: ${{ always() && env.DOMICILE_JOB_TMP != '' }}
+        run: .github/scripts/engine-job-tmp.sh drop "$DOMICILE_JOB_TMP"
+
+      # Always, even after a failure. `drop` checks the owner, so a tree
+      # another run took is left alone.
+      - name: Drop the tree
+        # `env.CHROMIUM != ''` because a build job that never got a tree
+        # handed none over, and `drop` with no path is a usage error.
+        if: ${{ always() && env.CHROMIUM != '' }}
+        run: .github/scripts/engine-tree-lock.sh drop "$CHROMIUM" "$LOCK_OWNER"
+
+  # Publishes what the engine job built and checked, writes it back onto the
+  # branch and records the proof, on GitHub's machines. It never runs on crux,
+  # so the builds token and a token that writes never meet code a pull
+  # request brought there. See platform/core/engine/docs/BUILD-MACHINE.md#secrets-stay-off-crux.
+  release:
+    needs: [gate, build, engine]
+    if: ${{ !cancelled() && needs.engine.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      # `engine-proof.sh record` pushes the proof's tag.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      - name: The release the engine job built
+        if: ${{ needs.build.outputs.build == 'true' }}
+        uses: actions/download-artifact@v7
+        with:
+          name: engine-release
+          path: ${{ runner.temp }}/stage
+
       - name: Publish the release
         if: ${{ needs.build.outputs.build == 'true' }}
         env:
           # Builds are published in cprussin/domicile-builds, so watchers
           # of this repository are not notified of each.
           DOMICILE_BUILDS_TOKEN: ${{ secrets.DOMICILE_BUILDS_TOKEN }}
-          TARBALL: ${{ steps.package.outputs.tarball }}
+          STAGE: ${{ runner.temp }}/stage
+          TARBALL: ${{ needs.engine.outputs.tarball }}
         run: .github/scripts/engine-release-publish.sh "$STAGE" "$TARBALL"
+
+      # `update-engine-release.sh` hashes the published tarball with nix.
+      - if: >-
+          ${{ needs.build.outputs.write == 'true'
+              && github.event_name == 'pull_request'
+              && github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: cachix/install-nix-action@v31
 
       # Only for a pull request from this repository: this job never commits to
       # main, and a fork's branch is not writable. On main,
@@ -552,28 +639,6 @@ jobs:
           KEY: ${{ needs.gate.outputs.key }}
         run: .github/scripts/engine-proof.sh record "$KEY"
 
-      # Prints the guards' logs, which are not on stdout and are lost when the
-      # runner unit's private /tmp goes. In a script so the log does not echo
-      # a long dump before the failure. Skipped when the build failed, since
-      # no guard ran.
-      - name: What the guards wrote down
-        if: ${{ failure() && needs.build.result == 'success' }}
-        run: .github/scripts/engine-diagnostics.sh
-
-      - name: Drop this job's temp directory
-        # `env.DOMICILE_JOB_TMP != ''` because a job that failed before
-        # making one has none to drop.
-        if: ${{ always() && env.DOMICILE_JOB_TMP != '' }}
-        run: .github/scripts/engine-job-tmp.sh drop "$DOMICILE_JOB_TMP"
-
-      # Always, even after a failure. `drop` checks the owner, so a tree
-      # another run took is left alone.
-      - name: Drop the tree
-        # `env.CHROMIUM != ''` because a build job that never got a tree
-        # handed none over, and `drop` with no path is a usage error.
-        if: ${{ always() && env.CHROMIUM != '' }}
-        run: .github/scripts/engine-tree-lock.sh drop "$CHROMIUM" "$LOCK_OWNER"
-
   # Drops the tree when the engine job did not, for example when the run was
   # canceled between jobs. `always()` makes it run on a canceled run, and
   # `drop` checks the owner.
@@ -587,5 +652,8 @@ jobs:
       CHROMIUM: ${{ needs.build.outputs.chromium }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
       - name: Drop the tree
         run: .github/scripts/engine-tree-lock.sh drop "$CHROMIUM" "$LOCK_OWNER"

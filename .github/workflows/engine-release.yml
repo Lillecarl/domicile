@@ -48,10 +48,11 @@ permissions:
 jobs:
   release:
     runs-on: [self-hosted, crux]
-    # DOMICILE_BUILDS_TOKEN and DOMICILE_WRITEBACK_TOKEN are only in
-    # `publish`, which only main may use. A run from an `engine-v*` tag gets
-    # them only if `publish` allows that tag.
-    environment: publish
+    # No environment: crux runs pull requests' code, so `publish`'s secrets
+    # stay on GitHub's machines, in the publish job below. See
+    # platform/core/engine/docs/BUILD-MACHINE.md#secrets-stay-off-crux.
+    outputs:
+      tarball: ${{ steps.package.outputs.tarball }}
     # The same limit as engine.yml. A cold official build is long.
     timeout-minutes: 1200
 
@@ -83,6 +84,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
 
       # TMPDIR for every later step, dropped at the end so nix's leftovers go
       # too. See engine.yml.
@@ -237,29 +241,18 @@ jobs:
             .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- \
             nix develop .#full --command platform/core/engine/scripts/run-checks.sh guard-client-window
 
-      - name: Publish
-        env:
-          # Builds are published in cprussin/domicile-builds, so watchers
-          # of this repository are not notified of each.
-          DOMICILE_BUILDS_TOKEN: ${{ secrets.DOMICILE_BUILDS_TOKEN }}
-          TARBALL: ${{ steps.package.outputs.tarball }}
-        run: |
-          set -euo pipefail
-          .github/scripts/engine-release-publish.sh "$STAGE" "$TARBALL"
-
-      # Only from main: a tag's release is pinned by hand, and a dispatch on a
-      # branch is not what main runs.
-      - name: Point main's flake at this engine
-        if: ${{ github.ref == 'refs/heads/main' }}
-        env:
-          # GITHUB_TOKEN may not open the pull request, and one it opened would
-          # run no checks. See platform/core/engine/docs/RELEASES.md.
-          DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
-        run: |
-          set -euo pipefail
-          identity="$(.github/scripts/engine-series-stamp.sh identity)"
-          DOMICILE_ENGINE_TAG="engine-official-s${identity:0:12}" \
-            .github/scripts/engine-official-repin.sh
+      # Handed to the publish job below, which publishes it from GitHub's
+      # machines.
+      - name: Hand the release to the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-release
+          path: |
+            ${{ env.STAGE }}/${{ steps.package.outputs.tarball }}
+            ${{ env.STAGE }}/${{ steps.package.outputs.tarball }}.sha256
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
       # After a pin roll the other tree is still at the old pin, and the next
       # run that lands there rebuilds Chromium from scratch. A block-cloned copy
@@ -267,7 +260,7 @@ jobs:
       # request's pin may never land. See BUILD-MACHINE.md#tree-pool.
       - name: Copy this tree over a stale one
         if: ${{ github.ref == 'refs/heads/main' }}
-        # The engine is already published; a failed copy only means the next
+        # The engine is built and checked; a failed copy only means the next
         # run rebuilds, as before. The error still shows on the run.
         continue-on-error: true
         run: .github/scripts/engine-tree-pool.sh refresh "$CHROMIUM" "$LOCK_OWNER"
@@ -296,3 +289,50 @@ jobs:
       - name: Drop the compile slot
         if: ${{ always() }}
         run: .github/scripts/engine-compile-slot.sh drop "$LOCK_OWNER"
+
+  # Publishes what the release job built and checked, and points main's flake
+  # at it, on GitHub's machines: `publish`'s secrets never reach crux.
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    # DOMICILE_BUILDS_TOKEN and DOMICILE_WRITEBACK_TOKEN are only in
+    # `publish`, which only main may use. A run from an `engine-v*` tag gets
+    # them only if `publish` allows that tag.
+    environment: publish
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The release the release job built
+        uses: actions/download-artifact@v7
+        with:
+          name: engine-release
+          path: ${{ runner.temp }}/stage
+
+      - name: Publish
+        env:
+          # Builds are published in cprussin/domicile-builds, so watchers
+          # of this repository are not notified of each.
+          DOMICILE_BUILDS_TOKEN: ${{ secrets.DOMICILE_BUILDS_TOKEN }}
+          DOMICILE_ENGINE_BUILD: official
+          STAGE: ${{ runner.temp }}/stage
+          TARBALL: ${{ needs.release.outputs.tarball }}
+        run: .github/scripts/engine-release-publish.sh "$STAGE" "$TARBALL"
+
+      # `update-engine-release.sh` hashes the published tarball with nix.
+      - if: ${{ github.ref == 'refs/heads/main' }}
+        uses: cachix/install-nix-action@v31
+
+      # Only from main: a tag's release is pinned by hand, and a dispatch on a
+      # branch is not what main runs.
+      - name: Point main's flake at this engine
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          # GITHUB_TOKEN may not open the pull request, and one it opened would
+          # run no checks. See platform/core/engine/docs/RELEASES.md.
+          DOMICILE_WRITEBACK_TOKEN: ${{ secrets.DOMICILE_WRITEBACK_TOKEN }}
+        run: |
+          set -euo pipefail
+          identity="$(.github/scripts/engine-series-stamp.sh identity)"
+          DOMICILE_ENGINE_TAG="engine-official-s${identity:0:12}" \
+            .github/scripts/engine-official-repin.sh

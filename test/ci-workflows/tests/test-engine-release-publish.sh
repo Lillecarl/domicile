@@ -29,7 +29,7 @@ mkdir -p "$BIN"
 # The packaging step's output: a tarball and its digest. The publisher uploads
 # them without reading them.
 STAGE="$WORK/stage"
-TARBALL="domicile-engine-deadbee-linux-x64.tar.zst"
+TARBALL="domicile-engine-s0123456789ab-linux-x64.tar.zst"
 mkdir -p "$STAGE"
 echo "not really a tarball" > "$STAGE/$TARBALL"
 echo "not really a digest" > "$STAGE/$TARBALL.sha256"
@@ -255,6 +255,17 @@ notoken="$WORK/notoken"
 publish "$notoken" DOMICILE_BUILDS_TOKEN= &&
   fail "the publisher exited 0 without DOMICILE_BUILDS_TOKEN"
 [ -s "$notoken/calls" ] && fail "the publisher called GitHub without a token"
+
+echo "a name that isn't a release's never reaches the upload"
+# The name comes from crux, where a pull request's code runs: one that leads
+# out of the stage must not upload what it points at.
+for name in "../../../../proc/self/environ" "$TARBALL/../$TARBALL" \
+  "domicile-engine-s0123456789ab-linux-x64.tar.zst.sha256" "-x"; do
+  odd="$WORK/odd-$(printf '%s' "$name" | tr -c 'a-z0-9' -)"
+  (TARBALL="$name" publish "$odd") &&
+    fail "the publisher exited 0 for the name '$name'"
+  [ -s "$odd/calls" ] && fail "the publisher called GitHub for the name '$name'"
+done
 
 echo "publishing again leaves an already published commit alone"
 # Something may already be pinned to the immutable release. A re-run for the

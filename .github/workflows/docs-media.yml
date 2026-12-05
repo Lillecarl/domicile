@@ -27,9 +27,12 @@ concurrency:
   group: docs-media-${{ github.ref }}
   cancel-in-progress: true
 
-# `contents: write` pushes the media back onto the branch.
+# Read only: the capture runs on crux, which runs pull requests' code. The
+# push job below, off crux, writes a dispatched run's media back; a pull
+# request's goes through writeback.yml. See
+# platform/core/engine/docs/BUILD-MACHINE.md#secrets-stay-off-crux.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   capture:
@@ -58,6 +61,8 @@ jobs:
           # main in.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 2
+          # Public repository: nothing on crux needs git's credentials.
+          persist-credentials: false
 
       # The write-back's own commit would otherwise capture and push again
       # forever.
@@ -92,14 +97,14 @@ jobs:
           name: docs-media
           path: docs/media/
 
-      # A pull request's commit is bundled, and writeback.yml pushes it from
-      # main, where the token is.
+      # Bundled: writeback.yml pushes a pull request's from main, where the
+      # token is, and the push job below a dispatched run's.
       - name: Commit the media to the branch
         if: ${{ steps.gate.outputs.run == 'true' }}
         env:
-          DOMICILE_WRITEBACK_OUT: ${{ github.event_name == 'pull_request' && format('{0}/writeback', runner.temp) || '' }}
+          DOMICILE_WRITEBACK_OUT: ${{ runner.temp }}/writeback
         run: .github/scripts/docs-media-writeback.sh "$BRANCH"
-      - if: ${{ steps.gate.outputs.run == 'true' && github.event_name == 'pull_request' }}
+      - if: ${{ steps.gate.outputs.run == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: writeback
@@ -115,3 +120,38 @@ jobs:
             tail -200 "$log"
             echo "::endgroup::"
           done
+
+  # Pushes a dispatched run's bundled media onto its branch, off crux, held to
+  # what a write-back is (writeback-apply.sh). A pull request's run is
+  # writeback.yml's.
+  push:
+    needs: capture
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.capture.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Find the write-back
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+               --jq '.artifacts[] | select(.name == "writeback") | .id' | grep -q .; then
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name writeback --dir "$RUNNER_TEMP/writeback"
+            echo "found=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "the capture wrote nothing back"
+          fi
+      - name: Push it
+        if: steps.find.outputs.found == 'true'
+        env:
+          BRANCH: ${{ github.ref_name }}
+          RAN: ${{ github.sha }}
+          # This run's own token, as a dispatched capture always pushed with.
+          DOMICILE_WRITEBACK_TOKEN: ${{ github.token }}
+        run: .github/scripts/writeback-apply.sh "$RUNNER_TEMP/writeback" "$BRANCH" "$RAN"

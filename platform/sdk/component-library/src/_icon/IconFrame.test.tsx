@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
 import { IconFrame } from "./IconFrame";
+import { IconPart } from "./IconPart";
 
 describe(IconFrame, () => {
   it("is an image named by its label", () => {
@@ -14,6 +15,21 @@ describe(IconFrame, () => {
       "width",
       "15",
     );
+  });
+
+  it("draws its parts' hover motions once its control is pointed at", async () => {
+    const { container } = render(
+      <button type="button">
+        <IconFrame size={15}>
+          <IconPart d="M0 0Z" hoverStyles="nudge" name="dot" />
+        </IconFrame>
+      </button>,
+    );
+    expect(container.querySelector(".nudge")).toBeNull();
+    await act(() => {
+      screen.getByRole("button").dispatchEvent(new Event("pointerenter"));
+    });
+    expect(container.querySelector(".nudge path")).not.toBeNull();
   });
 
   it("is hidden from assistive tech without a label", () => {

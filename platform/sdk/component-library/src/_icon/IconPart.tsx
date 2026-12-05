@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { css, cx } from "../../styled-system/css";
+import { useIconLive } from "./IconLive";
 
 type Props = {
   /** Replays `cueStyles` each time it goes up; see `useCue`. */
@@ -31,8 +32,7 @@ type Props = {
  * One part of an animated icon. Its state, its cue and its hover motion each
  * get their own group, so they add up rather than replace one another: the
  * bell can swing for a new notification while it is pointed at. A motion the
- * part doesn't have gets no group: the overview lays out every window's title
- * bar on opening, and the empty groups were most of what it laid out.
+ * part doesn't have, or can't play yet (see `IconFrame`), gets no group.
  */
 export const IconPart = ({
   cue = 0,
@@ -46,9 +46,10 @@ export const IconPart = ({
   state,
   stateStyles,
 }: Props) => {
+  const live = useIconLive();
   const path = <path d={d} />;
   const hovered =
-    hoverStyles === undefined ? (
+    hoverStyles === undefined || !live ? (
       path
     ) : (
       <g className={cx(partStyles, hoverStyles)}>{path}</g>

@@ -13,20 +13,55 @@ close_titled() { # title regex
   "$DOMICILE_BIN" close-window --window "$id"
 }
 
-# Waits until the shell hears `send-shell`: the desktop is up before the
-# shell's page has bound its commands.
+# Waits until the shell hears `send-shell`. Until the shell is built, the desk
+# shows the splash, and its progress.json says the build's step. The build runs
+# `bun install` and vite, whose time is the network's and crux's, so it gets
+# as long as its steps move, up to 15 minutes. The built shell then has 30s to
+# bind its commands. Prints when each step began.
 shell_listening() {
-  local said
-  for _ in $(seq 1 60); do
+  local said splash state last="" steps="" since=0
+  splash="$(dirname "$DOMICILE_ELECTRON_SOCK")/splash"
+  # A build quicker than the splash's half second loads the shell at once,
+  # and leaves progress.json at its last step.
+  if ! grep -aq "domicile is up.*/splash/shell\.js" "$SCENE_TMP/domicile.log"; then
+    splash=/nonexistent
+  fi
+  SECONDS=0
+  while :; do
     if said="$("$DOMICILE_BIN" send-shell workspace 1 2>&1)"; then
+      echo "the example shell heard send-shell after ${SECONDS}s"
+      printf '%s' "$steps"
       return 0
     fi
     case "$said" in
-      *"no page of this desktop listens"*) sleep 0.5 ;;
+      *"no page of this desktop listens"*) ;;
       *) echo "$said" >&2; exit 1 ;;
     esac
+    state="$(cat "$splash/progress.json" 2>/dev/null || echo '{"state":"no splash"}')"
+    [ -e "$splash/ended" ] && state="$state, ended"
+    if [ "$state" != "$last" ]; then
+      steps+="  ${SECONDS}s: $state"$'\n'
+      last="$state"
+    fi
+    case "$state" in
+      *'"failed"'*)
+        echo "the example shell failed to build:" >&2
+        printf '%s' "$steps" >&2
+        exit 1
+        ;;
+      # Still building: the splash is moving.
+      *'"starting"'* | *'"resolving"'* | *'"installing"'* | *'"bundling"'*)
+        since=0
+        [ "$SECONDS" -lt 900 ] || break
+        ;;
+      *) since=$((since + 1)) ;;
+    esac
+    [ "$since" -lt 60 ] || break
+    sleep 0.5
   done
   echo "the example shell never heard send-shell: $said" >&2
+  echo "the splash at $splash showed:" >&2
+  printf '%s' "$steps" >&2
   exit 1
 }
 

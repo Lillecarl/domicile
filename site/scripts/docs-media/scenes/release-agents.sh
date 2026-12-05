@@ -17,6 +17,9 @@ KEYS_SETTLE=0.2
 record_start release-agents
 settle 1
 caption "Claude opens a page in its own window"
+# Beside yours, as the MCP's open with show_to_user does: without it the shell
+# puts an agent's windows on a workspace of its own, which no screen shows.
+"$DOMICILE_BIN" send-shell --agent "$AGENT" workspace with_user
 "$DOMICILE_BIN" open --agent "$AGENT" https://en.wikipedia.org/wiki/Special:Search
 echo "Opened Wikipedia" >&8
 settle 4

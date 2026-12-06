@@ -59,6 +59,8 @@ EVDEV_NAMES: Final = {
     44: "z",
     16: "q",
     42: "Shift",
+    54: "Shift",
+    18: "e",
     108: "Down",
     1: "Escape",
 }
@@ -113,10 +115,11 @@ class Line:
 class Target:
     """Something that can hold the keyboard, and the events it received."""
 
-    def __init__(self, title: str) -> None:
+    def __init__(self, title: str, changed: threading.Condition | None = None) -> None:
         self.title = title
         self.lines: list[Line] = []
-        self.changed = threading.Condition()
+        # Shared between targets when a waiter watches several at once.
+        self.changed = changed or threading.Condition()
 
     def heard(self, text: str) -> None:
         with self.changed:
@@ -175,8 +178,13 @@ class Native(Target):
     pointer_seen = POINTER_SEEN
     scrolled = re.compile(r"^wl_pointer@\d+\.axis\w*\(")
 
-    def __init__(self, title: str, process: subprocess.Popen[str]) -> None:
-        super().__init__(title)
+    def __init__(
+        self,
+        title: str,
+        process: subprocess.Popen[str],
+        changed: threading.Condition | None = None,
+    ) -> None:
+        super().__init__(title, changed)
         self.process = process
         threading.Thread(target=self.read, daemon=True).start()
 

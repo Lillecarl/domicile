@@ -11,12 +11,11 @@
 # the window. The shell marks the button `domicile-focus="takes"`, and the press
 # itself takes the keys, in order with the keys after it.
 #
-# The driver presses `term` and types `a`, so `term` has the keys. The shell
-# then refuses to let `term` go on a press, as it does for a window it keeps,
-# so only the mark can take the keys. The driver makes the shell's renderer
-# busy, and writes a press on the marked popup button and the key `a` before
-# it reads any answer. The shell is busy for 0, 5, 50 and 300 ms, one engine
-# run each, and every run must pass.
+# The driver presses `term` and types `a`, so `term` has the keys. A press on a
+# plain button leaves them with `term`, so only the mark can take them. The
+# driver makes the shell's renderer busy, and writes a press on the marked
+# popup button and the key `a` before it reads any answer. The shell is busy
+# for 0, 5, 50 and 300 ms, one engine run each, and every run must pass.
 #
 # It asserts that `term` heard only the first key and the popup's field the
 # second.

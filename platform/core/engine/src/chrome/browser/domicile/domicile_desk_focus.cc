@@ -279,7 +279,7 @@ class ShellPageFocus : public content::DomicileFocusOwner,
                   },
                   window, keycode, down, delivered),
               mark);
-    // Asked after the send is posted, so the channel holds the key before the
+    // Asked after the send is queued, so the channel holds the key before the
     // renderer can say the mark.
     if (mark != 0) {
       content::DomicileRequestInputMark(page_, mark);
@@ -370,20 +370,15 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   }
 
   // Runs `send` with the shell's channel, on the channel's thread, once the
-  // renderer said `mark` (0: at once). Posted in order, so the compositor
-  // hears the focus and the keys in the order the owner decided them.
+  // renderer said `mark` (0: at once). Queued in order, so the compositor
+  // hears the focus and the keys in the order the owner decided them, and
+  // before the pointer input the renderer forwards after this.
   void ToChannel(base::OnceCallback<void(ControlChannel*)> send,
                  uint64_t mark = 0) {
+    const Page page = ShellPage();
+    ControlChannel::QueueFromOwner(page, mark, std::move(send));
     content::GetIOThreadTaskRunner({})->PostTask(
-        FROM_HERE,
-        base::BindOnce(
-            [](const Page& page, uint64_t mark,
-               base::OnceCallback<void(ControlChannel*)> send) {
-              if (ControlChannel* channel = ControlChannel::ForPage(page)) {
-                channel->FromOwner(mark, std::move(send));
-              }
-            },
-            ShellPage(), mark, std::move(send)));
+        FROM_HERE, base::BindOnce(&ControlChannel::TakeOwnerSends, page));
   }
 
   const raw_ptr<content::WebContents> page_;

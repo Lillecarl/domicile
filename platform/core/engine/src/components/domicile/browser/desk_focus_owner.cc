@@ -141,7 +141,7 @@ void DeskFocusOwner::PressFinished() {
   }
   const DeskFocus::KeyId key = *after_landing_;
   after_landing_.reset();
-  Send(key);
+  Release(key);
   Pump();
 }
 
@@ -179,10 +179,12 @@ void DeskFocusOwner::PressOverdue(uint64_t press) {
 bool DeskFocusOwner::KeyMustWait() {
   const DeskFocus::KeyId key = desk_.Stamp();
   DeskSerial::Set(key);
-  if (desk_.Key(key)) {
+  const bool free = desk_.Key(key);
+  if (free && gated_.empty() && !client_->InputPending()) {
     return false;
   }
   waiting_key_ = key;
+  waiting_key_free_ = free;
   return true;
 }
 
@@ -192,6 +194,9 @@ void DeskFocusOwner::HoldKey(base::OnceClosure send) {
   VLOG(1) << "domicile: key " << *waiting_key_
           << " waits for a press to settle";
   held_.emplace(*waiting_key_, std::move(send));
+  if (waiting_key_free_) {
+    gated_.push_back(*waiting_key_);
+  }
   waiting_key_.reset();
 }
 
@@ -248,6 +253,20 @@ bool DeskFocusOwner::TakeKey(const KeyEvent& event) {
     char_taken_ = taken;
   }
   return taken;
+}
+
+void DeskFocusOwner::InputSettled() {
+  if (gated_.empty() || client_->InputPending()) {
+    return;
+  }
+  // A key sent lets content's pointer events after it go, which can fill the
+  // browser's queues again.
+  while (!gated_.empty() && !client_->InputPending()) {
+    const DeskFocus::KeyId key = gated_.front();
+    gated_.pop_front();
+    Send(key);
+  }
+  Pump();
 }
 
 void DeskFocusOwner::AnswersGone() {
@@ -322,7 +341,7 @@ void DeskFocusOwner::Answer(const DeskFocus::Grant& grant) {
 }
 
 void DeskFocusOwner::Pump() {
-  while (!after_landing_.has_value()) {
+  while (!after_landing_.has_value() && gated_.empty()) {
     const std::optional<DeskFocus::Step> step = desk_.Next();
     if (!step.has_value()) {
       return;
@@ -355,10 +374,18 @@ void DeskFocusOwner::Pump() {
           after_landing_ = step->key;
           return;
         }
-        Send(step->key);
+        Release(step->key);
         break;
     }
   }
+}
+
+void DeskFocusOwner::Release(DeskFocus::KeyId key) {
+  if (gated_.empty() && !client_->InputPending()) {
+    Send(key);
+    return;
+  }
+  gated_.push_back(key);
 }
 
 // Content routes the key at once, in TakeKey, so it sees the focus as this

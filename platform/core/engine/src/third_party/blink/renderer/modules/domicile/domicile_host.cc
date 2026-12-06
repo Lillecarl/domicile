@@ -1898,8 +1898,19 @@ void DomicileHost::AppAppeared(const String& app_id,
                                bool client_frame,
                                domicile::mojom::blink::WindowOwnerPtr owner,
                                const String& toplevel_id,
-                               uint32_t frame) {
+                               uint32_t frame,
+                               const String& transient_for,
+                               bool already_open) {
+  // Another page's hello replays every window to this page too: one this
+  // page heard of as it opened stays a window that opened.
+  const bool heard =
+      std::ranges::any_of(window_states_, [&](const DomicileWindowState& each) {
+        return each.app_id == app_id;
+      });
   DomicileWindowState& state = WindowNamed(app_id);
+  if (!heard) {
+    state.already_open = already_open;
+  }
   // A reload's catch-up can be older than a move this page already heard.
   state.frame = std::max(state.frame, frame);
   FrameHeard(app_id, frame);
@@ -1922,6 +1933,7 @@ void DomicileHost::AppAppeared(const String& app_id,
   state.height = height;
   state.dialog = dialog;
   state.client_frame = client_frame;
+  state.transient_for = transient_for.empty() ? String() : transient_for;
   WindowsChanged();
 }
 

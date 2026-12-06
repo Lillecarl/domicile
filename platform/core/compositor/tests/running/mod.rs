@@ -129,6 +129,10 @@ impl Compositor {
             .env("XDG_RUNTIME_DIR", directory.path())
             // The file index's source and cache, both private to this run.
             .env("HOME", home.unwrap_or(&empty_home))
+            // Its own, so it never reads or writes the runner's: an agent the
+            // runner's desk remembers is let in without the dialog a test
+            // waits for.
+            .env("XDG_STATE_HOME", directory.path().join("state"))
             .env("XDG_CACHE_HOME", directory.path().join("cache"))
             // Read icons from the test home only, not the machine's.
             .env_remove("XDG_DATA_HOME")

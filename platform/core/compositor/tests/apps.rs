@@ -86,13 +86,23 @@ fn a_chrome_that_connects_late_is_told_about_a_window_already_open() {
         });
 
     // With one client, any non-empty id is that client's.
-    let HostMessage::AppAppeared { app_id, .. } = appeared else {
+    let HostMessage::AppAppeared {
+        app_id,
+        already_open,
+        ..
+    } = appeared
+    else {
         unreachable!("the wait matched on this variant")
     };
     assert!(
         !app_id.to_string().is_empty(),
         "the late chrome was told about a window with no id, which is a window \
          nothing can be said about afterward"
+    );
+    assert!(
+        already_open,
+        "a window open before the chrome said hello is not one that opened: a \
+         shell that focuses new windows would take the user's keyboard to it"
     );
 
     // The replay also sends `focus_changed`, which a new page cannot learn any

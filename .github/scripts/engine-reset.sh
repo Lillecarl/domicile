@@ -103,8 +103,13 @@ laid_down() {
   if git -C "$CHROMIUM" merge-base --is-ancestor "$pin" HEAD 2>/dev/null; then
     git -C "$CHROMIUM" diff --name-only --no-renames "$pin" HEAD
   fi
+  # A file one patch changes and a later one changes back is not in that diff,
+  # but `git am` still rewrites it. Patch 0116 does this to
+  # render_process_host_impl_receiver_bindings.cc, which relinked chrome on
+  # every build.
+  cat "$ROOT"/platform/core/engine/patches/*.patch | awk '/^diff --git a\// { print substr($3, 3) }'
   laid_down
-} | "$ROOT/.github/scripts/engine-keep-mtimes.sh" save "$CHROMIUM"
+} | sort -u | "$ROOT/.github/scripts/engine-keep-mtimes.sh" save "$CHROMIUM"
 
 git -C "$CHROMIUM" reset --hard "$pin"
 

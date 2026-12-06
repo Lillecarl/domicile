@@ -48,6 +48,7 @@
 #include "third_party/blink/renderer/core/event_target_names.h"
 #include "third_party/blink/renderer/core/event_type_names.h"
 #include "third_party/blink/renderer/core/events/message_event.h"
+#include "third_party/blink/renderer/core/execution_context/agent.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/html/domicile/domicile_focus_policy.h"
@@ -1720,8 +1721,13 @@ void DomicileHost::AppPointerPinch(const String& app_id,
                   pinch.dy, pinch.scale, pinch.rotation, pinch.canceled));
 }
 
-// On the channel the App* calls take, so the browser hears it after them.
+// On the channel the App* calls take, so the browser hears it after them,
+// and after the asks for the keys that the input before it made, from a
+// listener or a microtask it queued.
 void DomicileHost::InputMark(uint64_t mark) {
+  if (window_) {
+    window_->GetAgent()->event_loop()->PerformMicrotaskCheckpoint();
+  }
   if (EnsureBound()) {
     channel_->InputMark(mark);
   }
@@ -1765,6 +1771,22 @@ void DomicileHost::Handled(uint64_t serial) {
 uint64_t DomicileHost::NewestSerial() const {
   return std::max(handled_serial_,
                   WidgetBaseInputHandler::DomicileHandledSerial());
+}
+
+// After the microtasks the listeners queued: a shell that asks from a promise
+// or from its framework's effects, as Svelte runs them, asks first. Then on
+// the channel FocusApp and FocusChrome take, so that ask reaches the browser
+// first.
+void DomicileHost::EventDone(uint64_t serial) {
+  if (serial == 0) {
+    return;
+  }
+  if (window_) {
+    window_->GetAgent()->event_loop()->PerformMicrotaskCheckpoint();
+  }
+  if (EnsureBound()) {
+    channel_->EventHandled(serial);
+  }
 }
 
 void DomicileHost::FocusAppKeyboard(const String& app_id) {
@@ -1910,8 +1932,21 @@ void DomicileHost::AppAppeared(const String& app_id,
                                bool client_frame,
                                domicile::mojom::blink::WindowOwnerPtr owner,
                                const String& toplevel_id,
-                               uint32_t frame) {
+                               uint32_t frame,
+                               const String& transient_for,
+                               bool already_open,
+                               uint64_t serial) {
+  Handled(serial);
+  // Another page's hello replays every window to this page too: one this
+  // page heard of as it opened stays a window that opened.
+  const bool heard =
+      std::ranges::any_of(window_states_, [&](const DomicileWindowState& each) {
+        return each.app_id == app_id;
+      });
   DomicileWindowState& state = WindowNamed(app_id);
+  if (!heard) {
+    state.already_open = already_open;
+  }
   // A reload's catch-up can be older than a move this page already heard.
   state.frame = std::max(state.frame, frame);
   FrameHeard(app_id, frame);
@@ -1934,7 +1969,9 @@ void DomicileHost::AppAppeared(const String& app_id,
   state.height = height;
   state.dialog = dialog;
   state.client_frame = client_frame;
+  state.transient_for = transient_for.empty() ? String() : transient_for;
   WindowsChanged();
+  EventDone(serial);
 }
 
 void DomicileHost::AppResized(const String& app_id, double width,
@@ -1990,12 +2027,14 @@ void DomicileHost::PopupPlaced(
   WindowsChanged();
 }
 
-void DomicileHost::AppClosed(const String& app_id) {
+void DomicileHost::AppClosed(const String& app_id, uint64_t serial) {
+  Handled(serial);
   HTMLAppElement::FramesForgotten(app_id);
   EraseIf(window_states_, [&](const DomicileWindowState& state) {
     return state.app_id == app_id;
   });
   WindowsChanged();
+  EventDone(serial);
 }
 
 namespace {
@@ -2103,6 +2142,7 @@ void DomicileHost::ShortcutPressed(domicile::mojom::blink::ShortcutPtr shortcut,
   Handled(serial);
   FireShortcut(DomicilePress{shortcut->keycode, shortcut->alt, shortcut->ctrl,
                              shortcut->shift, shortcut->meta});
+  EventDone(serial);
 }
 
 void DomicileHost::GesturePerformed(domicile::mojom::blink::GesturePtr gesture,

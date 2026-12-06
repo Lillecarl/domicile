@@ -4,6 +4,7 @@
 #include "components/domicile/browser/control_channel.h"
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -22,11 +23,14 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
+#include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
+#include "base/synchronization/lock.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/thread_annotations.h"
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "components/domicile/browser/desk_lock.h"
@@ -88,6 +92,38 @@ DeskFocusSink& DeskFocusSlot() {
 std::vector<ControlChannel*>& LiveChannels() {
   static base::NoDestructor<std::vector<ControlChannel*>> channels;
   return *channels;
+}
+
+// A send the desk's focus owner queued for a page's channel.
+struct OwnerSend {
+  Page page;
+  uint64_t mark = 0;
+  base::OnceCallback<void(ControlChannel*)> send;
+};
+
+// What the owner queued and no channel took yet, oldest first. The owner
+// queues on the UI thread; the channels take on their own sequence.
+struct OwnerSendQueue {
+  base::Lock lock;
+  std::vector<OwnerSend> sends GUARDED_BY(lock);
+};
+
+OwnerSendQueue& QueuedOwnerSends() {
+  static base::NoDestructor<OwnerSendQueue> queue;
+  return *queue;
+}
+
+// Removes and returns the sends queued for `page`, oldest first.
+std::vector<OwnerSend> TakeQueued(const Page& page) {
+  OwnerSendQueue& queue = QueuedOwnerSends();
+  base::AutoLock hold(queue.lock);
+  auto mine = std::stable_partition(
+      queue.sends.begin(), queue.sends.end(),
+      [&](const OwnerSend& each) { return !(each.page == page); });
+  std::vector<OwnerSend> taken(std::make_move_iterator(mine),
+                               std::make_move_iterator(queue.sends.end()));
+  queue.sends.erase(mine, queue.sends.end());
+  return taken;
 }
 
 // Storage for SetSpellcheckSink's callback.
@@ -236,6 +272,21 @@ GestureGrab GestureGrabFromMojo(const mojom::GestureGrab& grab) {
 
 }  // namespace
 
+class ControlChannel::OwnerSendsFirst : public mojo::MessageFilter {
+ public:
+  explicit OwnerSendsFirst(ControlChannel* channel) : channel_(channel) {}
+
+  bool WillDispatch(mojo::Message* message) override {
+    channel_->TakeQueuedSends();
+    return true;
+  }
+
+  void DidDispatchOrReject(mojo::Message* message, bool accepted) override {}
+
+ private:
+  const raw_ptr<ControlChannel> channel_;
+};
+
 ControlChannel::ControlChannel(
     const std::string& socket_path,
     mojo::PendingReceiver<mojom::ControlChannel> receiver,
@@ -260,6 +311,7 @@ ControlChannel::ControlChannel(
       read_buffer_(
           base::MakeRefCounted<net::IOBufferWithSize>(kReadBufferSize)) {
   LiveChannels().push_back(this);
+  receiver_.SetFilter(std::make_unique<OwnerSendsFirst>(this));
   TellDeskFocus({.kind = DeskFocusLine::Kind::kChannelBound});
   // The page going away takes this with it; nothing else owns it.
   receiver_.set_disconnect_handler(
@@ -1070,13 +1122,17 @@ void ControlChannel::RequeueTheLineInFlight() {
   writing_ = false;
 }
 
+// With no page to hear it, nobody handles the chord: the keys after it go.
 void ControlChannel::DeliverShortcut(Chord chord, uint64_t serial) {
-  if (client_) {
-    client_->ShortcutPressed(
-        mojom::Shortcut::New(chord.keycode, chord.alt, chord.ctrl, chord.shift,
-                             chord.meta),
-        serial);
+  if (!client_) {
+    TellDeskFocus({.kind = DeskFocusLine::Kind::kEventHandled,
+                   .serial = serial});
+    return;
   }
+  client_->ShortcutPressed(mojom::Shortcut::New(chord.keycode, chord.alt,
+                                                chord.ctrl, chord.shift,
+                                                chord.meta),
+                           serial);
 }
 
 void ControlChannel::DeliverGesture(const ui::NativeGesture& gesture,
@@ -1405,14 +1461,20 @@ void ControlChannel::Handle(wire::HostLineAppInhibitsShortcuts line) {
   client_->AppInhibitsShortcuts(line.app_id, line.inhibits);
 }
 
-// The desktop id is null when the client set none, like the title.
+// The desktop id is null when the client set none, like the title. A window
+// that opened is an input: the page's ask for its keys answers it, so a press
+// before it does not make that ask stale. One heard again on hello is none.
 template <>
 void ControlChannel::Handle(wire::HostLineAppAppeared line) {
+  const bool already_open = line.already_open.value_or(false);
+  const uint64_t serial = already_open ? 0 : ShellEvent();
   client_->AppAppeared(line.app_id, line.title.value_or(std::string()),
                        line.desktop_id.value_or(std::string()), line.size[0],
                        line.size[1], line.dialog, line.client_frame,
                        OwnerOf(std::move(line.owner)), line.toplevel_id,
-                       line.frame.value_or(0));
+                       line.frame.value_or(0),
+                       line.transient_for.value_or(std::string()),
+                       already_open, serial);
 }
 
 template <>
@@ -1468,7 +1530,7 @@ void ControlChannel::Handle(wire::HostLineAppUrgent line) {
 template <>
 void ControlChannel::Handle(wire::HostLineAppClosed line) {
   TellDeskFocus({.kind = DeskFocusLine::Kind::kClosed, .window = line.app_id});
-  client_->AppClosed(line.app_id);
+  client_->AppClosed(line.app_id, ShellEvent());
 }
 
 // A cursor the client drew itself is passed on as the compositor encoded it;
@@ -1867,16 +1929,40 @@ ControlChannel* ControlChannel::ForPage(const Page& page) {
   return nullptr;
 }
 
-void ControlChannel::FromOwner(
+// static
+void ControlChannel::QueueFromOwner(
+    const Page& page,
     uint64_t mark,
     base::OnceCallback<void(ControlChannel*)> send) {
-  owner_sends_.emplace_back(mark, std::move(send));
+  OwnerSendQueue& queue = QueuedOwnerSends();
+  base::AutoLock hold(queue.lock);
+  queue.sends.push_back(
+      OwnerSend{.page = page, .mark = mark, .send = std::move(send)});
+}
+
+// static
+void ControlChannel::TakeOwnerSends(const Page& page) {
+  if (ControlChannel* channel = ForPage(page)) {
+    channel->TakeQueuedSends();
+  } else {
+    TakeQueued(page);
+  }
+}
+
+void ControlChannel::TakeQueuedSends() {
+  if (ForPage(page_) != this) {
+    return;
+  }
+  for (OwnerSend& each : TakeQueued(page_)) {
+    owner_sends_.emplace_back(each.mark, std::move(each.send));
+  }
   RunOwnerSends();
 }
 
 void ControlChannel::InputMark(uint64_t mark) {
   marked_ = std::max(marked_, mark);
   RunOwnerSends();
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kInputMarked, .serial = mark});
 }
 
 void ControlChannel::RunOwnerSends() {
@@ -1927,6 +2013,18 @@ void ControlChannel::TellFocusRefused(const std::string& app_id) {
   if (client_) {
     client_->FocusRefused(app_id);
   }
+}
+
+// The keys after an event the page hears wait until it handled it
+// (EventHandled), so they go where it sends the focus in answer.
+uint64_t ControlChannel::ShellEvent() {
+  const uint64_t serial = DeskSerial::Next();
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kShellEvent, .serial = serial});
+  return serial;
+}
+
+void ControlChannel::EventHandled(uint64_t serial) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kEventHandled, .serial = serial});
 }
 
 void ControlChannel::TellDeskFocus(const DeskFocusLine& line) {

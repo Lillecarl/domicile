@@ -93,6 +93,7 @@ addEventListener("keyup", (e) => send(`keyup ${e.key} shift=${e.shiftKey}`));
 addEventListener("pointermove", () => { if (!inside) { inside = true; send("pointer"); } });
 document.documentElement.addEventListener("pointerleave", () => { inside = false; send("pointerleave"); });
 addEventListener("pointerdown", () => send("pointerdown"));
+addEventListener("wheel", () => send("wheel"));
 addEventListener("pointerup", () => send("pointerup"));
 addEventListener("load", () => send(`load focused=${document.hasFocus()}`));
 </script>
@@ -153,6 +154,7 @@ class Target:
     gained: re.Pattern[str]
     lost: re.Pattern[str]
     pointer_seen: re.Pattern[str]
+    scrolled: re.Pattern[str]
 
     def keys(self, mark: int, after: float = 0.0) -> list[tuple[str, bool]]:
         raise NotImplementedError
@@ -171,6 +173,7 @@ class Native(Target):
     gained = KEYS_ENTER
     lost = KEYS_LEFT
     pointer_seen = POINTER_SEEN
+    scrolled = re.compile(r"^wl_pointer@\d+\.axis\w*\(")
 
     def __init__(self, title: str, process: subprocess.Popen[str]) -> None:
         super().__init__(title)
@@ -225,6 +228,7 @@ class Page(Target):
     gained = re.compile(r"^focus$")
     lost = re.compile(r"^blur$")
     pointer_seen = re.compile(r"^pointer$")
+    scrolled = re.compile(r"^wheel$")
 
     def keys(self, mark: int, after: float = 0.0) -> list[tuple[str, bool]]:
         found = (PAGE_KEY.match(line) for line in self.since(mark, after))
@@ -726,6 +730,41 @@ def chrome_press(spot: str) -> Callable[[Run], str]:
     return scenario
 
 
+def scroll(dx: float, dy: float) -> dict[str, object]:
+    return {"kind": "scroll", "dx": dx, "dy": dy}
+
+
+SCROLL_PX: Final = 240
+
+
+def scroll_over(spot: str | None) -> Callable[[Run], str]:
+    """A has the keys; scroll over `spot` (B when None), wait, type: A keeps them.
+
+    The desk sends it as a wheel's: emulated input has neither touch nor
+    finger scrolls. The scroll back afterwards puts a strip the scroll slid
+    where the next case expects it.
+    """
+
+    def scenario(run: Run) -> str:
+        at = run.at(run.b) if spot is None else run.points[spot]
+        run.nest.emulate(
+            point_to(*at),
+            scroll(0, SCROLL_PX),
+            wait(run.delay),
+            text("xyz"),
+        )
+        time.sleep(SETTLE_S)
+        b, b_mark = run.b, run.marks[run.b.title]
+        why = run.keys_stay_in_a("xyz")
+        if not why and spot is None and not b.first(b.scrolled, b_mark):
+            why = f"{b.title} saw no scroll"
+        run.nest.emulate(point_to(*at), scroll(0, -SCROLL_PX))
+        time.sleep(SETTLE_S)
+        return why
+
+    return scenario
+
+
 def press_then_type(run: Run) -> str:
     """A has the keys; press B, release, wait, type: every key lands in B."""
     run.nest.emulate(
@@ -1198,6 +1237,9 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "bar-press": chrome_press("bar"),
     "bar-button-press": chrome_press("button"),
     "gap-press": chrome_press("gap"),
+    "gap-scroll": scroll_over("gap"),
+    "bar-scroll": scroll_over("bar"),
+    "window-scroll": scroll_over(None),
     "menu-keys": menu_keys,
     "menu-press-out": menu_press_out,
     "inhibited-chord": inhibited_chord,

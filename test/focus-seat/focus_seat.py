@@ -1409,6 +1409,7 @@ def lock_typing(run: Run) -> str:
     typing = threading.Thread(target=type_xyz)
     typing.start()
     time.sleep(run.delay / 1000)
+    before_lock = run.a.mark()
     run.nest.cli("lock")
     if not until(lambda: locked(run.nest), 5):
         typing.join()
@@ -1416,7 +1417,17 @@ def lock_typing(run: Run) -> str:
     at_lock = run.a.mark()
     typing.join()
     time.sleep(SETTLE_S)
-    slipped = [k for k in run.a.keys(at_lock) if k[1]]
+    # A page loses the keys when the engine hears of the lock, after the
+    # compositor locked: a key the desk took just before the lock can reach
+    # it before its blur. A native window keeps wl_keyboard focus, and the
+    # compositor drops its keys from the moment it locks.
+    lost_at = run.a.first(run.a.lost, before_lock)
+    after_lock = (
+        run.a.keys(before_lock, after=lost_at)
+        if lost_at is not None
+        else run.a.keys(at_lock)
+    )
+    slipped = [k for k in after_lock if k[1]]
     before_q = run.a.mark()
     said = run.nest.shell_eval(UNLOCK)
     if not until(lambda: not locked(run.nest), 5):

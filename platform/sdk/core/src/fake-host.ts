@@ -107,6 +107,7 @@ export const describedWindow = (
   appId: string,
   fields: Partial<DomicileWindow> = {},
 ): DomicileWindow => ({
+  alreadyOpen: false,
   anchor: null,
   appId,
   clientFrame: false,

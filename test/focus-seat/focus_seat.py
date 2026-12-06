@@ -49,6 +49,7 @@ STARTUP_S: Final = 90.0
 # Evdev codes on the default (us) keymap, as a native window reports them.
 EVDEV_NAMES: Final = {
     125: "Meta",
+    2: "1",
     3: "2",
     45: "x",
     21: "y",
@@ -786,15 +787,7 @@ def menu_press_out(run: Run) -> str:
     time.sleep(SETTLE_S)
     if not any(POPUP_DONE.search(line) for line in run.a.since(run.marks[run.a.title])):
         return f"the press on {run.b.title} left {run.a.title}'s menu open"
-    wanted = [(c, pressed) for c in "xyz" for pressed in (True, False)]
-    got = {t.title: t.keys(run.marks[t.title]) for t in (run.a, run.b)}
-    holders = [title for title, keys in got.items() if keys]
-    focused = run.nest.focused()
-    if len(holders) != 1 or got[holders[0]] != wanted:
-        return f"keys split or lost: {got}"
-    if focused != holders:
-        return f"keys went to {holders[0]}, desk says {focused} has the keyboard"
-    return ""
+    return keys_in_one(run, "xyz")
 
 
 def chord(modifier: str, name: str, delay: int) -> list[dict[str, object]]:
@@ -843,6 +836,72 @@ def while_inhibited(run: Run) -> str:
         return f"Meta+2 still reached {run.a.title}: the shortcuts stayed inhibited"
     if focused == [run.a.title]:
         return f"Meta+2 left {run.a.title} with the keyboard: no workspace switch"
+    return ""
+
+
+def workspace_key(run: Run) -> str:
+    """A has the keys; Meta+2 goes to an empty workspace, x y typed there reach
+    no window; Meta+1 comes back and z reaches A, which has the keyboard."""
+    run.nest.emulate(
+        *chord("Super_L", "2", 0),
+        wait(run.delay),
+        text("xy"),
+        *chord("Super_L", "1", 0),
+        wait(run.delay),
+        text("z"),
+    )
+    time.sleep(SETTLE_S)
+    a_keys = run.a.keys(run.marks[run.a.title])
+    letters = [k for k in a_keys if k[0] != "Meta"]
+    if stray := run.b.keys(run.marks[run.b.title]):
+        return f"{run.b.title} got {stray}"
+    if a_keys.count(("Meta", True)) > a_keys.count(("Meta", False)):
+        return f"{run.a.title} keeps Meta held: {a_keys}"
+    if letters != [("z", True), ("z", False)]:
+        return f"{run.a.title} got {letters}, wanted z alone"
+    focused = run.nest.focused()
+    if focused != [run.a.title]:
+        return f"desk says {focused} has the keyboard"
+    return ""
+
+
+def close_focused(run: Run) -> str:
+    """A has the keys; a third window C opens and takes them, the desk closes
+    C, and `delay` ms later x y z all reach one window, the one the desk names.
+
+    Which window takes C's place is the shell's rule: domicile-svelte's is the
+    column to C's right, manganese's the window focused before C.
+    """
+    title = f"focus-close-{run.delay}-{len(run.nest.natives)}"
+    c = run.nest.open_native(title)
+    if not c.wait_for(c.gained, 0, 3):
+        shot = run.nest.scratch / f"{run.scenario}-{run.pair}-{run.delay}.png"
+        run.nest.cli("screenshot", str(shot))
+        return f"{title} opened without the keyboard, desk says {run.nest.focused()}"
+    time.sleep(SETTLE_S)
+    ids = [str(w["id"]) for w in run.nest.windows() if w.get("title") == title]
+    if len(ids) != 1:
+        return f"{len(ids)} windows titled {title}"
+    run.nest.cli("close-window", "--window", ids[0])
+    try:
+        c.process.wait(5)
+    except subprocess.TimeoutExpired:
+        return f"{title} did not exit on close-window"
+    run.nest.emulate(wait(run.delay), text("xyz"))
+    time.sleep(SETTLE_S)
+    return keys_in_one(run, "xyz")
+
+
+def keys_in_one(run: Run, typed: str) -> str:
+    """Every key of `typed` reached one of A and B, and the desk names it."""
+    wanted = [(ch, pressed) for ch in typed for pressed in (True, False)]
+    got = {t.title: t.keys(run.marks[t.title]) for t in (run.a, run.b)}
+    holders = [title for title, keys in got.items() if keys]
+    focused = run.nest.focused()
+    if len(holders) != 1 or got[holders[0]] != wanted:
+        return f"keys split or lost: {got}, desk says {focused}"
+    if focused != holders:
+        return f"keys went to {holders[0]}, desk says {focused} has the keyboard"
     return ""
 
 
@@ -913,6 +972,8 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "menu-press-out": menu_press_out,
     "inhibited-chord": inhibited_chord,
     "while-inhibited": while_inhibited,
+    "workspace-key": workspace_key,
+    "close-focused": close_focused,
     "agent-exec": agent_opens(None, weston=False),
     "agent-workspace": agent_opens("9", weston=True),
 }

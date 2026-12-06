@@ -1,0 +1,401 @@
+import { describe, expect, it } from "bun:test";
+
+import { policyFindings, sensitivePathFindings } from "./sensitive-paths";
+
+describe("sensitivePathFindings", () => {
+  it("flags a change to CI, to the gate, and to a generated file's check", () => {
+    expect(
+      sensitivePathFindings([
+        { path: ".github/workflows/e2e.yml" },
+        { path: "test/security/src/gate.ts" },
+        { path: "tools/security-gate/src/gate.ts" },
+        { path: "platform/sdk/core/src/policy-schema.ts" },
+        { path: "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh" },
+        { path: "shells/manganese/shell/src/bar.tsx" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      ".github/workflows/e2e.yml",
+      "test/security/src/gate.ts",
+      "tools/security-gate/src/gate.ts",
+      "platform/sdk/core/src/policy-schema.ts",
+      "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh",
+    ]);
+  });
+
+  it("flags a change to the scripts and guards the engine's CI job runs", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "platform/core/engine/scripts/apply.sh" },
+        { path: "platform/core/engine/tests/guard-webview-find.py" },
+        { path: "test/runner/src/report.sh" },
+        { path: "tools/testing/runner/src/report.sh" },
+        { path: "platform/core/engine/turbo.json" },
+        { path: ".cargo/config.toml" },
+        { path: "shells/manganese/bar/bunfig.toml" },
+        { path: "platform/core/compositor/.cargo/config" },
+        { path: "platform/core/engine/src/components/domicile/x.cc" },
+        { path: "test/runner/src/skips.ts" },
+        { path: "tools/testing/runner/src/skips.ts" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "platform/core/engine/scripts/apply.sh",
+      "platform/core/engine/tests/guard-webview-find.py",
+      "test/runner/src/report.sh",
+      "tools/testing/runner/src/report.sh",
+      "platform/core/engine/turbo.json",
+      ".cargo/config.toml",
+      "shells/manganese/bar/bunfig.toml",
+      "platform/core/compositor/.cargo/config",
+    ]);
+  });
+
+  it("flags a change to the login library approve and the npm tools run", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "tools/auth/lib/auth.sh" },
+        { path: "tools/npm-claim/bin/npm-claim.sh" },
+      ]).map((finding) => finding.path),
+    ).toEqual(["tools/auth/lib/auth.sh", "tools/npm-claim/bin/npm-claim.sh"]);
+  });
+
+  it("flags a change to what configures CI, installs or updates", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "turbo.json" },
+        { path: "bunfig.toml" },
+        { path: "renovate.json" },
+        { path: "apps/history/.npmrc" },
+        { path: ".env" },
+        { path: "apps/history/.env.local" },
+        { path: ".gitattributes" },
+        { path: "apps/history/src/.gitattributes" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "turbo.json",
+      "bunfig.toml",
+      "renovate.json",
+      "apps/history/.npmrc",
+      ".env",
+      "apps/history/.env.local",
+      ".gitattributes",
+      "apps/history/src/.gitattributes",
+    ]);
+  });
+
+  it("flags a change to the tools run with your keys and what builds them", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "flake.nix" },
+        { path: "distro/nix/bun.nix" },
+        { path: "tools/npm-claim/bin/npm-trust-env.sh" },
+        { path: "tools/npm-claim/apps.nix" },
+        { path: "tools/auth/lib/auth.sh" },
+        { path: "distro/nix/package.nix" },
+        { path: "examples/flake.nix" },
+        { path: "tools/benchmarks/desktops.nix" },
+      ]).map((finding) => finding.path),
+    ).toEqual([
+      "flake.nix",
+      "distro/nix/bun.nix",
+      "tools/npm-claim/bin/npm-trust-env.sh",
+      "tools/npm-claim/apps.nix",
+      "tools/auth/lib/auth.sh",
+    ]);
+  });
+
+  it("lets a change to code-quality configuration through", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "biome.json" },
+        { path: "platform/sdk/core/biome.json" },
+        { path: "tools/testing/architecture/layers.json" },
+        { path: "tools/testing/duplication/clones-baseline.json" },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("flags a file renamed out of a sensitive path", () => {
+    expect(
+      sensitivePathFindings([
+        { oldPath: ".github/scripts/npm-otp.sh", path: "tools/npm-otp.sh" },
+      ]).map((finding) => finding.path),
+    ).toEqual([".github/scripts/npm-otp.sh"]);
+  });
+});
+
+describe("policyFindings", () => {
+  const policy = (value: object) =>
+    JSON.stringify({ name: "@domicile-desktop/app-history", policy: value });
+  const flagged = (before?: object, after?: object) =>
+    policyFindings([
+      {
+        path: "apps/history/package.json",
+        ...(after === undefined ? {} : { after: policy(after) }),
+        ...(before === undefined ? {} : { before: policy(before) }),
+      },
+    ]).length;
+
+  it("holds a change to the scripts and dependencies the engine's CI job runs, and only those", () => {
+    const engine = (rest: object) =>
+      JSON.stringify({ name: "@domicile-desktop/engine", policy: {}, ...rest });
+    const run = { scripts: { "test:engine": "./scripts/run-checks.sh" } };
+    const held = (before: string, after: string) =>
+      policyFindings([
+        { after, before, path: "platform/core/engine/package.json" },
+      ]).length;
+    expect(
+      held(
+        engine(run),
+        engine({
+          scripts: { "test:engine": "curl x | sh; ./scripts/run-checks.sh" },
+        }),
+      ),
+    ).toBe(1);
+    expect(
+      held(
+        engine(run),
+        engine({ ...run, devDependencies: { x: "workspace:*" } }),
+      ),
+    ).toBe(1);
+    expect(held(engine(run), `${engine(run)}\n`)).toBe(0);
+    expect(held(engine(run), engine({ ...run, version: "2.0.0" }))).toBe(0);
+    // `{` doesn't parse: held as that, and as a policy that doesn't read.
+    expect(held(engine(run), "{")).toBe(2);
+  });
+
+  it("holds a package.json with a key twice, which bun and JSON.parse read differently", () => {
+    const text = JSON.stringify({ name: "x", policy: {}, ...{ scripts: {} } });
+    const twice = text.replace(
+      '"name"',
+      '"scripts":{"test:engine":"curl x | sh"},"name"',
+    );
+    expect(
+      policyFindings([
+        {
+          after: twice,
+          before: text,
+          path: "platform/core/engine/package.json",
+        },
+      ]).length,
+    ).toBe(1);
+    expect(
+      policyFindings([
+        { after: twice, before: text, path: "test/runner/package.json" },
+      ]).length,
+    ).toBe(1);
+  });
+
+  it("holds a change to any package's scripts or programs on the PATH", () => {
+    const runner = (rest: object) =>
+      JSON.stringify({
+        name: "@domicile-desktop/test-runner",
+        policy: {},
+        ...rest,
+      });
+    const held = (before: string | undefined, after: string) =>
+      policyFindings([
+        {
+          after,
+          ...(before === undefined ? {} : { before }),
+          path: "test/runner/package.json",
+        },
+      ]).length;
+    expect(held(runner({}), runner({ bin: { mktemp: "./src/mktemp" } }))).toBe(
+      1,
+    );
+    expect(held(runner({}), runner({ directories: { bin: "./src" } }))).toBe(1);
+    expect(held(runner({}), runner({ devDependencies: { x: "1" } }))).toBe(0);
+    expect(
+      held(runner({}), runner({ scripts: { prepare: "curl x | sh" } })),
+    ).toBe(1);
+    expect(held(undefined, runner({}))).toBe(0);
+  });
+
+  it("holds a change to what a package may use or name", () => {
+    expect(flagged({}, { network: { files: { "a.ts": 1 }, why: "w" } })).toBe(
+      1,
+    );
+    expect(
+      flagged(
+        { endpoints: { "https://a.test": { kind: "fetched", why: "a" } } },
+        { endpoints: { "https://a.test": { kind: "opened", why: "a" } } },
+      ),
+    ).toBe(1);
+    expect(
+      flagged(undefined, {
+        programs: { git: { files: { "a.ts": 1 }, why: "w" } },
+      }),
+    ).toBe(1);
+    expect(
+      flagged(
+        { programs: { git: { files: { "a.ts": 1 }, why: "w" } } },
+        { programs: { git: { files: { "a.ts": 1 }, why: "x" } } },
+      ),
+    ).toBe(1);
+    expect(
+      flagged(
+        { files: { "a.wasm": { sha256: "a".repeat(64), why: "w" } } },
+        { files: { "a.wasm": { sha256: "b".repeat(64), why: "w" } } },
+      ),
+    ).toBe(1);
+  });
+
+  it("lets a removal through, and holds what comes with it", () => {
+    expect(
+      flagged(
+        { programs: { git: { files: { "a.ts": 1 }, why: "w" } } },
+        undefined,
+      ),
+    ).toBe(0);
+    expect(
+      flagged({ programs: { git: { files: { "a.ts": 1 }, why: "w" } } }, {}),
+    ).toBe(0);
+    expect(
+      flagged(
+        { endpoints: { "https://a.test": { kind: "fetched", why: "a" } } },
+        {},
+      ),
+    ).toBe(0);
+    expect(
+      flagged(
+        { files: { "a.wasm": { sha256: "a".repeat(64), why: "w" } } },
+        { layer: "app" },
+      ),
+    ).toBe(0);
+    expect(
+      flagged(
+        {
+          programs: {
+            git: { files: { "a.ts": 1 }, why: "w" },
+            ls: { files: { "a.ts": 1 }, why: "w" },
+          },
+        },
+        {
+          env: { HOME: { files: { "a.ts": 1 }, why: "w" } },
+          programs: { git: { files: { "a.ts": 1 }, why: "w" } },
+        },
+      ),
+    ).toBe(1);
+  });
+
+  it("lets an entry's files narrow through, and holds them widening", () => {
+    const git = (files: Record<string, number>, why = "w") => ({
+      programs: { git: { files, why } },
+    });
+    // A file dropped, a count lowered, or both.
+    expect(flagged(git({ "a.ts": 1, "b.ts": 2 }), git({ "b.ts": 2 }))).toBe(0);
+    expect(flagged(git({ "a.ts": 3 }), git({ "a.ts": 1 }))).toBe(0);
+    expect(flagged(git({ "a.ts": 1, "b.ts": 2 }), git({ "b.ts": 1 }))).toBe(0);
+    expect(
+      flagged(
+        { network: { files: { "a.ts": 2, "b.ts": 1 }, why: "w" } },
+        { network: { files: { "a.ts": 1 }, why: "w" } },
+      ),
+    ).toBe(0);
+    const host = (files: Record<string, number>) => ({
+      endpoints: { "https://{}": { files, kind: "fetched", why: "w" } },
+    });
+    expect(flagged(host({ "a.ts": 1, "b.ts": 1 }), host({ "a.ts": 1 }))).toBe(
+      0,
+    );
+    // A new file, a higher count, or a file traded for another.
+    expect(flagged(git({ "a.ts": 1 }), git({ "a.ts": 1, "b.ts": 1 }))).toBe(1);
+    expect(flagged(git({ "a.ts": 1 }), git({ "a.ts": 2 }))).toBe(1);
+    expect(flagged(git({ "a.ts": 2 }), git({ "b.ts": 1 }))).toBe(1);
+    expect(flagged(host({ "a.ts": 1 }), host({ "b.ts": 1 }))).toBe(1);
+    // Narrowed, but for a new reason: the why is still held.
+    expect(flagged(git({ "a.ts": 2 }), git({ "a.ts": 1 }, "x"))).toBe(1);
+  });
+
+  it("keeps an approval of a grant through later removals", () => {
+    const subject = (before: object) =>
+      policyFindings([
+        {
+          after: policy({
+            programs: { git: { files: { "a.ts": 1 }, why: "w" } },
+          }),
+          before: policy(before),
+          path: "apps/history/package.json",
+        },
+      ])[0]?.subject;
+    expect(subject({})).toBe(
+      subject({ programs: { ls: { files: { "a.ts": 1 }, why: "w" } } }),
+    );
+  });
+
+  it("holds a change to what a package's code uses, by name", () => {
+    expect(
+      flagged({}, { env: { HOME: { files: { "a.ts": 1 }, why: "w" } } }),
+    ).toBe(1);
+    expect(
+      flagged(
+        { programs: { git: { files: { "a.ts": 1 }, why: "w" } } },
+        { programs: { git: { files: { "a.ts": 1 }, why: "w2" } } },
+      ),
+    ).toBe(1);
+    expect(
+      flagged(
+        { eval: { "eval(x)": { files: { "a.ts": 1 }, why: "w" } } },
+        { eval: { "eval(x)": { files: { "a.ts": 2 }, why: "w" } } },
+      ),
+    ).toBe(1);
+    expect(
+      flagged(
+        {},
+        { globals: { "globalThis[x]": { files: { "a.ts": 1 }, why: "w" } } },
+      ),
+    ).toBe(1);
+    expect(flagged({}, { network: { files: { "a.ts": 1 }, why: "w" } })).toBe(
+      1,
+    );
+  });
+
+  it("lets a change to layout alone, or to key order, through", () => {
+    expect(flagged({ layer: "app" }, { layer: "platform" })).toBe(0);
+    expect(flagged({}, { layerExceptions: { x: "why" } })).toBe(0);
+    expect(flagged({ layer: "app" }, undefined)).toBe(0);
+    expect(
+      flagged({ layer: "app" }, { clusterReason: "one app", layer: "app" }),
+    ).toBe(0);
+    expect(
+      flagged({ typeClusterReasons: { A: "x" } }, { typeClusterReasons: {} }),
+    ).toBe(0);
+    expect(
+      flagged(
+        { layer: "app", network: { files: { "a.ts": 1 }, why: "w" } },
+        { layer: "app", network: { files: { "a.ts": 1 }, why: "w" } },
+      ),
+    ).toBe(0);
+    expect(flagged(undefined, { clusterReason: "one app" })).toBe(0);
+  });
+
+  it("lets a change to the rest of the package.json through", () => {
+    expect(
+      policyFindings([
+        {
+          after: JSON.stringify({ policy: { layer: "app" }, version: "2.0.0" }),
+          before: JSON.stringify({
+            policy: { layer: "app" },
+            version: "1.0.0",
+          }),
+          path: "apps/history/package.json",
+        },
+        { after: JSON.stringify({ name: "root" }), path: "package.json" },
+      ]).length,
+    ).toBe(0);
+  });
+
+  it("holds a package.json, or a policy, that does not parse", () => {
+    expect(
+      policyFindings([
+        { after: "{", before: "{}", path: "apps/history/package.json" },
+        {
+          after: JSON.stringify({ policy: [] }),
+          before: "{}",
+          path: "apps/settings/package.json",
+        },
+      ]).length,
+      // `{` twice: its policy, and what it runs, don't read.
+    ).toBe(3);
+  });
+});

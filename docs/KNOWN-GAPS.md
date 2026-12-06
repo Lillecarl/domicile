@@ -127,7 +127,7 @@ the detail, when there is one. Remove a gap when it's fixed.
   pushed back to that head, or a new one opened at it. A merge queue would
   close both, and a repository owned by a user has none. The gate fails any
   pull request whose commits, title or body skip CI, since those start no run.
-  [test/security/README.md](/test/security/README.md#how-it-runs).
+  [tools/security-gate/README.md](/tools/security-gate/README.md#how-it-runs).
 - **Many open pull requests can hold every one of them pending.** A
   recheck judges every open pull request with `GITHUB_TOKEN`, and dispatches
   a run for each pass, and pull requests' own runs share that token's rate

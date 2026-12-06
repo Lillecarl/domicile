@@ -45,7 +45,7 @@ fi
 
 ROOT="$(cd "$SCRIPTS/../../../.." && pwd)"
 
-# `POPUP_COLOR` and `STRIPE_COLOR` in test/client/src/window.rs.
+# `POPUP_COLOR` and `STRIPE_COLOR` in tools/testing/client/src/window.rs.
 BUBBLE="C04020"
 STRIPE="339966"
 

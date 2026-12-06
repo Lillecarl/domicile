@@ -63,5 +63,5 @@
 ---
 
 The repository's packages are grouped by purpose (`platform/`, `shells/`,
-`apps/`, `test/`, `tools/`, `examples/`) instead of all sitting in `packages/`.
+`apps/`, `tools/`, `examples/`) instead of all sitting in `packages/`.
 Package names are unchanged; each manifest's `repository.directory` follows.

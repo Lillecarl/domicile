@@ -21,7 +21,6 @@ const PACKAGE_TREES = [
   "platform",
   "shells",
   "site",
-  "test",
   "tools",
 ];
 

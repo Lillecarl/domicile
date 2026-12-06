@@ -9,11 +9,12 @@ languages share one tree, laid out by what each package is for:
 - `shells/`: the shells, `manganese/` and its packages among them.
 - `apps/`: Domicile's own apps.
 - `examples/`: examples for shell, app and extension authors.
-- `tools/`, `test/`, `site/` and `distro/`: the dev tools, the checks, the
-  website and the distribution packages.
+- `tools/`, `site/` and `distro/`: the dev tools (the checks in
+  `tools/testing/`, the security gate in `tools/security-gate/`), the website
+  and the distribution packages.
 
 A directory drops the prefix its parent implies: `platform/portals/settings`
-holds the crate `domicile-portal-settings`, and `test/runner` the package
+holds the crate `domicile-portal-settings`, and `tools/testing/runner` the package
 `test-runner`. Package and crate names keep their prefixes: `domicile-*` for
 the Rust crates, `test-*` for a package that only tests or checks the repo,
 `example-*` for an example for shell authors. A package is a cargo crate or a bun
@@ -46,7 +47,7 @@ reason is mechanical rather than aesthetic: you read this tree before you write
 in it, so whichever spelling is in it is the spelling that comes back out, and
 a tree holding both teaches both.
 
-`test/spelling/tests/test-american-english.sh` is what says so, and it runs
+`tools/testing/spelling/tests/test-american-english.sh` is what says so, and it runs
 in `turbo test`. The one exemption is a spelling that is somebody
 else's API — `nix-store --realise` is Nix's flag, not a word.
 
@@ -189,7 +190,7 @@ every TS file you write or modify.
 |---|---|
 | [/docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md) | You add or change an entry in a package's `package.json` `policy`, or code that needs one. Keep it as narrow as the code truly needs, and rewrite code rather than widen a policy. |
 | [/docs/guidelines/LOGGING.md](/docs/guidelines/LOGGING.md) | You add, change or remove a log line, or write to stderr or the console. Quiet by default, a level and subsystem on every line, which logger each part uses, and what may print bare. |
-| [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `domicile-*` crates under `platform/`, `test/chrome` and `test/client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
+| [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `domicile-*` crates under `platform/`, `tools/testing/chrome` and `tools/testing/client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
 | [/docs/guidelines/REACT.md](/docs/guidelines/REACT.md) | You author or modify a component, hook, or JSX. No `className`/`style` prop, Phosphor icon imports, wrapping `@base-ui/react`, the error-boundary contract, and never suppress `useExhaustiveDependencies`. |
 | [/docs/guidelines/STYLING.md](/docs/guidelines/STYLING.md) | Any UI styling work. **Mandatory for any UI package.** Panda CSS is the only styling system; all packages extend the `@domicile-desktop/sdk-component-library` preset and use its components where possible. |
 | [/docs/guidelines/APP_NAMES.md](/docs/guidelines/APP_NAMES.md) | You show a person an application (a window, a portal request, a notification, a holder). Name it from its desktop entry through `domicile_host::app_names` or `useApps`, never by its id. |
@@ -289,7 +290,7 @@ How to use, configure and debug Domicile. No authority level.
 | [/platform/core/engine/docs/GUARDS.md](/platform/core/engine/docs/GUARDS.md) | One line per guard, helper and spike script in the engine package's `scripts/`, by area. |
 | [/platform/core/engine/docs/SOURCE-MAP.md](/platform/core/engine/docs/SOURCE-MAP.md) | Where the surface-embedding code lives under `src/`. |
 | [/platform/core/engine/docs/TESTING.md](/platform/core/engine/docs/TESTING.md) | Engine unit test suites, their filters and minimum counts, and the command that runs what CI runs. |
-| [/test/harnesses/e2e/docs/SCRIPT-VERDICTS.md](/test/harnesses/e2e/docs/SCRIPT-VERDICTS.md) | Exit codes, `test/harnesses/e2e/lib/harness.sh` helpers, required script structure, and the rules `src/verdicts.ts` enforces. |
+| [/tools/testing/harnesses/e2e/docs/SCRIPT-VERDICTS.md](/tools/testing/harnesses/e2e/docs/SCRIPT-VERDICTS.md) | Exit codes, `tools/testing/harnesses/e2e/lib/harness.sh` helpers, required script structure, and the rules `src/verdicts.ts` enforces. |
 | [/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md](/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md) | Layout tree, screens and workspaces, focus, pointer warping, dragging, title bars, animations. |
 | [/shells/manganese/window-management/docs/FOCUS-INTERNALS.md](/shells/manganese/window-management/docs/FOCUS-INTERNALS.md) | How pointer warping, browser-window focus and modifier drags over clients work. |
 | [/shells/manganese/window-management/docs/KEYS.md](/shells/manganese/window-management/docs/KEYS.md) | Default bindings, resize mode, commands, keysym rules, a sample config, differences from sway. |

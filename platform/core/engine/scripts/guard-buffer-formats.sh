@@ -36,7 +36,7 @@ fi
 
 ROOT="$(cd "$SCRIPTS/../../../.." && pwd)"
 
-# `DEEP_COLOR` in test/client/src/window.rs.
+# `DEEP_COLOR` in tools/testing/client/src/window.rs.
 COLOR="3366CC"
 FORMATS=(abgr2101010 xbgr2101010 abgr16161616f xbgr16161616f)
 

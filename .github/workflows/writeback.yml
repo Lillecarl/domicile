@@ -10,7 +10,7 @@ name: Write back
 # Then the `stamp` job marks the pushed commit with a `domicile-writeback`
 # status from the domicile-gate app and runs the security gate again, which
 # carries an approval of the run's commit over to a write-back that needs none
-# of its own (test/security/README.md).
+# of its own (tools/security-gate/README.md).
 on:
   workflow_run:
     workflows: [Docs media, Renovate fixup, Engine]

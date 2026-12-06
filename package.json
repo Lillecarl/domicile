@@ -98,8 +98,8 @@
     "shells/simple",
     "shells/splash",
     "site",
-    "test/*",
-    "test/harnesses/*",
-    "tools/*"
+    "tools/*",
+    "tools/testing/*",
+    "tools/testing/harnesses/*"
   ]
 }

@@ -1,11 +1,11 @@
 name: Security gate
 # Names the pull request or head each run judges, so `recheck` can tell which
-# have a run coming (test/security/scripts/recheck.sh). Numbers and hashes only.
+# have a run coming (tools/security-gate/scripts/recheck.sh). Numbers and hashes only.
 run-name: >-
   Security gate${{ inputs.pull-request && format(' #{0}', inputs.pull-request) || '' }}${{ github.event.issue.number && format(' #{0}', github.event.issue.number) || '' }}${{ github.event.workflow_run.head_sha && format(' {0}', github.event.workflow_run.head_sha) || '' }}
 
 # Fails a pull request whose changes a person must approve, until that person
-# signs an approval of its head. See test/security/README.md.
+# signs an approval of its head. See tools/security-gate/README.md.
 #
 # Runs from main on every event: GitHub runs this file and the checkout from
 # main, never the pull request's copy. The pull request is only read as data
@@ -55,7 +55,7 @@ jobs:
   # names the branch: a fork's pull request isn't listed on the event.
   find:
     # A comment changes the verdict only by carrying a signature
-    # (test/security/src/approval.ts reads nothing else from comments), so
+    # (tools/security-gate/src/approval.ts reads nothing else from comments), so
     # one without an armored signature starts no run.
     if: >-
       github.event_name == 'workflow_run'
@@ -130,11 +130,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.find.outputs.number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          # Where to download the approvers' keys (test/security/approvers.txt).
+          # Where to download the approvers' keys (tools/security-gate/approvers.txt).
           # Every source that answers is used.
           KEY: EEE7C55211F97C63F0180F00426ABF93ACE024D0
         run: |
-          line="$(test/security/scripts/judge.sh "$PR")"
+          line="$(tools/security-gate/scripts/judge.sh "$PR")"
           {
             echo "base=$(jq -r .base <<< "$line")"
             echo "head=$(jq -r .head <<< "$line")"
@@ -143,7 +143,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # Posts the verdict with the gate's key. Runs nothing from the pull request,
-  # and from main's checkout only test/security/scripts/post.sh, which trusts
+  # and from main's checkout only tools/security-gate/scripts/post.sh, which trusts
   # nothing from `run` but the verdict's narrow form: the head must still be
   # the pull request's, the base still its branch's tip.
   post:
@@ -168,7 +168,7 @@ jobs:
       # Only the script, from main's own checkout: nothing from a pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: test/security/scripts/post.sh
+          sparse-checkout: tools/security-gate/scripts/post.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Post the status
@@ -185,7 +185,7 @@ jobs:
           jq -cn --arg number "$PR" --arg base "$BASE" --arg head "$HEAD" \
             --arg target "$TARGET" --arg verdict "$VERDICT" \
             '{number: ($number | tonumber), base: $base, head: $head, target: $target, verdict: $verdict}' |
-            test/security/scripts/post.sh
+            tools/security-gate/scripts/post.sh
 
   # main moved, so every open pull request's verdict is stale: it was judged
   # against the old main's policies and merge base. Each is marked pending
@@ -193,7 +193,7 @@ jobs:
   # off main and back would keep its pass. A pass can still merge in the
   # seconds before the pending lands (docs/KNOWN-GAPS.md). Once main's tip is
   # marked rechecked, each run sweeps up a pull request whose run ended
-  # without a verdict. See test/security/scripts/recheck.sh.
+  # without a verdict. See tools/security-gate/scripts/recheck.sh.
   #
   # A push to main cancels the recheck of an older main; a scheduled sweep
   # waits its turn.
@@ -224,7 +224,7 @@ jobs:
       # Only the script, from main's own checkout: nothing from a pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: test/security/scripts/recheck.sh
+          sparse-checkout: tools/security-gate/scripts/recheck.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Hold each open pull request
@@ -233,7 +233,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
           MAIN: ${{ github.ref_name }}
-        run: test/security/scripts/recheck.sh
+        run: tools/security-gate/scripts/recheck.sh
 
   # Judges every pull request `recheck` held, in one job without the gate's
   # key, as `run` judges one: a run per pull request would fill the runners
@@ -270,7 +270,7 @@ jobs:
             for number in $PULL_REQUESTS; do
               tip="$(gh api "repos/$GITHUB_REPOSITORY/branches/$DEFAULT_BRANCH" --jq .commit.sha)"
               [ "$tip" = "$GITHUB_SHA" ] || break
-              test/security/scripts/judge.sh "$number" || echo "::warning::#$number wasn't judged" >&2
+              tools/security-gate/scripts/judge.sh "$number" || echo "::warning::#$number wasn't judged" >&2
             done
             echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
@@ -297,7 +297,7 @@ jobs:
       # Only the script, from main's own checkout: nothing from a pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: test/security/scripts/post.sh
+          sparse-checkout: tools/security-gate/scripts/post.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Post the failures, and judge each pass again
@@ -306,4 +306,4 @@ jobs:
           APP_TOKEN: ${{ steps.app.outputs.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           VERDICTS: ${{ needs.rejudge.outputs.verdicts }}
-        run: test/security/scripts/post.sh --confirm-passes <<< "$VERDICTS"
+        run: tools/security-gate/scripts/post.sh --confirm-passes <<< "$VERDICTS"

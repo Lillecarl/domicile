@@ -19,7 +19,7 @@ bun run turbo run test:e2e   # one task: test, test:rust, test:e2e, test:nix, te
 - Each package's `tests/*.sh` runs in its turbo `test:shell`, or `test:e2e`
   for `test-harness-e2e`. A new script there runs automatically. There is no
   top-level `scripts/`: a check belongs to the package it checks.
-- `test/harnesses/e2e/bin/smoke-compositor.sh` is not in `bun run check`. Run
+- `tools/testing/harnesses/e2e/bin/smoke-compositor.sh` is not in `bun run check`. Run
   it by hand.
 - No test needs a display.
 - The flake has no app for running checks; use a checkout.
@@ -49,7 +49,7 @@ it, and the flake runs those same scripts:
 | `nix develop` | the tools and libraries above |
 | `nix build .#domicile` | `distro/binaries.sh`, `bun install`, `distro/build-workspace.sh`, then `distro/stage.sh` |
 | `nix build .#relay` | `cargo build --release -p domicile-relay` |
-| `nix run .#approve` | `test/security/scripts/approve.sh` |
+| `nix run .#approve` | `tools/security-gate/scripts/approve.sh` |
 | `nix run .#npm-claim` | `tools/npm-claim/bin/npm-claim.sh` |
 | `nix run .#site-preview` | `bun run --filter @domicile-desktop/site start:dev` |
 

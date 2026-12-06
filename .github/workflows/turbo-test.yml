@@ -67,7 +67,7 @@ jobs:
       - if: matrix.shard == 'rest'
         run: |
           bun install --frozen-lockfile
-          test/harnesses/motion/node_modules/.bin/playwright install --with-deps chromium
+          tools/testing/harnesses/motion/node_modules/.bin/playwright install --with-deps chromium
 
       # `TURBO_CACHE_DIR` points turbo at the restored cache. The
       # pull request's head and base let the pinned-engine check say whether a

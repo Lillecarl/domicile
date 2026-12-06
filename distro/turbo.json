@@ -28,10 +28,10 @@
         "$TURBO_ROOT$/shells/simple/package.json",
         "$TURBO_ROOT$/shells/splash/package.json",
         "$TURBO_ROOT$/site/package.json",
-        "$TURBO_ROOT$/test/*/package.json",
-        "$TURBO_ROOT$/test/harnesses/*/package.json",
         "$TURBO_ROOT$/tools/*/package.json",
-        "$TURBO_ROOT$/test/runner/**",
+        "$TURBO_ROOT$/tools/testing/*/package.json",
+        "$TURBO_ROOT$/tools/testing/harnesses/*/package.json",
+        "$TURBO_ROOT$/tools/testing/runner/**",
         "$TURBO_ROOT$/platform/core/config/src/**"
       ]
     }

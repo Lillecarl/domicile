@@ -87,7 +87,7 @@ vendor() { # name
   put "$VENDOR/$1/package/index.js" "$1"
   tar -C "$VENDOR/$1" -czf "$VENDOR/$1.tgz" package
 }
-put "$WORKSPACE/package.json" '{"name":"stand-in","private":true,"workspaces":["apps/*","platform/*/*","shells/manganese/*","shells/simple","shells/splash","test/*","tools/*"]}'
+put "$WORKSPACE/package.json" '{"name":"stand-in","private":true,"workspaces":["apps/*","platform/*/*","shells/manganese/*","shells/simple","shells/splash","tools/*","tools/testing/*"]}'
 put "$WORKSPACE/bunfig.toml" '[install]'
 put "$VENDOR/vite/package/index.js.map" '{}'
 put "$VENDOR/vite/package/README.md" vite
@@ -106,8 +106,8 @@ put "$WORKSPACE/tools/builder/src/main.test.ts" test
 manifest platform/sdk/core sdk ',"files":["dist/**"]'
 put "$WORKSPACE/platform/sdk/core/src/index.ts" sdk
 put "$WORKSPACE/platform/sdk/core/dist/index.js" sdk
-manifest test/support test-support
-put "$WORKSPACE/test/support/src/preload.ts" test-support
+manifest tools/testing/support test-support
+put "$WORKSPACE/tools/testing/support/src/preload.ts" test-support
 manifest shells/manganese/shell manganese ',"files":["src/**"],"dependencies":{"@domicile-desktop/sdk":"workspace:*"}'
 put "$WORKSPACE/shells/manganese/shell/src/index.tsx" manganese
 manifest platform/app-runtimes/electron app-host-electron ',"files":["src/**","!src/**/*.test.ts"]'
@@ -215,7 +215,7 @@ present "and the builder's production dependencies" tools/builder/node_modules/v
 present "with their licenses" tools/builder/node_modules/vite/LICENSE
 absent "without its development dependencies" tools/builder/node_modules/typescript
 absent "or the musl builds of native modules" tools/builder/node_modules/lightningcss-linux-x64-musl
-absent "or the workspace packages only they use" test/support/src
+absent "or the workspace packages only they use" tools/testing/support/src
 absent "only the files a package publishes" platform/sdk/core/src
 absent "without tests" tools/builder/src/main.test.ts
 absent "without electron-host's tests" platform/app-runtimes/electron/src/main.test.ts

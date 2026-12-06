@@ -56,7 +56,7 @@ so the copy outlives the client that copied it.
 - Both selections. A data-control copy enters the history like any other, and
   a restored row is what data-control clients read.
 - Tested in `platform/core/compositor/tests/selection.rs` and
-  `test/harnesses/e2e/tests/e2e-data-control.sh`.
+  `tools/testing/harnesses/e2e/tests/e2e-data-control.sh`.
 
 ## Browser windows
 

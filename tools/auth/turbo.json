@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "test:shell": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/test/runner/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/testing/runner/**"]
     }
   }
 }

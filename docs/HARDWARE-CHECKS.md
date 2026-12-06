@@ -207,7 +207,7 @@ last frame.
 
 Fail: `blank=` above zero, or an `on the page with nothing in it` line.
 
-Elsewhere, `test/harnesses/e2e/tests/test-a-desktop-that-fails-says-why.sh` covers the
+Elsewhere, `tools/testing/harnesses/e2e/tests/test-a-desktop-that-fails-says-why.sh` covers the
 launcher against fake components, and unit tests cover the compositor's
 decisions. Only this run covers the real `dlopen`, reconnect and re-import.
 

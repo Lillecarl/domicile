@@ -215,7 +215,7 @@
         site-preview = app "Build domicile-desktop.com from this commit and serve it on localhost"
           (import ./site/preview.nix { inherit pkgs self; inherit (workspace) bunAsNode; });
         approve = app "Sign a security gate approval of a pull request's head with your GPG key"
-          (import ./test/security/approve.nix { inherit pkgs self; });
+          (import ./tools/security-gate/approve.nix { inherit pkgs self; });
       } // (
         let claim = import ./tools/npm-claim/apps.nix { inherit pkgs; };
         in {

@@ -1,0 +1,70 @@
+/**
+ * What an approver checks before signing, for each rule a held finding can
+ * name. `approve` shows these above the diff; README.md lists the same rules.
+ */
+export const VERIFY: Readonly<Record<string, string>> = {
+  "build-script":
+    "Read the whole build script: it runs on every build, with the builder's access to the network and files.",
+  "dynamic-code":
+    "Find what string is evaluated and where it comes from. It must never come from the network, a page, a file or user input. This file has no syntax reader, so no policy can list it.",
+  "engine-footprint":
+    "Check the patch needs that Chromium directory, and that the new entry in engine-footprint.json is no wider than that.",
+  "engine-network":
+    "Read the patch closely: it edits code that sends data off the machine. It must add no new destination and send nothing new.",
+  "flake-input":
+    "Check the input's owner and repository are the ones meant, spelled exactly, that the pull request needs it, and that a new revision is on the branch it follows upstream, not only in a fork.",
+  "install-script":
+    "Check which package may now run scripts on install, and read what its install script does.",
+  "new-dependency":
+    "Check it is the package meant (exact name, publisher, repository), that it is maintained, and that the pull request needs it.",
+  "nix-fetch":
+    "Check the URL's owner is the one meant, and that the hash pins what the description says.",
+  "sensitive-path":
+    "Read every changed line. CI, its scripts, the gate and the checks' config can reach secrets, push, or weaken other checks: look for new secrets or tokens, new triggers, actions not pinned by SHA, new network calls, and anything that loosens a check.",
+};
+
+/** What `approve` shows for a rule `VERIFY` does not know. */
+export const verifyFor = (rule: string): string =>
+  VERIFY[rule] ?? "Read the change and decide whether it is safe to merge.";
+
+/**
+ * How to fix each refused finding: a signature never passes one. `approve` and
+ * the gate's summary show these; README.md lists the same rules.
+ */
+export const FIX: Readonly<Record<string, string>> = {
+  "binary-file":
+    "Rebuild it from source in the build instead, or pin it in its package's policy `files`, by its path in the package, with its sha256 and why it has to be a binary. That policy change is what gets signed.",
+  "encoded-blob":
+    "Write the data as plain text, or keep it in a file pinned in its package's policy `files` with its sha256 and why.",
+  "encoded-text":
+    "Write the text plainly. If it has to be escaped, pin the file in its package's policy `files` with its sha256 and why.",
+  "hidden-text":
+    "Remove the bidi control or invisible character. Nothing may allow one.",
+  "lookalike-url":
+    "Write the host in ASCII (its punycode form if it really is an international domain). Nothing may allow one.",
+  minified:
+    "Break the line up, or generate the file from source with a check that proves it (GENERATED), or pin it in its package's policy `files` with its sha256 and why.",
+  "new-endpoint":
+    "Remove the address, or add it to its package's policy `endpoints` with its kind and why. That policy change is what gets signed.",
+  "new-env":
+    "Remove the read, or list the variable in its package's policy `env` with why (bun tools/security-gate/src/tree-capabilities.ts --write lists it, by file). A name built at run time is `{}`. That policy change is what gets signed.",
+  "new-eval":
+    "Remove the call, or list it in its package's policy `eval`, by its exact text and file, with where its string comes from and why. That policy change is what gets signed.",
+  "new-global":
+    "Name the global plainly, or list the access in its package's policy `globals`, by its exact text and file, with why. That policy change is what gets signed.",
+  "new-network":
+    "Remove the call, or list the file in its package's policy `network`, with why it uses the network (the generator lists it); each address goes in `endpoints`. That policy change is what gets signed.",
+  "new-program":
+    "Remove the call, or list the program in its package's policy `programs` with why (the generator lists it, by file). A program named at run time is `{}`. That policy change is what gets signed.",
+  submodule:
+    "Vendor the code, or depend on it through a lockfile or a flake input, which the supply-chain rules read. Nothing may allow a submodule.",
+  symlink:
+    "Copy the file, or pin the link in its package's policy `files` with the sha256 of its target path and why.",
+  "unusual-name":
+    "Rename the file without control characters. Nothing may allow one.",
+};
+
+/** What `approve` and the summary show for a refused rule `FIX` does not know. */
+export const fixFor = (rule: string): string =>
+  FIX[rule] ??
+  "Change the code so it does only what its package's policy allows.";

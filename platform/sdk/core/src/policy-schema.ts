@@ -1,6 +1,6 @@
 // The `policy` key of a package's package.json: what the package's code may
 // use, which the security gate checks before merge and the runtime loader will
-// enforce, and the layout facts test/architecture checks. See
+// enforce, and the layout facts tools/testing/architecture checks. See
 // docs/PACKAGE-POLICY.md.
 //
 // The schema is built from the caller's zod. The security gate passes its
@@ -34,7 +34,7 @@ export const policySchema = (z: typeof Zod) => {
 
   /** One package's policy. */
   const PACKAGE_POLICY = z.strictObject({
-    // test/architecture's: written by hand, kept as they are here.
+    // tools/testing/architecture's: written by hand, kept as they are here.
     clusterReason: z.string().optional(),
     endpoints: z
       .record(

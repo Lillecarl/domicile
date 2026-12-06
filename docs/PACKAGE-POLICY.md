@@ -45,10 +45,10 @@ code is laid out, which the checks enforce but the gate leaves alone, since it
 holds only what could be a security problem. The rest of `package.json`, such as
 a version bump, is not policy: the gate's other rules read it, as they always
 have. See
-[test/security](/test/security/README.md).
+[tools/security-gate](/tools/security-gate/README.md).
 
 `approve` reads a policy change as sentences, one for each entry added, removed
-or given a new why (`test/security/src/policy-changes.ts`). A new policy key
+or given a new why (`tools/security-gate/src/policy-changes.ts`). A new policy key
 needs a describer there, or a note that it is no security matter: the types
 won't build without one.
 
@@ -74,12 +74,12 @@ asks only for what the code genuinely needs:
 
 ## Layers and clusters
 
-Written by hand and checked by [test/architecture](/test/architecture/README.md)
-and [test/architecture-types](/test/architecture-types/README.md):
+Written by hand and checked by [tools/testing/architecture](/tools/testing/architecture/README.md)
+and [tools/testing/architecture-types](/tools/testing/architecture-types/README.md):
 
 | Key | Meaning |
 |---|---|
-| `layer` | One of `test/architecture/layers.json`'s layers. The package may depend only on packages in the layers its own layer may use. |
+| `layer` | One of `tools/testing/architecture/layers.json`'s layers. The package may depend only on packages in the layers its own layer may use. |
 | `layerExceptions` | A dependency the layer rules would refuse, by package name, with why this one is allowed. One that no longer breaks a rule fails the check. |
 | `clusterReason` | Why the package is one package although its exports fall into groups that share no file. One that is one group now fails the check. |
 | `typeClusterReasons` | For a Rust crate, a state type, by name, whose fields fall into groups no method reads together, with why it stays one type. |
@@ -111,7 +111,7 @@ Generated from the code, except for each entry's `why` and each address's
 Each entry is `{ "files": …, "why": … }`: why the package needs it, and each
 file using it, by its path from the package's root, with how many uses there
 are. The code is read from its syntax tree
-([test/security/src/uses.ts](/test/security/src/uses.ts): oxc for TS and JS,
+([tools/security-gate/src/uses.ts](/tools/security-gate/src/uses.ts): oxc for TS and JS,
 tree-sitter for Rust and C++), so a name is found through a constant holding
 it, an alias it was imported under or a line break, and quoted text, comments
 and types are not uses. Any file but what bun and vite load as data (JSON,
@@ -202,12 +202,12 @@ favicon), can't be listed here; the choke point is what sees those.
 After a code change:
 
 ```sh
-bun test/security/src/tree-capabilities.ts --write
+bun tools/security-gate/src/tree-capabilities.ts --write
 ```
 
 A new entry comes out with an empty `why`, a new endpoint with an empty `kind`
 and `why`, and
-`test/security/tests/test-capabilities-match-the-tree.sh` fails until they are
+`tools/security-gate/tests/test-capabilities-match-the-tree.sh` fails until they are
 filled in.
 
 ## Unreadable files

@@ -20,7 +20,6 @@
       "platform/**/*",
       "shells/**/*",
       "site/**/*",
-      "test/**/*",
       "tools/**/*",
       "package.json",
       "biome.json",

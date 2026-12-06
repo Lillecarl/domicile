@@ -1,4 +1,4 @@
-//! A PipeWire consumer for `test/harnesses/e2e/tests/e2e-a-window-casts-to-pipewire.sh` and
+//! A PipeWire consumer for `tools/testing/harnesses/e2e/tests/e2e-a-window-casts-to-pipewire.sh` and
 //! `guard-scrolling-bubble.sh`.
 //!
 //!     domicile-test-cast-reader FRAMES [RRGGBB...]

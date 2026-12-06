@@ -12,7 +12,7 @@ Two pieces of work:
   then shader effects where they add something.
 
 Shaders make motion richer, not cheaper. Every manganese motion already runs
-on the compositor thread (`test/animated-properties`). A shaded element
+on the compositor thread (`tools/testing/animated-properties`). A shaded element
 costs one more render pass.
 
 ## Shader primitive

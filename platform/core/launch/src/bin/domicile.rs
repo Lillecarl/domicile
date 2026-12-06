@@ -3,10 +3,10 @@
 //! Logic with decisions lives in `domicile_launch` with unit tests. This file
 //! only reads the environment and starts processes, which CI cannot test
 //! without a display. These scripts cover the wiring:
-//! - `test/harnesses/e2e/tests/test-the-control-socket.sh`
-//! - `test/harnesses/e2e/tests/test-a-desktop-that-fails-says-why.sh` (restart loop with real
+//! - `tools/testing/harnesses/e2e/tests/test-the-control-socket.sh`
+//! - `tools/testing/harnesses/e2e/tests/test-a-desktop-that-fails-says-why.sh` (restart loop with real
 //!   processes)
-//! - `test/harnesses/e2e/tests/test-a-running-desktop-takes-a-new-shell.sh` (`load-shell`
+//! - `tools/testing/harnesses/e2e/tests/test-a-running-desktop-takes-a-new-shell.sh` (`load-shell`
 //!   end to end)
 
 #![allow(

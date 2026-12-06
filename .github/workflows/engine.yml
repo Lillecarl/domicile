@@ -26,7 +26,7 @@ on:
     # job never reads them: it builds `CHROMIUM_PIN` plus `patches/`.
     # nix-build.yml fetches the tarball they name and so checks a repin.
     # `CHROMIUM_VERSION` is only for the website; the build reads the pin.
-    # test/ci-workflows/tests/test-engine-path-filter.sh asserts that nix-build.yml keeps
+    # tools/testing/ci-workflows/tests/test-engine-path-filter.sh asserts that nix-build.yml keeps
     # running on every change.
     paths:
       - platform/core/engine/**
@@ -38,7 +38,7 @@ on:
       - "!platform/core/engine/scripts/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
-      - test/runner/src/report.sh
+      - tools/testing/runner/src/report.sh
   pull_request:
     paths:
       - platform/core/engine/**
@@ -50,7 +50,7 @@ on:
       - "!platform/core/engine/scripts/update-engine-release.sh"
       - .github/workflows/engine.yml
       - .github/scripts/engine-*.sh
-      - test/runner/src/report.sh
+      - tools/testing/runner/src/report.sh
   workflow_dispatch:
 
 # Keyed by ref, so a push can evict only the pending run it supersedes. A
@@ -64,7 +64,7 @@ on:
 #
 # Runs are kept apart on `crux` by `engine-tree-pool.sh pick`,
 # `engine-compile-slot.sh` and `engine-tree-lock.sh`, not by this group.
-# test/ci-workflows/tests/test-engine-concurrency.sh asserts this.
+# tools/testing/ci-workflows/tests/test-engine-concurrency.sh asserts this.
 concurrency:
   group: engine-${{ github.ref }}
   cancel-in-progress: false
@@ -179,7 +179,7 @@ jobs:
     # cold builds (~9h measured), and the slot wait can be another run's pin
     # roll. Under 24h because GITHUB_TOKEN expires then. `timeout-minutes` is
     # fixed before the job knows which case it is in, so it covers the worst.
-    # test/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh asserts this.
+    # tools/testing/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh asserts this.
     timeout-minutes: 1200
 
     env:
@@ -380,7 +380,7 @@ jobs:
 
       # Nothing after this compiles Chromium, so the slot is released for
       # other runs. `drop` is a no-op on a slot already dropped. See
-      # test/ci-workflows/tests/test-the-compile-slot-covers-only-the-compile.sh.
+      # tools/testing/ci-workflows/tests/test-the-compile-slot-covers-only-the-compile.sh.
       - name: Drop the compile slot, the compile is done
         run: .github/scripts/engine-compile-slot.sh drop "$LOCK_OWNER"
 
@@ -486,7 +486,7 @@ jobs:
           DOMICILE_CARGO_TARGET: /build/cargo-target/${{ runner.name }}
           DOMICILE_CHECK_STRICT: "1"
           # The compile slot's wait, since the compile it waits out can be a
-          # cold build. See test/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh.
+          # cold build. See tools/testing/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh.
           DOMICILE_RENDER_NODE_QUIET_WAIT: 36000
           # Where a failing check's full log goes. /tmp because $TMPDIR inside
           # `nix develop` is per command; `engine-diagnostics.sh` reads it.
@@ -513,7 +513,7 @@ jobs:
         run: .github/scripts/engine-render-node-lock.sh noisy "$LOCK_OWNER" -- .github/scripts/engine-release-package.sh "$CHROMIUM" "$OUT_RELEASE" "$STAGE"
 
       # No step of this workflow may set `DOMICILE_GUARD_CONTROL`. See
-      # test/ci-workflows/tests/test-the-workflows-delegate-their-checks.sh.
+      # tools/testing/ci-workflows/tests/test-the-workflows-delegate-their-checks.sh.
       - name: The packaged release passes the guard
         if: ${{ needs.build.outputs.build == 'true' }}
         env:
@@ -600,7 +600,7 @@ jobs:
 
       # Only for a pull request from this repository: this job never commits to
       # main, and a fork's branch is not writable. On main,
-      # test/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh fails instead.
+      # tools/testing/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh fails instead.
       #
       # Commits onto the branch tip, not the merge ref, so main is not merged
       # into the branch. If main changed the series during the run, this

@@ -210,6 +210,23 @@ class Target:
     def keys_in(self, line: str) -> bool:
         raise NotImplementedError
 
+    def still_held(self, name: str, mark: int) -> bool:
+        """Whether key `name` is down at the end, from `mark` on.
+
+        Losing the keyboard lets go of every key, as wl_keyboard.leave and a
+        page's blur do: a release goes where the keys are then.
+        """
+        keys = iter(self.keys(mark))
+        held = False
+        for line in self.since(mark):
+            if self.lost.search(line):
+                held = False
+            elif self.keys_in(line):
+                key, down = next(keys)
+                if key == name:
+                    held = down
+        return held
+
     def shift_held_at(self, name: str, mark: int) -> bool | None:
         """Whether Shift counted as held when key `name` went down."""
         raise NotImplementedError
@@ -1226,7 +1243,7 @@ def workspace_key(run: Run) -> str:
     letters = [k for k in a_keys if k[0] != "Meta"]
     if stray := run.b.keys(run.marks[run.b.title]):
         return f"{run.b.title} got {stray}"
-    if a_keys.count(("Meta", True)) > a_keys.count(("Meta", False)):
+    if run.a.still_held("Meta", run.marks[run.a.title]):
         return f"{run.a.title} keeps Meta held: {a_keys}"
     if letters != [("z", True), ("z", False)]:
         return f"{run.a.title} got {letters}, wanted z alone"

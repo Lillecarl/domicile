@@ -53,6 +53,7 @@ if TYPE_CHECKING:
 
 DELAYS_MS: Final = (0, 5, 50, 300)
 SETTLE_S: Final = 0.4
+KEYS_XYZ: Final = [f"{c} {s}" for c in "xyz" for s in ("down", "up")]
 # From starting wf-recorder to its first frame, which is its video's zero.
 # Measured on a nest: a window that mapped 1.500 s after the start showed at
 # 1.470 s in the video.
@@ -86,6 +87,8 @@ KEYS_ENTER: Final = re.compile(r"^wl_keyboard@\d+\.enter\(")
 KEYS_LEFT: Final = re.compile(r"^wl_keyboard@\d+\.keys_left\(")
 MODIFIERS: Final = re.compile(r"^wl_keyboard@\d+\.modifiers\(\d+, (\d+),")
 POINTER_SEEN: Final = re.compile(r"^wl_pointer@\d+\.(enter|motion)\(")
+NATIVE_BUTTON: Final = re.compile(r"^wl_pointer@\d+\.button\(\d+, \d+, \d+, (\d)\)$")
+PAGE_BUTTON: Final = re.compile(r"^pointer(down|up)$")
 DIALOG_OPENED: Final = re.compile(r"^xdg_toplevel@\d+\.opened\((wl_surface@\d+)\)$")
 DIALOG_CLOSED: Final = re.compile(r"^xdg_toplevel@\d+\.closed$")
 KEYS_ENTER_ON: Final = re.compile(r"^wl_keyboard@\d+\.enter\((wl_surface@\d+)\)$")
@@ -187,6 +190,26 @@ class Target:
     def keys(self, mark: int, after: float = 0.0) -> list[tuple[str, bool]]:
         raise NotImplementedError
 
+    def button_pressed(self, line: str) -> bool | None:
+        """Whether `line` is a button press (True), a release (False), or neither."""
+        raise NotImplementedError
+
+    def inputs(self, mark: int) -> list[str]:
+        """Buttons and keys from `mark` on, in the order the window heard them."""
+        keys = iter(self.keys(mark))
+        order = []
+        for line in self.since(mark):
+            pressed = self.button_pressed(line)
+            if pressed is not None:
+                order.append("press" if pressed else "release")
+            elif self.keys_in(line):
+                name, down = next(keys)
+                order.append(f"{name} {'down' if down else 'up'}")
+        return order
+
+    def keys_in(self, line: str) -> bool:
+        raise NotImplementedError
+
     def shift_held_at(self, name: str, mark: int) -> bool | None:
         """Whether Shift counted as held when key `name` went down."""
         raise NotImplementedError
@@ -227,6 +250,13 @@ class Native(Target):
             for m in found
             if m
         ]
+
+    def button_pressed(self, line: str) -> bool | None:
+        m = NATIVE_BUTTON.match(line)
+        return None if m is None else m.group(1) == "1"
+
+    def keys_in(self, line: str) -> bool:
+        return KEY_LINE.match(line) is not None
 
     def shift_held_at(self, name: str, mark: int) -> bool | None:
         lines = self.since(mark)
@@ -273,6 +303,13 @@ class Page(Target):
             for m in found
             if m
         ]
+
+    def button_pressed(self, line: str) -> bool | None:
+        m = PAGE_BUTTON.match(line)
+        return None if m is None else m.group(1) == "down"
+
+    def keys_in(self, line: str) -> bool:
+        return PAGE_KEY.match(line) is not None
 
     def shift_held_at(self, name: str, mark: int) -> bool | None:
         for line in self.since(mark):
@@ -852,6 +889,11 @@ class Run:
             return f"desk says {focused} has the keyboard"
         return ""
 
+    def heard_in_order(self, target: Target, sent: list[str]) -> str:
+        """`target` heard its buttons and keys in the order `sent` lists them."""
+        got = target.inputs(self.marks[target.title])
+        return "" if got == sent else f"{target.title} heard {got}, sent {sent}"
+
     def keys_stay_in_a(self, typed: str) -> str:
         wanted = [(c, pressed) for c in typed for pressed in (True, False)]
         got = self.a.keys(self.marks[self.a.title])
@@ -932,7 +974,9 @@ def press_then_type(run: Run) -> str:
         text("xyz"),
     )
     time.sleep(SETTLE_S)
-    return run.keys_land_in_b("xyz")
+    return run.keys_land_in_b("xyz") or run.heard_in_order(
+        run.b, ["press", "release", *KEYS_XYZ]
+    )
 
 
 def type_while_pressed(run: Run) -> str:
@@ -945,7 +989,9 @@ def type_while_pressed(run: Run) -> str:
         button(False),
     )
     time.sleep(SETTLE_S)
-    return run.keys_land_in_b("xyz")
+    return run.keys_land_in_b("xyz") or run.heard_in_order(
+        run.b, ["press", *KEYS_XYZ, "release"]
+    )
 
 
 def held_modifier(run: Run) -> str:

@@ -8,6 +8,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 
+use domicile_host::sessions;
 use domicile_portal_screencast::recording::{Recorder, StartRecorder};
 use tracing::debug;
 
@@ -25,6 +26,8 @@ pub fn beside_the_compositor() -> StartRecorder {
             .map(|dir| dir.join(RECORDER))
             .ok_or("the compositor's binary has no directory")?;
         let mut command = Command::new(&binary);
+        // Away from the compositor's tty; see `domicile_host::sessions`.
+        sessions::in_its_own_session(&mut command);
         command.arg("--video").arg(recorded.video.to_string());
         if let Some(sound) = &recorded.sound {
             command.arg("--sound").arg(sound);

@@ -24,7 +24,7 @@ use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,6 +54,7 @@ use crate::keymaps::Keymaps;
 use crate::links::Links;
 use crate::lock_screen_readouts::is_a_readout;
 use crate::priority;
+use crate::sessions;
 use crate::shell_commands::{Heard, Sent, ShellCommands};
 use crate::unlock_refusals::UnlockRefusals;
 use crate::white_point::{white_point, WhitePoint, NEUTRAL, WARMEST};
@@ -894,9 +895,10 @@ impl System {
                     .envs(env)
                     .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
                     .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    // Its own group, so a kill reaches what it started too.
-                    .process_group(0);
+                    .stderr(Stdio::piped());
+                // Its own session, so a kill reaches what it started too, and
+                // a prompt on the compositor's tty can't stop the compositor.
+                sessions::in_its_own_session(&mut command);
                 priority::starting_at(&mut command, system.nice);
                 Ok(system.spawned(id, command.spawn()?)?)
             }),

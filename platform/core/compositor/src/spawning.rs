@@ -4,15 +4,15 @@
 use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 
 use std::os::fd::AsFd as _;
 use tracing::{debug, warn};
 
-use domicile_host::priority;
 use domicile_host::system::Environment;
+use domicile_host::{priority, sessions};
 use domicile_xdg::desk_terminal;
 
 use crate::grepped;
@@ -176,6 +176,9 @@ fn is_executable(file: &Path) -> bool {
 ///   [`without_the_engine`].
 /// - It starts at nice value `nice`, not the raised Wayland thread's; see
 ///   [`thread_priority`].
+/// - It leads its own session with `/dev/null` for stdin, so it can't read
+///   the compositor's tty or stop the compositor by prompting there; see
+///   [`sessions`].
 ///
 /// `DOMICILE_SOCK` is inherited unchanged: the launcher sets it to this
 /// desktop's control socket.
@@ -222,6 +225,8 @@ pub fn client_command(
         child.env("XDG_ACTIVATION_TOKEN", token);
         child.env("DESKTOP_STARTUP_ID", token);
     }
+    // Away from the compositor's tty; see `domicile_host::sessions`.
+    sessions::in_its_own_session(&mut child).stdin(Stdio::null());
     priority::starting_at(&mut child, nice);
     Some(child)
 }
@@ -338,6 +343,30 @@ mod tests {
             stream_name("/nix/store/x-domicile/bin/domicile"),
             "domicile-cli"
         );
+    }
+
+    /// A client prompting on a terminal, as `git` does for a password, can't
+    /// stop the compositor: it has no terminal to prompt on.
+    #[test]
+    fn a_client_leads_its_own_session_reading_nothing() {
+        let command = [
+            "sh",
+            "-c",
+            "cut -d' ' -f1,6 /proc/$$/stat; readlink /proc/$$/fd/0",
+        ]
+        .map(String::from);
+        let ran = client_command(&command, OsStr::new("wayland-9"), None, None, 0, None)
+            .expect("a command with a program builds")
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("sh runs")
+            .wait_with_output()
+            .expect("sh is waited on");
+        assert!(ran.status.success(), "{ran:?}");
+        let out = String::from_utf8(ran.stdout).expect("UTF-8");
+        let (stat, stdin) = out.trim().split_once('\n').expect("two lines");
+        let (pid, session) = stat.split_once(' ').expect("two fields");
+        assert_eq!((session, stdin), (pid, "/dev/null"));
     }
 
     /// The value `client_command` sets for `name`; `None` means cleared.

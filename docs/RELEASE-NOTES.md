@@ -79,6 +79,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Fixes
 
+- A `zwlr_screencopy_frame_v1` offers each buffer type once, as the protocol says, so `wf-recorder` records. It copied on every `buffer` event, and the compositor sent one per shm format, so its second copy was a protocol error.
 - Every process the compositor starts, apps, agents' commands and a shell's `domicile.processes.spawn` alike, leads its own session with no controlling terminal, and apps read stdin from `/dev/null`. A program that prompted on the tty the desktop ran on stopped the compositor with it. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md#page-api)
 - A window drawn with `wp_single_pixel_buffer_v1`, one color stretched by its viewport, shows that color. The compositor advertised the protocol but skipped its buffers, so the window kept its last frame, or never appeared if it mapped with one. [Window compositing](architecture/WINDOW-COMPOSITING.md#single-pixel-buffers)
 - A press made with Meta held, and its drag and release, go to your shell's page wherever they land, never into a `<webview>`'s page, so a Meta+drag works before your shell has drawn what catches it. An `<app>` still sends the press to its client unless your shell calls `preventDefault()`. [Elements](/platform/sdk/core/docs/ELEMENTS.md)

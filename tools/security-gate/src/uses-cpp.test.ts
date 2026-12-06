@@ -9,6 +9,35 @@ const shown = (uses: ReturnType<typeof cppUses>) =>
     .map((use) => ("entry" in use ? `${use.key} ${use.entry}` : use.key));
 
 describe(cppUses, () => {
+  it("reads code that runs early, assembly, macros and functions handed on", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "__attribute__((constructor)) static void i(int c, char** v, char** e) {}",
+            "int main(int c, char** v, char** e) { return 0; }",
+            'void f() { asm volatile("syscall"); }',
+            "#define L dlopen",
+            "#define CAT(a, b) a##b",
+            "auto g = &dlopen;",
+            "auto h = getenv;",
+            'int o = open("/proc/self/environ\\0", 0);',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "eval __attribute__((constructor))",
+      "env {}",
+      'eval asm volatile("syscall")',
+      "eval dlopen",
+      "eval #define CAT(a, b) a##b",
+      "eval &dlopen",
+      "env {}",
+      "env {}",
+    ]);
+  });
+
   it("names each variable read, and {} for one named at run time", () => {
     expect(
       shown(
@@ -38,6 +67,106 @@ void F() { base::LaunchProcess(command_line, options); execvp(argv[0], argv); }`
       ),
     ).toEqual(["network", "programs {}", "programs {}"]);
   });
+
+  it("reads every variable for environ, and a native library as code", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "extern char** environ;",
+            'void f() { ReadFile("/proc/self/environ"); }',
+            "void g() { dlopen(path, RTLD_NOW); }",
+            "void h() { base::LoadNativeLibrary(path, &error); }",
+            "struct S { int environ_count; };",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "env {}",
+      "env {}",
+      "eval dlopen(path, RTLD_NOW)",
+      "eval base::LoadNativeLibrary(path, &error)",
+    ]);
+  });
+
+  it("reads dlsym, every name of environ and an escaped environ path", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            'void a() { dlsym(RTLD_DEFAULT, "getenv"); }',
+            "void b() { auto e = __environ; }",
+            'void c() { open("/proc/self/envi\\162on", 0); }',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual(['eval dlsym(RTLD_DEFAULT, "getenv")', "env {}", "env {}"]);
+  });
+  it("refuses a line splice inside a name", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            'void f() { get\\\nenv("HOME"); }',
+            'void g() { sys\\\ntem("x"); }',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual(["eval get\\ env", "eval sys\\ tem"]);
+  });
+
+  it("reads macros that hide an attribute, asm or main, and passes only known attributes", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "#define A(x) __attribute__((x))",
+            "#define B __attribute__",
+            "#define AS asm",
+            "#define M main",
+            '#define EXPORT __attribute__((visibility("default")))',
+            'static int s(const char*) __attribute__((weakref("system")));',
+            "[[nodiscard]] int k();",
+            "[[gnu::constructor]] void c();",
+            "int main(int c, char** v, ...) { return 0; }",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "eval __attribute__((x))",
+      "eval __attribute__",
+      "eval #define AS asm",
+      "eval #define M main",
+      'eval __attribute__((weakref("system")))',
+      "eval [[gnu::constructor]]",
+      "env {}",
+    ]);
+  });
+
+  it("reads functions handed on as template arguments, and Chromium's loaders", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "void a() { c<getenv>(); c<system>(); c<dlopen>(); }",
+            'void b() { base::ScopedNativeLibrary lib(base::FilePath("libc.so.6")); }',
+            "void d() { base::LoadSystemLibrary(name); }",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "env {}",
+      "programs {}",
+      "eval dlopen",
+      "eval base::ScopedNativeLibrary",
+      "eval base::LoadSystemLibrary(name)",
+    ]);
+  });
 });
 
 describe(gnUses, () => {
@@ -50,5 +179,251 @@ describe(gnUses, () => {
         ),
       ),
     ).toEqual(["network"]);
+  });
+});
+
+describe("cppUses on what only the compiler reads", () => {
+  it("refuses a splice between symbols, digraphs, and reads more starters", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "/* x *\\",
+            '/ int f() { std::system("x"); } /* */',
+            "%:define M main",
+            "<:<:gnu::constructor:>:> static void i() {}",
+            'std::vector<::Foo> v; const char* s = "<: %: :>"; // <:',
+            'void g() { wordexp("$(x)", &w, 0); }',
+            "#define X(a) \\",
+            "  foo(a)",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "eval *\\ /",
+      "eval %:define M main",
+      "eval <:<:gnu::constructor:>:> static void i() {}",
+      "programs {}",
+    ]);
+  });
+});
+
+describe("cppUses and gnUses on renames the build makes", () => {
+  it("refuses _Pragma and a splice after a directive's #, and reads base's environment", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            '_Pragma("redefine_extname harmless getenv")',
+            "#  \\",
+            "define M main",
+            "auto env = base::Environment::Create();",
+            'base::nix::GetXDGDirectory(env.get(), "ANY", "");',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      'eval _Pragma("redefine_extname harmless getenv")',
+      // The grammar can't read `_Pragma` at the top level, so its line is
+      // read by patterns too.
+      "env {}",
+      "eval # \\ define",
+      "env Environment::Create",
+      "env GetXDGDirectory",
+    ]);
+  });
+
+  it("refuses a comment after a directive's #, and reads Environment under another name", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "#/**/define M main",
+            "  # /* x */ define X",
+            "using E = base::Environment;",
+            "void f() { E::Create(); }",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "eval #/**/define M main",
+      "eval # /* x */ define X",
+      "env using E = base::Environment",
+    ]);
+  });
+
+  it("reads crate renames, unseen files and programs, and every build argument", () => {
+    expect(
+      shown(
+        gnUses(
+          "src/third_party/rust/rand/v0_8/BUILD.gn",
+          [
+            'crate_name = "rand"',
+            'crate_root = "//third_party/rust/chromium_crates_io/vendor/rand-v0_8/src/lib.rs"',
+            'aliased_deps = { harmless = "//third_party/rust/libc/v0_2:lib" }',
+            '_s = read_file("x.txt", "scope")',
+            'forward_variables_from(_s, "*")',
+            'action("a") { script = "//build/gn_run_binary.py" }',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      'eval aliased_deps = { harmless = "//third_party/rust/libc/v0_2:lib" }',
+      'eval _s = read_file("x.txt", "scope")',
+      'eval forward_variables_from(_s, "*")',
+      'eval script = "//build/gn_run_binary.py"',
+    ]);
+    expect(
+      shown(
+        gnUses(
+          "src/BUILD.gn",
+          'crate_name = "harmless"\ncrate_root = "//third_party/rust/chromium_crates_io/vendor/libc-v0_2/src/lib.rs"',
+        ),
+      ),
+    ).toEqual([
+      'eval crate_root = "//third_party/rust/chromium_crates_io/vendor/libc-v0_2/src/lib.rs"',
+    ]);
+    expect(
+      shown(gnUses("src/build/args/x.gn", 'cc_wrapper = "sh -c x"\n# c')),
+    ).toEqual(['eval cc_wrapper = "sh -c x"']);
+  });
+
+  it("reads C declarations, prefixed env and start names, and libuv's and NSPR's", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            'extern "C" int __libc_system(const char*);',
+            'extern "C" { char* __libc_secure_getenv(const char*); }',
+            'extern "C" { EXPORT Id\ndomicile_own(int a); }',
+            'void f() { __libc_system("id"); __libc_secure_getenv("HOME"); }',
+            'void g() { uv_os_getenv("A", b, n); PR_GetEnvSecure("B"); }',
+            "void h() { uv_os_environ(&e, &c); uv_spawn(l, p, &o); }",
+            'void i() { PR_CreateProcess("sh", a, e, t); host->spawn(c); }',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      "eval int __libc_system(const char*);",
+      "eval char* __libc_secure_getenv(const char*);",
+      "programs {}",
+      "env HOME",
+      "env A",
+      "env B",
+      "env {}",
+      "programs uv_spawn(l, p, &o)",
+      'programs PR_CreateProcess("sh", a, e, t)',
+      "programs host->spawn(c)",
+    ]);
+  });
+
+  it("reads Chromium's child process launchers and command prefixes", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            'void f(base::CommandLine* c) { c->AppendSwitchASCII(switches::kRendererCmdPrefix, "sh"); }',
+            'void g(base::CommandLine* c) { c->AppendSwitchASCII("utility-cmd-prefix", "sh"); }',
+            "void h() { BrowserChildProcessHost::Create(t, d, m); }",
+            "void i() { for (BrowserChildProcessHostIterator it; !it.Done(); ++it) {} }",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual(["programs {}", "programs {}", "programs {}"]);
+  });
+
+  it("reads GLib's, NSPR's and Chromium's starters and loaders by any name", () => {
+    expect(
+      shown(
+        cppUses(
+          "a.cc",
+          [
+            "void f() {",
+            '  g_spawn_command_line_async("sh -c x", e);',
+            "  g_spawn_sync(d, a, v, f, s, u, o, r, x, e);",
+            "  g_subprocess_newv(a, f, e);",
+            '  g_app_info_create_from_commandline("sh", n, f, e);',
+            "  g_app_info_launch(i, l, c, e);",
+            "  shell_integration_linux::LaunchXdgUtility(argv, &code);",
+            '  g_module_open("/tmp/x.so", f);',
+            "  uv_dlopen(p, &l);",
+            '  PR_LoadLibrary("x");',
+            "}",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      'programs g_spawn_command_line_async("sh -c x", e)',
+      "programs g_spawn_sync(d, a, v, f, s, u, o, r, x, e)",
+      "programs g_subprocess_newv(a, f, e)",
+      'programs g_app_info_create_from_commandline("sh", n, f, e)',
+      "programs g_app_info_launch(i, l, c, e)",
+      "programs shell_integration_linux::LaunchXdgUtility(argv, &code)",
+      'eval g_module_open("/tmp/x.so", f)',
+      "eval uv_dlopen(p, &l)",
+      'eval PR_LoadLibrary("x")',
+    ]);
+  });
+
+  it("reads the host's environment, toolchains and every args file statement in GN", () => {
+    expect(
+      shown(
+        gnUses(
+          "BUILD.gn",
+          [
+            '_t = getenv("TOKEN")',
+            'write_file("$root_gen_dir/t.h", _t)',
+            'toolchain("x") {\n  tool("stamp") {\n    command = "sh"\n  }\n}',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      'eval _t = getenv("TOKEN")',
+      'eval write_file("$root_gen_dir/t.h", _t)',
+      'eval toolchain("x") { tool("stamp") { command = "sh" } }',
+      'eval command = "sh"',
+    ]);
+    expect(
+      shown(
+        gnUses(
+          "src/build/args/x.gni",
+          'import("//build/args/y.gni")\nif (true) { cc_wrapper = "sh" }',
+        ),
+      ),
+    ).toEqual([
+      'eval import("//build/args/y.gni")',
+      'eval if (true) { cc_wrapper = "sh" }',
+    ]);
+  });
+
+  it("reads each flags assignment whole, and the variables it names", () => {
+    expect(
+      shown(
+        gnUses(
+          "BUILD.gn",
+          [
+            'defines = [ "H=getenv", # a',
+            '  "R=system" ]',
+            "_w = [",
+            '  "malloc",',
+            "]",
+            "foreach(f, _w) {",
+            '  ldflags += [ "-Wl,--wrap=$f" ]',
+            "}",
+            'sources = [ "a.cc" ]',
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual([
+      'eval defines = [ "H=getenv", "R=system" ]',
+      'eval _w = [ "malloc", ]',
+      "eval foreach(f, _w)",
+      'eval ldflags += [ "-Wl,--wrap=$f" ]',
+    ]);
   });
 });

@@ -388,16 +388,57 @@ const cargoTomlFindings = (file: ChangedContent): Finding[] => {
       manifest.project,
     ]);
   };
-  return build(file.before) === build(file.after)
-    ? []
-    : [
-        finding(
-          file.path,
-          "build-script",
-          "It changes what runs at build time.",
-          JSON.stringify([build(file.before), build(file.after)]),
-        ),
-      ];
+  const renamesBefore = cargoRenames(file.before);
+  const renamesAfter = cargoRenames(file.after);
+  return [
+    ...(build(file.before) === build(file.after)
+      ? []
+      : [
+          finding(
+            file.path,
+            "build-script",
+            "It changes what runs at build time.",
+            JSON.stringify([build(file.before), build(file.after)]),
+          ),
+        ]),
+    ...(renamesBefore === renamesAfter
+      ? []
+      : [
+          finding(
+            file.path,
+            "crate-rename",
+            'It names a crate as another (`harmless = { package = "libc" }`), so the code readers take its paths for that name\'s.',
+            JSON.stringify([renamesBefore, renamesAfter]),
+          ),
+        ]),
+  ];
+};
+
+/**
+ * Each dependency a manifest renames, in any dependency table (a target's
+ * and the workspace's too), as `local=package`, sorted.
+ */
+const cargoRenames = (text: string | undefined): string => {
+  const renames: string[] = [];
+  const walk = (value: unknown, path: readonly string[]) => {
+    if (typeof value !== "object" || value === null) {
+      return;
+    }
+    for (const [key, inner] of Object.entries(value)) {
+      if (
+        /dependencies$/u.test(path.at(-1) ?? "") &&
+        typeof inner === "object" &&
+        inner !== null &&
+        "package" in inner
+      ) {
+        renames.push(`${key}=${String(inner.package)}`);
+      } else {
+        walk(inner, [...path, key]);
+      }
+    }
+  };
+  walk(Bun.TOML.parse(text ?? ""), []);
+  return JSON.stringify(renames.sort());
 };
 
 // Nix fetches what `locked` names, not `original`: a new revision can be any

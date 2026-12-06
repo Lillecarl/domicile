@@ -27,7 +27,7 @@ export type PlacedUse = Use & {
 };
 
 /** The reader for `path`'s language, or `undefined` for a file none reads. */
-const readerOf = (
+export const readerOf = (
   path: string,
 ):
   | ((path: string, text: string, packages: ReadonlySet<string>) => Use[])

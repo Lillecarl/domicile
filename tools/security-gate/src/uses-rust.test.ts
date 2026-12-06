@@ -24,6 +24,7 @@ fn f() {
     tokio::process::Command::new(&GIT);
 }`),
     ).toEqual([
+      "eval use std::process::Command as Run;",
       "env HOME",
       "env git",
       "programs git",
@@ -91,5 +92,264 @@ mod tests {
 #[test]
 fn t() { std::process::Command::new("ls"); }`),
     ).toEqual([]);
+  });
+
+  it("names a variable cargo compiles in, through macros inside macros", () => {
+    expect(
+      read(`include!(concat!(env!("OUT_DIR"), "/abi.rs"));
+fn f() {
+    let _ = option_env!("TOKEN");
+    let _ = std::env!("X");
+}`),
+    ).toEqual([
+      'eval include!(concat!(env!("OUT_DIR"), "/abi.rs"))',
+      "env OUT_DIR",
+      "env TOKEN",
+      "env X",
+    ]);
+  });
+
+  it("reads every variable for a process's environ file and libc's environ", () => {
+    expect(
+      read(`fn f() {
+    std::fs::read("/proc/self/environ");
+    std::fs::read(format!("/proc/{pid}/environ"));
+    Path::new("/proc/self").join("environ");
+    unsafe { libc::environ };
+    let _ = "/etc/environment";
+}`),
+    ).toEqual(["env {}", "env {}", "env {}", "env {}"]);
+  });
+
+  it("reads a native library loaded as code it can't see", () => {
+    expect(
+      read(`use libloading::Library;
+fn f() {
+    unsafe { Library::new("libpam.so.0") };
+    unsafe { libloading::Library::new(EGL) };
+    unsafe { libc::dlopen(path, 0) };
+}`),
+    ).toEqual([
+      'eval Library::new("libpam.so.0")',
+      "eval libloading::Library::new(EGL)",
+      "eval libc::dlopen(path, 0)",
+    ]);
+  });
+
+  it("reads dlsym, an extern block, getenv, an aliased env! and an escaped environ path", () => {
+    expect(
+      read(
+        [
+          'fn a() { unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"system".as_ptr()) }; }',
+          '#[link(name = "c")] extern "C" { static __environ: *const *const u8; }',
+          'extern "C" { #[link_name = "system"] fn run(command: *const u8); }',
+          'unsafe extern "C" { include!("a.h"); fn system(command: *const u8) -> i32; }',
+          "fn b() { unsafe { libc::getenv(name) }; }",
+          "use std::env as e;",
+          'fn c() { e!("TOKEN"); }',
+          `fn d() { std::fs::read("/proc/self/envi${"\\x"}72on"); }`,
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'eval libc::dlsym(libc::RTLD_DEFAULT, c"system".as_ptr())',
+      'eval #[link(name = "c")] extern "C" { static __environ }',
+      'eval extern "C" { #[link_name = "system"], fn run }',
+      'eval extern "C" { include!("a.h"), fn system }',
+      "env {}",
+      "eval use std::env as e;",
+      "env TOKEN",
+      "env {}",
+    ]);
+  });
+
+  it("reads raw identifiers, metavariable macros, includes, link attributes and assembly", () => {
+    expect(
+      read(
+        [
+          'fn a() { std::env::r#var("X"); }',
+          "fn b() { unsafe { libc::r#dlopen(p, 0) }; }",
+          'fn c() { r#env!("Y"); }',
+          'macro_rules! m { ($x:ident) => { $x!("SECRET") } }',
+          'static B: &[u8] = include_bytes!(concat!("/proc/self/envi", "ron"));',
+          'static S: &str = include_str!("a.txt");',
+          'fn d() { std::fs::read("/proc/self/environ\\0"); }',
+          '#[unsafe(link_section = ".init_array")] static I: fn() = i;',
+          "#[no_mangle] pub fn getenv() {}",
+          'fn e() { unsafe { core::arch::asm!("syscall") }; }',
+          '#[link(name = "x")] /* c */ extern "C" { fn f(); }',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "env X",
+      "eval libc::r#dlopen(p, 0)",
+      "env Y",
+      "eval $x!(",
+      'eval include_bytes!(concat!("/proc/self/envi", "ron"))',
+      "env {}",
+      'eval #[unsafe(link_section = ".init_array")] I',
+      "eval #[no_mangle] getenv",
+      'eval core::arch::asm!("syscall")',
+      'eval #[link(name = "x")] extern "C" { fn f }',
+    ]);
+  });
+
+  it("reads gated macros and functions reached through another module", () => {
+    expect(
+      read(
+        [
+          'fn a() { crate::env!("X"); }',
+          'fn b() { unsafe { super::asm!("syscall") }; }',
+          'static B: &[u8] = crate::include_bytes!(concat!("/proc/self/envi", "ron"));',
+          "pub use core::arch::asm as zz;",
+          'fn c() { crate::m::env::var("Y"); }',
+          "fn d() { unsafe { super::getenv(p) }; }",
+          "fn e() { unsafe { crate::dlopen(p, 0) }; }",
+          "fn f() { unsafe { super::super::environ }; }",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "env X",
+      'eval super::asm!("syscall")',
+      'eval crate::include_bytes!(concat!("/proc/self/envi", "ron"))',
+      "eval pub use core::arch::asm as zz;",
+      "env Y",
+      "env {}",
+      "eval crate::dlopen(p, 0)",
+      "env {}",
+    ]);
+  });
+
+  it("reads a module named by self as that module", () => {
+    expect(
+      read(
+        [
+          "use std::env::{self as x};",
+          'fn a() { x::var("X"); }',
+          "use core::arch::{self as y};",
+          'fn b() { unsafe { y::asm!("nop") }; }',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "eval use std::env::{self as x};",
+      "env X",
+      'eval y::asm!("nop")',
+    ]);
+  });
+
+  it("reads a macro_rules! body's macros and attributes built from metavariables", () => {
+    expect(
+      read(
+        [
+          'macro_rules! a { ($x:ident) => { $ x ! ("A") } }',
+          'macro_rules! b { ($x:ident) => { $x/* c */!("B") } }',
+          'macro_rules! c { ($($p:ident)::*) => { $($p)::*!("C") } }',
+          "macro_rules! d { ($m:meta) => { #[used] #[$m] static I: fn() = i; } }",
+          "macro_rules! e { ($n:meta) => { #[\n$n\n] pub fn f() {} } }",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "eval $ x ! (",
+      "eval $x !(",
+      "eval *!(",
+      "eval #[$m]",
+      "eval #[ $n ]",
+    ]);
+  });
+
+  it("reads what the grammar can't parse past comments, spaces and brackets in strings", () => {
+    expect(
+      read(
+        [
+          "macro_rules! my { (@ $($t:tt)*) => { $($t)* } }",
+          'my!(@ env ! ("HOME"));',
+          'my!(@ include_bytes/**/!(concat!("/proc/self/envi", "ron")));',
+          'my!(@ core::arch::asm ! ("syscall"));',
+          'my!(@ #[used] #[cfg_attr(all(), doc = "]", link_section = ".init_array")] static I: fn() = i;);',
+          'my!(@ "http://x" env!("Z"));',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "env HOME",
+      'eval include_bytes !(concat!("/proc/self/envi", "ron"))',
+      'eval asm ! ("syscall")',
+      'eval @ #[used] #[cfg_attr(all(), doc = "]", link_section = ".init_array")] static I: fn() = i;',
+      "env Z",
+    ]);
+  });
+});
+
+describe("rustUses on names it can't follow", () => {
+  it("reads a re-export, an extern block with no ABI and a pasted name", () => {
+    expect(
+      read(
+        [
+          "mod m { pub use std::env; }",
+          "pub use std::fmt;",
+          "unsafe extern { fn system(c: *const u8) -> i32; }",
+          'fn f() { paste! { [<e nv>]!("HOME") } }',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "eval pub use std::env;",
+      "eval extern { fn system }",
+      "eval [<e nv>]",
+    ]);
+  });
+});
+
+describe("rustUses on aliases, qualified paths and built paths", () => {
+  it("reads an alias of an alias, and a gated type however its new is reached", () => {
+    expect(
+      read(
+        [
+          "use std::env;",
+          "use env::var;",
+          "use std::process::Command;",
+          "type C = Command;",
+          "impl Mk for std::process::Command { fn mk(p: &str) -> Self { Self::new(p) } }",
+          'macro_rules! mk { ($t:ty) => { <$t>::new("sh") } }',
+          'fn f() { var("HOME"); C::new("sh"); <std::process::Command>::new("sh"); mk!(std::process::Command); }',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "programs Command",
+      "programs std::process::Command",
+      "env HOME",
+      "programs sh",
+      "programs sh",
+      "programs std::process::Command",
+    ]);
+  });
+
+  it("keeps every path a name is bound to, in any module", () => {
+    expect(
+      read(
+        [
+          'mod a { use std::env; fn f() { env::var("HOME"); } }',
+          "mod b { use core::fmt as env; type std = u8; }",
+          'fn g() { std::env::var("PATH"); }',
+        ].join("\n"),
+      ),
+    ).toEqual(["env HOME", "env PATH"]);
+  });
+
+  it("reads libc's fexecve and execveat", () => {
+    expect(
+      read(
+        "fn f() { libc::fexecve(fd, a, e); libc::execveat(d, p, a, e, 0); }",
+      ),
+    ).toEqual(["programs {}", "programs {}"]);
+  });
+
+  it("reads a path built from a metavariable", () => {
+    expect(
+      read(
+        [
+          "macro_rules! s { ($($t:tt)*) => { std::$($t)* } }",
+          "macro_rules! t { ($m:ident, $f:ident) => { std::$m::$f } }",
+          "macro_rules! u { () => { $crate::x::y() } }",
+        ].join("\n"),
+      ),
+    ).toEqual(["eval ::$", "eval ::$", "eval ::$"]);
   });
 });

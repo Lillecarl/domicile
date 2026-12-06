@@ -659,6 +659,19 @@ describe(scriptUses, () => {
     ]);
   });
 
+  it("reads every variable for a process's environ file", () => {
+    expect(
+      read(
+        [
+          'readFileSync("/proc/self/environ");',
+          "readFile(`/proc/${pid}/environ`);",
+          'join("/proc/self", "environ");',
+          'readFile("/etc/environment");',
+        ].join("\n"),
+      ),
+    ).toEqual(["env {}", "env {}", "env {}"]);
+  });
+
   it("reads the SDK's browser opening an address", () => {
     expect(
       read(

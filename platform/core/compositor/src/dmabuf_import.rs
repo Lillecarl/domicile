@@ -54,10 +54,11 @@ pub enum ImportError {
 /// Fails without a working EGL; the compositor then reports it and advertises
 /// no dmabuf global.
 pub fn headless_renderer() -> Result<(GlesRenderer, DmabufImporter), ImportError> {
-    // Smithay panics if EGL is missing, so try loading it first.
+    // Smithay panics if EGL is missing, so try loading it first. A literal,
+    // not EGL_LIBRARY, so the security gate's entry pins the library.
     // SAFETY: this opens the same library Smithay opens next, running the
     // same initializers.
-    unsafe { libloading::Library::new(EGL_LIBRARY) }?;
+    unsafe { libloading::Library::new("libEGL.so.1") }?;
     let (display, node, main_device) = match EGLDevice::enumerate() {
         Ok(devices) => {
             let device =
@@ -112,7 +113,7 @@ fn gbm_or_surfaceless_display(
 /// and that node.
 fn gbm_display(dir: &Path) -> Result<(EGLDisplay, PathBuf), ImportError> {
     for node in render_nodes(dir).map_err(ImportError::NoRenderNodes)? {
-        let gbm = match Gbm::open(crate::gbm::LIBRARY, &node) {
+        let gbm = match Gbm::open(&node) {
             Ok(gbm) => gbm,
             Err(err) => {
                 tracing::warn!(?node, %err, "no GBM device on this render node");
@@ -255,6 +256,15 @@ fn preferred_device<D>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_name_said_is_the_library_loaded() {
+        assert_eq!(
+            super::EGL_LIBRARY,
+            "libEGL.so.1",
+            "headless_renderer's literal"
+        );
+    }
+
     use std::ffi::CStr;
     use std::fs::File;
     use std::os::fd::{FromRawFd as _, OwnedFd};

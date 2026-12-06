@@ -22,6 +22,15 @@ describe("sensitivePathFindings", () => {
     ]);
   });
 
+  it("flags a Python file in the engine's tree, which its build runs", () => {
+    expect(
+      sensitivePathFindings([
+        { path: "platform/core/engine/src/electron/build/subprocess.py" },
+        { path: "platform/core/engine/src/chrome/browser/domicile/x.cc" },
+      ]).map((finding) => finding.path),
+    ).toEqual(["platform/core/engine/src/electron/build/subprocess.py"]);
+  });
+
   it("flags a change to the scripts and guards the engine's CI job runs", () => {
     expect(
       sensitivePathFindings([

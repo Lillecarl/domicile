@@ -626,7 +626,7 @@ fn shm_allocator(importer: &DmabufImporter) -> Option<Gbm> {
         );
         return None;
     };
-    match Gbm::open(gbm::LIBRARY, node) {
+    match Gbm::open(node) {
         Ok(gbm) => Some(gbm),
         Err(err) => {
             error!(%err, "shared-memory clients' windows will be blank");

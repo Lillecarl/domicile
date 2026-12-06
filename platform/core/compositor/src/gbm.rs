@@ -101,21 +101,32 @@ impl std::fmt::Debug for Gbm {
 }
 
 impl Gbm {
-    /// Opens a device on the render node `node` through the libgbm named
-    /// `library`.
+    /// Opens a device on the render node `node` through the system's libgbm.
     ///
     /// If it cannot allocate there, as `kms_swrast` cannot on vgem, the
     /// device's primary node is tried. Either way the warning says so. On a
     /// GPU with a GBM driver the probe passes and the primary node is never
     /// opened, so a tty desk, where the engine holds DRM master, is never
     /// raced for it.
-    pub fn open(library: &str, node: &Path) -> Result<Gbm, NoGbm> {
-        let functions = Functions::load(library)?;
+    pub fn open(node: &Path) -> Result<Gbm, NoGbm> {
+        Gbm::open_with(&Functions::load, node)
+    }
+
+    /// [`Gbm::open`] through the library named `library`, for tests of one
+    /// that is missing or isn't libgbm.
+    #[cfg(test)]
+    fn open_from(library: &str, node: &Path) -> Result<Gbm, NoGbm> {
+        Gbm::open_with(&|| Functions::load_from(library), node)
+    }
+
+    /// [`Gbm::open`] through the libgbm `load` loads.
+    fn open_with(load: &dyn Fn() -> Result<Functions, NoGbm>, node: &Path) -> Result<Gbm, NoGbm> {
+        let functions = load()?;
         let render = Gbm::on(functions, node)?;
         if render.allocates() {
             return Ok(render);
         }
-        match Gbm::on_the_primary_node_of(library, node) {
+        match Gbm::on_the_primary_node_of(load, node) {
             Ok((primary, gbm)) => {
                 warn!(
                     render = %node.display(),
@@ -169,7 +180,10 @@ impl Gbm {
 
     /// A device on the primary node of the device behind the render node
     /// `render`, if it allocates, and the node.
-    fn on_the_primary_node_of(library: &str, render: &Path) -> Result<(PathBuf, Gbm), NoFallback> {
+    fn on_the_primary_node_of(
+        load: &dyn Fn() -> Result<Functions, NoGbm>,
+        render: &Path,
+    ) -> Result<(PathBuf, Gbm), NoFallback> {
         let number = DeviceNumber::of(render).ok_or(NoPrimaryNode::NotADevice)?;
         let primary = primary_node_of(
             number,
@@ -191,7 +205,7 @@ impl Gbm {
         //
         // SAFETY: an ioctl with no argument on a live fd.
         unsafe { libc::ioctl(file.as_raw_fd(), DRM_IOCTL_DROP_MASTER) };
-        let gbm = Gbm::over(Functions::load(library)?, file, &primary)?;
+        let gbm = Gbm::over(load()?, file, &primary)?;
         if gbm.allocates() {
             Ok((primary, gbm))
         } else {
@@ -350,10 +364,24 @@ struct Functions {
 }
 
 impl Functions {
-    fn load(library: &str) -> Result<Functions, NoGbm> {
+    /// The system's libgbm. Named by a literal, not [`LIBRARY`], so the
+    /// security gate's entry for this load pins which library it is.
+    fn load() -> Result<Functions, NoGbm> {
         // SAFETY: loading a library runs its initializers; libgbm's are the
         // ones every GPU client on the machine runs.
-        let loaded = unsafe { Library::new(library) }.map_err(|source| NoGbm::Library {
+        Functions::from(LIBRARY, unsafe { Library::new("libgbm.so.1") })
+    }
+
+    /// The library named `library`, for tests.
+    #[cfg(test)]
+    fn load_from(library: &str) -> Result<Functions, NoGbm> {
+        // SAFETY: as in `load`; tests name libc or a library that is missing.
+        Functions::from(library, unsafe { Library::new(library) })
+    }
+
+    /// The entry points of `loaded`, the library named `library`.
+    fn from(library: &str, loaded: Result<Library, libloading::Error>) -> Result<Functions, NoGbm> {
+        let loaded = loaded.map_err(|source| NoGbm::Library {
             library: library.to_string(),
             source,
         })?;
@@ -404,9 +432,14 @@ mod tests {
     use super::{Gbm, NoGbm, LIBRARY};
 
     #[test]
+    fn the_name_said_is_the_library_loaded() {
+        assert_eq!(LIBRARY, "libgbm.so.1", "Functions::load's literal");
+    }
+
+    #[test]
     fn a_machine_without_libgbm_is_said_by_name() {
         let Err(NoGbm::Library { library, .. }) =
-            Gbm::open("libdomicile-no-such-gbm.so.1", Path::new("/dev/null"))
+            Gbm::open_from("libdomicile-no-such-gbm.so.1", Path::new("/dev/null"))
         else {
             panic!("a library that is not there is refused");
         };
@@ -416,7 +449,7 @@ mod tests {
     #[test]
     fn a_library_that_is_not_libgbm_is_said_by_what_it_lacks() {
         // libc is always present and has no gbm symbols.
-        let Err(NoGbm::Symbol { symbol, .. }) = Gbm::open("libc.so.6", Path::new("/dev/null"))
+        let Err(NoGbm::Symbol { symbol, .. }) = Gbm::open_from("libc.so.6", Path::new("/dev/null"))
         else {
             panic!("a library with no gbm in it is refused");
         };
@@ -427,7 +460,7 @@ mod tests {
     fn the_real_libgbm_has_every_entry_point_this_uses() {
         // Mesa may fall back to a software device on a non-GPU file, so only
         // assert that no entry point is missing.
-        let opened = Gbm::open(LIBRARY, Path::new("/dev/null"));
+        let opened = Gbm::open(Path::new("/dev/null"));
         assert!(
             matches!(opened, Ok(_) | Err(NoGbm::Device { .. })),
             "{opened:?}"

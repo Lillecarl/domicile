@@ -5,12 +5,16 @@
 export const VERIFY: Readonly<Record<string, string>> = {
   "build-script":
     "Read the whole build script: it runs on every build, with the builder's access to the network and files.",
+  "crate-rename":
+    "Check the dependency's real crate (`package`) is the one meant, and that the pull request needs it under another name: the code readers read its paths by the new name, not as that crate's.",
   "dynamic-code":
     "Find what string is evaluated and where it comes from. It must never come from the network, a page, a file or user input. This file has no syntax reader, so no policy can list it.",
   "engine-footprint":
     "Check the patch needs that Chromium directory, and that the new entry in engine-footprint.json is no wider than that.",
   "engine-network":
     "Read the patch closely: it edits code that sends data off the machine. It must add no new destination and send nothing new.",
+  "engine-patch-code":
+    "Read what the patch adds to that Chromium file: no program it starts, environment it reads, code it loads or runs from text, or request it makes beyond what the change needs. A Python, DEPS or root .gn line runs at build time on crux. A file outside a top-level .patch, a mode, rename or binary change, a quoted file name, a control character, an odd section or several messages in one file, or a patch that isn't a plain mbox needs a reason.",
   "flake-input":
     "Check the input's owner and repository are the ones meant, spelled exactly, that the pull request needs it, and that a new revision is on the branch it follows upstream, not only in a fork.",
   "install-script":

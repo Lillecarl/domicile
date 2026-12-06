@@ -1,7 +1,6 @@
 import type { ChangedContent } from "./changed-content";
 import type { Finding } from "./finding";
-
-const SERIES = new Bun.Glob("platform/core/engine/patches/*.patch");
+import { patchedFiles, SERIES } from "./patch-code";
 
 /** Chromium's network, sync, crash, metrics, update and sign-in code: where the browser talks to servers. */
 const NETWORK =
@@ -10,7 +9,7 @@ const NETWORK =
 /**
  * Flags a changed patch that edits a Chromium directory outside `directories`
  * (engine-footprint.json), or edits network code anywhere. Paths are read from
- * the patch's own `diff --git` headers, so what it edits is exact.
+ * the patch's own headers, as `git apply` reads them, so what it edits is exact.
  */
 export const engineFootprintFindings = (
   files: readonly ChangedContent[],
@@ -20,9 +19,7 @@ export const engineFootprintFindings = (
   return files
     .filter(({ path, after }) => SERIES.match(path) && after !== undefined)
     .flatMap(({ path, after }) => {
-      const edited = [
-        ...(after ?? "").matchAll(/^diff --git a\/(\S+) /gmu),
-      ].map(([, file]) => `${file}`);
+      const edited = patchedFiles(after ?? "").flatMap(({ paths }) => paths);
       const outside = [
         ...new Set(
           edited.map(dirname).filter((directory) => !allowed.has(directory)),

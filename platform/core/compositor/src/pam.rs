@@ -126,7 +126,7 @@ impl Pam {
         // SAFETY: `getuid` cannot fail and touches nothing.
         let user = user_named_by(unsafe { libc::getuid() })?;
         Ok(Pam {
-            libpam: Libpam::load(LIBRARY)?,
+            libpam: Libpam::load()?,
             service: CString::new(service).expect("the config refuses a service with a NUL in it"),
             file: confdir.join(service),
             confdir: CString::new(confdir.as_os_str().as_encoded_bytes())
@@ -198,10 +198,24 @@ type PamEnd = unsafe extern "C" fn(handle: *mut c_void, status: c_int) -> c_int;
 type PamStrerror = unsafe extern "C" fn(handle: *mut c_void, status: c_int) -> *const c_char;
 
 impl Libpam {
-    fn load(library: &str) -> Result<Libpam, NoPam> {
+    /// The system's libpam. Named by a literal, not [`LIBRARY`], so the
+    /// security gate's entry for this load pins which library it is.
+    fn load() -> Result<Libpam, NoPam> {
         // SAFETY: loading runs libpam's initializers, which are Linux-PAM's
         // own and run by every lock screen that links it.
-        let loaded = unsafe { Library::new(library) }.map_err(|source| NoPam::Library {
+        Libpam::from(LIBRARY, unsafe { Library::new("libpam.so.0") })
+    }
+
+    /// The library named `library`, for tests.
+    #[cfg(test)]
+    fn load_from(library: &str) -> Result<Libpam, NoPam> {
+        // SAFETY: as in `load`; tests name libc or a library that is missing.
+        Libpam::from(library, unsafe { Library::new(library) })
+    }
+
+    /// The entry points of `loaded`, the library named `library`.
+    fn from(library: &str, loaded: Result<Library, libloading::Error>) -> Result<Libpam, NoPam> {
+        let loaded = loaded.map_err(|source| NoPam::Library {
             library: library.to_string(),
             source,
         })?;
@@ -578,7 +592,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_libpam_is_said_by_name() {
-        let Err(NoPam::Library { library, .. }) = Libpam::load("libdomicile-no-such-pam.so.0")
+        let Err(NoPam::Library { library, .. }) = Libpam::load_from("libdomicile-no-such-pam.so.0")
         else {
             panic!("a library that is not there is refused");
         };
@@ -588,11 +602,12 @@ mod tests {
     #[test]
     fn a_library_that_is_not_libpam_is_said_by_what_it_lacks() {
         // libc is on every machine this runs on, and it is not PAM.
-        let Err(NoPam::Symbol { symbol, .. }) = Libpam::load("libc.so.6") else {
+        let Err(NoPam::Symbol { symbol, .. }) = Libpam::load_from("libc.so.6") else {
             panic!("a library with no PAM in it is refused");
         };
         assert_eq!(symbol, "pam_start_confdir");
-        assert!(Libpam::load(LIBRARY).is_ok(), "and the real one loads");
+        assert!(Libpam::load().is_ok(), "and the real one loads");
+        assert_eq!(LIBRARY, "libpam.so.0", "Libpam::load's literal");
     }
 
     #[test]

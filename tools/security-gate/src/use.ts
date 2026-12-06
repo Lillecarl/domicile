@@ -4,7 +4,8 @@
 export const SCRIPT = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/u;
 export const RUST = /\.rs$/u;
 export const CPP = /\.(?:cc|cpp|h|mm)$/u;
-export const GN = /(?:^|\/)BUILD\.gn$|\.gni$/u;
+/** GN files, and anything under an args directory, which `import()` reads whatever its name. */
+export const GN = /\.gni?$|(?:^|\/)build\/args\//u;
 
 /** Whether one of the readers in ./uses parses `path`. */
 export const parsed = (path: string): boolean =>
@@ -32,6 +33,47 @@ export type Use =
  */
 export const namesEnviron = (text: string): boolean =>
   /(?:^|\/)environ(?!\w)/u.test(text);
+
+/**
+ * A string literal's text with its escapes decoded, as C, C++ and Rust read
+ * them: a two-digit `\x` escape, `\u{72}`, `\u0072`, `\162`, `\n` and the like. Enough to
+ * read a path someone spelled with escapes so a line match would miss it.
+ */
+export const unescaped = (body: string): string =>
+  body.replace(
+    /\\(?:x([\da-fA-F]{1,2})|u\{([\da-fA-F]{1,6})\}|u([\da-fA-F]{4})|U([\da-fA-F]{8})|([0-7]{1,3})|\r?\n\s*|(.))/gu,
+    (
+      _whole: string,
+      hex?: string,
+      braced?: string,
+      short?: string,
+      long?: string,
+      octal?: string,
+      other?: string,
+    ) => {
+      const code = Number.parseInt(hex ?? braced ?? short ?? long ?? "", 16);
+      if (!Number.isNaN(code)) {
+        return code <= 0x10_ff_ff ? String.fromCodePoint(code) : "";
+      } else if (octal !== undefined) {
+        return String.fromCodePoint(Number.parseInt(octal, 8));
+      } else if (other === undefined) {
+        // A line continuation: the break and the next line's indent go.
+        return "";
+      }
+      return ESCAPES.get(other) ?? other;
+    },
+  );
+
+/** What a one-letter escape stands for. */
+const ESCAPES = new Map([
+  ["n", "\n"],
+  ["r", "\r"],
+  ["t", "\t"],
+]);
+
+/** A string literal's text between its quotes, whatever its prefix. */
+export const quoted = (text: string): string =>
+  text.slice(text.indexOf('"') + 1, text.lastIndexOf('"'));
 
 /** `source` with its whitespace collapsed: an eval or global entry's text. */
 export const collapsed = (source: string): string =>

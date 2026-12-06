@@ -126,9 +126,18 @@ class Target:
         with self.changed:
             return len(self.lines)
 
-    def since(self, mark: int) -> list[str]:
+    def since(self, mark: int, after: float = 0.0) -> list[str]:
+        """Lines from `mark` on, only those heard after monotonic time `after`."""
         with self.changed:
-            return [line.text for line in self.lines[mark:]]
+            return [line.text for line in self.lines[mark:] if line.at > after]
+
+    def first(self, pattern: re.Pattern[str], mark: int) -> float | None:
+        """When the first line from `mark` on matching `pattern` came."""
+        with self.changed:
+            return next(
+                (line.at for line in self.lines[mark:] if pattern.search(line.text)),
+                None,
+            )
 
     def wait_for(self, pattern: re.Pattern[str], mark: int, timeout: float) -> bool:
         with self.changed:
@@ -145,7 +154,7 @@ class Target:
     lost: re.Pattern[str]
     pointer_seen: re.Pattern[str]
 
-    def keys(self, mark: int) -> list[tuple[str, bool]]:
+    def keys(self, mark: int, after: float = 0.0) -> list[tuple[str, bool]]:
         raise NotImplementedError
 
     def shift_held_at(self, name: str, mark: int) -> bool | None:
@@ -174,10 +183,11 @@ class Native(Target):
         for text in self.process.stderr:
             self.heard(text.rstrip("\n"))
 
-    def keys(self, mark: int) -> list[tuple[str, bool]]:
-        found = (KEY_LINE.match(line) for line in self.since(mark))
+    def keys(self, mark: int, after: float = 0.0) -> list[tuple[str, bool]]:
+        found = (KEY_LINE.match(line) for line in self.since(mark, after))
         return [
-            (EVDEV_NAMES.get(int(m.group(1)), m.group(1)), m.group(2) == "1")
+            # State 2 is wl_keyboard v10's "repeated": a press too.
+            (EVDEV_NAMES.get(int(m.group(1)), m.group(1)), m.group(2) != "0")
             for m in found
             if m
         ]
@@ -216,8 +226,8 @@ class Page(Target):
     lost = re.compile(r"^blur$")
     pointer_seen = re.compile(r"^pointer$")
 
-    def keys(self, mark: int) -> list[tuple[str, bool]]:
-        found = (PAGE_KEY.match(line) for line in self.since(mark))
+    def keys(self, mark: int, after: float = 0.0) -> list[tuple[str, bool]]:
+        found = (PAGE_KEY.match(line) for line in self.since(mark, after))
         return [
             (
                 m.group(2).lower() if len(m.group(2)) == 1 else m.group(2),
@@ -780,6 +790,55 @@ def held_modifier(run: Run) -> str:
     return ""
 
 
+REPEAT_HOLD_MS: Final = 900
+
+
+def repeat_move(run: Run) -> str:
+    """x goes down in A; `delay` ms past the repeat delay, a press moves the
+    keys to B; x stays down past the repeat delay again, then comes up, and q
+    follows.
+
+    A gets no x press after it loses the keyboard. B gets no x press at all:
+    a key held into a window does not repeat there. A page B gets no x release
+    either. q reaches B.
+
+    Emulated keys never auto-repeat (`suppress_auto_repeat` in the engine's
+    desk input), so this checks the held key's press and release; the repeat
+    itself needs a real keyboard.
+    """
+    # One request: ending one drops its device, which releases x to whatever
+    # has the keyboard then, page or not.
+    run.nest.emulate(
+        key("x", True),
+        wait(REPEAT_HOLD_MS + run.delay),
+        point_to(*run.at(run.b)),
+        button(True),
+        button(False),
+        wait(REPEAT_HOLD_MS),
+        key("x", False),
+        text("q"),
+    )
+    time.sleep(SETTLE_S)
+    a, b = run.a, run.b
+    a_mark, b_mark = run.marks[a.title], run.marks[b.title]
+    lost_at = a.first(a.lost, a_mark)
+    if lost_at is None:
+        return f"{a.title} never lost the keyboard"
+    if late := [k for k in a.keys(a_mark, lost_at) if k == ("x", True)]:
+        return f"{a.title} got {len(late)} x presses after it lost the keyboard"
+    b_keys = b.keys(b_mark)
+    if ("x", True) in b_keys:
+        return f"{b.title} got x presses: {b_keys.count(('x', True))}"
+    if ("x", False) in b_keys and isinstance(b, Page):
+        return f"{b.title} got an x release with no press"
+    if [k for k in b_keys if k[0] != "x"] != [("q", True), ("q", False)]:
+        return f"{b.title} got {b_keys}, wanted q"
+    focused = run.nest.focused()
+    if focused != [b.title]:
+        return f"desk says {focused} has the keyboard"
+    return ""
+
+
 def menu_keys(run: Run) -> str:
     """A's press opened a grabbing menu: Down and Escape reach A, none B."""
     if not any(MENU_OPENED.search(line) for line in run.a.since(run.started)):
@@ -1135,6 +1194,7 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "press-then-type": press_then_type,
     "type-while-pressed": type_while_pressed,
     "held-modifier": held_modifier,
+    "repeat-move": repeat_move,
     "bar-press": chrome_press("bar"),
     "bar-button-press": chrome_press("button"),
     "gap-press": chrome_press("gap"),

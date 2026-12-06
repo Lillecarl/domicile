@@ -460,21 +460,26 @@ impl DomicileCompositor {
         {
             let (app_id, _) = self.toplevels.remove(pos);
             debug!(%app_id, surface = ?surface.wl_surface().id(), "toplevel destroyed");
+            // Return the keyboard to the chrome, unless another window has it.
+            // The shell usually refocuses something, but a crashed client gives
+            // it no chance, so the compositor must guarantee a holder. Before
+            // the chromes hear the window closed: the engine orders the shell's
+            // answer to the close after this move, so the answer stands. The
+            // closed window's surfaces still map to it here, so it is excluded
+            // by name.
+            let focused = self.seat.get_keyboard().unwrap().current_focus();
+            let held = focused
+                .filter(WlSurface::is_alive)
+                .and_then(|focused| self.window_of(&focused))
+                .filter(|window| *window != app_id);
+            if held.is_none() {
+                self.focus_chrome();
+            }
             self.foreign_toplevels.closed(&app_id);
             self.by_surface.remove(surface.wl_surface());
             self.forget(&app_id);
             self.agents_window_closed(&app_id);
             self.the_running_apps_changed();
-            // Return the keyboard to the chrome, unless another window has it.
-            // The shell usually refocuses something, but a crashed client gives
-            // it no chance, so the compositor must guarantee a holder.
-            let focused = self.seat.get_keyboard().unwrap().current_focus();
-            let held = focused
-                .filter(WlSurface::is_alive)
-                .and_then(|focused| self.window_of(&focused));
-            if held.is_none() {
-                self.focus_chrome();
-            }
             // An inhibitor on the closed window's surface stops holding, even
             // if the client still runs.
             self.the_windows_changed("the window holding this desktop awake is gone");

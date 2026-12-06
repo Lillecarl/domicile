@@ -68,8 +68,10 @@ void DeskFocus::Request(std::string window, Serial serial) {
   RequestMark request{.window = std::move(window), .serial = serial};
   for (auto at = waiting_.begin(); at != waiting_.end(); ++at) {
     const auto* press = std::get_if<PressMark>(&*at);
-    if (press && press->serial == serial) {
-      // After the asks for this press that came before it.
+    const auto* event = std::get_if<EventMark>(&*at);
+    if ((press && press->serial == serial) ||
+        (event && event->serial == serial)) {
+      // After the asks for this input that came before it.
       auto after = std::next(at);
       while (after != waiting_.end()) {
         const auto* earlier = std::get_if<RequestMark>(&*after);
@@ -83,6 +85,42 @@ void DeskFocus::Request(std::string window, Serial serial) {
     }
   }
   waiting_.push_back(std::move(request));
+}
+
+void DeskFocus::ShellEvent(Serial serial) {
+  waiting_.push_back(EventMark{.serial = serial});
+}
+
+void DeskFocus::KeyEvent(Serial key, const std::deque<KeyId>& released) {
+  for (auto later = released.rbegin(); later != released.rend(); ++later) {
+    waiting_.push_front(*later);
+  }
+  waiting_.push_front(EventMark{.serial = key});
+}
+
+void DeskFocus::EventHandled(Serial serial) {
+  for (auto& entry : waiting_) {
+    auto* event = std::get_if<EventMark>(&entry);
+    if (event && event->serial == serial) {
+      event->handled = true;
+      return;
+    }
+  }
+}
+
+bool DeskFocus::EventWaits(Serial serial) const {
+  return std::ranges::any_of(waiting_, [serial](const auto& entry) {
+    const auto* event = std::get_if<EventMark>(&entry);
+    return event && event->serial == serial && !event->handled;
+  });
+}
+
+void DeskFocus::EventsGone() {
+  for (auto& entry : waiting_) {
+    if (auto* event = std::get_if<EventMark>(&entry)) {
+      event->handled = true;
+    }
+  }
 }
 
 DeskFocus::Grant DeskFocus::Decide(const RequestMark& request) {
@@ -113,6 +151,11 @@ std::optional<DeskFocus::Step> DeskFocus::Next() {
                    std::get_if<CompositorMark>(&waiting_.front())) {
       Focused(line->window);
       step = Step{.kind = Step::Kind::kCompositor, .window = line->window};
+    } else if (const auto* event =
+                   std::get_if<EventMark>(&waiting_.front())) {
+      if (!event->handled) {
+        return std::nullopt;
+      }
     } else {
       const PressMark& press = std::get<PressMark>(waiting_.front());
       if (press.state != PressMark::State::kSettled) {
@@ -162,6 +205,10 @@ bool DeskFocus::Apply(const PressMark& press) {
 void DeskFocus::Hold(Holder holder, std::string window) {
   holder_ = holder;
   key_window_ = std::move(window);
+}
+
+bool DeskFocus::ShellHasKeys() const {
+  return holder_ == Holder::kShell;
 }
 
 const std::string& DeskFocus::KeyWindow() const {

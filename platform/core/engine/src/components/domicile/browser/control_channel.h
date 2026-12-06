@@ -142,6 +142,14 @@ struct DeskFocusLine {
     // The page bound a new channel, which knows nothing the owner told the
     // one before.
     kChannelBound,
+    // The page hears event `serial`, which it may answer by asking for the
+    // keys: a window opened or closed.
+    kShellEvent,
+    // The page handled event `serial`, a chord's or one of kShellEvent's.
+    kEventHandled,
+    // The page said input mark `serial` (InputMark): it handled every input
+    // the browser sent before it asked for the mark.
+    kInputMarked,
   };
   Kind kind = Kind::kRequested;
   std::string window;
@@ -233,6 +241,7 @@ class ControlChannel : public mojom::ControlChannel {
   void ReplyToNotification(uint32_t id, const std::string& text) override;
   void FocusApp(const std::string& app_id, uint64_t serial) override;
   void FocusChrome(uint64_t serial) override;
+  void EventHandled(uint64_t serial) override;
   void SyncFrames() override;
   void WarpPointer(double x,
                    double y,
@@ -328,6 +337,9 @@ class ControlChannel : public mojom::ControlChannel {
 
   // Tells the desk's focus owner `line`, if the browser set a sink.
   void TellDeskFocus(const DeskFocusLine& line);
+  // Numbers an event the page hears and tells the owner of it. Returns its
+  // serial.
+  uint64_t ShellEvent();
   void AskForKeys(const std::string& window, uint64_t serial);
 
   // THE SOCKET IS EXPECTED TO BE MISSING AT FIRST, AND THAT IS THE LAUNCH

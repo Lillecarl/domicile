@@ -1060,13 +1060,17 @@ void ControlChannel::RequeueTheLineInFlight() {
   writing_ = false;
 }
 
+// With no page to hear it, nobody handles the chord: the keys after it go.
 void ControlChannel::DeliverShortcut(Chord chord, uint64_t serial) {
-  if (client_) {
-    client_->ShortcutPressed(
-        mojom::Shortcut::New(chord.keycode, chord.alt, chord.ctrl, chord.shift,
-                             chord.meta),
-        serial);
+  if (!client_) {
+    TellDeskFocus({.kind = DeskFocusLine::Kind::kEventHandled,
+                   .serial = serial});
+    return;
   }
+  client_->ShortcutPressed(mojom::Shortcut::New(chord.keycode, chord.alt,
+                                                chord.ctrl, chord.shift,
+                                                chord.meta),
+                           serial);
 }
 
 void ControlChannel::DeliverGesture(const ui::NativeGesture& gesture,
@@ -1389,16 +1393,20 @@ void ControlChannel::Handle(wire::HostLineAppInhibitsShortcuts line) {
   client_->AppInhibitsShortcuts(line.app_id, line.inhibits);
 }
 
-// The desktop id is null when the client set none, like the title.
+// The desktop id is null when the client set none, like the title. A window
+// that opened is an input: the page's ask for its keys answers it, so a press
+// before it does not make that ask stale. One heard again on hello is none.
 template <>
 void ControlChannel::Handle(wire::HostLineAppAppeared line) {
+  const bool already_open = line.already_open.value_or(false);
+  const uint64_t serial = already_open ? 0 : ShellEvent();
   client_->AppAppeared(line.app_id, line.title.value_or(std::string()),
                        line.desktop_id.value_or(std::string()), line.size[0],
                        line.size[1], line.dialog, line.client_frame,
                        OwnerOf(std::move(line.owner)), line.toplevel_id,
                        line.frame.value_or(0),
                        line.transient_for.value_or(std::string()),
-                       line.already_open.value_or(false));
+                       already_open, serial);
 }
 
 template <>
@@ -1454,7 +1462,7 @@ void ControlChannel::Handle(wire::HostLineAppUrgent line) {
 template <>
 void ControlChannel::Handle(wire::HostLineAppClosed line) {
   TellDeskFocus({.kind = DeskFocusLine::Kind::kClosed, .window = line.app_id});
-  client_->AppClosed(line.app_id);
+  client_->AppClosed(line.app_id, ShellEvent());
 }
 
 // A cursor the client drew itself is passed on as the compositor encoded it;
@@ -1863,6 +1871,7 @@ void ControlChannel::FromOwner(
 void ControlChannel::InputMark(uint64_t mark) {
   marked_ = std::max(marked_, mark);
   RunOwnerSends();
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kInputMarked, .serial = mark});
 }
 
 void ControlChannel::RunOwnerSends() {
@@ -1913,6 +1922,18 @@ void ControlChannel::TellFocusRefused(const std::string& app_id) {
   if (client_) {
     client_->FocusRefused(app_id);
   }
+}
+
+// The keys after an event the page hears wait until it handled it
+// (EventHandled), so they go where it sends the focus in answer.
+uint64_t ControlChannel::ShellEvent() {
+  const uint64_t serial = DeskSerial::Next();
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kShellEvent, .serial = serial});
+  return serial;
+}
+
+void ControlChannel::EventHandled(uint64_t serial) {
+  TellDeskFocus({.kind = DeskFocusLine::Kind::kEventHandled, .serial = serial});
 }
 
 void ControlChannel::TellDeskFocus(const DeskFocusLine& line) {

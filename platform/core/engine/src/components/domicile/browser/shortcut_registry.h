@@ -132,6 +132,13 @@ class ShortcutRegistry {
   // time), so holding Alt while typing does not repeat it per key.
   void SetModifiers(const Modifiers& modifiers);
 
+  // Run inside Press, on its caller's sequence and before Press returns, when
+  // a chord is claimed for a page with a channel: the page's focus owner
+  // holds the keys after it until the shell handled the chord. //chrome sets
+  // it once; a test sets one and gives it back with a null sink.
+  using ClaimedSink = base::RepeatingCallback<void(const Page&)>;
+  void SetClaimedSink(ClaimedSink sink);
+
  private:
   // Whether `chord` is claimed, and `while_inhibited` if `inhibited`.
   bool IsGrabbed(const Chord& chord, bool inhibited) const
@@ -165,6 +172,7 @@ class ShortcutRegistry {
   std::vector<Channel> channels_ GUARDED_BY(lock_);
   std::optional<Modifiers> reported_ GUARDED_BY(lock_);
   ChannelId next_id_ GUARDED_BY(lock_) = 1;
+  ClaimedSink claimed_ GUARDED_BY(lock_);
 };
 
 }  // namespace domicile

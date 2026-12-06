@@ -95,6 +95,7 @@ bool ShortcutRegistry::Press(const Chord& chord,
   // Run callbacks outside the lock, since a callback may re-enter the
   // registry.
   std::vector<ShortcutCallback> tell;
+  ClaimedSink claimed;
   {
     base::AutoLock held(lock_);
     if (!IsGrabbed(chord, inhibited)) {
@@ -105,6 +106,7 @@ bool ShortcutRegistry::Press(const Chord& chord,
         tell.push_back(channel.on_shortcut);
       }
     }
+    claimed = claimed_;
   }
 
   // The key is still swallowed, since the claim is process-wide. Warn because
@@ -115,7 +117,16 @@ bool ShortcutRegistry::Press(const Chord& chord,
   for (const ShortcutCallback& channel : tell) {
     channel.Run(chord);
   }
+  if (!tell.empty() && !claimed.is_null()) {
+    claimed.Run(page);
+  }
   return true;
+}
+
+void ShortcutRegistry::SetClaimedSink(ClaimedSink sink) {
+  base::AutoLock held(lock_);
+  CHECK(claimed_.is_null() || sink.is_null());
+  claimed_ = std::move(sink);
 }
 
 void ShortcutRegistry::Release(const Chord& chord,

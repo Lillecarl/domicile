@@ -3,6 +3,7 @@
 
 #include "chrome/browser/domicile/domicile_desk_focus.h"
 
+#include <deque>
 #include <memory>
 #include <string>
 #include <utility>
@@ -83,8 +84,26 @@ class ShellPageFocus : public content::DomicileFocusOwner,
       case DeskFocusLine::Kind::kChannelBound:
         owner_.ChannelBound();
         break;
+      case DeskFocusLine::Kind::kShellEvent:
+        owner_.ShellEvent(line.serial);
+        EventSent(line.serial);
+        break;
+      case DeskFocusLine::Kind::kEventHandled:
+        owner_.EventHandled(line.serial);
+        break;
+      case DeskFocusLine::Kind::kInputMarked:
+        while (!shell_keys_.empty() &&
+               shell_keys_.front().first <= line.serial) {
+          const uint64_t key = shell_keys_.front().second;
+          shell_keys_.pop_front();
+          owner_.EventHandled(key);
+        }
+        break;
     }
   }
+
+  // The shell claimed the chord of the key that is going now.
+  void ChordClaimed() { EventSent(owner_.ChordClaimed()); }
 
   // The shell's page shows `window` nowhere any more: a switch of workspace,
   // or a closed window's <app> taken off.
@@ -267,6 +286,31 @@ class ShellPageFocus : public content::DomicileFocusOwner,
     }
   }
 
+  // Asked once the key went: content sends it to the renderer after the owner
+  // takes its turn, and the mark must follow the key.
+  void MarkShellKey(uint64_t key) override {
+    const uint64_t mark = ++last_mark_;
+    shell_keys_.emplace_back(mark, key);
+    EventSent(key);
+    content::GetUIThreadTaskRunner({})->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](base::WeakPtr<ShellPageFocus> self, uint64_t mark) {
+              if (self) {
+                content::DomicileRequestInputMark(self->page_, mark);
+              }
+            },
+            weak_factory_.GetWeakPtr(), mark));
+  }
+
+  uint64_t KeyTarget() override {
+    content::RenderFrameHost* frame = page_->GetFocusedFrame();
+    return frame == nullptr
+               ? 0
+               : reinterpret_cast<uintptr_t>(
+                     content::WebContents::FromRenderFrameHost(frame));
+  }
+
   bool InputPending() override {
     keys_wait_for_input_ = !input_overdue_ &&
                            content::DomicileInputPending(page_);
@@ -286,6 +330,17 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   static constexpr base::TimeDelta kAnswerTime = base::Seconds(1);
 
   void Overdue(uint64_t press) { owner_.PressOverdue(press); }
+
+  // The keys after event `serial` wait for the shell as long as for a press.
+  void EventSent(uint64_t serial) {
+    content::GetUIThreadTaskRunner({})->PostDelayedTask(
+        FROM_HERE,
+        base::BindOnce(&ShellPageFocus::EventOverdue,
+                       weak_factory_.GetWeakPtr(), serial),
+        kAnswerTime);
+  }
+
+  void EventOverdue(uint64_t serial) { owner_.EventOverdue(serial); }
 
   void InputSettled() { owner_.InputSettled(); }
 
@@ -339,6 +394,9 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   // window asked it for a mark.
   bool input_since_mark_ = false;
   uint64_t last_mark_ = 0;
+  // The marks asked after keys for the shell's document, oldest first, with
+  // each key's serial.
+  std::deque<std::pair<uint64_t, uint64_t>> shell_keys_;
   // Whether the owner holds keys for the shell's input in the browser.
   bool keys_wait_for_input_ = false;
   bool input_overdue_ = false;
@@ -375,6 +433,13 @@ void ShellPageLeft(const Page& page, const std::string& window) {
   }
 }
 
+void ShellPageClaimed(const Page& page) {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (ShellPageFocus* owner = OwnerOf(page)) {
+    owner->ChordClaimed();
+  }
+}
+
 void ShellPageHeard(const Page& page, const DeskFocusLine& line) {
   if (ShellPageFocus* owner = OwnerOf(page)) {
     owner->Hear(line);
@@ -397,6 +462,8 @@ void StartDeskFocus() {
   SetDeskFocusSink(base::BindPostTask(content::GetUIThreadTaskRunner({}),
                                       base::BindRepeating(&ShellPageHeard)));
   SetWindowLeftPageSink(base::BindRepeating(&ShellPageLeft));
+  ShortcutRegistry::Get().SetClaimedSink(
+      base::BindRepeating(&ShellPageClaimed));
 }
 
 }  // namespace domicile

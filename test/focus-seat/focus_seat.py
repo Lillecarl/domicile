@@ -260,10 +260,16 @@ class Nest:
     """A headless desk with its own HOME, runtime dir and session bus."""
 
     def __init__(
-        self, domicile: Path, shell: Path, test_client: Path, scratch: Path
+        self,
+        domicile: Path,
+        shell: Path,
+        test_client: Path,
+        scratch: Path,
+        weston: Path | None = None,
     ) -> None:
         self.domicile = domicile
         self.test_client = test_client
+        self.weston = weston
         self.scratch = scratch
         # Sockets live here: keep the path short, under the 108-byte limit.
         self.runtime = Path(
@@ -367,13 +373,16 @@ class Nest:
         self.ask_at(self.sock, {"type": "emulate", "input": list(steps)})
 
     def cli(self, *args: str) -> str:
-        return subprocess.run(
+        done = subprocess.run(
             [str(self.domicile / "bin" / "domicile"), *args],
             env=self.env | {"DOMICILE_SOCK": str(self.sock)},
-            check=True,
+            check=False,
             capture_output=True,
             text=True,
-        ).stdout
+        )
+        if done.returncode != 0:
+            raise RuntimeError(f"domicile {' '.join(args)}: {done.stderr.strip()}")
+        return done.stdout
 
     def focused(self) -> list[str]:
         return [str(w["title"]) for w in self.windows() if w.get("focused")]
@@ -837,37 +846,60 @@ def while_inhibited(run: Run) -> str:
     return ""
 
 
-def agent_exec(run: Run) -> str:
-    """A has the keys and the person types; an agent's exec opens a window
-    `delay` ms in. Every key lands in A, and A keeps the keyboard."""
-    session = run.nest.let_agent_in()
-    # Allowing the agent was a press on the shell's dialog: give A the keys again.
-    run.start()
-    typing = threading.Thread(
-        target=run.nest.emulate,
-        args=(text("x"), wait(200), text("y"), wait(200), text("z")),
-    )
-    typing.start()
-    time.sleep(run.delay / 1000)
-    run.nest.cli(
-        "exec", "--agent", session, str(run.nest.test_client), "--title", "focus-agent"
-    )
-    typing.join()
-    deadline = time.monotonic() + 10
-    opened: list[str] = []
-    while not opened and time.monotonic() < deadline:
-        # The window maps on its own time; nothing here hears it.
-        opened = [
-            str(w["id"]) for w in run.nest.windows() if w["title"] == "focus-agent"
-        ]
-        time.sleep(0.2)
-    run.nest.emulate(text("q"))
-    time.sleep(SETTLE_S)
-    why = "" if opened else "the agent's window never opened"
-    why = why or run.keys_stay_in_a("xyzq")
-    for window in opened:
-        run.nest.cli("close-window", "--window", window)
-    return why
+def agent_opens(workspace: str | None, weston: bool) -> Callable[[Run], str]:
+    """A has the keys and the person types; `delay` ms in, an agent moves to
+    `workspace` if one is given, then starts a window: a test-client, or
+    weston-smoke. Every key lands in A, and A keeps the keyboard."""
+
+    def scenario(run: Run) -> str:
+        session = run.nest.let_agent_in()
+        program = [str(run.nest.test_client), "--title", "focus-agent"]
+        if weston:
+            if run.nest.weston is None:
+                return "no --weston to start weston-smoke from"
+            program = [str(run.nest.weston / "bin" / "weston-smoke")]
+        # Allowing the agent was a press on the shell's dialog: give A the keys.
+        run.start()
+        before = {str(w["id"]) for w in run.nest.windows()}
+        typing = threading.Thread(
+            target=run.nest.emulate,
+            args=(text("x"), wait(200), text("y"), wait(200), text("z")),
+        )
+        typing.start()
+        time.sleep(run.delay / 1000)
+        if workspace is not None:
+            run.nest.cli("send-shell", "--agent", session, "workspace", workspace)
+        run.nest.cli("exec", "--agent", session, *program)
+        typing.join()
+        deadline = time.monotonic() + 10
+        opened: list[str] = []
+        while not opened and time.monotonic() < deadline:
+            # The window maps on its own time; nothing here hears it.
+            opened = [
+                str(w["id"]) for w in run.nest.windows() if str(w["id"]) not in before
+            ]
+            time.sleep(0.2)
+        run.nest.emulate(text("q"))
+        time.sleep(SETTLE_S)
+        run.nest.cli(
+            "screenshot", str(run.nest.scratch / f"{run.scenario}-{run.delay}.png")
+        )
+        (run.nest.scratch / f"{run.scenario}-{run.delay}.json").write_text(
+            json.dumps(
+                {
+                    "status": json.loads(run.nest.cli("status", "--json")),
+                    "windows": run.nest.windows(),
+                },
+                indent=2,
+            )
+        )
+        why = "" if opened else "the agent's window never opened"
+        why = why or run.keys_stay_in_a("xyzq")
+        for window in opened:
+            run.nest.cli("close-window", "--window", window)
+        return why
+
+    return scenario
 
 
 SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
@@ -881,11 +913,12 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "menu-press-out": menu_press_out,
     "inhibited-chord": inhibited_chord,
     "while-inhibited": while_inhibited,
-    "agent-exec": agent_exec,
+    "agent-exec": agent_opens(None, weston=False),
+    "agent-workspace": agent_opens("9", weston=True),
 }
 MENU: Final = frozenset({"menu-keys", "menu-press-out"})
 INHIBIT: Final = frozenset({"inhibited-chord", "while-inhibited"})
-AGENT: Final = frozenset({"agent-exec"})
+AGENT: Final = frozenset({"agent-exec", "agent-workspace"})
 PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT - AGENT
 
 
@@ -944,7 +977,13 @@ def nest_from(arguments: argparse.Namespace, setup: str) -> Iterator[Nest]:
     )
     scratch = base / setup
     log(f"scratch {scratch}")
-    nest = Nest(arguments.domicile, arguments.shell, arguments.test_client, scratch)
+    nest = Nest(
+        arguments.domicile,
+        arguments.shell,
+        arguments.test_client,
+        scratch,
+        arguments.weston,
+    )
     try:
         yield nest
     finally:
@@ -962,6 +1001,9 @@ def main() -> int:
         help="a domicile package: DIR/bin/domicile",
     )
     parser.add_argument("--test-client", type=Path, required=True)
+    parser.add_argument(
+        "--weston", type=Path, help="a weston package, for agent-workspace"
+    )
     parser.add_argument(
         "--shell", type=Path, required=True, help="the shell module the desk serves"
     )

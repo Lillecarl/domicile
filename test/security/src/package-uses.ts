@@ -3,7 +3,7 @@
  * objects without checking it out: what `approve` shows beside each policy
  * entry, so an approver reads every place a package uses what it lists.
  */
-import { isUncounted, packageOf, uncountedPackagesOf } from "./package-of";
+import { holdsUncounted, packageOf, uncountedPackagesOf } from "./package-of";
 import { runCommand } from "./run-command";
 import type { PlacedUse } from "./uses";
 import { readsUses, usesInFile } from "./uses";
@@ -54,7 +54,9 @@ export const uncountedPackagesAt = async (
     await Promise.all(
       (await filesAt(commit, run))
         .filter(
-          (file) => /(?:^|\/)package\.json$/u.test(file) && isUncounted(file),
+          (file) =>
+            /(?:^|\/)package\.json$/u.test(file) &&
+            holdsUncounted(file.slice(0, file.lastIndexOf("/"))),
         )
         .map(
           async (file) =>

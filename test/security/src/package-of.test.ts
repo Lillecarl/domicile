@@ -24,12 +24,27 @@ describe(uncountedPackagesOf, () => {
     expect(
       uncountedPackagesOf([
         ["test/support", '{"name":"@d/test-support"}'],
+        ["tools/testing/runner", '{"name":"@d/test-runner"}'],
+        ["tools/security-gate", '{"name":"@d/test-security"}'],
+        ["tools/auth", '{"name":"@d/auth"}'],
+        ["tools", '{"name":"@d/tools"}'],
+        ["tools/testingx", '{"name":"@d/testingx"}'],
         ["examples/shells/effects", '{"name":"@d/example"}'],
         ["site", '{"name":"@d/site"}'],
         ["platform/sdk/component-library/.storybook", '{"name":"@d/sb"}'],
         ["platform/sdk/x", '{"name":"@d/x"}'],
         ["test/nameless", "{}"],
       ]),
-    ).toEqual(new Set(["@d/test-support", "@d/example", "@d/site", "@d/sb"]));
+    ).toEqual(
+      new Set([
+        "@d/test-support",
+        "@d/test-runner",
+        "@d/test-security",
+        "@d/tools",
+        "@d/example",
+        "@d/site",
+        "@d/sb",
+      ]),
+    );
   });
 });

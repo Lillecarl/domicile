@@ -8,6 +8,7 @@ describe("sensitivePathFindings", () => {
       sensitivePathFindings([
         { path: ".github/workflows/e2e.yml" },
         { path: "test/security/src/gate.ts" },
+        { path: "tools/security-gate/src/gate.ts" },
         { path: "platform/sdk/core/src/policy-schema.ts" },
         { path: "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh" },
         { path: "shells/manganese/shell/src/bar.tsx" },
@@ -15,6 +16,7 @@ describe("sensitivePathFindings", () => {
     ).toEqual([
       ".github/workflows/e2e.yml",
       "test/security/src/gate.ts",
+      "tools/security-gate/src/gate.ts",
       "platform/sdk/core/src/policy-schema.ts",
       "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh",
     ]);
@@ -26,17 +28,20 @@ describe("sensitivePathFindings", () => {
         { path: "platform/core/engine/scripts/apply.sh" },
         { path: "platform/core/engine/tests/guard-webview-find.py" },
         { path: "test/runner/src/report.sh" },
+        { path: "tools/testing/runner/src/report.sh" },
         { path: "platform/core/engine/turbo.json" },
         { path: ".cargo/config.toml" },
         { path: "shells/manganese/bar/bunfig.toml" },
         { path: "platform/core/compositor/.cargo/config" },
         { path: "platform/core/engine/src/components/domicile/x.cc" },
         { path: "test/runner/src/skips.ts" },
+        { path: "tools/testing/runner/src/skips.ts" },
       ]).map((finding) => finding.path),
     ).toEqual([
       "platform/core/engine/scripts/apply.sh",
       "platform/core/engine/tests/guard-webview-find.py",
       "test/runner/src/report.sh",
+      "tools/testing/runner/src/report.sh",
       "platform/core/engine/turbo.json",
       ".cargo/config.toml",
       "shells/manganese/bar/bunfig.toml",

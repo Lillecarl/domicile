@@ -13,12 +13,12 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
     },
     {
       glob: new Bun.Glob(
-        "{platform/core/engine/{scripts,tests}/**,test/runner/**/*.sh}",
+        "{platform/core/engine/{scripts,tests}/**,{test,tools/testing}/runner/**/*.sh}",
       ),
       why: "The engine's CI job runs it on crux (applying the patch series, the guards and the release checks, and the test runner's shell its checks source), where the tree, its build cache and later jobs' secrets persist.",
     },
     {
-      glob: new Bun.Glob("test/security/**"),
+      glob: new Bun.Glob("{test/security,tools/security-gate}/**"),
       why: "It is the security gate.",
     },
     {

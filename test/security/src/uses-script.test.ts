@@ -5,6 +5,7 @@ import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { uncountedPackagesOf } from "./package-of";
 import { isClassified, scriptUses } from "./uses-script";
 
 /** What `text` uses, each as `key entry`, in order. */
@@ -992,6 +993,9 @@ describe(scriptUses, () => {
       "await import(`./x.test`);",
       'require("./x.test");',
       'import "./.storybook/main";',
+      // The repository's checks and the security gate.
+      'import "../../../tools/testing/runner/src/skips";',
+      'import "../../../tools/security-gate/src/gate";',
       // A package's own name, or any package's path named like a test's.
       'import "@domicile-desktop/x/src/n.test";',
       'import "x/tests/n";',
@@ -1020,6 +1024,24 @@ describe(scriptUses, () => {
     expect(
       evals('import "../../../site/n.js";', "platform/x/src/w.ts"),
     ).toHaveLength(1);
+  });
+
+  it("reads shipped code that reaches a check by a package above it as code", () => {
+    // A package rooted at tools/ names tools/testing's files by a subpath.
+    const uncountedPackages = uncountedPackagesOf([
+      ["tools", '{"name":"@domicile-desktop/tools"}'],
+    ]);
+    for (const line of [
+      'import "@domicile-desktop/tools/testing/evil";',
+      'export * from "@domicile-desktop/tools/security-gate/src/x";',
+    ]) {
+      expect({
+        line,
+        uses: scriptUses("platform/x/src/w.ts", `${line}\nexport {};`, {
+          uncountedPackages,
+        }).filter(({ key }) => key === "eval").length,
+      }).toEqual({ line, uses: 1 });
+    }
   });
 
   it("reads shipped code that imports a test package by its name as code", () => {

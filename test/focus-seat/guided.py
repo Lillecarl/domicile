@@ -572,8 +572,7 @@ def workspace_key(g: Guide, a: Target, _: Target | None) -> Verdict:
     back = a.first(a.gained, mark)
     if back is None:
         return verdict(f"{g.name(a)} did not get the keyboard back")
-    a_keys = a.keys(mark)
-    if a_keys.count(("Meta", True)) > a_keys.count(("Meta", False)):
+    if a.still_held("Meta", mark):
         return verdict(f"{g.name(a)} keeps Meta held")
     return verdict(
         stray(g, marks, "xyz", a),

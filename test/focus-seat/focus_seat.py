@@ -37,8 +37,11 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
+
+import websocket
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -300,6 +303,11 @@ class Nest:
             "XDG_DATA_HOME": str(scratch / "data"),
             "XDG_STATE_HOME": str(scratch / "state"),
         }
+        # The CLI's devtools is refused while the desk is locked; this port is not.
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.cdp_port = probe.getsockname()[1]
+        self.env["DOMICILE_ENGINE_ARGS"] = f"--remote-debugging-port={self.cdp_port}"
         self.desk_log = scratch / "desk.log"
         self.desk = subprocess.Popen(
             ["dbus-run-session", "--", str(domicile / "bin" / "domicile"), str(shell)],
@@ -478,6 +486,31 @@ class Nest:
             )
         self.session = str(json.loads(said)["session"])
         return self.session
+
+    def shell_eval(self, expression: str) -> object:  # a JSON value
+        """`expression`'s value in the shell's page, over the debugging port."""
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.cdp_port}/json") as answer:
+            targets = json.load(answer)
+        shell = next(
+            t for t in targets if t.get("url", "").startswith("domicile://shell")
+        )
+        conn = websocket.create_connection(shell["webSocketDebuggerUrl"], timeout=10)
+        try:
+            conn.send(
+                json.dumps(
+                    {
+                        "id": 1,
+                        "method": "Runtime.evaluate",
+                        "params": {"expression": expression, "returnByValue": True},
+                    }
+                )
+            )
+            while True:
+                message = json.loads(conn.recv())
+                if message.get("id") == 1:
+                    return message["result"]["result"].get("value")
+        finally:
+            conn.close()
 
     def windows(self) -> list[dict[str, object]]:  # list-windows --json entries
         listed = json.loads(self.cli("list-windows", "--json"))
@@ -905,6 +938,78 @@ def keys_in_one(run: Run, typed: str) -> str:
     return ""
 
 
+UNLOCK: Final = (
+    '(() => { const f = document.querySelector("[aria-label=Locked] form");'
+    ' if (!f) return "no form"; const i = f.querySelector("input");'
+    ' Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")'
+    '.set.call(i, "anything");'
+    ' i.dispatchEvent(new Event("input", { bubbles: true }));'
+    ' f.requestSubmit(); return "sent"; })()'
+)
+
+
+def locked(nest: Nest) -> bool:
+    return bool(json.loads(nest.cli("status", "--json"))["status"]["locked"])
+
+
+def until(check: Callable[[], bool], timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while not check():
+        # The desk tells no event for these; read its state again.
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+def lock_typing(run: Run) -> str:
+    """A has the keys and the person types x y z, 150 ms apart; `delay` ms
+    in, the desk locks. No key press reaches A once the desk says it is
+    locked. The lock opens, q: A hears it and has the keyboard.
+
+    The desk refuses emulated input while locked, so keys typed then end the
+    request: what is checked is that none slips through to A. The lock opens
+    only where /etc/pam.d/domicile permits anyone: run the harness in the
+    namespace the nest-unlock note describes."""
+    refused: list[str] = []
+
+    def type_xyz() -> None:
+        try:
+            run.nest.emulate(text("x"), wait(150), text("y"), wait(150), text("z"))
+        except RuntimeError as error:
+            refused.append(str(error))
+
+    typing = threading.Thread(target=type_xyz)
+    typing.start()
+    time.sleep(run.delay / 1000)
+    run.nest.cli("lock")
+    if not until(lambda: locked(run.nest), 5):
+        typing.join()
+        return "the desk did not lock"
+    at_lock = run.a.mark()
+    typing.join()
+    time.sleep(SETTLE_S)
+    slipped = [k for k in run.a.keys(at_lock) if k[1]]
+    before_q = run.a.mark()
+    said = run.nest.shell_eval(UNLOCK)
+    if not until(lambda: not locked(run.nest), 5):
+        return f"the lock did not open: {said}"
+    time.sleep(SETTLE_S)
+    run.nest.emulate(text("q"))
+    time.sleep(SETTLE_S)
+    if stray := run.b.keys(run.marks[run.b.title]):
+        return f"{run.b.title} got {stray}"
+    if slipped:
+        return f"{run.a.title} got {slipped} while locked"
+    after = run.a.keys(before_q)
+    if after != [("q", True), ("q", False)]:
+        return f"{run.a.title} got {after} after the lock opened, wanted q"
+    focused = run.nest.focused()
+    if focused != [run.a.title]:
+        return f"desk says {focused} has the keyboard"
+    return ""
+
+
 def agent_opens(workspace: str | None, weston: bool) -> Callable[[Run], str]:
     """A has the keys and the person types; `delay` ms in, an agent moves to
     `workspace` if one is given, then starts a window: a test-client, or
@@ -974,13 +1079,15 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "while-inhibited": while_inhibited,
     "workspace-key": workspace_key,
     "close-focused": close_focused,
+    "lock-typing": lock_typing,
     "agent-exec": agent_opens(None, weston=False),
     "agent-workspace": agent_opens("9", weston=True),
 }
 MENU: Final = frozenset({"menu-keys", "menu-press-out"})
 INHIBIT: Final = frozenset({"inhibited-chord", "while-inhibited"})
 AGENT: Final = frozenset({"agent-exec", "agent-workspace"})
-PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT - AGENT
+LOCK: Final = frozenset({"lock-typing"})
+PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT - AGENT - LOCK
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1025,6 +1132,11 @@ SETUPS: Final = {
     "menu": Setup((MENU_WINDOW, NATIVE_B), {"menu->native": (0, 1)}, MENU),
     "menu-page": Setup((MENU_WINDOW, PAGE_WINDOW), {"menu->page": (0, 1)}, MENU),
     "agent": Setup((NATIVE_A, NATIVE_B), {"native+agent": (0, 1)}, AGENT),
+    "lock": Setup(
+        (NATIVE_A, PAGE_WINDOW),
+        {"native+lock": (0, 1), "page+lock": (1, 0)},
+        LOCK,
+    ),
     "inhibit": Setup((INHIBIT_WINDOW, NATIVE_B), {"inhibit->native": (0, 1)}, INHIBIT),
 }
 

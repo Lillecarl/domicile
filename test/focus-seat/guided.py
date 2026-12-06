@@ -516,21 +516,36 @@ def repeat_move(g: Guide, a: Target, b: Target | None) -> Verdict:
 DEAD: Final = "Dead"
 
 
+def typed(target: Target, mark: int) -> list[str]:
+    """What the page's text field took since `mark`, one entry an input."""
+    return [
+        line.removeprefix("input ")
+        for line in target.since(mark)
+        if line.startswith("input ")
+    ]
+
+
 def dead_key(g: Guide, a: Target, _: Target | None) -> Verdict:
-    """In the page, a dead key then e gives é."""
+    """In the page's text field, a dead key then e gives é.
+
+    Chromium composes only in a text field: on the page itself the dead key
+    and e arrive apart, on every platform.
+    """
     if not isinstance(a, Page):
         raise TypeError("dead-key reads composed keys: the page only")
     marks, early = g.ask(
-        "Type é here with your dead key: press ´, then e.",  # noqa: RUF001
-        lambda m: g.pressed(m, ("e", "é")) >= 1,
+        "Click the text field at the bottom of this page. Then type é in it with "
+        "your dead key: press ´, then e.",  # noqa: RUF001
+        lambda m: g.pressed(m, ("e", "é")) >= 1 or bool(typed(a, m[a.title])),
         ("step", "dead-key", a.title, ""),
     )
     if early:
         return early
-    got = presses(a, marks[a.title], ("e", "é", DEAD))
-    if DEAD not in got:
-        return Verdict(Outcome.MISSED, f"no dead key came: {got}")
-    return verdict("" if "é" in got else f"the dead key and e gave {got}")
+    got = typed(a, marks[a.title])
+    if not got:
+        keys = presses(a, marks[a.title], ("e", "é", DEAD))
+        return Verdict(Outcome.MISSED, f"the text field took nothing; keys {keys}")
+    return verdict("" if "é" in got else f"the dead key and e typed {got}")
 
 
 def dead_key_move(g: Guide, a: Target, b: Target | None) -> Verdict:

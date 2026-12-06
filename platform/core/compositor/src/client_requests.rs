@@ -637,6 +637,16 @@ impl DomicileCompositor {
                 stop_x,
                 stop_y,
             } => {
+                tracing::trace!(
+                    dx,
+                    dy,
+                    v120_x,
+                    v120_y,
+                    ?source,
+                    stop_x,
+                    stop_y,
+                    "pointer axis -> client"
+                );
                 let pointer = self.seat.get_pointer().unwrap();
                 let axis_source = match source {
                     PointerAxisSource::Wheel => AxisSource::Wheel,

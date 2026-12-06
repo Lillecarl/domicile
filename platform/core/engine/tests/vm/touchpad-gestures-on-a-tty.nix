@@ -41,7 +41,7 @@ pkgs.testers.runNixOSTest {
           mkdir -p ~/.config/domicile
           cp ${config} ~/.config/domicile/domicile.json
           export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*evdev*=1,*domicile*=1"
-          export RUST_LOG=domicile_compositor=debug
+          export RUST_LOG=domicile_compositor=debug,domicile_compositor::client_requests=trace
           exec ${self.packages.${system}.simple}/bin/simple >/tmp/domicile.log 2>&1
         fi
       '';
@@ -363,9 +363,17 @@ pkgs.testers.runNixOSTest {
         # compositor and engine lines come last.
         for command in [
             "grep -vE 'frame\\(|motion\\(|release\\(|global\\(' /tmp/client.log | tail -15 | cut -c1-160",
+            # Where a scroll's stop got lost: the engine's axis events as the
+            # compositor took them, then as the client got them.
+            "echo engine axes: $(grep -c 'pointer axis -> client' /tmp/domicile.log)"
+            " stops: $(grep 'pointer axis -> client' /tmp/domicile.log | grep -c 'stop_[xy]=true')",
+            "grep 'pointer axis -> client' /tmp/domicile.log | tail -8 | cut -c1-200",
+            "echo client axes: $(grep -c 'axis(' /tmp/client.log) stops: $(grep -c 'axis_stop(' /tmp/client.log)",
+            "grep -E 'axis' /tmp/client.log | tail -8 | cut -c1-120",
             "echo motions: $(grep -c 'motion(' /tmp/client.log)",
             "grep -E 'FATAL|Check failed|ERROR:.*domicile' /tmp/domicile.log | tail -4 | cut -c1-200 || true",
-            "grep -vE '^\\[' /tmp/domicile.log | grep -iE 'pointer|focus|toplevel|seat|window' | tail -15 | cut -c1-200 || true",
+            "grep -vE '^\\[' /tmp/domicile.log | grep -v 'pointer axis -> client'"
+            " | grep -iE 'pointer|focus|toplevel|seat|window' | tail -15 | cut -c1-200 || true",
             "grep -E '^\\[' /tmp/domicile.log | grep -iE 'pointer|cursor|test mouse|touchpad' | tail -12 | cut -c1-200 || true",
             "grep -E 'hides the pointer' /tmp/domicile.log | tail -3 | cut -c1-200 || true",
         ]:

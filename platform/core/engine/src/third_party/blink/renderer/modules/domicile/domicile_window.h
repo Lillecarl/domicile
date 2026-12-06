@@ -50,6 +50,8 @@ struct DomicileWindowState {
   uint32_t frame = 0;
   // Null for no parent.
   String transient_for;
+  // The page first heard of it in the catch-up after its hello.
+  bool already_open = false;
   // Null for no anchor.
   String anchor;
   // Where the launch it answered started; null for none.
@@ -105,6 +107,7 @@ class MODULES_EXPORT DomicileWindow final : public ScriptWrappable {
   bool clientFrame() const { return state_.client_frame; }
   uint32_t frame() const { return state_.frame; }
   const String& transientFor() const { return state_.transient_for; }
+  bool alreadyOpen() const { return state_.already_open; }
   const String& anchor() const { return state_.anchor; }
   const String& launchedFrom() const { return state_.launched_from; }
   bool urgent() const { return state_.urgent; }

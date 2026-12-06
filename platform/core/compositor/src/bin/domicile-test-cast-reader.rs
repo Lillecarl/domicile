@@ -97,10 +97,15 @@ fn read(frames: u32, colors: Vec<u32>) -> Result<(), pw::Error> {
                 let Some(bytes) = datas[0].data() else {
                     return;
                 };
+                // Copied before the slow search below. PipeWire can hand a
+                // buffer this stream still holds back to the cast, which then
+                // fills it while the search reads it: a frame cut partway.
+                let bytes = bytes.to_vec();
+                drop(buffer);
                 let at = (size.height as usize / 2) * stride + (size.width as usize / 2) * 4;
                 let pixel = &bytes[at..at + 4];
                 let found = where_each_is(
-                    bytes,
+                    &bytes,
                     stride,
                     (size.width as usize, size.height as usize),
                     &colors,

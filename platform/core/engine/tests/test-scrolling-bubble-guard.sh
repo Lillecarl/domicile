@@ -125,6 +125,13 @@ expect "one frame off is a failure" "fail" "$(verdict "sync 240 200 25 1 0")"
 expect "and says the bubble lagged" "yes" "$(says "sync 240 200 25 1 0" "LAGGED")"
 
 echo
+echo "the window's content — one commit per frame"
+expect "a torn frame is a failure" "fail" "$(verdict "sync 240 200 25 1 1")"
+expect "and says the window tore" "yes" "$(says "sync 240 200 25 1 1" "TORE")"
+expect "a torn frame fails the control too" "fail" "$(verdict "control 240 200 25 3 1")"
+expect "and says so there too" "yes" "$(says "control 240 200 25 3 1" "TORE")"
+
+echo
 echo "the control — the client moves its bubble a frame late"
 expect "a frame off is the control's pass" "pass" "$(verdict "control 240 200 25 3 0")"
 expect "no frame off is the control's failure" "fail" "$(verdict "control 240 200 25 0 0")"

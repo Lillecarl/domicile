@@ -284,18 +284,18 @@ bool DeskFocusOwner::TakeKey(const KeyEvent& event) {
   bool taken = decision.route != WindowKeys::Route::kPage;
   // A release or a repeat goes to the document that heard the press, as a
   // window's does. One the focus left heard of that as a blur, so it goes
-  // nowhere.
+  // nowhere. So does one whose press no document heard: a window's key that
+  // FocusLeft let go when a page click took Aura's focus from the shell.
   if (!taken) {
     const uint64_t target = client_->KeyTarget();
-    if (pressed && key.repeat) {
+    if (pressed && !key.repeat) {
+      page_keys_[key.keycode] = target;
+    } else {
       auto down = page_keys_.find(key.keycode);
       taken = down == page_keys_.end() || down->second != target;
-    } else if (pressed) {
-      page_keys_[key.keycode] = target;
-    } else if (auto down = page_keys_.find(key.keycode);
-               down != page_keys_.end()) {
-      taken = down->second != target;
-      page_keys_.erase(down);
+      if (!pressed && down != page_keys_.end()) {
+        page_keys_.erase(down);
+      }
     }
   }
   if (pressed) {

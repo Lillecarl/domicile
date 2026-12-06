@@ -407,11 +407,19 @@ class Nest:
             "XDG_DATA_HOME": str(scratch / "data"),
             "XDG_STATE_HOME": str(scratch / "state"),
         }
+        # The caller's RUST_LOG is dropped above; this one is asked for.
+        if rust_log := os.environ.get("FOCUS_SEAT_RUST_LOG"):
+            self.env["RUST_LOG"] = rust_log
         # The CLI's devtools is refused while the desk is locked; this port is not.
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.cdp_port = probe.getsockname()[1]
-        self.env["DOMICILE_ENGINE_ARGS"] = f"--remote-debugging-port={self.cdp_port}"
+        self.env["DOMICILE_ENGINE_ARGS"] = " ".join(
+            [
+                f"--remote-debugging-port={self.cdp_port}",
+                os.environ.get("FOCUS_SEAT_ENGINE_ARGS", ""),
+            ]
+        ).strip()
         self.desk_log = scratch / "desk.log"
         self.desk = subprocess.Popen(
             ["dbus-run-session", "--", str(domicile / "bin" / "domicile"), str(shell)],

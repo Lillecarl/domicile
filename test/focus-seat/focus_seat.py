@@ -304,6 +304,8 @@ class Nest:
         )
         self.targets: list[Target] = []
         self.natives: list[Native] = []
+        self.agent: subprocess.Popen[str] | None = None
+        self.session = ""
         self.server = PageServer(("127.0.0.1", 0), PageHandler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.sock = self.wait_for_socket()
@@ -374,9 +376,7 @@ class Nest:
         ).stdout
 
     def focused(self) -> list[str]:
-        listed = json.loads(self.cli("list-windows", "--json"))
-        windows = listed if isinstance(listed, list) else listed.get("windows", [])
-        return [w["title"] for w in windows if w.get("focused")]
+        return [str(w["title"]) for w in self.windows() if w.get("focused")]
 
     def open_native(self, title: str, *flags: str) -> Native:
         process = subprocess.Popen(
@@ -403,7 +403,79 @@ class Nest:
             raise TimeoutError("the page did not load")
         return page
 
+    def shell_boxes(self, roles: tuple[str, ...]) -> dict[str, list[float]]:
+        """The shell's elements of `roles`, by accessible name: their quads."""
+        tree = json.loads(
+            self.cli(
+                "devtools", "--window", "shell", "Accessibility.getFullAXTree", "{}"
+            )
+        )
+        boxes: dict[str, list[float]] = {}
+        for node in tree.get("nodes", []):
+            if node.get("ignored") or node.get("role", {}).get("value") not in roles:
+                continue
+            quads = json.loads(
+                self.cli(
+                    "devtools",
+                    "--window",
+                    "shell",
+                    "DOM.getContentQuads",
+                    json.dumps({"backendNodeId": node["backendDOMNodeId"]}),
+                )
+            ).get("quads")
+            if quads:
+                boxes[node.get("name", {}).get("value", "")] = quads[0]
+        return boxes
+
+    def let_agent_in(self) -> str:
+        """An agent session, allowed in the desk's dialog by a seat click."""
+        if self.agent is not None:
+            return self.session
+        # stdin stays open: the agent is in until it ends.
+        self.agent = subprocess.Popen(
+            [str(self.domicile / "bin" / "domicile"), "agent", "focus-seat"],
+            env=self.env | {"DOMICILE_SOCK": str(self.sock)},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=(self.scratch / "agent.log").open("w"),
+            text=True,
+        )
+        deadline = time.monotonic() + 10
+        boxes: dict[str, list[float]] = {}
+        while "Allow" not in boxes and time.monotonic() < deadline:
+            # The dialog draws in the shell; there is no event to wait on.
+            boxes = self.shell_boxes(("button", "checkbox"))
+            time.sleep(0.2)
+        # Allow stays disabled until a reach is ticked. Ticking the whole
+        # desktop hides the per-window rows, so Allow moves: read it again.
+        for name in ("The whole desktop, with pointer and keyboard", "Allow"):
+            box = boxes.get(name)
+            if box is None:
+                raise TimeoutError(f"no {name!r} to let the agent in: {sorted(boxes)}")
+            self.emulate(
+                point_to((box[0] + box[2]) / 2, (box[1] + box[5]) / 2),
+                button(True),
+                button(False),
+            )
+            time.sleep(0.5)
+            boxes = self.shell_boxes(("button", "checkbox"))
+        if self.agent.stdout is None:
+            raise RuntimeError("the agent started without a stdout pipe")
+        said = self.agent.stdout.readline()
+        if not said:
+            raise RuntimeError(
+                f"the agent was not let in; see {self.scratch}/agent.log"
+            )
+        self.session = str(json.loads(said)["session"])
+        return self.session
+
+    def windows(self) -> list[dict[str, object]]:  # list-windows --json entries
+        listed = json.loads(self.cli("list-windows", "--json"))
+        return listed if isinstance(listed, list) else listed.get("windows", [])
+
     def close(self) -> None:
+        if self.agent is not None:
+            self.agent.terminate()
         for target in self.targets:
             lines = "".join(f"{line.at:.3f} {line.text}\n" for line in target.lines)
             (self.scratch / f"{target.title}.log").write_text(lines)
@@ -474,24 +546,7 @@ def find_chrome(
     nest: Nest, targets: list[Target], width: int, height: int
 ) -> dict[str, tuple[int, int]]:
     """Points on the shell that no window covers: bar, bar button, gap."""
-    tree = json.loads(
-        nest.cli("devtools", "--window", "shell", "Accessibility.getFullAXTree", "{}")
-    )
-    boxes: dict[str, list[float]] = {}
-    for node in tree.get("nodes", []):
-        if node.get("role", {}).get("value") not in ("button", "group"):
-            continue
-        quads = json.loads(
-            nest.cli(
-                "devtools",
-                "--window",
-                "shell",
-                "DOM.getContentQuads",
-                json.dumps({"backendNodeId": node["backendDOMNodeId"]}),
-            )
-        ).get("quads")
-        if quads:
-            boxes[node.get("name", {}).get("value", "")] = quads[0]
+    boxes = nest.shell_boxes(("button", "group"))
     # The current workspace's button: a press on it changes nothing.
     workspace = boxes.get("1")
     if workspace is None:
@@ -782,6 +837,39 @@ def while_inhibited(run: Run) -> str:
     return ""
 
 
+def agent_exec(run: Run) -> str:
+    """A has the keys and the person types; an agent's exec opens a window
+    `delay` ms in. Every key lands in A, and A keeps the keyboard."""
+    session = run.nest.let_agent_in()
+    # Allowing the agent was a press on the shell's dialog: give A the keys again.
+    run.start()
+    typing = threading.Thread(
+        target=run.nest.emulate,
+        args=(text("x"), wait(200), text("y"), wait(200), text("z")),
+    )
+    typing.start()
+    time.sleep(run.delay / 1000)
+    run.nest.cli(
+        "exec", "--agent", session, str(run.nest.test_client), "--title", "focus-agent"
+    )
+    typing.join()
+    deadline = time.monotonic() + 10
+    opened: list[str] = []
+    while not opened and time.monotonic() < deadline:
+        # The window maps on its own time; nothing here hears it.
+        opened = [
+            str(w["id"]) for w in run.nest.windows() if w["title"] == "focus-agent"
+        ]
+        time.sleep(0.2)
+    run.nest.emulate(text("q"))
+    time.sleep(SETTLE_S)
+    why = "" if opened else "the agent's window never opened"
+    why = why or run.keys_stay_in_a("xyzq")
+    for window in opened:
+        run.nest.cli("close-window", "--window", window)
+    return why
+
+
 SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "press-then-type": press_then_type,
     "type-while-pressed": type_while_pressed,
@@ -793,10 +881,12 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "menu-press-out": menu_press_out,
     "inhibited-chord": inhibited_chord,
     "while-inhibited": while_inhibited,
+    "agent-exec": agent_exec,
 }
 MENU: Final = frozenset({"menu-keys", "menu-press-out"})
 INHIBIT: Final = frozenset({"inhibited-chord", "while-inhibited"})
-PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT
+AGENT: Final = frozenset({"agent-exec"})
+PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT - AGENT
 
 
 @dataclasses.dataclass(frozen=True)
@@ -840,6 +930,7 @@ SETUPS: Final = {
     ),
     "menu": Setup((MENU_WINDOW, NATIVE_B), {"menu->native": (0, 1)}, MENU),
     "menu-page": Setup((MENU_WINDOW, PAGE_WINDOW), {"menu->page": (0, 1)}, MENU),
+    "agent": Setup((NATIVE_A, NATIVE_B), {"native+agent": (0, 1)}, AGENT),
     "inhibit": Setup((INHIBIT_WINDOW, NATIVE_B), {"inhibit->native": (0, 1)}, INHIBIT),
 }
 

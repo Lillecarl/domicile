@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Fri, 6 Nov 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a webview's mouse back and forward buttons step its history
+
+The mouse's back and forward buttons did nothing in a <webview>. A
+webview's widget acks its input to the shell's WebContents, its
+delegate, whose HandleMouseEvent steps the outermost page: the shell's,
+which has no history.
+
+On a side button's release the renderer did not consume, the widget
+now steps the page it draws, or the nearest one out from it that can,
+and never the outermost when it draws an inner page. A page that is
+outermost itself is left to HandleMouseEvent as before. A page that
+calls preventDefault() on the button still keeps it.
+---
+ content/browser/renderer_host/render_widget_host_impl.cc | 38 +++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 37 insertions(+), 1 deletions(-)
+
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index 34a106a..c6bb303 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -98,6 +98,7 @@
+ #include "content/browser/scheduler/browser_ui_thread_scheduler.h"
+ #include "content/browser/security/cpsp/child_process_security_policy_impl.h"
+ #include "content/browser/storage_partition_impl.h"
++#include "content/browser/web_contents/web_contents_impl.h"
+ #include "content/common/content_constants_internal.h"
+ #include "content/common/features.h"
+ #include "content/common/frame.mojom.h"
+@@ -2876,6 +2877,41 @@
+   }
+ }
+ 
++namespace {
++
++// Domicile: a <webview>'s widget acks to the shell's WebContents, its
++// delegate, which would step the outermost page: the shell's, with no
++// history. The page `frame_tree` draws steps instead, or the nearest one out
++// from it that can, never the outermost when it draws an inner one. False
++// leaves the event to the delegate: not a side button's release, or a page
++// that is outermost itself.
++bool DomicileStepHistory(FrameTree* frame_tree,
++                         const blink::WebMouseEvent& event) {
++  const bool back = event.button == blink::WebPointerProperties::Button::kBack;
++  if (event.GetType() != blink::WebInputEvent::Type::kMouseUp ||
++      !(back ||
++        event.button == blink::WebPointerProperties::Button::kForward) ||
++      !frame_tree) {
++    return false;
++  }
++  WebContentsImpl* drawn =
++      WebContentsImpl::FromFrameTreeNode(frame_tree->root());
++  if (!drawn || !drawn->GetOuterWebContents()) {
++    return false;
++  }
++  for (WebContentsImpl* contents = drawn; contents->GetOuterWebContents();
++       contents = contents->GetOuterWebContents()) {
++    NavigationControllerImpl& controller = contents->GetController();
++    if (back ? controller.CanGoBack() : controller.CanGoForward()) {
++      back ? controller.GoBack() : controller.GoForward();
++      break;
++    }
++  }
++  return true;
++}
++
++}  // namespace
++
+ void RenderWidgetHostImpl::OnMouseEventAck(
+     const input::MouseEventWithLatencyInfo& mouse_event,
+     blink::mojom::InputEventResultSource ack_source,
+@@ -2891,7 +2927,7 @@
+   // by the renderer. eg. Back/Forward mouse buttons.
+   if (delegate_ &&
+       ack_result != blink::mojom::InputEventResultState::kConsumed &&
+-      !IsHidden()) {
++      !IsHidden() && !DomicileStepHistory(frame_tree_, mouse_event.event)) {
+     delegate_->HandleMouseEvent(mouse_event.event);
+   }
+ }
+-- 
+2.49.0
+

@@ -336,6 +336,7 @@ class Nest:
         )
         self.targets: list[Target] = []
         self.natives: list[Native] = []
+        self.monitors: list[subprocess.Popen[str]] = []
         self.agent: subprocess.Popen[str] | None = None
         self.session = ""
         self.server = PageServer(("127.0.0.1", 0), PageHandler)
@@ -409,6 +410,37 @@ class Nest:
         if done.returncode != 0:
             raise RuntimeError(f"domicile {' '.join(args)}: {done.stderr.strip()}")
         return done.stdout
+
+    def add_monitor(self, name: str, size: str) -> None:
+        """A virtual monitor, placed right of the last; it goes with the nest."""
+        # Refused for a while after the desk answers, until the engine reports
+        # its monitors; nothing announces that, so try again.
+        deadline = time.monotonic() + STARTUP_S
+        why = ""
+        while time.monotonic() < deadline:
+            monitor = subprocess.Popen(
+                [str(self.domicile / "bin" / "domicile"), "monitor", name, size],
+                env=self.env | {"DOMICILE_SOCK": str(self.sock)},
+                # The monitor stays while its stdin is open.
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            if monitor.stdout is not None and monitor.stdout.readline():
+                self.monitors.append(monitor)
+                return
+            why = monitor.communicate()[1].strip()
+            time.sleep(0.5)
+        raise TimeoutError(f"domicile monitor {name} {size} added nothing: {why}")
+
+    def display_at(self, x: float, y: float) -> str:
+        """The name of the display that shows desk point x, y."""
+        for display in json.loads(self.cli("list-displays", "--json")):
+            (left, top), (width, height) = display["position"], display["size"]
+            if left <= x < left + width and top <= y < top + height:
+                return str(display["name"])
+        raise RuntimeError(f"no display shows {x}, {y}")
 
     def focused(self) -> list[str]:
         return [str(w["title"]) for w in self.windows() if w.get("focused")]
@@ -541,6 +573,9 @@ class Nest:
             (self.scratch / f"{target.title}.log").write_text(lines)
         for window in self.natives:
             window.process.terminate()
+        for monitor in self.monitors:
+            if monitor.stdin is not None:
+                monitor.stdin.close()
         self.server.shutdown()
         with contextlib.suppress(ProcessLookupError):
             os.killpg(self.desk.pid, signal.SIGTERM)
@@ -875,6 +910,40 @@ def repeat_move(run: Run) -> str:
     focused = run.nest.focused()
     if focused != [b.title]:
         return f"desk says {focused} has the keyboard"
+    return ""
+
+
+# The center of the shell's focused text field, or null.
+FOCUSED_FIELD: Final = """(() => {
+  const e = document.activeElement;
+  if (!(e instanceof HTMLInputElement)) return null;
+  const r = e.getBoundingClientRect();
+  return [r.x + r.width / 2, r.y + r.height / 2];
+})()"""
+
+
+def address_key(run: Run) -> str:
+    """The page has the keys, on its own display: Ctrl+L focuses an address
+    field on the bar of that display (domicile-svelte#72).
+
+    When A is the native, a press on the page gives it the keys first.
+    """
+    page = run.a if isinstance(run.a, Page) else run.b
+    if page is run.b:
+        run.nest.emulate(
+            point_to(*run.at(page)), button(True), button(False), wait(run.delay)
+        )
+    run.nest.emulate(*chord("Control_L", "l", 0))
+    time.sleep(SETTLE_S)
+    field = run.nest.shell_eval(FOCUSED_FIELD)
+    run.nest.emulate(key("Escape", True), key("Escape", False))
+    time.sleep(SETTLE_S)
+    if not isinstance(field, list):
+        return "Ctrl+L focused no field in the shell"
+    x, y = (float(n) for n in field)  # pyright: ignore[reportUnknownVariableType]
+    wanted, got = run.nest.display_at(*run.at(page)), run.nest.display_at(x, y)
+    if got != wanted:
+        return f"Ctrl+L focused a field on display {got}, the page is on {wanted}"
     return ""
 
 
@@ -1248,6 +1317,7 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "close-focused": close_focused,
     "lock-typing": lock_typing,
     "dialog-close": dialog_close,
+    "address-key": address_key,
     "agent-exec": agent_opens(None, weston=False),
     "agent-workspace": agent_opens("9", weston=True),
 }
@@ -1255,7 +1325,16 @@ MENU: Final = frozenset({"menu-keys", "menu-press-out"})
 INHIBIT: Final = frozenset({"inhibited-chord", "while-inhibited"})
 AGENT: Final = frozenset({"agent-exec", "agent-workspace"})
 LOCK: Final = frozenset({"lock-typing"})
-PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT - AGENT - LOCK
+ADDRESS: Final = frozenset({"address-key"})
+PLAIN: Final = frozenset(SCENARIOS) - MENU - INHIBIT - AGENT - LOCK - ADDRESS
+# Cases on two displays: those that need only the two windows.
+DISPLAYS: Final = ADDRESS | {
+    "press-then-type",
+    "type-while-pressed",
+    "held-modifier",
+    "repeat-move",
+    "window-scroll",
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1282,6 +1361,8 @@ class Setup:
     windows: tuple[Window, Window]
     pairs: dict[str, tuple[int, int]]
     scenarios: frozenset[str]
+    # With 2, the second window moves to the right display.
+    displays: int = 1
 
 
 NATIVE_A: Final = Window("focus-a")
@@ -1306,6 +1387,12 @@ SETUPS: Final = {
         LOCK,
     ),
     "inhibit": Setup((INHIBIT_WINDOW, NATIVE_B), {"inhibit->native": (0, 1)}, INHIBIT),
+    "displays": Setup(
+        (NATIVE_A, PAGE_WINDOW),
+        {"native->page/2": (0, 1), "page/2->native": (1, 0)},
+        DISPLAYS,
+        displays=2,
+    ),
 }
 
 
@@ -1382,10 +1469,22 @@ def main() -> int:
         if not wanted & set(setup.pairs) or not scenarios:
             continue
         with nest_from(arguments, name) as nest:
+            if setup.displays > 1:
+                for display in range(setup.displays):
+                    nest.add_monitor(f"display-{display}", arguments.size)
+                time.sleep(1)
             windows = [window.open(nest) for window in setup.windows]
             time.sleep(1)
-            points = find_points(nest, windows, width, height)
-            points |= find_chrome(nest, windows, width, height)
+            if setup.displays > 1:
+                # The last window opened has the keys: move it.
+                nest.cli("send-shell", "move-to-screen", "right")
+                time.sleep(SETTLE_S)
+                points = find_points(nest, windows, width * setup.displays, height)
+                if points[windows[1].title][0] < width:
+                    raise RuntimeError(f"{windows[1].title} stayed on display 0")
+            else:
+                points = find_points(nest, windows, width, height)
+                points |= find_chrome(nest, windows, width, height)
             log(f"{name}: windows at {points}")
             for scenario in scenarios:
                 for pair, (a, b) in setup.pairs.items():

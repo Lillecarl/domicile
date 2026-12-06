@@ -50,6 +50,14 @@ class DeskFocusOwner {
                          uint32_t keycode,
                          bool down,
                          bool delivered) = 0;
+    // A press of key `key` goes to the shell's own document, which may answer
+    // it by asking for the keys. The client asks the shell's renderer for a
+    // mark after the key, and calls `EventHandled(key)` once the page says
+    // it: the page's asks for the key come before.
+    virtual void MarkShellKey(DeskFocus::Serial key) = 0;
+    // Which of the page's documents a key for the page goes to now: the
+    // shell's, or a guest's. Any number that tells them apart.
+    virtual uint64_t KeyTarget() = 0;
     // Whether the browser holds pointer input for the shell's renderer that
     // it has not sent, or not had acknowledged. A key waits for it: the shell
     // forwards that input to a window, and the window must hear it first.
@@ -93,6 +101,19 @@ class DeskFocusOwner {
 
   // The shell's page shows `window` nowhere any more.
   void LeftPage(const std::string& window);
+
+  // The shell hears event `serial` of the compositor's: a window opened or
+  // closed. The keys after it wait until the shell handled it.
+  void ShellEvent(DeskFocus::Serial serial);
+  // The shell claimed the chord of the key that is going now. The keys after
+  // it wait until the shell handled the chord. Returns the chord's serial.
+  DeskFocus::Serial ChordClaimed();
+  // The shell handled event `serial`, and asked for the keys before it if it
+  // moves them.
+  void EventHandled(DeskFocus::Serial serial);
+  // The shell has not handled event `serial` in the time it gets. The keys go
+  // on as if it had, so a shell that hangs holds no key for long.
+  void EventOverdue(DeskFocus::Serial serial);
 
   // content::DomicileFocusOwner, with the landed WebContents already told
   // apart.
@@ -142,6 +163,8 @@ class DeskFocusOwner {
   // DeskFocus let `key` go. It goes now, or waits for the input before it.
   void Release(DeskFocus::KeyId key);
   void Send(DeskFocus::KeyId key);
+  // The key going now is an event the shell handles: the keys after it wait.
+  DeskFocus::Serial HoldAfterKey();
   // Each window hears every key it holds come up.
   void LetGo();
 
@@ -169,6 +192,8 @@ class DeskFocusOwner {
   // it wait for PressFinished.
   std::optional<DeskFocus::KeyId> after_landing_;
   bool landing_ = false;
+  // Whether Send runs a key now. The loop that called it pumps after.
+  bool sending_ = false;
   // The presses on the shell that wait for its renderer's ack, and what it
   // answered of them.
   std::map<uint64_t, DeskFocus::ShellAnswer> answering_;
@@ -176,6 +201,8 @@ class DeskFocusOwner {
   bool locked_ = false;
   // Whether the last key press went past the page, so its character does.
   bool char_taken_ = false;
+  // The document each key held down on the page went to (Client::KeyTarget).
+  std::map<uint32_t, uint64_t> page_keys_;
   // The window that has the compositor's keyboard now, or empty for the
   // shell: by what the owner sent and what the compositor said, as each
   // arrived.

@@ -15,6 +15,11 @@ Ground truth, per window:
   with a synchronous request per event, so the order it reports is the order
   the page saw.
 
+With `--wf-recorder BIN`, each nest records every display to
+`video-NAME.mkv` over wlr-screencopy, and `timeline.txt` lists every action
+and window event on the video's clock: a moment in the video finds what the
+run did and what the windows heard then (#34).
+
     focus_seat.py --domicile DIR --test-client BIN --shell SHELL.js [SCENARIO...]
 
 Prints one JSON line per case on stdout; exit 1 when any case fails.
@@ -48,6 +53,17 @@ if TYPE_CHECKING:
 
 DELAYS_MS: Final = (0, 5, 50, 300)
 SETTLE_S: Final = 0.4
+# From starting wf-recorder to its first frame, which is its video's zero.
+# Measured on a nest: a window that mapped 1.500 s after the start showed at
+# 1.470 s in the video.
+VIDEO_LAG_S: Final = 0.03
+PLACEHOLDER_DISPLAY: Final = "domicile-0"
+# Events too frequent to read in a timeline or a verdict's evidence.
+NOISE: Final = ("motion(", "frame()", "relative_motion", ".release()")
+# CLI commands that only read: left out of the timeline.
+READS: Final = frozenset(
+    {"list-windows", "list-displays", "devtools", "status", "screenshot"}
+)
 STARTUP_S: Final = 90.0
 # Evdev codes on the default (us) keymap, as a native window reports them.
 EVDEV_NAMES: Final = {
@@ -106,6 +122,16 @@ def log(message: str) -> None:
     print(f"focus-seat: {message}", file=sys.stderr, flush=True)
 
 
+def noisy(text: str) -> bool:
+    return any(n in text for n in NOISE)
+
+
+def clock(seconds: float) -> str:
+    """`seconds` as a video player shows it: MM:SS.mmm, negative before it."""
+    minutes, rest = divmod(abs(seconds), 60)
+    return f"{'-' if seconds < 0 else ''}{int(minutes):02d}:{rest:06.3f}"
+
+
 @dataclasses.dataclass
 class Line:
     at: float
@@ -150,8 +176,7 @@ class Target:
             )
 
     def evidence(self, mark: int) -> list[str]:
-        noise = ("motion(", "frame()", "relative_motion", ".release()")
-        return [line for line in self.since(mark) if not any(n in line for n in noise)]
+        return [line for line in self.since(mark) if not noisy(line)]
 
     # What each kind of window reports, in common terms.
     gained: re.Pattern[str]
@@ -345,6 +370,11 @@ class Nest:
         self.targets: list[Target] = []
         self.natives: list[Native] = []
         self.monitors: list[subprocess.Popen[str]] = []
+        # What the run did, for the timeline: requests, commands, notes.
+        self.actions: list[Line] = []
+        self.recorders: dict[str, subprocess.Popen[str]] = {}
+        # The timeline's zero: the first video's first frame, or the start.
+        self.zero = time.monotonic()
         self.agent: subprocess.Popen[str] | None = None
         self.session = ""
         self.server = PageServer(("127.0.0.1", 0), PageHandler)
@@ -405,9 +435,70 @@ class Nest:
     def emulate(
         self, *steps: dict[str, object]
     ) -> None:  # EmulatedInput, as the CLI sends it
+        self.note(f"emulate {json.dumps(list(steps), separators=(',', ':'))}")
         self.ask_at(self.sock, {"type": "emulate", "input": list(steps)})
 
+    def note(self, text: str) -> None:
+        self.actions.append(Line(time.monotonic(), text))
+
+    def since_zero(self, at: float) -> float:
+        return round(at - self.zero, 3)
+
+    def record(self, wf_recorder: Path) -> None:
+        """Record every display, each to its own video, until the nest closes."""
+
+        # The desk starts on one placeholder output until the engine describes
+        # its displays (`Screens::nested`); a recorder asked for it finds none.
+        def described() -> bool:
+            return all(
+                d["name"] != PLACEHOLDER_DISPLAY
+                for d in json.loads(self.cli("list-displays", "--json"))
+            )
+
+        if not until(described, STARTUP_S):
+            raise TimeoutError("the desk never described its displays")
+        for display in json.loads(self.cli("list-displays", "--json")):
+            name = str(display["name"])
+            started = time.monotonic()
+            self.recorders[name] = subprocess.Popen(
+                [
+                    str(wf_recorder),
+                    "-o",
+                    name,
+                    "-y",
+                    "-f",
+                    str(self.scratch / f"video-{name}.mkv"),
+                ],
+                env=self.env | {"WAYLAND_DISPLAY": self.wayland},
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=(self.scratch / f"wf-recorder-{name}.log").open("w"),
+                text=True,
+            )
+            if len(self.recorders) == 1:
+                self.zero = started + VIDEO_LAG_S
+            self.note(
+                f"recording {name} from {clock(started + VIDEO_LAG_S - self.zero)}"
+            )
+
+    def timeline(self) -> str:
+        """Every action and window event, oldest first, on the video's clock."""
+        lines = [(line.at, "run", line.text) for line in self.actions]
+        for target in self.targets:
+            with target.changed:
+                lines += [
+                    (line.at, target.title, line.text)
+                    for line in target.lines
+                    if not noisy(line.text)
+                ]
+        return "".join(
+            f"{clock(at - self.zero)}  {source:<16} {text}\n"
+            for at, source, text in sorted(lines, key=lambda line: line[0])
+        )
+
     def cli(self, *args: str) -> str:
+        if args and args[0] not in READS:
+            self.note(f"domicile {' '.join(args)}")
         done = subprocess.run(
             [str(self.domicile / "bin" / "domicile"), *args],
             env=self.env | {"DOMICILE_SOCK": str(self.sock)},
@@ -576,6 +667,15 @@ class Nest:
     def close(self) -> None:
         if self.agent is not None:
             self.agent.terminate()
+        for name, recorder in self.recorders.items():
+            # SIGINT ends the file cleanly; a killed recorder leaves it unplayable.
+            recorder.send_signal(signal.SIGINT)
+            try:
+                recorder.wait(10)
+            except subprocess.TimeoutExpired:
+                log(f"wf-recorder for {name} did not stop: killed")
+                recorder.kill()
+        (self.scratch / "timeline.txt").write_text(self.timeline())
         for target in self.targets:
             lines = "".join(f"{line.at:.3f} {line.text}\n" for line in target.lines)
             (self.scratch / f"{target.title}.log").write_text(lines)
@@ -685,6 +785,8 @@ class Case:
     why: str
     # Per-window event lines and the desk's focus, for the report.
     evidence: dict[str, list[str]]
+    # When the case started, in seconds on the video's and timeline's clock.
+    at_s: float = 0.0
 
 
 @dataclasses.dataclass
@@ -701,9 +803,12 @@ class Run:
     marks: dict[str, int] = dataclasses.field(default_factory=dict)
     # A's log before the press that gave it the keys: that press opens a menu.
     started: int = 0
+    began: float = 0.0
 
     def start(self) -> None:
         """Give A the keyboard, then mark both logs."""
+        self.began = time.monotonic()
+        self.nest.note(f"case {self.scenario} {self.pair} {self.delay}ms")
         mark = self.started = self.a.mark()
         self.nest.emulate(
             point_to(*self.points[self.a.title]), button(True), button(False)
@@ -723,7 +828,16 @@ class Run:
     def verdict(self, why: str) -> Case:
         evidence = {t.title: t.evidence(self.marks[t.title]) for t in (self.a, self.b)}
         evidence["focused"] = self.nest.focused()
-        return Case(self.scenario, self.pair, self.delay, not why, why, evidence)
+        self.nest.note(f"verdict {'pass' if not why else 'fail: ' + why}")
+        return Case(
+            self.scenario,
+            self.pair,
+            self.delay,
+            not why,
+            why,
+            evidence,
+            self.nest.since_zero(self.began),
+        )
 
     def keys_land_in_b(self, typed: str) -> str:
         wanted = [(c, pressed) for c in typed for pressed in (True, False)]
@@ -1441,6 +1555,9 @@ def main() -> int:
         "--weston", type=Path, help="a weston package, for agent-workspace"
     )
     parser.add_argument(
+        "--wf-recorder", type=Path, help="record each nest's displays with this binary"
+    )
+    parser.add_argument(
         "--shell", type=Path, required=True, help="the shell module the desk serves"
     )
     parser.add_argument(
@@ -1481,6 +1598,8 @@ def main() -> int:
                 for display in range(setup.displays):
                     nest.add_monitor(f"display-{display}", arguments.size)
                 time.sleep(1)
+            if arguments.wf_recorder is not None:
+                nest.record(arguments.wf_recorder)
             windows = [window.open(nest) for window in setup.windows]
             time.sleep(1)
             if setup.displays > 1:

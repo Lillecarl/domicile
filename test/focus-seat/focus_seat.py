@@ -100,6 +100,7 @@ PAGE_KEY: Final = re.compile(r"^key(down|up) (\S+) shift=(true|false)")
 PAGE: Final = """<!doctype html>
 <title>focus-page</title>
 <body style="margin:0;height:100vh;background:#cde">
+<input id="field" aria-label="text field" style="position:fixed;left:8px;bottom:8px;font-size:24px;width:12em">
 <script>
 const send = (what) => {
   const request = new XMLHttpRequest();
@@ -111,6 +112,7 @@ addEventListener("focus", () => send("focus"));
 addEventListener("blur", () => send("blur"));
 addEventListener("keydown", (e) => send(`keydown ${e.key} shift=${e.shiftKey} repeat=${e.repeat}`));
 addEventListener("keyup", (e) => send(`keyup ${e.key} shift=${e.shiftKey}`));
+addEventListener("input", (e) => send(`input ${e.data}`));
 addEventListener("pointermove", () => { if (!inside) { inside = true; send("pointer"); } });
 document.documentElement.addEventListener("pointerleave", () => { inside = false; send("pointerleave"); });
 addEventListener("pointerdown", () => send("pointerdown"));

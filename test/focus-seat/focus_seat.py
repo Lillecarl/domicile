@@ -68,6 +68,9 @@ KEYS_ENTER: Final = re.compile(r"^wl_keyboard@\d+\.enter\(")
 KEYS_LEFT: Final = re.compile(r"^wl_keyboard@\d+\.keys_left\(")
 MODIFIERS: Final = re.compile(r"^wl_keyboard@\d+\.modifiers\(\d+, (\d+),")
 POINTER_SEEN: Final = re.compile(r"^wl_pointer@\d+\.(enter|motion)\(")
+DIALOG_OPENED: Final = re.compile(r"^xdg_toplevel@\d+\.opened\((wl_surface@\d+)\)$")
+DIALOG_CLOSED: Final = re.compile(r"^xdg_toplevel@\d+\.closed$")
+KEYS_ENTER_ON: Final = re.compile(r"^wl_keyboard@\d+\.enter\((wl_surface@\d+)\)$")
 APP_SOCKET: Final = re.compile(r"^wayland-\d+$")
 MENU_OPENED: Final = re.compile(r"\.opened\(")
 POPUP_DONE: Final = re.compile(r"\.popup_done\(\)$")
@@ -938,6 +941,68 @@ def keys_in_one(run: Run, typed: str) -> str:
     return ""
 
 
+def dialog_close(run: Run) -> str:
+    """A has the keys; a window P opens with a dialog (`set_parent`), which
+    takes them. The desk closes the dialog, and `delay` ms later x y z reach
+    P's window, which the desk names. Neither A nor B hears a key."""
+    title = f"focus-dialog-{run.delay}-{len(run.nest.natives)}"
+    parent = run.nest.open_native(title, "--dialog")
+    try:
+        return dialog_closes(run, parent)
+    finally:
+        for window in run.nest.windows():
+            if str(window.get("title", "")).startswith(title):
+                # The dialog may go between the listing and the close.
+                with contextlib.suppress(RuntimeError):
+                    run.nest.cli("close-window", "--window", str(window["id"]))
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            parent.process.wait(5)
+        # The strip slides B in after P closes; the next case's press waits.
+        time.sleep(SETTLE_S)
+
+
+def dialog_closes(run: Run, parent: Native) -> str:
+    title = parent.title
+    if not parent.wait_for(DIALOG_OPENED, 0, 5):
+        return f"{title} opened no dialog"
+    opened = next(m for line in parent.since(0) if (m := DIALOG_OPENED.match(line)))
+    dialog_surface = opened.group(1)
+
+    def entered() -> list[str]:
+        return [
+            m.group(1) for line in parent.since(0) if (m := KEYS_ENTER_ON.match(line))
+        ]
+
+    if not until(lambda: dialog_surface in entered(), 5):
+        return f"the dialog never got the keys: entered {entered()}"
+    time.sleep(SETTLE_S)
+    ids = [
+        str(w["id"]) for w in run.nest.windows() if w.get("title") == f"{title} dialog"
+    ]
+    if len(ids) != 1:
+        return f"{len(ids)} windows titled {title} dialog"
+    mark = parent.mark()
+    run.nest.cli("close-window", "--window", ids[0])
+    if not parent.wait_for(DIALOG_CLOSED, mark, 5):
+        return "the dialog did not close on close-window"
+    run.nest.emulate(wait(run.delay), text("xyz"))
+    time.sleep(SETTLE_S)
+    got = parent.keys(mark)
+    stray = {t.title: t.keys(run.marks[t.title]) for t in (run.a, run.b)}
+    focused = run.nest.focused()
+    last = entered()[-1]
+    if any(stray.values()):
+        return f"keys left {title}: {stray}"
+    wanted = [(c, pressed) for c in "xyz" for pressed in (True, False)]
+    if got != wanted:
+        return f"{title} got {got}, wanted {wanted}"
+    if last == dialog_surface:
+        return f"the keys went to the closed dialog's surface {last}"
+    if focused != [title]:
+        return f"desk says {focused} has the keyboard"
+    return ""
+
+
 UNLOCK: Final = (
     '(() => { const f = document.querySelector("[aria-label=Locked] form");'
     ' if (!f) return "no form"; const i = f.querySelector("input");'
@@ -1080,6 +1145,7 @@ SCENARIOS: Final[dict[str, Callable[[Run], str]]] = {
     "workspace-key": workspace_key,
     "close-focused": close_focused,
     "lock-typing": lock_typing,
+    "dialog-close": dialog_close,
     "agent-exec": agent_opens(None, weston=False),
     "agent-workspace": agent_opens("9", weston=True),
 }

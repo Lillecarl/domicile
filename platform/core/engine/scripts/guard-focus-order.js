@@ -169,12 +169,6 @@ export const HostShell = (_root, desktop) => {
     term.remove();
     say("removed");
   };
-  // The shell says a press on its text field is for `term` after all, so
-  // `term` keeps the keyboard.
-  window.keepTerm = () => {
-    term.addEventListener("domicile-focus-release-requested", (event) => event.preventDefault());
-    say("keeping");
-  };
 
   let loaded = false;
   let said = false;

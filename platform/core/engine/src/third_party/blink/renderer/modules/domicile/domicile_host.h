@@ -731,6 +731,12 @@ class MODULES_EXPORT DomicileHost final
            const char* type,
            const String& app_id,
            std::optional<Element*> pressed);
+  // Ask's dispatch, cancelable or not.
+  bool Dispatch(Element& target,
+                const char* type,
+                const String& app_id,
+                std::optional<Element*> pressed,
+                bool cancelable);
   // Dispatch the bubbling `type` on the <app> showing `app_id`, if there is
   // one, with `{appId}` as its detail.
   void Tell(const String& app_id, const char* type);

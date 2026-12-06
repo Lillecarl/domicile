@@ -1,10 +1,6 @@
 /// <reference types="@domicile-desktop/sdk-react/elements" />
 
-import type { AppFocusReleaseRequest } from "@domicile-desktop/sdk/app-element";
-import {
-  APP_FOCUS_RELEASE_REQUESTED_EVENT,
-  APP_FOCUS_REQUESTED_EVENT,
-} from "@domicile-desktop/sdk/app-element";
+import { APP_FOCUS_REQUESTED_EVENT } from "@domicile-desktop/sdk/app-element";
 import type { Domicile } from "@domicile-desktop/sdk/desktop/desktop";
 import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { WindowState } from "@domicile-desktop/sdk/window-state";
@@ -21,7 +17,6 @@ import { SlidingScreen } from "./sliding-screen";
 import { useLowered } from "./useLowered";
 import type { Settler } from "./useSettling";
 import { UPRIGHT, useSettling } from "./useSettling";
-import { appWindowId } from "./window";
 import type { WindowMotion } from "./window-motion";
 import { isLeaving, isMoving, isSlidingIn } from "./window-motion";
 import {
@@ -289,35 +284,6 @@ export const AppWindow = ({
       };
     }
   }, [element]);
-
-  // The engine gives the keyboard to the page for a press off every `<app>`.
-  // Cancels that for presses on this window's own chrome (title bar, grab
-  // sheet), found by its `data-window` attribute, so dragging a window keeps
-  // its keyboard.
-  //
-  // Compares the attribute rather than building a selector from the id,
-  // since a client-chosen id with a quote would make the selector throw.
-  useEffect(() => {
-    if (element === null) {
-      return undefined;
-    } else {
-      const releasing = (event: Event) => {
-        const { pressed } = (event as CustomEvent<AppFocusReleaseRequest>)
-          .detail;
-        const chrome = pressed?.closest("[data-window]");
-        if (chrome?.getAttribute("data-window") === appWindowId(appId)) {
-          event.preventDefault();
-        }
-      };
-      element.addEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, releasing);
-      return () => {
-        element.removeEventListener(
-          APP_FOCUS_RELEASE_REQUESTED_EVENT,
-          releasing,
-        );
-      };
-    }
-  }, [appId, element]);
 
   // The box's motion and shuffle, which its popups play too.
   const moved =

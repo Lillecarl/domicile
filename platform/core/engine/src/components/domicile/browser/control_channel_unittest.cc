@@ -1124,14 +1124,15 @@ TEST_F(ControlChannelTest, AKeyWaitsForTheMarkOfThePointerInputBeforeIt) {
   control_.FlushForTesting();
   EXPECT_EQ(Heard(), kHello);
 
-  ControlChannel* channel = ControlChannel::ForPage(Page{});
-  ASSERT_NE(channel, nullptr);
-  channel->FromOwner(1, base::BindOnce([](ControlChannel* channel) {
-                       channel->SendKey("app-1", 30, true);
-                     }));
-  channel->FromOwner(0, base::BindOnce([](ControlChannel* channel) {
-                       channel->SendFocus("");
-                     }));
+  ControlChannel::QueueFromOwner(
+      Page{}, 1, base::BindOnce([](ControlChannel* channel) {
+        channel->SendKey("app-1", 30, true);
+      }));
+  ControlChannel::QueueFromOwner(
+      Page{}, 0, base::BindOnce([](ControlChannel* channel) {
+        channel->SendFocus("");
+      }));
+  ControlChannel::TakeOwnerSends(Page{});
   control_->PointerButton("app-1", 272, false);
   control_->InputMark(1);
   control_.FlushForTesting();
@@ -1150,13 +1151,35 @@ TEST_F(ControlChannelTest, AKeyWhoseMarkNeverComesGoesInTime) {
   control_.FlushForTesting();
   EXPECT_EQ(Heard(), kHello);
 
-  ControlChannel* channel = ControlChannel::ForPage(Page{});
-  ASSERT_NE(channel, nullptr);
-  channel->FromOwner(7, base::BindOnce([](ControlChannel* channel) {
-                       channel->SendKey("app-1", 30, true);
-                     }));
+  ControlChannel::QueueFromOwner(
+      Page{}, 7, base::BindOnce([](ControlChannel* channel) {
+        channel->SendKey("app-1", 30, true);
+      }));
+  ControlChannel::TakeOwnerSends(Page{});
   EXPECT_EQ(Heard(),
             R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+}
+
+// The page's messages run as they arrive, ahead of a task posted before them:
+// a key the owner queued before the release reached the page goes before the
+// release the page forwards, though the task that would take it has not run.
+TEST_F(ControlChannelTest, AQueuedKeyGoesBeforeThePagesNextMessage) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel::QueueFromOwner(
+      Page{}, 0, base::BindOnce([](ControlChannel* channel) {
+        channel->SendKey("app-1", 30, false);
+      }));
+  control_->PointerButton("app-1", 272, false);
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","keycode":30,"pressed":false,"type":"key"})");
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","button":272,"pressed":false,)"
+            R"("type":"pointer_button"})");
 }
 
 // The owner sends a window's keys from the browser, so the page hears from it

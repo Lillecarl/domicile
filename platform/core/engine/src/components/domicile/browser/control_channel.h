@@ -32,6 +32,7 @@
 #include "components/domicile/browser/system_call.h"
 #include "components/domicile/common/host_lines.h"
 #include "components/domicile/mojom/control_channel.mojom.h"
+#include "mojo/public/cpp/bindings/message.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "net/base/io_buffer.h"
@@ -279,14 +280,26 @@ class ControlChannel : public mojom::ControlChannel {
   void UngrabModifierTap(mojom::TapModifier modifier) override;
 
   // The channel of shell frame `page`, or null. On this channel's sequence
-  // only: the desk's focus owner posts here to reach it.
+  // only.
   static ControlChannel* ForPage(const Page& page);
-  // Runs `send`, from the desk's focus owner, with this channel: after every
-  // send before it, and once the page said `mark` (InputMark), or at once for
-  // 0. A key for a window so reaches it after the pointer input the page
-  // forwarded to windows before the key.
-  void FromOwner(uint64_t mark,
-                 base::OnceCallback<void(ControlChannel*)> send);
+  // From the desk's focus owner, on any thread: runs `send` with the channel
+  // of shell frame `page`, after every send queued before it, and once the
+  // page said `mark` (InputMark), or at once for 0. A key for a window so
+  // reaches it after the pointer input the page forwarded to windows before
+  // the key, and before what the page forwards of the input after it.
+  //
+  // Queued, not posted: the channels' sequence runs a message from the page
+  // as soon as its pipe signals, ahead of tasks posted to it earlier. So the
+  // channel takes the queue before each message from the page, and a release
+  // the page forwards cannot pass a key queued before the browser sent the
+  // release to the page. Post TakeOwnerSends after queuing, for the sends
+  // that no message from the page comes after.
+  static void QueueFromOwner(const Page& page,
+                             uint64_t mark,
+                             base::OnceCallback<void(ControlChannel*)> send);
+  // On the channels' sequence: the newest channel of `page` takes what the
+  // owner queued for it. With no channel, the sends are dropped.
+  static void TakeOwnerSends(const Page& page);
   // From the desk's focus owner, which decided it: gives `app_id` the
   // keyboard, or the shell (empty), and does not tell the owner back.
   void SendFocus(const std::string& app_id);
@@ -330,6 +343,11 @@ class ControlChannel : public mojom::ControlChannel {
   void InputMark(uint64_t mark) override;
 
  private:
+  class OwnerSendsFirst;
+
+  // Takes what the owner queued for this page and runs what may go, unless a
+  // newer channel of the page takes it.
+  void TakeQueuedSends();
   // Runs the owner's sends whose mark the page said, in order.
   void RunOwnerSends();
   // The page did not say the mark the oldest send waits for in time.

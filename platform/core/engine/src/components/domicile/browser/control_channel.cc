@@ -4,6 +4,7 @@
 #include "components/domicile/browser/control_channel.h"
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -22,11 +23,14 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
+#include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
+#include "base/synchronization/lock.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/thread_annotations.h"
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "components/domicile/browser/desk_lock.h"
@@ -88,6 +92,38 @@ DeskFocusSink& DeskFocusSlot() {
 std::vector<ControlChannel*>& LiveChannels() {
   static base::NoDestructor<std::vector<ControlChannel*>> channels;
   return *channels;
+}
+
+// A send the desk's focus owner queued for a page's channel.
+struct OwnerSend {
+  Page page;
+  uint64_t mark = 0;
+  base::OnceCallback<void(ControlChannel*)> send;
+};
+
+// What the owner queued and no channel took yet, oldest first. The owner
+// queues on the UI thread; the channels take on their own sequence.
+struct OwnerSendQueue {
+  base::Lock lock;
+  std::vector<OwnerSend> sends GUARDED_BY(lock);
+};
+
+OwnerSendQueue& QueuedOwnerSends() {
+  static base::NoDestructor<OwnerSendQueue> queue;
+  return *queue;
+}
+
+// Removes and returns the sends queued for `page`, oldest first.
+std::vector<OwnerSend> TakeQueued(const Page& page) {
+  OwnerSendQueue& queue = QueuedOwnerSends();
+  base::AutoLock hold(queue.lock);
+  auto mine = std::stable_partition(
+      queue.sends.begin(), queue.sends.end(),
+      [&](const OwnerSend& each) { return !(each.page == page); });
+  std::vector<OwnerSend> taken(std::make_move_iterator(mine),
+                               std::make_move_iterator(queue.sends.end()));
+  queue.sends.erase(mine, queue.sends.end());
+  return taken;
 }
 
 // Storage for SetSpellcheckSink's callback.
@@ -236,6 +272,21 @@ GestureGrab GestureGrabFromMojo(const mojom::GestureGrab& grab) {
 
 }  // namespace
 
+class ControlChannel::OwnerSendsFirst : public mojo::MessageFilter {
+ public:
+  explicit OwnerSendsFirst(ControlChannel* channel) : channel_(channel) {}
+
+  bool WillDispatch(mojo::Message* message) override {
+    channel_->TakeQueuedSends();
+    return true;
+  }
+
+  void DidDispatchOrReject(mojo::Message* message, bool accepted) override {}
+
+ private:
+  const raw_ptr<ControlChannel> channel_;
+};
+
 ControlChannel::ControlChannel(
     const std::string& socket_path,
     mojo::PendingReceiver<mojom::ControlChannel> receiver,
@@ -260,6 +311,7 @@ ControlChannel::ControlChannel(
       read_buffer_(
           base::MakeRefCounted<net::IOBufferWithSize>(kReadBufferSize)) {
   LiveChannels().push_back(this);
+  receiver_.SetFilter(std::make_unique<OwnerSendsFirst>(this));
   TellDeskFocus({.kind = DeskFocusLine::Kind::kChannelBound});
   // The page going away takes this with it; nothing else owns it.
   receiver_.set_disconnect_handler(
@@ -1861,10 +1913,33 @@ ControlChannel* ControlChannel::ForPage(const Page& page) {
   return nullptr;
 }
 
-void ControlChannel::FromOwner(
+// static
+void ControlChannel::QueueFromOwner(
+    const Page& page,
     uint64_t mark,
     base::OnceCallback<void(ControlChannel*)> send) {
-  owner_sends_.emplace_back(mark, std::move(send));
+  OwnerSendQueue& queue = QueuedOwnerSends();
+  base::AutoLock hold(queue.lock);
+  queue.sends.push_back(
+      OwnerSend{.page = page, .mark = mark, .send = std::move(send)});
+}
+
+// static
+void ControlChannel::TakeOwnerSends(const Page& page) {
+  if (ControlChannel* channel = ForPage(page)) {
+    channel->TakeQueuedSends();
+  } else {
+    TakeQueued(page);
+  }
+}
+
+void ControlChannel::TakeQueuedSends() {
+  if (ForPage(page_) != this) {
+    return;
+  }
+  for (OwnerSend& each : TakeQueued(page_)) {
+    owner_sends_.emplace_back(each.mark, std::move(each.send));
+  }
   RunOwnerSends();
 }
 

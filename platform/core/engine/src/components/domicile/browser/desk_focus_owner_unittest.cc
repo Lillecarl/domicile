@@ -263,6 +263,13 @@ class World : public DeskFocusOwner::Client {
     }
     sent_to_ = window;
   }
+  bool InputPending() override { return input_pending_; }
+
+  // The browser holds input for the shell's renderer, or it was acknowledged.
+  void HoldInput(bool pending) {
+    input_pending_ = pending;
+    owner_.InputSettled();
+  }
 
   // Where the compositor's keyboard is.
   const std::string& compositor_focus() const { return compositor_focus_; }
@@ -300,6 +307,7 @@ class World : public DeskFocusOwner::Client {
   const ShortcutRegistry::ChannelId channel_;
   DeskFocusOwner owner_;
   bool locked_ = false;
+  bool input_pending_ = false;
   // The widget content focused last.
   Where::To focus_ = Where::To::kShell;
   std::optional<std::string> sent_to_;
@@ -1166,6 +1174,43 @@ TEST(DeskFocusOwnerTest, AnOverduePressKeepsTheFocusAndLetsTheKeysGo) {
   world.owner().PressAnswered(number, /*takes=*/true, "");
   world.owner().PressAcked(number);
   EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+}
+
+// A wheel the browser still holds for the shell goes to a window before the
+// key typed after it, so the key waits for it. A key after that waits behind
+// the first, and a press after them moves the focus only once they went.
+TEST(DeskFocusOwnerTest, AKeyWaitsForTheShellsInputBeforeIt) {
+  World world;
+  world.owner().Requested("term", 0);
+  world.HoldInput(true);
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  world.HoldInput(true);
+  world.Type(1, KeyEvent{.kind = KeyEvent::Kind::kRelease, .evdev = kA + 1});
+  world.owner().Requested("files", 0);
+  EXPECT_TRUE(world.delivered().empty());
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+  world.HoldInput(false);
+  EXPECT_EQ(world.delivery_order(), std::vector<size_t>({0, 1}));
+  EXPECT_EQ(world.delivered().at(1).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term", "files"}));
+}
+
+// A key a press held goes once the press settles and the input before it was
+// sent, in that order.
+TEST(DeskFocusOwnerTest, AKeyAPressHeldWaitsForTheInputBeforeIt) {
+  World world;
+  world.owner().Requested("term", 0);
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  const uint64_t number = world.Land(press, Landed::kShell);
+  world.Type(0, KeyEvent{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1});
+  world.HoldInput(true);
+  world.owner().PressAnswered(number, /*takes=*/false, "");
+  world.owner().PressAcked(number);
+  EXPECT_TRUE(world.delivered().empty());
+  world.HoldInput(false);
+  EXPECT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
 }
 
 // However late the compositor reads the owner's sends, and whatever it moves

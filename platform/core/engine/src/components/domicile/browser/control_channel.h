@@ -4,10 +4,12 @@
 #ifndef COMPONENTS_DOMICILE_BROWSER_CONTROL_CHANNEL_H_
 #define COMPONENTS_DOMICILE_BROWSER_CONTROL_CHANNEL_H_
 
+#include <deque>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
@@ -270,6 +272,12 @@ class ControlChannel : public mojom::ControlChannel {
   // The channel of shell frame `page`, or null. On this channel's sequence
   // only: the desk's focus owner posts here to reach it.
   static ControlChannel* ForPage(const Page& page);
+  // Runs `send`, from the desk's focus owner, with this channel: after every
+  // send before it, and once the page said `mark` (InputMark), or at once for
+  // 0. A key for a window so reaches it after the pointer input the page
+  // forwarded to windows before the key.
+  void FromOwner(uint64_t mark,
+                 base::OnceCallback<void(ControlChannel*)> send);
   // From the desk's focus owner, which decided it: gives `app_id` the
   // keyboard, or the shell (empty), and does not tell the owner back.
   void SendFocus(const std::string& app_id);
@@ -310,8 +318,14 @@ class ControlChannel : public mojom::ControlChannel {
                    mojom::PointerAxisSource source,
                    bool stop_x,
                    bool stop_y) override;
+  void InputMark(uint64_t mark) override;
 
  private:
+  // Runs the owner's sends whose mark the page said, in order.
+  void RunOwnerSends();
+  // The page did not say the mark the oldest send waits for in time.
+  void OwnerMarkOverdue();
+
   // Tells the desk's focus owner `line`, if the browser set a sink.
   void TellDeskFocus(const DeskFocusLine& line);
   void AskForKeys(const std::string& window, uint64_t serial);
@@ -459,6 +473,17 @@ class ControlChannel : public mojom::ControlChannel {
 
   base::TimeTicks give_up_at_;
   base::OneShotTimer retry_timer_;
+
+  // A page that hangs would hold every key for a window. Longer than a
+  // working page takes: it says a mark as soon as its main thread is free.
+  static constexpr base::TimeDelta kMarkTime = base::Seconds(1);
+  // The owner's sends that wait for a mark, and those behind them, oldest
+  // first.
+  std::deque<std::pair<uint64_t, base::OnceCallback<void(ControlChannel*)>>>
+      owner_sends_;
+  // The newest mark the page said.
+  uint64_t marked_ = 0;
+  base::OneShotTimer mark_overdue_;
 
   // What the page said while no compositor was connected, in order: before the
   // first, or between one hanging up and the next. The deleted bridge queued

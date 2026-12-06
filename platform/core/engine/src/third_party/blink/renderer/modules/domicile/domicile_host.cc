@@ -1708,6 +1708,13 @@ void DomicileHost::AppPointerPinch(const String& app_id,
                   pinch.dy, pinch.scale, pinch.rotation, pinch.canceled));
 }
 
+// On the channel the App* calls take, so the browser hears it after them.
+void DomicileHost::InputMark(uint64_t mark) {
+  if (EnsureBound()) {
+    channel_->InputMark(mark);
+  }
+}
+
 void DomicileHost::AppPointerAxis(const String& app_id,
                                   double dx,
                                   double dy,

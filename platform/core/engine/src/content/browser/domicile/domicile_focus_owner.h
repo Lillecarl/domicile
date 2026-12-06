@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "base/functional/callback_forward.h"
 #include "components/input/render_widget_host_view_input.h"
 #include "content/public/browser/domicile_focus_owner.h"
 
@@ -23,6 +24,15 @@ DomicileFocusOwner* DomicileFocusOwnerFor(RenderWidgetHostImpl* widget);
 // or for a press on the shell once its renderer acknowledged it.
 std::unique_ptr<input::RenderWidgetHostViewInput::DomicilePressTicket>
 StartDomicilePress(RenderWidgetHostImpl* root);
+
+// Whether a key arriving at `widget` now may go at once: nothing is ahead of
+// it. If not, the caller hands the key to DomicileKeyInTurn next.
+bool DomicileKeyGoesNow(RenderWidgetHostImpl* widget);
+
+// Runs `send`, a key DomicileKeyGoesNow kept, in its turn: after the pointer
+// events the page's targeter holds before it, and once the page's owner lets
+// it go. Pointer events after it wait for it.
+void DomicileKeyInTurn(RenderWidgetHostImpl* widget, base::OnceClosure send);
 
 }  // namespace content
 

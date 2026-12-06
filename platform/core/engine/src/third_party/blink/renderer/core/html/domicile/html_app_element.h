@@ -106,6 +106,10 @@ class CORE_EXPORT AppInputClient : public Supplement<LocalDOMWindow> {
                               ui::NativeScrollSource source,
                               bool stop_x,
                               bool stop_y) = 0;
+  // The page handled every input before the browser asked for `mark`, so
+  // every App* call that input made came before this. See
+  // blink.mojom.WidgetInputHandler.DomicileInputMark.
+  virtual void InputMark(uint64_t mark) = 0;
 
   void Trace(Visitor*) const override;
 };

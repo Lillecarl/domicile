@@ -89,6 +89,16 @@ CONTENT_EXPORT DomicileFocusOwner* GetDomicileFocusOwner(
 // renderer from the next one on.
 CONTENT_EXPORT void FocusDomicileShellPage(WebContents* page);
 
+// Whether the browser holds input for `page`'s own renderer that it has not
+// had acknowledged: a wheel, a touch or a gesture in flight, or waiting in its
+// queue for the one before it. `page` is an outermost WebContents.
+CONTENT_EXPORT bool DomicileInputPending(WebContents* page);
+
+// Asks `page`'s own renderer to say `mark` on its channel to the browser once
+// it handled every input sent before this. See
+// blink.mojom.WidgetInputHandler.DomicileInputMark.
+CONTENT_EXPORT void DomicileRequestInputMark(WebContents* page, uint64_t mark);
+
 }  // namespace content
 
 #endif  // CONTENT_PUBLIC_BROWSER_DOMICILE_FOCUS_OWNER_H_

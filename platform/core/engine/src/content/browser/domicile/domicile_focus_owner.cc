@@ -11,7 +11,9 @@
 #include "base/functional/callback_helpers.h"
 #include "base/memory/weak_ptr.h"
 #include "base/supports_user_data.h"
+#include "components/input/input_router.h"
 #include "components/input/render_input_router.h"
+#include "components/input/render_widget_host_input_event_router.h"
 #include "content/browser/renderer_host/frame_tree.h"
 #include "content/browser/renderer_host/frame_tree_node.h"
 #include "content/browser/renderer_host/render_frame_host_impl.h"
@@ -147,6 +149,55 @@ class Press : public input::RenderWidgetHostViewInput::DomicilePressTicket {
   base::WeakPtr<RenderWidgetHostImpl> widget_;
 };
 
+// The targeter of the page `widget` is in, which orders its pointer events.
+input::RenderWidgetHostInputEventRouter* RouterOf(
+    RenderWidgetHostImpl* widget) {
+  WebContentsImpl* contents = ContentsOf(widget);
+  return contents ? contents->GetOutermostWebContents()->GetInputEventRouter()
+                  : nullptr;
+}
+
+// The owner keeps a key it said must wait. `done` lets the targeter's queue go
+// on once the key went.
+void HoldInOwner(base::WeakPtr<WebContents> page,
+                 base::OnceClosure send,
+                 base::OnceClosure done) {
+  base::OnceClosure go = base::BindOnce(
+      [](base::OnceClosure send, base::OnceClosure done) {
+        std::move(send).Run();
+        std::move(done).Run();
+      },
+      std::move(send), std::move(done));
+  DomicileFocusOwner* owner =
+      page ? GetDomicileFocusOwner(page.get()) : nullptr;
+  if (!owner) {
+    std::move(go).Run();
+    return;
+  }
+  owner->HoldKey(std::move(go));
+}
+
+// A key's turn in the targeter's queue came.
+void RunKeyInTurn(base::WeakPtr<WebContents> page,
+                  base::OnceClosure send,
+                  base::OnceClosure done) {
+  DomicileFocusOwner* owner =
+      page ? GetDomicileFocusOwner(page.get()) : nullptr;
+  if (!owner || !owner->KeyMustWait()) {
+    std::move(send).Run();
+    std::move(done).Run();
+    return;
+  }
+  HoldInOwner(page, std::move(send), std::move(done));
+}
+
+input::RenderInputRouter* ShellInputRouter(WebContents* page) {
+  RenderWidgetHostImpl* widget = static_cast<WebContentsImpl*>(page)
+                                     ->GetPrimaryMainFrame()
+                                     ->GetRenderWidgetHost();
+  return widget ? widget->GetRenderInputRouter() : nullptr;
+}
+
 }  // namespace
 
 void SetDomicileFocusOwner(WebContents* contents,
@@ -193,6 +244,52 @@ StartDomicilePress(RenderWidgetHostImpl* root) {
     return nullptr;
   }
   return std::make_unique<Press>(page, owner->PressStarted());
+}
+
+// A key that finds the targeter busy waits in its queue, and asks the owner
+// only in its turn, so the owner hears of the presses before it first.
+bool DomicileKeyGoesNow(RenderWidgetHostImpl* widget) {
+  DomicileFocusOwner* owner = DomicileFocusOwnerFor(widget);
+  if (!owner) {
+    return true;
+  }
+  input::RenderWidgetHostInputEventRouter* router = RouterOf(widget);
+  if (router && router->HasEventsPendingDispatch()) {
+    return false;
+  }
+  return !owner->KeyMustWait();
+}
+
+void DomicileKeyInTurn(RenderWidgetHostImpl* widget, base::OnceClosure send) {
+  WebContentsImpl* contents = ContentsOf(widget);
+  CHECK(contents);
+  base::WeakPtr<WebContents> page =
+      contents->GetOutermostWebContents()->GetWeakPtr();
+  input::RenderWidgetHostInputEventRouter* router = RouterOf(widget);
+  if (!router) {
+    HoldInOwner(page, std::move(send), base::DoNothing());
+  } else if (router->HasEventsPendingDispatch()) {
+    router->DomicileFence(
+        base::BindOnce(&RunKeyInTurn, page, std::move(send)));
+  } else {
+    // DomicileKeyGoesNow asked the owner, which keeps the key. The fence runs
+    // at once, and holds the pointer events after it until the key goes.
+    router->DomicileFence(
+        base::BindOnce(&HoldInOwner, page, std::move(send)));
+  }
+}
+
+bool DomicileInputPending(WebContents* page) {
+  input::RenderInputRouter* router = ShellInputRouter(page);
+  return router && router->input_router() &&
+         router->input_router()->HasPendingEvents();
+}
+
+void DomicileRequestInputMark(WebContents* page, uint64_t mark) {
+  input::RenderInputRouter* router = ShellInputRouter(page);
+  if (router && router->GetWidgetInputHandler()) {
+    router->GetWidgetInputHandler()->DomicileInputMark(mark);
+  }
 }
 
 }  // namespace content

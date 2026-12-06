@@ -968,6 +968,48 @@ TEST_F(ControlChannelTest, TheOwnersFocusReachesTheCompositorOnly) {
   SetDeskFocusSink(DeskFocusSink());
 }
 
+// A key that waits for a mark reaches the compositor after the pointer input
+// the page sent before it said the mark, and so does every send behind it.
+TEST_F(ControlChannelTest, AKeyWaitsForTheMarkOfThePointerInputBeforeIt) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->FromOwner(1, base::BindOnce([](ControlChannel* channel) {
+                       channel->SendKey("app-1", 30, true);
+                     }));
+  channel->FromOwner(0, base::BindOnce([](ControlChannel* channel) {
+                       channel->SendFocus("");
+                     }));
+  control_->PointerButton("app-1", 272, false);
+  control_->InputMark(1);
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","button":272,"pressed":false,)"
+            R"("type":"pointer_button"})");
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+  EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
+}
+
+// A page that never says its mark holds the keys for a second only.
+TEST_F(ControlChannelTest, AKeyWhoseMarkNeverComesGoesInTime) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->FromOwner(7, base::BindOnce([](ControlChannel* channel) {
+                       channel->SendKey("app-1", 30, true);
+                     }));
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+}
+
 // The owner sends a window's keys from the browser, so the page hears from it
 // that the window got one: `domicile-key-delivered` on the window's `<app>`.
 TEST_F(ControlChannelTest, AKeyTheOwnerDeliveredReachesThePage) {

@@ -1851,6 +1851,42 @@ ControlChannel* ControlChannel::ForPage(const Page& page) {
   return nullptr;
 }
 
+void ControlChannel::FromOwner(
+    uint64_t mark,
+    base::OnceCallback<void(ControlChannel*)> send) {
+  owner_sends_.emplace_back(mark, std::move(send));
+  RunOwnerSends();
+}
+
+void ControlChannel::InputMark(uint64_t mark) {
+  marked_ = std::max(marked_, mark);
+  RunOwnerSends();
+}
+
+void ControlChannel::RunOwnerSends() {
+  while (!owner_sends_.empty() && owner_sends_.front().first <= marked_) {
+    base::OnceCallback<void(ControlChannel*)> send =
+        std::move(owner_sends_.front().second);
+    owner_sends_.pop_front();
+    std::move(send).Run(this);
+  }
+  if (owner_sends_.empty()) {
+    mark_overdue_.Stop();
+  } else if (!mark_overdue_.IsRunning()) {
+    mark_overdue_.Start(FROM_HERE, kMarkTime,
+                        base::BindOnce(&ControlChannel::OwnerMarkOverdue,
+                                       base::Unretained(this)));
+  }
+}
+
+void ControlChannel::OwnerMarkOverdue() {
+  LOG(WARNING) << "domicile: the shell did not say input mark "
+               << owner_sends_.front().first
+               << " in time; the keys waiting for it go";
+  marked_ = owner_sends_.front().first;
+  RunOwnerSends();
+}
+
 void ControlChannel::SendFocus(const std::string& app_id) {
   SendMessage(app_id.empty() ? Typed("focus_chrome")
                              : ForApp("focus_app", app_id));

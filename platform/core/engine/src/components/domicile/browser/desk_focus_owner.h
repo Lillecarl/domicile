@@ -50,6 +50,11 @@ class DeskFocusOwner {
                          uint32_t keycode,
                          bool down,
                          bool delivered) = 0;
+    // Whether the browser holds pointer input for the shell's renderer that
+    // it has not sent, or not had acknowledged. A key waits for it: the shell
+    // forwards that input to a window, and the window must hear it first.
+    // `InputSettled` follows once this may have changed.
+    virtual bool InputPending() = 0;
   };
 
   // A key as content received it.
@@ -106,6 +111,10 @@ class DeskFocusOwner {
   void HoldKey(base::OnceClosure send);
   bool TakeKey(const KeyEvent& event);
 
+  // The shell's renderer acknowledged input: `Client::InputPending` may have
+  // changed.
+  void InputSettled();
+
   // The window whose keys leave from the browser, or empty.
   const std::string& KeyWindow() const { return desk_.KeyWindow(); }
 
@@ -130,6 +139,8 @@ class DeskFocusOwner {
   // Takes every step DeskFocus has, in order: a key goes before a step after
   // it moves the focus. A press still landing stops it at the first key.
   void Pump();
+  // DeskFocus let `key` go. It goes now, or waits for the input before it.
+  void Release(DeskFocus::KeyId key);
   void Send(DeskFocus::KeyId key);
   // Each window hears every key it holds come up.
   void LetGo();
@@ -142,6 +153,12 @@ class DeskFocusOwner {
   std::deque<DeskFocus::Serial> unsettled_;
   // The key `KeyMustWait` just held, until `HoldKey` hands it over.
   std::optional<DeskFocus::KeyId> waiting_key_;
+  // Whether DeskFocus let that key go already, so only the input before it
+  // holds it.
+  bool waiting_key_free_ = false;
+  // The keys DeskFocus let go that wait for the input before them, oldest
+  // first. Every step after the first waits too.
+  std::deque<DeskFocus::KeyId> gated_;
   std::map<DeskFocus::KeyId, base::OnceClosure> held_;
   // How to focus where each press that landed and has not settled landed.
   std::map<DeskFocus::Serial, base::OnceClosure> focuses_;

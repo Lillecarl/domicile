@@ -6608,11 +6608,25 @@
     },
     "PointerButton": {
       "description": "A pointer button.",
-      "type": "string",
-      "enum": [
-        "left",
-        "right",
-        "middle"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        {
+          "description": "The side button a browser goes back with.",
+          "type": "string",
+          "const": "back"
+        },
+        {
+          "description": "The side button a browser goes forward with.",
+          "type": "string",
+          "const": "forward"
+        }
       ]
     },
     "PointerConstraint": {

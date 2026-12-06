@@ -635,21 +635,21 @@ def calibrate(g: Guide) -> dict[str, Target]:
     """Ask for a click on the left native: the test windows look alike."""
     left, right = g.natives
     _, early = g.ask(
-        "A focus test. Two plain brown windows are open side by side.\n"
+        "A focus test. Two blue windows that blink fast are open side by side.\n"
         "Click the left one.",
         lambda m: any(n.first(n.gained, m[n.title]) for n in g.natives),
         ("click", "left"),
         CLICK_TIMEOUT_S,
     )
     if early:
-        raise RuntimeError(f"no click on a brown window: {early.outcome}")
+        raise RuntimeError(f"no click on a blue window: {early.outcome}")
     clicked = g.holder()
     if clicked is right:
         left, right = right, left
     elif clicked is not left:
-        raise RuntimeError(f"the click went to {clicked}, not a brown window")
-    g.names[left.title] = "the left brown window"
-    g.names[right.title] = "the right brown window"
+        raise RuntimeError(f"the click went to {clicked}, not a blue window")
+    g.names[left.title] = "the left blue window"
+    g.names[right.title] = "the right blue window"
     return {LEFT: left, RIGHT: right, PAGE_TITLE: g.page}
 
 

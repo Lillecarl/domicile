@@ -155,6 +155,21 @@ NIX_SAYS= run
 expect "it succeeds" 0 "$?"
 expect "no second changeset is added" "" "$(remote_file .changeset/renovate-all.md)"
 
+echo "A branch whose changeset name main already holds"
+setup
+git -C "$WORK/repo" checkout -q main
+printf -- '---\n---\n' >"$WORK/repo/.changeset/renovate-all.md"
+git -C "$WORK/repo" add -A
+git -C "$WORK/repo" commit -qm "a stray changeset"
+git -C "$WORK/repo" push -q origin main
+git -C "$WORK/repo" checkout -q renovate/all
+git -C "$WORK/repo" rebase -q main
+git -C "$WORK/repo" push -q -f origin renovate/all
+NIX_SAYS= run
+expect "it succeeds" 0 "$?"
+expect "the branch adds a changeset of its own" 1 \
+  "$(git -C "$WORK/remote" diff --name-only --diff-filter=A main...renovate/all -- .changeset/ | wc -l | tr -d ' ')"
+
 echo "A nix build that fails for another reason"
 setup
 tip="$(remote_tip)"

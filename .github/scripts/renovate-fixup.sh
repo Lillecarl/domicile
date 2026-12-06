@@ -48,10 +48,15 @@ for attr in node-modules shell-modules; do
   sed -i "s|$specified|$got|" distro/nix/workspace.nix
 done
 
-# `renovate/all` gets `.changeset/renovate-all.md`.
+# `renovate/all` gets `.changeset/renovate-all.md`, or one named for its tip
+# when main already holds that name (rewriting it would add nothing).
 if git diff --quiet origin/main...HEAD -- .changeset/ &&
   [ -z "$(git status --porcelain -- .changeset/)" ]; then
-  printf -- '---\n---\n' >".changeset/renovate-${BRANCH##*/}.md"
+  changeset=".changeset/renovate-${BRANCH##*/}.md"
+  if [ -e "$changeset" ]; then
+    changeset=".changeset/renovate-${BRANCH##*/}-$(git rev-parse --short HEAD).md"
+  fi
+  printf -- '---\n---\n' >"$changeset"
 fi
 
 if [ -z "$(git status --porcelain)" ]; then

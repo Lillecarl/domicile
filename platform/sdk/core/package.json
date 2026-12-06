@@ -250,6 +250,10 @@
       "types": "./dist/options.d.ts",
       "default": "./dist/options.js"
     },
+    "./policy-schema": {
+      "types": "./dist/policy-schema.d.ts",
+      "default": "./dist/policy-schema.js"
+    },
     "./own-keybindings": {
       "types": "./dist/own-keybindings.d.ts",
       "default": "./dist/own-keybindings.js"

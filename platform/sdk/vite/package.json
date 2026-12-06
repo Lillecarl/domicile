@@ -1,6 +1,7 @@
 {
   "dependencies": {
-    "@domicile-desktop/sdk": "workspace:*"
+    "@domicile-desktop/sdk": "workspace:*",
+    "zod": "catalog:"
   },
   "description": "The Vite config a Domicile shell or app module needs: a fixed module name, the entry's exports kept, and its CSS inlined into the module.",
   "devDependencies": {
@@ -13,7 +14,8 @@
     "bun": ">=1.4.2"
   },
   "exports": {
-    ".": "./src/vite-shell.ts"
+    ".": "./src/vite-shell.ts",
+    "./module-policies": "./src/module-policies.ts"
   },
   "files": [
     "src/**",

@@ -233,3 +233,49 @@ target, for a symlink) and why it has to be that way:
 
 A new version of the file has a new hash, so it is a policy change too. The tree
 test fails on a pin that names no file, the wrong hash or no reason.
+
+## At run time
+
+`@domicile-desktop/sdk-vite`'s `shellBuild` writes `policies.json` beside a
+shell or app module, for the runtime loader:
+
+```json
+{
+  "generated": ["\u0000rolldown/runtime.js"],
+  "packages": {
+    "@domicile-desktop/sdk@3.0.0": {
+      "modules": ["dist/desktop/effects.js", "…"],
+      "policy": { "network": { "files": { "src/desktop/effects.ts": 1 }, "why": "…" } }
+    },
+    "react@19.3.1": { "modules": ["index.js"], "policy": {} }
+  }
+}
+```
+
+- A file under `node_modules` belongs to its dependency, which gets nothing,
+  whatever its own policy says.
+- The build is the nearest `package.json` at or above the real path of the
+  build's root.
+- Every `package.json` is a package's, whether it names one or not, so a
+  dependency can't leave its name out to pass as the package above it.
+- A file in the build belongs to the nearest `package.json` above it. The
+  build's own files, keyed by its name or `.`, get its policy without the
+  layout keys. Another package's get its policy only if a trusted workspace
+  (below) lists it, else nothing: it could be a dependency a package manager
+  links in from a cache in the build. One that names no package is keyed by
+  its path, as `./cache/x`.
+- A file a link under the build leads to, as home-manager or stow links a
+  desk config, is the build's as the link is: a linked file is `.`, and a
+  file in a linked directory belongs to the nearest package in it, as in the
+  build, or
+  `.`. No package above a link's target is read.
+- Any other file belongs to the nearest named package above it only if a
+  trusted workspace lists that package: the `workspaces` of a `package.json`
+  at or above the build, as a monorepo's, or of the Domicile install the
+  builder builds with, hidden directories left out as bun leaves them. A
+  module's own path never adds a workspace, so anything else, such as a
+  dependency bun's symlink backend links in from its cache, fails the build.
+- The build fails on a module no package owns.
+- `generated` lists the bundler's own modules. They get nothing.
+- Nothing reads it yet. The runtime loader will give each package only these
+  grants.

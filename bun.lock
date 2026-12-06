@@ -375,6 +375,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@domicile-desktop/sdk": "workspace:*",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",

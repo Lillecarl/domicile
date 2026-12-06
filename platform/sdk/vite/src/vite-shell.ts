@@ -7,7 +7,18 @@
 // render but module scripts are deferred, so the page would paint before the
 // shell applies its theme.
 
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import path from "node:path";
+
 import type { Options } from "@domicile-desktop/sdk/options";
+import type { Link } from "@domicile-desktop/sdk-vite/module-policies";
+import { policiesFile } from "@domicile-desktop/sdk-vite/module-policies";
 import type { Plugin, Rollup } from "vite";
 
 /**
@@ -65,6 +76,12 @@ export type ShellBuild = {
    * `docs/WRITING-A-SHELL.md#options`.
    */
   readonly options?: Options;
+  /**
+   * Monorepo roots, besides those at or above the build, whose `workspaces`
+   * own the files outside the build that `policies.json` grants: the
+   * builder's Domicile install. See docs/PACKAGE-POLICY.md#at-run-time.
+   */
+  readonly workspaces?: readonly string[];
 };
 
 /**
@@ -75,6 +92,7 @@ export const shellBuild = ({
   entry,
   fileName = "shell.js",
   options,
+  workspaces = [],
 }: ShellBuild) => ({
   build: {
     // Fonts go in the module with the CSS that names them: a relative URL in
@@ -95,6 +113,7 @@ export const shellBuild = ({
   },
   plugins: [
     cssInTheModule(),
+    policiesFile(readManifest, readLinks, workspaces),
     ...(options === undefined ? [] : [shellOptions(options)]),
   ],
 });
@@ -113,3 +132,74 @@ const shellOptions = (options: Options): Plugin => ({
   },
   name: "domicile:shell-options",
 });
+
+/** The `package.json` in `directory`, if it has one. */
+const readManifest = (directory: string): string | undefined => {
+  const file = path.join(directory, "package.json");
+  return existsSync(file) ? readFileSync(file, "utf8") : undefined;
+};
+
+/**
+ * The links under `root`, outside `node_modules` and `.git`, and the links in
+ * linked directories, each directory walked once. A link that leads nowhere
+ * is left out.
+ */
+const readLinks = (root: string): readonly Link[] => {
+  const links: Link[] = [];
+  const walked = new Set<string>();
+  const walk = (directory: string): void => {
+    // A directory it can't read or enter, such as another user's, is left
+    // out: a file only a link in it leads to then has no owner, and fails the
+    // build.
+    const real = readable(() => realpathSync(directory));
+    if (real === undefined || walked.has(real)) {
+      return;
+    }
+    walked.add(real);
+    for (const entry of readable(() =>
+      readdirSync(directory, { withFileTypes: true }),
+    ) ?? []) {
+      const at = path.join(directory, entry.name);
+      if (entry.name === "node_modules" || entry.name === ".git") {
+        continue;
+      } else if (entry.isSymbolicLink()) {
+        const target = readable(() => realpathSync(at));
+        const linkedDirectory =
+          target === undefined
+            ? undefined
+            : readable(() => statSync(target).isDirectory());
+        if (target !== undefined && linkedDirectory !== undefined) {
+          links.push({ directory: linkedDirectory, target });
+          if (linkedDirectory) {
+            walk(at);
+          }
+        }
+      } else if (entry.isDirectory()) {
+        walk(at);
+      }
+    }
+  };
+  walk(root);
+  return links;
+};
+
+/**
+ * What `read` reads, or `undefined` if it can't: the path is gone, as a link
+ * that leads nowhere, or it may not read it.
+ */
+const readable = <T>(read: () => T): T | undefined => {
+  try {
+    return read();
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      ["EACCES", "ENOENT", "ENOTDIR", "ELOOP", "EPERM"].includes(
+        String(error.code),
+      )
+    ) {
+      return undefined;
+    }
+    throw error;
+  }
+};

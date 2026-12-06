@@ -24,6 +24,7 @@ Each agent gets its own pointer, keyboard and clipboard, in native and browser w
 
 ### Also new
 
+- `@domicile-desktop/sdk-vite`'s `shellBuild` writes `policies.json` beside the module: each bundled module's package and what that package may use, for the coming runtime loader. A module no package owns fails the build. `@domicile-desktop/sdk/policy-schema` builds the schema of a package's `policy` from the caller's zod. [Package policy](PACKAGE-POLICY.md#at-run-time)
 - An agent refused a window the user is in asks for it with `ask_for_window` (`domicile ask-for-window`), saying why. A seat's `asking` names the window and why; the shell shows it and answers with `domicile.seats.answer(seatId, appId, handOver)`, moving the user's keyboard off the window before it hands it over. [Writing a shell](WRITING-A-SHELL.md#agents-beside-the-user) · [Agents](AGENTS.md)
 - `domicile` commands, `domicile mcp` among them, find the desktop without `DOMICILE_SOCK` when it is the only one answering in `$XDG_RUNTIME_DIR`, or in the user's `/run/user/<uid>` when that is unset too, so an agent's app that starts its servers with a trimmed environment, as Codex does, needs no setup. With several desktops running they still ask for it. [The domicile command](CLI.md)
 - `domicile mcp` follows a desktop restarted under it: when its socket stops answering, its tools drive the one desktop that answers, and the user is asked to let the agent in there. With several running, `ask_to_use_desktop` takes the `desktop` to use. [`domicile mcp`](CLI.md#domicile-mcp)

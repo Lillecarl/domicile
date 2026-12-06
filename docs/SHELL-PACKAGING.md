@@ -188,6 +188,10 @@ it:
 `@domicile-desktop/*` and React from the running Domicile. A standalone build
 bundles its own copies.
 
+`shellBuild` also writes `policies.json` beside the module: each bundled
+module's package and what that package may use
+([Package policy](PACKAGE-POLICY.md#at-run-time)).
+
 Other rules:
 
 - **Dependencies:** the bundle must contain everything. Nothing resolves at

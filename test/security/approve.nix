@@ -48,7 +48,11 @@ let
     version = "0.0.0";
     src = pkgs.lib.fileset.toSource {
       inherit root;
-      fileset = ./src;
+      # The policy schema lives in the SDK; the checks import it by path.
+      fileset = pkgs.lib.fileset.unions [
+        ./src
+        ../../platform/sdk/core/src/policy-schema.ts
+      ];
     };
     nativeBuildInputs = [ pkgs.makeWrapper ];
     dontConfigure = true;
@@ -58,7 +62,7 @@ let
     installPhase = ''
       runHook preInstall
       mkdir -p "$out/lib"
-      cp -r test "$out/lib/test"
+      cp -r test platform "$out/lib/"
       ${pkgs.lib.concatMapStrings (module: ''
         mkdir -p "$out/lib/node_modules/${module.name}"
         tar -xzf ${module.tarball} -C "$out/lib/node_modules/${module.name}" --strip-components=1

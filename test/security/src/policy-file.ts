@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-
 import { z } from "zod";
+import { PACKAGE_POLICY } from "./package-policy";
 
 import type { PackagePolicy, Policy } from "./policy";
 import { runCommand } from "./run-command";
@@ -18,67 +18,6 @@ export const POLICY_FILE = "package.json";
 /** The path of the package.json holding the policy of the package at `root`. */
 export const manifestOf = (root: string): string =>
   root === "." ? POLICY_FILE : `${root}/${POLICY_FILE}`;
-
-/** What a desktop does with an endpoint. */
-export const KINDS = [
-  "fetched",
-  "opened",
-  "not-fetched",
-  "build-only",
-] as const;
-
-/** How many uses of an entry each file has. */
-const FILES = z.record(z.string(), z.number().int().positive());
-
-/** One entry of a list, or the network: why, and each file using it. */
-const ENTRY = z.strictObject({ files: FILES, why: z.string() });
-
-/**
- * One of the lists of what a package's code uses (`env`, `programs`, `eval`,
- * `globals`; see ./uses): each entry with why and each file using it. A name
- * built at run time is `{}`.
- */
-const LIST = z.record(z.string(), ENTRY).optional();
-
-/** One package's policy. See `PackagePolicy` in ./policy. */
-export const PACKAGE_POLICY = z.strictObject({
-  // test/architecture's: written by hand, kept as they are here.
-  clusterReason: z.string().optional(),
-  endpoints: z
-    .record(
-      z.string(),
-      z.strictObject({
-        files: FILES.optional(),
-        // Empty only for a new endpoint the generator added: the tree test
-        // refuses it until someone picks one.
-        kind: z.enum(KINDS).or(z.literal("")),
-        why: z.string(),
-      }),
-    )
-    .optional(),
-  env: LIST,
-  eval: LIST,
-  // A file the gate would refuse to read (a binary, an encoded blob, a
-  // minified or escaped line, a symlink), by its path in the package, pinned
-  // to its contents, with why it has to be that way.
-  files: z
-    .record(
-      z.string(),
-      z.strictObject({
-        sha256: z.string().regex(/^[0-9a-f]{64}$/u),
-        why: z.string(),
-      }),
-    )
-    .optional(),
-  globals: LIST,
-  layer: z.string().optional(),
-  layerExceptions: z.record(z.string(), z.string()).optional(),
-  // Why the package uses the network, and each file using it; where to is
-  // `endpoints`.
-  network: ENTRY.optional(),
-  programs: LIST,
-  typeClusterReasons: z.record(z.string(), z.string()).optional(),
-});
 
 /** What the gate reads of a package.json: its policy, if it has one. */
 const MANIFEST = z.object({ policy: PACKAGE_POLICY.optional() });

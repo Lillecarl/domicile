@@ -10,6 +10,8 @@
  * tests and documentation (RFC 2606, RFC 6761) and loopback are not
  * endpoints: nothing leaves the machine for them.
  */
+
+import type { KINDS } from "../../../platform/sdk/core/src/policy-schema.ts";
 import type { AddedLine } from "./added-line";
 import type { Finding } from "./finding";
 import {
@@ -19,7 +21,6 @@ import {
   NOT_SHIPPED,
   packageOf,
 } from "./package-of";
-import type { KINDS } from "./policy-file";
 import { isGenerated } from "./unreadable-code";
 
 /** The files read: code, and the markup and styles a page loads. */

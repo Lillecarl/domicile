@@ -8,12 +8,14 @@ describe("sensitivePathFindings", () => {
       sensitivePathFindings([
         { path: ".github/workflows/e2e.yml" },
         { path: "test/security/src/gate.ts" },
+        { path: "platform/sdk/core/src/policy-schema.ts" },
         { path: "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh" },
         { path: "shells/manganese/shell/src/bar.tsx" },
       ]).map((finding) => finding.path),
     ).toEqual([
       ".github/workflows/e2e.yml",
       "test/security/src/gate.ts",
+      "platform/sdk/core/src/policy-schema.ts",
       "platform/core/engine/tests/test-engine-layer-is-the-sdks.sh",
     ]);
   });

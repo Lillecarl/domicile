@@ -31,6 +31,9 @@ export default defineConfig({
 - `fileName` names the module; `shell.js` by default.
 - `options` is the shell's `options` export, written to `options.json` beside
   the module for the Settings app.
+- `policies.json` beside the module lists each bundled module's package and
+  what that package may use. See
+  [PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md#at-run-time).
 
 ## Test
 

@@ -5,13 +5,13 @@
  * security matter, so a new kind of policy entry can't be added without
  * saying how an approver reads it.
  */
-import { z } from "zod";
 
+import { z } from "zod";
 import type { AddedLine } from "./added-line";
 import type { ChangedContent } from "./changed-content";
 import { endpointsIn as endpointsOnLine } from "./endpoints";
 import { inPackage, packageOf } from "./package-of";
-import { PACKAGE_POLICY } from "./policy-file";
+import { PACKAGE_POLICY } from "./package-policy";
 import type { List } from "./use";
 import { COMPUTED } from "./use";
 import type { PlacedUse } from "./uses";

@@ -2229,6 +2229,10 @@ pub enum PointerButton {
     Left,
     Right,
     Middle,
+    /// The side button a browser goes back with.
+    Back,
+    /// The side button a browser goes forward with.
+    Forward,
 }
 
 /// A rectangle of the desktop, in logical pixels.

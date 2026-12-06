@@ -595,5 +595,97 @@ TEST(DeskFocusTest, APressLandedOutOfOrderSettlesInOrder) {
   EXPECT_EQ(desk.KeyWindow(), "");
 }
 
+// A window opens and a key follows at once: the key waits until the shell
+// handled the window, and goes where the shell's ask sent the focus.
+TEST(DeskFocusTest, AKeyAfterAShellEventGoesWhereTheShellSendsTheFocus) {
+  InOrder desk;
+  desk.FocusWindow("term");
+  const DeskFocus::Serial opened = desk.Stamp();
+  desk.ShellEvent(opened);
+  const DeskFocus::Serial key = desk.Stamp();
+  EXPECT_FALSE(desk.Key(key));
+  EXPECT_EQ(Ask(desk, "vim", opened), Settled());
+  EXPECT_TRUE(desk.EventWaits(opened));
+  desk.EventHandled(opened);
+  EXPECT_FALSE(desk.EventWaits(opened));
+  EXPECT_EQ(Drain(desk),
+            (Settled{.released = {key},
+                     .grants = {Grant{.window = "vim", .granted = true}}}));
+  EXPECT_EQ(desk.KeyWindow(), "vim");
+}
+
+// The shell handled the event and moved nothing: the keys go where they were.
+TEST(DeskFocusTest, AShellEventTheShellIgnoresMovesNothing) {
+  InOrder desk;
+  desk.FocusWindow("term");
+  const DeskFocus::Serial closed = desk.Stamp();
+  desk.ShellEvent(closed);
+  EXPECT_FALSE(desk.Key(desk.Stamp()));
+  desk.EventHandled(closed);
+  EXPECT_EQ(Drain(desk).released.size(), 1u);
+  EXPECT_EQ(desk.KeyWindow(), "term");
+}
+
+// A page had the keys by a press; a window opens after it, and the shell
+// gives it the keys: the window is newer than the press.
+TEST(DeskFocusTest, AnAskForAWindowThatOpenedAfterAPressIsGranted) {
+  InOrder desk;
+  desk.PressStarted();
+  Land(desk, Landed::kGuest);
+  const DeskFocus::Serial opened = desk.Stamp();
+  desk.ShellEvent(opened);
+  desk.EventHandled(opened);
+  EXPECT_EQ(Drain(desk), Settled());
+  EXPECT_TRUE(Ask(desk, "term", opened).grants.front().granted);
+  EXPECT_EQ(desk.KeyWindow(), "term");
+}
+
+// A press after the event still wins over the shell's ask for it.
+TEST(DeskFocusTest, APressAfterAShellEventWinsOverItsAsk) {
+  InOrder desk;
+  const DeskFocus::Serial opened = desk.Stamp();
+  desk.ShellEvent(opened);
+  desk.PressStarted();
+  Land(desk, Landed::kGuest);
+  desk.EventHandled(opened);
+  Drain(desk);
+  EXPECT_FALSE(Ask(desk, "term", opened).grants.front().granted);
+}
+
+// Meta+2 goes, and the keys typed after it wait behind it, the ones already
+// waiting and the ones Next gave back but that have not gone. They go where
+// the shell's answer to the chord sent the focus.
+TEST(DeskFocusTest, TheKeysAfterAChordWaitForTheShellsAnswer) {
+  InOrder desk;
+  desk.PressStarted();
+  const DeskFocus::Serial chord = desk.Stamp();
+  EXPECT_FALSE(desk.Key(chord));
+  EXPECT_FALSE(desk.Key(chord + 100));
+  EXPECT_FALSE(desk.Key(chord + 101));
+  desk.PressLanded(Landed::kGuest);
+  EXPECT_EQ(desk.Next()->kind, Step::Kind::kPress);
+  EXPECT_EQ(desk.Next()->key, chord);
+  EXPECT_EQ(desk.Next()->key, chord + 100);
+  // chord + 100 was given back but waits in the owner for input before it.
+  desk.KeyEvent(chord, {chord + 100});
+  EXPECT_EQ(Drain(desk), Settled());
+  EXPECT_EQ(Ask(desk, "", chord), Settled());
+  desk.EventHandled(chord);
+  EXPECT_EQ(Drain(desk),
+            (Settled{.released = {chord + 100, chord + 101},
+                     .grants = {Grant{.window = "", .granted = true}}}));
+}
+
+// A shell that went away handles nothing: the keys after its events go.
+TEST(DeskFocusTest, TheKeysAfterAnEventGoWhenTheShellIsGone) {
+  InOrder desk;
+  const DeskFocus::Serial opened = desk.Stamp();
+  desk.ShellEvent(opened);
+  const DeskFocus::Serial key = desk.Stamp();
+  EXPECT_FALSE(desk.Key(key));
+  desk.EventsGone();
+  EXPECT_EQ(Drain(desk), (Settled{.released = {key}}));
+}
+
 }  // namespace
 }  // namespace domicile

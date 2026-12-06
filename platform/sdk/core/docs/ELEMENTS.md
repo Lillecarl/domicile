@@ -79,8 +79,8 @@ Event names and full types are in `src/app-element.ts` and
     popup's click asks for its window.
   - `domicile-focus-release-requested`: a press off every window on something
     that takes the focus, fired on the window that has the keyboard, before
-    focus returns to the page. A press on anything else leaves the keyboard
-    with the window.
+    focus returns to the page. Not cancelable. A press on anything else leaves
+    the keyboard with the window.
 - **Context menu:** a right-click over an `<app>` suppresses the browser's
   menu. The press goes to the client, which draws its own. Elsewhere the
   browser menu is left alone.

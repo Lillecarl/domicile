@@ -191,7 +191,7 @@ elif [ "$CASE" = "app-gone" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--keep)
 elif [ "$CASE" = "release-then-key" ]; then
   DRIVE+=(--busy "${BUSY_MS:-300}")
-  [ "$NEGATIVE" = "1" ] && DRIVE+=(--keep)
+  [ "$NEGATIVE" = "1" ] && DRIVE+=(--background)
 elif [ "$CASE" = "touch-scroll" ] && [ "$NEGATIVE" = "1" ]; then
   DRIVE+=(--tap)
 elif [ "$CASE" = "chrome-button" ] && [ "$NEGATIVE" = "1" ]; then
@@ -364,9 +364,9 @@ elif case == "release-then-key":
         verdict(None, "of the two keys, term was sent %d and the shell's document heard %d (%s), so the harness lost a key and what term was sent decides nothing" % (keys_to_term, shell_keys, said))
     elif control:
         if keys_to_term == 2:
-            verdict("with the shell keeping term, the key typed with the press reached term (%s)" % said, None)
+            verdict("the key typed with a press on the shell's background reached term (%s)" % said, None)
         else:
-            verdict(None, "the shell kept term but term was sent %d of the two keys (%s), so a quiet positive run proves nothing" % (keys_to_term, said))
+            verdict(None, "a press on the shell's background left term the keyboard, but term was sent %d of the two keys (%s), so a quiet positive run proves nothing" % (keys_to_term, said))
     elif keys_to_term == 1:
         verdict("the key typed with a press that released term stayed on the page (%s)" % said, None)
     else:

@@ -1765,12 +1765,13 @@ void DomicileHost::FocusChromeKeyboard() {
 // A press off every <app> landed on the page. A window keeps the keyboard
 // unless the press landed on what takes the focus (DomicileFocusTaker), as a
 // browser window's page does: a bar button that acts on the focused window
-// must not take its keys. Before a taker gets it, the shell is asked, and the
-// keyboard comes back to the page unless it says no. A window whose <app> has
-// left the page is not asked and does not keep it. The press's answer says
-// so, before Blink's own focus step answers: the browser moves the keys with
-// the press, in input order. The ask goes too, for a press the browser did
-// not number.
+// must not take its keys. A taker gets it, and the window is told first. The
+// event is not cancelable: Blink's own focus step answers the press after
+// this listener, with "takes", so a refusal could not hold. A window whose
+// <app> has left the page is not told and does not keep it. The press's
+// answer says so, before Blink's: the browser moves the keys with the press,
+// in input order. The focus moves too, for a press the browser did not
+// number.
 void DomicileHost::ReleaseKeyboardOffApp(Event* event) {
   Element* pressed =
       DynamicTo<Element>(event->target() ? event->target()->ToNode() : nullptr);
@@ -1783,12 +1784,14 @@ void DomicileHost::ReleaseKeyboardOffApp(Event* event) {
   if (app && !DomicileFocusTaker(pressed)) {
     return;
   }
-  if (!app || Ask(*app, kFocusReleaseRequested, app_id, pressed)) {
-    if (LocalFrame* frame = window_ ? window_->GetFrame() : nullptr) {
-      DomicileAnswerPress(*frame, /*takes=*/true, String());
-    }
-    FocusChromeKeyboard();
+  if (app) {
+    Dispatch(*app, kFocusReleaseRequested, app_id, pressed,
+             /*cancelable=*/false);
   }
+  if (LocalFrame* frame = window_ ? window_->GetFrame() : nullptr) {
+    DomicileAnswerPress(*frame, /*takes=*/true, String());
+  }
+  FocusChromeKeyboard();
 }
 
 String DomicileHost::WindowOf(const String& app_id) const {
@@ -1828,6 +1831,14 @@ bool DomicileHost::Ask(Element& target,
                        const char* type,
                        const String& app_id,
                        std::optional<Element*> pressed) {
+  return Dispatch(target, type, app_id, pressed, /*cancelable=*/true);
+}
+
+bool DomicileHost::Dispatch(Element& target,
+                            const char* type,
+                            const String& app_id,
+                            std::optional<Element*> pressed,
+                            bool cancelable) {
   LocalFrame* frame = window_ ? window_->GetFrame() : nullptr;
   ScriptState* script_state =
       frame ? ToScriptStateForMainWorld(frame) : nullptr;
@@ -1845,7 +1856,7 @@ bool DomicileHost::Ask(Element& target,
   }
   CustomEvent* event = CustomEvent::Create();
   event->initCustomEvent(
-      script_state, AtomicString(type), /*bubbles=*/true, /*cancelable=*/true,
+      script_state, AtomicString(type), /*bubbles=*/true, cancelable,
       ScriptValue(script_state->GetIsolate(), detail.V8Object()));
   return target.DispatchEvent(*event) == DispatchEventResult::kNotCanceled;
 }

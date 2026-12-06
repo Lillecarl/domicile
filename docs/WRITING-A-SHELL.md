@@ -721,50 +721,13 @@ page the person clicked into since.
 
 ### A click on your window decorations
 
-A press outside every `<app>` that lands on something that takes the focus
-takes the keyboard from the window that holds it, to the page. That is wrong
-for a decoration you drew for a window that takes the focus, such as a title
-you can rename in place. Before taking it, the engine fires a cancelable
-`domicile-focus-release-requested` on the `<app>` that holds the keyboard.
-Cancel it to keep focus on the window:
-
-<!-- tab: React -->
-
-```tsx
-import type { AppFocusReleaseRequest } from "@domicile-desktop/sdk/app-element";
-import { APP_FOCUS_RELEASE_REQUESTED_EVENT } from "@domicile-desktop/sdk/app-element";
-
-useEffect(() => {
-  const asked = (event: Event) => {
-    const { appId, pressed } = (event as CustomEvent<AppFocusReleaseRequest>)
-      .detail;
-    if (isChromeFor(appId, pressed)) {
-      event.preventDefault();
-    }
-  };
-  document.addEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, asked);
-  return () =>
-    document.removeEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, asked);
-}, []);
-```
-
-<!-- tab: JavaScript -->
-
-```js
-import { APP_FOCUS_RELEASE_REQUESTED_EVENT } from "@domicile-desktop/sdk/app-element";
-
-document.addEventListener(APP_FOCUS_RELEASE_REQUESTED_EVENT, (event) => {
-  const { appId, pressed } = event.detail;
-  if (isChromeFor(appId, pressed)) {
-    event.preventDefault();
-  }
-});
-```
-
-<!-- /tabs -->
-
-`shell-manganese` tags each floating window's bar and drag sheet with its
-window and checks that here.
+A title bar or drag handle you draw for a window takes no focus, so a press on
+it leaves the window its keys. A decoration that takes the focus, such as a
+title you rename in place, takes the keys from the window, as your own text
+field does. Before the keys move, the engine fires
+`domicile-focus-release-requested` on the `<app>` that holds the keyboard. It
+is a notice: it cannot be cancelled. To keep the keys with the window, do not
+make the element take the focus, or mark it `domicile-focus="keeps"`.
 
 **JSX:** `<app>` has no hyphen, so React treats it as a plain HTML element and
 ignores unknown `on…` props. Bind these events with `addEventListener` on a

@@ -81,6 +81,25 @@ class World : public DeskFocusOwner::Client {
 
   DeskFocusOwner& owner() { return owner_; }
 
+  // The owner hears of each chord the registry claims, as the browser's glue
+  // has it hear: the keys after it then wait for the shell's answer.
+  void AnswerChords() {
+    registry_.SetClaimedSink(
+        base::BindRepeating(&World::Claimed, base::Unretained(this)));
+  }
+
+  // The serial of each chord the owner heard of.
+  const std::vector<DeskFocus::Serial>& claimed() const { return claimed_; }
+
+  // The shell's renderer says no mark after a key for its document until a
+  // test says it handled the key. Otherwise it says each at once.
+  void HoldShellMarks() { hold_shell_marks_ = true; }
+
+  // The serial of each key for the shell's document the owner marked.
+  const std::vector<DeskFocus::Serial>& shell_keys() const {
+    return shell_keys_;
+  }
+
   // Where the compositor's side of the run is told, for a failure's trace.
   void LogTo(std::ostream* log) { log_ = log; }
 
@@ -263,6 +282,13 @@ class World : public DeskFocusOwner::Client {
     }
     sent_to_ = window;
   }
+  void MarkShellKey(DeskFocus::Serial key) override {
+    shell_keys_.push_back(key);
+    if (!hold_shell_marks_) {
+      owner_.EventHandled(key);
+    }
+  }
+  uint64_t KeyTarget() override { return static_cast<uint64_t>(focus_) + 1; }
   bool InputPending() override { return input_pending_; }
 
   // The browser holds input for the shell's renderer, or it was acknowledged.
@@ -284,6 +310,11 @@ class World : public DeskFocusOwner::Client {
 
  private:
   void Chorded(Chord chord) { chord_serials_.push_back(DeskSerial::Current()); }
+
+  void Claimed(const Page& page) {
+    EXPECT_EQ(page, kShellPage);
+    claimed_.push_back(owner_.ChordClaimed());
+  }
 
   void Focus(Landed where) {
     focus_ = where == Landed::kGuest ? Where::To::kGuest : Where::To::kShell;
@@ -319,6 +350,9 @@ class World : public DeskFocusOwner::Client {
   std::optional<std::string> last_told_;
   int told_twice_ = 0;
   std::vector<DeskFocus::Serial> chord_serials_;
+  std::vector<DeskFocus::Serial> claimed_;
+  bool hold_shell_marks_ = false;
+  std::vector<DeskFocus::Serial> shell_keys_;
   std::vector<std::pair<std::string, uint32_t>> released_;
   std::vector<bool> inhibits_;
   // Where the compositor's keyboard is, the moves it owes the pages word of,
@@ -1211,6 +1245,164 @@ TEST(DeskFocusOwnerTest, AKeyAPressHeldWaitsForTheInputBeforeIt) {
   world.HoldInput(false);
   EXPECT_EQ(world.delivered().at(0).front(),
             (Where{.to = Where::To::kWindow, .window = "term"}));
+}
+
+constexpr KeyEvent kCtrlA{.kind = KeyEvent::Kind::kPress,
+                          .evdev = kA,
+                          .held = Modifiers{.ctrl = true}};
+constexpr KeyEvent kB{.kind = KeyEvent::Kind::kPress, .evdev = kA + 1};
+
+// Meta+2 in a window and a key typed at once: the key waits until the shell
+// handled the chord, and goes where the shell's ask sent the keys.
+TEST(DeskFocusOwnerTest, TheKeysAfterAChordGoWhereTheShellsAnswerSendsThem) {
+  World world;
+  world.AnswerChords();
+  world.owner().Requested("term", 0);
+  world.Type(0, kCtrlA);
+  ASSERT_EQ(world.delivered().at(0).front(), Where{.to = Where::To::kTaken});
+  ASSERT_EQ(world.claimed().size(), 1u);
+  EXPECT_EQ(world.claimed(), world.chord_serials());
+  world.Type(1, kB);
+  world.owner().Requested("files", world.claimed()[0]);
+  EXPECT_FALSE(world.delivered().contains(1));
+  world.owner().EventHandled(world.claimed()[0]);
+  EXPECT_EQ(world.delivered().at(1).front(),
+            (Where{.to = Where::To::kWindow, .window = "files"}));
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term", "files"}));
+}
+
+// A key the owner held for the shell's input when the chord before it went
+// waits for the chord's answer too.
+TEST(DeskFocusOwnerTest, AKeyHeldForInputWaitsForTheChordBeforeIt) {
+  World world;
+  world.AnswerChords();
+  world.owner().Requested("term", 0);
+  world.HoldInput(true);
+  world.Type(0, kCtrlA);
+  world.Type(1, kB);
+  world.HoldInput(false);
+  ASSERT_EQ(world.claimed().size(), 1u);
+  EXPECT_FALSE(world.delivered().contains(1));
+  world.owner().Requested("", world.claimed()[0]);
+  world.owner().EventHandled(world.claimed()[0]);
+  EXPECT_EQ(world.delivered().at(1).front(), Where{.to = Where::To::kShell});
+}
+
+// A shell that does not handle a chord in time holds no key longer.
+TEST(DeskFocusOwnerTest, AnOverdueChordLetsTheKeysGo) {
+  World world;
+  world.AnswerChords();
+  world.owner().Requested("term", 0);
+  world.Type(0, kCtrlA);
+  world.Type(1, kB);
+  ASSERT_EQ(world.claimed().size(), 1u);
+  EXPECT_FALSE(world.delivered().contains(1));
+  world.owner().EventOverdue(world.claimed()[0]);
+  EXPECT_EQ(world.delivered().at(1).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  world.owner().EventOverdue(world.claimed()[0]);
+  world.owner().EventHandled(world.claimed()[0]);
+  EXPECT_EQ(world.delivered().at(1).size(), 1u);
+}
+
+// A page has the keys by a press, and a window opens after it: the shell's
+// ask for the window answers its opening, which is newer than the press, and
+// the key typed after it goes there.
+TEST(DeskFocusOwnerTest, AWindowThatOpensAfterAPressGetsTheKeys) {
+  World world;
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  world.Land(press, Landed::kGuest);
+  const DeskFocus::Serial opened = DeskSerial::Next();
+  world.owner().ShellEvent(opened);
+  world.Type(0, kB);
+  EXPECT_TRUE(world.delivered().empty());
+  world.owner().Requested("term", opened);
+  world.owner().EventHandled(opened);
+  EXPECT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  EXPECT_EQ(world.told(), std::vector<std::string>({"term"}));
+}
+
+// A key for the shell's own document can be a chord its listener answers by
+// moving the focus: the key after it waits for the shell's renderer to have
+// handled it, and goes where the shell's ask sent the keys.
+TEST(DeskFocusOwnerTest, AKeyAfterAShellKeyGoesWhereTheShellSendsTheKeys) {
+  World world;
+  world.HoldShellMarks();
+  world.Type(0, kB);
+  ASSERT_EQ(world.delivered().at(0).front(), Where{.to = Where::To::kShell});
+  ASSERT_EQ(world.shell_keys().size(), 1u);
+  world.Type(1, kB);
+  EXPECT_FALSE(world.delivered().contains(1));
+  world.owner().Requested("term", world.shell_keys()[0]);
+  EXPECT_FALSE(world.delivered().contains(1));
+  world.owner().EventHandled(world.shell_keys()[0]);
+  EXPECT_EQ(world.delivered().at(1).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+}
+
+// A key for a window or a page goes as it did: the shell's document does not
+// hear it.
+TEST(DeskFocusOwnerTest, AKeyForAWindowOrAPageIsNoShellKey) {
+  World world;
+  world.HoldShellMarks();
+  world.owner().Requested("term", 0);
+  world.Type(0, kB);
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  world.Land(press, Landed::kGuest);
+  world.Type(1, kB);
+  EXPECT_TRUE(world.shell_keys().empty());
+  EXPECT_EQ(world.delivered().at(1).front(), Where{.to = Where::To::kGuest});
+}
+
+// A key goes down in the shell's document, the shell gives a page the keys,
+// and the key comes up: the page hears no release of a press it never had.
+TEST(DeskFocusOwnerTest, AReleaseGoesOnlyToTheDocumentThatHeardThePress) {
+  World world;
+  world.Type(0, kB);
+  ASSERT_EQ(world.delivered().at(0).front(), Where{.to = Where::To::kShell});
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  world.Land(press, Landed::kGuest);
+  world.Type(1, KeyEvent{.kind = KeyEvent::Kind::kRelease, .evdev = kA + 1});
+  EXPECT_EQ(world.delivered().at(1).front(), Where{.to = Where::To::kTaken});
+  world.Type(2, kB);
+  world.Type(3, KeyEvent{.kind = KeyEvent::Kind::kRelease, .evdev = kA + 1});
+  EXPECT_EQ(world.delivered().at(3).front(), Where{.to = Where::To::kGuest});
+}
+
+// A key held in a window repeats on as the person clicks a page: the page
+// hears no repeat of a press it never had, and the window hears the release.
+TEST(DeskFocusOwnerTest, ARepeatGoesOnlyWhereThePressWent) {
+  World world;
+  world.owner().Requested("term", 0);
+  world.Type(0, kB);
+  ASSERT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  world.Land(press, Landed::kGuest);
+  world.Type(1, KeyEvent{.kind = KeyEvent::Kind::kPress,
+                         .evdev = kA + 1,
+                         .repeat = true});
+  EXPECT_EQ(world.delivered().at(1).front(), Where{.to = Where::To::kTaken});
+  world.Type(2, KeyEvent{.kind = KeyEvent::Kind::kRelease, .evdev = kA + 1});
+  EXPECT_EQ(world.delivered().at(2).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  world.Type(3, kB);
+  world.Type(4, KeyEvent{.kind = KeyEvent::Kind::kPress,
+                         .evdev = kA + 1,
+                         .repeat = true});
+  EXPECT_EQ(world.delivered().at(4).front(), Where{.to = Where::To::kGuest});
+}
+
+// A shell renderer that went away handles no event: the keys go.
+TEST(DeskFocusOwnerTest, TheKeysAfterAnEventGoWhenTheShellIsGone) {
+  World world;
+  const DeskFocus::Serial opened = DeskSerial::Next();
+  world.owner().ShellEvent(opened);
+  world.Type(0, kB);
+  EXPECT_TRUE(world.delivered().empty());
+  world.owner().AnswersGone();
+  EXPECT_EQ(world.delivered().at(0).front(), Where{.to = Where::To::kShell});
 }
 
 // However late the compositor reads the owner's sends, and whatever it moves

@@ -290,19 +290,249 @@ class MODULES_EXPORT DomicileHost final
                                                  const String& id,
                                                  ExceptionState&);
 
-  // Blink's DEFINE_ATTRIBUTE_EVENT_LISTENER, keyed on the fork's own names
-  // rather than event_type_names: see domicile_event_names.h for why.
-#define DOMICILE_ATTRIBUTE_EVENT_LISTENER(lower_name, function_name) \
-  EventListener* on##lower_name() {                                  \
-    return GetAttributeEventListener(                                \
-        domicile_event_names::function_name());                      \
-  }                                                                  \
-  void setOn##lower_name(EventListener* listener) {                  \
-    SetAttributeEventListener(domicile_event_names::function_name(), \
-                              listener);                             \
+  // Each on<name> handler as Blink's DEFINE_ATTRIBUTE_EVENT_LISTENER makes
+  // it, keyed on the fork's own names rather than event_type_names, and
+  // written out: see domicile_event_names.h for why.
+  EventListener* onshortcut() {
+    return GetAttributeEventListener(domicile_event_names::Shortcut());
   }
-  DOMICILE_EVENT_NAMES(DOMICILE_ATTRIBUTE_EVENT_LISTENER)
-#undef DOMICILE_ATTRIBUTE_EVENT_LISTENER
+  void setOnshortcut(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Shortcut(), listener);
+  }
+  EventListener* onshortcutrelease() {
+    return GetAttributeEventListener(domicile_event_names::Shortcutrelease());
+  }
+  void setOnshortcutrelease(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Shortcutrelease(),
+                              listener);
+  }
+  EventListener* ongesture() {
+    return GetAttributeEventListener(domicile_event_names::Gesture());
+  }
+  void setOngesture(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Gesture(), listener);
+  }
+  EventListener* onfocusrequested() {
+    return GetAttributeEventListener(domicile_event_names::Focusrequested());
+  }
+  void setOnfocusrequested(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Focusrequested(), listener);
+  }
+  EventListener* ondisplayschanged() {
+    return GetAttributeEventListener(domicile_event_names::Displayschanged());
+  }
+  void setOndisplayschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Displayschanged(),
+                              listener);
+  }
+  EventListener* onbrowsermemoryshort() {
+    return GetAttributeEventListener(
+        domicile_event_names::Browsermemoryshort());
+  }
+  void setOnbrowsermemoryshort(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Browsermemoryshort(),
+                              listener);
+  }
+  EventListener* onbrowserprofileschanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Browserprofileschanged());
+  }
+  void setOnbrowserprofileschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Browserprofileschanged(),
+                              listener);
+  }
+  EventListener* onbrowserwindowschanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Browserwindowschanged());
+  }
+  void setOnbrowserwindowschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Browserwindowschanged(),
+                              listener);
+  }
+  EventListener* oncastsinkschanged() {
+    return GetAttributeEventListener(domicile_event_names::Castsinkschanged());
+  }
+  void setOncastsinkschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Castsinkschanged(),
+                              listener);
+  }
+  EventListener* ondownloadschanged() {
+    return GetAttributeEventListener(domicile_event_names::Downloadschanged());
+  }
+  void setOndownloadschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Downloadschanged(),
+                              listener);
+  }
+  EventListener* onpictureinpicturevideoschanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Pictureinpicturevideoschanged());
+  }
+  void setOnpictureinpicturevideoschanged(EventListener* listener) {
+    SetAttributeEventListener(
+        domicile_event_names::Pictureinpicturevideoschanged(), listener);
+  }
+  EventListener* onwindowschanged() {
+    return GetAttributeEventListener(domicile_event_names::Windowschanged());
+  }
+  void setOnwindowschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Windowschanged(), listener);
+  }
+  EventListener* onfocusedwindowchanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Focusedwindowchanged());
+  }
+  void setOnfocusedwindowchanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Focusedwindowchanged(),
+                              listener);
+  }
+  EventListener* onclipboardchanged() {
+    return GetAttributeEventListener(domicile_event_names::Clipboardchanged());
+  }
+  void setOnclipboardchanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Clipboardchanged(),
+                              listener);
+  }
+  EventListener* onseatschanged() {
+    return GetAttributeEventListener(domicile_event_names::Seatschanged());
+  }
+  void setOnseatschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Seatschanged(), listener);
+  }
+  EventListener* ontraychanged() {
+    return GetAttributeEventListener(domicile_event_names::Traychanged());
+  }
+  void setOntraychanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Traychanged(), listener);
+  }
+  EventListener* onnotificationschanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Notificationschanged());
+  }
+  void setOnnotificationschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Notificationschanged(),
+                              listener);
+  }
+  EventListener* onextensionschanged() {
+    return GetAttributeEventListener(domicile_event_names::Extensionschanged());
+  }
+  void setOnextensionschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Extensionschanged(),
+                              listener);
+  }
+  EventListener* onextensionpopuprequested() {
+    return GetAttributeEventListener(
+        domicile_event_names::Extensionpopuprequested());
+  }
+  void setOnextensionpopuprequested(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Extensionpopuprequested(),
+                              listener);
+  }
+  EventListener* onextensioncommandschanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Extensioncommandschanged());
+  }
+  void setOnextensioncommandschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Extensioncommandschanged(),
+                              listener);
+  }
+  EventListener* onextensioncommandpressed() {
+    return GetAttributeEventListener(
+        domicile_event_names::Extensioncommandpressed());
+  }
+  void setOnextensioncommandpressed(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Extensioncommandpressed(),
+                              listener);
+  }
+  EventListener* oninstalledextensionschanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Installedextensionschanged());
+  }
+  void setOninstalledextensionschanged(EventListener* listener) {
+    SetAttributeEventListener(
+        domicile_event_names::Installedextensionschanged(), listener);
+  }
+  EventListener* onidlechanged() {
+    return GetAttributeEventListener(domicile_event_names::Idlechanged());
+  }
+  void setOnidlechanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Idlechanged(), listener);
+  }
+  EventListener* onlockedchanged() {
+    return GetAttributeEventListener(domicile_event_names::Lockedchanged());
+  }
+  void setOnlockedchanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Lockedchanged(), listener);
+  }
+  EventListener* onthemechanged() {
+    return GetAttributeEventListener(domicile_event_names::Themechanged());
+  }
+  void setOnthemechanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Themechanged(), listener);
+  }
+  EventListener* onwindowsthemechanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Windowsthemechanged());
+  }
+  void setOnwindowsthemechanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Windowsthemechanged(),
+                              listener);
+  }
+  EventListener* onmodifierschanged() {
+    return GetAttributeEventListener(domicile_event_names::Modifierschanged());
+  }
+  void setOnmodifierschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Modifierschanged(),
+                              listener);
+  }
+  EventListener* onappearancechanged() {
+    return GetAttributeEventListener(domicile_event_names::Appearancechanged());
+  }
+  void setOnappearancechanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Appearancechanged(),
+                              listener);
+  }
+  EventListener* onshelloptionschanged() {
+    return GetAttributeEventListener(
+        domicile_event_names::Shelloptionschanged());
+  }
+  void setOnshelloptionschanged(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Shelloptionschanged(),
+                              listener);
+  }
+  EventListener* onsystem() {
+    return GetAttributeEventListener(domicile_event_names::System());
+  }
+  void setOnsystem(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::System(), listener);
+  }
+  EventListener* onportalrequests() {
+    return GetAttributeEventListener(domicile_event_names::Portalrequests());
+  }
+  void setOnportalrequests(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Portalrequests(), listener);
+  }
+  EventListener* onconfigoverrides() {
+    return GetAttributeEventListener(domicile_event_names::Configoverrides());
+  }
+  void setOnconfigoverrides(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Configoverrides(),
+                              listener);
+  }
+  EventListener* oncompositorreplaced() {
+    return GetAttributeEventListener(
+        domicile_event_names::Compositorreplaced());
+  }
+  void setOncompositorreplaced(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Compositorreplaced(),
+                              listener);
+  }
+  EventListener* onshadereffectlost() {
+    return GetAttributeEventListener(domicile_event_names::Shadereffectlost());
+  }
+  void setOnshadereffectlost(EventListener* listener) {
+    SetAttributeEventListener(domicile_event_names::Shadereffectlost(),
+                              listener);
+  }
 
   // The desktop's screens, or null until the compositor has described them.
   // An empty array is a desktop with no screens, which is a different answer.

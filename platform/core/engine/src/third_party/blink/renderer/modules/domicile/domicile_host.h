@@ -150,6 +150,7 @@ class MODULES_EXPORT DomicileHost final
                       ui::NativeScrollSource source,
                       bool stop_x,
                       bool stop_y) override;
+  void InputMark(uint64_t mark) override;
 
   // Run a command on the machine running the desktop.
   //

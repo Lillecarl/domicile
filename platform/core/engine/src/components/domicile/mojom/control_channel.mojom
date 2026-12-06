@@ -593,6 +593,11 @@ interface ControlChannel {
   Touch(string app_id, Touch touch);
   PointerAxis(string app_id, double dx, double dy, int32 v120_x, int32 v120_y,
               PointerAxisSource source, bool stop_x, bool stop_y);
+  // The page handled every input the browser sent its widget before it asked
+  // for `mark` (blink.mojom.WidgetInputHandler.DomicileInputMark), so every
+  // Pointer*/Touch message that input made came before this. The browser
+  // holds a key for a window until it hears the mark the key waits for.
+  InputMark(uint64 mark);
 };
 
 // What a client asked the pointer to do over its window

@@ -10,11 +10,13 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "components/domicile/browser/control_channel.h"
 #include "components/domicile/browser/desk_focus.h"
 #include "components/domicile/browser/desk_focus_owner.h"
@@ -28,6 +30,7 @@
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
+#include "content/public/browser/render_widget_host_observer.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -39,12 +42,18 @@ namespace {
 
 class ShellPageFocus : public content::DomicileFocusOwner,
                        public content::WebContentsObserver,
+                       public content::RenderWidgetHost::InputEventObserver,
+                       public content::RenderWidgetHostObserver,
                        public DeskFocusOwner::Client {
  public:
   explicit ShellPageFocus(content::WebContents* page)
       : content::WebContentsObserver(page),
         page_(page),
-        owner_(*this, ShortcutRegistry::Get(), DeskLock::IsLocked()) {}
+        owner_(*this, ShortcutRegistry::Get(), DeskLock::IsLocked()) {
+    Observe(page->GetPrimaryMainFrame()->GetRenderWidgetHost());
+  }
+
+  ~ShellPageFocus() override { Observe(nullptr); }
 
   void SetLocked(bool locked) {
     owner_.SetLocked(locked);
@@ -154,7 +163,37 @@ class ShellPageFocus : public content::DomicileFocusOwner,
   void RenderFrameHostChanged(content::RenderFrameHost* old_host,
                               content::RenderFrameHost* new_host) override {
     if (new_host && new_host->IsInPrimaryMainFrame()) {
+      Observe(new_host->GetRenderWidgetHost());
       owner_.AnswersGone();
+    }
+  }
+
+  // content::RenderWidgetHost::InputEventObserver, on the shell's own widget:
+  // pointer input its renderer may forward to a window, and its acks.
+  void OnInputEvent(const content::RenderWidgetHost& widget,
+                    const blink::WebInputEvent& event,
+                    InputEventSource source) override {
+    if (!blink::WebInputEvent::IsKeyboardEventType(event.GetType())) {
+      input_since_mark_ = true;
+    }
+  }
+
+  void OnInputEventAck(const content::RenderWidgetHost& widget,
+                       blink::mojom::InputEventResultSource source,
+                       blink::mojom::InputEventResultState state,
+                       const blink::WebInputEvent& event) override {
+    // Posted: the router updates its queues after it tells observers.
+    if (keys_wait_for_input_) {
+      content::GetUIThreadTaskRunner({})->PostTask(
+          FROM_HERE, base::BindOnce(&ShellPageFocus::InputSettled,
+                                    weak_factory_.GetWeakPtr()));
+    }
+  }
+
+  // content::RenderWidgetHostObserver:
+  void RenderWidgetHostDestroyed(content::RenderWidgetHost* widget) override {
+    if (widget == observed_) {
+      Observe(nullptr);
     }
   }
 
@@ -203,15 +242,41 @@ class ShellPageFocus : public content::DomicileFocusOwner,
                uint32_t keycode,
                bool down,
                bool delivered) override {
+    // The window hears the key after the pointer input the shell's renderer
+    // forwards to windows from before it: the channel holds the key until the
+    // renderer says it handled that input.
+    uint64_t mark = 0;
+    if (input_since_mark_) {
+      input_since_mark_ = false;
+      mark = ++last_mark_;
+    }
     ToChannel(base::BindOnce(
-        [](const std::string& window, uint32_t keycode, bool down,
-           bool delivered, ControlChannel* channel) {
-          channel->SendKey(window, keycode, down);
-          if (delivered) {
-            channel->TellKeyDelivered(window);
-          }
-        },
-        window, keycode, down, delivered));
+                  [](const std::string& window, uint32_t keycode, bool down,
+                     bool delivered, ControlChannel* channel) {
+                    channel->SendKey(window, keycode, down);
+                    if (delivered) {
+                      channel->TellKeyDelivered(window);
+                    }
+                  },
+                  window, keycode, down, delivered),
+              mark);
+    // Asked after the send is posted, so the channel holds the key before the
+    // renderer can say the mark.
+    if (mark != 0) {
+      content::DomicileRequestInputMark(page_, mark);
+    }
+  }
+
+  bool InputPending() override {
+    keys_wait_for_input_ = !input_overdue_ &&
+                           content::DomicileInputPending(page_);
+    if (!keys_wait_for_input_) {
+      input_overdue_timer_.Stop();
+    } else if (!input_overdue_timer_.IsRunning()) {
+      input_overdue_timer_.Start(FROM_HERE, kAnswerTime, this,
+                                 &ShellPageFocus::InputOverdue);
+    }
+    return keys_wait_for_input_;
   }
 
  private:
@@ -222,24 +287,62 @@ class ShellPageFocus : public content::DomicileFocusOwner,
 
   void Overdue(uint64_t press) { owner_.PressOverdue(press); }
 
-  // Runs `send` with the shell's channel, on the channel's thread. Posted in
-  // order, so the compositor hears the focus and the keys in the order the
-  // owner decided them.
-  void ToChannel(base::OnceCallback<void(ControlChannel*)> send) {
+  void InputSettled() { owner_.InputSettled(); }
+
+  // The browser held the shell's input for longer than a working renderer
+  // takes to acknowledge it: the keys waiting for it go.
+  void InputOverdue() {
+    LOG(WARNING) << "domicile: the shell's input was not acknowledged in "
+                    "time; the keys waiting for it go";
+    input_overdue_ = true;
+    owner_.InputSettled();
+    input_overdue_ = false;
+  }
+
+  void Observe(content::RenderWidgetHost* widget) {
+    if (widget == observed_) {
+      return;
+    }
+    if (observed_) {
+      observed_->RemoveInputEventObserver(this);
+      observed_->RemoveObserver(this);
+    }
+    observed_ = widget;
+    if (observed_) {
+      observed_->AddInputEventObserver(this);
+      observed_->AddObserver(this);
+    }
+  }
+
+  // Runs `send` with the shell's channel, on the channel's thread, once the
+  // renderer said `mark` (0: at once). Posted in order, so the compositor
+  // hears the focus and the keys in the order the owner decided them.
+  void ToChannel(base::OnceCallback<void(ControlChannel*)> send,
+                 uint64_t mark = 0) {
     content::GetIOThreadTaskRunner({})->PostTask(
         FROM_HERE,
         base::BindOnce(
-            [](const Page& page,
+            [](const Page& page, uint64_t mark,
                base::OnceCallback<void(ControlChannel*)> send) {
               if (ControlChannel* channel = ControlChannel::ForPage(page)) {
-                std::move(send).Run(channel);
+                channel->FromOwner(mark, std::move(send));
               }
             },
-            ShellPage(), std::move(send)));
+            ShellPage(), mark, std::move(send)));
   }
 
   const raw_ptr<content::WebContents> page_;
   DeskFocusOwner owner_;
+  // The shell's widget, whose input and acks this watches.
+  raw_ptr<content::RenderWidgetHost> observed_ = nullptr;
+  // Whether the shell's renderer got pointer input since the last key for a
+  // window asked it for a mark.
+  bool input_since_mark_ = false;
+  uint64_t last_mark_ = 0;
+  // Whether the owner holds keys for the shell's input in the browser.
+  bool keys_wait_for_input_ = false;
+  bool input_overdue_ = false;
+  base::OneShotTimer input_overdue_timer_;
   base::WeakPtrFactory<ShellPageFocus> weak_factory_{this};
 };
 

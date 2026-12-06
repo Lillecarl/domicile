@@ -55,9 +55,14 @@
           "default": [
             "https://easylist.to/easylist/easylist.txt",
             "https://easylist.to/easylist/easyprivacy.txt",
-            "https://ublockorigin.github.io/uAssets/filters/filters.txt"
+            "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+            "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+            "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+            "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+            "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+            "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext#hosts-only"
           ],
-          "description": "The filter lists ads and trackers are blocked with, in Adblock Plus\nand uBlock Origin syntax: each an `https:` address, which the engine\nfetches and keeps up to date, or an absolute path. EasyList,\nEasyPrivacy and uBlock Origin's filters unless set; `[]` blocks with\n`block_rules` only.",
+          "description": "The filter lists ads and trackers are blocked with, in Adblock Plus\nand uBlock Origin syntax: each an `https:` address, which the engine\nfetches and keeps up to date, or an absolute path. An address may end\nin `#hosts-only` for a list trusted only to name hosts to block: only\nits `||host^` rules are read, as from a hosts list. The lists uBlock\nOrigin turns on by default unless set; `[]` blocks with `block_rules`\nonly.",
           "items": {
             "type": "string"
           },
@@ -1190,7 +1195,12 @@
         "block_lists": [
           "https://easylist.to/easylist/easylist.txt",
           "https://easylist.to/easylist/easyprivacy.txt",
-          "https://ublockorigin.github.io/uAssets/filters/filters.txt"
+          "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+          "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+          "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+          "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+          "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+          "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext#hosts-only"
         ],
         "block_rules": [],
         "cookie_banner_lists": [

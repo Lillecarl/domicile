@@ -294,7 +294,8 @@ void AdBlocking::Configure(std::vector<std::string> lists,
               } else {
                 // Kept assembled: an include still in it was kept before
                 // includes were followed, so it is fetched again now.
-                if (!AdBlocker::IncludesIn(*checked).empty()) {
+                if (!AdBlocker::IsHostsOnly(list) &&
+                    !AdBlocker::IncludesIn(*checked).empty()) {
                   read.kept[list] = base::Time();
                 }
                 read.texts[list] = AdBlocker::Assembled(*checked, {});
@@ -344,7 +345,10 @@ std::vector<std::string> AdBlocking::TextsOf(
   std::vector<std::string> texts;
   for (const std::string& list : lists) {
     if (auto found = texts_.find(list); found != texts_.end()) {
-      texts.push_back(found->second);
+      // A `#hosts-only` list is trusted with hosts to block and no more.
+      texts.push_back(AdBlocker::IsHostsOnly(list)
+                          ? AdBlocker::HostsOnly(found->second)
+                          : found->second);
     }
   }
   return texts;
@@ -506,7 +510,10 @@ void AdBlocking::Fetched(const std::string& list,
     Keep(list, *std::move(text));
     return;
   }
-  const std::vector<std::string> includes = AdBlocker::IncludesIn(*text);
+  // A `#hosts-only` list's includes are not followed: HostsOnly drops them.
+  const std::vector<std::string> includes =
+      AdBlocker::IsHostsOnly(list) ? std::vector<std::string>()
+                                   : AdBlocker::IncludesIn(*text);
   if (includes.empty()) {
     Keep(list, AdBlocker::Assembled(*text, {}));
     return;

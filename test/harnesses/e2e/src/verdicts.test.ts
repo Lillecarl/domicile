@@ -91,6 +91,44 @@ describe("compositor_verdict", () => {
     expect(out).not.toContain("why");
   });
 
+  it("says how a compositor it started ended", () => {
+    // Children of the shell the helper runs in, as the scripts' desks are:
+    // one that exits on its own and one a signal kills.
+    const ended = (child: string): string =>
+      spawnSync(
+        "bash",
+        [
+          "-c",
+          `. "${HARNESS}"; ${child} & pid=$!; while kill -0 $pid 2>/dev/null; do :; done; compositor_verdict $pid "why"`,
+        ],
+        { encoding: "utf8" },
+      ).stdout;
+    expect(ended("bash -c 'exit 3'")).toContain(
+      "the compositor exited, with status 3.",
+    );
+    expect(ended("bash -c 'kill -SEGV $$'")).toContain(
+      "the compositor exited, killed by signal SEGV.",
+    );
+  });
+
+  it("shows the last lines of the log the script named once it is gone", () => {
+    const run = spawnSync(
+      "bash",
+      [
+        "-c",
+        `. "${HARNESS}"; log=$(mktemp); printf 'early\\n[1:2:FATAL:ad_blocker.cc(95)] Check failed: x\\n' >"$log"; for i in $(seq 1 50); do echo filler >>"$log"; done; echo 'panicked: the last thing' >>"$log"; COMPOSITOR_LOG="$log"; compositor_verdict 2147483647 "why"`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(run.status).toBe(1);
+    expect(run.stdout).toContain("Its log's last lines");
+    expect(run.stdout).toContain("    panicked: the last thing");
+    // A crash long before the end still shows.
+    expect(run.stdout).toContain("What it said of crashes");
+    expect(run.stdout).toContain("Check failed: x");
+    expect(run.stdout).not.toContain("why");
+  });
+
   it("gives the caller's diagnosis when the compositor is alive", () => {
     const { out, status } = verdict(String(process.pid));
     expect(status).toBe(1);

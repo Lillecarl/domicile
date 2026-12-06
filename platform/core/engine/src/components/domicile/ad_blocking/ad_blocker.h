@@ -204,6 +204,16 @@ class AdBlocker {
   static std::optional<std::string> IncludedFrom(std::string_view list,
                                                  std::string_view path);
 
+  // Whether `list` is an `https:` list marked `#hosts-only`: one trusted to
+  // name hosts to block and nothing else, as a hosts list does.
+  static bool IsHostsOnly(std::string_view list);
+
+  // The `||host^` rules in a filter list's `text`, one per line, and nothing
+  // else: no exception, element rule, option ($redirect, $csp, ...) or
+  // include. A host is lowercase ASCII letters, digits, `-` and `_` in
+  // labels between dots.
+  static std::string HostsOnly(std::string_view text);
+
   // A filter list's `text` as the blocker reads it: only the `!#if`
   // branches that hold, and each `!#include` of a path in `included` replaced
   // by that list's text, read the same way. Any other include, or one in an

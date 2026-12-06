@@ -201,7 +201,8 @@ Every profile keeps these from the sites you visit, unless you turn one off:
   network.
 
 Ads are blocked with the lists uBlock Origin uses by default: EasyList,
-EasyPrivacy and uBlock Origin's own. They're kept up to date by themselves,
+EasyPrivacy, Peter Lowe's list, and uBlock Origin's own filters, Privacy,
+Badware risks, Quick fixes and Unbreak. They're kept up to date by themselves,
 and kept on your computer, so blocking works before you're online.
 
 ### When a site doesn't work

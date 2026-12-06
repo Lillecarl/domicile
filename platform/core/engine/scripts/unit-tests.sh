@@ -52,11 +52,14 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # ChannelDisconnectOrder 2, BrokerSocket 3, ShaderEffectCompile 22,
 # ShaderFilter 11, ShaderEffects 7, ShadedImageFilter 11, ShaderEffectsHost 9,
 # MeshVertices 2, MeshEffectBounds 1, StalledPercent 3, ProtectionSettings 2,
-# AdBlocker 31, AdBlockRequestType 1, AgentClipboards 6, CosmeticStylesheet 3, SitePrivacy 7,
+# AdBlocker 35, AdBlockRequestType 1, AgentClipboards 6, CosmeticStylesheet 3, SitePrivacy 7,
 # LinkTracking 4, DeviceDetails 4, AdBlockerScriptlets 3, AdBlockerDecide 7,
 # AdBlockerCsp 2, AdBlockerListExpiry 2, AdBlockerIncludes 5, PrivateAreas 3,
 # BeginFrameTime 7, WindowFrame 2, FenceWaits 4, Starvation 4.
 #
+# 1242, and it was 1238 — a `#hosts-only` list keeping only its
+# `||host^` rules, and hosts the lists name that are no host (uBlock
+# Origin's `amazon.*` in `$to=`), are four AdBlocker cases. Before that
 # 1238, and it was 1240 — two SitePermissions cases tested names nothing
 # else used. Before that
 # 1240, and it was 1234 — when a starved frame sink and a late begin frame
@@ -440,7 +443,7 @@ FILTER='PinchMetadataTest.*:ScrollMetadataTest.*:FrameSinkBrokerTest.*:WindowDif
 # so the floor sat 12 below the truth and a whole suite could have stopped
 # linking with room to spare. That is the failure this exists to catch, so the
 # number is the real one.
-FLOOR=1238
+FLOOR=1242
 
 # From inside the out directory, because this is a component build and the
 # binary loads its own .so files from beside it.

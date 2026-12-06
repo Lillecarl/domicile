@@ -89,9 +89,11 @@ export type BrowserConfig = {
   /**
    * The filter lists ads and trackers are blocked with, in Adblock Plus
    * and uBlock Origin syntax: each an `https:` address, which the engine
-   * fetches and keeps up to date, or an absolute path. EasyList,
-   * EasyPrivacy and uBlock Origin's filters unless set; `[]` blocks with
-   * `block_rules` only.
+   * fetches and keeps up to date, or an absolute path. An address may end
+   * in `#hosts-only` for a list trusted only to name hosts to block: only
+   * its `||host^` rules are read, as from a hosts list. The lists uBlock
+   * Origin turns on by default unless set; `[]` blocks with `block_rules`
+   * only.
    */
   block_lists?: string[];
   /**

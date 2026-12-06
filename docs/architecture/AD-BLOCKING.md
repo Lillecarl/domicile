@@ -10,8 +10,15 @@ does; the engine has neither limit.
 ## The config
 
 - **`browser.block_lists`**: the filter lists, in Adblock Plus syntax, each
-  an `https:` address or an absolute path. Unset: EasyList, EasyPrivacy and
-  uBlock Origin's own filters (`DEFAULT_BLOCK_LISTS` in `domicile-config`).
+  an `https:` address or an absolute path. Unset: the lists uBlock Origin
+  turns on by default, which are EasyList, EasyPrivacy, Peter Lowe's list and
+  uBlock Origin's own filters, Privacy, Badware risks, Quick fixes and Unbreak
+  (`DEFAULT_BLOCK_LISTS` in `domicile-config`). An address that ends in
+  `#hosts-only` is a list trusted only to name hosts to block: the engine
+  reads its `||host^` rules and nothing else (no exceptions, element rules,
+  scriptlets, options such as `$redirect` or `$csp`, or includes, which it
+  doesn't fetch). Peter Lowe's list is one: it is a hosts list, so it gets no
+  more say than one.
   `[]` fetches none.
 - **`browser.block_rules`**: rules of the user's own, in the same syntax,
   which apply on top of the lists.

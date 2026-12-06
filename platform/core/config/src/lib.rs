@@ -890,9 +890,11 @@ pub struct BrowserConfig {
     pub sites: BTreeMap<String, String>,
     /// The filter lists ads and trackers are blocked with, in Adblock Plus
     /// and uBlock Origin syntax: each an `https:` address, which the engine
-    /// fetches and keeps up to date, or an absolute path. EasyList,
-    /// EasyPrivacy and uBlock Origin's filters unless set; `[]` blocks with
-    /// `block_rules` only.
+    /// fetches and keeps up to date, or an absolute path. An address may end
+    /// in `#hosts-only` for a list trusted only to name hosts to block: only
+    /// its `||host^` rules are read, as from a hosts list. The lists uBlock
+    /// Origin turns on by default unless set; `[]` blocks with `block_rules`
+    /// only.
     pub block_lists: Vec<String>,
     /// Rules of your own, in the same syntax, which apply on top of
     /// `block_lists`.
@@ -929,11 +931,18 @@ pub const DEFAULT_COOKIE_BANNER_LISTS: [&str; 2] = [
     "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt",
 ];
 
-/// The lists [`BrowserConfig::block_lists`] names unless set.
-pub const DEFAULT_BLOCK_LISTS: [&str; 3] = [
+/// The lists [`BrowserConfig::block_lists`] names unless set: the ones uBlock
+/// Origin turns on by default.
+pub const DEFAULT_BLOCK_LISTS: [&str; 8] = [
     "https://easylist.to/easylist/easylist.txt",
     "https://easylist.to/easylist/easyprivacy.txt",
     "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+    "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+    "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+    "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+    "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+    // A hosts list: trusted with hosts to block, and nothing more.
+    "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext#hosts-only",
 ];
 
 impl Default for BrowserConfig {
@@ -1074,12 +1083,13 @@ impl Default for Protections {
     }
 }
 
-/// Whether `list` can name a filter list: an `https:` address, or an
-/// absolute path.
+/// Whether `list` can name a filter list: an `https:` address, with no
+/// fragment but `#hosts-only`, or an absolute path.
 fn is_block_list(list: &str) -> bool {
-    list.strip_prefix("https://")
-        .is_some_and(|rest| !rest.is_empty())
-        || std::path::Path::new(list).is_absolute()
+    list.strip_prefix("https://").is_some_and(|rest| {
+        let address = rest.strip_suffix("#hosts-only").unwrap_or(rest);
+        !address.is_empty() && !address.contains('#')
+    }) || std::path::Path::new(list).is_absolute()
 }
 
 /// Whether `resources` can name a scriptlet resources file: as a block list,
@@ -1163,7 +1173,8 @@ impl BrowserConfig {
         }
         if let Some(list) = self.block_lists.iter().find(|list| !is_block_list(list)) {
             return invalid(format!(
-                "browser.block_lists {list:?} is not an `https:` address or an absolute path"
+                "browser.block_lists {list:?} is not an `https:` address, which may end in \
+                 `#hosts-only`, or an absolute path"
             ));
         }
         if let Some(list) = self
@@ -1172,8 +1183,8 @@ impl BrowserConfig {
             .find(|list| !is_block_list(list))
         {
             return invalid(format!(
-                "browser.cookie_banner_lists {list:?} is not an `https:` address or an absolute \
-                 path"
+                "browser.cookie_banner_lists {list:?} is not an `https:` address, which may end \
+                 in `#hosts-only`, or an absolute path"
             ));
         }
         if let Some(resources) = self

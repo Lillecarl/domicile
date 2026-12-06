@@ -61,6 +61,8 @@ mkdir -p "$XDG_RUNTIME_DIR" "$HOME" "$XDG_CONFIG_HOME/domicile" \
   "$XDG_CONFIG_HOME/xdg-desktop-portal" "$XDG_DATA_HOME/applications" "$XDG_STATE_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 LOG="$WORK/domicile.log"
+# What the harness shows of the desk once it is gone.
+COMPOSITOR_LOG="$LOG"
 STARTED=()
 cleanup() {
   [ ${#STARTED[@]} -gt 0 ] && kill "${STARTED[@]}" 2>/dev/null

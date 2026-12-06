@@ -18,6 +18,45 @@ _pid_or_bail() {
   fi
 }
 
+# Sets ENDED to how a compositor that is gone ended, as ", with status N" or
+# ", killed by signal NAME", when it was this shell's child, and to nothing
+# otherwise. Not in a $(...): a subshell can't wait for this shell's child.
+#
+#   _exit_status <pid>
+_exit_status() {
+  local status=0
+  ENDED=""
+  wait "$1" 2>/dev/null || status=$?
+  if [ "$status" -eq 127 ]; then
+    return
+  elif [ "$status" -gt 128 ]; then
+    ENDED=", killed by signal $(kill -l $((status - 128)) 2>/dev/null || echo $((status - 128)))"
+  else
+    ENDED=", with status $status"
+  fi
+}
+
+# The last lines of the log a script named in COMPOSITOR_LOG, once its
+# compositor is gone: its own words on why, where its assertions are. Nothing
+# when the script named none.
+#
+#   COMPOSITOR_LOG=<path>; … _last_words
+_last_words() {
+  [ -n "${COMPOSITOR_LOG:-}" ] && [ -s "$COMPOSITOR_LOG" ] || return 0
+  if grep -aqE "$_CRASH_LINES" "$COMPOSITOR_LOG"; then
+    echo "  What it said of crashes, the first ones first:"
+    grep -aE -B3 -A12 "$_CRASH_LINES" "$COMPOSITOR_LOG" | head -n 80 |
+      cut -c1-300 | sed 's/^/    /'
+  fi
+  echo "  Its log's last lines ($COMPOSITOR_LOG):"
+  tail -n 40 "$COMPOSITOR_LOG" | cut -c1-300 | sed 's/^/    /'
+}
+
+# Lines in a desk's log that say a process crashed and where: Chromium's
+# CHECKs and fatal logs, Rust panics, crash signals, and the supervisor's
+# word on how an engine or compositor exited.
+_CRASH_LINES='Check failed|FATAL:|panicked at|Received signal|Out of memory|exited \(signal'
+
 # Exits 99 for a failure in the script's own machinery. If the compositor has
 # exited, fails it instead (exit 1), since a crash is a verdict on the code.
 #
@@ -32,10 +71,12 @@ harness_fault() {
   fi
   _pid_or_bail "$pid" "harness_fault"
   if ! kill -0 "$pid" 2>/dev/null; then
-    echo "FAIL: the compositor exited before $doing."
+    _exit_status "$pid"
+    echo "FAIL: the compositor exited before $doing$ENDED."
     echo "  Not this script's harness — a compositor that is gone advertised"
     echo "  nothing because it is gone. Its own assertions are the first place"
     echo "  to look."
+    _last_words
     exit 1
   fi
   for line in "$@"; do echo "$line"; done
@@ -52,10 +93,12 @@ compositor_verdict() {
   shift 2>/dev/null || true
   _pid_or_bail "$pid" "compositor_verdict"
   if ! kill -0 "$pid" 2>/dev/null; then
-    echo "FAIL: the compositor exited."
+    _exit_status "$pid"
+    echo "FAIL: the compositor exited$ENDED."
     echo "  Not what the lines below would have said — a compositor that is"
     echo "  gone advertised nothing because it is gone. Its own assertions are"
     echo "  the first place to look."
+    _last_words
     exit 1
   fi
   for line in "$@"; do echo "$line"; done

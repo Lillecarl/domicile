@@ -1756,6 +1756,7 @@
         "@pandacss/dev": "catalog:",
         "@phosphor-icons/react": "catalog:",
         "react": "catalog:",
+        "react-dom": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {

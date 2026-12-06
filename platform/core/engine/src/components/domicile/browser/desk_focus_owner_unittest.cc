@@ -1394,6 +1394,24 @@ TEST(DeskFocusOwnerTest, ARepeatGoesOnlyWhereThePressWent) {
   EXPECT_EQ(world.delivered().at(4).front(), Where{.to = Where::To::kGuest});
 }
 
+// A key held in a window as the person clicks a page: the click takes Aura's
+// focus from the shell, which lets go of the window's key, and the release
+// that still comes reaches no page, which never heard the press.
+TEST(DeskFocusOwnerTest, AReleaseLetGoForAWindowReachesNoPage) {
+  World world;
+  world.owner().Requested("term", 0);
+  world.Type(0, kB);
+  ASSERT_EQ(world.delivered().at(0).front(),
+            (Where{.to = Where::To::kWindow, .window = "term"}));
+  const DeskFocus::Serial press = world.owner().PressStarted();
+  world.Land(press, Landed::kGuest);
+  world.owner().FocusLeft();
+  ASSERT_EQ(world.released(),
+            (std::vector<std::pair<std::string, uint32_t>>{{"term", kA + 1}}));
+  world.Type(1, KeyEvent{.kind = KeyEvent::Kind::kRelease, .evdev = kA + 1});
+  EXPECT_EQ(world.delivered().at(1).front(), Where{.to = Where::To::kTaken});
+}
+
 // A shell renderer that went away handles no event: the keys go.
 TEST(DeskFocusOwnerTest, TheKeysAfterAnEventGoWhenTheShellIsGone) {
   World world;

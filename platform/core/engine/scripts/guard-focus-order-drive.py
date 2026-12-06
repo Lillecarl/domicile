@@ -24,8 +24,8 @@ Cases:
   release-then-key
                 a press on `term` and the key `a`; then a press on the
                 shell's text field and the key `a` written at once, the shell
-                busy --busy ms first. With --keep the shell refuses to release
-                `term` first.
+                busy --busy ms first. With --background the press lands on the
+                shell's background instead.
   stale-app     a press on `term` and the key `a`; with --guest a press in
                 the page next; then the shell closes the browser window, and
                 the key `a` again.
@@ -252,17 +252,15 @@ def app_gone(driver, keep):
     driver.settled("typed")
 
 
-def release_then_key(driver, busy_ms, keep):
+def release_then_key(driver, busy_ms, background):
     driver.run(press(ON_TERM))
     driver.settled("term-pressed")
     driver.run(key_a())
     driver.settled("typed-on-term")
-    if keep:
-        driver.evaluate("keepTerm()")
-        driver.settled("keeping")
     driver.evaluate("busyFor(%d)" % busy_ms)
-    # The field takes the focus; the background would leave it with `term`.
-    driver.run_at_once(press(ON_THE_FIELD) + key_a())
+    # The field takes the focus; the background leaves it with `term`.
+    point = ON_THE_SHELL if background else ON_THE_FIELD
+    driver.run_at_once(press(point) + key_a())
     driver.settled("typed")
 
 
@@ -354,10 +352,8 @@ def popup_key(driver, busy_ms, plain, wait):
     driver.settled("term-pressed")
     driver.run(key_a())
     driver.settled("typed-on-term")
-    # The shell refuses to let `term` go on a press, so only the button's mark
-    # can take the keys with the press itself.
-    driver.evaluate("keepTerm()")
-    driver.settled("keeping")
+    # A press on a plain button leaves `term` the keys, so only the button's
+    # mark can take them with the press itself.
     opener = ON_THE_PLAIN_OPENER if plain else ON_THE_MARKED_OPENER
     if wait:
         driver.run(press(opener))
@@ -427,8 +423,9 @@ def main():
     )
     parser.add_argument("--under", action="store_true", help="overlay-keeps only")
     parser.add_argument("--guest", action="store_true", help="stale-app only")
+    parser.add_argument("--keep", action="store_true", help="app-gone only")
     parser.add_argument(
-        "--keep", action="store_true", help="app-gone and release-then-key only"
+        "--background", action="store_true", help="release-then-key only"
     )
     parser.add_argument("--tap", action="store_true", help="touch-scroll only")
     parser.add_argument("--field", action="store_true", help="chrome-button only")
@@ -460,7 +457,7 @@ def play(driver, arguments):
     elif arguments.case == "app-gone":
         app_gone(driver, arguments.keep)
     elif arguments.case == "release-then-key":
-        release_then_key(driver, arguments.busy, arguments.keep)
+        release_then_key(driver, arguments.busy, arguments.background)
     elif arguments.case == "touch-scroll":
         touch_on_shell(driver, arguments.tap)
     elif arguments.case == "field-keeps":

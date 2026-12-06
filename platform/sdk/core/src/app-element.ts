@@ -41,10 +41,9 @@ export type AppFocusRequest = {
  * element marked `domicile-focus="takes"`. A press on anything else leaves
  * the keyboard with the window and fires nothing.
  *
- * Left uncanceled, keyboard focus returns to the page. A shell that draws
- * such an element for a window, such as a title renamed in place, calls
- * `preventDefault()` when the press hit it; the engine cannot tell which
- * window an element belongs to. Read {@link AppFocusReleaseRequest.pressed} to decide. It bubbles.
+ * Keyboard focus then returns to the page. It bubbles and is not cancelable:
+ * to keep the keys with the window, mark the element `domicile-focus="keeps"`.
+ * {@link AppFocusReleaseRequest.pressed} names the element.
  */
 export const APP_FOCUS_RELEASE_REQUESTED_EVENT =
   "domicile-focus-release-requested";

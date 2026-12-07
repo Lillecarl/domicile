@@ -235,6 +235,12 @@
           domicilePackages = self.packages.${system};
         };
         default = domicile;
+        # The service this fork's incremental builds run through
+        # (nix/local-build.nix). On the machine that builds them.
+        local-build = {
+          imports = [ ./nix/build-runner/module.nix ];
+          services.domicile-build-runner.package = nixpkgs.lib.mkDefault localBuild.runner;
+        };
       };
 
       # No `default`: the flake cannot choose a desktop for you.

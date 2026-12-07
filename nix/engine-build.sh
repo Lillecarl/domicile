@@ -19,9 +19,10 @@ chromium="$(dirname "$src")"
 pin="$(grep -v '^#' "$fork/platform/core/engine/CHROMIUM_PIN" | tr -d '[:space:]')"
 cd "$fork"
 
-# Git knows a file by its inode, ctime and owner too, all new in a tree that
-# `claim` copied: the reset would rewrite every file, and rebuild everything.
-# A killed build's lock would stop the refresh; this one holds the tree.
+# Git knows a file by its inode, ctime and owner too, so a tree that was
+# copied or chowned would look rewritten: the reset would rewrite every file,
+# and rebuild everything. A killed build's lock would stop the refresh; this
+# one holds the tree.
 rm -f "$src/.git/index.lock"
 git -C "$src" update-index -q --refresh || true
 
@@ -73,9 +74,6 @@ else
     # The pin moved: gclient brings every dependency to it.
     (cd "$chromium" && gclient sync --revision "src@$pin" --no-history --shallow \
       --reset --delete_unversioned_trees)
-    # The sysroots unpack files private to this build's user, and the next one
-    # could not copy them.
-    chmod -R g+rwX "$chromium"
     printf '%s\n' "$pin" >"$chromium/.domicile-synced-pin"
   fi
   .github/scripts/engine-apply.sh "$src"
@@ -98,9 +96,6 @@ if [ "$cpu" != x64 ]; then
 fi
 
 mkdir -p "$out"
-# Siso, rustc and jinja2 write files private to this build's user, and the next
-# one could not copy them. On a failed build too. Modes leave mtimes alone.
-trap 'chmod -R g+rwX "$src/$out"' EXIT
 # Neither of CI's builds. Like the official one it has no DCHECKs, but no
 # ThinLTO or PGO: their link needs more memory than a desktop has, and a
 # rebuild would repeat all of it.

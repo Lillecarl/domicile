@@ -102,7 +102,11 @@ let
       export CCACHE_BASEDIR=${root}/chromium/src CCACHE_NOHASHDIR=1
       export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
       export GIT_SSL_CAINFO=$SSL_CERT_FILE CURL_CA_BUNDLE=$SSL_CERT_FILE
-      export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
+      export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
+      # Chromium's index is 76 MB, and `git am` writes it once per patch. A
+      # split index writes only what the patch changed.
+      export GIT_CONFIG_KEY_1=core.splitIndex GIT_CONFIG_VALUE_1=true
+      export GIT_CONFIG_KEY_2=index.version GIT_CONFIG_VALUE_2=4
       fhs=${fhs}/bin/domicile-engine-env
       $fhs ${./engine-build.sh} \
         $PWD/fork ${root}/chromium/src ${root}/depot_tools ${toString targets}

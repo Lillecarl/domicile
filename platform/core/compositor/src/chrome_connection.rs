@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Instant;
 
 use domicile_host::ipc::{apply_chrome_message, parse_chrome, to_line};
+use domicile_host::screen_keyboard::Typed;
 use domicile_host::system::{
     locked_out, reach, refused_to_an_app, AgentTold, Agents, Handled, LetIn, System,
 };
@@ -343,6 +344,59 @@ fn read_chrome_messages(
     })
     .sharing_idle_holds(hub.idle_holds.clone())
     .sharing_keymaps(hub.keymaps.clone())
+    .being_the_screen_keyboard_with(
+        hub.screen_keyboard.clone(),
+        {
+            let hub = hub.clone();
+            move |on| {
+                if on && hub.foreign_input_method.load(Ordering::Relaxed) {
+                    return Err(SystemError {
+                        kind: SystemErrorKind::AlreadyExists,
+                        message: "another input method holds the seat".into(),
+                    });
+                }
+                hub.send_request(ClientRequest::ClaimScreenKeyboard { on });
+                Ok(())
+            }
+        },
+        {
+            let hub = hub.clone();
+            move |typed| match typed {
+                Typed::Compose {
+                    preedit,
+                    commit,
+                    delete,
+                } => {
+                    hub.send_request(ClientRequest::TypeOnScreen {
+                        preedit,
+                        commit,
+                        delete,
+                    });
+                    Ok(())
+                }
+                Typed::Key { key } => emulate(
+                    &hub,
+                    &[
+                        EmulatedInput::Key {
+                            key: key.clone(),
+                            pressed: true,
+                        },
+                        EmulatedInput::Key {
+                            key,
+                            pressed: false,
+                        },
+                    ],
+                )
+                .map_err(|message| SystemError {
+                    kind: match hub.the_desk_is_locked() {
+                        true => SystemErrorKind::Locked,
+                        false => SystemErrorKind::InvalidInput,
+                    },
+                    message,
+                }),
+            }
+        },
+    )
     .selecting_keymaps_with({
         let hub = hub.clone();
         move |keymap| {

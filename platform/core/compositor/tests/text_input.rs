@@ -13,7 +13,10 @@ use std::os::fd::{AsFd as _, FromRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
-use domicile_protocol::{ChromeMessage, HostMessage, Preedit, Surrounding, TextField};
+use domicile_protocol::{
+    ChromeMessage, HostMessage, Preedit, Surrounding, SystemErrorKind, SystemEvent, SystemReply,
+    SystemRequest, TextField,
+};
 use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
 };
@@ -1123,4 +1126,200 @@ impl Dispatch<ZwpInputPopupSurfaceV2, ()> for Heard {
                 .push(format!("text_input_rectangle({x}, {y}, {width}, {height})"));
         }
     }
+}
+
+/// Starts the page's on-screen keyboard under `id`, and returns the first
+/// editor it hears.
+fn the_screen_keyboard(
+    chrome: &mut test_chrome::Chrome,
+    compositor: &Compositor,
+    id: u32,
+) -> TextField {
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id,
+            request: SystemRequest::ScreenKeyboard,
+        })
+        .expect("the chrome socket takes a system call");
+    let replied = chrome
+        .wait_for(|message| matches!(message, HostMessage::SystemReply { id: of, .. } if *of == id))
+        .expect("a system call is answered");
+    assert_eq!(
+        replied,
+        HostMessage::SystemReply {
+            id,
+            reply: SystemReply::Started
+        },
+        "{}",
+        compositor.complaint()
+    );
+    keyboard_field(chrome, compositor, id)
+}
+
+/// The next editor the on-screen keyboard under `id` hears.
+fn keyboard_field(chrome: &mut test_chrome::Chrome, compositor: &Compositor, id: u32) -> TextField {
+    keyboard_field_that(chrome, compositor, id, |_| true)
+}
+
+/// The next editor the on-screen keyboard under `id` hears that takes text.
+fn keyboard_editor(
+    chrome: &mut test_chrome::Chrome,
+    compositor: &Compositor,
+    id: u32,
+) -> TextField {
+    keyboard_field_that(chrome, compositor, id, |field| field.enabled)
+}
+
+fn keyboard_field_that(
+    chrome: &mut test_chrome::Chrome,
+    compositor: &Compositor,
+    id: u32,
+    wanted: impl Fn(&TextField) -> bool,
+) -> TextField {
+    let heard = chrome
+        .wait_for(|message| {
+            matches!(message, HostMessage::SystemEvent { id: of, event: SystemEvent::KeyboardField { field } } if *of == id && wanted(field))
+        })
+        .unwrap_or_else(|_| panic!("the keyboard heard no editor\n{}", compositor.complaint()));
+    let HostMessage::SystemEvent {
+        event: SystemEvent::KeyboardField { field },
+        ..
+    } = heard
+    else {
+        unreachable!("the wait matched on this variant")
+    };
+    field
+}
+
+/// Types `commit` with the on-screen keyboard under `id`.
+fn type_on_screen(chrome: &mut test_chrome::Chrome, id: u32, commit: &str) {
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id,
+            request: SystemRequest::ScreenKeyboardInput {
+                preedit: None,
+                commit: Some(commit.to_string()),
+                delete: None,
+            },
+        })
+        .expect("the chrome socket takes a system call");
+    let replied = chrome
+        .wait_for(|message| matches!(message, HostMessage::SystemReply { id: of, .. } if *of == id))
+        .expect("a system call is answered");
+    assert_eq!(
+        replied,
+        HostMessage::SystemReply {
+            id,
+            reply: SystemReply::Set
+        }
+    );
+}
+
+/// The page's keyboard hears the focused window's field and types into it.
+#[test]
+fn the_screen_keyboard_types_into_the_focused_window() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let none = the_screen_keyboard(&mut chrome, &compositor, 7);
+    assert!(!none.enabled, "no editor has the keyboard yet: {none:?}");
+
+    let (mut editor, _) = a_focused_editor(&compositor, &mut chrome, "editor");
+    let field = keyboard_editor(&mut chrome, &compositor, 7);
+    assert_eq!(
+        field.surrounding.map(|surrounding| surrounding.text),
+        Some("typed so far".to_string()),
+        "the keyboard reads the text around the cursor"
+    );
+
+    type_on_screen(&mut chrome, 8, "hi");
+    assert!(
+        editor.wait_for_trace("commit_string(\"hi\")", 1)
+            && editor.wait_for_trace("text_input_done(", 1),
+        "what the keyboard typed reaches the editor with a done; it traced:\n{}",
+        editor.trace()
+    );
+}
+
+/// A page field is the keyboard's editor while the browser has the keyboard,
+/// and what the keyboard types reaches the browser.
+#[test]
+fn the_screen_keyboard_types_into_a_page_field() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    the_screen_keyboard(&mut chrome, &compositor, 7);
+    chrome
+        .say(&a_page_field("typed in a page"))
+        .expect("the chrome socket takes a field");
+    let field = keyboard_editor(&mut chrome, &compositor, 7);
+    assert_eq!(
+        field.surrounding.map(|surrounding| surrounding.text),
+        Some("typed in a page".to_string()),
+        "the keyboard reads the page field's text"
+    );
+
+    type_on_screen(&mut chrome, 8, "你");
+    let HostMessage::Composition { commit, .. } = composed(&mut chrome, &compositor) else {
+        unreachable!("the wait matched on this variant")
+    };
+    assert_eq!(commit, Some("你".to_string()), "the browser commits it");
+}
+
+/// The keyboard holds the seat while a page listens: another input method is
+/// unavailable, and takes the seat once the page stops.
+#[test]
+fn the_screen_keyboard_holds_the_seat_until_the_page_stops() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    the_screen_keyboard(&mut chrome, &compositor, 7);
+    compositor.wait_for_log("input method: bound to the seat");
+    let mut refused = Peer::an_input_method(&compositor);
+    assert!(
+        refused.waits_for("unavailable", 1),
+        "the seat is the keyboard's; it heard {}",
+        refused.said()
+    );
+    drop(refused);
+
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id: 7,
+            request: SystemRequest::Unwatch,
+        })
+        .expect("the chrome socket takes a system call");
+    compositor.wait_for_log("input method: gone; the seat takes another");
+    let mut next = Peer::an_input_method(&compositor);
+    let _editor = a_focused_editor(&compositor, &mut chrome, "editor");
+    assert!(
+        next.waits_for("activate", 1),
+        "the next input method takes the seat; it heard {}",
+        next.said()
+    );
+}
+
+/// A page cannot be the keyboard while another input method holds the seat.
+#[test]
+fn the_screen_keyboard_is_refused_while_an_input_method_holds_the_seat() {
+    let compositor = Compositor::started_with(A_DESK);
+    let mut chrome = compositor.chrome();
+    let _ime = Peer::an_input_method(&compositor);
+    compositor.wait_for_log("input method: bound to the seat");
+    chrome
+        .say(&ChromeMessage::SystemRequest {
+            id: 7,
+            request: SystemRequest::ScreenKeyboard,
+        })
+        .expect("the chrome socket takes a system call");
+    let replied = chrome
+        .wait_for(|message| matches!(message, HostMessage::SystemReply { id: 7, .. }))
+        .expect("a system call is answered");
+    assert!(
+        matches!(
+            replied,
+            HostMessage::SystemReply {
+                reply: SystemReply::Failed { ref error },
+                ..
+            } if error.kind == SystemErrorKind::AlreadyExists
+        ),
+        "{replied:?}"
+    );
 }

@@ -56,6 +56,9 @@ Why some requests are allowed:
 - `keymaps`, `select_keymap`: a lock screen shows and switches the keymap the
   passphrase is typed on. The switch reaches the windows too, which take no
   keys while locked.
+- `screen_keyboard`, `screen_keyboard_input`, `screen_keyboard_key`: the
+  on-screen keyboard keeps listening, but its text reaches no editor and its
+  keys are refused while locked.
 
 ## Lock screen readouts
 

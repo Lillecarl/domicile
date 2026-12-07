@@ -76,6 +76,7 @@ Every pull request passes a security gate that refuses code using more than its 
 
 - `engineCast(domicile.googleCast, mode)` takes the mode an extended desk casts at, such as 720p30 for a host that encodes in software. [Casting to TVs](CASTING-TO-TVS.md#google-cast-in-the-engine)
 - `domicile.apps` lists apps, what opens each file type, icons and the terminal, so shells no longer parse desktop entries or icon themes. [Shells reaching the system](SHELL-SYSTEM-ACCESS.md)
+- Draw an on-screen keyboard for a touch desk: `keyboard.screen()` hears the focused editor's purpose and text, `keyboard.typeOnScreen()` types into it, and `keyboard.tapOnScreen()` taps a named key. [Text input](architecture/TEXT-INPUT.md#on-screen-keyboard)
 - Query the current pointer position with `domicile.pointer.position()`. [Writing a shell](WRITING-A-SHELL.md#focus-follows-the-mouse)
 - `@domicile-desktop/sdk-react` adds hooks including `useShellOptions`, `useRequests` and `useNamedIcons`. [With React](WRITING-A-SHELL.md#with-react)
 - Shells that grab their own gestures can parse and match bindings with `@domicile-desktop/sdk/gesture-binding`. [Gestures](architecture/GESTURES.md#bindings)

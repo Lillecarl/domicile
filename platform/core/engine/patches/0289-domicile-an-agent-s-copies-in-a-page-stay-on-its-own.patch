@@ -20,17 +20,17 @@ needs of //ui and //content:
   frame's asks //chrome (content/public/browser/domicile_clipboard.h).
 ---
  content/browser/BUILD.gn                      |  2 +
- .../renderer_host/clipboard_host_impl.cc      | 61 ++++++++++++-------
+ .../renderer_host/clipboard_host_impl.cc      | 65 ++++++++++++-------
  .../renderer_host/clipboard_host_impl.h       |  6 ++
  content/public/browser/BUILD.gn               |  1 +
- ui/base/clipboard/clipboard.cc                | 17 ++++++
- ui/base/clipboard/clipboard.h                 | 17 ++++++
+ ui/base/clipboard/clipboard.cc                | 17 +++++
+ ui/base/clipboard/clipboard.h                 | 17 +++++
  ui/base/clipboard/clipboard_non_backed.cc     |  4 ++
  ui/base/clipboard/clipboard_non_backed.h      |  6 ++
- 8 files changed, 91 insertions(+), 23 deletions(-)
+ 8 files changed, 93 insertions(+), 25 deletions(-)
 
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 7fb62e7..cd05846 100644
+index bdf196d..ae0a192 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
 @@ -968,6 +968,8 @@ source_set("browser") {
@@ -43,7 +43,7 @@ index 7fb62e7..cd05846 100644
      "domicile/domicile_desk.cc",
      "domicile/domicile_desk.h",
 diff --git a/content/browser/renderer_host/clipboard_host_impl.cc b/content/browser/renderer_host/clipboard_host_impl.cc
-index c80ffbf..edd0cc4 100644
+index d318b8c..18e2fd5 100644
 --- a/content/browser/renderer_host/clipboard_host_impl.cc
 +++ b/content/browser/renderer_host/clipboard_host_impl.cc
 @@ -28,6 +28,7 @@
@@ -188,7 +188,7 @@ index c80ffbf..edd0cc4 100644
                           clipboard_buffer),
                       std::move(callback)));
  }
-@@ -758,13 +769,13 @@ void ClipboardHostImpl::ReadFiles(ui::ClipboardBuffer clipboard_buffer,
+@@ -762,13 +773,13 @@ void ClipboardHostImpl::ReadFiles(ui::ClipboardBuffer clipboard_buffer,
      return;
    }
  
@@ -204,7 +204,7 @@ index c80ffbf..edd0cc4 100644
                           clipboard_buffer),
                       std::move(callback)));
  }
-@@ -851,11 +862,11 @@ void ClipboardHostImpl::ReadDataTransferCustomData(
+@@ -855,11 +866,11 @@ void ClipboardHostImpl::ReadDataTransferCustomData(
    }
  
    auto data_dst = context_->CreateDataEndpoint();
@@ -218,7 +218,7 @@ index c80ffbf..edd0cc4 100644
                           clipboard_buffer),
                       std::move(callback)));
  }
-@@ -1068,7 +1079,7 @@ void ClipboardHostImpl::ReadAvailableCustomAndStandardFormats(
+@@ -1072,7 +1083,7 @@ void ClipboardHostImpl::ReadAvailableCustomAndStandardFormats(
    }
  
    auto data_endpoint = context_->CreateDataEndpoint();
@@ -227,7 +227,7 @@ index c80ffbf..edd0cc4 100644
        ->ReadAvailableStandardAndCustomFormatNames(
            ui::ClipboardBuffer::kCopyPaste, data_endpoint,
            base::BindOnce(
-@@ -1099,11 +1110,11 @@ void ClipboardHostImpl::ReadUnsanitizedCustomFormat(
+@@ -1103,11 +1114,11 @@ void ClipboardHostImpl::ReadUnsanitizedCustomFormat(
    // corresponding to the MIME type.
    std::string format_name = base::UTF16ToASCII(format);
    auto data_endpoint = context_->CreateDataEndpoint();
@@ -241,7 +241,7 @@ index c80ffbf..edd0cc4 100644
                           ui::ClipboardBuffer::kCopyPaste),
                       std::move(callback)));
  }
-@@ -1124,7 +1135,7 @@ void ClipboardHostImpl::OnExtractCustomPlatformNames(
+@@ -1128,7 +1139,7 @@ void ClipboardHostImpl::OnExtractCustomPlatformNames(
      return;
    }
  
@@ -250,7 +250,18 @@ index c80ffbf..edd0cc4 100644
        ui::ClipboardFormatType::CustomPlatformType(web_custom_format_string),
        data_endpoint,
        base::BindOnce(&ClipboardHostImpl::OnReadUnsanitizedCustomFormat,
-@@ -1235,6 +1246,8 @@ void ClipboardHostImpl::PasteIfPolicyAllowed(
+@@ -1236,8 +1247,8 @@ void ClipboardHostImpl::PasteIfPolicyAllowed(
+   // `clipboard_paste_data` may hold contents written after the read was
+   // allowed, e.g. copied in another application after this document lost
+   // focus. There is no way to tell which contents were read, so return none.
+-  if (ui::Clipboard::GetForCurrentThread()->GetSequenceNumber(
+-          clipboard_buffer) != seqno) {
++  // domicile: `seqno` is the context's clipboard's.
++  if (context_->GetClipboard()->GetSequenceNumber(clipboard_buffer) != seqno) {
+     std::move(callback).Run(std::nullopt);
+     return;
+   }
+@@ -1251,6 +1262,8 @@ void ClipboardHostImpl::PasteIfPolicyAllowed(
    const ui::DataTransferEndpoint* data_dst_endpoint =
        base::OptionalToPtr(data_dst.data_transfer_endpoint());
  
@@ -259,7 +270,7 @@ index c80ffbf..edd0cc4 100644
    GetSourceClipboardEndpoint(
        data_dst_endpoint, clipboard_buffer,
        base::BindOnce(&ClipboardHostImpl::OnGetSourceClipboardEndpoint,
-@@ -1350,6 +1363,8 @@ void ClipboardHostImpl::OnCopyAllowedResult(
+@@ -1366,6 +1379,8 @@ void ClipboardHostImpl::OnCopyAllowedResult(
  }
  
  void ClipboardHostImpl::ResetClipboardWriter() {
@@ -268,7 +279,7 @@ index c80ffbf..edd0cc4 100644
    auto data_endpoint = context_->CreateDataEndpoint();
    std::unique_ptr<ui::DataTransferEndpoint> data_endpoint_ptr;
    if (data_endpoint) {
-@@ -1377,7 +1392,7 @@ void ClipboardHostImpl::OnClipboardDataChanged() {
+@@ -1393,7 +1408,7 @@ void ClipboardHostImpl::OnClipboardDataChanged() {
    }
  
    auto data_endpoint = context_->CreateDataEndpoint();
@@ -277,7 +288,7 @@ index c80ffbf..edd0cc4 100644
        ui::ClipboardBuffer::kCopyPaste, data_endpoint,
        base::BindOnce(&ClipboardHostImpl::OnReadAvailableTypesForUpdate,
                       weak_ptr_factory_.GetWeakPtr(), change_id));
-@@ -1421,7 +1436,7 @@ void ClipboardHostImpl::ExtractText(
+@@ -1437,7 +1452,7 @@ void ClipboardHostImpl::ExtractText(
      ui::ClipboardBuffer clipboard_buffer,
      std::optional<ui::DataTransferEndpoint> data_dst,
      base::OnceCallback<void(std::u16string)> callback) {
@@ -287,7 +298,7 @@ index c80ffbf..edd0cc4 100644
        clipboard_buffer, data_dst,
        base::BindOnce(
 diff --git a/content/browser/renderer_host/clipboard_host_impl.h b/content/browser/renderer_host/clipboard_host_impl.h
-index 9a2f03a..663c11b 100644
+index 5c18234..3d4d1dc 100644
 --- a/content/browser/renderer_host/clipboard_host_impl.h
 +++ b/content/browser/renderer_host/clipboard_host_impl.h
 @@ -104,6 +104,12 @@ class CONTENT_EXPORT ClipboardHostImpl : public blink::mojom::ClipboardHost,
@@ -304,7 +315,7 @@ index 9a2f03a..663c11b 100644
      // The Files app pastes its own custom formats alongside files, where a
      // web page gets only the file list.
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index 7951e3d..89ab8ba 100644
+index 35b5c5b..88b9141 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -169,6 +169,7 @@ source_set("browser_sources") {
@@ -316,7 +327,7 @@ index 7951e3d..89ab8ba 100644
      "domicile_desk.h",
      "domicile_log_levels.h",
 diff --git a/ui/base/clipboard/clipboard.cc b/ui/base/clipboard/clipboard.cc
-index 04757da..1cbe9b8 100644
+index 3a42d79..24612a7 100644
 --- a/ui/base/clipboard/clipboard.cc
 +++ b/ui/base/clipboard/clipboard.cc
 @@ -24,6 +24,7 @@
@@ -338,7 +349,7 @@ index 04757da..1cbe9b8 100644
  void OnCustomFormatDataRead(
      Clipboard::ExtractCustomPlatformNamesCallback callback,
      std::string custom_format_json) {
-@@ -152,6 +157,9 @@ void Clipboard::SetClipboardForCurrentThread(
+@@ -150,6 +155,9 @@ void Clipboard::SetClipboardForCurrentThread(
  
  // static
  Clipboard* Clipboard::GetForCurrentThread() {
@@ -348,7 +359,7 @@ index 04757da..1cbe9b8 100644
    base::AutoLock lock(ClipboardMapLock());
    base::PlatformThreadId id = GetAndValidateThreadID();
  
-@@ -478,4 +486,13 @@ void Clipboard::GetAvailableFormats(
+@@ -476,4 +484,13 @@ void Clipboard::GetAvailableFormats(
            std::move(formats), std::move(callback)));
  }
  
@@ -436,6 +447,3 @@ index af4e1f4..a5d6c7d 100644
    ClipboardNonBacked(const ClipboardNonBacked&) = delete;
    ClipboardNonBacked& operator=(const ClipboardNonBacked&) = delete;
  
--- 
-2.43.0
-

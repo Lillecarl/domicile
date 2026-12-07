@@ -16,10 +16,10 @@ person cleared stays clear (CanAutoAssign).
  2 files changed, 11 insertions(+)
 
 diff --git a/chrome/browser/extensions/commands/command_service.cc b/chrome/browser/extensions/commands/command_service.cc
-index cc7a390..4811e69 100644
+index 142327f..632c979 100644
 --- a/chrome/browser/extensions/commands/command_service.cc
 +++ b/chrome/browser/extensions/commands/command_service.cc
-@@ -293,6 +293,15 @@ void CommandService::OnExtensionWillBeInstalled(
+@@ -294,6 +294,15 @@ void CommandService::OnExtensionWillBeInstalled(
    UpdateKeybindings(extension);
  }
  

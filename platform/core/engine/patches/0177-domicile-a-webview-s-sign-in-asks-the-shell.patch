@@ -54,7 +54,7 @@ index d443c8a..dc0e270 100644
      return;
    }
 diff --git a/chrome/browser/ui/login/login_handler.cc b/chrome/browser/ui/login/login_handler.cc
-index a78de6e..3c7777d 100644
+index b1d7986..049027c 100644
 --- a/chrome/browser/ui/login/login_handler.cc
 +++ b/chrome/browser/ui/login/login_handler.cc
 @@ -61,8 +61,21 @@ LoginHandlerVector& GetAllLoginHandlers() {
@@ -80,10 +80,10 @@ index a78de6e..3c7777d 100644
  // LoginHandler
  
 diff --git a/chrome/browser/ui/login/login_handler.h b/chrome/browser/ui/login/login_handler.h
-index a34687b..80e6018 100644
+index 5e4e4bf..cc415cb 100644
 --- a/chrome/browser/ui/login/login_handler.h
 +++ b/chrome/browser/ui/login/login_handler.h
-@@ -57,6 +57,16 @@ class LoginHandler : public content::LoginDelegate {
+@@ -62,6 +62,16 @@ class LoginHandler : public content::LoginDelegate {
        content::WebContents* web_contents,
        content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback);
  
@@ -101,10 +101,10 @@ index a34687b..80e6018 100644
    void ShowLoginPrompt(const GURL& request_url);
  
 diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
-index f3becfa..651aa4d 100644
+index 7a372a0..0bf03bf 100644
 --- a/chrome/browser/ui/views/login_handler_views.cc
 +++ b/chrome/browser/ui/views/login_handler_views.cc
-@@ -231,6 +231,9 @@ std::unique_ptr<LoginHandler> LoginHandler::Create(
+@@ -257,6 +257,9 @@ std::unique_ptr<LoginHandler> LoginHandler::Create(
      const net::AuthChallengeInfo& auth_info,
      content::WebContents* web_contents,
      content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback) {
@@ -115,10 +115,10 @@ index f3becfa..651aa4d 100644
                                               std::move(auth_required_callback));
  }
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index 5d71926..822fabd 100644
+index c94a184..4ebd113 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -1228,6 +1228,8 @@ generated_interface_sources_in_core = [
+@@ -1236,6 +1236,8 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_will_navigate_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_external_app_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_external_app_event.h",
@@ -128,7 +128,7 @@ index 5d71926..822fabd 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index ee86684..643b774 100644
+index 879204d..e3db09c 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
 @@ -472,6 +472,7 @@ static_idl_files_in_core = [
@@ -140,7 +140,7 @@ index ee86684..643b774 100644
    "//third_party/blink/renderer/core/html/html_head_element.idl",
    "//third_party/blink/renderer/core/html/html_heading_element.idl",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index 3ade9c8..66e22c3 100644
+index 4c772f7..ceb469f 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
 @@ -112,6 +112,8 @@ blink_core_sources_html = [

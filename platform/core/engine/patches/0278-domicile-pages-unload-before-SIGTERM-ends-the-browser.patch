@@ -28,7 +28,7 @@ index 3be09bc..5786dab 100644
  #include "chrome/browser/lifetime/application_lifetime.h"
  #include "chrome/browser/lifetime/application_lifetime_desktop.h"
  #include "chrome/browser/lifetime/browser_shutdown.h"
-@@ -113,7 +114,10 @@
+@@ -113,7 +114,10 @@ void ExitHandler::ExitWhenPossibleOnUIThread(int signal) {
          // `kill` can't be reliably told apart from a logout or shutdown, and
          // a graceful Exit() during a real session end risks losing data when
          // SIGKILL follows. SessionEnding() saves state promptly in both cases.
@@ -40,6 +40,3 @@ index 3be09bc..5786dab 100644
          break;
        default:
          NOTREACHED();
--- 
-2.50.0
-

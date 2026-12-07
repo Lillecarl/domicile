@@ -30,10 +30,10 @@ job builds it on `crux`.
  4 files changed, 22 insertions(+), 1 deletion(-)
 
 diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
-index ff2fa8f..88edc77 100644
+index 71aa447..c5935f7 100644
 --- a/ui/events/BUILD.gn
 +++ b/ui/events/BUILD.gn
-@@ -269,6 +269,8 @@ component("events") {
+@@ -272,6 +272,8 @@ component("events") {
    ]
  
    sources = [
@@ -56,7 +56,7 @@ index 9bbb413..738817b 100644
      "domicile/typing_guard.h",
      "domicile/wheel_ticks.cc",
 diff --git a/ui/events/ozone/evdev/event_factory_evdev.cc b/ui/events/ozone/evdev/event_factory_evdev.cc
-index 92306a5..ae5caca 100644
+index 1802034..9d14560 100644
 --- a/ui/events/ozone/evdev/event_factory_evdev.cc
 +++ b/ui/events/ozone/evdev/event_factory_evdev.cc
 @@ -245,7 +245,10 @@ EventFactoryEvdev::EventFactoryEvdev(
@@ -71,7 +71,7 @@ index 92306a5..ae5caca 100644
    CHECK(device_manager_, base::NotFatalUntil::M163);
  }
  
-@@ -446,6 +449,11 @@ void EventFactoryEvdev::DispatchScrollEvent(const ScrollEventParams& params) {
+@@ -447,6 +450,11 @@ void EventFactoryEvdev::DispatchScrollEvent(const ScrollEventParams& params) {
  void EventFactoryEvdev::DispatchTouchEvent(const TouchEventParams& params) {
    TRACE_EVENT1("evdev", "EventFactoryEvdev::DispatchTouchEvent", "device",
                 params.device_id);

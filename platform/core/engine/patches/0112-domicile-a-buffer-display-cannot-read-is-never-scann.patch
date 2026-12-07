@@ -47,8 +47,8 @@ skip visible.
 `GbmPixmapScanoutTest` covers the skip and the warning per kind.
 ---
  ui/ozone/platform/drm/BUILD.gn          |  1 +
- ui/ozone/platform/drm/gpu/gbm_pixmap.cc | 42 +++++++++++++++++++++++--
- 2 files changed, 41 insertions(+), 2 deletions(-)
+ ui/ozone/platform/drm/gpu/gbm_pixmap.cc | 44 ++++++++++++++++++++++---
+ 2 files changed, 41 insertions(+), 4 deletions(-)
 
 diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
 index 5c0ba08..b9d418a 100644
@@ -63,7 +63,7 @@ index 5c0ba08..b9d418a 100644
      # evdev's, not this platform's: `//ui/events/ozone/evdev:unittests` is
      # linked only into `events_unittests`, which no job here builds, and the
 diff --git a/ui/ozone/platform/drm/gpu/gbm_pixmap.cc b/ui/ozone/platform/drm/gpu/gbm_pixmap.cc
-index 82e4d47..721aa5b 100644
+index 8cc2d8e..721aa5b 100644
 --- a/ui/ozone/platform/drm/gpu/gbm_pixmap.cc
 +++ b/ui/ozone/platform/drm/gpu/gbm_pixmap.cc
 @@ -6,10 +6,15 @@
@@ -107,11 +107,13 @@ index 82e4d47..721aa5b 100644
  GbmPixmap::GbmPixmap(GbmSurfaceFactory* surface_manager,
                       scoped_refptr<DrmDevice> drm_device,
                       std::unique_ptr<GbmBuffer> buffer,
-@@ -82,7 +104,23 @@ bool GbmPixmap::ScheduleOverlayPlane(
+@@ -82,9 +104,23 @@ bool GbmPixmap::ScheduleOverlayPlane(
      gfx::AcceleratedWidget widget,
      const gfx::OverlayPlaneData& overlay_plane_data,
      gfx::GpuFenceHandle acquire_fence) {
--  CHECK(buffer_->GetFlags() & GBM_BO_USE_SCANOUT, base::NotFatalUntil::M163);
+-  // TODO(crbug.com/586874932): CHECK-exclusion: Convert to a CHECK once we are
+-  // confident it won't be triggered.
+-  DCHECK(buffer_->GetFlags() & GBM_BO_USE_SCANOUT);
 +  // DOMICILE: a buffer allocated or imported without GBM_BO_USE_SCANOUT has
 +  // no framebuffer, so display cannot read it. `OzoneImageBackingFactory`
 +  // makes one for the primary plane when a scanout allocation fails, and

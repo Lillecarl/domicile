@@ -19,7 +19,7 @@ job builds it on `crux`.
  2 files changed, 6 insertions(+)
 
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index 915cc21..7c945d8 100644
+index 1bbbe2d..efa9470 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
 @@ -158,6 +158,7 @@ static_library("renderer") {
@@ -31,7 +31,7 @@ index 915cc21..7c945d8 100644
      "//components/facilitated_payments/core/features",
      "//components/feed:feature_list",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 4e91b9e..b59de72 100644
+index a15eb8b..19ccc56 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -9,6 +9,7 @@
@@ -42,7 +42,7 @@ index 4e91b9e..b59de72 100644
  
  #include <functional>
  #include <memory>
-@@ -719,6 +720,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
+@@ -720,6 +721,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
    // reads of the device with: the browser sends it before each navigation
    // commits. See components/domicile/renderer/device_details_agent.h.
    domicile::DeviceDetailsAgent::Attach(render_frame);
@@ -53,6 +53,3 @@ index 4e91b9e..b59de72 100644
  
    auto content_settings_delegate =
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
--- 
-2.43.0
-

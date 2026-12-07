@@ -102,10 +102,10 @@ index e662274..7476a7a 100644
            output =
                "$_output_dir/${_output_locale}${_gender_suffix}.lproj/locale.pak"
 diff --git a/ui/base/resource/resource_bundle.cc b/ui/base/resource/resource_bundle.cc
-index 97264ff..1e9974b 100644
+index 72db488..63ad09a 100644
 --- a/ui/base/resource/resource_bundle.cc
 +++ b/ui/base/resource/resource_bundle.cc
-@@ -598,6 +598,19 @@ std::string ResourceBundle::LoadLocaleResources(const std::string& pref_locale,
+@@ -654,6 +654,19 @@ bool ResourceBundle::LoadLocaleResources(
    }
  
    locale_resources_data_.push_back(std::move(data_pack));
@@ -122,6 +122,6 @@ index 97264ff..1e9974b 100644
 +    locale_resources_data_.push_back(std::move(en_us));
 +  }
 +
-   loaded_locale_ = pref_locale;
-   return app_locale;
+   loaded_locale_ = locale;
+   return true;
  }

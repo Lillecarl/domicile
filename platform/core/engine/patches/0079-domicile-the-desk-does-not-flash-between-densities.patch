@@ -32,10 +32,10 @@ scripts/test-the-desk-does-not-flash-between-densities.sh.
  6 files changed, 139 insertions(+), 37 deletions(-)
 
 diff --git a/cc/layers/picture_layer_impl.cc b/cc/layers/picture_layer_impl.cc
-index c2e169b..951545c 100644
+index b44cc8a..18de832 100644
 --- a/cc/layers/picture_layer_impl.cc
 +++ b/cc/layers/picture_layer_impl.cc
-@@ -134,7 +134,8 @@ void PictureLayerImpl::CopyPropertiesTo(LayerImpl* base_layer) const {
+@@ -135,7 +135,8 @@ void PictureLayerImpl::CopyPropertiesTo(LayerImpl* base_layer) const {
      DCHECK(!solid_color() || tilings_->num_tilings() == 0);
  
      // The pending tree should have at most a single tiling.
@@ -45,7 +45,7 @@ index c2e169b..951545c 100644
  
      layer_impl->set_gpu_raster_max_texture_size(gpu_raster_max_texture_size_);
  
-@@ -1551,15 +1552,33 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
+@@ -1573,15 +1574,33 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
    }
  }
  
@@ -85,7 +85,7 @@ index c2e169b..951545c 100644
  }
  
  void PictureLayerImpl::UpdateDomicileDisplayTilings() {
-@@ -1567,27 +1586,41 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
+@@ -1589,27 +1608,41 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
        layer_tree_impl()->domicile_display_regions();
    const PictureLayerTiling* high_res =
        tilings_->FindTilingWithResolution(HIGH_RESOLUTION);
@@ -136,7 +136,7 @@ index c2e169b..951545c 100644
    }
  
    for (const float ratio : ratios) {
-@@ -1606,9 +1639,8 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
+@@ -1628,9 +1661,8 @@ void PictureLayerImpl::UpdateDomicileDisplayTilings() {
        tiling = AddTiling(raster);
        tiling->set_resolution(NON_IDEAL_RESOLUTION);
      }
@@ -149,7 +149,7 @@ index c2e169b..951545c 100644
  }
  
 diff --git a/cc/layers/picture_layer_impl.h b/cc/layers/picture_layer_impl.h
-index 357791b..b97d869 100644
+index 70af169..e0d1b22 100644
 --- a/cc/layers/picture_layer_impl.h
 +++ b/cc/layers/picture_layer_impl.h
 @@ -20,6 +20,7 @@
@@ -160,7 +160,7 @@ index 357791b..b97d869 100644
  #include "cc/layers/layer.h"
  #include "cc/layers/tile_based_layer_impl.h"
  #include "cc/layers/tile_size_calculator.h"
-@@ -240,6 +241,8 @@ class CC_EXPORT PictureLayerImpl
+@@ -246,6 +247,8 @@ class CC_EXPORT PictureLayerImpl
    void CleanUpTilingsOnActiveLayer();
    // DOMICILE: a tiling for each less dense monitor this layer is shown on.
    // See cc/domicile/display_regions.h.

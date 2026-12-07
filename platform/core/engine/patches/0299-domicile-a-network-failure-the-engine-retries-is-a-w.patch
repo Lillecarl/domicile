@@ -19,10 +19,10 @@ job builds it on `crux`.
  2 files changed, 12 insertions(+), 4 deletions(-)
 
 diff --git a/google_apis/gcm/engine/connection_factory_impl.cc b/google_apis/gcm/engine/connection_factory_impl.cc
-index c1fa62aeb2..02aa8ab440 100644
+index 3c6b56c..bfaa3af 100644
 --- a/google_apis/gcm/engine/connection_factory_impl.cc
 +++ b/google_apis/gcm/engine/connection_factory_impl.cc
-@@ -424,7 +424,10 @@ void ConnectionFactoryImpl::OnConnectDone(
+@@ -436,7 +436,10 @@ void ConnectionFactoryImpl::OnConnectDone(
      return;
    }
    if (result != net::OK) {
@@ -34,7 +34,7 @@ index c1fa62aeb2..02aa8ab440 100644
      recorder_->RecordConnectionFailure(result);
      CloseSocket();
      if (!ignore_connection_failure) {
-@@ -471,7 +474,9 @@ void ConnectionFactoryImpl::ConnectionHandlerCallback(int result) {
+@@ -483,7 +486,9 @@ void ConnectionFactoryImpl::ConnectionHandlerCallback(int result) {
    if (result != net::OK) {
      // TODO(zea): Consider how to handle errors that may require some sort of
      // user intervention (login page, etc.).
@@ -46,10 +46,10 @@ index c1fa62aeb2..02aa8ab440 100644
      // Failures prior to handshake completion reuse the existing backoff entry.
      if (handshake_in_progress_) {
 diff --git a/services/network/p2p/socket_manager.cc b/services/network/p2p/socket_manager.cc
-index ecebfc3798..e0ed0cee75 100644
+index 928194b..cba2324 100644
 --- a/services/network/p2p/socket_manager.cc
 +++ b/services/network/p2p/socket_manager.cc
-@@ -143,8 +143,11 @@ class P2PSocketManager::DnsRequest {
+@@ -175,8 +175,11 @@ class P2PSocketManager::DnsRequest {
      net::IPAddressList list;
      const net::AddressList& addresses = request_->GetAddressResults();
      if (result != net::OK) {

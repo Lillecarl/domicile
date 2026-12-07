@@ -7,13 +7,14 @@ The shell's window is in one profile, so Chrome's registry there would run that
 profile's copy of an extension over every profile's pages, on the shell's own
 tab. The <webview> the keys are pressed in runs the copy in its profile instead.
 ---
- .../ui/views/extensions/extension_keybinding_registry_views.cc | 10 +++-------
- 1 file changed, 3 insertions(+), 7 deletions(-)
+ .../extension_keybinding_registry_views.cc           | 12 ++++--------
+ 1 file changed, 4 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc b/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc
+index cbcc8d1..ad339e9 100644
 --- a/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc
 +++ b/chrome/browser/ui/views/extensions/extension_keybinding_registry_views.cc
-@@ -60,14 +60,10 @@
+@@ -61,14 +61,10 @@ ExtensionKeybindingRegistryViews::~ExtensionKeybindingRegistryViews() {
  bool ExtensionKeybindingRegistryViews::PopulateCommands(
      const extensions::Extension* extension,
      ui::CommandMap* commands) {

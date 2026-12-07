@@ -24,7 +24,7 @@ job builds it on `crux`.
  3 files changed, 12 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index b73b58a..4756a1a 100644
+index c0c7bb7..39d0499 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -11,6 +11,7 @@
@@ -35,7 +35,7 @@ index b73b58a..4756a1a 100644
  #include "components/domicile/browser/shell_origin.h"
  #include "components/domicile/browser/shell_source.h"
  #include "components/domicile/browser/shell_url_loader_factory.h"
-@@ -4700,6 +4701,14 @@ bool ChromeContentBrowserClient::CanCreateWindow(
+@@ -4839,6 +4840,14 @@ bool ChromeContentBrowserClient::CanCreateWindow(
    }
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE) && BUILDFLAG(ENABLE_GUEST_VIEW)
  
@@ -51,10 +51,10 @@ index b73b58a..4756a1a 100644
    if (target_url.SchemeIs(extensions::kExtensionScheme)) {
      // Intentionally duplicating |registry| code from above because we want to
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index b569b09..858303e 100644
+index eaf2655..7f68991 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -208,6 +208,8 @@ generated_dictionary_sources_in_core = [
+@@ -214,6 +214,8 @@ generated_dictionary_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_quad_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_rect_init.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_rect_init.h",
@@ -64,7 +64,7 @@ index b569b09..858303e 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_history.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 91cd59f..487d6a3 100644
+index 1be7d12..0c442bc 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
 @@ -480,6 +480,7 @@ static_idl_files_in_core = [

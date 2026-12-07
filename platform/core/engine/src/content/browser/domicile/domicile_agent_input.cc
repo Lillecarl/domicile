@@ -156,11 +156,16 @@ void SetDomicileAgentsPopupTest(DomicileAgentsPopupTest test) {
   AgentsPopupTest() = std::move(test);
 }
 
+bool DomicileAgentDroveLast(WebContents* page) {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  return !AgentsPopupTest().is_null() && page != nullptr &&
+         AgentsPopupTest().Run(page);
+}
+
 bool DomicileIsAgentsPopup(RenderWidgetHostImpl* popup) {
   DCHECK_CURRENTLY_ON(BrowserThread::UI);
   WebContents* page = DomicilePageOfWidget(popup);
-  if (AgentsPopupTest().is_null() || page == nullptr ||
-      !AgentsPopupTest().Run(page)) {
+  if (!DomicileAgentDroveLast(page)) {
     return false;
   }
   VLOG(1) << "domicile: an agent's popup opened over "

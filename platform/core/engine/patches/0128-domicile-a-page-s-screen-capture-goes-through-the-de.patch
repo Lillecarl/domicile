@@ -21,7 +21,7 @@ job builds it on `crux`.
  1 file changed, 12 insertions(+), 2 deletions(-)
 
 diff --git a/content/public/browser/desktop_capture.cc b/content/public/browser/desktop_capture.cc
-index 070c3b8..c07c214 100644
+index e67c6de..0834344 100644
 --- a/content/public/browser/desktop_capture.cc
 +++ b/content/public/browser/desktop_capture.cc
 @@ -29,6 +29,7 @@

@@ -28,7 +28,7 @@ job builds it on `crux`.
  7 files changed, 87 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 5614094..8c3d30c 100644
+index 8d9a334..25dd7dd 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -11,6 +11,7 @@
@@ -39,7 +39,7 @@ index 5614094..8c3d30c 100644
  #include "chrome/browser/domicile/domicile_pointer_warp.h"
  #include "chrome/browser/domicile/domicile_shell_fetch.h"
  #include "chrome/browser/domicile/domicile_tab_helpers.h"
-@@ -605,6 +606,13 @@ void PopulateChromeFrameBinders(
+@@ -622,6 +623,13 @@ void PopulateChromeFrameBinders(
                      content::GetUIThreadTaskRunner({}),
                      base::BindRepeating(&domicile::WarpPointerIn,
                                          frame->GetGlobalId())),
@@ -218,10 +218,10 @@ index 4ebcb53..0d8a21c 100644
    // has the displays, so `InitScreen` and the device lists come first.
    void SetDomicileInputConfig(const std::string& config) override {
 diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
-index 602e97b..5382371 100644
+index 63b512c..2679e9d 100644
 --- a/ui/ozone/public/ozone_platform.cc
 +++ b/ui/ozone/public/ozone_platform.cc
-@@ -136,6 +136,12 @@ base::flat_map<int64_t, std::string> OzonePlatform::GetDomicileConnectors()
+@@ -135,6 +135,12 @@ base::flat_map<int64_t, std::string> OzonePlatform::GetDomicileConnectors()
    return {};
  }
  
@@ -235,10 +235,10 @@ index 602e97b..5382371 100644
      const {
    return {};
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index beb6456..385de5a 100644
+index b334f86..42cfbb2 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
-@@ -24,6 +24,7 @@
+@@ -25,6 +25,7 @@
  #include "ui/gfx/buffer_types.h"
  #include "ui/gfx/geometry/point.h"
  #include "ui/gfx/geometry/rect.h"

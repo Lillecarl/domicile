@@ -50,10 +50,10 @@ index 9087172..bea2286 100644
               << base::GetCurrentProcId() << ", page at "
               << (domicile_source_url_.empty() ? "no URL yet"
 diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
-index 716dde3..f63dc3d 100644
+index 81cfa34..79c863f 100644
 --- a/cc/trees/layer_tree_host_impl.cc
 +++ b/cc/trees/layer_tree_host_impl.cc
-@@ -2072,6 +2072,15 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
+@@ -2077,6 +2077,15 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
    if (!visible_) {
      return;
    }
@@ -70,10 +70,10 @@ index 716dde3..f63dc3d 100644
        active_tree()->local_surface_id_from_parent();
    const base::TimeTicks now = base::TimeTicks::Now();
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index 7fef984..cbc4447 100644
+index 148ef48..454e1e7 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -1692,6 +1692,16 @@ void RenderWidgetHostImpl::DomicileReportAckWait() {
+@@ -1708,6 +1708,16 @@ void RenderWidgetHostImpl::DomicileReportAckWait() {
        is_hidden_) {
      return;
    }

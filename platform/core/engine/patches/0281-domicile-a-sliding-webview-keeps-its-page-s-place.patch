@@ -61,7 +61,7 @@ index a7ee444..56206a6 100644
    pending_visual_properties_.local_frame_size = local_frame_size;
    SynchronizeVisualProperties();
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index cce00db..3a78cd8 100644
+index 9b2542c..625a804 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
 @@ -144,6 +144,19 @@ void RemoteFrameView::UpdateViewportIntersectionsForSubtree(
@@ -85,10 +85,10 @@ index cce00db..3a78cd8 100644
  
  void RemoteFrameView::SetViewportIntersection(
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.h b/third_party/blink/renderer/core/frame/remote_frame_view.h
-index d103a58..9c35a5b 100644
+index 0c84750..1a96268 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.h
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.h
-@@ -95,6 +95,9 @@ class CORE_EXPORT RemoteFrameView final
+@@ -97,6 +97,9 @@ class CORE_EXPORT RemoteFrameView final
    // whole page, every frame of the animation; the page's last frame is
    // scaled instead.
    bool HoldsScale() const;
@@ -98,7 +98,7 @@ index d103a58..9c35a5b 100644
  
    uint32_t Print(const gfx::Rect&, cc::PaintCanvas*) const;
    uint32_t CapturePaintPreview(const gfx::Rect&, cc::PaintCanvas*) const;
-@@ -126,6 +129,7 @@ class CORE_EXPORT RemoteFrameView final
+@@ -128,6 +131,7 @@ class CORE_EXPORT RemoteFrameView final
    // Domicile: sends `visibility` to the browser unless it already has it.
    void SendVisibility(blink::mojom::FrameVisibility visibility);
    void SendHeldVisibility(TimerBase*);
@@ -106,7 +106,7 @@ index d103a58..9c35a5b 100644
  
    // The properties and handling of the cycle between RemoteFrame
    // and its RemoteFrameView corresponds to that between LocalFrame
-@@ -148,6 +152,9 @@ class CORE_EXPORT RemoteFrameView final
+@@ -150,6 +154,9 @@ class CORE_EXPORT RemoteFrameView final
    std::optional<blink::mojom::FrameVisibility> sent_visibility_;
    blink::mojom::FrameVisibility held_visibility_;
    HeapTaskRunnerTimer<RemoteFrameView> held_visibility_timer_;
@@ -116,6 +116,3 @@ index d103a58..9c35a5b 100644
  };
  
  template <>
--- 
-2.43.0
-

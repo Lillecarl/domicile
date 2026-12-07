@@ -24,14 +24,14 @@ DevTools checks a navigation's new main frame at ReadyToCommitNavigation,
 before it is primary, and a refusal there detaches the debugger, so the
 debugger stays attached as the tab navigates.
 ---
- .../extensions/api/debugger/debugger_api.cc   | 39 ++++++++++++++++----
+ .../extensions/api/debugger/debugger_api.cc   | 39 ++++++++++++++++---
  1 file changed, 33 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/extensions/api/debugger/debugger_api.cc b/chrome/browser/extensions/api/debugger/debugger_api.cc
-index e8f6283..e67247f 100644
+index 7f7def9..2947a4d 100644
 --- a/chrome/browser/extensions/api/debugger/debugger_api.cc
 +++ b/chrome/browser/extensions/api/debugger/debugger_api.cc
-@@ -30,6 +30,7 @@
+@@ -31,6 +31,7 @@
  #include "base/strings/utf_string_conversions.h"
  #include "base/types/optional_util.h"
  #include "base/values.h"
@@ -39,7 +39,7 @@ index e8f6283..e67247f 100644
  #include "chrome/browser/extensions/extension_service.h"
  #include "chrome/browser/extensions/extension_tab_util.h"
  #include "chrome/browser/lifetime/termination_notification.h"
-@@ -322,16 +323,42 @@ bool ExtensionMayAttachToEmbedderFrame(const Extension& extension,
+@@ -323,16 +324,42 @@ bool ExtensionMayAttachToEmbedderFrame(const Extension& extension,
                                             &page_url, error);
  }
  
@@ -87,7 +87,7 @@ index e8f6283..e67247f 100644
      if (!ExtensionMayAttachToEmbedderFrame(extension, extension_profile, frame,
                                             page_url, error)) {
        return false;
-@@ -419,7 +446,7 @@ bool ExtensionMayAttachToWebContents(const Extension& extension,
+@@ -420,7 +447,7 @@ bool ExtensionMayAttachToWebContents(const Extension& extension,
                                       WebContents& web_contents,
                                       std::string* error) {
    content::RenderFrameHost* main = web_contents.GetPrimaryMainFrame();
@@ -96,6 +96,3 @@ index e8f6283..e67247f 100644
    if (outer != main) {
      content::WebContents* outer_wc =
          content::WebContents::FromRenderFrameHost(outer);
--- 
-2.43.0
-

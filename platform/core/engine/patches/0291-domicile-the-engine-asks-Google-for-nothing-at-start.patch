@@ -24,20 +24,20 @@ connection to www.google.com open.
 
 guard-engine-stays-quiet.sh checks it.
 ---
- chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc | 13 ++++++++++++-
- chrome/browser/component_updater/registration.cc                                 | 35 ++++++-----------------------------
- chrome/browser/navigation_predictor/search_engine_preconnector.cc                |  5 ++++-
- components/component_updater/component_updater_service.cc                        | 18 ++++++++++++++++++
- components/network_time/network_time_tracker.cc                                  |  8 ++------
- components/omnibox/browser/aim_eligibility_service_features.cc                   |  5 ++++-
- testing/variations/fieldtrial_testing_config.json                                | 23 -----------------------
+ ...ization_guide_on_device_model_installer.cc | 13 ++++++-
+ .../browser/component_updater/registration.cc | 35 ++++---------------
+ .../search_engine_preconnector.cc             |  5 ++-
+ .../component_updater_service.cc              | 18 ++++++++++
+ .../network_time/network_time_tracker.cc      |  8 ++---
+ .../aim_eligibility_service_features.cc       |  5 ++-
+ .../variations/fieldtrial_testing_config.json | 23 ------------
  7 files changed, 46 insertions(+), 61 deletions(-)
 
 diff --git a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
-index a6061095bbd6a..692ef2902bece 100644
+index c9358b7..e193f9a 100644
 --- a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
 +++ b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
-@@ -71,6 +71,11 @@ class OnDeviceModelUpdater {
+@@ -73,6 +73,11 @@ class OnDeviceModelUpdater {
  
  namespace {
  
@@ -49,7 +49,7 @@ index a6061095bbd6a..692ef2902bece 100644
  // This model asset predates Manifest and has a special install path.
  // Extension id is fklghjjljmnfjoepjmlobpekiapffcja.
  constexpr base::FilePath::CharType kLegacyBaseModelPath[] =
-@@ -457,6 +462,10 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
+@@ -443,6 +448,10 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
  
   private:
    void MaybeRegisterManifestComponent() {
@@ -60,7 +60,7 @@ index a6061095bbd6a..692ef2902bece 100644
      if (manifest_registered_ || !g_browser_process) {
        return;
      }
-@@ -735,7 +744,9 @@ class ManifestAssetManagerDelegateImpl final
+@@ -752,7 +761,9 @@ class ManifestAssetManagerDelegateImpl final
                                   const std::string& component_name) override {
      CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
      update_tracker_.InvalidatePendingUpdate(public_key_hex);
@@ -72,10 +72,10 @@ index a6061095bbd6a..692ef2902bece 100644
      }
  
 diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
-index 2e1d3741b7f3e..90b0695a3a2be 100644
+index e39c8d7..47eb9f9 100644
 --- a/chrome/browser/component_updater/registration.cc
 +++ b/chrome/browser/component_updater/registration.cc
-@@ -143,6 +143,12 @@ void DeleteOldComponents(const base::FilePath& user_data_dir) {
+@@ -147,6 +147,12 @@ void DeleteOldComponents(const base::FilePath& user_data_dir) {
  
  }  // namespace
  
@@ -88,7 +88,7 @@ index 2e1d3741b7f3e..90b0695a3a2be 100644
  void RegisterComponentsForUpdate() {
    auto* const cus = g_browser_process->component_updater();
  
-@@ -154,21 +160,6 @@ void RegisterComponentsForUpdate() {
+@@ -158,21 +164,6 @@ void RegisterComponentsForUpdate() {
    RegisterWidevineCdmComponent(cus);
  #endif  // BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
  
@@ -110,7 +110,7 @@ index 2e1d3741b7f3e..90b0695a3a2be 100644
    RegisterCRLSetComponent(cus);
  
    RegisterOriginTrialsComponent(cus);
-@@ -176,8 +167,6 @@ void RegisterComponentsForUpdate() {
+@@ -180,8 +171,6 @@ void RegisterComponentsForUpdate() {
  
    MaybeRegisterPKIMetadataComponent(cus);
  
@@ -119,7 +119,7 @@ index 2e1d3741b7f3e..90b0695a3a2be 100644
  
  #if BUILDFLAG(IS_CHROMEOS)
    RegisterSmartDimComponent(cus);
-@@ -189,10 +178,6 @@ void RegisterComponentsForUpdate() {
+@@ -193,10 +182,6 @@ void RegisterComponentsForUpdate() {
  #endif
  
  #if !BUILDFLAG(IS_ANDROID)
@@ -130,16 +130,16 @@ index 2e1d3741b7f3e..90b0695a3a2be 100644
  #endif  // !BUILDFLAG(IS_ANDROID)
  
  #if BUILDFLAG(IS_ANDROID)
-@@ -203,8 +188,6 @@ void RegisterComponentsForUpdate() {
+@@ -207,8 +192,6 @@ void RegisterComponentsForUpdate() {
    ManageScreenAIComponentRegistration(cus, g_browser_process->local_state());
  #endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
  
 -  RegisterCommerceHeuristicsComponent(cus);
 -
  #if BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
-   // TODO(crbug.com/364795294): Support other platforms.
-   RegisterTranslateKitComponent(cus, g_browser_process->local_state(),
-@@ -220,16 +203,12 @@ void RegisterComponentsForUpdate() {
+ #if BUILDFLAG(IS_ANDROID)
+   // On Android, the TranslateKit library ships in Chrome's base APK and
+@@ -235,16 +218,12 @@ void RegisterComponentsForUpdate() {
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
      BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
@@ -156,7 +156,7 @@ index 2e1d3741b7f3e..90b0695a3a2be 100644
    MaybeRegisterPlatformRuntimeComponent(cus);
  
  #if BUILDFLAG(IS_WIN)
-@@ -238,8 +217,6 @@ void RegisterComponentsForUpdate() {
+@@ -253,8 +232,6 @@ void RegisterComponentsForUpdate() {
  
    base::FilePath path;
    if (base::PathService::Get(chrome::DIR_USER_DATA, &path)) {
@@ -166,10 +166,10 @@ index 2e1d3741b7f3e..90b0695a3a2be 100644
      ManageComponentExtensionRegistrations(cus);
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 diff --git a/chrome/browser/navigation_predictor/search_engine_preconnector.cc b/chrome/browser/navigation_predictor/search_engine_preconnector.cc
-index f6aae9f370322..97d5bdfa23987 100644
+index fdfd4b4..09d980d 100644
 --- a/chrome/browser/navigation_predictor/search_engine_preconnector.cc
 +++ b/chrome/browser/navigation_predictor/search_engine_preconnector.cc
-@@ -148,7 +148,10 @@ namespace features {
+@@ -144,7 +144,10 @@ namespace features {
  // Feature to control preconnect to search.
  
  BASE_FEATURE(kPreconnectFromKeyedService, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -182,7 +182,7 @@ index f6aae9f370322..97d5bdfa23987 100644
  // Feature to control binding the receivers every time we attempt to
  // preconnect. This will trigger the destruction of the previous receiver
 diff --git a/components/component_updater/component_updater_service.cc b/components/component_updater/component_updater_service.cc
-index 22662f538fe7a..56e6d7b533fc1 100644
+index 22662f5..56e6d7b 100644
 --- a/components/component_updater/component_updater_service.cc
 +++ b/components/component_updater/component_updater_service.cc
 @@ -11,6 +11,7 @@
@@ -218,7 +218,7 @@ index 22662f538fe7a..56e6d7b533fc1 100644
    // Cancel any pending unregistration for this component.
    std::erase(components_pending_unregistration_, component.app_id);
 diff --git a/components/network_time/network_time_tracker.cc b/components/network_time/network_time_tracker.cc
-index 6a2c71f8c367e..a2535e1ba0aac 100644
+index 845c3db..334d43e 100644
 --- a/components/network_time/network_time_tracker.cc
 +++ b/components/network_time/network_time_tracker.cc
 @@ -72,13 +72,9 @@
@@ -238,7 +238,7 @@ index 6a2c71f8c367e..a2535e1ba0aac 100644
  namespace {
  
 diff --git a/components/omnibox/browser/aim_eligibility_service_features.cc b/components/omnibox/browser/aim_eligibility_service_features.cc
-index c23cef8903ea8..dedfdd3d7ff13 100644
+index c23cef8..dedfdd3 100644
 --- a/components/omnibox/browser/aim_eligibility_service_features.cc
 +++ b/components/omnibox/browser/aim_eligibility_service_features.cc
 @@ -8,7 +8,10 @@
@@ -254,10 +254,10 @@ index c23cef8903ea8..dedfdd3d7ff13 100644
  BASE_FEATURE(kAimServerEligibilityEnabled, base::FEATURE_ENABLED_BY_DEFAULT);
  
 diff --git a/testing/variations/fieldtrial_testing_config.json b/testing/variations/fieldtrial_testing_config.json
-index f5c4526034ffd..71601e06f3d18 100644
+index f0acfbb..264d390 100644
 --- a/testing/variations/fieldtrial_testing_config.json
 +++ b/testing/variations/fieldtrial_testing_config.json
-@@ -16312,29 +16312,6 @@
+@@ -16630,29 +16630,6 @@
              ]
          }
      ],
@@ -287,6 +287,3 @@ index f5c4526034ffd..71601e06f3d18 100644
      "PreemptiveSodaDownload": [
          {
              "platforms": [
--- 
-2.43.0
-

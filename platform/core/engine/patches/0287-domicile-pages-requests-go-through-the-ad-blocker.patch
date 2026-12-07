@@ -23,7 +23,7 @@ loads.
  3 files changed, 14 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 2935537..b73b58a 100644
+index 89cdc8d..c0c7bb7 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,7 @@
@@ -34,7 +34,7 @@ index 2935537..b73b58a 100644
  #include "chrome/browser/domicile/domicile_electron_certificates.h"
  #include "chrome/browser/domicile/domicile_electron_loader.h"
  #include "chrome/browser/domicile/domicile_electron_page.h"
-@@ -7148,6 +7149,9 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+@@ -7305,6 +7306,9 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
    // for http or https answers its page's request before anything else sees
    // it, as in Electron.
    domicile::ProxyElectronNetworkLoads(frame, factory_builder);
@@ -45,7 +45,7 @@ index 2935537..b73b58a 100644
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    auto* web_request_api =
 diff --git a/third_party/rust/bitflags/v2/BUILD.gn b/third_party/rust/bitflags/v2/BUILD.gn
-index e4a65c8..229acb2 100644
+index e4a65c8..570a6b1 100644
 --- a/third_party/rust/bitflags/v2/BUILD.gn
 +++ b/third_party/rust/bitflags/v2/BUILD.gn
 @@ -74,6 +74,12 @@ cargo_crate("lib") {
@@ -62,7 +62,7 @@ index e4a65c8..229acb2 100644
    # Tweaking which GN `config`s apply to this target.
  
 diff --git a/third_party/rust/regex/v1/BUILD.gn b/third_party/rust/regex/v1/BUILD.gn
-index c96c5a5..3b00f94 100644
+index c96c5a5..284b127 100644
 --- a/third_party/rust/regex/v1/BUILD.gn
 +++ b/third_party/rust/regex/v1/BUILD.gn
 @@ -71,7 +71,10 @@ cargo_crate("lib") {
@@ -77,6 +77,3 @@ index c96c5a5..3b00f94 100644
  
    #####################################################################
    # Tweaking which GN `config`s apply to this target.
--- 
-2.43.0
-

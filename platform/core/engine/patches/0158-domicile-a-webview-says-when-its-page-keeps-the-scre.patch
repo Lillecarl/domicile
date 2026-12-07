@@ -171,7 +171,7 @@ index cdf986a..95fb882 100644
  
  WakeLockServiceImpl::WakeLockServiceImpl(
 diff --git a/content/public/browser/web_contents_delegate.h b/content/public/browser/web_contents_delegate.h
-index c590816..a5f7f87 100644
+index 37603d3..87cd6c2 100644
 --- a/content/public/browser/web_contents_delegate.h
 +++ b/content/public/browser/web_contents_delegate.h
 @@ -580,6 +580,11 @@ class CONTENT_EXPORT WebContentsDelegate {

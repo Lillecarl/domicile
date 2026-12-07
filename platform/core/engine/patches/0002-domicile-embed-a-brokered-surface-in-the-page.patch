@@ -43,10 +43,10 @@ Edits seven files Chromium owns, five of them Blink's. The design doc's
  7 files changed, 129 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index 6686394..fc7b4d1 100644
+index f1a1d19..d3eee1c 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -162,8 +162,9 @@ source_set("browser") {
+@@ -161,8 +161,9 @@ source_set("browser") {
      "//components/cbor",
      "//components/discardable_memory/common",
      "//components/discardable_memory/service",
@@ -67,7 +67,7 @@ index 6686394..fc7b4d1 100644
      "download/download_manager_impl.cc",
      "download/download_manager_impl.h",
 diff --git a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
-index 203eded..eb72f30 100644
+index a33ca88..9215cc4 100644
 --- a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 +++ b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 @@ -16,6 +16,7 @@
@@ -78,7 +78,7 @@ index 203eded..eb72f30 100644
  #include "content/browser/field_trial_recorder.h"
  #include "content/browser/file_system/file_system_manager_impl.h"
  #include "content/browser/gpu/gpu_data_manager_impl.h"
-@@ -181,6 +182,14 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
+@@ -177,6 +178,14 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
            &RenderProcessHostImpl::CreateEmbeddedFrameSinkProvider,
            instance_weak_factory_.GetWeakPtr()));
  
@@ -94,7 +94,7 @@ index 203eded..eb72f30 100644
        registry.get(),
        base::BindRepeating(&RenderProcessHostImpl::BindCompositingModeReporter,
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-index bfec342..c99533f 100644
+index 1229944..76000ba 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 @@ -27,6 +27,8 @@
@@ -176,7 +176,7 @@ index bfec342..c99533f 100644
    SetNeedsCompositingUpdate();
  }
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.h b/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
-index d00f201..879f1b0 100644
+index 6756949..a529935 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
 @@ -47,6 +47,7 @@
@@ -219,7 +219,7 @@ index d00f201..879f1b0 100644
    void DetachContext() override { context_ = nullptr; }
  
    ExecutionContext* GetTopExecutionContext() const override {
-@@ -428,6 +447,12 @@ class CORE_EXPORT HTMLCanvasElement final
+@@ -430,6 +449,12 @@ class CORE_EXPORT HTMLCanvasElement final
    static ContextFactoryVector& RenderingContextFactories();
    static CanvasRenderingContextFactory* GetRenderingContextFactory(int);
  
@@ -232,7 +232,7 @@ index d00f201..879f1b0 100644
    bool ShouldAccelerate() const;
    void ParseAttribute(const AttributeModificationParams&) override;
    void AttributeChanged(const AttributeModificationParams&) override;
-@@ -507,6 +532,10 @@ class CORE_EXPORT HTMLCanvasElement final
+@@ -509,6 +534,10 @@ class CORE_EXPORT HTMLCanvasElement final
    // and for low latency mode.
    std::unique_ptr<::blink::SurfaceLayerBridge> surface_layer_bridge_;
  
@@ -264,7 +264,7 @@ index 30b9f85..9e5ee58 100644
  
  // https://html.spec.whatwg.org/C/#blobcallback
 diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
-index bb366ef..4c89845 100644
+index dce458c..22594e9 100644
 --- a/third_party/blink/renderer/platform/BUILD.gn
 +++ b/third_party/blink/renderer/platform/BUILD.gn
 @@ -306,6 +306,8 @@ group("blink_platform_public_deps") {
@@ -276,7 +276,7 @@ index bb366ef..4c89845 100644
      "//services/device/public/mojom:generic_sensor_blink",
      "//services/device/public/mojom:mojom_blink",
      "//services/network/public/cpp",
-@@ -1034,6 +1036,8 @@ component("platform") {
+@@ -1056,6 +1058,8 @@ component("platform") {
      "graphics/draw_looper_builder.h",
      "graphics/exported_canvas_resource.cc",
      "graphics/exported_canvas_resource.h",
@@ -286,10 +286,10 @@ index bb366ef..4c89845 100644
      "graphics/filters/distant_light_source.h",
      "graphics/filters/fe_blend.cc",
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 1b8e077..9d2295d 100644
+index 2c8c649..b397f11 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -2832,6 +2832,16 @@
+@@ -2882,6 +2882,16 @@
        name: "DocumentPolicyJSProfilingMode",
        status: "experimental",
      },

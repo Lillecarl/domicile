@@ -25,7 +25,7 @@ job builds it on `crux`.
  4 files changed, 15 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 389454d..6539d09 100644
+index f751ade..bae8c47 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,7 @@
@@ -36,7 +36,7 @@ index 389454d..6539d09 100644
  #include "components/domicile/browser/force_dark.h"
  #include "components/domicile/browser/shell_source.h"
  #include "components/domicile/browser/shell_url_loader_factory.h"
-@@ -8996,7 +8997,9 @@ bool ChromeContentBrowserClient::HasErrorPage(int http_status_code) {
+@@ -9188,7 +9189,9 @@ bool ChromeContentBrowserClient::HasErrorPage(int http_status_code) {
  std::unique_ptr<content::IdentityRequestDialogController>
  ChromeContentBrowserClient::CreateIdentityRequestDialogController(
      content::WebContents* web_contents) {
@@ -48,10 +48,10 @@ index 389454d..6539d09 100644
  
  std::unique_ptr<content::DigitalIdentityProvider>
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index 14fb922..d53dcfb 100644
+index e9655a7..4501500 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -210,6 +210,10 @@ generated_dictionary_sources_in_core = [
+@@ -216,6 +216,10 @@ generated_dictionary_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_rect_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device.h",
@@ -62,7 +62,7 @@ index 14fb922..d53dcfb 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_media_device.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_media_device.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_media_devices.cc",
-@@ -1234,6 +1238,8 @@ generated_interface_sources_in_core = [
+@@ -1242,6 +1246,8 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_picker_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_prompt_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_prompt_event.h",
@@ -72,7 +72,7 @@ index 14fb922..d53dcfb 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 2098426..7adffde 100644
+index aa5319d..5324af0 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
 @@ -475,6 +475,9 @@ static_idl_files_in_core = [
@@ -86,7 +86,7 @@ index 2098426..7adffde 100644
    "//third_party/blink/renderer/core/html/html_head_element.idl",
    "//third_party/blink/renderer/core/html/html_heading_element.idl",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index 60b37ba..d53ed76 100644
+index 3bb9a68..09b964c 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
 @@ -120,6 +120,8 @@ blink_core_sources_html = [

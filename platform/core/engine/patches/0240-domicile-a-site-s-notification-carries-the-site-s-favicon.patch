@@ -19,15 +19,15 @@ browser.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`. guard-notification-site-icon.sh covers it.
 ---
- chrome/browser/notifications/BUILD.gn         |  6 ++
- .../notification_platform_bridge_linux.cc     | 90 ++++++++++++++++---
- 2 files changed, 86 insertions(+), 10 deletions(-)
+ chrome/browser/notifications/BUILD.gn         |   6 +
+ .../notification_platform_bridge_linux.cc     | 107 ++++++++++++++++--
+ 2 files changed, 102 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index 5948541..dcf01b7 100644
+index 1c89b91..fda1e97 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
-@@ -344,6 +344,12 @@ source_set("impl") {
+@@ -346,6 +346,12 @@ source_set("impl") {
          # Domicile's engine fork: which browser window a page's
          # notification came from.
          "//components/domicile:notification_window",
@@ -41,7 +41,7 @@ index 5948541..dcf01b7 100644
  
        if (use_glib && use_gio) {
 diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-index 9f6ec4f..40b458a 100644
+index c61623c..a8f0679 100644
 --- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
 +++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
 @@ -45,6 +45,7 @@
@@ -59,8 +59,8 @@ index 9f6ec4f..40b458a 100644
 +#include "chrome/browser/favicon/favicon_service_factory.h"
  #include "chrome/browser/lifetime/termination_notification.h"
  #include "chrome/browser/notifications/notification_display_service_impl.h"
- #include "chrome/browser/profiles/profile_manager.h"
-@@ -71,6 +73,9 @@
+ #include "chrome/browser/profiles/profile.h"
+@@ -78,6 +80,9 @@
  #include "components/dbus/utils/variant.h"
  #include "components/dbus/xdg/portal.h"
  #include "components/domicile/browser/notification_window.h"
@@ -70,7 +70,7 @@ index 9f6ec4f..40b458a 100644
  #include "components/url_formatter/elide_url.h"
  #include "content/public/browser/browser_task_traits.h"
  #include "content/public/browser/browser_thread.h"
-@@ -171,6 +176,10 @@ const int kMaxImageHeight = 100;
+@@ -178,6 +183,10 @@ const int kMaxImageHeight = 100;
  // be rejected by the portal.
  const int kMaxPortalIconSize = 128;
  
@@ -81,20 +81,21 @@ index 9f6ec4f..40b458a 100644
  // Notification on-screen time, in milliseconds.
  const int32_t kExpireTimeout = 25000;
  
-@@ -556,16 +565,36 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
-       }
+@@ -607,17 +616,41 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+               profile->GetOriginalProfile()->GetPath());
      }
  
 -    file_task_runner_->PostTaskAndReplyWithResult(
 -        FROM_HERE,
--        base::BindOnce(&WriteNotificationResourceFiles,
--                       product_logo.As1xPNGBytes(),
--                       notification_icon.As1xPNGBytes(),
--                       notification_image.As1xPNGBytes()),
+-        base::BindOnce(
+-            &WriteNotificationResourceFiles, product_logo.As1xPNGBytes(),
+-            notification_icon.As1xPNGBytes(), notification_image.As1xPNGBytes(),
+-            std::move(profile_path), std::move(web_app_id)),
 -        base::BindOnce(
 -            &NotificationPlatformBridgeLinuxImpl::OnFilesWrittenForDisplay,
 -            weak_factory_.GetWeakPtr(), notification_type, profile_id,
--            is_incognito, std::move(copy_notification)));
+-            is_incognito, std::move(copy_notification), std::move(web_app_name),
+-            std::move(per_profile_desktop_entry)));
 +    // Domicile's engine fork: a site's notification is drawn with the site's
 +    // favicon in place of the browser's logo, so a page that gives no icon of
 +    // its own is still drawn as the site. A private page's profile keeps no
@@ -115,7 +116,9 @@ index 9f6ec4f..40b458a 100644
 +              weak_factory_.GetWeakPtr(), notification_type, profile_id,
 +              is_incognito, std::move(copy_notification),
 +              product_logo.As1xPNGBytes(), notification_icon.As1xPNGBytes(),
-+              notification_image.As1xPNGBytes()),
++              notification_image.As1xPNGBytes(), std::move(profile_path),
++              std::move(web_app_id), std::move(web_app_name),
++              std::move(per_profile_desktop_entry)),
 +          &site_icon_tracker_);
 +      return;
 +    }
@@ -124,11 +127,14 @@ index 9f6ec4f..40b458a 100644
 +                         std::move(copy_notification),
 +                         product_logo.As1xPNGBytes(),
 +                         notification_icon.As1xPNGBytes(),
-+                         notification_image.As1xPNGBytes());
++                         notification_image.As1xPNGBytes(),
++                         std::move(profile_path), std::move(web_app_id),
++                         std::move(web_app_name),
++                         std::move(per_profile_desktop_entry));
    }
  
    void Close(Profile* profile, const std::string& notification_id) override {
-@@ -975,6 +1004,44 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -1058,6 +1091,55 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
                            COULD_NOT_CONNECT_TO_SIGNALS));
    }
  
@@ -142,13 +148,18 @@ index 9f6ec4f..40b458a 100644
 +      scoped_refptr<base::RefCountedMemory> logo,
 +      scoped_refptr<base::RefCountedMemory> icon,
 +      scoped_refptr<base::RefCountedMemory> image,
++      base::FilePath profile_path,
++      std::string web_app_id,
++      std::string web_app_name,
++      std::string per_profile_desktop_entry,
 +      const favicon_base::FaviconRawBitmapResult& site_icon) {
 +    CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
-+    WriteFilesForDisplay(notification_type, profile_id, is_incognito,
-+                         std::move(notification),
-+                         site_icon.is_valid() ? site_icon.bitmap_data
-+                                              : std::move(logo),
-+                         std::move(icon), std::move(image));
++    WriteFilesForDisplay(
++        notification_type, profile_id, is_incognito, std::move(notification),
++        site_icon.is_valid() ? site_icon.bitmap_data : std::move(logo),
++        std::move(icon), std::move(image), std::move(profile_path),
++        std::move(web_app_id), std::move(web_app_name),
++        std::move(per_profile_desktop_entry));
 +  }
 +
 +  // Writes a notification's pictures to files, then sends it.
@@ -159,27 +170,33 @@ index 9f6ec4f..40b458a 100644
 +      std::unique_ptr<message_center::Notification> notification,
 +      scoped_refptr<base::RefCountedMemory> logo,
 +      scoped_refptr<base::RefCountedMemory> icon,
-+      scoped_refptr<base::RefCountedMemory> image) {
++      scoped_refptr<base::RefCountedMemory> image,
++      base::FilePath profile_path,
++      std::string web_app_id,
++      std::string web_app_name,
++      std::string per_profile_desktop_entry) {
 +    file_task_runner_->PostTaskAndReplyWithResult(
 +        FROM_HERE,
 +        base::BindOnce(&WriteNotificationResourceFiles, std::move(logo),
-+                       std::move(icon), std::move(image)),
++                       std::move(icon), std::move(image),
++                       std::move(profile_path), std::move(web_app_id)),
 +        base::BindOnce(
 +            &NotificationPlatformBridgeLinuxImpl::OnFilesWrittenForDisplay,
 +            weak_factory_.GetWeakPtr(), notification_type, profile_id,
-+            is_incognito, std::move(notification)));
++            is_incognito, std::move(notification), std::move(web_app_name),
++            std::move(per_profile_desktop_entry)));
 +  }
 +
    void OnFilesWrittenForDisplay(
        NotificationHandler::Type notification_type,
        const std::string& profile_id,
-@@ -1867,6 +1934,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -2025,6 +2107,9 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
    ScopedGSignal show_banners_signal_;
  #endif
  
 +  // Domicile's engine fork: the favicon lookups for sites' notifications.
 +  base::CancelableTaskTracker site_icon_tracker_;
 +
+   // For callbacks that belong to one connection attempt. Invalidated by
+   // ResetConnection().
    base::WeakPtrFactory<NotificationPlatformBridgeLinuxImpl> weak_factory_{this};
- };
- 

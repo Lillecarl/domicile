@@ -54,10 +54,10 @@ index add5905..f8b63bb 100644
  
  content::WebAuthenticationRequestProxy*
 diff --git a/content/browser/webauth/authenticator_common_impl.cc b/content/browser/webauth/authenticator_common_impl.cc
-index fc0e10a..d407c60 100644
+index 71bc23e..a17ac74 100644
 --- a/content/browser/webauth/authenticator_common_impl.cc
 +++ b/content/browser/webauth/authenticator_common_impl.cc
-@@ -1941,6 +1941,14 @@ void AuthenticatorCommonImpl::ContinueGetAssertionAfterRpIdCheck(
+@@ -1939,6 +1939,14 @@ void AuthenticatorCommonImpl::ContinueGetAssertionAfterRpIdCheck(
  
    req_state_->request_delegate = MaybeCreateRequestDelegate();
    if (!req_state_->request_delegate) {

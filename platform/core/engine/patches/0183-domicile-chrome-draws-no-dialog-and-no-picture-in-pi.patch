@@ -17,16 +17,16 @@ does not fail closed instead of drawing a Chrome box over the desktop.
   Payment requests are off too, as their sheet is Chrome's; Blink reads
   this setting for them, so --disable-blink-features alone can't.
 ---
- .../browser/chrome_content_browser_client.cc  | 11 +++++++++
- .../web_contents_modal_dialog_manager.cc      | 24 +++++++++++++++++++
- .../web_contents_modal_dialog_manager.h       |  8 +++++++
- 3 files changed, 43 insertions(+)
+ .../browser/chrome_content_browser_client.cc  | 11 ++++++++
+ .../web_contents_modal_dialog_manager.cc      | 25 +++++++++++++++++++
+ .../web_contents_modal_dialog_manager.h       |  8 ++++++
+ 3 files changed, 44 insertions(+)
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 5165548..389454d 100644
+index 2afca02..f751ade 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -5072,6 +5072,17 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+@@ -5211,6 +5211,17 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
        web_prefs->preferred_color_scheme ==
            blink::mojom::PreferredColorScheme::kDark);
  
@@ -45,7 +45,7 @@ index 5165548..389454d 100644
        GetRootScrollbarThemeColor(web_contents);
  
 diff --git a/components/web_modal/web_contents_modal_dialog_manager.cc b/components/web_modal/web_contents_modal_dialog_manager.cc
-index 3f5dde8..b8f52ef 100644
+index 56e0e2f..4dd88bb 100644
 --- a/components/web_modal/web_contents_modal_dialog_manager.cc
 +++ b/components/web_modal/web_contents_modal_dialog_manager.cc
 @@ -8,6 +8,7 @@
@@ -75,7 +75,7 @@ index 3f5dde8..b8f52ef 100644
  WebContentsModalDialogManager::~WebContentsModalDialogManager() {
    DCHECK(child_dialogs_.empty());
  }
-@@ -48,6 +61,17 @@ void WebContentsModalDialogManager::SetDelegate(
+@@ -44,6 +57,18 @@ void WebContentsModalDialogManager::SetDelegate(
  void WebContentsModalDialogManager::ShowDialogWithManager(
      gfx::NativeWindow dialog,
      std::unique_ptr<SingleWebContentsDialogManager> manager) {
@@ -86,18 +86,19 @@ index 3f5dde8..b8f52ef 100644
 +               << web_contents()->GetLastCommittedURL().possibly_invalid_spec()
 +               << "; the shell has no answer for it, so it is canceled. This "
 +                  "is a gap in what the shell draws.";
-+    child_dialogs_.emplace_back(dialog, std::move(manager));
++    child_dialogs_.emplace_back(dialog, std::move(manager),
++                                /*needs_host_update=*/false);
 +    child_dialogs_.back().manager->Close();
 +    return;
 +  }
+   base::WeakPtr<WebContentsModalDialogManager> weak_this =
+       weak_factory_.GetWeakPtr();
    observer_list_.Notify(&Observer::OnWillShow);
-   if (delegate_) {
-     manager->HostChanged(
 diff --git a/components/web_modal/web_contents_modal_dialog_manager.h b/components/web_modal/web_contents_modal_dialog_manager.h
-index e6cfd97..7c067c1 100644
+index 93541ad..7375e53 100644
 --- a/components/web_modal/web_contents_modal_dialog_manager.h
 +++ b/components/web_modal/web_contents_modal_dialog_manager.h
-@@ -55,6 +55,14 @@ class WEB_MODAL_EXPORT WebContentsModalDialogManager
+@@ -56,6 +56,14 @@ class WEB_MODAL_EXPORT WebContentsModalDialogManager
    WebContentsModalDialogManagerDelegate* delegate() const { return delegate_; }
    void SetDelegate(WebContentsModalDialogManagerDelegate* d);
  

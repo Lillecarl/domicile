@@ -21,10 +21,10 @@ override answers false.
  1 file changed, 8 insertions(+)
 
 diff --git a/content/browser/webauth/authenticator_common_impl.cc b/content/browser/webauth/authenticator_common_impl.cc
-index cfe5d04..fc0e10a 100644
+index 4fa648a..71bc23e 100644
 --- a/content/browser/webauth/authenticator_common_impl.cc
 +++ b/content/browser/webauth/authenticator_common_impl.cc
-@@ -3592,6 +3592,14 @@ void AuthenticatorCommonImpl::EnableRequestProxyExtensionsAPISupport() {
+@@ -3589,6 +3589,14 @@ void AuthenticatorCommonImpl::EnableRequestProxyExtensionsAPISupport() {
  WebAuthenticationRequestProxy*
  AuthenticatorCommonImpl::GetWebAuthnRequestProxyIfActive(
      const url::Origin& caller_origin) {

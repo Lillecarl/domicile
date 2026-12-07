@@ -16,10 +16,10 @@ edit in files Chromium already owns.
  2 files changed, 4 insertions(+)
 
 diff --git a/components/BUILD.gn b/components/BUILD.gn
-index 3bec032..97a87fd 100644
+index c440ad8..57ea081 100644
 --- a/components/BUILD.gn
 +++ b/components/BUILD.gn
-@@ -229,6 +229,7 @@ test("components_unittests") {
+@@ -231,6 +231,7 @@ test("components_unittests") {
      "//components/device_event_log:unit_tests",
      "//components/device_reauth:unit_tests",
      "//components/device_signals/core:unit_tests",
@@ -28,10 +28,10 @@ index 3bec032..97a87fd 100644
      "//components/encrypted_messages:unit_tests",
      "//components/enterprise/device_trust/core/attestation:unit_tests",
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index e6491bc..6686394 100644
+index fb2f16d..f1a1d19 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
-@@ -163,6 +163,7 @@ source_set("browser") {
+@@ -162,6 +162,7 @@ source_set("browser") {
      "//components/discardable_memory/common",
      "//components/discardable_memory/service",
      "//components/download/database",

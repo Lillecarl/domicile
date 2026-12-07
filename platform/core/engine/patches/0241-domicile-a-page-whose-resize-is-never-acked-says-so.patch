@@ -30,10 +30,10 @@ job builds it on crux.
  2 files changed, 84 insertions(+)
 
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index ac42a40d..c718819 100644
+index dc59cab..2c9bcc8 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -27,6 +27,7 @@
+@@ -28,6 +28,7 @@
  #include "base/i18n/rtl.h"
  #include "base/lazy_instance.h"
  #include "base/location.h"
@@ -41,7 +41,7 @@ index ac42a40d..c718819 100644
  #include "base/memory/ptr_util.h"
  #include "base/memory/safety_checks.h"
  #include "base/metrics/field_trial.h"
-@@ -417,6 +418,10 @@ gfx::Rect ClampPopupBounds(const gfx::Rect& bounds) {
+@@ -418,6 +419,10 @@ gfx::Rect ClampPopupBounds(const gfx::Rect& bounds) {
    return clamped;
  }
  
@@ -52,7 +52,7 @@ index ac42a40d..c718819 100644
  }  // namespace
  
  ///////////////////////////////////////////////////////////////////////////////
-@@ -926,6 +931,7 @@ void RenderWidgetHostImpl::WasHidden() {
+@@ -931,6 +936,7 @@ void RenderWidgetHostImpl::WasHidden() {
    // Unthrottle SynchronizeVisualProperties IPCs so that the first call after
    // show goes through immediately.
    visual_properties_ack_pending_ = false;
@@ -60,7 +60,7 @@ index ac42a40d..c718819 100644
  
    // Don't bother reporting hung state when we aren't active.
    GetRenderInputRouter()->StopInputEventAckTimeout();
-@@ -970,6 +976,11 @@ void RenderWidgetHostImpl::WasShown(
+@@ -981,6 +987,11 @@ void RenderWidgetHostImpl::WasShown(
  
    TRACE_EVENT("renderer_host", "RenderWidgetHostImpl::WasShown");
    is_hidden_ = false;
@@ -72,7 +72,7 @@ index ac42a40d..c718819 100644
    latest_shown_time_ = base::TimeTicks::Now();
  
    // If we navigated in background, clear the displayed graphics of the
-@@ -1330,6 +1341,7 @@ blink::VisualProperties RenderWidgetHostImpl::GetVisualProperties() {
+@@ -1346,6 +1357,7 @@ blink::VisualProperties RenderWidgetHostImpl::GetVisualProperties() {
  void RenderWidgetHostImpl::ClearVisualProperties() {
    old_visual_properties_.reset();
    visual_properties_ack_pending_ = false;
@@ -80,7 +80,7 @@ index ac42a40d..c718819 100644
  }
  
  bool RenderWidgetHostImpl::UpdateVisualProperties(bool propagate) {
-@@ -1342,6 +1354,7 @@ bool RenderWidgetHostImpl::SynchronizeVisualProperties() {
+@@ -1358,6 +1370,7 @@ bool RenderWidgetHostImpl::SynchronizeVisualProperties() {
  
  bool RenderWidgetHostImpl::SynchronizeVisualPropertiesIgnoringPendingAck() {
    visual_properties_ack_pending_ = false;
@@ -88,7 +88,7 @@ index ac42a40d..c718819 100644
    return SynchronizeVisualProperties();
  }
  
-@@ -1389,6 +1402,7 @@ bool RenderWidgetHostImpl::SynchronizeVisualProperties(
+@@ -1405,6 +1418,7 @@ bool RenderWidgetHostImpl::SynchronizeVisualProperties(
  
    // Throttle to one update at a time.
    if (visual_properties_ack_pending_) {
@@ -96,7 +96,7 @@ index ac42a40d..c718819 100644
      return false;
    }
  
-@@ -1456,6 +1470,9 @@ bool RenderWidgetHostImpl::SynchronizeVisualProperties(
+@@ -1472,6 +1486,9 @@ bool RenderWidgetHostImpl::SynchronizeVisualProperties(
    visual_properties_ack_pending_ =
        DoesVisualPropertiesNeedAck(old_visual_properties_, *visual_properties);
    old_visual_properties_ = std::move(visual_properties);
@@ -106,7 +106,7 @@ index ac42a40d..c718819 100644
  
    // Warning: |visual_properties| invalid after this point.
  
-@@ -1653,6 +1670,44 @@ void RenderWidgetHostImpl::RestartRenderInputRouterInputEventAckTimeout() {
+@@ -1669,6 +1686,44 @@ void RenderWidgetHostImpl::RestartRenderInputRouterInputEventAckTimeout() {
    GetRenderInputRouter()->RestartInputEventAckTimeoutIfNecessary();
  }
  
@@ -151,7 +151,7 @@ index ac42a40d..c718819 100644
  bool RenderWidgetHostImpl::IsCurrentlyUnresponsive() {
    return is_unresponsive_;
  }
-@@ -1662,6 +1717,7 @@ void RenderWidgetHostImpl::DidNavigate() {
+@@ -1678,6 +1733,7 @@ void RenderWidgetHostImpl::DidNavigate() {
    // |visual_properties_ack_pending_| and make sure the next resize will be
    // acked if the last resize before navigation was supposed to be acked.
    visual_properties_ack_pending_ = false;
@@ -159,7 +159,7 @@ index ac42a40d..c718819 100644
    if (view_) {
      view_->DidNavigate();
  
-@@ -2523,6 +2579,11 @@ void RenderWidgetHostImpl::ResetStateForCreatedRenderWidget(
+@@ -2570,6 +2626,11 @@ void RenderWidgetHostImpl::ResetStateForCreatedRenderWidget(
        DoesVisualPropertiesNeedAck(nullptr, initial_props);
    old_visual_properties_ =
        std::make_unique<blink::VisualProperties>(initial_props);
@@ -171,7 +171,7 @@ index ac42a40d..c718819 100644
  
    // Reconstruct the input router to ensure that it has fresh state for a new
    // RenderWidget. Otherwise it may be stuck waiting for the old renderer to ack
-@@ -3160,6 +3221,16 @@ void RenderWidgetHostImpl::OnLocalSurfaceIdChanged(
+@@ -3228,6 +3289,16 @@ void RenderWidgetHostImpl::OnLocalSurfaceIdChanged(
    // Update our knowledge of the RenderWidget's size.
    CHECK(!metadata.viewport_size_in_pixels.IsEmpty());
  
@@ -189,7 +189,7 @@ index ac42a40d..c718819 100644
  
    for (auto& observer : observers_) {
 diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
-index 653c18e..6080916 100644
+index da7a10b..d55a614 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.h
 +++ b/content/browser/renderer_host/render_widget_host_impl.h
 @@ -77,6 +77,7 @@
@@ -200,7 +200,7 @@ index 653c18e..6080916 100644
  #include "ui/gfx/native_ui_types.h"
  #include "ui/latency/latency_info.h"
  #include "url/origin.h"
-@@ -1535,6 +1536,18 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+@@ -1541,6 +1542,18 @@ class CONTENT_EXPORT RenderWidgetHostImpl
    // True when waiting for visual_properties_ack.
    bool visual_properties_ack_pending_ = false;
  

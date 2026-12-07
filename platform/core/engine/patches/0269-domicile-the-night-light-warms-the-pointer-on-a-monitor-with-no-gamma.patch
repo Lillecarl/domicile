@@ -209,7 +209,7 @@ index a84ee16..4dc5c40 100644
      if (cursor_) {
        cursor_->SetDomicilePointerStays(window);
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index cd496cf..3783480 100644
+index 13fbad6..731c050 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -7,6 +7,7 @@

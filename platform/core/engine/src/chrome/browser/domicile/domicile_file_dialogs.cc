@@ -12,6 +12,7 @@
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/no_destructor.h"
 #include "components/domicile/browser/file_choice.h"
 #include "components/domicile/browser/portal_file_chooser.h"
 #include "components/domicile/browser/web_view_guest.h"
@@ -119,6 +120,8 @@ class ShellFileDialog : public ui::SelectFileDialog {
 
 class ShellFileDialogs : public ui::SelectFileDialogFactory {
  public:
+  ShellFileDialogs() { RegisterAsDefault(); }
+
   ui::SelectFileDialog* Create(
       ui::SelectFileDialog::Listener* listener,
       std::unique_ptr<ui::SelectFilePolicy> policy) override {
@@ -129,7 +132,8 @@ class ShellFileDialogs : public ui::SelectFileDialogFactory {
 }  // namespace
 
 void UseTheShellForFileDialogs() {
-  ui::SelectFileDialog::SetFactory(std::make_unique<ShellFileDialogs>());
+  // The browser's default factory for the life of the process.
+  static base::NoDestructor<ShellFileDialogs> factory;
 }
 
 }  // namespace domicile

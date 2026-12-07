@@ -48,10 +48,10 @@ not yet built or run on hardware.
  5 files changed, 61 insertions(+), 2 deletions(-)
 
 diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
-index 8928f4f..7e3d6be 100644
+index c16d081..2891667 100644
 --- a/ui/views/BUILD.gn
 +++ b/ui/views/BUILD.gn
-@@ -948,6 +948,7 @@ component("views") {
+@@ -951,6 +951,7 @@ component("views") {
          "widget/desktop_aura/desktop_screen_position_client.cc",
          "widget/desktop_aura/desktop_window_tree_host.cc",
        ]

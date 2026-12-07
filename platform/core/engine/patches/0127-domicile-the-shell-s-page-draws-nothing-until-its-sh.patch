@@ -21,10 +21,10 @@ draws nothing while a slow module loads.
  2 files changed, 25 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/loader/render_blocking_resource_manager.cc b/third_party/blink/renderer/core/loader/render_blocking_resource_manager.cc
-index f451cbd..011a690 100644
+index 65cd1c1..e8ed426 100644
 --- a/third_party/blink/renderer/core/loader/render_blocking_resource_manager.cc
 +++ b/third_party/blink/renderer/core/loader/render_blocking_resource_manager.cc
-@@ -265,6 +265,21 @@ void RenderBlockingResourceManager::RemovePendingScript(
+@@ -422,6 +422,21 @@ void RenderBlockingResourceManager::RemovePendingScript(
    RenderBlockingResourceUnblocked();
  }
  
@@ -47,7 +47,7 @@ index f451cbd..011a690 100644
    if (!HasNonFontRenderBlockingResources() && HasRenderBlockingFonts()) {
      EnsureStartFontPreloadMaxFCPDelayTimer();
 diff --git a/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h b/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
-index 39f464f..3a9e7ca 100644
+index 9479b0a..a0ed897 100644
 --- a/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
 +++ b/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
 @@ -39,7 +39,7 @@ class CORE_EXPORT RenderBlockingResourceManager final
@@ -69,10 +69,10 @@ index 39f464f..3a9e7ca 100644
 +  void AddPendingDomicileShell();
 +  void RemovePendingDomicileShell();
 +
-   void AddPendingParsingElementLink(const AtomicString& id,
+   void AddPendingParsingElementLink(const AtomicString& fragment,
                                      const HTMLLinkElement* element);
-   void RemovePendingParsingElement(const AtomicString& id, Element* element);
-@@ -114,6 +120,9 @@ class CORE_EXPORT RenderBlockingResourceManager final
+   void RemovePendingParsingElementLink(const HTMLLinkElement* element);
+@@ -124,6 +130,9 @@ class CORE_EXPORT RenderBlockingResourceManager final
  
    unsigned imperative_font_loading_count_ = 0;
  

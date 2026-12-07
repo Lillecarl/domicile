@@ -15,7 +15,7 @@ job builds it on `crux`. Guarded by guard-ad-blocking.
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/rust/siphasher/v1/BUILD.gn b/third_party/rust/siphasher/v1/BUILD.gn
-index e1c69dcd1f..652ea2aa92 100644
+index e1c69dc..97d82ab 100644
 --- a/third_party/rust/siphasher/v1/BUILD.gn
 +++ b/third_party/rust/siphasher/v1/BUILD.gn
 @@ -38,7 +38,10 @@ cargo_crate("lib") {
@@ -30,6 +30,3 @@ index e1c69dcd1f..652ea2aa92 100644
  
    #####################################################################
    # Tweaking which GN `config`s apply to this target.
--- 
-2.43.0
-

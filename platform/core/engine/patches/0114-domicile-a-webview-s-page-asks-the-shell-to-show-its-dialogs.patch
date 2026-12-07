@@ -21,10 +21,10 @@ job builds it on `crux`.
  3 files changed, 5 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index a17c5b1..413fa1c 100644
+index 89ea026..bf411e9 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -1218,6 +1218,8 @@ generated_interface_sources_in_core = [
+@@ -1226,6 +1226,8 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_permission_request_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device_request_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device_request_event.h",
@@ -34,7 +34,7 @@ index a17c5b1..413fa1c 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 33abee8..ed1b544 100644
+index e532625..6415993 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
 @@ -467,6 +467,7 @@ static_idl_files_in_core = [
@@ -46,7 +46,7 @@ index 33abee8..ed1b544 100644
    "//third_party/blink/renderer/core/html/html_head_element.idl",
    "//third_party/blink/renderer/core/html/html_heading_element.idl",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index 4aac027..377916b 100644
+index 2fd65be..073e968 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
 @@ -106,6 +106,8 @@ blink_core_sources_html = [

@@ -24,10 +24,10 @@ job builds it on `crux`.
  1 file changed, 26 deletions(-)
 
 diff --git a/testing/variations/fieldtrial_testing_config.json b/testing/variations/fieldtrial_testing_config.json
-index 5028ae5..20bdc7f 100644
+index aa53619..1e641ba 100644
 --- a/testing/variations/fieldtrial_testing_config.json
 +++ b/testing/variations/fieldtrial_testing_config.json
-@@ -6117,32 +6117,6 @@
+@@ -6184,32 +6184,6 @@
              ]
          }
      ],

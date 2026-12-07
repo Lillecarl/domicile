@@ -26,7 +26,7 @@ Subject: [PATCH] domicile: preserve native touchpad pinches through app input
  19 files changed, 295 insertions(+), 39 deletions(-)
 
 diff --git a/components/input/touchpad_pinch_event_queue.cc b/components/input/touchpad_pinch_event_queue.cc
-index c5f2c17..c6773d0 100644
+index 5ceb119..09b128d 100644
 --- a/components/input/touchpad_pinch_event_queue.cc
 +++ b/components/input/touchpad_pinch_event_queue.cc
 @@ -21,6 +21,9 @@ blink::WebMouseWheelEvent CreateSyntheticWheelFromTouchpadPinchEvent(
@@ -447,7 +447,7 @@ index 9236885..abd90ab 100644
  };
  
 diff --git a/ui/events/ozone/evdev/event_factory_evdev.cc b/ui/events/ozone/evdev/event_factory_evdev.cc
-index 7d147d2..92306a5 100644
+index ff3c21d..1802034 100644
 --- a/ui/events/ozone/evdev/event_factory_evdev.cc
 +++ b/ui/events/ozone/evdev/event_factory_evdev.cc
 @@ -3,7 +3,6 @@
@@ -467,7 +467,7 @@ index 7d147d2..92306a5 100644
  #include "ui/events/event_utils.h"
  #include "ui/events/ozone/device/device_event.h"
  #include "ui/events/ozone/device/device_manager.h"
-@@ -416,6 +417,9 @@ void EventFactoryEvdev::DispatchPinchEvent(const PinchEventParams& params) {
+@@ -417,6 +418,9 @@ void EventFactoryEvdev::DispatchPinchEvent(const PinchEventParams& params) {
    }
    GestureEvent event(params.location.x(), params.location.y(), 0,
                       params.timestamp, details);
@@ -626,10 +626,10 @@ index 55d1b8f..97de847 100644
      "scroll_input_type.h",
      "scroll_types.h",
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.cc b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-index 5486a04..b712072 100644
+index 97a5f6e..dcdb29c 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-@@ -20,6 +20,7 @@
+@@ -21,6 +21,7 @@
  #include "base/trace_event/trace_event.h"
  #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
  #include "ui/events/base_event_utils.h"
@@ -637,7 +637,7 @@ index 5486a04..b712072 100644
  #include "ui/events/domicile/scroll_metadata.h"
  #include "ui/events/event_utils.h"
  #include "ui/events/keycodes/dom/dom_code.h"
-@@ -939,7 +940,8 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
+@@ -1014,7 +1015,8 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
                                        const gfx::Vector2dF& delta,
                                        base::TimeTicks timestamp,
                                        int device_id,
@@ -647,7 +647,7 @@ index 5486a04..b712072 100644
    GestureEventDetails details(event_type);
    details.set_device_type(GestureDeviceType::DEVICE_TOUCHPAD);
    if (scale_delta) {
-@@ -950,6 +952,9 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
+@@ -1025,6 +1027,9 @@ void WaylandEventSource::OnPinchEvent(EventType event_type,
    GestureEvent event(location.x(), location.y(), 0 /* flags */, timestamp,
                       details);
    event.set_source_device_id(device_id);
@@ -658,10 +658,10 @@ index 5486a04..b712072 100644
    auto* target = window_manager_->GetCurrentPointerFocusedWindow();
    // A window may be deleted when the event arrived from the server.
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.h b/ui/ozone/platform/wayland/host/wayland_event_source.h
-index 4740e41..da84dde 100644
+index 3f6119e..80539b0 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.h
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.h
-@@ -185,11 +185,13 @@ class WaylandEventSource : public PlatformEventSource,
+@@ -186,11 +186,13 @@ class WaylandEventSource : public PlatformEventSource,
    void CancelActiveTouches(base::TimeTicks timestamp);
  
    // WaylandZwpPointerGesture::Delegate:

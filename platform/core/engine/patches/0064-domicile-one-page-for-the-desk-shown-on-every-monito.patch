@@ -59,7 +59,7 @@ index a6efac4..9eb0014 100644
  
    // If certain views were not laid out, make sure they're hidden to avoid
 diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
-index fc7b4d1..ba0b58f 100644
+index d3eee1c..667148d 100644
 --- a/content/browser/BUILD.gn
 +++ b/content/browser/BUILD.gn
 @@ -966,6 +966,8 @@ source_set("browser") {
@@ -72,7 +72,7 @@ index fc7b4d1..ba0b58f 100644
      "domicile/domicile_frame_sink_broker.h",
      "domicile/domicile_spike_probe.cc",
 diff --git a/content/browser/renderer_host/render_widget_host_view_base.cc b/content/browser/renderer_host/render_widget_host_view_base.cc
-index 0507a63..fc96b62 100644
+index 914696c..4be2715 100644
 --- a/content/browser/renderer_host/render_widget_host_view_base.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_base.cc
 @@ -25,6 +25,7 @@
@@ -83,7 +83,7 @@ index 0507a63..fc96b62 100644
  #include "content/browser/gpu/gpu_data_manager_impl.h"
  #include "content/browser/renderer_host/delegated_frame_host.h"
  #include "content/browser/renderer_host/frame_tree.h"
-@@ -1025,6 +1026,14 @@ display::ScreenInfos RenderWidgetHostViewBase::GetNewScreenInfosForUpdate() {
+@@ -1042,6 +1043,14 @@ display::ScreenInfos RenderWidgetHostViewBase::GetNewScreenInfosForUpdate() {
  
    display::ScreenInfos screen_infos;
  
@@ -99,7 +99,7 @@ index 0507a63..fc96b62 100644
      gfx::NativeView native_view = GetNativeView();
      const auto& display = native_view
 diff --git a/content/public/browser/BUILD.gn b/content/public/browser/BUILD.gn
-index c4f59ab..81e0d08 100644
+index 8611cfb..8d8ceb2 100644
 --- a/content/public/browser/BUILD.gn
 +++ b/content/public/browser/BUILD.gn
 @@ -168,6 +168,7 @@ source_set("browser_sources") {
@@ -279,7 +279,7 @@ index f8ab219..e10c14b 100644
    // not have -- `Clipboard::Create` falls back to `ClipboardNonBacked`, an
    // in-process store nothing outside the browser can reach, so a copy made in
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index cb87d74..a9aead2 100644
+index bbc643e..5d4a7ee 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -377,6 +377,11 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {

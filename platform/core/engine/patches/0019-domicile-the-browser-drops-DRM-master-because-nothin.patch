@@ -155,10 +155,10 @@ index 8e8d9ec..078ee43 100644
  
    /**************
 diff --git a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
-index 866186e..82fdde7 100644
+index 70ea70f..8c07b39 100644
 --- a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
 +++ b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
-@@ -425,25 +425,33 @@ MovableDisplaySnapshots DrmGpuDisplayManager::GetDisplays() {
+@@ -409,25 +409,33 @@ MovableDisplaySnapshots DrmGpuDisplayManager::GetDisplays() {
  }
  
  bool DrmGpuDisplayManager::TakeDisplayControl() {
@@ -206,7 +206,7 @@ index 866186e..82fdde7 100644
  }
  
  bool DrmGpuDisplayManager::RelinquishDisplayControl() {
-@@ -456,13 +464,22 @@ bool DrmGpuDisplayManager::RelinquishDisplayControl() {
+@@ -440,13 +448,22 @@ bool DrmGpuDisplayManager::RelinquishDisplayControl() {
      return false;
    }
  
@@ -235,10 +235,10 @@ index 866186e..82fdde7 100644
  
    // Dissociate controllers from windows so that subsequent pageflips fail
 diff --git a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager_unittest.cc b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager_unittest.cc
-index 7b16beb..3a3da52 100644
+index 80b1402..821ebaa 100644
 --- a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager_unittest.cc
 +++ b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager_unittest.cc
-@@ -2119,46 +2119,6 @@ TEST_F(DrmGpuDisplayManagerTest, RelinquishDisplayControl) {
+@@ -2167,46 +2167,6 @@ TEST_F(DrmGpuDisplayManagerTest, RelinquishDisplayControl) {
    EXPECT_FALSE(drm->has_master());
  }
  
@@ -313,7 +313,7 @@ index 74b672e..928933e 100644
  
    // There is a circular reference between DrmDevice and
 diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
-index f7f97f0..d2f8510 100644
+index cf54039..468d96c 100644
 --- a/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 +++ b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 @@ -217,6 +217,15 @@ void OpenDeviceAsync(const base::FilePath& device_path,
@@ -332,7 +332,7 @@ index f7f97f0..d2f8510 100644
  struct DisplayCard {
    base::FilePath path;
    std::optional<std::string> driver;
-@@ -416,6 +425,18 @@ void DrmDisplayHostManager::TakeDisplayControl(
+@@ -401,6 +410,18 @@ void DrmDisplayHostManager::TakeDisplayControl(
    take_display_control_callback_ = std::move(callback);
    display_control_change_pending_ = true;
  
@@ -351,7 +351,7 @@ index f7f97f0..d2f8510 100644
    if (!proxy_->GpuTakeDisplayControl())
      GpuTookDisplayControl(false);
  }
-@@ -531,8 +552,9 @@ void DrmDisplayHostManager::OnAddGraphicsDevice(
+@@ -516,8 +537,9 @@ void DrmDisplayHostManager::OnAddGraphicsDevice(
      std::unique_ptr<DrmWrapper> drm) {
    if (drm) {
      drm_devices_[dev_path] = sys_path;
@@ -363,7 +363,7 @@ index f7f97f0..d2f8510 100644
      NotifyDisplayDelegate();
    }
  
-@@ -547,6 +569,7 @@ void DrmDisplayHostManager::OnUpdateGraphicsDevice(
+@@ -532,6 +554,7 @@ void DrmDisplayHostManager::OnUpdateGraphicsDevice(
  
  void DrmDisplayHostManager::OnRemoveGraphicsDevice(
      const base::FilePath& sys_path) {
@@ -371,7 +371,7 @@ index f7f97f0..d2f8510 100644
    proxy_->GpuRemoveGraphicsDevice(sys_path);
    NotifyDisplayDelegate();
    task_pending_ = false;
-@@ -581,9 +604,11 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
+@@ -566,9 +589,11 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
  
    // Send the primary device first since this is used to initialize graphics
    // state.
@@ -386,7 +386,7 @@ index f7f97f0..d2f8510 100644
  }
  
  void DrmDisplayHostManager::OnGpuThreadReady() {
-@@ -708,14 +733,29 @@ void DrmDisplayHostManager::GpuRelinquishedDisplayControl(bool status) {
+@@ -693,14 +718,29 @@ void DrmDisplayHostManager::GpuRelinquishedDisplayControl(bool status) {
    CHECK(!display_externally_controlled_, base::NotFatalUntil::M163);
    CHECK(display_control_change_pending_, base::NotFatalUntil::M163);
  

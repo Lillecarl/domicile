@@ -15,10 +15,10 @@ and says whether tasks are scheduled and completed ones were checked.
  1 file changed, 47 insertions(+), 6 deletions(-)
 
 diff --git a/cc/tiles/tile_manager.cc b/cc/tiles/tile_manager.cc
-index eaaf894..9da2610 100644
+index d815961..a7730ba 100644
 --- a/cc/tiles/tile_manager.cc
 +++ b/cc/tiles/tile_manager.cc
-@@ -1767,6 +1767,17 @@ bool TileManager::IsReadyToActivate() const {
+@@ -1723,6 +1723,17 @@ bool TileManager::IsReadyToActivate() const {
               RasterTilePriorityQueue::Type::REQUIRED_FOR_ACTIVATION);
  }
  
@@ -36,7 +36,7 @@ index eaaf894..9da2610 100644
  std::string TileManager::DomicileWhyNotReadyToActivate() const {
    // Tiles the raster queue offers; a required tile it never offers is never
    // rastered, and so never lets the pending tree activate.
-@@ -1786,6 +1797,12 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
+@@ -1742,6 +1753,12 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
    int rastering = 0;
    int never_offered = 0;
    int never_offered_on_monitor = 0;
@@ -49,7 +49,7 @@ index eaaf894..9da2610 100644
    std::string tiles;
    for (std::unique_ptr<RasterTilePriorityQueue> queue =
             client_->BuildRasterQueue(
-@@ -1813,6 +1830,19 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
+@@ -1769,6 +1786,19 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
      const bool is_offered = offered.contains(tile);
      if (tile->HasRasterTask()) {
        ++rastering;
@@ -69,7 +69,7 @@ index eaaf894..9da2610 100644
      } else if (!is_offered) {
        ++never_offered;
        never_offered_on_monitor += monitor;
-@@ -1823,8 +1853,8 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
+@@ -1779,8 +1809,8 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
        base::StringAppendF(
            &tiles,
            "%s{tile %llu, %s tree, scale %g, monitor ratio %g%s, rect %s, "
@@ -80,7 +80,7 @@ index eaaf894..9da2610 100644
            to_raster > 1 ? ", " : "",
            static_cast<unsigned long long>(tile->id()),
            tiling->tree() == ACTIVE_TREE ? "active" : "pending",
-@@ -1838,7 +1868,11 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
+@@ -1794,7 +1824,11 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
            TileResolutionToString(priority.resolution).c_str(),
            priority.distance_to_visible,
            prioritized_tile.is_occluded() ? "yes" : "no",
@@ -93,7 +93,7 @@ index eaaf894..9da2610 100644
            tile->required_for_draw() ? "yes" : "no");
      }
    }
-@@ -1855,15 +1889,22 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
+@@ -1811,15 +1845,22 @@ std::string TileManager::DomicileWhyNotReadyToActivate() const {
        "tiles still to raster %d (on a monitor's tiling %d, on the active tree "
        "%d, being rastered %d, never offered for raster %d, %d of them on a "
        "monitor's tiling), out-of-memory placeholders %d, out of memory last "

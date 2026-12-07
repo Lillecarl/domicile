@@ -38,7 +38,7 @@ See cc/domicile/display_regions.h.
  15 files changed, 283 insertions(+), 35 deletions(-)
 
 diff --git a/cc/BUILD.gn b/cc/BUILD.gn
-index 5c1519b..bf0fcef 100644
+index e48bd6d..726351b 100644
 --- a/cc/BUILD.gn
 +++ b/cc/BUILD.gn
 @@ -522,6 +522,9 @@ cc_component("cc") {
@@ -52,10 +52,10 @@ index 5c1519b..bf0fcef 100644
      "//cc/mojom:mojom_layer_trees",
      "//cc/paint",
 diff --git a/cc/layers/picture_layer_impl.cc b/cc/layers/picture_layer_impl.cc
-index c273956..c2e169b 100644
+index a5d0dd1..b44cc8a 100644
 --- a/cc/layers/picture_layer_impl.cc
 +++ b/cc/layers/picture_layer_impl.cc
-@@ -24,6 +24,7 @@
+@@ -25,6 +25,7 @@
  #include "cc/base/math_util.h"
  #include "cc/benchmarks/micro_benchmark_impl.h"
  #include "cc/debug/debug_colors.h"
@@ -63,7 +63,7 @@ index c273956..c2e169b 100644
  #include "cc/layers/append_quads_context.h"
  #include "cc/layers/append_quads_data.h"
  #include "cc/paint/display_item_list.h"
-@@ -380,6 +381,7 @@ bool PictureLayerImpl::UpdateTiles() {
+@@ -381,6 +382,7 @@ bool PictureLayerImpl::UpdateTiles() {
    if (should_adjust_raster_scale)
      RecalculateRasterScales();
    UpdateTilingsForRasterScaleAndTranslation(should_adjust_raster_scale);
@@ -71,7 +71,7 @@ index c273956..c2e169b 100644
    raster_source_size_changed_ = false;
  
    DCHECK(raster_page_scale_);
-@@ -1509,6 +1511,11 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
+@@ -1531,6 +1533,11 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
    bool needs_push = false;
    for (size_t i = 0; i < tilings_->num_tilings(); ++i) {
      PictureLayerTiling* tiling = tilings_->tiling_at(i);
@@ -83,7 +83,7 @@ index c273956..c2e169b 100644
      // Keep all tilings within the min/max scales.
      if (tiling->contents_scale_key() >= min_acceptable_high_res_scale &&
          tiling->contents_scale_key() <= max_acceptable_high_res_scale) {
-@@ -1544,6 +1551,93 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
+@@ -1566,6 +1573,93 @@ void PictureLayerImpl::CleanUpTilingsOnActiveLayer() {
    }
  }
  
@@ -178,7 +178,7 @@ index c273956..c2e169b 100644
      const {
    DCHECK(AffectedByWillChangeTransformHint());
 diff --git a/cc/layers/picture_layer_impl.h b/cc/layers/picture_layer_impl.h
-index 1743a0b..357791b 100644
+index bfb3064..70af169 100644
 --- a/cc/layers/picture_layer_impl.h
 +++ b/cc/layers/picture_layer_impl.h
 @@ -12,6 +12,7 @@
@@ -189,7 +189,7 @@ index 1743a0b..357791b 100644
  #include <vector>
  
  #include "base/containers/flat_set.h"
-@@ -237,6 +238,10 @@ class CC_EXPORT PictureLayerImpl
+@@ -243,6 +244,10 @@ class CC_EXPORT PictureLayerImpl
    // Returns false if raster translation is not applicable.
    bool CalculateRasterTranslation(gfx::Vector2dF& raster_translation) const;
    void CleanUpTilingsOnActiveLayer();
@@ -200,7 +200,7 @@ index 1743a0b..357791b 100644
    float MinimumContentsScale() const;
    float MaximumContentsScale() const;
    void UpdateViewportRectForTilePriorityInContentSpace();
-@@ -420,6 +425,9 @@ class CC_EXPORT PictureLayerImpl
+@@ -427,6 +432,9 @@ class CC_EXPORT PictureLayerImpl
        const TilingSetCoverageIterator<PictureLayerTiling>& iter) override;
  
    gfx::Rect GetScaledViewportForTilePriority(float scale) const override;
@@ -600,10 +600,10 @@ index d730db4..acd6012 100644
      DCHECK(IsMainThread());
      return scroll_animation_.in_progress;
 diff --git a/cc/trees/layer_tree_impl.cc b/cc/trees/layer_tree_impl.cc
-index 09169d3..87351a4 100644
+index 146b3d2..af7c76d 100644
 --- a/cc/trees/layer_tree_impl.cc
 +++ b/cc/trees/layer_tree_impl.cc
-@@ -943,6 +943,7 @@ void LayerTreeImpl::PullLayerTreePropertiesFrom(CommitState& commit_state) {
+@@ -963,6 +963,7 @@ void LayerTreeImpl::PullLayerTreePropertiesFrom(CommitState& commit_state) {
                                      commit_state.bottom_controls_shown_ratio);
  
    SetDisplayColorSpaces(commit_state.display_color_spaces);
@@ -611,7 +611,7 @@ index 09169d3..87351a4 100644
    SetExternalPageScaleFactor(commit_state.external_page_scale_factor);
  
    set_painted_device_scale_factor(commit_state.painted_device_scale_factor);
-@@ -1073,6 +1074,7 @@ void LayerTreeImpl::PushPropertiesTo(LayerTreeImpl* target_tree) {
+@@ -1093,6 +1094,7 @@ void LayerTreeImpl::PushPropertiesTo(LayerTreeImpl* target_tree) {
    target_tree->set_overscroll_behavior(overscroll_behavior_);
  
    target_tree->SetDisplayColorSpaces(display_color_spaces_);
@@ -619,7 +619,7 @@ index 09169d3..87351a4 100644
  
    target_tree->set_painted_device_scale_factor(painted_device_scale_factor());
    target_tree->SetDeviceScaleFactor(device_scale_factor());
-@@ -1766,6 +1768,15 @@ void LayerTreeImpl::SetDisplayColorSpaces(
+@@ -1786,6 +1788,15 @@ void LayerTreeImpl::SetDisplayColorSpaces(
    display_color_spaces_ = display_color_spaces;
  }
  
@@ -636,7 +636,7 @@ index 09169d3..87351a4 100644
      float external_page_scale_factor) {
    if (external_page_scale_factor_ == external_page_scale_factor)
 diff --git a/cc/trees/layer_tree_impl.h b/cc/trees/layer_tree_impl.h
-index edfadc8..e0882a6 100644
+index 89ca897..84bddcd 100644
 --- a/cc/trees/layer_tree_impl.h
 +++ b/cc/trees/layer_tree_impl.h
 @@ -19,6 +19,7 @@
@@ -647,7 +647,7 @@ index edfadc8..e0882a6 100644
  #include "cc/input/event_listener_properties.h"
  #include "cc/input/layer_selection_bound.h"
  #include "cc/input/overscroll_behavior.h"
-@@ -490,6 +491,12 @@ class CC_EXPORT LayerTreeImpl {
+@@ -491,6 +492,12 @@ class CC_EXPORT LayerTreeImpl {
      return display_color_spaces_;
    }
  
@@ -660,7 +660,7 @@ index edfadc8..e0882a6 100644
    const ViewportPropertyIds& viewport_property_ids() const {
      return viewport_property_ids_;
    }
-@@ -971,6 +978,7 @@ class CC_EXPORT LayerTreeImpl {
+@@ -975,6 +982,7 @@ class CC_EXPORT LayerTreeImpl {
    float device_scale_factor_;
    float painted_device_scale_factor_;
    gfx::DisplayColorSpaces display_color_spaces_;
@@ -669,10 +669,10 @@ index edfadc8..e0882a6 100644
    viz::LocalSurfaceId local_surface_id_from_parent_;
  
 diff --git a/third_party/blink/renderer/platform/widget/widget_base.cc b/third_party/blink/renderer/platform/widget/widget_base.cc
-index 75bdf66..19d822e 100644
+index f670fb6..8bcfe93 100644
 --- a/third_party/blink/renderer/platform/widget/widget_base.cc
 +++ b/third_party/blink/renderer/platform/widget/widget_base.cc
-@@ -19,6 +19,7 @@
+@@ -21,6 +21,7 @@
  #include "cc/animation/animation_host.h"
  #include "cc/animation/animation_id_provider.h"
  #include "cc/base/features.h"
@@ -680,7 +680,7 @@ index 75bdf66..19d822e 100644
  #include "cc/mojo_embedder/async_layer_tree_frame_sink.h"
  #include "cc/raster/categorized_worker_pool.h"
  #include "cc/trees/layer_tree_host.h"
-@@ -613,6 +614,7 @@ void WidgetBase::UpdateScreenRects(const gfx::Rect& widget_screen_rect,
+@@ -615,6 +616,7 @@ void WidgetBase::UpdateScreenRects(const gfx::Rect& widget_screen_rect,
      widget_screen_rect_ = widget_screen_rect;
      window_screen_rect_ = window_screen_rect;
    }
@@ -688,7 +688,7 @@ index 75bdf66..19d822e 100644
    std::move(callback).Run();
  }
  
-@@ -1976,6 +1978,7 @@ void WidgetBase::UpdateSurfaceAndScreenInfo(
+@@ -1995,6 +1997,7 @@ void WidgetBase::UpdateSurfaceAndScreenInfo(
      LayerTreeHost()->SetDisplayColorSpaces(
          screen_infos_.current().display_color_spaces);
    }
@@ -696,7 +696,7 @@ index 75bdf66..19d822e 100644
  
    if (orientation_changed) {
      auto weak_this = weak_ptr_factory_.GetWeakPtr();
-@@ -2023,6 +2026,21 @@ void WidgetBase::SetScreenRects(const gfx::Rect& widget_screen_rect,
+@@ -2042,6 +2045,21 @@ void WidgetBase::SetScreenRects(const gfx::Rect& widget_screen_rect,
                                  const gfx::Rect& window_screen_rect) {
    widget_screen_rect_ = widget_screen_rect;
    window_screen_rect_ = window_screen_rect;

@@ -26,7 +26,7 @@ Domicile repository.
  5 files changed, 127 insertions(+), 3 deletions(-)
 
 diff --git a/ui/ozone/platform/headless/BUILD.gn b/ui/ozone/platform/headless/BUILD.gn
-index 37aa4e0..2202619 100644
+index f64dd43..fb18742 100644
 --- a/ui/ozone/platform/headless/BUILD.gn
 +++ b/ui/ozone/platform/headless/BUILD.gn
 @@ -3,6 +3,7 @@
@@ -71,19 +71,19 @@ index 37aa4e0..2202619 100644
      "//ui/events/ozone/layout",
      "//ui/events/platform",
      "//ui/gfx",
-@@ -68,6 +79,8 @@ source_set("headless") {
- source_set("headless_unittests") {
+@@ -84,6 +95,8 @@ source_set("headless_unittests") {
    testonly = true
    sources = [
+     "headless_surface_factory_unittest.cc",
 +    "domicile/headless_desk_cursors_unittest.cc",
 +    "domicile/headless_desk_input_unittest.cc",
      "domicile/headless_desk_unittest.cc",
      "headless_window_unittest.cc",
    ]
-@@ -75,9 +88,13 @@ source_set("headless_unittests") {
-     ":headless",
+@@ -92,9 +105,13 @@ source_set("headless_unittests") {
      "//base",
      "//base/test:test_support",
+     "//components/viz/common/resources:shared_image_format",
 +    "//skia",
      "//testing/gtest",
 +    "//ui/base/cursor",
@@ -92,8 +92,8 @@ index 37aa4e0..2202619 100644
      "//ui/events:test_support",
 +    "//ui/events/ozone/layout",
      "//ui/gfx",
-     "//ui/ozone:platform",
-     "//ui/ozone:test_support",
+     "//ui/gfx/geometry",
+     "//ui/gl",
 diff --git a/ui/ozone/platform/headless/headless_window.cc b/ui/ozone/platform/headless/headless_window.cc
 index 535975c..69f37a9 100644
 --- a/ui/ozone/platform/headless/headless_window.cc
@@ -141,7 +141,7 @@ index a7dc024..c993117 100644
    PlatformWindowDelegate* delegate() { return delegate_; }
  
 diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/platform/headless/ozone_platform_headless.cc
-index 6ac568e..1effbd4 100644
+index 7ff87c2..8641599 100644
 --- a/ui/ozone/platform/headless/ozone_platform_headless.cc
 +++ b/ui/ozone/platform/headless/ozone_platform_headless.cc
 @@ -12,20 +12,27 @@
@@ -172,8 +172,8 @@ index 6ac568e..1effbd4 100644
  #include "ui/ozone/platform/headless/headless_screen.h"
  #include "ui/ozone/platform/headless/headless_surface_factory.h"
  #include "ui/ozone/platform/headless/headless_window.h"
-@@ -41,6 +48,11 @@
- #include "ui/base/ime/fuchsia/input_method_fuchsia.h"
+@@ -45,6 +52,11 @@
+ #include "ui/ozone/platform/headless/headless_gl_egl_utility.h"
  #endif
  
 +#if BUILDFLAG(USE_XKBCOMMON)
@@ -184,7 +184,7 @@ index 6ac568e..1effbd4 100644
  namespace ui {
  
  namespace {
-@@ -131,6 +143,17 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -151,6 +163,17 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
      virtual_ = std::move(displays);
      ShowDesk();
    }
@@ -202,7 +202,7 @@ index 6ac568e..1effbd4 100644
    base::flat_map<int64_t, std::string> GetDomicileConnectors() const override {
      return connectors_;
    }
-@@ -167,13 +190,36 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -191,13 +214,36 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
      // This unbreaks tests that create their own.
      if (!PlatformEventSource::GetInstance())
        platform_event_source_ = std::make_unique<HeadlessPlatformEventSource>();
@@ -241,7 +241,7 @@ index 6ac568e..1effbd4 100644
      gpu_platform_support_host_.reset(CreateStubGpuPlatformSupportHost());
  
      return true;
-@@ -197,6 +243,27 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -226,6 +272,27 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
      desk_screen_->SetDomicileDesk(desk.displays);
    }
  
@@ -269,7 +269,7 @@ index 6ac568e..1effbd4 100644
    std::unique_ptr<KeyboardLayoutEngine> keyboard_layout_engine_;
    std::unique_ptr<HeadlessWindowManager> window_manager_;
    std::unique_ptr<HeadlessSurfaceFactory> surface_factory_;
-@@ -213,6 +280,10 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -245,6 +312,10 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    std::vector<DomicileVirtualDisplay> virtual_;
    std::vector<DomicileDisplayLayout> layout_;
    base::flat_map<int64_t, std::string> connectors_;
@@ -281,7 +281,7 @@ index 6ac568e..1effbd4 100644
  
  }  // namespace
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index bc8edc3..c11d172 100644
+index 8817b1c..8920064 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -132,6 +132,27 @@ struct DomicileWhitePoint {

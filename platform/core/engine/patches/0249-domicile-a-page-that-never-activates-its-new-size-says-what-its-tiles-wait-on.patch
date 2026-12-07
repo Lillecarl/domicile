@@ -31,10 +31,10 @@ priority) as JSON. Log only.
  3 files changed, 108 insertions(+)
 
 diff --git a/cc/tiles/tile_manager.cc b/cc/tiles/tile_manager.cc
-index ab15690..6b8eed0 100644
+index 34c6ea1..05e4c11 100644
 --- a/cc/tiles/tile_manager.cc
 +++ b/cc/tiles/tile_manager.cc
-@@ -1754,6 +1754,105 @@ bool TileManager::IsReadyToActivate() const {
+@@ -1710,6 +1710,105 @@ bool TileManager::IsReadyToActivate() const {
               RasterTilePriorityQueue::Type::REQUIRED_FOR_ACTIVATION);
  }
  
@@ -141,7 +141,7 @@ index ab15690..6b8eed0 100644
    TRACE_EVENT0("cc,benchmark", "TileManager::IsReadyToDraw");
    return pending_required_for_draw_callback_id_ == 0 &&
 diff --git a/cc/tiles/tile_manager.h b/cc/tiles/tile_manager.h
-index 81674cb..1abeb82 100644
+index e10dbdc..112a5d4 100644
 --- a/cc/tiles/tile_manager.h
 +++ b/cc/tiles/tile_manager.h
 @@ -10,6 +10,7 @@
@@ -152,7 +152,7 @@ index 81674cb..1abeb82 100644
  #include <utility>
  #include <vector>
  
-@@ -142,6 +143,9 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
+@@ -141,6 +142,9 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
                                     int flags);
  
    bool IsReadyToActivate() const;
@@ -163,10 +163,10 @@ index 81674cb..1abeb82 100644
  
    const PaintImageIdFlatSet& TakeImagesToInvalidateOnSyncTree();
 diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
-index 47605f7..1f7f1e4 100644
+index e3ecb1d..8dc3d68 100644
 --- a/cc/trees/layer_tree_host_impl.cc
 +++ b/cc/trees/layer_tree_host_impl.cc
-@@ -2093,6 +2093,11 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
+@@ -2098,6 +2098,11 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
               << ", evicted "
               << (evicted_local_surface_id_.is_valid() ? "yes" : "no")
               << ", frame sink " << (layer_tree_frame_sink_ ? "bound" : "none")

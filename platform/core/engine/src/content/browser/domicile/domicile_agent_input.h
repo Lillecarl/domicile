@@ -9,6 +9,7 @@
 namespace content {
 
 class RenderWidgetHostImpl;
+class WebContents;
 struct DropData;
 
 // Whether //chrome's agent seats take the drag `source` starts, instead of
@@ -23,6 +24,12 @@ bool DomicileTakesDrag(RenderWidgetHostImpl* source,
 // for the page that opened it. RenderWidgetHostViewAura::InitAsPopup asks, and
 // an agent's popup grabs none of the user's input.
 bool DomicileIsAgentsPopup(RenderWidgetHostImpl* popup);
+
+// Whether an agent's input, not the user's, last drove `page`: //chrome's
+// DomicileAgentsPopupTest answers. WebContentsImpl::ShowCreatedWidget asks,
+// as an agent's page opens its popup from a frame tree the user's focus is
+// not in.
+bool DomicileAgentDroveLast(WebContents* page);
 
 }  // namespace content
 

@@ -101,7 +101,7 @@ index c11d72f..2bd62e5 100644
    PlatformProperties platform_properties_;
  
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index c11d172..7c8b972 100644
+index 8920064..45682d3 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -456,8 +456,8 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {

@@ -133,7 +133,7 @@ index 572e759..13a228e 100644
    // that event source for as long as it lives. And after modeset_, which it
    // asks to light the screens again when the console comes back.
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 96a3e2a..6752829 100644
+index 5b4e047..616fc97 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -96,6 +96,16 @@ struct DomicileDisplayLayout {

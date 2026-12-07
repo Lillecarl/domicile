@@ -10,7 +10,7 @@ frames to see that, and a frame count moves with the machine's load. Each
 embed now says, at VLOG(1), whether it waits and why, so the guard counts
 the waits themselves.
 ---
- .../blink/renderer/core/frame/remote_frame.cc        | 20 +++++++++++++++-----
+ .../blink/renderer/core/frame/remote_frame.cc | 20 ++++++++++++++-----
  1 file changed, 15 insertions(+), 5 deletions(-)
 
 diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc

@@ -28,7 +28,7 @@ job builds it on `crux`.
  1 file changed, 27 insertions(+), 8 deletions(-)
 
 diff --git a/components/viz/common/frame_sinks/delay_based_time_source.cc b/components/viz/common/frame_sinks/delay_based_time_source.cc
-index 19b7132b9f..c5786a0147 100644
+index 19b7132..c5786a0 100644
 --- a/components/viz/common/frame_sinks/delay_based_time_source.cc
 +++ b/components/viz/common/frame_sinks/delay_based_time_source.cc
 @@ -21,6 +21,14 @@
@@ -89,6 +89,3 @@ index 19b7132b9f..c5786a0147 100644
        next_tick_time_ += interval_;
      }
  
--- 
-2.43.0
-

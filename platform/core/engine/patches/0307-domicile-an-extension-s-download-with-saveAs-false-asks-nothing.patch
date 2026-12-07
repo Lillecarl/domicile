@@ -22,7 +22,7 @@ Verified: not built. Guarded by guard-extension-download.
  2 files changed, 14 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
-index cc9f37a..139cd6d 100644
+index 6ec8b2a..7150ee8 100644
 --- a/chrome/browser/download/download_target_determiner.cc
 +++ b/chrome/browser/download/download_target_determiner.cc
 @@ -1294,6 +1294,15 @@ DownloadConfirmationReason DownloadTargetDeterminer::NeedsConfirmation(
@@ -60,6 +60,3 @@ index 98c6033..baa0dcc 100644
  
    if (options.headers) {
      for (const downloads::HeaderNameValuePair& header : *options.headers) {
--- 
-2.43.0
-

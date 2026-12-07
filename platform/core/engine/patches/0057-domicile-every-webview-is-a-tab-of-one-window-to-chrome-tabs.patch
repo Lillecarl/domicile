@@ -39,7 +39,7 @@ and both blobs are that file's.
  4 files changed, 27 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index eaeae25..b938e08 100644
+index 352274a..1924716 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -5,6 +5,7 @@
@@ -50,7 +50,7 @@ index eaeae25..b938e08 100644
  #include "chrome/browser/domicile/domicile_shell_windows.h"
  #include "components/domicile/browser/desktop_prefs.h"
  
-@@ -1643,6 +1644,9 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+@@ -1664,6 +1665,9 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
    // download saved to a folder nobody chose is a file the user never sees
    // arrive -- this desktop has no download shelf to show it on.
    profile->GetPrefs()->SetBoolean(prefs::kPromptForDownload, true);
@@ -61,10 +61,10 @@ index eaeae25..b938e08 100644
    for (auto& chrome_extra_part : chrome_extra_parts_) {
      chrome_extra_part->PostProfileInit(profile, is_initial_profile);
 diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
-index 2e1c0d7..1e9ce4b 100644
+index b5b215f..bec2fc4 100644
 --- a/chrome/browser/extensions/BUILD.gn
 +++ b/chrome/browser/extensions/BUILD.gn
-@@ -275,6 +275,8 @@ source_set("extensions") {
+@@ -315,6 +315,8 @@ source_set("extensions") {
      "data_deleter.h",
      "devtools_util.cc",
      "devtools_util.h",

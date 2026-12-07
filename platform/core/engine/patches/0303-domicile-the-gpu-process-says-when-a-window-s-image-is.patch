@@ -23,7 +23,7 @@ job builds it on `crux`.
  2 files changed, 49 insertions(+), 6 deletions(-)
 
 diff --git a/components/viz/service/display/display_resource_provider_software.cc b/components/viz/service/display/display_resource_provider_software.cc
-index 03d83bf7c9..753b68c651 100644
+index 6086516..0c27558 100644
 --- a/components/viz/service/display/display_resource_provider_software.cc
 +++ b/components/viz/service/display/display_resource_provider_software.cc
 @@ -8,8 +8,11 @@
@@ -38,16 +38,16 @@ index 03d83bf7c9..753b68c651 100644
  #include "third_party/skia/include/core/SkImage.h"
  
  namespace viz {
-@@ -38,13 +41,40 @@ DisplayResourceProviderSoftware::GetSharedImageRepresentation(
+@@ -39,13 +42,40 @@ DisplayResourceProviderSoftware::GetSharedImageRepresentation(
      blocking_sequence_runner_ =
          std::make_unique<gpu::BlockingSequenceRunner>(gpu_scheduler_);
    }
 -  blocking_sequence_runner_->AddTask(
 -      base::OnceClosure(base::DoNothing()),
--      shared_image->GetSyncTokensForDisplayCompositor(sync_token),
+-      shared_image->GetSyncTokensForDisplayCompositor(sync_token, readonly),
 -      gpu::SyncToken());
 +  std::vector<gpu::SyncToken> waits =
-+      shared_image->GetSyncTokensForDisplayCompositor(sync_token);
++      shared_image->GetSyncTokensForDisplayCompositor(sync_token, readonly);
 +  // Domicile's engine fork: whether the image's tokens had passed before
 +  // the wait, for the error below.
 +  bool released_before_the_wait = true;
@@ -86,13 +86,13 @@ index 03d83bf7c9..753b68c651 100644
  
  const DisplayResourceProvider::ChildResource*
 diff --git a/gpu/ipc/service/shared_image_stub.cc b/gpu/ipc/service/shared_image_stub.cc
-index bbab556506..40608414fc 100644
+index cfbb844..e5694e8 100644
 --- a/gpu/ipc/service/shared_image_stub.cc
 +++ b/gpu/ipc/service/shared_image_stub.cc
-@@ -396,6 +396,10 @@ void SharedImageStub::OnCreateSharedImageWithBuffer(
+@@ -308,6 +308,10 @@ void SharedImageStub::OnCreateSharedImageWithBuffer(
  
-   if (!ValidateGpuMemoryBufferHandleWithMetadata(buffer_handle,
-                                                  params->si_info->meta)) {
+   if (!ValidateGpuMemoryBufferHandleWithMetadata(
+           channel_->client_type(), buffer_handle, params->si_info->meta)) {
 +    // Domicile's engine fork: said, since the channel closes over it.
 +    LOG(ERROR) << "SharedImageStub: the buffer for image "
 +               << params->mailbox.ToDebugString()
@@ -100,10 +100,10 @@ index bbab556506..40608414fc 100644
      OnError();
      return;
    }
-@@ -417,6 +421,10 @@ bool SharedImageStub::CreateSharedImage(
+@@ -329,6 +333,10 @@ bool SharedImageStub::CreateSharedImage(
    TRACE_EVENT2("gpu", "SharedImageStub::CreateSharedImage", "width",
                 info.size.width(), "height", info.size.height());
-   if (!ValidateClientInfo(info, channel_->client_type())) {
+   if (!ValidateClientInfo(channel_->client_type(), info)) {
 +    // Domicile's engine fork: said, since the channel closes over it.
 +    LOG(ERROR) << "SharedImageStub: image " << mailbox.ToDebugString()
 +               << " has a format or usage this client may not ask for; the "
@@ -111,7 +111,7 @@ index bbab556506..40608414fc 100644
      OnError();
      return false;
    }
-@@ -433,6 +441,9 @@ bool SharedImageStub::CreateSharedImage(
+@@ -345,6 +353,9 @@ bool SharedImageStub::CreateSharedImage(
      OnError();
      return false;
    }
@@ -121,7 +121,7 @@ index bbab556506..40608414fc 100644
    return true;
  }
  
-@@ -471,6 +482,8 @@ void SharedImageStub::OnAddReference(const Mailbox& mailbox) {
+@@ -390,6 +401,8 @@ void SharedImageStub::OnAddReference(const Mailbox& mailbox) {
  
  void SharedImageStub::OnDestroySharedImage(const Mailbox& mailbox) {
    TRACE_EVENT0("gpu", "SharedImageStub::OnDestroySharedImage");
@@ -130,6 +130,3 @@ index bbab556506..40608414fc 100644
    bool needs_gl =
        HasGLES2ReadOrWriteUsage(factory_->GetUsageForMailbox(mailbox));
    if (!MakeContextCurrent(needs_gl)) {
--- 
-2.43.0
-

@@ -159,7 +159,7 @@ index 7480180..2e1e117 100644
      "input_device_opener_evdev.cc",
      "input_device_opener_evdev.h",
 diff --git a/ui/events/ozone/evdev/event_factory_evdev.cc b/ui/events/ozone/evdev/event_factory_evdev.cc
-index 91bed31..fb52c08 100644
+index f45a424..e466083 100644
 --- a/ui/events/ozone/evdev/event_factory_evdev.cc
 +++ b/ui/events/ozone/evdev/event_factory_evdev.cc
 @@ -222,9 +222,11 @@ PointerDetails GetTransformedEventPointerDetails(const T& params) {
@@ -185,7 +185,7 @@ index 91bed31..fb52c08 100644
        touch_id_generator_(0) {
    CHECK(device_manager_, base::NotFatalUntil::M163);
  }
-@@ -637,7 +640,7 @@ void EventFactoryEvdev::StartThread() {
+@@ -638,7 +641,7 @@ void EventFactoryEvdev::StartThread() {
    thread_.Start(std::move(proxy_dispatcher), cursor_,
                  base::BindOnce(&EventFactoryEvdev::OnThreadStarted,
                                 weak_ptr_factory_.GetWeakPtr()),

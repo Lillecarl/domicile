@@ -19,7 +19,7 @@ draw was still queued, and the frame showed parts of two commits
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`.
 ---
- .../service/shared_image/gl_ozone_image_representation.cc | 15 +++++++++++++--
+ .../shared_image/gl_ozone_image_representation.cc | 15 +++++++++++++--
  1 file changed, 13 insertions(+), 2 deletions(-)
 
 diff --git a/gpu/command_buffer/service/shared_image/gl_ozone_image_representation.cc b/gpu/command_buffer/service/shared_image/gl_ozone_image_representation.cc
@@ -56,6 +56,3 @@ index 057db5c..ce95385 100644
    GetOzoneBacking()->EndAccess(readonly, OzoneImageBacking::AccessStream::kGL,
                                 std::move(fence));
    current_access_mode_ = 0;
--- 
-2.43.0
-

@@ -115,7 +115,7 @@ app[data-closing] {
     the vertex buffer once, at register, with two triangles per cell or
     instance, at most 16384. Its `size` and varyings are in the pass's
     device pixels, as a fragment effect's are.
-  - The aggregator mipmaps a pass whose quad has a mesh effect, so the pass
+  - The aggregator marks a pass whose quad has a mesh effect, so the pass
     has a texture to sample and is never bypassed. `SkiaRenderer` draws the
     quad with `drawMesh` on a layer that takes the other filters, the mask,
     the opacity and the blend mode. The mesh draws first and the other

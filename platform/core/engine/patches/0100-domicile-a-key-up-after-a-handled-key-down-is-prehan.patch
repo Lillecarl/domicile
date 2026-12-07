@@ -17,10 +17,10 @@ job builds it on `crux`.
  1 file changed, 5 insertions(+), 6 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index de7d66f..3b4536e 100644
+index 23c0c22..b58978e 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -1915,12 +1915,11 @@ void RenderWidgetHostImpl::ForwardKeyboardEventWithCommands(
+@@ -1944,12 +1944,11 @@ void RenderWidgetHostImpl::ForwardKeyboardEventWithCommands(
  
    if (key_event.GetType() == WebKeyboardEvent::Type::kKeyUp &&
        suppressed_keys_.erase(dom_code)) {

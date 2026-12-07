@@ -50,10 +50,10 @@ evidence; the hardware check belongs on the reporter's machine.
  1 file changed, 43 insertions(+)
 
 diff --git a/ui/gfx/linux/gbm_wrapper.cc b/ui/gfx/linux/gbm_wrapper.cc
-index 9f74463..8d94412 100644
+index d14c53d..2178a4f 100644
 --- a/ui/gfx/linux/gbm_wrapper.cc
 +++ b/ui/gfx/linux/gbm_wrapper.cc
-@@ -482,6 +482,49 @@ class Device final : public ui::GbmDevice {
+@@ -488,6 +488,49 @@ class Device final : public ui::GbmDevice {
      // kept open for the lifetime of the buffer.
      struct gbm_bo* bo = gbm_bo_import(device_.get(), GBM_BO_IMPORT_FD_MODIFIER,
                                        &fd_data, gbm_flags);

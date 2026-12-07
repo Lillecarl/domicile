@@ -12,9 +12,10 @@ IDL and bindings join the module lists.
  2 files changed, 3 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/third_party/blink/renderer/bindings/generated_in_modules.gni
+index ca9de40..0062bba 100644
 --- a/third_party/blink/renderer/bindings/generated_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_modules.gni
-@@ -2371,6 +2371,8 @@ generated_interface_sources_in_modules = [
+@@ -2379,6 +2379,8 @@ generated_interface_sources_in_modules = [
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_display.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_picture_in_picture_video.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_picture_in_picture_video.h",
@@ -24,9 +25,10 @@ diff --git a/third_party/blink/renderer/bindings/generated_in_modules.gni b/thir
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_shortcut_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_domicile_tray_item.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_modules.gni b/third_party/blink/renderer/bindings/idl_in_modules.gni
+index 18d8b8b..030c384 100644
 --- a/third_party/blink/renderer/bindings/idl_in_modules.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_modules.gni
-@@ -295,6 +295,7 @@ static_idl_files_in_modules = [
+@@ -299,6 +299,7 @@ static_idl_files_in_modules = [
    "//third_party/blink/renderer/modules/domicile/domicile_download.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_host.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_picture_in_picture_video.idl",

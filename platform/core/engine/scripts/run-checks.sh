@@ -58,7 +58,6 @@ TOGETHER=(
   guard-engine-stays-quiet
   guard-shell-hmr
   guard-webview-scale-animation
-  guard-one-spare-renderer
   guard-shell-crash
   guard-webview-context-menu
   guard-webview-spellcheck

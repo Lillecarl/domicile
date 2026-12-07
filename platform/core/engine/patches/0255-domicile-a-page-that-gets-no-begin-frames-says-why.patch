@@ -41,7 +41,7 @@ job builds it on crux.
  10 files changed, 178 insertions(+), 2 deletions(-)
 
 diff --git a/cc/scheduler/scheduler.cc b/cc/scheduler/scheduler.cc
-index 69bcf0c..f625d83 100644
+index 0989983..527ab24 100644
 --- a/cc/scheduler/scheduler.cc
 +++ b/cc/scheduler/scheduler.cc
 @@ -14,6 +14,7 @@
@@ -52,7 +52,7 @@ index 69bcf0c..f625d83 100644
  #include "base/metrics/histogram_macros.h"
  #include "base/numerics/safe_conversions.h"
  #include "base/rand_util.h"
-@@ -143,6 +144,14 @@ void Scheduler::NotifyReadyToActivate() {
+@@ -141,6 +142,14 @@ void Scheduler::NotifyReadyToActivate() {
    ProcessScheduledActions();
  }
  
@@ -83,7 +83,7 @@ index 64dda38..eba7a52 100644
    // known or not trustworthy (e.g. blink is running on a remote channel)
    // to signal that the start time isn't known and should not be used for
 diff --git a/cc/scheduler/scheduler_state_machine.cc b/cc/scheduler/scheduler_state_machine.cc
-index 5b4a5d6..c579e9d 100644
+index 08ea12b..7cf65e0 100644
 --- a/cc/scheduler/scheduler_state_machine.cc
 +++ b/cc/scheduler/scheduler_state_machine.cc
 @@ -11,6 +11,8 @@
@@ -95,7 +95,7 @@ index 5b4a5d6..c579e9d 100644
  #include "base/time/time.h"
  #include "base/trace_event/trace_event.h"
  #include "base/trace_event/traced_value.h"
-@@ -1150,6 +1152,37 @@ bool SchedulerStateMachine::BeginFrameNeededForVideo() const {
+@@ -1131,6 +1133,37 @@ bool SchedulerStateMachine::BeginFrameNeededForVideo() const {
    return video_needs_begin_frames_;
  }
  
@@ -157,10 +157,10 @@ index 12c0532..9f3efd1 100644
    // notifications. This is different from BeginFrameNeeded() for cases where we
    // temporarily stop drawing. Unsubscribing and re-subscribing to BeginFrame
 diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
-index f6759ad..716dde3 100644
+index b94d3f1..81cfa34 100644
 --- a/cc/trees/layer_tree_host_impl.cc
 +++ b/cc/trees/layer_tree_host_impl.cc
-@@ -2075,12 +2075,29 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
+@@ -2080,12 +2080,29 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
    const viz::LocalSurfaceId& active =
        active_tree()->local_surface_id_from_parent();
    const base::TimeTicks now = base::TimeTicks::Now();
@@ -190,7 +190,7 @@ index f6759ad..716dde3 100644
    LOG(ERROR) << "domicile: compositor " << id_
               << " thread has sent no frame at its new surface "
               << target_local_surface_id_.ToString() << " in "
-@@ -2096,7 +2113,9 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
+@@ -2101,7 +2118,9 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
               << (pending_tree()
                       ? pending_tree()->local_surface_id_from_parent().ToString()
                       : std::string("none"))
@@ -201,7 +201,7 @@ index f6759ad..716dde3 100644
               << ", evicted "
               << (evicted_local_surface_id_.is_valid() ? "yes" : "no")
               << ", frame sink " << (layer_tree_frame_sink_ ? "bound" : "none")
-@@ -2105,6 +2124,9 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
+@@ -2110,6 +2129,9 @@ void LayerTreeHostImpl::DomicileReportTargetWait() {
                             (pending_tree_fully_painted_ ? "yes" : "no") +
                             ", " + tile_manager_.DomicileWhyNotReadyToActivate()
                       : std::string())
@@ -271,7 +271,7 @@ index e35e915..7c85fda 100644
        const {
      return smoothness_priority_expiration_notifier_;
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
-index 75c02ca..2fbeab8 100644
+index 7743654..17fcd8e 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.cc
 @@ -21,6 +21,7 @@
@@ -301,7 +301,7 @@ index 75c02ca..2fbeab8 100644
    return should_send;
  }
  
-@@ -637,10 +646,71 @@ void CompositorFrameSinkSupport::EvictLastActiveSurface() {
+@@ -636,10 +645,71 @@ void CompositorFrameSinkSupport::EvictLastActiveSurface() {
  }
  
  void CompositorFrameSinkSupport::SetNeedsBeginFrame(bool needs_begin_frame) {
@@ -373,7 +373,7 @@ index 75c02ca..2fbeab8 100644
  void CompositorFrameSinkSupport::SetWantsAnimateOnlyBeginFrames() {
    wants_animate_only_begin_frames_ = true;
  }
-@@ -1218,6 +1288,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
+@@ -1217,6 +1287,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
        ShouldSendBeginFrame(args.frame_id, adjusted_args.frame_time,
                             args.interval) &&
        (client_ || layer_context_);
@@ -383,7 +383,7 @@ index 75c02ca..2fbeab8 100644
    if (should_send_begin_frame) {
      if (last_activated_surface_id_.is_valid()) {
        surface_manager_->SurfaceDamageExpected(last_activated_surface_id_,
-@@ -1251,6 +1324,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
+@@ -1250,6 +1323,9 @@ void CompositorFrameSinkSupport::OnBeginFrame(const BeginFrameArgs& args) {
        client_->OnBeginFrame(adjusted_args, frame_timing_details_,
                              std::vector<ReturnedResource>());
        frame_timing_details_.clear();
@@ -393,7 +393,7 @@ index 75c02ca..2fbeab8 100644
      }
  
      begin_frame_tracker_.SentBeginFrame(adjusted_args);
-@@ -1274,6 +1350,7 @@ const BeginFrameArgs& CompositorFrameSinkSupport::LastUsedBeginFrameArgs()
+@@ -1273,6 +1349,7 @@ const BeginFrameArgs& CompositorFrameSinkSupport::LastUsedBeginFrameArgs()
  }
  
  void CompositorFrameSinkSupport::OnBeginFrameSourcePausedChanged(bool paused) {
@@ -402,7 +402,7 @@ index 75c02ca..2fbeab8 100644
      client_->OnBeginFramePausedChanged(paused);
    }
 diff --git a/components/viz/service/frame_sinks/compositor_frame_sink_support.h b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
-index 1b25749..97a40f1 100644
+index fdea25a..02d3a10 100644
 --- a/components/viz/service/frame_sinks/compositor_frame_sink_support.h
 +++ b/components/viz/service/frame_sinks/compositor_frame_sink_support.h
 @@ -18,6 +18,7 @@
@@ -413,7 +413,7 @@ index 1b25749..97a40f1 100644
  #include "components/viz/common/frame_sinks/begin_frame_source.h"
  #include "components/viz/common/frame_timing_details_map.h"
  #include "components/viz/common/quads/compositor_frame.h"
-@@ -335,6 +336,10 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+@@ -333,6 +334,10 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
    bool WantsAnimateOnlyBeginFrames() const override;
  
    void UpdateNeedsBeginFramesInternal();
@@ -424,7 +424,7 @@ index 1b25749..97a40f1 100644
    void StartObservingBeginFrameSource();
    void StopObservingBeginFrameSource();
  
-@@ -463,6 +468,15 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
+@@ -460,6 +465,15 @@ class VIZ_SERVICE_EXPORT CompositorFrameSinkSupport
    BeginFrameTracker begin_frame_tracker_;
    // Domicile: whether the current stop for an unresponsive client is logged.
    bool domicile_reported_stop_ = false;

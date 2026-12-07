@@ -19,11 +19,11 @@ compositor's name.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`. guard-notification-server-late.sh covers it.
 ---
- .../notification_platform_bridge_linux.cc     | 42 +++++++++++++++++--
- 1 file changed, 39 insertions(+), 3 deletions(-)
+ .../notification_platform_bridge_linux.cc     | 44 +++++++++++++++++--
+ 1 file changed, 41 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-index 1de62d5..5c20e20 100644
+index 1008abe..3e35a6b 100644
 --- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
 +++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
 @@ -49,6 +49,7 @@
@@ -34,7 +34,7 @@ index 1de62d5..5c20e20 100644
  #include "base/types/expected.h"
  #include "base/version.h"
  #include "chrome/browser/browser_process.h"
-@@ -98,6 +99,11 @@ namespace {
+@@ -105,6 +106,11 @@ namespace {
  const char kFreedesktopNotificationsName[] = "org.freedesktop.Notifications";
  const char kFreedesktopNotificationsPath[] = "/org/freedesktop/Notifications";
  
@@ -46,7 +46,7 @@ index 1de62d5..5c20e20 100644
  // DBus name / path / interface for portal notifications.
  const char kPortalDesktopName[] = "org.freedesktop.portal.Desktop";
  const char kPortalDesktopPath[] = "/org/freedesktop/portal/desktop";
-@@ -478,12 +484,23 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -500,12 +506,23 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
    }
  
    // Sets up the D-Bus connection.
@@ -73,7 +73,16 @@ index 1de62d5..5c20e20 100644
    }
  
    // Makes the "Notify" call to D-Bus.
-@@ -699,6 +716,20 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -687,6 +704,8 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     portal_version_ = kPortalMinVersion;
+     capabilities_.clear();
+     server_name_.clear();
++    // Domicile's engine fork: a retry looks for the server again.
++    checked_for_server_ = false;
+     gnome_show_banners_.reset();
+ #if defined(USE_GSETTINGS)
+     show_banners_signal_.Reset();
+@@ -779,6 +798,20 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
      CleanUp();
    }
  
@@ -93,8 +102,8 @@ index 1de62d5..5c20e20 100644
 +
    void OnServiceStarted(std::optional<bool> service_started) {
      CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M161);
-     if (!service_started.value_or(false)) {
-@@ -1773,6 +1804,11 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+     server_started_ = service_started.value_or(false);
+@@ -1929,6 +1962,11 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
    scoped_refptr<dbus::Bus> bus_;
    raw_ptr<dbus::ObjectProxy> notification_proxy_ = nullptr;
  

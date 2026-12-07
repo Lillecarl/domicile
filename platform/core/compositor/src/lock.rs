@@ -411,6 +411,9 @@ pub fn refused(asked: Asked) -> Option<Refusal> {
             // so the lock page's field can still be typed in.
             | ClientRequest::TextInput { .. }
             | ClientRequest::KeyForInputMethod { .. }
+            // The same: the on-screen keyboard's text is dropped while locked.
+            | ClientRequest::ClaimScreenKeyboard { .. }
+            | ClientRequest::TypeOnScreen { .. }
             | ClientRequest::ClipboardCopied { .. }
             | ClientRequest::Unlock { .. }
             | ClientRequest::Lock

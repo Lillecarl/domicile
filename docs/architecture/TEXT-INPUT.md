@@ -67,9 +67,9 @@ input method ──────────┤ input-method-v2  ◀──relay�
 ## On-screen keyboard
 
 A touch desk (a phone) has no keyboard, so the shell draws one and is the
-seat's input method. It needs no engine change: it is a system call, which the
-engine relays without reading
-([SHELL-SYSTEM-ACCESS.md](../SHELL-SYSTEM-ACCESS.md#wire)).
+seat's input method. It is a system call, which the engine relays without
+reading ([SHELL-SYSTEM-ACCESS.md](../SHELL-SYSTEM-ACCESS.md#wire)), so the
+engine changes only by the SDK layer it bundles.
 
 ```
 shell page ── system call `screen_keyboard` ──▶ compositor: stand-in input method
@@ -85,7 +85,7 @@ shell page ── `screen_keyboard_key` ───────────▶ a k
 | The stand-in | `domicile-compositor` (`screen_keyboard.rs`) | A client on a socket pair, as `chrome_editor.rs`. Binds `zwp_input_method_v2`, never grabs the keyboard, so a hardware keyboard keeps working |
 | The field | `SystemEvent::KeyboardField { field }` | At each `done`: the editor's `TextField` (purpose, hints, surrounding text, cursor), `enabled: false` on deactivate. The page shows its keyboard for an enabled field and picks the layout from the purpose |
 | Text | `SystemRequest::ScreenKeyboardInput` | Delete around the cursor, commit and preedit, then `commit`. Native windows get it through `text-input-v3`, pages and the shell through the browser's stand-in editor |
-| Keys | `SystemRequest::ScreenKeyboardKey` | A named key's press and release on the user's seat, as `ChromeMessage::Emulate`. For keys that are no text (Return, BackSpace, Tab, arrows) and editors without `text-input-v3`, such as terminals |
+| Keys | `SystemRequest::ScreenKeyboardKey` | A tap of a named key on the user's seat, as `ChromeMessage::Emulate`; a held key is the page's taps, repeated. For keys that are no text (Return, BackSpace, Tab, arrows) and editors without `text-input-v3`, such as terminals |
 
 - **The shell, not a native input method.** A native one (squeekboard)
   needs a surface role domicile does not serve (`wlr-layer-shell`) and
@@ -95,8 +95,8 @@ shell page ── `screen_keyboard_key` ───────────▶ a k
   `pointerdown` on its keys, so the field keeps the keyboard focus
   (shell presses that take no focus already leave keys where they are).
 - **The lock.** An input method's text reaches no editor while the desk is
-  locked, the lock's passphrase field included. The keyboard types the
-  passphrase with `ScreenKeyboardKey` presses instead (open: see the plan).
+  locked, the lock's passphrase field included, and emulated keys are
+  refused while locked. How the keyboard types the passphrase is open.
 
 ## Plan
 

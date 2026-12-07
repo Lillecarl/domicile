@@ -8468,6 +8468,23 @@
           ]
         },
         {
+          "description": "The editor an on-screen keyboard types into: its purpose, hints,\nsurrounding text and cursor, or `enabled: false` when none has focus.",
+          "type": "object",
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/TextField"
+            },
+            "kind": {
+              "type": "string",
+              "const": "keyboard_field"
+            }
+          },
+          "required": [
+            "kind",
+            "field"
+          ]
+        },
+        {
           "description": "A D-Bus signal a match named, its body written as\n[`SystemReply::Returned`]'s is.",
           "type": "object",
           "properties": {
@@ -9858,6 +9875,78 @@
           "required": [
             "call",
             "keymap"
+          ]
+        },
+        {
+          "description": "Be the seat's input method, an on-screen keyboard: answered with\n[`SystemReply::Started`], then a [`SystemEvent::KeyboardField`] at once\nand whenever the focused editor changes. While any page listens, the\ncompositor's own input method holds the seat;\n[`SystemErrorKind::AlreadyExists`] when another one does. [`SystemRequest::Unwatch`] ends it. See\n`docs/architecture/TEXT-INPUT.md#on-screen-keyboard`.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_keyboard"
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "What the on-screen keyboard did to the focused editor, applied\ntogether: delete `delete`'s bytes before and after the cursor, commit\n`commit`, then show `preedit`. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::NotFound`] when no page holds\n[`SystemRequest::ScreenKeyboard`].",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_keyboard_input"
+            },
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "delete": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "preedit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Preedit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "call"
+          ]
+        },
+        {
+          "description": "Tap the key that types the XKB keysym named `key`, such as `Return` or\n`BackSpace`, on the user's seat, as [`EmulatedInput::Key`] does: for\nwhat is no text, and for editors that take no input method. A held key\nis the page's taps, repeated. Answered with [`SystemReply::Set`];\n[`SystemErrorKind::Locked`] while the desk is locked.",
+          "type": "object",
+          "properties": {
+            "call": {
+              "type": "string",
+              "const": "screen_keyboard_key"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "key"
           ]
         },
         {

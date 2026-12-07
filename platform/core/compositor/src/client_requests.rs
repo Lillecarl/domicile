@@ -184,6 +184,18 @@ pub enum ClientRequest {
         refresh_mhz: u32,
         scale: Scale,
     },
+    /// The first page became the on-screen keyboard (`on`), or the last
+    /// stopped. See [`DomicileCompositor::claim_the_screen_keyboard`].
+    ClaimScreenKeyboard {
+        on: bool,
+    },
+    /// What a page's on-screen keyboard typed. See
+    /// [`DomicileCompositor::type_on_screen`].
+    TypeOnScreen {
+        preedit: Option<domicile_protocol::Preedit>,
+        commit: Option<String>,
+        delete: Option<[u32; 2]>,
+    },
     /// The page switched the keymap. See
     /// [`DomicileCompositor::switch_the_keymap`].
     SelectKeymap {
@@ -924,6 +936,12 @@ impl DomicileCompositor {
                 // The page let go of it while the resize was in flight.
                 Resized::Gone => debug!(id, "resize: a virtual monitor that is gone"),
             },
+            ClientRequest::ClaimScreenKeyboard { on } => self.claim_the_screen_keyboard(on),
+            ClientRequest::TypeOnScreen {
+                preedit,
+                commit,
+                delete,
+            } => self.type_on_screen(preedit, commit, delete),
             ClientRequest::SelectKeymap { keymap } => self.switch_the_keymap(&keymap),
             ClientRequest::SwitchShortcutsInhibitor { action } => {
                 self.switch_the_shortcuts_inhibitor(action);

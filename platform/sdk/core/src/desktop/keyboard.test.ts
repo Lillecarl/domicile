@@ -170,4 +170,37 @@ describe("pointer", () => {
       ],
     ]);
   });
+
+  it("is the on-screen keyboard through the compositor", async () => {
+    const fake = new FakeDomicileHost();
+    const { keyboard } = desktop(fake.host);
+    for (const call of [
+      keyboard.screen(),
+      keyboard.typeOnScreen({ commit: "hi", delete: [1, 0] }),
+      keyboard.tapOnScreen("Return"),
+    ]) {
+      call.catch(() => {
+        /* never answered */
+      });
+    }
+    await Promise.resolve();
+
+    expect(fake.calls).toStrictEqual([
+      ["callSystem", 1, JSON.stringify({ call: "screen_keyboard" })],
+      [
+        "callSystem",
+        2,
+        JSON.stringify({
+          call: "screen_keyboard_input",
+          commit: "hi",
+          delete: [1, 0],
+        }),
+      ],
+      [
+        "callSystem",
+        3,
+        JSON.stringify({ call: "screen_keyboard_key", key: "Return" }),
+      ],
+    ]);
+  });
 });

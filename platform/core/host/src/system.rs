@@ -36,7 +36,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use domicile_protocol::{
     named_window, AgentReach, Bus, DirEntry, FileType, HostMessage, InhibitorAction, KeymapChoice,
     KnownAgents, PreviewedWindow, Scale, Signal, Stream, SystemEnd, SystemError, SystemErrorKind,
-    SystemEvent, SystemReply, SystemRequest, WindowState,
+    SystemEvent, SystemReply, SystemRequest, TextField, WindowState,
 };
 use domicile_xdg::base_dirs::process_env;
 use domicile_xdg::opening::Places;
@@ -54,6 +54,7 @@ use crate::keymaps::Keymaps;
 use crate::links::Links;
 use crate::lock_screen_readouts::is_a_readout;
 use crate::priority;
+use crate::screen_keyboard::{self, Claim, ScreenKeyboard, Type, Typed};
 use crate::shell_commands::{Heard, Sent, ShellCommands};
 use crate::unlock_refusals::UnlockRefusals;
 use crate::white_point::{white_point, WhitePoint, NEUTRAL, WARMEST};
@@ -132,6 +133,14 @@ pub struct System {
     keymaps: Keymaps,
     /// Switches the keymap; `None` on a system that switches none.
     select_keymap: Option<SelectKeymap>,
+    /// The pages that are the on-screen keyboard, and the editor they type
+    /// into.
+    screen_keyboard: ScreenKeyboard,
+    /// Takes the seat's input method for the keyboard; `None` on a system
+    /// that has no keyboard.
+    claim_screen_keyboard: Option<Claim>,
+    /// Types what the keyboard sends; `None` on a system that has no keyboard.
+    type_on_screen: Option<Type>,
     /// Acts on the keyboard window's shortcuts inhibitor; `None` on a system
     /// that has none.
     shortcuts_inhibitor: Option<ShortcutsInhibitor>,
@@ -389,11 +398,15 @@ pub fn reach(request: &SystemRequest) -> Reach {
         | SystemRequest::UnlockRefusals
         | SystemRequest::WindowRequests
         | SystemRequest::Bells
-        | SystemRequest::Keymaps => Reach::Listens,
+        | SystemRequest::Keymaps
+        | SystemRequest::ScreenKeyboard => Reach::Listens,
         SystemRequest::SetWindowStates { .. } | SystemRequest::ResizeVirtualMonitor { .. } => {
             Reach::Arranges
         }
-        SystemRequest::SelectKeymap { .. } => Reach::Retypes,
+        // The passphrase is typed on the keyboard while the desk is locked.
+        SystemRequest::SelectKeymap { .. }
+        | SystemRequest::ScreenKeyboardInput { .. }
+        | SystemRequest::ScreenKeyboardKey { .. } => Reach::Retypes,
         // Where keys go, as a focus change is.
         SystemRequest::ShortcutsInhibitor { .. } => Reach::Arranges,
         SystemRequest::SetColorTemperature { .. } => Reach::Tints,
@@ -464,6 +477,9 @@ pub fn locked_out(id: u32, request: &SystemRequest) -> Option<HostMessage> {
         | SystemRequest::ForgetAgent { .. }
         | SystemRequest::Keymaps
         | SystemRequest::SelectKeymap { .. }
+        | SystemRequest::ScreenKeyboard
+        | SystemRequest::ScreenKeyboardInput { .. }
+        | SystemRequest::ScreenKeyboardKey { .. }
         | SystemRequest::ShortcutsInhibitor { .. } => Some(HostMessage::SystemReply {
             id,
             reply: SystemReply::Failed {
@@ -537,6 +553,9 @@ pub fn refused_to_an_app(id: u32, request: &SystemRequest) -> Option<HostMessage
         | SystemRequest::ForgetAgent { .. }
         | SystemRequest::Keymaps
         | SystemRequest::SelectKeymap { .. }
+        | SystemRequest::ScreenKeyboard
+        | SystemRequest::ScreenKeyboardInput { .. }
+        | SystemRequest::ScreenKeyboardKey { .. }
         | SystemRequest::ShortcutsInhibitor { .. } => Some(HostMessage::SystemReply {
             id,
             reply: SystemReply::Failed {
@@ -589,6 +608,9 @@ impl System {
             agents: None,
             keymaps: Keymaps::default(),
             select_keymap: None,
+            screen_keyboard: ScreenKeyboard::default(),
+            claim_screen_keyboard: None,
+            type_on_screen: None,
             shortcuts_inhibitor: None,
             set_white_point: None,
             power_displays: None,
@@ -718,6 +740,21 @@ impl System {
     /// This system, telling a page that listens the keymaps `keymaps` lists.
     pub fn sharing_keymaps(mut self, keymaps: Keymaps) -> System {
         self.keymaps = keymaps;
+        self
+    }
+
+    /// This system, an on-screen keyboard for the pages `keyboard` shares,
+    /// taking the seat's input method through `claim` and typing through
+    /// `type_on_screen`.
+    pub fn being_the_screen_keyboard_with(
+        mut self,
+        keyboard: ScreenKeyboard,
+        claim: impl Fn(bool) -> Result<(), SystemError> + Send + Sync + 'static,
+        type_on_screen: impl Fn(Typed) -> Result<(), SystemError> + Send + Sync + 'static,
+    ) -> System {
+        self.screen_keyboard = keyboard;
+        self.claim_screen_keyboard = Some(Arc::new(claim));
+        self.type_on_screen = Some(Arc::new(type_on_screen));
         self
     }
 
@@ -1452,6 +1489,52 @@ impl System {
                 };
                 Ok((Running::Listening(listener), Box::new(already)))
             }),
+            SystemRequest::ScreenKeyboard => self.starting(id, |system| {
+                let Some(claim) = system.claim_screen_keyboard.clone() else {
+                    return Err(Failure::Said(SystemError {
+                        kind: SystemErrorKind::NotFound,
+                        message: "this desktop has no on-screen keyboard".into(),
+                    }));
+                };
+                let hear = {
+                    let (tell, running) = (system.tell.clone(), Arc::downgrade(&system.running));
+                    move |field: &TextField| {
+                        let Some(running) = running.upgrade() else {
+                            return;
+                        };
+                        // Under the lock, as for shell commands.
+                        let running = running.lock().unwrap();
+                        if matches!(running.get(&id), Some(Running::Listening(_))) {
+                            tell(HostMessage::SystemEvent {
+                                id,
+                                event: screen_keyboard::event(field),
+                            });
+                        }
+                    }
+                };
+                let listener = system
+                    .screen_keyboard
+                    .listen(Arc::new(hear.clone()), claim)
+                    .map_err(Failure::Said)?;
+                // A page hears the editor at once, even none, so it need not
+                // wait for a change.
+                let keyboard = system.screen_keyboard.clone();
+                let already = move || hear(&keyboard.field());
+                Ok((Running::Listening(listener), Box::new(already)))
+            }),
+            SystemRequest::ScreenKeyboardInput {
+                preedit,
+                commit,
+                delete,
+            } => self.typing(
+                id,
+                Typed::Compose {
+                    preedit,
+                    commit,
+                    delete,
+                },
+            ),
+            SystemRequest::ScreenKeyboardKey { key } => self.typing(id, Typed::Key { key }),
             SystemRequest::IdleHolds => self.starting(id, |system| {
                 let hear = {
                     let (tell, running) = (system.tell.clone(), Arc::downgrade(&system.running));
@@ -1735,6 +1818,23 @@ impl System {
                 running.insert(id, Running::Agent(let_in.lease));
             }
         });
+        Handled::Done
+    }
+
+    /// Types what the on-screen keyboard sent, answered with
+    /// [`SystemReply::Set`].
+    fn typing(&self, id: u32, typed: Typed) -> Handled {
+        let reply = match &self.type_on_screen {
+            Some(type_on_screen) => match type_on_screen(typed) {
+                Ok(()) => SystemReply::Set,
+                Err(error) => failed(error),
+            },
+            None => failed(SystemError {
+                kind: SystemErrorKind::NotFound,
+                message: "this desktop has no on-screen keyboard".into(),
+            }),
+        };
+        (self.tell)(HostMessage::SystemReply { id, reply });
         Handled::Done
     }
 

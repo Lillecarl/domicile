@@ -22,7 +22,7 @@ checks = {
     "keyboard adapters never start a competing raw reader": "EventConverterEvdevImpl::Start" not in source and "EventConverterEvdev::Start" not in source and "WatchFileDescriptor" not in source and "read(" not in source,
     "factory start and stop dispatch through the adapter": "virtual void Start();" in added and "virtual void Stop();" in added,
     "native keyboard behavior tests run in the DRM suite": "LibInputKeyboardPathTest:2" in (engine / "scripts/drm-unit-tests.sh").read_text(),
-    "device routing behavior tests run in the DRM suite": "EventDeviceInfoTest:31" in (engine / "scripts/drm-unit-tests.sh").read_text(),
+    "device routing behavior tests run in the DRM suite": "EventDeviceInfoTest:33" in (engine / "scripts/drm-unit-tests.sh").read_text(),
 }
 for label, satisfied in checks.items():
     print(f"{'ok' if satisfied else 'FAIL'} {label}")

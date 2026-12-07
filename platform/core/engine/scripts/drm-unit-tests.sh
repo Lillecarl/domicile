@@ -65,7 +65,7 @@ SUITES=(
   LibInputKeyboardPathTest:2
   InputDeviceOpenCancellationTest:3
   ActiveScrollAxesTest:3
-  EventDeviceInfoTest:31
+  EventDeviceInfoTest:33
   InputSettingsTest:7
   TypingGuardTest:15
   EvdevWarpTest:2

@@ -54,13 +54,11 @@ dirty="$(git -C "$src" diff-files --name-only --ignore-submodules | wc -l)"
 # the HEAD `git am` left. Another CPU's build of the same series needs no reset
 # and apply, which rewrite and hash some 1500 files.
 applied="$chromium/.domicile-applied-series"
-reapplied=0
 if [ "$synced" = "$pin" ] && [ "$dirty" = 0 ] &&
   [ "$(cat "$applied" 2>/dev/null)" = "$series $(git -C "$src" rev-parse HEAD)" ]; then
   echo "the tree already holds this series"
 else
   rm -f "$applied"
-  reapplied=1
   if [ "$synced" = "$pin" ]; then
     # Before the reset, which would give each of them a new mtime.
     refuse_unless_allowed "$dirty" "files differ from git's index" 5000
@@ -119,16 +117,12 @@ args="
   import(\"//build/args/domicile_trim.gn\")
   import(\"//build/args/domicile_node.gn\")
 "
-# `gn gen` (10s) runs for new args, and after a reset and apply, which can
-# change a BUILD.gn. build.ninja would rerun gn itself then, but the dry run
-# below cannot see past that step: it planned 0 steps for a build of 40818.
-# Args are not compared with args.gn, which gn reformats.
-given="$out/.domicile-gn-args"
-if [ "$reapplied" = 1 ] || [ ! -f "$out/build.ninja" ] ||
-  [ "$(cat "$given" 2>/dev/null)" != "$(printf '%s' "$args")" ]; then
-  gn gen "$out" --args="$args"
-  printf '%s' "$args" >"$given"
-fi
+# Every build, though build.ninja reruns gn itself when a BUILD.gn changes:
+# the dry run below cannot see past that step, and planned 0 steps for builds
+# of 40818 and 86231. A BUILD.gn can change under one CPU's out directory in
+# another CPU's run. gn writes only the files whose text changed, so an
+# unchanged graph costs its 10s and nothing else.
+gn gen "$out" --args="$args"
 # The plan, with nothing compiled. One that cannot be read stops the build.
 plan="$(autoninja -n -C "$out" "${targets[@]}" 2>&1 | tr '\r' '\n')"
 steps="$(grep -oE 'Build Succeeded: [0-9]+ steps' <<<"$plan" | grep -oE '[0-9]+' | tail -1)" ||

@@ -52,10 +52,33 @@ let
     }
   '';
 
-  # Builds `targets` from the pin and the series in the checkout at
+  # Chromium's Debian sysroots for the CPUs gclient was not asked for, as
+  # `build/linux/sysroot_scripts/sysroots.json` names them. engine-build.sh
+  # refuses one whose hash the pin no longer names.
+  sysroots = {
+    arm64 = rec {
+      sha256 = "278c36fe3a785d7f89fbe3f46956899a3bd49fe665f68dc667d6f626a951fcd6";
+      tree = pkgs.runCommand "debian_bullseye_arm64-sysroot" {
+        src = pkgs.fetchurl {
+          url = "https://commondatastorage.googleapis.com/chrome-linux-sysroot/${sha256}";
+          inherit sha256;
+        };
+      } ''
+        mkdir $out
+        tar xf $src -C $out
+      '';
+    };
+  };
+
+  # The out directory of each CPU. x64's keeps its old name, which a rename
+  # would rebuild from scratch.
+  outOf = cpu: if cpu == "x64" then "out/Local" else "out/linux-${cpu}";
+
+  # Builds `targets` for `cpu` from the pin and the series in the checkout at
   # `${root}/chromium/src`, then runs `script` with the tree still held. It
-  # enters the FHS environment as `$fhs`.
-  engineBuild = { name, targets, script }:
+  # enters the FHS environment as `$fhs`, and names the out directory `$engineOut`.
+  # The CPUs share the checkout and its series, each with its own out directory.
+  engineBuild = { name, targets, script, cpu ? "x64" }:
     let
       # What Chromium's tools/nix/shell.nix gives a build.
       fhs = pkgs.buildFHSEnv {
@@ -108,13 +131,19 @@ let
       export GIT_CONFIG_KEY_1=core.splitIndex GIT_CONFIG_VALUE_1=true
       export GIT_CONFIG_KEY_2=index.version GIT_CONFIG_VALUE_2=4
       fhs=${fhs}/bin/domicile-engine-env
+      export DOMICILE_ENGINE_SERIES=${tree} DOMICILE_ENGINE_CPU=${cpu}
+      export DOMICILE_ENGINE_OUT=${outOf cpu} engineOut=${outOf cpu}
+      ${pkgs.lib.optionalString (cpu != "x64") ''
+        export DOMICILE_ENGINE_SYSROOT=${sysroots.${cpu}.tree}
+        export DOMICILE_ENGINE_SYSROOT_SHA256=${sysroots.${cpu}.sha256}
+      ''}
       $fhs ${./engine-build.sh} \
         $PWD/fork ${root}/chromium/src ${root}/depot_tools ${toString targets}
       ${script}
     '';
 in
-{
-  inherit claim syncByContent root;
+rec {
+  inherit claim syncByContent root sysroots outOf;
 
   /**
     The engine's files, laid out as a release tarball holds them.
@@ -122,11 +151,18 @@ in
     `${root}/chromium` and `${root}/depot_tools` come from a first
     `gclient sync` by hand. A pin that moves later syncs itself.
   */
-  engineFiles = engineBuild {
-    name = "domicile-engine-files";
+  engineFiles = engineFilesFor "x64";
+
+  /**
+    `engineFiles` for a CPU gn names (`x64`, `arm64`), cross-compiled with
+    Chromium's own clang and its Debian sysroot for that CPU.
+  */
+  engineFilesFor = cpu: engineBuild {
+    inherit cpu;
+    name = "domicile-engine-files" + pkgs.lib.optionalString (cpu != "x64") "-${cpu}";
     targets = [ "chrome" "domicile_engine" "third_party/electron_node:node" ];
     script = ''
-      $fhs ${./engine-stage.sh} ${root}/chromium/src $PWD/stage
+      $fhs ${./engine-stage.sh} ${root}/chromium/src $engineOut $PWD/stage
       umask 022
       mkdir $out
       cp -r --no-preserve=ownership stage/. $out/

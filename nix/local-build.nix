@@ -99,9 +99,12 @@ let
       flock 9
       cp -r --no-preserve=mode,ownership ${tree} "$TMPDIR/fork"
       chmod +x "$TMPDIR"/fork/.github/scripts/*.sh "$TMPDIR"/fork/platform/core/engine/scripts/apply.sh
-      mkdir -p ${root}/ccache
-      export CCACHE_DIR=${root}/ccache CCACHE_MAXSIZE=60G
-      export CCACHE_BASEDIR=${root}/chromium/src CCACHE_NOHASHDIR=1
+      # ccache only runs the compiler. Chromium compiles with clang modules,
+      # which ccache cannot cache: 5 hits against 325062 such compiles. The
+      # saved out directories are the incremental build. cc_wrapper stays in
+      # engine-build.sh until the next pin bump, because removing it changes
+      # every compile command, and that rebuilds everything.
+      export CCACHE_DISABLE=1
       export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
       export GIT_SSL_CAINFO=$SSL_CERT_FILE CURL_CA_BUNDLE=$SSL_CERT_FILE
       export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'

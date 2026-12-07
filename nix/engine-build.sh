@@ -96,7 +96,8 @@ fi
 mkdir -p "$out"
 # Neither of CI's builds. Like the official one it has no DCHECKs, but no
 # ThinLTO or PGO: their link needs more memory than a desktop has, and a
-# rebuild would repeat all of it.
+# rebuild would repeat all of it. cc_wrapper is disabled (CCACHE_DISABLE in
+# nix/local-build.nix); drop it at the next pin bump, which rebuilds anyway.
 args="
   is_debug = false
   is_component_build = false

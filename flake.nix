@@ -33,6 +33,9 @@
       # This tree's engine, built incrementally outside the sandbox.
       engine = publishedEngine.overrideAttrs {
         version = "local";
+        # A copy of the runner's output: on a remote builder, gigabytes there
+        # and back.
+        preferLocalBuild = true;
         src = localBuild.engineFiles;
         unpackPhase = ''
           runHook preUnpack
@@ -79,6 +82,7 @@
         let
           engine = (import ./distro/nix/engine.nix { pkgs = pkgsAarch64; }).overrideAttrs {
             version = "local";
+            preferLocalBuild = true;
             src = localBuild.engineFilesFor "arm64";
             unpackPhase = ''
               runHook preUnpack

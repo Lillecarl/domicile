@@ -65,7 +65,15 @@
       pkgsAarch64 = import nixpkgs {
         localSystem = system;
         crossSystem = "aarch64-linux";
-        overlays = [ (import ./distro/nix/bun.nix) ];
+        overlays = [
+          (import ./distro/nix/bun.nix)
+          # nixpkgs' bun names postPatchelf in postPhases, and for a host this
+          # machine cannot run, that phase is "": stdenv then runs
+          # `postPatchelf` as a command, which does not exist.
+          (final: prev: {
+            bun = prev.bun.overrideAttrs (old: { postPatchelf = old.postPatchelf + "\n:"; });
+          })
+        ];
       };
       domicileAarch64 =
         let

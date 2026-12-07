@@ -330,14 +330,20 @@ let
 
   # What every desktop's apps are run with when Domicile isn't the desktop.
   ownApps = {
+    # Each app gets its own profile: Slack refuses to launch with
+    # --remote-debugging-port on its default profile, and Chromium-based apps
+    # are moving the same way, so none of them rely on the default.
     browser = [
       ([ "chromium" "--no-first-run" "--no-default-browser-check" "--password-store=basic"
+         "--user-data-dir=/home/alice/.local/share/bench/chromium"
          "--remote-debugging-port=9222" ] ++ pages)
     ];
     browserDevtoolsPort = 9222;
-    slack = [ "slack" "--password-store=basic" "--remote-debugging-port=9223" "@LINK@" ];
+    slack = [ "slack" "--password-store=basic" "--user-data-dir=/home/alice/.local/share/bench/slack"
+              "--remote-debugging-port=9223" "@LINK@" ];
     slackDevtoolsPort = 9223;
     editor = [ "codium" "--disable-workspace-trust" "--password-store=basic"
+               "--user-data-dir=/home/alice/.local/share/bench/codium"
                "--remote-debugging-port=9224" "${project}" ];
     editorDevtoolsPort = 9224;
     # The other desktops show every window they open, so there's nothing to

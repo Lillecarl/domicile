@@ -25,6 +25,13 @@ cd "$fork"
 rm -f "$src/.git/index.lock"
 git -C "$src" update-index -q --refresh || true
 
+# Chromium ignores its sysroots as directories (`debian_*-sysroot/`), and the
+# store's one goes in below as a symlink, which git sees as an untracked file
+# that fails the reset's check for left-over work.
+exclude="$src/.git/info/exclude" sysroots='/build/linux/debian_*-sysroot'
+mkdir -p "$(dirname "$exclude")"
+grep -qxF "$sysroots" "$exclude" 2>/dev/null || printf '%s\n' "$sysroots" >>"$exclude"
+
 # A rebuild of everything takes hours, so nothing starts one unasked. To ask,
 # `touch` this; the build that uses it removes it.
 allowed="$(dirname "$chromium")/allow-full-build"

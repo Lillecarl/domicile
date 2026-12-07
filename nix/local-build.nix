@@ -14,6 +14,11 @@
 let
   lib = pkgs.lib;
 
+  # Only a machine with the runner (`nixosModules.local-build`) has this, so
+  # Nix never sends these builds to a remote builder, which has neither the
+  # runner nor the trees.
+  feature = "domicile-build-runner";
+
   runner = pkgs.writers.writePython3Bin "domicile-build-runner" {
     libraries = [ pkgs.python3Packages.anyio ];
     # Checked with ruff and pyrefly (agent-python-check), not flake8.
@@ -24,7 +29,7 @@ let
   # writes its result to `$DOMICILE_BUILD_STAGE`, which becomes `$out`.
   viaRunner = name: job: pkgs.runCommand name {
     __noChroot = true;
-    requiredSystemFeatures = [ "big-parallel" ];
+    requiredSystemFeatures = [ "big-parallel" feature ];
   } ''
     ${runner}/bin/domicile-build-runner run --cwd ${root} --out "$TMPDIR/stage" -- ${job}
     cp -r --no-preserve=ownership "$TMPDIR/stage" $out
@@ -260,6 +265,7 @@ rec {
   */
   incrementalRust = { name }: package: package.overrideAttrs (old: {
     __noChroot = true;
+    requiredSystemFeatures = [ feature ];
     # No LTO, unlike the workspace's release profile: rustc refuses it
     # together with incremental state, which is what makes a rebuild fast.
     env = (old.env or { }) // {

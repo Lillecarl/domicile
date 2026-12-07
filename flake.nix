@@ -50,8 +50,11 @@
         name = "cargo";
       } sandboxedBinaries;
       sandboxedBinaries = import ./distro/nix/binaries.nix { inherit pkgs; };
-      domicile = import ./distro/nix/package.nix {
-        inherit pkgs self engine binaries workspace;
+      domicile = localBuild.prebuiltWorkspace {
+        inherit workspace;
+        package = import ./distro/nix/package.nix {
+          inherit pkgs self engine binaries workspace;
+        };
       };
 
       # `domicile` wrapped with a shell module, for `nix run`. The wrapper

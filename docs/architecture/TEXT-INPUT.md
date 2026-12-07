@@ -64,6 +64,40 @@ input method ──────────┤ input-method-v2  ◀──relay�
   seat's focus while the lock page takes keys, as before. Releases from a
   virtual keyboard still pass, so a key pressed before the lock comes up.
 
+## On-screen keyboard
+
+A touch desk (a phone) has no keyboard, so the shell draws one and is the
+seat's input method. It needs no engine change: it is a system call, which the
+engine relays without reading
+([SHELL-SYSTEM-ACCESS.md](../SHELL-SYSTEM-ACCESS.md#wire)).
+
+```
+shell page ── system call `screen_keyboard` ──▶ compositor: stand-in input method
+   ▲                                              (input-method-v2, like the
+   └── `keyboard_field` events ◀──────────────────  browser's stand-in editor)
+shell page ── `screen_keyboard_input` ─────────▶ preedit, commit, delete-surrounding
+shell page ── `screen_keyboard_key` ───────────▶ a key tap, as `domicile key` sends it
+```
+
+| Piece | Where | Does |
+|---|---|---|
+| The call | `SystemRequest::ScreenKeyboard`, `domicile_host::screen_keyboard` | A page listens. While any page listens, the compositor's stand-in is the seat's input method; when the last stops, it disconnects and the seat is free for fcitx5. Fails at once when another input method holds the seat |
+| The stand-in | `domicile-compositor` (`screen_keyboard.rs`) | A client on a socket pair, as `chrome_editor.rs`. Binds `zwp_input_method_v2`, never grabs the keyboard, so a hardware keyboard keeps working |
+| The field | `SystemEvent::KeyboardField { field }` | At each `done`: the editor's `TextField` (purpose, hints, surrounding text, cursor), `enabled: false` on deactivate. The page shows its keyboard for an enabled field and picks the layout from the purpose |
+| Text | `SystemRequest::ScreenKeyboardInput` | Delete around the cursor, commit and preedit, then `commit`. Native windows get it through `text-input-v3`, pages and the shell through the browser's stand-in editor |
+| Keys | `SystemRequest::ScreenKeyboardKey` | A named key's press and release on the user's seat, as `ChromeMessage::Emulate`. For keys that are no text (Return, BackSpace, Tab, arrows) and editors without `text-input-v3`, such as terminals |
+
+- **The shell, not a native input method.** A native one (squeekboard)
+  needs a surface role domicile does not serve (`wlr-layer-shell`) and
+  draws apart from the shell. The shell's keyboard shares its theme and
+  gestures, and the shell gives windows the space above it.
+- **A press on the keyboard takes no focus.** The page cancels
+  `pointerdown` on its keys, so the field keeps the keyboard focus
+  (shell presses that take no focus already leave keys where they are).
+- **The lock.** An input method's text reaches no editor while the desk is
+  locked, the lock's passphrase field included. The keyboard types the
+  passphrase with `ScreenKeyboardKey` presses instead (open: see the plan).
+
 ## Plan
 
 - [x] Serve `text-input-v3`, `input-method-v2` and `virtual-keyboard-v1`, the
@@ -79,5 +113,10 @@ input method ──────────┤ input-method-v2  ◀──relay�
   delete-surrounding come back to the engine's input method context; socket
   tests and engine unit tests
   ([#1989](https://github.com/cprussin/domicile/issues/1989))
+- [ ] The shell's on-screen keyboard: `screen_keyboard`,
+  `screen_keyboard_input` and `screen_keyboard_key` system calls, the
+  compositor's stand-in input method, the SDK's `keyboard.screen()`; socket
+  tests
+- [ ] The lock's passphrase from the on-screen keyboard
 - [ ] Show the candidate list for a page or the shell. The stand-in's surface
   is no window, so the list has nothing to be a popup of yet

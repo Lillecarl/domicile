@@ -33,6 +33,9 @@ in
     };
     users.groups.domicile-build.members = cfg.users;
 
+    # What nix/local-build.nix's derivations require, so they build here.
+    nix.settings.system-features = [ "domicile-build-runner" ];
+
     systemd.tmpfiles.rules = [ "d /srv/domicile-engine 2775 domicile-build domicile-build -" ];
 
     systemd.services.domicile-build-runner = {

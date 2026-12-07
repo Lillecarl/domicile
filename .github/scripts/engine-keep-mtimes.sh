@@ -43,21 +43,43 @@ hash_of() { # file
 
 case "$action" in
   save)
+    # A snapshot still here is a failed reset's: the apply restores or drops
+    # every other. That reset may have removed the series' files before it
+    # failed, so for a file now gone its record is the only one left. Without
+    # it, the apply lays the file down new, and an arm64 build after such a
+    # failure recompiled 86231 of 97617 steps. No build runs between the two
+    # resets, so the old record is still true.
+    old=""
+    if [ -f "$SNAPSHOT/list" ]; then
+      old="$SNAPSHOT.failed"
+      rm -rf "$old"
+      mv "$SNAPSHOT" "$old"
+    fi
     rm -rf "$SNAPSHOT"
     mkdir -p "$SNAPSHOT/refs"
     n=0
+    carried=0
     # Each line: index, hash, path. `refs/<index>` is an empty file carrying the
     # mtime, which `touch -r` copies to the nanosecond.
     while IFS= read -r file; do
       case "$file" in
         ("" | /* | ..* | */../* | */..) continue ;;
       esac
-      [ -f "$CHROMIUM/$file" ] && [ ! -L "$CHROMIUM/$file" ] || continue
-      n=$((n + 1))
-      touch -r "$CHROMIUM/$file" "$SNAPSHOT/refs/$n"
-      printf '%s\t%s\t%s\n' "$n" "$(hash_of "$CHROMIUM/$file")" "$file"
+      if [ -f "$CHROMIUM/$file" ] && [ ! -L "$CHROMIUM/$file" ]; then
+        n=$((n + 1))
+        touch -r "$CHROMIUM/$file" "$SNAPSHOT/refs/$n"
+        printf '%s\t%s\t%s\n' "$n" "$(hash_of "$CHROMIUM/$file")" "$file"
+      elif [ -n "$old" ]; then
+        record="$(awk -F'\t' -v f="$file" '$3 == f { print $1 "\t" $2; exit }' "$old/list")"
+        [ -n "$record" ] || continue
+        n=$((n + 1))
+        carried=$((carried + 1))
+        touch -r "$old/refs/${record%%$'\t'*}" "$SNAPSHOT/refs/$n"
+        printf '%s\t%s\t%s\n' "$n" "${record#*$'\t'}" "$file"
+      fi
     done >"$SNAPSHOT/list"
-    echo "noted the mtimes of $n files the reset and apply may rewrite"
+    rm -rf "$old"
+    echo "noted the mtimes of $n files the reset and apply may rewrite, $carried of them from a failed reset's snapshot"
     ;;
 
   restore)

@@ -249,6 +249,9 @@ rec {
       };
     in
     package.overrideAttrs {
+      # Its inputs are the runner's outputs: on a remote builder, gigabytes
+      # there and back.
+      preferLocalBuild = true;
       buildPhase = ''
         runHook preBuild
         cp -a ${built}/. .

@@ -53,6 +53,8 @@
         name = "cargo";
       } sandboxedBinaries;
       sandboxedBinaries = import ./distro/nix/binaries.nix { inherit pkgs; };
+      # For a cross build's man pages, which its own binaries cannot write here.
+      nativeBinaries = binaries;
       domicile = localBuild.prebuiltWorkspace {
         inherit workspace;
         package = import ./distro/nix/package.nix {
@@ -102,6 +104,7 @@
           package = (import ./distro/nix/package.nix {
             inherit self engine binaries workspace;
             pkgs = pkgsAarch64;
+            buildPackages = { binaries = nativeBinaries; inherit (pkgs) bun; };
           }).overrideAttrs (old: {
             meta = old.meta // { platforms = [ "aarch64-linux" ]; };
           });

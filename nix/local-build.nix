@@ -187,6 +187,60 @@ in
     };
 
   /**
+    The bun workspace, built as `distro/build-workspace.sh` builds it, without
+    its `node_modules`. Its source leaves out the engine's inputs and `nix/`,
+    so an engine change reuses it.
+
+    `package`'s build copies this over its own source instead of building the
+    workspace again (2 minutes).
+  */
+  prebuiltWorkspace = { workspace, package }:
+    let
+      root = ../.;
+      built = pkgs.stdenv.mkDerivation {
+        name = "domicile-workspace-built";
+        src = pkgs.lib.fileset.toSource {
+          inherit root;
+          fileset = pkgs.lib.fileset.difference root (pkgs.lib.fileset.unions (map
+            (path: pkgs.lib.fileset.maybeMissing path)
+            [
+              ../nix
+              ../platform/core/engine/patches
+              ../platform/core/engine/src
+              ../platform/core/engine/crates
+              ../platform/core/engine/node
+              ../platform/core/engine/deps
+              ../platform/core/engine/upstream
+              ../platform/core/engine/tests
+            ]));
+        };
+        nativeBuildInputs = [ pkgs.bun workspace.bunAsNode pkgs.jq pkgs.rsync ];
+        configurePhase = workspace.configure;
+        buildPhase = ''
+          runHook preBuild
+          patchShebangs distro
+          distro/build-workspace.sh
+          runHook postBuild
+        '';
+        installPhase = ''
+          runHook preInstall
+          rsync -a --exclude=node_modules ./ $out/
+          runHook postInstall
+        '';
+        dontFixup = true;
+      };
+    in
+    package.overrideAttrs {
+      buildPhase = ''
+        runHook preBuild
+        cp -a ${built}/. .
+        chmod -R u+w .
+        runHook postBuild
+      '';
+      passthru = package.passthru // { workspaceBuilt = built; };
+    };
+
+  /**
     A `buildRustPackage` derivation, built in `${root}/<name>`. Its own
     `buildPhase` installs the binaries.
   */

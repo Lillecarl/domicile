@@ -57,6 +57,44 @@
         };
       };
 
+      # Domicile for aarch64-linux (the Fairphone 4), cross-compiled on this
+      # machine: every derivation builds on x86_64, none under emulation.
+      # The engine comes from Chromium's own toolchain and arm64 sysroot; the
+      # rest from nixpkgs' cross package set. The workspace is JavaScript and
+      # the same on both.
+      pkgsAarch64 = import nixpkgs {
+        localSystem = system;
+        crossSystem = "aarch64-linux";
+        overlays = [ (import ./distro/nix/bun.nix) ];
+      };
+      domicileAarch64 =
+        let
+          engine = (import ./distro/nix/engine.nix { pkgs = pkgsAarch64; }).overrideAttrs {
+            version = "local";
+            src = localBuild.engineFilesFor "arm64";
+            unpackPhase = ''
+              runHook preUnpack
+              cp -r --no-preserve=ownership "$src" unpacked
+              chmod -R u+w unpacked
+              cd unpacked
+              runHook postUnpack
+            '';
+            # It runs `chrome --version`, which an x86_64 builder cannot.
+            doInstallCheck = false;
+          };
+          binaries = localBuild.incrementalRust { name = "cargo"; }
+            (import ./distro/nix/binaries.nix { pkgs = pkgsAarch64; });
+        in
+        localBuild.prebuiltWorkspace {
+          inherit workspace;
+          package = (import ./distro/nix/package.nix {
+            inherit self engine binaries workspace;
+            pkgs = pkgsAarch64;
+          }).overrideAttrs (old: {
+            meta = old.meta // { platforms = [ "aarch64-linux" ]; };
+          });
+        };
+
       # `domicile` wrapped with a shell module, for `nix run`. The wrapper
       # `exec`s, so `current_exe` is still `domicile`'s own. `--add-flags` puts
       # the module first, which is fine because these binaries have no
@@ -203,6 +241,7 @@
       packages.${system} = desktops // {
         # Domicile alone, for users with their own shell.
         inherit domicile engine;
+        domicile-aarch64 = domicileAarch64;
         engine-unit-tests = localBuild.engineUnitTests;
         engine-drm-unit-tests = localBuild.engineDrmUnitTests;
         published-engine = publishedEngine;

@@ -79,8 +79,9 @@ settles, and keeps the last preview until then.
   ID3v2 (MP3, WAV, AIFF), FLAC, Ogg Vorbis and Opus, MP4.
 - **Video**: one frame from 10% in.
 - **Image or PDF**: loaded from `domicile://home/`.
-- **URL or search**: the page, in a private `<webview>`, so previewing stores
-  nothing.
+- **URL or search**: the page, in the row's profile, signed in as it will
+  open; the default profile's for a plain row, privately for a private one.
+  Moving to a row in another profile loads the page there afresh.
 - **Bookmark**: the page, signed in, so its icon can be learned.
 - **Inbox**: its account and unread count, and the sender, subject and age of
   the newest message in each of its eight newest unread conversations, from

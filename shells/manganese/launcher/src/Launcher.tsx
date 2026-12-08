@@ -886,10 +886,12 @@ const ChoicePreview = ({
     case ChoiceKind.TaggedSearch:
     case ChoiceKind.TaggedSite: {
       // In the row's profile, or the default one; `private` for a private
-      // row whose profile the desk has not listed yet.
+      // row whose profile the desk has not listed yet. Keyed on both, since
+      // a view reads them once, as it enters the document.
       return (
         <webview
           className={viewStyles}
+          key={`${choice.profile?.id ?? ""} ${String(choice.isPrivate)}`}
           private={
             choice.isPrivate && choice.profile === undefined ? "" : undefined
           }

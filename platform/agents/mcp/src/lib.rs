@@ -372,7 +372,8 @@ const INSTRUCTIONS: &str = concat!(
     " Read and act on windows as text first: list_windows, then \
     browser_snapshot or app_snapshot, then the browser_ and app_ tools by ref. To read \
     a page's words, such as an article or results, take browser_text: a fraction of a \
-    snapshot's size. To search a site, load its search address with browser_navigate \
+    snapshot's size. To find one fact, link or field on a long page, take browser_find \
+    with its words: a few lines, each with its ref. To search a site, load its search address with browser_navigate \
     when you know it, rather than typing into its search box. The \
     browser_ tools reach the shell's own bars, panels and dialogs as window \"shell\". \
     Each act answers what it changed in the window, so there is no need to look again. \
@@ -463,7 +464,7 @@ struct View {
 const FIT: u32 = 1280;
 
 /// Each tool, by name, in the order `tools/list` gives them.
-const TOOLS: [(&str, Tool); 37] = [
+const TOOLS: [(&str, Tool); 38] = [
     ("list_windows", Tool::Listing("list-windows")),
     ("list_displays", Tool::Listing("list-displays")),
     ("list_inputs", Tool::Listing("list-inputs")),
@@ -486,6 +487,7 @@ const TOOLS: [(&str, Tool); 37] = [
     ("type_text", Tool::TypeText),
     ("browser_snapshot", Tool::Browser(Browser::Snapshot)),
     ("browser_text", Tool::Browser(Browser::Text)),
+    ("browser_find", Tool::Browser(Browser::Find)),
     ("browser_click", Tool::Browser(Browser::Click)),
     ("browser_drag", Tool::Browser(Browser::Drag)),
     ("browser_scroll", Tool::Browser(Browser::Scroll)),
@@ -1160,6 +1162,7 @@ fn what_it_did(
         Tool::Browser(Browser::Snapshot | Browser::Text) | Tool::AppSnapshot => {
             format!("Read {}", window("window"))
         }
+        Tool::Browser(Browser::Find) => format!("Searched {}", window("window")),
         Tool::Browser(Browser::Click) | Tool::AppAct("click") => {
             format!("Clicked in {}", window("window"))
         }

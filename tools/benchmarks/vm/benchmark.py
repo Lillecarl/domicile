@@ -263,6 +263,12 @@ def screenshot(name):
     Taken in the session with the desktop's own tool: under virgl, QEMU's
     `screendump` has "no surface" to read. The console has no session.
     """
+    if DESKTOP["screenshot"] is None and DESKTOP["gpu"]:
+        # The console's text instead, which needs no surface.
+        path = f"/tmp/{name}.txt"
+        machine.succeed(f"setterm --dump 1 --file {path}")
+        machine.copy_from_machine(path)
+        return
     if DESKTOP["screenshot"] is None:
         machine.screenshot(name)
         return
@@ -368,7 +374,18 @@ def gpu_busy_average(pmon, pid):
     # A second in which QEMU drew nothing shows "-".
     busy = [int(row["sm"]) if row["sm"].isdigit() else 0 for row in rows if row.get("pid") == str(pid)]
     if not busy:
-        raise RuntimeError("pmon never listed QEMU")
+        # Why: pmon lists only processes with a context on the card, so QEMU
+        # missing from it most likely means virgl drew on something else.
+        # The GL libraries QEMU loaded say what.
+        with open(f"/proc/{pid}/maps") as file:
+            libraries = sorted(
+                {
+                    line.rsplit("/", 1)[-1]
+                    for line in file
+                    if any(name in line for name in ("nvidia", "EGL", "GLX", "gbm", "mesa", "swrast", "dri"))
+                }
+            )
+        raise RuntimeError(f"pmon never listed QEMU (pid {pid}); its GL libraries: {libraries}; pmon:\n{output}")
     return round(statistics.mean(busy), 1)
 
 
@@ -576,7 +593,7 @@ except Exception:
         "ls -la /home/alice/.local/share/bench/slack /home/alice/.config/Slack",
         # A link left here is one Slack's first instance never read.
         "ls -la /home/alice/.config/Slack/DomicileSingletonInbox",
-        "for log in /tmp/*.log; do echo \"== $log\"; tail -20 \"$log\" | sed 's,magic-login/[^ ]*,magic-login/…,' | cut -c1-200; done",
+        "for log in /tmp/*.log; do echo \"== $log\"; tail -20 \"$log\" | sed 's,magic-login/[^ ]*,magic-login/…,' | cut -c1-1000; done",
         PROCESSES,
     ]:
         print(f"$ {command}")

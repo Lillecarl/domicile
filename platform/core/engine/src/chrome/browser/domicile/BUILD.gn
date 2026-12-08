@@ -366,6 +366,8 @@ source_set("domicile") {
     # Pointer warps move the cursor through an aura WindowTreeHost.
     "//ui/aura",
     "//ui/base",
+    # The input method's text client, logged around a sleep.
+    "//ui/base/ime",
     "//ui/display",
     # The pointer moves `StartDeskPointer` reports.
     "//ui/events",

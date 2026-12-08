@@ -24,6 +24,16 @@ void OwnShellPageFocus(content::WebContents* contents);
 // page. Once, from StartDesk, before a shell can bind a channel.
 void StartDeskFocus();
 
+// Every screen sleeps, and the shell page `contents` is hidden. Call before
+// WasHidden(). It only logs where the focus is.
+void ShellPageHiding(content::WebContents* contents);
+
+// A screen lit again and `contents` was shown. The displays going dark took
+// aura's focus off its view, and keys reached nothing until a press: this
+// gives the view the focus again when no window has it. Call after
+// WasShown().
+void ShellPageShown(content::WebContents* contents);
+
 }  // namespace domicile
 
 #endif  // CHROME_BROWSER_DOMICILE_DOMICILE_DESK_FOCUS_H_

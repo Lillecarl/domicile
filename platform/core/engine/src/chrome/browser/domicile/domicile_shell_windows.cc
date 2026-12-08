@@ -22,6 +22,7 @@
 #include "base/no_destructor.h"
 #include "base/task/sequenced_task_runner.h"
 #include "chrome/browser/domicile/domicile_cursor_display.h"
+#include "chrome/browser/domicile/domicile_desk_focus.h"
 #include "chrome/browser/domicile/domicile_desk_presenters.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -411,7 +412,9 @@ class ShellWindows : public display::DisplayObserver {
           one.window->GetActiveTabInterface()->GetContents();
       if (visible) {
         page->WasShown();
+        ShellPageShown(page);
       } else {
+        ShellPageHiding(page);
         page->WasHidden();
       }
     }

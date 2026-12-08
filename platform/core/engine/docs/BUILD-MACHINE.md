@@ -5,7 +5,7 @@ Chromium trees.
 
 The engine job (`.github/workflows/engine.yml`) runs on any change to
 `platform/core/engine` except Markdown, `engine-release.nix` and
-`engine-official.nix`. `/test/ci-workflows/tests/test-engine-path-filter.sh` checks this.
+`engine-official.nix`. `/tools/testing/ci-workflows/tests/test-engine-path-filter.sh` checks this.
 
 ## Sharing the checkout with CI
 
@@ -33,6 +33,22 @@ The engine job (`.github/workflows/engine.yml`) runs on any change to
 - Mirror every new file in `src/`. The reset removes the series' files by
   walking `src/`. Any other file survives, `apply.sh` then refuses the dirty
   tree, and someone else's pull request fails.
+
+## Secrets stay off crux
+
+Crux runs every pull request's code: the patch series' build, the guards and
+the scripts. So no job there holds a secret or a token that writes.
+
+- `engine.yml`'s and `engine-release.yml`'s crux jobs upload the packaged
+  release as an artifact. A job on `ubuntu-latest` publishes it with
+  `DOMICILE_BUILDS_TOKEN`, writes `engine-release.nix` back, and records the
+  proof. In `engine-release.yml` that job takes the `publish` environment.
+- Crux jobs check out with `persist-credentials: false`, and their
+  `GITHUB_TOKEN` reads, except the build job's: it cancels its own run and
+  posts its progress as a commit status.
+
+This is the first step of isolating crux; the rest runs each pull request in
+its own clone of a tree, as a user that can reach nothing else.
 
 ## Toolchain shell
 

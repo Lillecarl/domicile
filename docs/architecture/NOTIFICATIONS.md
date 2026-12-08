@@ -124,7 +124,15 @@ shell ─ dismissNotifications(ids) / invokeNotificationAction(id, key)
   closes its own once read in the app.
   - Its window getting the keyboard reads all of them: those its process sent
     over the bus, and the portal's for its app id. The chrome's own surfaces
-    are no application's window, so a site's are not read this way.
+    are no application's window, so the compositor reads no site's.
+  - A browser window becoming the one the user looks at reads what its page
+    notified (its `browserWindow`), and, for an inbox's window, what the
+    inbox notified. Manganese does this, since the shell knows which browser
+    window is in front (`read-on-look.ts`).
+  - An Electron app on the engine closes every notification it shows once
+    one of its windows takes the keyboard (`electron-host`'s
+    `Notification`). Its notifications come from the host process, which
+    draws no Wayland window.
   - Pressing one reads the rest of its application's, as GNOME does. The
     application is the sending process and its name, which for a page is its
     origin, so this covers sites too. For the portal, it is the app id.

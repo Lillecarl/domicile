@@ -23,7 +23,7 @@ Not built here; the engine job builds it on crux.
  2 files changed, 43 insertions(+)
 
 diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
-index fea3651..442c890 100644
+index 2bc8ddf..42e43d2 100644
 --- a/chrome/browser/download/BUILD.gn
 +++ b/chrome/browser/download/BUILD.gn
 @@ -214,6 +214,7 @@ source_set("impl") {
@@ -35,7 +35,7 @@ index fea3651..442c890 100644
      "//components/download/content/factory",
      "//components/enterprise/common/proto:connectors_proto_gen",
 diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
-index 7e918f4..7c76a5d 100644
+index e4b52ba..effd78d 100644
 --- a/chrome/browser/download/chrome_download_manager_delegate.cc
 +++ b/chrome/browser/download/chrome_download_manager_delegate.cc
 @@ -4,6 +4,7 @@
@@ -46,7 +46,7 @@ index 7e918f4..7c76a5d 100644
  #include "components/domicile/browser/web_view_guest.h"
  
  #include <algorithm>
-@@ -1667,6 +1668,47 @@ void ChromeDownloadManagerDelegate::RequestConfirmation(
+@@ -1670,6 +1671,47 @@ void ChromeDownloadManagerDelegate::RequestConfirmation(
    CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
    CHECK(!download->IsTransient(), base::NotFatalUntil::M161);
  

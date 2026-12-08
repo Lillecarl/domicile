@@ -4,12 +4,6 @@
 
 use std::path::PathBuf;
 
-/// What bindgen writes to open the library, for libloading 0.8, unformatted
-/// (see `domicile_engine_abi::builder`). Version 0.9, which the compositor
-/// uses, takes only a filename-like type, which a `&OsStr` is.
-const OPEN_08: &str = ":: libloading :: Library :: new (path) ?";
-const OPEN_09: &str = ":: libloading :: Library :: new (path . as_ref ()) ?";
-
 fn main() {
     let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it"));
     let repository = root
@@ -32,17 +26,8 @@ fn main() {
                 "bindgen cannot read the headers under {}: {why}",
                 source.display()
             )
-        })
-        .to_string();
-    assert_eq!(
-        bindings.matches(OPEN_08).count(),
-        1,
-        "bindgen no longer opens the library with `{OPEN_08}`; update this build script"
-    );
+        });
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets it"));
-    std::fs::write(
-        out.join("engine_abi.rs"),
-        bindings.replace(OPEN_08, OPEN_09),
-    )
-    .unwrap_or_else(|why| panic!("cannot write the engine's bindings: {why}"));
+    std::fs::write(out.join("engine_abi.rs"), bindings.to_string())
+        .unwrap_or_else(|why| panic!("cannot write the engine's bindings: {why}"));
 }

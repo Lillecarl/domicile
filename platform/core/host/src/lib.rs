@@ -52,6 +52,7 @@ pub mod portals;
 pub mod priority;
 pub mod recording;
 pub mod screenshot;
+pub mod sessions;
 pub mod shell_commands;
 pub mod system;
 pub mod theme_turnover;

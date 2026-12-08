@@ -2333,6 +2333,8 @@ source_set("unit_tests") {
     "//components/viz/host/domicile:unit_tests",
     # Patch 0304's begin frames, which never name a vsync ahead of them.
     "//components/viz/common/frame_sinks/domicile:unit_tests",
+    # When patch 0255's starved frame sinks say so.
+    "//components/viz/service/frame_sinks/domicile:unit_tests",
     # The locale fallback's test reads its strings through ResourceBundle.
     "//ui/base",
   ]

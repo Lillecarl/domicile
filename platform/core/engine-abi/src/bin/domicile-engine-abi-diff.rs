@@ -4,7 +4,7 @@
 //! `platform/core/engine/src`, holding at least
 //! [`domicile_engine_abi::HEADERS`]. See [`domicile_engine_abi::regressions`].
 //!
-//! `test/cargo/tests/rust-engine-abi-only-grows.sh` runs it against
+//! `tools/testing/cargo/tests/rust-engine-abi-only-grows.sh` runs it against
 //! the headers of the engine the base commit pins.
 
 use std::io::Write as _;

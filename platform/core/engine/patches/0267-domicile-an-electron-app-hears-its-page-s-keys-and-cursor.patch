@@ -26,19 +26,19 @@ Verified: not built (CI builds it).
  .../render_widget_host_delegate.cc            |  6 ++
  .../render_widget_host_delegate.h             | 12 +++
  .../renderer_host/render_widget_host_impl.cc  | 74 ++++++++++++++++++-
- .../renderer_host/render_widget_host_impl.h   | 20 +++++
+ .../renderer_host/render_widget_host_impl.h   | 19 +++++
  .../browser/web_contents/web_contents_impl.cc | 13 ++++
  .../browser/web_contents/web_contents_impl.h  |  5 ++
  content/public/browser/render_widget_host.h   |  7 ++
  .../public/browser/web_contents_delegate.cc   |  7 ++
  .../public/browser/web_contents_delegate.h    | 16 ++++
- 9 files changed, 159 insertions(+), 1 deletion(-)
+ 9 files changed, 158 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_delegate.cc b/content/browser/renderer_host/render_widget_host_delegate.cc
-index 257811f..ec26a68 100644
+index b9268c6..1197a5b 100644
 --- a/content/browser/renderer_host/render_widget_host_delegate.cc
 +++ b/content/browser/renderer_host/render_widget_host_delegate.cc
-@@ -211,6 +211,12 @@ bool RenderWidgetHostDelegate::DomicileTooltip(RenderWidgetHostImpl* widget,
+@@ -223,6 +223,12 @@ bool RenderWidgetHostDelegate::DomicileTooltip(RenderWidgetHostImpl* widget,
    return false;
  }
  
@@ -52,10 +52,10 @@ index 257811f..ec26a68 100644
  gfx::PointF RenderWidgetHostDelegate::GetCurrentTouchSequenceOffset() {
    return gfx::PointF();
 diff --git a/content/browser/renderer_host/render_widget_host_delegate.h b/content/browser/renderer_host/render_widget_host_delegate.h
-index dd040a0..bfcef58 100644
+index cd1974c..e322798 100644
 --- a/content/browser/renderer_host/render_widget_host_delegate.h
 +++ b/content/browser/renderer_host/render_widget_host_delegate.h
-@@ -51,6 +51,7 @@ class RenderWidgetHostInputEventRouter;
+@@ -53,6 +53,7 @@ class RenderWidgetHostInputEventRouter;
  namespace ui {
  class Compositor;
  class BrowserAccessibilityManager;
@@ -63,7 +63,7 @@ index dd040a0..bfcef58 100644
  }  // namespace ui
  
  namespace content {
-@@ -417,6 +418,17 @@ class CONTENT_EXPORT RenderWidgetHostDelegate {
+@@ -434,6 +435,17 @@ class CONTENT_EXPORT RenderWidgetHostDelegate {
    virtual bool DomicileTooltip(RenderWidgetHostImpl* widget,
                                 const std::u16string& text);
  
@@ -82,10 +82,10 @@ index dd040a0..bfcef58 100644
    // Get the offset for the current touch sequence. e.g. visible top controls or
    // side UI will result in a nonzero offset being added to touch events.
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index cbc4447..f863df8 100644
+index 454e1e7..4d0a284 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -2065,9 +2065,77 @@ void RenderWidgetHostImpl::ForwardKeyboardEventWithCommands(
+@@ -2112,9 +2112,77 @@ void RenderWidgetHostImpl::ForwardKeyboardEventWithCommands(
      return;
    }
  
@@ -164,7 +164,7 @@ index cbc4447..f863df8 100644
    GetRenderInputRouter()->DispatchInputEventWithLatencyInfo(
        key_event_with_latency.event, &key_event_with_latency.latency,
        &key_event_with_latency.event.GetModifiableEventLatencyMetadata());
-@@ -2374,6 +2442,10 @@ void RenderWidgetHostImpl::FilterDropData(DropData* drop_data) {
+@@ -2421,6 +2489,10 @@ void RenderWidgetHostImpl::FilterDropData(DropData* drop_data) {
  }
  
  void RenderWidgetHostImpl::SetCursor(const ui::Cursor& cursor) {
@@ -176,18 +176,10 @@ index cbc4447..f863df8 100644
      view_->UpdateCursor(cursor);
    }
 diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
-index 4abbe29..71bba03 100644
+index 5e79510..00701a7 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.h
 +++ b/content/browser/renderer_host/render_widget_host_impl.h
-@@ -17,6 +17,7 @@
- #include <vector>
- 
- #include "base/callback_list.h"
-+#include "base/containers/circular_deque.h"
- #include "base/containers/flat_map.h"
- #include "base/containers/flat_set.h"
- #include "base/functional/callback.h"
-@@ -351,6 +352,7 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+@@ -351,6 +351,7 @@ class CONTENT_EXPORT RenderWidgetHostImpl
    void DragSourceSystemDragEnded() override;
    void FilterDropData(DropData* drop_data) override;
    void SetCursor(const ui::Cursor& cursor) override;
@@ -195,7 +187,7 @@ index 4abbe29..71bba03 100644
    void ShowContextMenuAtPoint(
        const gfx::Point& point,
        const ui::mojom::MenuSourceType source_type) override;
-@@ -1661,6 +1663,24 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+@@ -1667,6 +1668,24 @@ class CONTENT_EXPORT RenderWidgetHostImpl
    // keys.
    base::flat_set<ui::DomCode> suppressed_keys_;
  
@@ -221,10 +213,10 @@ index 4abbe29..71bba03 100644
    // Stores the keyboard keys to lock while waiting for a pending lock request.
    std::optional<base::flat_set<ui::DomCode>> keyboard_keys_to_lock_;
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index 5f6b5b7..a1edbc0 100644
+index 2c7f545..27e6149 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -5529,6 +5529,19 @@ bool WebContentsImpl::DomicileTooltip(RenderWidgetHostImpl* widget,
+@@ -5572,6 +5572,19 @@ bool WebContentsImpl::DomicileTooltip(RenderWidgetHostImpl* widget,
    return delegate_ && delegate_->DomicileTooltip(this, widget, text);
  }
  
@@ -245,10 +237,10 @@ index 5f6b5b7..a1edbc0 100644
    if (WasDiscarded()) {
      return false;
 diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
-index ca9bb41..14f7383 100644
+index a69ea14..d19b054 100644
 --- a/content/browser/web_contents/web_contents_impl.h
 +++ b/content/browser/web_contents/web_contents_impl.h
-@@ -1168,6 +1168,11 @@ class CONTENT_EXPORT WebContentsImpl
+@@ -1174,6 +1174,11 @@ class CONTENT_EXPORT WebContentsImpl
    void RenderWidgetCreated(RenderWidgetHostImpl* render_widget_host) override;
    bool DomicileTooltip(RenderWidgetHostImpl* widget,
                         const std::u16string& text) override;
@@ -297,7 +289,7 @@ index be86d01..c63c1e2 100644
      const WebContents* web_contents) const {
    FullscreenState state;
 diff --git a/content/public/browser/web_contents_delegate.h b/content/public/browser/web_contents_delegate.h
-index 40be833..ceed1ca 100644
+index fe76e96..9181d56 100644
 --- a/content/public/browser/web_contents_delegate.h
 +++ b/content/public/browser/web_contents_delegate.h
 @@ -91,6 +91,7 @@ struct NativeWebKeyboardEvent;
@@ -330,6 +322,3 @@ index 40be833..ceed1ca 100644
    // Returns true if `web_contents` is, or is transitioning to, tab-fullscreen.
    virtual bool IsFullscreenForTabOrPending(const WebContents* web_contents);
  
--- 
-2.43.0
-

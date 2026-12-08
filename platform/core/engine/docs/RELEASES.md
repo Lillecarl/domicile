@@ -22,7 +22,7 @@ How CI publishes prebuilt engines and how the flake picks one.
   `CHROMIUM_VERSION` holds its version, which the website shows.
 - A commit's engine is its pin plus `patches/` and `src/`: both builds of a
   series come from the same pin, and
-  `test/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh` checks the
+  `tools/testing/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh` checks the
   pinned engine is this series.
 - A newer Chromium arrives as a pull request that moves the pin
   ([Moving the pin](BUILD-MACHINE.md#moving-the-pin)). CI builds and tests it
@@ -89,7 +89,7 @@ On a pull request that changes the series, `engine.yml`:
 |---|---|
 | `.github/scripts/engine-release-needed.sh` | decides whether this run must publish a release |
 | `.github/scripts/engine-release-repin.sh` | commits `engine-release.nix` onto the branch tip |
-| `/test/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh` | checks the pinned engine matches the series; runs on `ubuntu-latest` |
+| `/tools/testing/ci-workflows/tests/test-the-pinned-engine-is-this-series.sh` | checks the pinned engine matches the series; runs on `ubuntu-latest` |
 
 - The engine's hash is known only after CI builds it, so CI writes
   `engine-release.nix` back instead of the author.

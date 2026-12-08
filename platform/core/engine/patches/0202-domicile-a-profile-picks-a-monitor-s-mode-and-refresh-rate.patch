@@ -40,10 +40,10 @@ index 2774864..a069f15 100644
    // ui/events/ozone/evdev/domicile/typing_guard.h.
    std::optional<bool> GetDomicileDisableWhileTyping() const override {
 diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
-index e3a17b7..602e97b 100644
+index f3f8928..63b512c 100644
 --- a/ui/ozone/public/ozone_platform.cc
 +++ b/ui/ozone/public/ozone_platform.cc
-@@ -141,6 +141,11 @@ base::flat_map<int64_t, uint32_t> OzonePlatform::GetDomicileGammaSizes()
+@@ -140,6 +140,11 @@ base::flat_map<int64_t, uint32_t> OzonePlatform::GetDomicileGammaSizes()
    return {};
  }
  
@@ -56,7 +56,7 @@ index e3a17b7..602e97b 100644
    return std::nullopt;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 1db3c04..d0b0271 100644
+index a658259..3e2117f 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -96,6 +96,35 @@ struct DomicileDisplayLayout {

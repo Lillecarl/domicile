@@ -37,7 +37,7 @@ import { nativeImage } from "./electron/native-image";
 import type { Appearance } from "./electron/native-theme";
 import { createNativeTheme } from "./electron/native-theme";
 import { createNet } from "./electron/net";
-import { createNotification } from "./electron/notification";
+import { closeOnLook, createNotification } from "./electron/notification";
 import { createPermissions } from "./electron/permissions";
 import type { DesktopStatus } from "./electron/power";
 import { createPowerMonitor, createPowerSaveBlocker } from "./electron/power";
@@ -485,6 +485,10 @@ const main = async ([resources, ...args]: string[]) => {
       app.getName(),
       { absent, unsupported, warn },
     );
+    // Looking at the app reads its notifications.
+    closeOnLook(electron.Notification, (listener) =>
+      app.on("browser-window-focus", listener),
+    );
     Bun.plugin({
       name: "electron",
       setup: (build) => {
@@ -686,4 +690,7 @@ const fail = (why: string): never => {
   process.exit(1);
 };
 
-await main(process.argv.slice(2));
+// Not awaited at the top level, which the sandbox's compartments can't run.
+main(process.argv.slice(2)).catch((error: unknown) => {
+  fail(error instanceof Error ? (error.stack ?? error.message) : String(error));
+});

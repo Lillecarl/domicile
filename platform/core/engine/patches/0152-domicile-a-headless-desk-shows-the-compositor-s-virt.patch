@@ -22,14 +22,14 @@ repository.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`.
 ---
- ui/ozone/platform/headless/BUILD.gn           |  9 ++-
- ui/ozone/platform/headless/headless_screen.cc | 23 +++++++
- ui/ozone/platform/headless/headless_screen.h  |  4 ++
- .../headless/ozone_platform_headless.cc       | 63 ++++++++++++++++++-
- 4 files changed, 97 insertions(+), 2 deletions(-)
+ ui/ozone/platform/headless/BUILD.gn           |  4 +
+ ui/ozone/platform/headless/headless_screen.cc | 23 ++++++
+ ui/ozone/platform/headless/headless_screen.h  |  4 +
+ .../headless/ozone_platform_headless.cc       | 74 +++++++++++++++++--
+ 4 files changed, 97 insertions(+), 8 deletions(-)
 
 diff --git a/ui/ozone/platform/headless/BUILD.gn b/ui/ozone/platform/headless/BUILD.gn
-index 729b83e..37aa4e0 100644
+index 6753eda..f64dd43 100644
 --- a/ui/ozone/platform/headless/BUILD.gn
 +++ b/ui/ozone/platform/headless/BUILD.gn
 @@ -10,6 +10,8 @@ source_set("headless") {
@@ -47,28 +47,16 @@ index 729b83e..37aa4e0 100644
      "//ui/events/platform",
 +    "//ui/gfx",
      "//ui/gfx/geometry",
+     "//ui/gl",
      "//ui/ozone:ozone_base",
-     "//ui/ozone/common",
-@@ -64,7 +67,10 @@ source_set("headless") {
- 
- source_set("headless_unittests") {
+@@ -81,6 +84,7 @@ source_set("headless_unittests") {
    testonly = true
--  sources = [ "headless_window_unittest.cc" ]
-+  sources = [
+   sources = [
+     "headless_surface_factory_unittest.cc",
 +    "domicile/headless_desk_unittest.cc",
-+    "headless_window_unittest.cc",
-+  ]
-   deps = [
-     ":headless",
-     "//base",
-@@ -72,6 +78,7 @@ source_set("headless_unittests") {
-     "//testing/gtest",
-     "//ui/display:test_support",
-     "//ui/events:test_support",
-+    "//ui/gfx",
-     "//ui/ozone:platform",
-     "//ui/ozone:test_support",
+     "headless_window_unittest.cc",
    ]
+   deps = [
 diff --git a/ui/ozone/platform/headless/headless_screen.cc b/ui/ozone/platform/headless/headless_screen.cc
 index 8d7bd27..69e8d2f 100644
 --- a/ui/ozone/platform/headless/headless_screen.cc
@@ -117,7 +105,7 @@ index 2dfb61f..d652977 100644
    void CreateDisplayList();
  
 diff --git a/ui/ozone/platform/headless/ozone_platform_headless.cc b/ui/ozone/platform/headless/ozone_platform_headless.cc
-index 559973c..6ac568e 100644
+index c7262e6..7ff87c2 100644
 --- a/ui/ozone/platform/headless/ozone_platform_headless.cc
 +++ b/ui/ozone/platform/headless/ozone_platform_headless.cc
 @@ -5,9 +5,14 @@
@@ -146,7 +134,21 @@ index 559973c..6ac568e 100644
  #include "ui/ozone/platform/headless/headless_screen.h"
  #include "ui/ozone/platform/headless/headless_surface_factory.h"
  #include "ui/ozone/platform/headless/headless_window.h"
-@@ -100,7 +107,36 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -87,13 +94,6 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+   GpuPlatformSupportHost* GetGpuPlatformSupportHost() override {
+     return gpu_platform_support_host_.get();
+   }
+-  const PlatformRuntimeProperties& GetPlatformRuntimeProperties() override {
+-    static OzonePlatform::PlatformRuntimeProperties properties;
+-    properties.supports_native_pixmaps =
+-        has_initialized_gpu() && surface_factory_ &&
+-        surface_factory_->SupportsNativePixmaps();
+-    return properties;
+-  }
+   bool IsNativePixmapConfigSupported(viz::SharedImageFormat format,
+                                      gfx::BufferUsage usage) const override {
+ #if BUILDFLAG(IS_LINUX)
+@@ -127,7 +127,40 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    std::unique_ptr<PlatformScreen> CreateScreen() override {
      return std::make_unique<HeadlessScreen>();
    }
@@ -179,12 +181,16 @@ index 559973c..6ac568e 100644
 +    return connectors_;
 +  }
 +  const PlatformRuntimeProperties& GetPlatformRuntimeProperties() override {
++    // DOMICILE: `presents_every_window` is set by `InitializeUI`.
++    properties_.supports_native_pixmaps =
++        has_initialized_gpu() && surface_factory_ &&
++        surface_factory_->SupportsNativePixmaps();
 +    return properties_;
 +  }
    std::unique_ptr<InputMethod> CreateInputMethod(
        ImeKeyEventDispatcher* ime_key_event_dispatcher,
        gfx::AcceleratedWidget widget) override {
-@@ -120,6 +156,12 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -147,6 +180,12 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
  #endif
  
    bool InitializeUI(const InitParams& params) override {
@@ -197,7 +203,7 @@ index 559973c..6ac568e 100644
      window_manager_ = std::make_unique<HeadlessWindowManager>();
      surface_factory_ = std::make_unique<HeadlessSurfaceFactory>(file_path_);
      // This unbreaks tests that create their own.
-@@ -143,6 +185,18 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+@@ -175,6 +214,18 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
    }
  
   private:
@@ -216,9 +222,9 @@ index 559973c..6ac568e 100644
    std::unique_ptr<KeyboardLayoutEngine> keyboard_layout_engine_;
    std::unique_ptr<HeadlessWindowManager> window_manager_;
    std::unique_ptr<HeadlessSurfaceFactory> surface_factory_;
-@@ -152,6 +206,13 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
-   std::unique_ptr<GpuPlatformSupportHost> gpu_platform_support_host_;
-   std::unique_ptr<OverlayManagerOzone> overlay_manager_;
+@@ -187,6 +238,13 @@ class OzonePlatformHeadlessImpl : public OzonePlatformHeadless {
+   std::unique_ptr<PlatformGLEGLUtility> gl_egl_utility_;
+ #endif
    base::FilePath file_path_;
 +  PlatformRuntimeProperties properties_;
 +  // DOMICILE: the desk's screen, set by `InitScreen` with the desk switch.

@@ -31,9 +31,11 @@ bun install --frozen-lockfile
 (cd platform/sdk/core && bun run generate)
 
 # Swaps each stale hash nix reports for the one it got. Any other nix failure
-# fails the job.
+# fails the job. A hash left unchanged names an output the binary cache may
+# hold, which nix substitutes rather than build, so it is rebuilt to check.
 for attr in node-modules shell-modules; do
-  if log="$(nix build --no-link ".#$attr" 2>&1)"; then
+  if log="$(nix build --no-link ".#$attr" 2>&1 &&
+    nix build --no-link --rebuild ".#$attr" 2>&1)"; then
     continue
   fi
   specified="$(printf '%s\n' "$log" | sed -n 's/^ *specified: *\(sha256-[^ ]*\)$/\1/p')"
@@ -46,10 +48,15 @@ for attr in node-modules shell-modules; do
   sed -i "s|$specified|$got|" distro/nix/workspace.nix
 done
 
-# `renovate/all` gets `.changeset/renovate-all.md`.
+# `renovate/all` gets `.changeset/renovate-all.md`, or one named for its tip
+# when main already holds that name (rewriting it would add nothing).
 if git diff --quiet origin/main...HEAD -- .changeset/ &&
   [ -z "$(git status --porcelain -- .changeset/)" ]; then
-  printf -- '---\n---\n' >".changeset/renovate-${BRANCH##*/}.md"
+  changeset=".changeset/renovate-${BRANCH##*/}.md"
+  if [ -e "$changeset" ]; then
+    changeset=".changeset/renovate-${BRANCH##*/}-$(git rev-parse --short HEAD).md"
+  fi
+  printf -- '---\n---\n' >"$changeset"
 fi
 
 if [ -z "$(git status --porcelain)" ]; then

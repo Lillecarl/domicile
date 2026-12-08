@@ -33,7 +33,7 @@ Claude-Session: https://claude.ai/code/session_011frZaqdnEUiniYFYDxHzpg
  1 file changed, 11 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index 251d6dc..cce00db 100644
+index 1ee8e0a..9b2542c 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
 @@ -272,10 +272,20 @@ gfx::Rect RemoteFrameView::ComputeCompositingRect() const {

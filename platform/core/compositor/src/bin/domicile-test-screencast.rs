@@ -1,5 +1,5 @@
-//! An application and a shell for `test/harnesses/e2e/tests/e2e-a-screen-cast-through-the-portal.sh`
-//! and `test/harnesses/e2e/tests/e2e-a-monitor-casts-through-the-portal.sh`.
+//! An application and a shell for `tools/testing/harnesses/e2e/tests/e2e-a-screen-cast-through-the-portal.sh`
+//! and `tools/testing/harnesses/e2e/tests/e2e-a-monitor-casts-through-the-portal.sh`.
 //!
 //!     domicile-test-screencast CHROME_SOCKET (--window TITLE | --monitor)
 //!

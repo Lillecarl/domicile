@@ -31,7 +31,7 @@ focus the page it lands in, as a person's would.
  3 files changed, 81 insertions(+), 3 deletions(-)
 
 diff --git a/content/browser/devtools/protocol/input_handler.cc b/content/browser/devtools/protocol/input_handler.cc
-index a769abe..439cc63 100644
+index 7332a44..41b67f3 100644
 --- a/content/browser/devtools/protocol/input_handler.cc
 +++ b/content/browser/devtools/protocol/input_handler.cc
 @@ -18,6 +18,7 @@
@@ -96,7 +96,7 @@ index a769abe..439cc63 100644
  gfx::PointF CssPixelsToPointF(double x, double y, float scale_factor) {
    return gfx::PointF(x * scale_factor, y * scale_factor);
  }
-@@ -1274,7 +1315,10 @@ void InputHandler::DispatchKeyEvent(
+@@ -1318,7 +1359,10 @@ void InputHandler::DispatchKeyEvent(
    }
  
    RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
@@ -108,7 +108,7 @@ index a769abe..439cc63 100644
      RenderWidgetHostImpl* target_host =
          widget_host->delegate()->GetFocusedRenderWidgetHost(widget_host);
      if (target_host)
-@@ -1301,7 +1345,10 @@ void InputHandler::InsertText(const std::string& text,
+@@ -1345,7 +1389,10 @@ void InputHandler::InsertText(const std::string& text,
    }
  
    RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
@@ -120,7 +120,7 @@ index a769abe..439cc63 100644
      RenderWidgetHostImpl* target_host =
          widget_host->delegate()->GetFocusedRenderWidgetHost(widget_host);
      if (target_host)
-@@ -1338,7 +1385,10 @@ void InputHandler::ImeSetComposition(
+@@ -1382,7 +1429,10 @@ void InputHandler::ImeSetComposition(
    // |RenderFrameHostImpl::GetRenderWidgetHost| returns the RWHImpl of the
    // nearest local root of |host_|.
    RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
@@ -132,7 +132,7 @@ index a769abe..439cc63 100644
      RenderWidgetHostImpl* target_host =
          widget_host->delegate()->GetFocusedRenderWidgetHost(widget_host);
      if (target_host)
-@@ -1655,6 +1705,18 @@ void InputHandler::OnWidgetForDispatchMouseEvent(
+@@ -1698,6 +1748,18 @@ void InputHandler::OnWidgetForDispatchMouseEvent(
  
    RenderWidgetHostImpl* widget_host =
        RenderWidgetHostImpl::From(target->GetRenderWidgetHost());
@@ -151,7 +151,7 @@ index a769abe..439cc63 100644
    if (event->GetType() == blink::WebInputEvent::Type::kMouseWheel) {
      EnsureInjector(widget_host)
          ->InjectWheelEvent(static_cast<blink::WebMouseWheelEvent*>(event.get()),
-@@ -1662,6 +1724,9 @@ void InputHandler::OnWidgetForDispatchMouseEvent(
+@@ -1705,6 +1767,9 @@ void InputHandler::OnWidgetForDispatchMouseEvent(
    } else {
      EnsureInjector(widget_host)->InjectMouseEvent(*event, std::move(callback));
    }
@@ -162,10 +162,10 @@ index a769abe..439cc63 100644
  
  void InputHandler::DispatchTouchEvent(
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index f863df8..a96148d 100644
+index 4d0a284..fd39de9 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -3226,6 +3226,10 @@ void RenderWidgetHostImpl::OnInputEventPreDispatch(
+@@ -3294,6 +3294,10 @@ void RenderWidgetHostImpl::OnInputEventPreDispatch(
      return;
    }
  
@@ -177,10 +177,10 @@ index f863df8..a96148d 100644
        event.GetType() == WebInputEvent::Type::kTouchStart ||
        event.GetType() == WebInputEvent::Type::kGestureTap) {
 diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
-index 71bba03..41f694e 100644
+index 00701a7..5513e3c 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.h
 +++ b/content/browser/renderer_host/render_widget_host_impl.h
-@@ -578,6 +578,12 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+@@ -577,6 +577,12 @@ class CONTENT_EXPORT RenderWidgetHostImpl
    // Focus()/Blur().
    void SetPageFocus(bool focused);
  
@@ -193,7 +193,7 @@ index 71bba03..41f694e 100644
    // Returns true if the RenderWidgetHost thinks it is active. This
    // is different than `is_focused` but must always be true if `is_focused`
    // is true. All RenderWidgetHosts in an active tab are considered active,
-@@ -1731,6 +1737,9 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+@@ -1736,6 +1742,9 @@ class CONTENT_EXPORT RenderWidgetHostImpl
    // causing HasFocus to return false when is_focused_ is true.
    bool is_focused_ = false;
  
@@ -203,6 +203,3 @@ index 71bba03..41f694e 100644
    bool focus_emulation_enabled_ = false;
  
    // Indicates whether what the last focus active state that was sent to the
--- 
-2.43.0
-

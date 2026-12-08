@@ -17,11 +17,23 @@
       }
     },
     "env": {
+      "{}": {
+        "files": {
+          "src/portals/mod.rs": 1
+        },
+        "why": "portals/mod.rs reads the portal frontend's /proc/<pid>/environ, only to tell whether it was started for this desktop (names_this_desktop), and keeps nothing else from it."
+      },
       "CARGO_MANIFEST_DIR": {
         "files": {
           "build.rs": 1
         },
         "why": "Build script only: finds the crate's own sources."
+      },
+      "CARGO_PKG_VERSION": {
+        "files": {
+          "src/notifications.rs": 1
+        },
+        "why": "Compiled in by cargo, not read at run time: the version the notification server reports to clients."
       },
       "CUPS_SERVER": {
         "files": {
@@ -106,9 +118,10 @@
       },
       "OUT_DIR": {
         "files": {
-          "build.rs": 1
+          "build.rs": 1,
+          "src/engine/abi.rs": 1
         },
-        "why": "Build script only: where cargo wants generated files."
+        "why": "Compiled in by cargo, not read at run time: build.rs writes the generated engine ABI there, and engine/abi.rs includes it from there. The generated file loads libdomicile_engine.so (abi::EngineLibrary), and build.rs is held by the build-script rule."
       },
       "PATH": {
         "files": {
@@ -127,6 +140,32 @@
           "src/main.rs": 1
         },
         "why": "Tells whether it runs nested in another compositor's window."
+      }
+    },
+    "eval": {
+      "include!(concat!(env!(\"OUT_DIR\"), \"/engine_abi.rs\"))": {
+        "files": {
+          "src/engine/abi.rs": 1
+        },
+        "why": "Includes the engine ABI bindings build.rs generates into OUT_DIR (engine_abi.rs). The build-script rule holds build.rs, which writes that file from the engine's own ABI header."
+      },
+      "Library::new(\"libgbm.so.1\")": {
+        "files": {
+          "src/gbm.rs": 1
+        },
+        "why": "Loads the system's libgbm.so.1 by its fixed name to allocate GPU buffers, so GBM isn't a build dependency."
+      },
+      "Library::new(\"libpam.so.0\")": {
+        "files": {
+          "src/pam.rs": 1
+        },
+        "why": "Loads the system's libpam.so.0 by its fixed name to check the lock screen's passphrase, so PAM isn't a build dependency."
+      },
+      "libloading::Library::new(\"libEGL.so.1\")": {
+        "files": {
+          "src/dmabuf_import.rs": 1
+        },
+        "why": "Loads the system's libEGL.so.1 by its fixed name to import client dmabufs, so EGL isn't a build dependency."
       }
     },
     "layer": "platform",

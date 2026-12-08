@@ -255,8 +255,7 @@ element's size and `p` runs from its top left, all in device pixels.
   the screen, and a fragment effect runs for every pixel of it. Use it only
   while the effect plays.
 - **A mesh effect's pass always draws offscreen**, even where the element
-  would otherwise draw straight to its target, and builds mipmaps each frame
-  it changes.
+  would otherwise draw straight to its target.
 - **No direct scanout** for a window while it is shaded. Effects suit
   transitions, not a permanent state on a fullscreen game or video.
 - **Images** stay in the GPU process's memory while the effect is

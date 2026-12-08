@@ -925,7 +925,8 @@ declare global {
     setZoom(factor: number): void;
     /**
      * The page's best linked icon (SVG first, then largest) as an absolute
-     * URL, or `""` if none. Changes fire {@link WEBVIEW_FAVICON_CHANGE_EVENT}.
+     * URL, or `""` if none. An icon off the web, such as an extension page's,
+     * is a PNG `data:` URL. Changes fire {@link WEBVIEW_FAVICON_CHANGE_EVENT}.
      */
     readonly favicon: string;
     /**

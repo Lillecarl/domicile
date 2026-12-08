@@ -18,7 +18,7 @@ job builds it on `crux`.
  1 file changed, 9 insertions(+), 6 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
-index eb72f30..781d934 100644
+index 9215cc4..f0a1578 100644
 --- a/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 +++ b/content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc
 @@ -8,6 +8,7 @@
@@ -29,7 +29,7 @@ index eb72f30..781d934 100644
  #include "components/discardable_memory/public/mojom/discardable_shared_memory_manager.mojom.h"
  #include "components/discardable_memory/service/discardable_shared_memory_manager.h"
  #include "components/metrics/single_sample_metrics.h"
-@@ -182,13 +183,15 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
+@@ -178,13 +179,15 @@ void RenderProcessHostImpl::RegisterMojoInterfaces() {
            &RenderProcessHostImpl::CreateEmbeddedFrameSinkProvider,
            instance_weak_factory_.GetWeakPtr()));
  

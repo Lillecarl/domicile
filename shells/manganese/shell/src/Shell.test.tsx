@@ -1752,6 +1752,20 @@ describe("Shell", () => {
       );
     });
 
+    it("reads what a browser window's page notified when the window comes up", async () => {
+      await renderShell();
+      domicile.set({
+        notifications: [
+          { ...arrived(7, "New message"), browserWindow: "1" },
+          arrived(8, "Other"),
+        ],
+      });
+
+      domicile.engineOpens("https://chat.example.com");
+
+      expect(domicile.calls).toContainEqual(["dismissNotifications", [7]]);
+    });
+
     it("adds the inboxes' unread conversations to the bell", async () => {
       await renderingShell([LEFT], undefined, MANGANESE_KEYS, FAKE_INBOXES);
 

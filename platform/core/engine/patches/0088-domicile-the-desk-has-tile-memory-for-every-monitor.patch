@@ -34,7 +34,7 @@ scripts/test-the-desk-has-tile-memory-for-every-monitor.sh.
  8 files changed, 47 insertions(+)
 
 diff --git a/cc/trees/client_layer_tree_host_impl.cc b/cc/trees/client_layer_tree_host_impl.cc
-index 3eb70f6..2d16bde 100644
+index 9920126..3fa4444 100644
 --- a/cc/trees/client_layer_tree_host_impl.cc
 +++ b/cc/trees/client_layer_tree_host_impl.cc
 @@ -171,6 +171,8 @@ void ClientLayerTreeHostImpl::PullLayerTreeHostPropertiesFrom(
@@ -106,10 +106,10 @@ index acd6012..93fa2bc 100644
    bool HasCompositorDrivenScrollAnimationForTesting() const {
      DCHECK(IsMainThread());
 diff --git a/cc/trees/layer_tree_host_impl.cc b/cc/trees/layer_tree_host_impl.cc
-index 7b9f649..da5d072 100644
+index fd5af1e..fefbb63 100644
 --- a/cc/trees/layer_tree_host_impl.cc
 +++ b/cc/trees/layer_tree_host_impl.cc
-@@ -4252,6 +4252,9 @@ void LayerTreeHostImpl::SetNeedsRedraw(bool animation_only,
+@@ -4267,6 +4267,9 @@ void LayerTreeHostImpl::SetNeedsRedraw(bool animation_only,
  
  ManagedMemoryPolicy LayerTreeHostImpl::ActualManagedMemoryPolicy() const {
    ManagedMemoryPolicy actual = cached_managed_memory_policy_;
@@ -119,7 +119,7 @@ index 7b9f649..da5d072 100644
    // The following may lower the cutoff, but should never raise it.
    if (debug_state_.rasterize_only_visible_content) {
      actual.priority_cutoff_when_visible =
-@@ -4265,6 +4268,14 @@ ManagedMemoryPolicy LayerTreeHostImpl::ActualManagedMemoryPolicy() const {
+@@ -4280,6 +4283,14 @@ ManagedMemoryPolicy LayerTreeHostImpl::ActualManagedMemoryPolicy() const {
    return actual;
  }
  
@@ -135,10 +135,10 @@ index 7b9f649..da5d072 100644
    active_tree_->ReleaseResources();
    if (pending_tree_) {
 diff --git a/cc/trees/layer_tree_host_impl.h b/cc/trees/layer_tree_host_impl.h
-index cb51b8b..778e151 100644
+index ffb240d..f8c5b44 100644
 --- a/cc/trees/layer_tree_host_impl.h
 +++ b/cc/trees/layer_tree_host_impl.h
-@@ -693,6 +693,9 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
+@@ -694,6 +694,9 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
    void SetNeedsRedraw(bool animation_only, bool skip_if_inside_draw) override;
  
    ManagedMemoryPolicy ActualManagedMemoryPolicy() const;
@@ -148,7 +148,7 @@ index cb51b8b..778e151 100644
  
    const gfx::Transform& DrawTransform() const;
  
-@@ -1177,6 +1180,7 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
+@@ -1178,6 +1181,7 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
    LayerTreeDebugState debug_state_;
    bool visible_ = false;
    ManagedMemoryPolicy cached_managed_memory_policy_;
@@ -157,19 +157,19 @@ index cb51b8b..778e151 100644
    TileManager tile_manager_;
  
 diff --git a/third_party/blink/renderer/platform/widget/widget_base.cc b/third_party/blink/renderer/platform/widget/widget_base.cc
-index 19d822e..c36e698 100644
+index 8bcfe93..7a3b502 100644
 --- a/third_party/blink/renderer/platform/widget/widget_base.cc
 +++ b/third_party/blink/renderer/platform/widget/widget_base.cc
-@@ -13,6 +13,8 @@
+@@ -14,6 +14,8 @@
  #include "base/logging.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/histogram_macros.h"
 +#include "base/numerics/safe_conversions.h"
 +#include "base/system/sys_info.h"
  #include "base/task/common/task_annotator.h"
+ #include "base/time/time.h"
  #include "base/trace_event/trace_event.h"
- #include "build/build_config.h"
-@@ -2041,6 +2043,19 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
+@@ -2060,6 +2062,19 @@ void WidgetBase::UpdateDomicileDisplayRegions() {
    }
    LayerTreeHost()->SetDomicileDisplayRegions(cc::DomicileDisplayRegionsOf(
        displays, widget_screen_rect_.origin(), GetOriginalDeviceScaleFactor()));

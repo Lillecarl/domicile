@@ -17,7 +17,7 @@ Electron view's, as patch 0276 treats them as pages of their own. The
 repost check and ReadyToCommitNavigation's pending-reload match use the
 same frame. The shell and every outermost page keep upstream's frame.
 ---
- content/browser/devtools/protocol/page_handler.cc | 21 +++++++++++++++++----
+ .../browser/devtools/protocol/page_handler.cc | 21 +++++++++++++++----
  1 file changed, 17 insertions(+), 4 deletions(-)
 
 diff --git a/content/browser/devtools/protocol/page_handler.cc b/content/browser/devtools/protocol/page_handler.cc
@@ -73,6 +73,3 @@ index 74829c5..ef3ec3e 100644
      return;
    }
  
--- 
-2.43.0
-

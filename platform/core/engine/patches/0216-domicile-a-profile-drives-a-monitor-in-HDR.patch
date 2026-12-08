@@ -284,10 +284,10 @@ index bc5d05b..ac6cc26 100644
    std::optional<uint16_t> vsync_rate_min_from_edid_;
    std::optional<TileProperty> tile_property_;
 diff --git a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
-index e6d09ee..7180ca4 100644
+index 95f3b51..8e4efd3 100644
 --- a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
 +++ b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
-@@ -597,6 +597,7 @@ bool DrmGpuDisplayManager::ConfigureDisplays(
+@@ -581,6 +581,7 @@ bool DrmGpuDisplayManager::ConfigureDisplays(
          }
          out_requests.emplace_back(request.id, request.origin, out_mode.get(),
                                    request.enable_vrr);
@@ -295,7 +295,7 @@ index e6d09ee..7180ca4 100644
        } else {
          out_requests.emplace_back(request);
        }
-@@ -635,6 +636,14 @@ bool DrmGpuDisplayManager::ConfigureDisplays(
+@@ -619,6 +620,14 @@ bool DrmGpuDisplayManager::ConfigureDisplays(
        for (const auto& controller : controllers_to_configure) {
          FindDisplay(controller.display_id)->SetOrigin(controller.origin);
        }
@@ -311,7 +311,7 @@ index e6d09ee..7180ca4 100644
    } else {
      const std::string test_modest_outcome_histogram =
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index cfdb46b..beb6456 100644
+index ea68b04..b334f86 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -107,6 +107,21 @@ struct DomicileDisplayLayout {

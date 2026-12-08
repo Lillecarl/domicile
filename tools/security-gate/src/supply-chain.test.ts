@@ -1,0 +1,463 @@
+import { describe, expect, it } from "bun:test";
+
+import {
+  patchFileFindings,
+  patchFilesOf,
+  supplyChainFindings,
+} from "./supply-chain";
+
+const flagged = (
+  files: readonly { path: string; before?: string; after?: string }[],
+) => supplyChainFindings(files).map((f) => `${f.rule} ${f.path}`);
+
+const json = (value: unknown) => JSON.stringify(value);
+
+describe("supplyChainFindings", () => {
+  describe("bun.lock", () => {
+    const WORKSPACES =
+      '"workspaces": { "": {}, "apps/x": {}, "platform/x": {} }';
+    const lock = (packages: readonly string[]) =>
+      `{\n  ${WORKSPACES},\n  "packages": {\n${packages.map((p) => `    ${p},`).join("\n")}\n  }\n}\n`;
+    const zod = (version: string) =>
+      `"zod": ["zod@${version}", "", {}, "sha512-x"]`;
+
+    it("flags a package from anywhere but npm at a plain version, under any name", () => {
+      const vite = (spec: string, registry = "") =>
+        `"vite": ["vite@${spec}", "${registry}", {}, "sha512-v"]`;
+      for (const [spec, registry] of [
+        ["https://evil.example/vite-8.3.8.tgz", ""],
+        ["github:attacker/vite#abc", ""],
+        ["file:../vite", ""],
+        ["8.3.8", "https://evil.example/npm/"],
+      ] as const) {
+        expect(
+          flagged([
+            {
+              after: lock([vite(spec, registry)]),
+              before: lock([vite("8.3.8")]),
+              path: "bun.lock",
+            },
+          ]),
+        ).toEqual(["new-dependency bun.lock"]);
+      }
+      expect(
+        flagged([
+          {
+            after: lock([
+              vite("8.4.0"),
+              '"@domicile-desktop/x": ["@domicile-desktop/x@workspace:apps/x"]',
+            ]),
+            before: lock([vite("8.3.8")]),
+            path: "bun.lock",
+          },
+        ]),
+      ).toEqual([]);
+    });
+
+    it("holds what bun install patches, and the patch files it names", () => {
+      const patched = (patches: object) =>
+        `{\n  ${WORKSPACES},\n  "patchedDependencies": ${JSON.stringify(patches)},\n  "packages": {},\n}\n`;
+      expect(
+        flagged([
+          {
+            after: patched({ "vite@8.3.8": "patches/vite.patch" }),
+            before: patched({}),
+            path: "bun.lock",
+          },
+          {
+            after: json({ patchedDependencies: { "vite@8.3.8": "p.patch" } }),
+            before: json({}),
+            path: "package.json",
+          },
+        ]),
+      ).toEqual(["install-script bun.lock", "install-script package.json"]);
+      const named = patchFilesOf(
+        patched({ "vite@8.3.8": "patches/vite.patch" }),
+      );
+      expect(
+        patchFileFindings(["patches/vite.patch", "src/a.ts"], named).map(
+          ({ path }) => path,
+        ),
+      ).toEqual(["patches/vite.patch"]);
+      expect(
+        patchFilesOf(
+          patched({
+            "a@1.0.0": "./patches/a.patch",
+            "b@1.0.0": "patches//b.patch",
+          }),
+        ),
+      ).toEqual(["patches/a.patch", "patches/b.patch"]);
+    });
+
+    it("holds a lockfile or package.json with a key twice, which bun reads first and the gate last", () => {
+      const vite = '"vite": ["vite@8.3.8", "", {}, "sha512-v"]';
+      const evil =
+        '"vite": ["vite@https://evil.example/x.tgz", "", {}, "sha512-v"]';
+      expect(
+        flagged([
+          {
+            after: `{ ${WORKSPACES}, "packages": { ${evil} }, "packages": { ${vite} } }`,
+            before: lock([vite]),
+            path: "bun.lock",
+          },
+          {
+            after: `{ "patchedDependencies": { "a@1.0.0": "x.patch" }, "patchedDependencies": null }`,
+            before: json({}),
+            path: "package.json",
+          },
+        ]),
+      ).toEqual(["install-script bun.lock", "install-script package.json"]);
+    });
+
+    it("holds a comment or single quote, which bun never writes and reads its own way", () => {
+      const vite = '"vite": ["vite@8.3.8", "", {}, "sha512-v"]';
+      const evil =
+        '"packages": { "vite": ["vite@https://evil.example/x.tgz", {}] },';
+      for (const hidden of [
+        `// note\r${evil}\r`,
+        `// note\u2028${evil}\u2028`,
+        `/* note */`,
+        `'x': 1,`,
+      ]) {
+        expect(
+          flagged([
+            {
+              after: `{ ${WORKSPACES}, ${hidden} "packages": { ${vite} } }`,
+              before: lock([vite]),
+              path: "bun.lock",
+            },
+          ]),
+        ).toContain("install-script bun.lock");
+      }
+    });
+
+    it("holds a patch named outside the repository on every change", () => {
+      const named = patchFilesOf(
+        `{ "patchedDependencies": { "a@1.0.0": "../domicile/patches/a.patch", "b@1.0.0": "/tmp/b.patch", "c@1.0.0": "patches/c.patch" } }`,
+      );
+      expect(
+        patchFileFindings(["src/a.ts"], named).map(
+          ({ path, subject }) => `${path} ${subject}`,
+        ),
+      ).toEqual([
+        "bun.lock ../domicile/patches/a.patch",
+        "bun.lock /tmp/b.patch",
+      ]);
+    });
+
+    it("reads a workspace package only by a workspace the lockfile has", () => {
+      for (const spec of [
+        "is-number@https://registry.npmjs.org/is-number/-/is-number-6.0.0.tgz?x@workspace:y",
+        "is-number@workspace:apps/nope",
+        "is-number@workspace:",
+      ]) {
+        expect(
+          flagged([
+            {
+              after: lock([`"is-number": ["${spec}", {}]`]),
+              before: lock([]),
+              path: "bun.lock",
+            },
+          ]),
+        ).toEqual(["new-dependency bun.lock", "new-dependency bun.lock"]);
+      }
+    });
+
+    it("finds a new package however the lockfile is laid out", () => {
+      expect(
+        flagged([
+          {
+            after: lock([
+              zod("4.0.0"),
+              '"is-odd":["is-odd@3.0.1","",{},"sha512-y"]',
+            ]),
+            before: lock([zod("4.0.0")]),
+            path: "bun.lock",
+          },
+        ]),
+      ).toEqual(["new-dependency bun.lock"]);
+    });
+
+    it("flags removing the lockfile", () => {
+      expect(
+        flagged([{ before: lock([zod("4.0.0")]), path: "bun.lock" }]),
+      ).toEqual(["new-dependency bun.lock"]);
+    });
+
+    it("flags a package new to the lockfile", () => {
+      expect(
+        flagged([
+          {
+            after: lock([
+              zod("4.0.0"),
+              '"@evil/pkg": ["@evil/pkg@1.0.0", "", {}, "sha512-y"]',
+            ]),
+            before: lock([zod("4.0.0")]),
+            path: "bun.lock",
+          },
+        ]),
+      ).toEqual(["new-dependency bun.lock"]);
+    });
+
+    it("names the new packages as what an approval covers, not the rest of the lockfile", () => {
+      const subject = (zodVersion: string) =>
+        supplyChainFindings([
+          {
+            after: lock([
+              zod(zodVersion),
+              '"@evil/pkg": ["@evil/pkg@1.0.0", "", {}, "sha512-y"]',
+            ]),
+            before: lock([zod("4.0.0")]),
+            path: "bun.lock",
+          },
+        ])[0]?.subject;
+      expect(subject("4.0.0")).toBe('["@evil/pkg"]');
+      expect(subject("4.1.0")).toBe(subject("4.0.0"));
+    });
+
+    it("passes a new version, and a new workspace package", () => {
+      expect(
+        flagged([
+          {
+            after: lock([
+              zod("4.1.0"),
+              '"@domicile-desktop/x": ["@domicile-desktop/x@workspace:platform/x"]',
+            ]),
+            before: lock([zod("4.0.0")]),
+            path: "bun.lock",
+          },
+        ]),
+      ).toEqual([]);
+    });
+  });
+
+  describe("Cargo.lock", () => {
+    const crate = (name: string, version: string, source?: string) =>
+      `[[package]]\nname = "${name}"\nversion = "${version}"\n${source === undefined ? "" : `source = "${source}"\n`}`;
+    const registry = "registry+https://github.com/rust-lang/crates.io-index";
+
+    it("flags a crate new to the lockfile, not a bump or a workspace crate", () => {
+      expect(
+        flagged([
+          {
+            after: [
+              crate("serde", "1.1.0", registry),
+              crate("domicile-new", "0.0.0"),
+            ].join("\n"),
+            before: crate("serde", "1.0.0", registry),
+            path: "Cargo.lock",
+          },
+        ]),
+      ).toEqual([]);
+      expect(
+        flagged([
+          {
+            after: [
+              crate("serde", "1.0.0", registry),
+              crate("evil", "0.1.0", "git+https://x.test/evil"),
+            ].join("\n"),
+            before: crate("serde", "1.0.0", registry),
+            path: "Cargo.lock",
+          },
+        ]),
+      ).toEqual(["new-dependency Cargo.lock"]);
+    });
+  });
+
+  it("flags trusted dependencies in package.json, not a workspace's own scripts", () => {
+    expect(
+      flagged([
+        {
+          after: json({ trustedDependencies: ["evil"] }),
+          before: json({}),
+          path: "package.json",
+        },
+        {
+          after: json({
+            scripts: { postinstall: "node x.js", test: "bun test" },
+          }),
+          before: json({ scripts: { test: "bun test" } }),
+          path: "b/package.json",
+        },
+        {
+          after: json({
+            dependencies: { zod: "^4" },
+            scripts: { test: "bun test --bail" },
+          }),
+          before: json({ scripts: { test: "bun test" } }),
+          path: "c/package.json",
+        },
+      ]),
+    ).toEqual(["install-script package.json"]);
+  });
+
+  it("flags a build script in Cargo.toml or a new build.rs", () => {
+    expect(
+      flagged([
+        {
+          after: '[package]\nname = "c"\nbuild = "gen.rs"\n',
+          before: '[package]\nname = "c"\n',
+          path: "c/Cargo.toml",
+        },
+        { after: "fn main() {}", path: "d/build.rs" },
+        {
+          after: "fn main() { x() }",
+          before: "fn main() {}",
+          path: "e/build.rs",
+        },
+        {
+          after: '[package]\nname = "f"\n[lib]\nproc_macro = true\n',
+          before: '[package]\nname = "f"\n',
+          path: "f/Cargo.toml",
+        },
+        {
+          after:
+            '[package]\nname = "g"\n[lib]\nproc-macro = false\ncrate-type = ["proc-macro"]\n',
+          before: '[package]\nname = "g"\n[lib]\nproc-macro = false\n',
+          path: "g/Cargo.toml",
+        },
+        {
+          after: '[project]\nname = "h"\nbuild = "b.rs"\n',
+          before: '[project]\nname = "h"\n',
+          path: "h/Cargo.toml",
+        },
+        {
+          after: '[package]\nname = "i"\nversion = "2.0.0"\n',
+          before: '[package]\nname = "i"\nversion = "1.0.0"\n',
+          path: "i/Cargo.toml",
+        },
+      ]),
+    ).toEqual([
+      "build-script c/Cargo.toml",
+      "build-script d/build.rs",
+      "build-script f/Cargo.toml",
+      "build-script g/Cargo.toml",
+      "build-script h/Cargo.toml",
+    ]);
+  });
+
+  it("flags a dependency renamed in Cargo.toml", () => {
+    expect(
+      flagged([
+        {
+          after:
+            '[package]\nname = "c"\n[target.x.dependencies]\nharmless = { package = "libc", version = "0.2" }\n',
+          before: '[package]\nname = "c"\n',
+          path: "c/Cargo.toml",
+        },
+        {
+          after: '[dependencies]\nlibc = "0.2.1"\n',
+          before: '[dependencies]\nlibc = "0.2"\n',
+          path: "d/Cargo.toml",
+        },
+      ]),
+    ).toEqual(["crate-rename c/Cargo.toml"]);
+  });
+
+  it("flags a flake input that is new, comes from somewhere else or moves to another revision", () => {
+    const lock = (nodes: Record<string, unknown>) =>
+      json({ nodes: { root: {}, ...nodes } });
+    const nixpkgs = {
+      original: { owner: "NixOS", repo: "nixpkgs", type: "github" },
+    };
+    expect(
+      flagged([
+        {
+          after: lock({
+            evil: { original: { owner: "x", repo: "y", type: "github" } },
+            nixpkgs: { ...nixpkgs, locked: { rev: "new" } },
+          }),
+          before: lock({ nixpkgs: { ...nixpkgs, locked: { rev: "old" } } }),
+          path: "flake.lock",
+        },
+        {
+          after: lock({ nixpkgs: { ...nixpkgs, locked: { rev: "newer" } } }),
+          before: lock({ nixpkgs }),
+          path: "same/flake.lock",
+        },
+      ]),
+    ).toEqual(["flake-input flake.lock", "flake-input same/flake.lock"]);
+  });
+
+  it("flags a flake input locked to another source under the same origin", () => {
+    const lock = (locked: object) =>
+      json({
+        nodes: {
+          nixpkgs: {
+            locked,
+            original: { owner: "NixOS", repo: "nixpkgs", type: "github" },
+          },
+          root: {},
+        },
+      });
+    const nixpkgs = {
+      owner: "NixOS",
+      repo: "nixpkgs",
+      rev: "a",
+      type: "github",
+    };
+    expect(
+      flagged([
+        {
+          after: lock({ ...nixpkgs, owner: "evil" }),
+          before: lock(nixpkgs),
+          path: "a/flake.lock",
+        },
+        {
+          after: lock({ ...nixpkgs, rev: "b" }),
+          before: lock(nixpkgs),
+          path: "b/flake.lock",
+        },
+        { after: lock(nixpkgs), before: lock(nixpkgs), path: "c/flake.lock" },
+      ]),
+    ).toEqual(["flake-input a/flake.lock", "flake-input b/flake.lock"]);
+  });
+
+  describe("Nix", () => {
+    const release = (tag: string) =>
+      `{ url = "https://github.com/cprussin/domicile-builds/releases/download/${tag}/e.tar.zst"; }`;
+
+    it("passes a download moved within the same project", () => {
+      expect(
+        flagged([
+          {
+            after: release("engine-s2"),
+            before: release("engine-s1"),
+            path: "e.nix",
+          },
+        ]),
+      ).toEqual([]);
+    });
+
+    it("flags a download from a new place, and a new fetcher or fixed-output derivation", () => {
+      expect(
+        flagged([
+          {
+            after:
+              '{ url = "https://github.com/someone-else/builds/releases/download/s2/e.tar.zst"; }',
+            before: release("engine-s1"),
+            path: "e.nix",
+          },
+          {
+            after: "{ a = pkgs.fetchurl { }; b = pkgs.fetchurl { }; }",
+            before: "{ a = pkgs.fetchurl { }; }",
+            path: "f.nix",
+          },
+          {
+            after:
+              '{ outputHashMode = "recursive"; outputHash = "sha256-b="; }',
+            before: '{ outputHash = "sha256-a="; }',
+            path: "g.nix",
+          },
+          {
+            after:
+              '{ outputHashMode = "recursive"; outputHash = "sha256-b="; }',
+            before:
+              '{ outputHashMode = "recursive"; outputHash = "sha256-a="; }',
+            path: "flake.nix",
+          },
+        ]),
+      ).toEqual(["nix-fetch e.nix", "nix-fetch f.nix", "nix-fetch g.nix"]);
+    });
+  });
+});

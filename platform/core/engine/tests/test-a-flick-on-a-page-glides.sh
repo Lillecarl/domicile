@@ -129,7 +129,8 @@ else
 fi
 
 if fling_before_stop ui/ozone/platform/wayland/host/wayland_event_source.cc \
-    "is_fling_active_ = true;" "SetScrollMetadata(stopped,"; then
+    "std::make_unique<FrameData>(event, base::NullCallback())" \
+    "SetScrollMetadata(stopped,"; then
   ok "nested, the glide starts before the scroll stop"
 else
   fail "nested, the glide starts before the scroll stop" \

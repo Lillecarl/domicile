@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01LWjcAM9vCo1cXxDgc7DtNy
  2 files changed, 78 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index 0c955f1..b82f793 100644
+index ba4bf4c..3de8088 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
 @@ -8,6 +8,7 @@
@@ -132,7 +132,7 @@ index 0c955f1..b82f793 100644
  bool RemoteFrameView::CanThrottleRendering() const {
    return IsHiddenForThrottling() || IsSubtreeThrottled() ||
           IsDisplayLockThrottled();
-@@ -522,6 +583,7 @@ uint32_t RemoteFrameView::CapturePaintPreview(const gfx::Rect& rect,
+@@ -530,6 +591,7 @@ uint32_t RemoteFrameView::CapturePaintPreview(const gfx::Rect& rect,
  
  void RemoteFrameView::Trace(Visitor* visitor) const {
    visitor->Trace(remote_frame_);
@@ -141,7 +141,7 @@ index 0c955f1..b82f793 100644
  
  mojom::blink::WebFeature RemoteFrameView::SvgFilterPaintedCounter() const {
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.h b/third_party/blink/renderer/core/frame/remote_frame_view.h
-index 4297ba1..2f78617 100644
+index 42bf0ca..2408a8c 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.h
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.h
 @@ -18,6 +18,7 @@
@@ -152,7 +152,7 @@ index 4297ba1..2f78617 100644
  #include "ui/gfx/geometry/rect.h"
  
  namespace cc {
-@@ -115,6 +116,10 @@ class CORE_EXPORT RemoteFrameView final
+@@ -117,6 +118,10 @@ class CORE_EXPORT RemoteFrameView final
    // animations.
    gfx::Rect ComputeCompositingRect() const;
  
@@ -163,7 +163,7 @@ index 4297ba1..2f78617 100644
    // The properties and handling of the cycle between RemoteFrame
    // and its RemoteFrameView corresponds to that between LocalFrame
    // and LocalFrameView. Please see the LocalFrameView::frame_ comment for
-@@ -126,6 +131,16 @@ class CORE_EXPORT RemoteFrameView final
+@@ -128,6 +133,16 @@ class CORE_EXPORT RemoteFrameView final
  
    std::optional<NaturalSizingInfo> natural_sizing_info_;
    bool needs_occlusion_tracking_ = false;

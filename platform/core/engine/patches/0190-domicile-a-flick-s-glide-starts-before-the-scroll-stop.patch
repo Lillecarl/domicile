@@ -26,11 +26,11 @@ soon after a flick went missing, on pages and native windows alike.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`.
 ---
- .../ozone/evdev/libinput_event_converter.cc   | 19 ++++++----
- .../wayland/host/wayland_event_source.cc      | 24 ++++++------
- .../wayland/host/wayland_pointer_unittest.cc  | 37 ++++++++++---------
- .../wayland_zwp_pointer_gestures_unittest.cc  | 18 ++++-----
- 4 files changed, 50 insertions(+), 48 deletions(-)
+ .../ozone/evdev/libinput_event_converter.cc   | 19 +++---
+ .../wayland/host/wayland_event_source.cc      | 24 ++++---
+ .../wayland/host/wayland_pointer_unittest.cc  | 62 +++++++++++++------
+ .../wayland_zwp_pointer_gestures_unittest.cc  | 18 +++---
+ 4 files changed, 73 insertions(+), 50 deletions(-)
 
 diff --git a/ui/events/ozone/evdev/libinput_event_converter.cc b/ui/events/ozone/evdev/libinput_event_converter.cc
 index 04e14e3..7393016 100644
@@ -68,10 +68,10 @@ index 04e14e3..7393016 100644
  
  void LibInputEventConverter::CancelFling(base::TimeTicks time) {
 diff --git a/ui/ozone/platform/wayland/host/wayland_event_source.cc b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-index b712072..5200c00 100644
+index dcdb29c..aa42c0d 100644
 --- a/ui/ozone/platform/wayland/host/wayland_event_source.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_event_source.cc
-@@ -1225,19 +1225,6 @@ void WaylandEventSource::ProcessPointerScrollData() {
+@@ -1310,19 +1310,6 @@ void WaylandEventSource::ProcessPointerScrollData() {
        pointer_scroll_data_->axis_source == WL_POINTER_AXIS_SOURCE_CONTINUOUS
            ? NativeScrollSource::kContinuous
            : NativeScrollSource::kFinger;
@@ -91,10 +91,10 @@ index b712072..5200c00 100644
    // Dispatch Fling event if pointer.axis_stop is notified and the recent
    // pointer.axis events meets the criteria to start fling scroll.
    if (pointer_scroll_data_->dx == 0 && pointer_scroll_data_->dy == 0 &&
-@@ -1253,6 +1240,17 @@ void WaylandEventSource::ProcessPointerScrollData() {
-     is_fling_active_ = true;
-     pointer_frames_.push_back(
-         std::make_unique<FrameData>(event, base::NullCallback()));
+@@ -1343,6 +1330,17 @@ void WaylandEventSource::ProcessPointerScrollData() {
+       pointer_frames_.push_back(
+           std::make_unique<FrameData>(event, base::NullCallback()));
+     }
 +    // A native client owns its kinetic scrolling, so it gets the axis stops
 +    // too. They follow the fling: the stop ends the browser's wheel scroll,
 +    // and a fling after it would find no page to glide.
@@ -106,14 +106,14 @@ index b712072..5200c00 100644
 +                      pointer_scroll_data_->native_axis_distance);
 +    pointer_frames_.push_back(
 +        std::make_unique<FrameData>(stopped, base::NullCallback()));
+     pointer_scroll_data_set_.clear();
    } else if (pointer_scroll_data_->axis_source) {
      if (*pointer_scroll_data_->axis_source == WL_POINTER_AXIS_SOURCE_WHEEL ||
-         *pointer_scroll_data_->axis_source ==
 diff --git a/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc b/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc
-index 589ebfb..834cc0f 100644
+index 1d1c9b1..8ca70b6 100644
 --- a/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_pointer_unittest.cc
-@@ -651,8 +651,8 @@ TEST_F(WaylandPointerTest, FlingVertical) {
+@@ -681,8 +681,8 @@ TEST_F(WaylandPointerTest, FlingVertical) {
        .Times(4)
        .WillOnce(CloneEvent(&event1))
        .WillOnce(CloneEvent(&event2))
@@ -124,7 +124,7 @@ index 589ebfb..834cc0f 100644
  
    // Send two axis events.
    for (int n = 0; n < 2; ++n) {
-@@ -678,7 +678,7 @@ TEST_F(WaylandPointerTest, FlingVertical) {
+@@ -708,7 +708,7 @@ TEST_F(WaylandPointerTest, FlingVertical) {
    ASSERT_TRUE(event2);
    ASSERT_TRUE(event2->IsScrollEvent());
  
@@ -133,7 +133,7 @@ index 589ebfb..834cc0f 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* scroll_event = event3->AsScrollEvent();
-@@ -703,8 +703,8 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
+@@ -733,8 +733,8 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
        .Times(4)
        .WillOnce(CloneEvent(&event1))
        .WillOnce(CloneEvent(&event2))
@@ -144,7 +144,7 @@ index 589ebfb..834cc0f 100644
  
    // Send two axis events.
    for (int n = 0; n < 2; ++n) {
-@@ -730,7 +730,7 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
+@@ -760,7 +760,7 @@ TEST_F(WaylandPointerTest, FlingHorizontal) {
    ASSERT_TRUE(event2);
    ASSERT_TRUE(event2->IsScrollEvent());
  
@@ -153,7 +153,7 @@ index 589ebfb..834cc0f 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* scroll_event = event3->AsScrollEvent();
-@@ -753,8 +753,8 @@ TEST_F(WaylandPointerTest, FlingCancel) {
+@@ -783,8 +783,8 @@ TEST_F(WaylandPointerTest, FlingCancel) {
        .Times(6)
        .WillOnce(CloneEvent(&event1))
        .WillOnce(CloneEvent(&event2))
@@ -163,7 +163,7 @@ index 589ebfb..834cc0f 100644
        .WillOnce(CloneEvent(&event4))
        .WillOnce(CloneEvent(&event5));
  
-@@ -796,7 +796,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
+@@ -826,7 +826,7 @@ TEST_F(WaylandPointerTest, FlingCancel) {
    ASSERT_TRUE(event2->IsScrollEvent());
    EXPECT_EQ(EventType::kScroll, event2->type());
  
@@ -172,7 +172,7 @@ index 589ebfb..834cc0f 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* fling_start_event = event3->AsScrollEvent();
-@@ -833,8 +833,8 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
+@@ -863,8 +863,8 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
        .Times(4)
        .WillOnce(CloneEvent(&event1))
        .WillOnce(CloneEvent(&event2))
@@ -183,7 +183,7 @@ index 589ebfb..834cc0f 100644
  
    // Send two axis events that notify scrolls both in vertical and horizontal.
    for (int n = 0; n < 2; ++n) {
-@@ -859,7 +859,7 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
+@@ -889,7 +889,7 @@ TEST_F(WaylandPointerTest, FlingDiagonal) {
    ASSERT_TRUE(event2);
    ASSERT_TRUE(event2->IsScrollEvent());
  
@@ -192,7 +192,7 @@ index 589ebfb..834cc0f 100644
    ASSERT_TRUE(event3);
    ASSERT_TRUE(event3->IsScrollEvent());
    auto* scroll_event = event3->AsScrollEvent();
-@@ -888,13 +888,13 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
+@@ -918,13 +918,13 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
    std::unique_ptr<Event> event;
    EXPECT_CALL(delegate_, DispatchEvent(_))
        .Times(2)
@@ -209,7 +209,7 @@ index 589ebfb..834cc0f 100644
    ASSERT_TRUE(event);
    ASSERT_TRUE(event->IsScrollEvent());
    auto* scroll_event = event->AsScrollEvent();
-@@ -910,7 +910,7 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
+@@ -940,7 +940,7 @@ TEST_F(WaylandPointerTest, FlingVelocityWithoutLeadingAxis) {
  TEST_F(WaylandPointerTest, FrameTargetUseAfterFreeOnSyncWindowClose) {
    SendEnter(50, 50);
  
@@ -218,7 +218,7 @@ index 589ebfb..834cc0f 100644
    // sets is_fling_active_=true so the next finger-scroll frame will queue 2
    // events (FlingCancel + Scroll).
    SendAxisStopEvents();
-@@ -951,8 +951,8 @@ TEST_F(WaylandPointerTest, FlingVelocityWithSingleLeadingAxis) {
+@@ -981,8 +981,8 @@ TEST_F(WaylandPointerTest, FlingVelocityWithSingleLeadingAxis) {
    EXPECT_CALL(delegate_, DispatchEvent(_))
        .Times(3)
        .WillOnce(CloneEvent(&event1))
@@ -229,7 +229,7 @@ index 589ebfb..834cc0f 100644
  
    // Send a single axis event.
    PostToServerAndWait([](wl::TestWaylandServerThread* server) {
-@@ -966,7 +966,8 @@ TEST_F(WaylandPointerTest, FlingVelocityWithSingleLeadingAxis) {
+@@ -996,7 +996,8 @@ TEST_F(WaylandPointerTest, FlingVelocityWithSingleLeadingAxis) {
    // to be recognised.
    task_environment_.FastForwardBy(base::Milliseconds(1));
  
@@ -239,6 +239,55 @@ index 589ebfb..834cc0f 100644
    SendAxisStopEvents();
    ASSERT_TRUE(event1);
    ASSERT_TRUE(event1->IsScrollEvent());
+@@ -1045,13 +1046,17 @@ TEST_F(WaylandPointerTest, NoFlingAfterPauseBeforeLift) {
+   task_environment_.FastForwardBy(base::Milliseconds(1));
+   SendAxisStopEvents();
+ 
+-  ASSERT_EQ(4u, events.size());
++  // Domicile: the native stop follows the fling start.
++  ASSERT_EQ(5u, events.size());
+   ASSERT_TRUE(events[3]->IsScrollEvent());
+   auto* fling_start = events[3]->AsScrollEvent();
+   EXPECT_EQ(EventType::kScrollFlingStart, fling_start->type());
+   // Only the slight movement after the pause counts; the fast scroll before it
+   // would give a velocity of about 100000.
+   EXPECT_GT(100.0f, std::abs(fling_start->y_offset()));
++  ASSERT_TRUE(events[4]->IsScrollEvent());
++  EXPECT_EQ(EventType::kScroll, events[4]->type());
++  EXPECT_EQ(0.0f, events[4]->AsScrollEvent()->y_offset());
+ }
+ 
+ // KWin 5.27 sends the axis_stop events of the two axes in separate frames. This
+@@ -1084,11 +1089,28 @@ TEST_F(WaylandPointerTest, FlingWithAxisStopInSeparateFrames) {
+     });
+   }
+ 
+-  ASSERT_EQ(3u, events.size());
++  // Domicile: each axis stop also goes to native clients, after the one fling
++  // start.
++  ASSERT_EQ(5u, events.size());
+   ASSERT_TRUE(events[2]->IsScrollEvent());
+   auto* fling_start = events[2]->AsScrollEvent();
+   EXPECT_EQ(EventType::kScrollFlingStart, fling_start->type());
+   EXPECT_GT(0.0f, fling_start->y_offset());
++  for (size_t i : {3u, 4u}) {
++    ASSERT_TRUE(events[i]->IsScrollEvent());
++    const auto* stop = events[i]->AsScrollEvent();
++    EXPECT_EQ(EventType::kScroll, stop->type());
++    EXPECT_EQ(0.0f, stop->x_offset());
++    EXPECT_EQ(0.0f, stop->y_offset());
++  }
++  const auto first = GetScrollMetadata(*events[3]->AsScrollEvent(),
++                                       NativeScrollSource::kWheel);
++  const auto second = GetScrollMetadata(*events[4]->AsScrollEvent(),
++                                        NativeScrollSource::kWheel);
++  EXPECT_TRUE(first.stop_x);
++  EXPECT_FALSE(first.stop_y);
++  EXPECT_FALSE(second.stop_x);
++  EXPECT_TRUE(second.stop_y);
+ }
+ 
+ }  // namespace ui
 diff --git a/ui/ozone/platform/wayland/host/wayland_zwp_pointer_gestures_unittest.cc b/ui/ozone/platform/wayland/host/wayland_zwp_pointer_gestures_unittest.cc
 index 28b62fb..f4d0f11 100644
 --- a/ui/ozone/platform/wayland/host/wayland_zwp_pointer_gestures_unittest.cc

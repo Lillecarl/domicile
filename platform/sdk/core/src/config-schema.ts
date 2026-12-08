@@ -79,6 +79,11 @@ export const browserConfigSchema = z.strictObject({
       "https://easylist.to/easylist/easylist.txt",
       "https://easylist.to/easylist/easyprivacy.txt",
       "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+      "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+      "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+      "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+      "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+      "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext#hosts-only",
     ]),
   block_rules: z.array(z.string()).prefault([]),
   cookie_banner_lists: z
@@ -599,6 +604,11 @@ export const configSchema = z.strictObject({
       "https://easylist.to/easylist/easylist.txt",
       "https://easylist.to/easylist/easyprivacy.txt",
       "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+      "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+      "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+      "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+      "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+      "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext#hosts-only",
     ],
     block_rules: [],
     cookie_banner_lists: [

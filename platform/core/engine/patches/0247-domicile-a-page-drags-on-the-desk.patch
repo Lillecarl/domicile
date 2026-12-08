@@ -37,10 +37,10 @@ job builds it on `crux`.
  4 files changed, 25 insertions(+), 3 deletions(-)
 
 diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
-index 7e3d6be..b694296 100644
+index 2891667..6d7c17c 100644
 --- a/ui/views/BUILD.gn
 +++ b/ui/views/BUILD.gn
-@@ -948,7 +948,11 @@ component("views") {
+@@ -951,7 +951,11 @@ component("views") {
          "widget/desktop_aura/desktop_screen_position_client.cc",
          "widget/desktop_aura/desktop_window_tree_host.cc",
        ]
@@ -78,10 +78,10 @@ index 03f0a87..8b0f465 100644
    if (!window) {
      ResetDragDropTarget();
 diff --git a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc b/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc
-index 83aae7b..0456a41 100644
+index d9e267b..d2873c0 100644
 --- a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc
 +++ b/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc
-@@ -397,6 +397,16 @@ DesktopWindowTreeHostPlatform::CreateTooltip() {
+@@ -372,6 +372,16 @@ DesktopWindowTreeHostPlatform::CreateTooltip() {
  std::unique_ptr<aura::client::DragDropClient>
  DesktopWindowTreeHostPlatform::CreateDragDropClient() {
    ui::WmDragHandler* drag_handler = ui::GetWmDragHandler(*(platform_window()));
@@ -99,7 +99,7 @@ index 83aae7b..0456a41 100644
  #if BUILDFLAG(IS_LINUX)
        std::make_unique<DesktopDragDropClientOzoneLinux>(window(), drag_handler);
 diff --git a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h b/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h
-index 675393f..92aade0 100644
+index eab4205..ba887c9 100644
 --- a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h
 +++ b/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h
 @@ -23,6 +23,7 @@
@@ -110,7 +110,7 @@ index 675393f..92aade0 100644
  #include "ui/views/widget/desktop_aura/window_move_client_platform.h"
  
  namespace ui {
-@@ -302,6 +303,11 @@ class VIEWS_EXPORT DesktopWindowTreeHostPlatform
+@@ -295,6 +296,11 @@ class VIEWS_EXPORT DesktopWindowTreeHostPlatform
  
    std::unique_ptr<ui::ExternalBeginFrameAdapter> begin_frame_adapter_;
  

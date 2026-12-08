@@ -5,7 +5,7 @@ a chrome. Each line is one message, byte for byte as the compositor
 writes it.
 
 Rust defines these messages. `protocol.schema.json` is their JSON Schema, from
-which the e2e harness's Zod schemas (`test/harnesses/e2e/src/wire.ts`) are
+which the e2e harness's Zod schemas (`tools/testing/harnesses/e2e/src/wire.ts`) are
 generated. Both sides test against this file too, so a generator bug can't
 slip through: `chrome-socket.ts` silently drops any message its schema
 rejects.
@@ -35,7 +35,7 @@ What `domicile_protocol::wire_schema()` derives, a line either way.
 - **`platform/core/protocol/tests/wire.rs`**: checks that Rust writes each
   line byte for byte. This catches details a value comparison misses, like
   `800.0` vs `800`, or `"size":null` vs an absent key.
-- **`test/harnesses/e2e/src/wire-fixture.test.ts`**: checks that the e2e
+- **`tools/testing/harnesses/e2e/src/wire-fixture.test.ts`**: checks that the e2e
   harness's generated Zod schemas parse each line.
 
 ## Rules the tests enforce

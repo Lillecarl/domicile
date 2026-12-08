@@ -16,10 +16,10 @@ job builds it on `crux`.
  1 file changed, 5 insertions(+)
 
 diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
-index 33401c9d63b78..79d1d22315e69 100644
+index 9baf3e1..09ca4ab 100644
 --- a/third_party/blink/renderer/core/BUILD.gn
 +++ b/third_party/blink/renderer/core/BUILD.gn
-@@ -421,6 +421,11 @@ component("core") {
+@@ -420,6 +420,11 @@ component("core") {
      # reads of it. See frame/domicile_device_details.h.
      "//components/domicile:device_details",
  

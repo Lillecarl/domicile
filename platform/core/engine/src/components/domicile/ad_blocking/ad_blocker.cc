@@ -448,6 +448,49 @@ std::optional<std::string> AdBlocker::IncludedFrom(std::string_view list,
       .value();
 }
 
+namespace {
+
+constexpr std::string_view kHostsOnly = "#hosts-only";
+
+bool IsHost(std::string_view host) {
+  if (host.empty()) {
+    return false;
+  }
+  for (std::string_view label : base::SplitStringPiece(
+           host, ".", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL)) {
+    if (label.empty() || !std::ranges::all_of(label, [](char c) {
+          return base::IsAsciiLower(c) || base::IsAsciiDigit(c) || c == '-' ||
+                 c == '_';
+        })) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
+// static
+bool AdBlocker::IsHostsOnly(std::string_view list) {
+  return base::StartsWith(list, "https://") && base::EndsWith(list, kHostsOnly);
+}
+
+// static
+std::string AdBlocker::HostsOnly(std::string_view text) {
+  std::string kept;
+  for (std::string_view line : base::SplitStringPiece(
+           text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+    if (line.size() < 3 || !base::StartsWith(line, "||") ||
+        !base::EndsWith(line, "^") ||
+        !IsHost(line.substr(2, line.size() - 3))) {
+      continue;
+    }
+    kept.append(line);
+    kept.push_back('\n');
+  }
+  return kept;
+}
+
 std::string AdBlocker::Assembled(
     std::string_view text,
     const std::map<std::string, std::string>& included) {

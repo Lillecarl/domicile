@@ -74,22 +74,22 @@ in the series touches either file, so each pre-image is the pin's and
 each post-image is the pin's file with these lines in it.
 ---
  .../wayland/host/wayland_toplevel_window.cc   | 82 +++++++++++++++++++
- .../wayland/host/wayland_toplevel_window.h    | 13 +++
- 2 files changed, 95 insertions(+)
+ .../wayland/host/wayland_toplevel_window.h    | 12 +++
+ 2 files changed, 94 insertions(+)
 
 diff --git a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
-index 8c6f2f6..dfdab5f 100644
+index d38435f..99da2ab 100644
 --- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
 +++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
-@@ -9,6 +9,7 @@
- #include <string>
+@@ -10,6 +10,7 @@
  #include <vector>
  
+ #include "base/functional/bind.h"
 +#include "base/command_line.h"
  #include "base/logging.h"
  #include "base/nix/xdg_util.h"
  #include "base/numerics/safe_conversions.h"
-@@ -31,9 +32,11 @@
+@@ -35,9 +36,11 @@
  #include "ui/ozone/platform/wayland/host/wayland_data_drag_controller.h"
  #include "ui/ozone/platform/wayland/host/wayland_event_source.h"
  #include "ui/ozone/platform/wayland/host/wayland_frame_manager.h"
@@ -101,7 +101,7 @@ index 8c6f2f6..dfdab5f 100644
  #include "ui/ozone/platform/wayland/host/wayland_window.h"
  #include "ui/ozone/platform/wayland/host/wayland_window_drag_controller.h"
  #include "ui/ozone/platform/wayland/host/wayland_zwp_pointer_constraints.h"
-@@ -49,6 +52,18 @@ namespace ui {
+@@ -53,6 +56,18 @@ namespace ui {
  
  namespace {
  
@@ -120,7 +120,7 @@ index 8c6f2f6..dfdab5f 100644
  bool ShouldSetBounds(PlatformWindowState state) {
    return state == PlatformWindowState::kNormal;
  }
-@@ -240,6 +255,9 @@ void WaylandToplevelWindow::HideNow() {
+@@ -270,6 +285,9 @@ void WaylandToplevelWindow::HideNow() {
    ClearPendingBoundsSync();
    toplevel_session_.reset();
    appmenu_.reset();
@@ -129,11 +129,11 @@ index 8c6f2f6..dfdab5f 100644
 +  shortcuts_inhibitor_.reset();
  
    WaylandWindow::Hide();
-   ClearInFlightRequestsSerial();
-@@ -1405,6 +1423,70 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
-   // This method should be called after the XDG surface is initialized.
+   if (!weak_this) {
+@@ -1627,6 +1645,70 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
    CHECK(xdg_toplevel_, base::NotFatalUntil::M163);
    TryAnnounceAppmenu();
+   TryAnnounceGtkApplicationDBusProperties();
 +  InhibitHostKeyboardShortcuts();
 +}
 +
@@ -202,10 +202,10 @@ index 8c6f2f6..dfdab5f 100644
  
  void WaylandToplevelWindow::OnDecorationModeChanged() {
 diff --git a/ui/ozone/platform/wayland/host/wayland_toplevel_window.h b/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
-index a6c3738..c1c7705 100644
+index 48ed44d..2e0869f 100644
 --- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
 +++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
-@@ -262,6 +262,11 @@ class WaylandToplevelWindow : public WaylandWindow,
+@@ -288,6 +288,11 @@ class WaylandToplevelWindow : public WaylandWindow,
    // available.
    void SetUpShellIntegration();
  
@@ -217,10 +217,10 @@ index a6c3738..c1c7705 100644
    // Sets decoration mode for a window.
    void OnDecorationModeChanged();
  
-@@ -367,6 +372,14 @@ class WaylandToplevelWindow : public WaylandWindow,
-   std::string appmenu_service_name_;
-   std::string appmenu_object_path_;
- 
+@@ -425,6 +430,13 @@ class WaylandToplevelWindow : public WaylandWindow,
+   std::unique_ptr<GtkSurface1> gtk_surface1_;
+   std::string gtk_unique_bus_name_;
+   std::string gtk_application_object_path_;
 +  // Domicile: held for exactly as long as this window is mapped. Destroying it
 +  // is what hands the host compositor its shortcuts back, so it is reset in
 +  // Hide() beside appmenu_ above -- Show() builds a fresh xdg_toplevel and runs
@@ -228,7 +228,6 @@ index a6c3738..c1c7705 100644
 +  // seat that already have one is a protocol error the compositor answers by
 +  // dropping the connection.
 +  wl::Object<zwp_keyboard_shortcuts_inhibitor_v1> shortcuts_inhibitor_;
-+
+ 
    base::WeakPtrFactory<WaylandToplevelWindow> weak_ptr_factory_{this};
  };
- 

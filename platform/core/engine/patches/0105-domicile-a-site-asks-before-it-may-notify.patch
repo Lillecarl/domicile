@@ -29,10 +29,10 @@ job builds it on `crux`.
  4 files changed, 22 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 2a8f8b5..86df428 100644
+index e4ce762..b5707d6 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
-@@ -1652,14 +1652,12 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+@@ -1673,14 +1673,12 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
    // And every <webview> a tab of one window, to chrome.tabs, before an
    // extension's first call can ask.
    domicile::StartDesk(profile);
@@ -52,7 +52,7 @@ index 2a8f8b5..86df428 100644
    for (auto& chrome_extra_part : chrome_extra_parts_) {
      chrome_extra_part->PostProfileInit(profile, is_initial_profile);
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index 3ad497b..3a220f9 100644
+index d822e42..bea642c 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
 @@ -207,6 +207,10 @@ source_set("impl") {
@@ -94,10 +94,10 @@ index a2b8508..5ee2163 100644
    // Extensions can declare the "notifications" permission in their manifest
    // that also grant permission to use the Web Notification API.
 diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-index c9dec3c..1de62d5 100644
+index 21710d2..1008abe 100644
 --- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
 +++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-@@ -345,7 +345,11 @@ bool ShouldMarkPersistentNotificationsAsCritical(
+@@ -355,7 +355,11 @@ bool ShouldMarkPersistentNotificationsAsCritical(
    // For this reason, mark a notification that should not time out as
    // critical unless on KDE Plasma or Raspberry Pi (wf-panel-pi), which follow
    // the notification spec.

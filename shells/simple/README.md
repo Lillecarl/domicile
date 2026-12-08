@@ -87,4 +87,4 @@ bun run turbo test --filter @domicile-desktop/shell-simple
 
 Runs the type check, unit tests and Vite build. `Shell.test.tsx` renders the
 shell in happy-dom with a fake Domicile client, via
-[`@domicile-desktop/test-support`](../../test/support/README.md).
+[`@domicile-desktop/test-support`](../../tools/testing/support/README.md).

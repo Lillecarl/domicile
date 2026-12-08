@@ -70,10 +70,10 @@ index 80b02a4..5ca71fb 100644
                     std::unique_ptr<display::DisplaySnapshot>* out);
  };
 diff --git a/ui/display/types/display_snapshot.cc b/ui/display/types/display_snapshot.cc
-index 5dff7d6..0cb5924 100644
+index fbb4f4f..d1d8ea9 100644
 --- a/ui/display/types/display_snapshot.cc
 +++ b/ui/display/types/display_snapshot.cc
-@@ -128,6 +128,7 @@ std::unique_ptr<DisplaySnapshot> DisplaySnapshot::Clone() const {
+@@ -135,6 +135,7 @@ std::unique_ptr<DisplaySnapshot> DisplaySnapshot::CloneWithIds(
    // cloned).
    clone->set_current_mode(current_mode_);
    clone->set_domicile_connector(domicile_connector_);
@@ -82,10 +82,10 @@ index 5dff7d6..0cb5924 100644
    return clone;
  }
 diff --git a/ui/display/types/display_snapshot.h b/ui/display/types/display_snapshot.h
-index 0f6e828..5c60e32 100644
+index 34c8806..d8b46d0 100644
 --- a/ui/display/types/display_snapshot.h
 +++ b/ui/display/types/display_snapshot.h
-@@ -151,6 +151,12 @@ class DISPLAY_TYPES_EXPORT DisplaySnapshot {
+@@ -153,6 +153,12 @@ class DISPLAY_TYPES_EXPORT DisplaySnapshot {
    void set_domicile_connector(const std::string& connector) {
      domicile_connector_ = connector;
    }
@@ -98,7 +98,7 @@ index 0f6e828..5c60e32 100644
  
    // Clones display state.
    std::unique_ptr<DisplaySnapshot> Clone() const;
-@@ -293,6 +299,8 @@ class DISPLAY_TYPES_EXPORT DisplaySnapshot {
+@@ -303,6 +309,8 @@ class DISPLAY_TYPES_EXPORT DisplaySnapshot {
  
    // DOMICILE: see `domicile_connector()`.
    std::string domicile_connector_;
@@ -108,7 +108,7 @@ index 0f6e828..5c60e32 100644
  
  }  // namespace display
 diff --git a/ui/ozone/platform/drm/common/drm_util.cc b/ui/ozone/platform/drm/common/drm_util.cc
-index b40938b..8dac48d 100644
+index d70d7eb..a7f5612 100644
 --- a/ui/ozone/platform/drm/common/drm_util.cc
 +++ b/ui/ozone/platform/drm/common/drm_util.cc
 @@ -630,6 +630,24 @@ bool IsVrrCapable(const DrmWrapper& drm, drmModeConnector* connector) {
@@ -136,7 +136,7 @@ index b40938b..8dac48d 100644
  bool IsVrrEnabled(const DrmWrapper& drm, drmModeCrtc* crtc) {
    ScopedDrmObjectPropertyPtr crtc_props =
        drm.GetObjectProperties(crtc->crtc_id, DRM_MODE_OBJECT_CRTC);
-@@ -1025,6 +1043,9 @@ std::unique_ptr<display::DisplaySnapshot> CreateDisplaySnapshot(
+@@ -1032,6 +1050,9 @@ std::unique_ptr<display::DisplaySnapshot> CreateDisplaySnapshot(
    // names a monitor with no EDID name after it.
    snapshot->set_domicile_connector(ConnectorName(
        info->connector()->connector_type, info->connector()->connector_type_id));
@@ -180,10 +180,10 @@ index bcf1a98..2774864 100644
    // ui/events/ozone/evdev/domicile/typing_guard.h.
    std::optional<bool> GetDomicileDisableWhileTyping() const override {
 diff --git a/ui/ozone/public/ozone_platform.cc b/ui/ozone/public/ozone_platform.cc
-index eabb873..e3a17b7 100644
+index 02ffd96..f3f8928 100644
 --- a/ui/ozone/public/ozone_platform.cc
 +++ b/ui/ozone/public/ozone_platform.cc
-@@ -136,6 +136,11 @@ base::flat_map<int64_t, std::string> OzonePlatform::GetDomicileConnectors()
+@@ -135,6 +135,11 @@ base::flat_map<int64_t, std::string> OzonePlatform::GetDomicileConnectors()
    return {};
  }
  
@@ -196,7 +196,7 @@ index eabb873..e3a17b7 100644
    return std::nullopt;
  }
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index c1ce244..1db3c04 100644
+index ce3f2e4..a658259 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
 @@ -123,13 +123,14 @@ struct DomicileVirtualDisplay {

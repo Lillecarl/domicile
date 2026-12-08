@@ -94,6 +94,9 @@ export const Shell = async (root, domicile) => {
 - Spawned programs are found on the compositor's `PATH`. The distribution
   packages recommend `pactl`, `parec` and `curl`; the Nix package appends
   them to `PATH`, so a user's own copies win.
+- A spawned program leads its own session, with no controlling terminal, so
+  one that prompts on a terminal, as `git` does, fails rather than stopping
+  the compositor. `kill` reaches everything it started.
 - A reload starts every library from nothing: each reads its state again, so a
   readout is empty until its first reply.
 - A compositor restart keeps the page. A call it had open fails

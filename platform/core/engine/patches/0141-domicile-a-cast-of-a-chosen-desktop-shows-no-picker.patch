@@ -19,7 +19,7 @@ job builds it on `crux`.
  1 file changed, 11 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/media/router/mojo/media_router_desktop.cc b/chrome/browser/media/router/mojo/media_router_desktop.cc
-index c8825f6..64aa839 100644
+index 314bf0d..a183048 100644
 --- a/chrome/browser/media/router/mojo/media_router_desktop.cc
 +++ b/chrome/browser/media/router/mojo/media_router_desktop.cc
 @@ -239,7 +239,17 @@ void MediaRouterDesktop::CreateRoute(const MediaSource::Id& source_id,

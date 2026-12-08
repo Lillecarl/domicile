@@ -1,0 +1,26 @@
+# Copyright 2026 Connor Prussin
+# SPDX-License-Identifier: MIT
+
+# When a frame sink that gets no begin frames says so. Linked from
+# //components/viz/service, which makes GN load this file; tested from
+# //components/domicile:unit_tests.
+source_set("starvation") {
+  sources = [
+    "starvation.cc",
+    "starvation.h",
+  ]
+
+  public_deps = [ "//base" ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+
+  sources = [ "starvation_unittest.cc" ]
+
+  deps = [
+    ":starvation",
+    "//base",
+    "//testing/gtest",
+  ]
+}

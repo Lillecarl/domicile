@@ -341,18 +341,40 @@ export const runCommandSync = (
   [program, ...args]: readonly string[],
   options: RunOptions,
 ): Ran =>
+  // Each start spells its options out, so the reader sees they set no
+  // `PATH` that would pick another file for the program's name.
   ranSync((streams) => {
     switch (program) {
       case "domicile":
-        return Bun.spawnSync(["domicile", ...args], streams);
+        return Bun.spawnSync(["domicile", ...args], {
+          stderr: streams.stderr,
+          stdin: streams.stdin,
+          stdout: streams.stdout,
+        });
       case "wl-copy":
-        return Bun.spawnSync(["wl-copy", ...args], streams);
+        return Bun.spawnSync(["wl-copy", ...args], {
+          stderr: streams.stderr,
+          stdin: streams.stdin,
+          stdout: streams.stdout,
+        });
       case "wl-paste":
-        return Bun.spawnSync(["wl-paste", ...args], streams);
+        return Bun.spawnSync(["wl-paste", ...args], {
+          stderr: streams.stderr,
+          stdin: streams.stdin,
+          stdout: streams.stdout,
+        });
       case "xdg-mime":
-        return Bun.spawnSync(["xdg-mime", ...args], streams);
+        return Bun.spawnSync(["xdg-mime", ...args], {
+          stderr: streams.stderr,
+          stdin: streams.stdin,
+          stdout: streams.stdout,
+        });
       case "xdg-settings":
-        return Bun.spawnSync(["xdg-settings", ...args], streams);
+        return Bun.spawnSync(["xdg-settings", ...args], {
+          stderr: streams.stderr,
+          stdin: streams.stdin,
+          stdout: streams.stdout,
+        });
       default:
         throw refused(program);
     }

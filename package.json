@@ -1,10 +1,12 @@
 {
   "catalog": {
+    "@babel/parser": "~7.28.3",
     "@base-ui/react": "^1.9.0",
     "@biomejs/biome": "^2.6.8",
     "@changesets/cli": "^3.0.3",
     "@cprussin/option-result": "^2.0.1",
     "@cprussin/tsconfig": "^5.0.0",
+    "@endo/module-source": "^1.5.0",
     "@happy-dom/global-registrator": "^21.0.4",
     "@pandacss/dev": "^2.6.0",
     "@pandacss/preset-base": "^2.6.0",
@@ -33,11 +35,12 @@
     "mdast-util-gfm": "^3.1.0",
     "micromark-extension-gfm": "^3.0.0",
     "next": "^16.4.6",
-    "oxc-parser": "^0.159.0",
+    "oxc-parser": "^0.160.0",
     "playwright": "^1.65.1",
     "postcss": "^8.5.33",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "ses": "^2.3.0",
     "storybook": "^10.6.7",
     "sucrase": "^3.35.1",
     "tree-sitter-cpp": "^0.23.4",
@@ -58,7 +61,10 @@
   },
   "license": "MIT",
   "name": "domicile-monorepo",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
+  "patchedDependencies": {
+    "@endo/module-source@1.5.0": "patches/@endo%2Fmodule-source@1.5.0.patch"
+  },
   "policy": {
     "eval": {
       "import( pathToFileURL(redirectsAt).href )": {
@@ -98,8 +104,8 @@
     "shells/simple",
     "shells/splash",
     "site",
-    "test/*",
-    "test/harnesses/*",
-    "tools/*"
+    "tools/*",
+    "tools/testing/*",
+    "tools/testing/harnesses/*"
   ]
 }

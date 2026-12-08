@@ -71,9 +71,9 @@ an unsolicited inbound one all work. What does not yet exist is the other 27
 protocol members, and shellDocument still lives in TypeScript.
 ---
  chrome/browser/BUILD.gn                       |  8 +++
- .../chrome_browser_interface_binders.cc       | 40 ++++++++++++
+ .../chrome_browser_interface_binders.cc       | 40 +++++++++++
  chrome/browser/chrome_browser_main.cc         | 12 ++++
- .../browser/chrome_content_browser_client.cc  | 64 +++++++++++++++++++
+ .../browser/chrome_content_browser_client.cc  | 66 +++++++++++++++++++
  chrome/browser/profiles/profile_io_data.cc    |  8 +++
  .../ui/startup/startup_browser_creator.cc     | 28 ++++++--
  chrome/browser/ui/startup/url_util.cc         | 15 ++++-
@@ -83,14 +83,14 @@ protocol members, and shellDocument still lives in TypeScript.
  .../renderer/bindings/idl_in_modules.gni      |  4 ++
  .../core/events/event_target_names.json5      |  2 +
  third_party/blink/renderer/modules/BUILD.gn   |  1 +
- .../platform/runtime_enabled_features.json5   | 18 ++++++
- 14 files changed, 216 insertions(+), 5 deletions(-)
+ .../platform/runtime_enabled_features.json5   | 18 +++++
+ 14 files changed, 218 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index fef22e7..cb4fc50 100644
+index 1e19865..fe0fd2b 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -2714,6 +2714,14 @@ source_set("browser") {
+@@ -2747,6 +2747,14 @@ source_set("browser") {
      "//components/crash/core/app",
      "//components/device_event_log",
      "//components/domain_reliability",
@@ -106,7 +106,7 @@ index fef22e7..cb4fc50 100644
      "//components/embedder_support:user_agent",
      "//components/enterprise/net/content",
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 4b8785a..6e77240 100644
+index a4266c7..cf7e80c 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -4,6 +4,11 @@
@@ -121,7 +121,7 @@ index 4b8785a..6e77240 100644
  #include <utility>
  
  #include "base/feature_list.h"
-@@ -524,6 +529,41 @@ void PopulateChromeFrameBinders(
+@@ -541,6 +546,41 @@ void PopulateChromeFrameBinders(
    if (render_frame_host->GetProcess()->IsPrivileged()) {
      map->Add<pwc::mojom::PrivilegedBridge>(&pwc::BindPrivilegedBridge);
    }
@@ -164,7 +164,7 @@ index 4b8785a..6e77240 100644
  
    map->Add<blink::mojom::ScriptToolHost>(
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 7b2ff46..0798370 100644
+index 7d56475..43284c6 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -4,6 +4,8 @@
@@ -176,7 +176,7 @@ index 7b2ff46..0798370 100644
  #include <memory>
  #include <string>
  #include <string_view>
-@@ -1760,6 +1762,16 @@ void ChromeBrowserMainParts::PreBrowserStart() {
+@@ -1777,6 +1779,16 @@ void ChromeBrowserMainParts::PreBrowserStart() {
  
  void ChromeBrowserMainParts::PostBrowserStart() {
    TRACE_EVENT0("startup", "ChromeBrowserMainParts::PostBrowserStart");
@@ -194,7 +194,7 @@ index 7b2ff46..0798370 100644
      chrome_extra_part->PostBrowserStart();
    }
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 67fef1e..647e4b2 100644
+index d908a4f..ad03972 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,10 @@
@@ -208,10 +208,12 @@ index 67fef1e..647e4b2 100644
  #include <algorithm>
  #include <iterator>
  #include <map>
-@@ -2586,6 +2590,25 @@ void ChromeContentBrowserClient::SiteInstanceGotProcessAndSite(
+@@ -2730,6 +2734,27 @@ void ChromeContentBrowserClient::SiteInstanceGotProcessAndSite(
+     return;
+   }
  
-   const GURL& site_url =
-       site_instance->GetSecurityPrincipal().GetDeprecatedSiteURL();
++  const GURL& site_url =
++      site_instance->GetSecurityPrincipal().GetDeprecatedSiteURL();
 +
 +  // Domicile's engine fork. A renderer hosting the shell has to be allowed to
 +  // request its own subresources: domicile:// is deliberately not web-safe, so
@@ -231,10 +233,10 @@ index 67fef1e..647e4b2 100644
 +        domicile::kDomicileScheme);
 +  }
 +
-   if (search::IsNTPURL(site_url)) {
+   if (search::IsNTPSecurityPrincipal(site_instance->GetSecurityPrincipal())) {
      site_instance->GetProcess()->SetUserData(search::kIsNTPProcessKey,
                                               std::make_unique<NTPUserData>());
-@@ -6407,10 +6430,39 @@ ChromeContentBrowserClient::CreateURLLoaderThrottlesForKeepAlive(
+@@ -6562,10 +6587,39 @@ ChromeContentBrowserClient::CreateURLLoaderThrottlesForKeepAlive(
    return result;
  }
  
@@ -274,7 +276,7 @@ index 67fef1e..647e4b2 100644
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE) || BUILDFLAG(IS_CHROMEOS) || \
      !BUILDFLAG(IS_ANDROID)
    content::WebContents* web_contents =
-@@ -6815,6 +6867,18 @@ void ChromeContentBrowserClient::
+@@ -6970,6 +7024,18 @@ void ChromeContentBrowserClient::
          int render_frame_id,
          const std::optional<url::Origin>& request_initiator_origin,
          NonNetworkURLLoaderFactoryMap* factories) {
@@ -320,7 +322,7 @@ index bc36eda..9d66016 100644
      BUILDFLAG(IS_CHROMEOS)
        webapps::kIsolatedAppScheme,
 diff --git a/chrome/browser/ui/startup/startup_browser_creator.cc b/chrome/browser/ui/startup/startup_browser_creator.cc
-index f1ddc81..8d1fdbe 100644
+index e9687f7..eb9f7a6 100644
 --- a/chrome/browser/ui/startup/startup_browser_creator.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator.cc
 @@ -4,6 +4,8 @@
@@ -332,7 +334,7 @@ index f1ddc81..8d1fdbe 100644
  #include <stddef.h>
  
  #include <optional>
-@@ -446,15 +448,33 @@ bool MaybeLaunchAppShortcutWindow(const base::CommandLine& command_line,
+@@ -449,15 +451,33 @@ bool MaybeLaunchAppShortcutWindow(const base::CommandLine& command_line,
    if (!url.is_empty() && url.is_valid()) {
      content::ChildProcessSecurityPolicy* policy =
          content::ChildProcessSecurityPolicy::GetInstance();
@@ -406,10 +408,10 @@ index 1ea5da4..dff370f 100644
      return true;
    }
 diff --git a/chrome/common/BUILD.gn b/chrome/common/BUILD.gn
-index d634887..d3eef09 100644
+index b6afc91..743a384 100644
 --- a/chrome/common/BUILD.gn
 +++ b/chrome/common/BUILD.gn
-@@ -382,6 +382,7 @@ static_library("common_lib") {
+@@ -381,6 +381,7 @@ static_library("common_lib") {
  
      public_deps += [
        "//components/web_distiller/core",  # Needed by chrome_content_client.cc.
@@ -418,7 +420,7 @@ index d634887..d3eef09 100644
      ]
  
 diff --git a/chrome/common/chrome_content_client.cc b/chrome/common/chrome_content_client.cc
-index c845ef3..93ad2c7 100644
+index d5cec30..d8b20ad 100644
 --- a/chrome/common/chrome_content_client.cc
 +++ b/chrome/common/chrome_content_client.cc
 @@ -4,6 +4,8 @@
@@ -489,7 +491,7 @@ index 3d5d31e..6c3638e 100644
    "//third_party/blink/renderer/modules/eyedropper/color_selection_result.idl",
    "//third_party/blink/renderer/modules/eyedropper/eye_dropper.idl",
 diff --git a/third_party/blink/renderer/core/events/event_target_names.json5 b/third_party/blink/renderer/core/events/event_target_names.json5
-index a0e2048..4dbab4b 100644
+index 9f64918..89f814c 100644
 --- a/third_party/blink/renderer/core/events/event_target_names.json5
 +++ b/third_party/blink/renderer/core/events/event_target_names.json5
 @@ -12,6 +12,8 @@
@@ -502,7 +504,7 @@ index a0e2048..4dbab4b 100644
      "ContainerQueryList",
      "BroadcastChannel",
 diff --git a/third_party/blink/renderer/modules/BUILD.gn b/third_party/blink/renderer/modules/BUILD.gn
-index 208d4f9..1eb9129 100644
+index 5f3fa82..adb93bf 100644
 --- a/third_party/blink/renderer/modules/BUILD.gn
 +++ b/third_party/blink/renderer/modules/BUILD.gn
 @@ -88,6 +88,7 @@ component("modules") {
@@ -514,10 +516,10 @@ index 208d4f9..1eb9129 100644
      "//third_party/blink/renderer/modules/deviceboundsessions",
      "//third_party/blink/renderer/modules/dictation",
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index cd3a0b2..5927ef0 100644
+index 25c40d4..93ae441 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -2849,6 +2849,24 @@
+@@ -2899,6 +2899,24 @@
        name: "DomicileExternalSurface",
        status: "stable",
      },

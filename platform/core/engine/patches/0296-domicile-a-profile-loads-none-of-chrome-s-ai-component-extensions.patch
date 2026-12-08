@@ -19,14 +19,14 @@ Both now add nothing.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`. Guarded by guard-no-chrome-component-extensions.
 ---
- chrome/browser/extensions/component_loader.cc | 24 ++++++++----------------
+ chrome/browser/extensions/component_loader.cc | 24 +++++++------------
  1 file changed, 8 insertions(+), 16 deletions(-)
 
 diff --git a/chrome/browser/extensions/component_loader.cc b/chrome/browser/extensions/component_loader.cc
-index e88059b..241811f 100644
+index 348e6c2..a8e2afa 100644
 --- a/chrome/browser/extensions/component_loader.cc
 +++ b/chrome/browser/extensions/component_loader.cc
-@@ -586,22 +586,14 @@ void ComponentLoader::AddNewTabPageExtension() {
+@@ -587,22 +587,14 @@ void ComponentLoader::AddNewTabPageExtension() {
  #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
  }
  

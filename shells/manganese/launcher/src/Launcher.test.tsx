@@ -872,6 +872,24 @@ describe("Launcher", () => {
       expect(view.getAttribute("profile")).toBe("work");
       expect(view.hasAttribute("private")).toBe(false);
     });
+
+    it("previews in a new view in the row's profile when the highlight moves to it", async () => {
+      // A view reads `profile` once, as it enters the document, so the
+      // row beside it needs a view of its own.
+      using panel = launcher(...IN_PROFILES);
+
+      await panel.user.type(panel.box(), "example.com");
+      const first = await within(previewPane()).findByTitle(
+        "https://example.com",
+      );
+      await panel.user.keyboard("{ArrowDown}");
+      const next = await within(previewPane()).findByTitle(
+        "https://example.com",
+      );
+
+      expect(next).not.toBe(first);
+      expect(next.getAttribute("profile")).toBe("work");
+    });
   });
 
   it("goes to a site in a private browser with !p", async () => {
@@ -1357,13 +1375,17 @@ describe("Launcher", () => {
 
       await panel.user.type(panel.box(), "example.com");
       await panel.rows();
+      const first = await within(previewPane()).findByTitle(
+        "https://example.com",
+      );
       await panel.user.keyboard("{ArrowDown}");
+      const next = await within(previewPane()).findByTitle(
+        "https://example.com",
+      );
 
-      expect(
-        (
-          await within(previewPane()).findByTitle("https://example.com")
-        ).hasAttribute("private"),
-      ).toBe(true);
+      // A new view: one reads `private` only as it enters the document.
+      expect(next).not.toBe(first);
+      expect(next.hasAttribute("private")).toBe(true);
     });
 
     it("shows the highlighted bookmark in a signed-in view of its own", async () => {

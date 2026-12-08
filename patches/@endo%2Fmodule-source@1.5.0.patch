@@ -1,0 +1,26 @@
+diff --git a/src/cjs-transform-analyze.js b/src/cjs-transform-analyze.js
+index 9a6e0e20406ce82ef724573bbef36aa04172c138..6b48ad3a48c9f597493e8e053b38f9894403286f 100644
+--- a/src/cjs-transform-analyze.js
++++ b/src/cjs-transform-analyze.js
+@@ -9,7 +9,7 @@
+ 
+ import { generate as generateBabel } from '@babel/generator';
+ import { parse as parseBabel } from '@babel/parser';
+-import babelTraverse from '@babel/traverse';
++import * as babelTraverse from '@babel/traverse';
+ import { makeCjsModuleAnalysisContext } from './cjs-analyzer.js';
+ 
+ /**
+diff --git a/src/transform-analyze.js b/src/transform-analyze.js
+index 334c422c8bf2eadaf5b94c490a180507f47d630a..02a7fa864ca71c4860b17cba08224bf3f850e351 100644
+--- a/src/transform-analyze.js
++++ b/src/transform-analyze.js
+@@ -9,7 +9,7 @@
+ 
+ import { generate as generateBabel } from '@babel/generator';
+ import { parse as parseBabel } from '@babel/parser';
+-import babelTraverse from '@babel/traverse';
++import * as babelTraverse from '@babel/traverse';
+ import { makeModuleAnalysisContext } from './analyzer.js';
+ import * as h from './hidden.js';
+ 

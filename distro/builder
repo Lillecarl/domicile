@@ -1,6 +1,9 @@
 #!/bin/sh
 # Builds a shell from an entry or a package, with the bun and workspace this
-# package installs beside it. The flake's `.#domicile` installs it too.
+# package installs beside it. The flake's `.#domicile` installs it too. Each
+# package runs in its own compartment (platform/core/sandbox), and the
+# processes it starts inherit the loader.
 here="$(dirname "$(readlink -f "$0")")"
-exec "$here/bun" "$here/workspace/tools/builder/src/main.ts" \
+BUN_OPTIONS="--preload=$here/workspace/platform/core/sandbox/src/loader.ts${BUN_OPTIONS:+ $BUN_OPTIONS}" \
+  exec "$here/bun" "$here/workspace/tools/builder/src/main.ts" \
   --domicile "$here/workspace" "$@"

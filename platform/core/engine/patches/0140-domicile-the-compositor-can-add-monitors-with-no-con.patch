@@ -42,10 +42,10 @@ index a5db686..4ef103f 100644
    // not have -- `Clipboard::Create` falls back to `ClipboardNonBacked`, an
    // in-process store nothing outside the browser can reach, so a copy made in
 diff --git a/ui/ozone/public/ozone_platform.h b/ui/ozone/public/ozone_platform.h
-index 96066e6..22403df 100644
+index 0c191a3..04c3ac6 100644
 --- a/ui/ozone/public/ozone_platform.h
 +++ b/ui/ozone/public/ozone_platform.h
-@@ -24,6 +24,7 @@
+@@ -25,6 +25,7 @@
  #include "ui/gfx/buffer_types.h"
  #include "ui/gfx/geometry/point.h"
  #include "ui/gfx/geometry/rect.h"

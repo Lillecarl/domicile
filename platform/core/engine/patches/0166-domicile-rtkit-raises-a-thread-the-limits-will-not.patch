@@ -29,7 +29,7 @@ job builds it on `crux`.
  3 files changed, 81 insertions(+), 1 deletion(-)
 
 diff --git a/base/threading/platform_thread.h b/base/threading/platform_thread.h
-index 8496fc0..3c82287 100644
+index 3b36385..053af4a 100644
 --- a/base/threading/platform_thread.h
 +++ b/base/threading/platform_thread.h
 @@ -366,6 +366,15 @@ class BASE_EXPORT PlatformThreadLinux : public PlatformThreadBase {
@@ -156,7 +156,7 @@ index b0dab76..6b89033 100644
  
  int ThreadTypeToNiceValue(const ThreadType thread_type) {
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 0674888..6803d77 100644
+index 8146a84..c175396 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -11,6 +11,7 @@
@@ -167,7 +167,7 @@ index 0674888..6803d77 100644
  #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
  #include "components/content_settings/core/browser/host_content_settings_map.h"
  #include "components/content_settings/core/common/content_settings.h"
-@@ -1764,6 +1765,10 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+@@ -1785,6 +1786,10 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
  void ChromeBrowserMainParts::PreBrowserStart() {
    TRACE_EVENT0("startup", "ChromeBrowserMainParts::PreBrowserStart");
  

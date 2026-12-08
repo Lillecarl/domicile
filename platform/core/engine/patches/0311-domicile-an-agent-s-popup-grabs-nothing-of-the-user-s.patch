@@ -24,17 +24,26 @@ agent closes it.
 
 A popup the user opened is untouched.
 
+Upstream shows a popup only when its creator's frame tree is the focused
+one (kPopupWidgetRequiresFocusedCreator), so its keys cannot go astray.
+An agent's keyboard focuses its page without moving the user's focus, so
+WebContentsImpl::ShowCreatedWidget lets the page an agent drove last
+(content::DomicileAgentDroveLast) open its popup from another tree. Its
+creator must still be the focused frame of its own tree, and the popup
+grabs none of the user's input.
+
 scripts/guard-agent-popup.sh drives it.
 ---
- .../render_widget_host_view_aura.cc              | 16 +++++++++++++++-
- .../renderer_host/render_widget_host_view_aura.h |  4 ++++
- 2 files changed, 19 insertions(+), 1 deletion(-)
+ .../render_widget_host_view_aura.cc             | 17 ++++++++++++++++-
+ .../render_widget_host_view_aura.h              |  4 ++++
+ .../browser/web_contents/web_contents_impl.cc   | 10 +++++++++-
+ 3 files changed, 29 insertions(+), 2 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index 9b7535d..46a1c8c 100644
+index 90394be..e197ac8 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -37,6 +37,7 @@
+@@ -39,6 +39,7 @@
  #include "components/viz/common/surfaces/local_surface_id.h"
  #include "content/browser/accessibility/browser_accessibility_state_impl.h"
  #include "content/browser/bad_message.h"
@@ -42,19 +51,20 @@ index 9b7535d..46a1c8c 100644
  #include "content/browser/gpu/compositor_util.h"
  #include "content/browser/renderer_host/delegated_frame_host_client_aura.h"
  #include "content/browser/renderer_host/dip_util.h"
-@@ -486,6 +487,11 @@ void RenderWidgetHostViewAura::InitAsPopup(
+@@ -507,6 +508,12 @@ void RenderWidgetHostViewAura::InitAsPopup(
+   // `this` until this returns, and stop using it once destruction is pending.
+   ScopedInputDispatchPin pin(this);
  
-   popup_parent_host_view_ =
-       static_cast<RenderWidgetHostViewAura*>(parent_host_view);
 +  // Domicile's engine fork. A popup an agent's input opened, such as a
 +  // <select>'s list, grabs nothing of the user's: no capture, and its parent
 +  // hands it neither the user's keys nor their clicks. Decided before
 +  // SetPopupChild, which hands the parent's event handler its popup.
 +  domicile_agents_popup_ = DomicileIsAgentsPopup(host());
- 
-   // TransientWindowClient may be NULL during tests.
-   aura::client::TransientWindowClient* transient_window_client =
-@@ -3521,7 +3527,8 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
++
+   auto* parent = static_cast<RenderWidgetHostViewAura*>(parent_host_view);
+   if (parent->destroy_pending() || !parent->window_) {
+     Shutdown();
+@@ -3635,7 +3642,8 @@ RenderWidgetHostViewAura::GetTouchSelectionControllerClientManager() {
  }
  
  bool RenderWidgetHostViewAura::NeedsInputGrab() {
@@ -64,7 +74,7 @@ index 9b7535d..46a1c8c 100644
  }
  
  bool RenderWidgetHostViewAura::NeedsMouseCapture() {
-@@ -4046,6 +4053,13 @@ void RenderWidgetHostViewAura::OnTextSelectionChanged(
+@@ -4187,6 +4195,13 @@ void RenderWidgetHostViewAura::FlushPendingSelectionClipboard() {
  void RenderWidgetHostViewAura::SetPopupChild(
      RenderWidgetHostViewAura* popup_child_host_view) {
    popup_child_host_view_ = popup_child_host_view;
@@ -79,10 +89,10 @@ index 9b7535d..46a1c8c 100644
        popup_child_host_view,
        popup_child_host_view ? popup_child_host_view->event_handler() : nullptr);
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
-index c28c6b0..c2add49 100644
+index 8d92a1b..02dcc44 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.h
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.h
-@@ -806,6 +806,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+@@ -819,6 +819,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
    // again while inside shutdown, causing a double-free.
    bool in_shutdown_;
  
@@ -93,6 +103,33 @@ index c28c6b0..c2add49 100644
    // Prevents mutual recursion between `InternalSetBounds()` and
    // `OnBoundsChanged()`:
    //
--- 
-2.43.0
-
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index f7d5d2a..8f74a78 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -81,6 +81,7 @@
+ #include "content/browser/display_cutout/display_cutout_host_impl.h"
+ #include "content/browser/dom_storage/dom_storage_context_wrapper.h"
+ #include "content/browser/dom_storage/session_storage_namespace_handle_impl.h"
++#include "content/browser/domicile/domicile_agent_input.h"
+ #include "content/browser/download/mhtml_generation_manager.h"
+ #include "content/browser/download/save_package.h"
+ #include "content/browser/find_request_manager.h"
+@@ -6459,9 +6460,16 @@ void WebContentsImpl::ShowCreatedWidget(ChildProcessId process_id,
+   // focused frame when focus moves to another frame tree (e.g. from a
+   // <webview> guest to its embedder), so also check that the creator's frame
+   // tree is the focused one. See https://crbug.com/573982579.
++  //
++  // Domicile's engine fork: an agent's keyboard focuses its page without
++  // moving the user's focus, so the page an agent drove last opens its popup
++  // from a frame tree that is not the focused one. That popup grabs none of
++  // the user's input (DomicileIsAgentsPopup), so it takes none of their keys.
++  // Its creator must still be the focused frame of its own tree.
+   if (base::FeatureList::IsEnabled(
+           features::kPopupWidgetRequiresFocusedCreator) &&
+-      (GetFocusedFrameTree() != creator_rfh->frame_tree() ||
++      ((GetFocusedFrameTree() != creator_rfh->frame_tree() &&
++        !DomicileAgentDroveLast(this)) ||
+        creator_rfh != GetFocusedFrameInFrameTree(creator_rfh))) {
+     render_widget_host_impl->ShutdownAndDestroyWidget(true);
+     return;

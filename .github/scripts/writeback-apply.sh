@@ -17,7 +17,7 @@
 #
 # The security gate carries an approval of <run-commit> over to the pushed
 # commit when the commit changes nothing that needs one
-# (test/security/README.md), so the parent check is what lets it: a run of
+# (tools/security-gate/README.md), so the parent check is what lets it: a run of
 # code nobody approved can't name an approved commit as its parent.
 #
 # Pushes with DOMICILE_WRITEBACK_TOKEN, so the commit's checks run, and writes

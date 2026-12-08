@@ -27,6 +27,14 @@
         "why": "Test only (oauth.rs's #[cfg(test)] tests): a redirect address the agent server must refuse when a client registers it. Never fetched."
       }
     },
+    "env": {
+      "CARGO_PKG_VERSION": {
+        "files": {
+          "src/lib.rs": 1
+        },
+        "why": "Compiled in by cargo, not read at run time: the version the MCP server reports in its serverInfo."
+      }
+    },
     "layer": "platform",
     "network": {
       "files": {

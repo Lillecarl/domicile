@@ -955,7 +955,7 @@ fn a_profile_sets_how_it_blocks_ads() {
 }
 
 #[test]
-fn ads_are_blocked_with_easylist_easyprivacy_and_ublock_origins_filters() {
+fn ads_are_blocked_with_the_lists_ublock_origin_turns_on_by_default() {
     let browser = Config::parse(&browser_config("")).unwrap().browser;
     assert_eq!(
         browser.block_lists,
@@ -963,6 +963,11 @@ fn ads_are_blocked_with_easylist_easyprivacy_and_ublock_origins_filters() {
             "https://easylist.to/easylist/easylist.txt",
             "https://easylist.to/easylist/easyprivacy.txt",
             "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+            "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+            "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+            "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+            "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+            "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext#hosts-only",
         ]
     );
     assert!(browser.block_rules.is_empty());
@@ -972,14 +977,18 @@ fn ads_are_blocked_with_easylist_easyprivacy_and_ublock_origins_filters() {
 #[test]
 fn the_config_names_its_own_block_lists_and_rules() {
     let browser = Config::parse(&browser_config(
-        r#", "block_lists": ["https://example.com/list.txt", "/etc/domicile/mine.txt"],
+        r#", "block_lists": ["https://example.com/list.txt", "https://example.com/hosts.txt#hosts-only", "/etc/domicile/mine.txt"],
             "block_rules": ["||ads.example^"], "block_in_electron_apps": true"#,
     ))
     .unwrap()
     .browser;
     assert_eq!(
         browser.block_lists,
-        ["https://example.com/list.txt", "/etc/domicile/mine.txt"]
+        [
+            "https://example.com/list.txt",
+            "https://example.com/hosts.txt#hosts-only",
+            "/etc/domicile/mine.txt"
+        ]
     );
     assert_eq!(browser.block_rules, ["||ads.example^"]);
     assert!(browser.block_in_electron_apps);
@@ -987,7 +996,15 @@ fn the_config_names_its_own_block_lists_and_rules() {
 
 #[test]
 fn a_block_list_is_an_https_address_or_an_absolute_path() {
-    for list in ["http://example.com/list.txt", "lists/mine.txt", ""] {
+    for list in [
+        "http://example.com/list.txt",
+        "lists/mine.txt",
+        "",
+        "https://#hosts-only",
+        "https://example.com/list.txt#hosts",
+        "https://example.com/list.txt#sha256=00",
+        "https://example.com/list.txt#a#hosts-only",
+    ] {
         let err =
             Config::parse(&browser_config(&format!(r#", "block_lists": [{list:?}]"#))).unwrap_err();
         assert!(

@@ -19,13 +19,13 @@ time it was shown.
 
 guard-webview-hidden-theme.sh checks it.
 ---
- content/browser/renderer_host/render_widget_host_view_child_frame.cc | 20 ++++++++++++++++++--
- content/browser/web_contents/web_contents_impl.cc                    | 52 ++++++++++++++++++++++++++++++++++++++++++++++++++++
- third_party/blink/renderer/platform/widget/widget_base.cc            |  4 ++++
+ .../render_widget_host_view_child_frame.cc    | 20 ++++++-
+ .../browser/web_contents/web_contents_impl.cc | 52 +++++++++++++++++++
+ .../renderer/platform/widget/widget_base.cc   |  4 ++
  3 files changed, 74 insertions(+), 2 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_view_child_frame.cc b/content/browser/renderer_host/render_widget_host_view_child_frame.cc
-index 2349597..887503a 100644
+index 9bded71..ec8a59b 100644
 --- a/content/browser/renderer_host/render_widget_host_view_child_frame.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_child_frame.cc
 @@ -27,14 +27,18 @@
@@ -47,7 +47,7 @@ index 2349597..887503a 100644
  #include "content/common/features.h"
  #include "content/common/input/synthetic_gesture_target.h"
  #include "content/public/browser/render_process_host.h"
-@@ -1267,8 +1271,20 @@ bool RenderWidgetHostViewChildFrame::CanBecomeVisible() {
+@@ -1276,8 +1280,20 @@ bool RenderWidgetHostViewChildFrame::CanBecomeVisible() {
    if (!frame_connector_)
      return true;
  
@@ -71,10 +71,10 @@ index 2349597..887503a 100644
    RenderWidgetHostViewBase* parent_view = GetParentViewInput();
    if (!parent_view || !parent_view->IsRenderWidgetHostViewChildFrame()) {
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index c37c7f9..8797d33 100644
+index f665b2b..f7d5d2a 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -726,6 +726,49 @@ HostZoomMapImpl* HostZoomMapForRenderFrameHost(const RenderFrameHost* rfh) {
+@@ -714,6 +714,49 @@ HostZoomMapImpl* HostZoomMapForRenderFrameHost(const RenderFrameHost* rfh) {
        HostZoomMap::Get(rfh->GetSiteInstance()));
  }
  
@@ -124,7 +124,7 @@ index c37c7f9..8797d33 100644
  }  // namespace
  
  // This is a small helper class created while a JavaScript dialog is showing
-@@ -13034,6 +13077,15 @@ void WebContentsImpl::HandleColorRelatedStateChanges() {
+@@ -13202,6 +13245,15 @@ void WebContentsImpl::HandleColorRelatedStateChanges() {
        }
      });
    }
@@ -141,10 +141,10 @@ index c37c7f9..8797d33 100644
  
  void WebContentsImpl::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
 diff --git a/third_party/blink/renderer/platform/widget/widget_base.cc b/third_party/blink/renderer/platform/widget/widget_base.cc
-index 8b27a28..6beb063 100644
+index ff9b949..9fbe0b3 100644
 --- a/third_party/blink/renderer/platform/widget/widget_base.cc
 +++ b/third_party/blink/renderer/platform/widget/widget_base.cc
-@@ -1628,6 +1628,10 @@ void WidgetBase::SetHidden(bool hidden) {
+@@ -1647,6 +1647,10 @@ void WidgetBase::SetHidden(bool hidden) {
    // The status has changed.  Tell the RenderThread about it and ensure
    // throttled acks are released in case frame production ceases.
    is_hidden_ = hidden;
@@ -155,6 +155,3 @@ index 8b27a28..6beb063 100644
  
    if (widget_scheduler_)
      widget_scheduler_->SetHidden(hidden);
--- 
-2.43.0
-

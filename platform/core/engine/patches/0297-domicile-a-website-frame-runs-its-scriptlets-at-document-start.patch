@@ -24,7 +24,7 @@ job builds it on `crux`. Guarded by guard-ad-blocking.
  2 files changed, 13 insertions(+)
 
 diff --git a/chrome/common/chrome_isolated_world_ids.h b/chrome/common/chrome_isolated_world_ids.h
-index d158c41755..09816fe93d 100644
+index d158c41..09816fe 100644
 --- a/chrome/common/chrome_isolated_world_ids.h
 +++ b/chrome/common/chrome_isolated_world_ids.h
 @@ -27,6 +27,10 @@ enum ChromeIsolatedWorldIDs {
@@ -38,12 +38,11 @@ index d158c41755..09816fe93d 100644
    // Numbers for isolated worlds for extensions are set in
    // extensions/renderer/script_injection.cc, and are are greater than or equal
    // to this number.
-
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index f288108..4e91b9e 100644
+index 0849fa6..a15eb8b 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
-@@ -1596,6 +1596,15 @@ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
+@@ -1607,6 +1607,15 @@ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
      return;
    }
  
@@ -59,6 +58,3 @@ index f288108..4e91b9e 100644
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    extensions::ExtensionsRendererClient::Get()->RunScriptsAtDocumentStart(
        render_frame);
--- 
-2.43.0
-

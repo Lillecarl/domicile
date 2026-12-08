@@ -19,7 +19,7 @@ job builds it on `crux`.
  1 file changed, 6 insertions(+), 1 deletion(-)
 
 diff --git a/content/browser/gpu/gpu_data_manager_impl_private.cc b/content/browser/gpu/gpu_data_manager_impl_private.cc
-index 2f60ea1..21e4fba 100644
+index 361066b..6c8295b 100644
 --- a/content/browser/gpu/gpu_data_manager_impl_private.cc
 +++ b/content/browser/gpu/gpu_data_manager_impl_private.cc
 @@ -34,6 +34,7 @@
@@ -28,9 +28,9 @@ index 2f60ea1..21e4fba 100644
  #include "base/path_service.h"
 +#include "base/process/process.h"
  #include "base/rand_util.h"
+ #include "base/strings/strcat.h"
  #include "base/strings/string_number_conversions.h"
- #include "base/strings/string_util.h"
-@@ -383,8 +384,12 @@ enum class CompositingMode {
+@@ -384,8 +385,12 @@ enum class CompositingMode {
  };
  
  // Intentionally crash with a very descriptive name.

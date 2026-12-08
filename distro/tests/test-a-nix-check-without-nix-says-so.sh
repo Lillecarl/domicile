@@ -9,8 +9,8 @@ NIX_LIB="$ROOT/distro/lib/nix-check.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# shellcheck source=test/runner/src/skip-assertions.sh
-. "$ROOT/test/runner/src/skip-assertions.sh"
+# shellcheck source=tools/testing/runner/src/skip-assertions.sh
+. "$ROOT/tools/testing/runner/src/skip-assertions.sh"
 
 echo "a nix check with no nix"
 

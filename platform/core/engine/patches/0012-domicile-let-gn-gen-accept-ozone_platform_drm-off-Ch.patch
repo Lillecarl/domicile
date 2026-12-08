@@ -138,6 +138,8 @@ configuration does not reach -- and the engine workflow, which runs every guard
 against a tree with this series applied, is what asserts that rather than this
 paragraph.
 ---
+ ui/display/display_features.cc                |  3 ++
+ ui/display/display_features.h                 |  3 ++
  ui/ozone/platform/drm/BUILD.gn                | 47 +++++++++++++++----
  ui/ozone/platform/drm/common/drm_util.cc      |  2 +
  ui/ozone/platform/drm/gpu/DEPS                |  1 -
@@ -153,8 +155,38 @@ paragraph.
  .../drm/host/drm_display_host_manager.cc      |  1 +
  ui/ozone/platform/drm/host/host_drm_device.cc |  1 +
  ui/ozone/platform/drm/ozone_platform_drm.cc   | 12 +++++
- 15 files changed, 132 insertions(+), 11 deletions(-)
+ 17 files changed, 138 insertions(+), 11 deletions(-)
 
+diff --git a/ui/display/display_features.cc b/ui/display/display_features.cc
+index 8b4d385..e610175 100644
+--- a/ui/display/display_features.cc
++++ b/ui/display/display_features.cc
+@@ -40,7 +40,10 @@ BASE_FEATURE(kCtmColorManagement, base::FEATURE_ENABLED_BY_DEFAULT);
+ // will cause the color primaries to be interpreted as Rec709 (as opposed to
+ // the color primaries from the EDID).
+ BASE_FEATURE(kDrmColorSpaceDefaultIsRec709, base::FEATURE_DISABLED_BY_DEFAULT);
++#endif
+ 
++// Domicile: Ozone DRM builds off ChromeOS too, and reads this.
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX)
+ // Uses EDID-based display IDs as display IDs when available, so that a display
+ // keeps its ID regardless of the connector (e.g. MST port) it's attached to.
+ BASE_FEATURE(kUseEdidBasedDisplayIds, base::FEATURE_DISABLED_BY_DEFAULT);
+diff --git a/ui/display/display_features.h b/ui/display/display_features.h
+index 41be253..6b42c39 100644
+--- a/ui/display/display_features.h
++++ b/ui/display/display_features.h
+@@ -29,7 +29,10 @@ BASE_DECLARE_FEATURE(kCtmColorManagement);
+ 
+ COMPONENT_EXPORT(DISPLAY_FEATURES)
+ BASE_DECLARE_FEATURE(kDrmColorSpaceDefaultIsRec709);
++#endif
+ 
++// Domicile: Ozone DRM builds off ChromeOS too, and reads this.
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX)
+ COMPONENT_EXPORT(DISPLAY_FEATURES)
+ BASE_DECLARE_FEATURE(kUseEdidBasedDisplayIds);
+ COMPONENT_EXPORT(DISPLAY_FEATURES) bool IsUseEdidBasedDisplayIdsEnabled();
 diff --git a/ui/ozone/platform/drm/BUILD.gn b/ui/ozone/platform/drm/BUILD.gn
 index 459f049..25fc311 100644
 --- a/ui/ozone/platform/drm/BUILD.gn
@@ -242,7 +274,7 @@ index 459f049..25fc311 100644
      ":gbm",
      "//base/test:test_support",
 diff --git a/ui/ozone/platform/drm/common/drm_util.cc b/ui/ozone/platform/drm/common/drm_util.cc
-index c2649d5..c48eadf 100644
+index 2b08b35..fcf9753 100644
 --- a/ui/ozone/platform/drm/common/drm_util.cc
 +++ b/ui/ozone/platform/drm/common/drm_util.cc
 @@ -25,7 +25,9 @@
@@ -550,7 +582,7 @@ index c948403..ef7f315 100644
    SendCursorMoveLocked();
  }
 diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
-index 4efc9b5..f7f97f0 100644
+index cc25205..cf54039 100644
 --- a/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 +++ b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 @@ -17,6 +17,7 @@

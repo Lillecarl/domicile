@@ -21,7 +21,6 @@ const PACKAGE_TREES = [
   "platform",
   "shells",
   "site",
-  "test",
   "tools",
 ];
 
@@ -47,7 +46,7 @@ export const bundle = async (
   domicile: string,
   config?: string,
 ): Promise<void> => {
-  const shell = shellBuild({ entry });
+  const shell = shellBuild({ entry, workspaces: [domicile] });
   await build({
     base: "./",
     build: { ...shell.build, emptyOutDir: true, outDir: out },

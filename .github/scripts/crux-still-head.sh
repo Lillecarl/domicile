@@ -24,10 +24,10 @@ branch="$1"
 sha="$2"
 
 # engine.yml's `paths:` as git pathspecs, the same list engine-proof.sh's
-# `version-only` uses. test/ci-workflows/tests/test-crux-still-head.sh checks that it
+# `version-only` uses. tools/testing/ci-workflows/tests/test-crux-still-head.sh checks that it
 # matches engine.yml.
 ENGINE_PATHS=(platform/core/engine .github/workflows/engine.yml
-              ':(glob).github/scripts/engine-*.sh' test/runner/src/report.sh
+              ':(glob).github/scripts/engine-*.sh' tools/testing/runner/src/report.sh
               ':(exclude,glob)**/*.md'
               ':(exclude)platform/core/engine/engine-release.nix'
               ':(exclude)platform/core/engine/engine-official.nix'
@@ -35,14 +35,11 @@ ENGINE_PATHS=(platform/core/engine .github/workflows/engine.yml
               ':(exclude)platform/core/engine/tests'
               ':(exclude)platform/core/engine/scripts/update-engine-release.sh')
 
-line="$(git ls-remote --exit-code origin "refs/heads/$branch" 2>&1)"
-case $? in
-  0) ;;
-  2) echo "$branch no longer exists on origin"; exit 1 ;;
-  *) echo "could not ask origin where $branch points: $line"; exit 3 ;;
-esac
-
-head="${line%%[[:space:]]*}"
+head="$("$(dirname "$0")/crux-branch-head.sh" "$branch")" || {
+  status=$?
+  echo "$head"
+  exit "$status"
+}
 if [ "$head" = "$sha" ]; then
   echo "$sha is still $branch's head"
   exit 0

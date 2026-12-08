@@ -9,8 +9,8 @@
 #
 # Without a build, this checks that no patch touches the global list, the
 # fork's code names no event through it, and the fork's list, the IDL's
-# `on<name>` handlers and the windows-state guard's list match. The guard
-# checks that each name fires.
+# `on<name>` handlers, DomicileHost's handlers and the windows-state guard's
+# list match. The guard checks that each name fires.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -52,7 +52,23 @@ grep -q '"domicile_event_names.cc"' "$DOMICILE/BUILD.gn" &&
   grep -q '"domicile_event_names.h"' "$DOMICILE/BUILD.gn"
 expect "and it is built" 0 "$?"
 
-ours="$(sed -n 's/^ *X(\([a-z]*\), *[A-Za-z]*) *\\\?$/\1/p' "$NAMES_H" 2>/dev/null | sorted)"
+NAMES_CC="$DOMICILE/domicile_event_names.cc"
+HOST_H="$DOMICILE/domicile_host.h"
+
+# Each function the fork's list defines, as `Function name`.
+defined="$(tr '\n' ' ' <"$NAMES_CC" |
+  grep -oE '[A-Za-z]+\(\) \{ +static const base::NoDestructor<AtomicString> name\( *"[a-z]+"' |
+  sed -E 's/^([A-Za-z]+).*"([a-z]+)"$/\1 \2/')"
+ours="$(echo "$defined" | cut -d' ' -f2 | sorted)"
+declared="$(grep -oE '^(const AtomicString& )?[A-Za-z]+\(\);' "$NAMES_H" | sed 's/.* //; s/();//' | sorted)"
+expect "the header declares each name the list defines" \
+  "$(echo "$defined" | cut -d' ' -f1 | sorted)" "$declared"
+for line in $(echo "$defined" | tr ' ' ':'); do
+  function="${line%%:*}" name="${line#*:}"
+  lower="$(echo "$function" | tr 'A-Z' 'a-z')"
+  [ "$lower" = "$name" ] || expect "$function names its own event" "$lower" "$name"
+done
+
 idl="$(sed -n 's/^ *attribute EventHandler on\([a-z]*\);.*/\1/p' "$DOMICILE/domicile_host.idl" | sorted)"
 guard="$(sed -n '/^const EVENT_NAMES = \[/,/^\];/p' "$ENGINE/scripts/guard-windows-state.js" |
   grep -o '"[a-z]*"' | tr -d '"' | sorted)"
@@ -62,9 +78,16 @@ expect "the IDL declares handlers to compare against" 0 "$?"
 expect "every on<name> in the IDL has a name in the fork's list" "$idl" "$ours"
 expect "and the guard fires every one of them in a real engine" "$idl" "$guard"
 
-# Handlers are generated from the list, so every IDL name has one.
-grep -q 'DOMICILE_EVENT_NAMES(DOMICILE_ATTRIBUTE_EVENT_LISTENER)' "$DOMICILE/domicile_host.h"
-expect "the host's on<name> handlers are generated from the list" 0 "$?"
+# Each on<name> handler gets and sets the listener of its own name.
+handlers="$(awk '/(EventListener\* on|void setOn)[a-z]+\(/ { h = $0; sub(/.*(EventListener\* on|void setOn)/, "", h); sub(/\(.*/, "", h) }
+  /domicile_event_names::[A-Za-z]+\(\)/ && h != "" { f = $0; sub(/.*domicile_event_names::/, "", f); sub(/\(.*/, "", f); print h, f; h = "" }' "$HOST_H")"
+expect "the host gets and sets every name's listener" \
+  "$(echo "$idl $idl" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')" \
+  "$(echo "$handlers" | cut -d' ' -f1 | sort | tr '\n' ' ')"
+mismatched="$(echo "$handlers" | while read -r handler function; do
+  [ "$handler" = "$(echo "$function" | tr 'A-Z' 'a-z')" ] || printf '%s ' "$handler"
+done)"
+expect "each handler uses its own name's listener" "" "$mismatched"
 grep -q 'DEFINE_ATTRIBUTE_EVENT_LISTENER(' "$DOMICILE/domicile_host.h"
 expect "and none still comes from Blink's macro" 1 "$?"
 

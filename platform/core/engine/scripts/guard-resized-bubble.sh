@@ -46,7 +46,7 @@ fi
 
 ROOT="$(cd "$SCRIPTS/../../../.." && pwd)"
 
-# `POPUP_COLOR` and `STRIPE_COLOR` in test/client/src/window.rs: the band
+# `POPUP_COLOR` and `STRIPE_COLOR` in tools/testing/client/src/window.rs: the band
 # at the bubble's top, and the rest of it.
 BAND="C04020"
 REST="339966"

@@ -215,7 +215,7 @@ Web side:
   or wpa_supplicant, and BlueZ, on the SDK's D-Bus calls.
 - `examples/shells/minimal`: the smallest shell; the worked example in
   [WRITING-A-SHELL.md](../WRITING-A-SHELL.md).
-- `test/harnesses/e2e`, `test/support`: fixtures for the e2e scripts
+- `tools/testing/harnesses/e2e`, `tools/testing/support`: fixtures for the e2e scripts
   and DOM tests.
 
 Engine:

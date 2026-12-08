@@ -21,8 +21,9 @@ pkgs.rustPlatform.buildRustPackage {
   ];
   # libxkbcommon and libpipewire are linked. Smithay's winit and EGL code
   # probes for the rest at build time; `postFixup` makes them loadable at run
-  # time. GStreamer is linked by `domicile-recorder`.
-  buildInputs = with pkgs; [ libxkbcommon wayland libGL libgbm pipewire gst_all_1.gstreamer ];
+  # time. GStreamer is linked by `domicile-recorder`. AWS-LC is rustls's
+  # crypto in `domicile-mcp`; nixpkgs has `aws-lc-sys` link it, not build it.
+  buildInputs = with pkgs; [ libxkbcommon wayland libGL libgbm pipewire gst_all_1.gstreamer aws-lc ];
 
   buildPhase = ''
     runHook preBuild

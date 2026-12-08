@@ -799,9 +799,18 @@ fn the_user_takes_a_window_from_an_agent_by_clicking_in_it() {
     );
     let other = desk.other.1.clone();
     the_user_focuses(&compositor, &mut desk.chrome, &other, 2);
+    let released = format!(", {BTN_LEFT}, 0)");
+    let was_released = desk.other.0.trace().matches(&released).count();
 
     the_user_presses_in(&mut desk.chrome, &other);
 
+    // The chrome and the agent talk on separate sockets: until the user's
+    // click has reached the window, the agent may still be the one in it.
+    assert!(
+        desk.other.0.wait_for_trace(&released, was_released + 1),
+        "the user's click never reached the window they clicked in; it traced:\n{}",
+        desk.other.0.trace()
+    );
     let refused = as_the_agent(&compositor, session, click_at(1100.0, 100.0));
     assert!(
         refused

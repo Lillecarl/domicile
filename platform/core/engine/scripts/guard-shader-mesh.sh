@@ -285,7 +285,7 @@ compositor announced none"
   FAILURE="THE MESH DREW NOTHING: the swapped color is not on the page. \
 SkiaRenderer skipped the mesh (FindMeshEffect, DrawMeshEffect: SkMesh::Make \
 logs why it made none), or the pass was bypassed with no texture to sample \
-(SurfaceAggregator's generate_mipmap)"
+(SurfaceAggregator's domicile_drawn_by_mesh_effect)"
   ;;
 "claim 1 1 1 1 0")
   FAILURE="the fragment program ran but the window kept its size: the halve \

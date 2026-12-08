@@ -19,6 +19,10 @@
         "kind": "fetched",
         "why": "Default scriptlet resources for ad blocking, pinned by version and sha256 in the URL's fragment."
       },
+      "https://pgl.yoyo.org/adservers/serverlist.php": {
+        "kind": "fetched",
+        "why": "Default ad-server list (Peter Lowe's), a hosts list marked #hosts-only so the engine reads only its ||host^ rules, downloaded again when the list's Expires says, or daily."
+      },
       "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt": {
         "kind": "fetched",
         "why": "Default cookie-notice blocking list, downloaded by the engine again when the list's Expires says, or daily."
@@ -27,9 +31,25 @@
         "kind": "fetched",
         "why": "Default cookie-notice blocking list, downloaded by the engine again when the list's Expires says, or daily."
       },
+      "https://ublockorigin.github.io/uAssets/filters/badware.txt": {
+        "kind": "fetched",
+        "why": "Default list of badware and scam sites (uBlock Origin's Badware risks), downloaded by the engine again when the list's Expires says, or daily."
+      },
       "https://ublockorigin.github.io/uAssets/filters/filters.txt": {
         "kind": "fetched",
         "why": "Default ad-blocking list, downloaded by the engine again when the list's Expires says, or daily."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/privacy.txt": {
+        "kind": "fetched",
+        "why": "Default tracker-blocking list (uBlock Origin's Privacy), downloaded by the engine again when the list's Expires says, or daily."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt": {
+        "kind": "fetched",
+        "why": "Default list of fixes for sites that dodge the other lists (uBlock Origin's Quick fixes), downloaded by the engine again when the list's Expires says, or daily."
+      },
+      "https://ublockorigin.github.io/uAssets/filters/unbreak.txt": {
+        "kind": "fetched",
+        "why": "Default list of exceptions for sites the other lists break (uBlock Origin's Unbreak), downloaded by the engine again when the list's Expires says, or daily."
       }
     },
     "env": {

@@ -10,6 +10,8 @@ you are using.
 - Some have buttons along the bottom, such as **Mark as read**. A chat
   message's has **Reply**, which opens a field to type your reply.
 - Urgent ones have a red ring and stay until you dismiss them.
+- Switching to an app, site or inbox clears its notifications, since you've
+  seen them there.
 - **The bell** at the right of the bar counts what came in since you last
   looked. Click it for every notification you haven't cleared, and
   **Clear all**.

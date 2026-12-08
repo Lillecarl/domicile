@@ -224,7 +224,7 @@ fn run(
     pw::init();
     let main_loop = MainLoopRc::new(None).expect("a PipeWire loop needs no daemon");
     let context = ContextRc::new(&main_loop, None).expect("a PipeWire context needs no daemon");
-    let gbm = node.and_then(|node| match Gbm::open(crate::gbm::LIBRARY, &node) {
+    let gbm = node.and_then(|node| match Gbm::open(&node) {
         Ok(gbm) => Some(gbm),
         Err(why) => {
             tracing::error!(%why, "casts offer shm only");

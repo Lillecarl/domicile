@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use domicile_protocol::{LogLevel, Subsystem};
 use domicile_relay::{hex, unhex, DeskSays, RelaySays, PROOF_CONTEXT};
 use ed25519_dalek::{Signer, SigningKey};
-use rustls::crypto::ring::sign::any_supported_type;
+use rustls::crypto::aws_lc_rs::sign::any_supported_type;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::server::{ClientHello, ResolvesServerCert};
@@ -131,12 +131,13 @@ impl ResolvesServerCert for Certificates {
 
 /// TLS for agents' connections, answered from `certificates`.
 pub fn server_config(certificates: Arc<Certificates>) -> Arc<ServerConfig> {
-    let mut config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .expect("ring supports the default versions")
-            .with_no_client_auth()
-            .with_cert_resolver(certificates);
+    let mut config = ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("aws-lc-rs supports the default versions")
+    .with_no_client_auth()
+    .with_cert_resolver(certificates);
     config.alpn_protocols = vec![b"http/1.1".to_vec(), ACME_TLS.to_vec()];
     Arc::new(config)
 }

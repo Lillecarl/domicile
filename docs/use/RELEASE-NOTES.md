@@ -62,12 +62,16 @@ An agent that needs a window you're using asks for it on the window, saying why:
 
 ### Fixes
 
+- Notifications from a site, an Electron app such as Slack, or a Gmail inbox clear when you switch to its window, as an app's always did. Before, they stayed until you cleared them yourself.
+- A program the desktop starts, an agent's command among them, can no longer freeze the desktop by asking for a password on the console, as `git` does. Before, the desktop and everything it started stopped until you rebooted; now the program fails, saying it has no terminal.
 - Meta+drag moves a window and Meta+right-drag resizes it even when you press the button together with Meta or just after it, and over a browser window that has the keyboard. Before, such a drag often went to the window instead.
 - Google Chrome and other apps that wait for every buffer back before drawing again no longer freeze when a new frame of theirs can't be shown, such as one whose buffer the desktop can't use. Before, the window stayed frozen until you reopened it. [#2458](https://github.com/cprussin/domicile/issues/2458)
 - Two-finger scrolling a page, Settings among them, goes as far as in Chrome, and a flick glides at the speed your fingers lifted at. Before, a page moved less than half as far and flicks died early.
 - Holding Meta over the part of a floating window that hangs onto another monitor no longer moves focus to the window under it, so Meta+drag moves the float and Meta+right-drag resizes it there too.
 - The launcher's preview of a site or search is signed in with your default profile, so it shows the page you'll get. Private rows still preview privately.
+- The launcher's preview of a site or search loads again in a row's profile when you move to it, through its `!` tag or the row beside a site that names the profile. Before, it stayed signed in as the row you came from.
 - Sharing a window from a call while it is a background tab keeps its frame rate. Before, the share dropped to a frame a second, and could freeze after you showed the window and hid it again.
+- The launcher finds a file you just downloaded or saved while other apps keep changing files in your home. Before, it could miss new files until everything went quiet for a moment.
 - Sharing your screen again no longer hangs every desktop dialog and share for good when the app closes its last share at the moment the share ends. Before, the next share never started.
 - A background-tab window you share draws at 60 frames a second, not as fast as it can. Before, it drew hundreds a second for the share, which loaded the computer.
 - Settings sits centered under the rule at the bottom of the tray's menu, Quick settings and Wi-Fi.
@@ -91,6 +95,8 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - A Wi-Fi network's sign-in page, as at a hotel or an airport, now opens even when the network is slow to answer at first.
 - Switching tabs no longer slides the new tab past the edge of its group.
 - `domicile logs` and `domicile export-logs` include casting's lines and those of `domicile` commands run from a binding.
+- An extension's page, such as Claude in Chrome's side panel, shows its icon, and no longer logs an error each time it opens.
+- The desktop's log no longer shows a frame stall error for a window that is still opening.
 - A tab or window drag that the system cancels, such as a touch taken over by a gesture, no longer drops it, and a tab moved along its strip goes back where it was.
 - Element no longer says it is open in another window after you log out and quickly in again.
 - Text files no app claims by type, such as a `.pem` key, open in your text editor instead of saying no app can open them.

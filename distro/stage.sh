@@ -53,6 +53,14 @@ shell_dir() { # name
   esac
 }
 APP_MODULES=(settings history)
+# The entry of each Bun process the workspace ships.
+SANDBOXED=(
+  tools/builder/src/main.ts
+  platform/app-runtimes/electron/src/main.ts
+  platform/app-runtimes/electron/src/choose-file.ts
+  platform/app-runtimes/electron/src/safe-storage-password.ts
+  platform/app-runtimes/electron/src/utility-process-child.ts
+)
 
 # What `domicile` resolves at run time, and where `PREFIX` puts it.
 PREFIX="${DOMICILE_PREFIX:-/usr}"
@@ -127,6 +135,11 @@ if [ "${DOMICILE_RELEASE:-}" != 1 ]; then
   mapfile -t SHIPPED < <("$ROOT/distro/workspace-manifests.sh" "$BUN" "$LIBEXEC/workspace")
   "$ROOT/distro/stamp-version.sh" "$REV" "${SHIPPED[@]/#/$LIBEXEC/workspace/}" >/dev/null
 fi
+
+# Each package of the Bun processes the workspace ships runs in its own
+# compartment, from this graph (platform/core/sandbox). The checkout's
+# compiler, since the shipped workspace has only what runs.
+"$BUN" "$WORKSPACE/platform/core/sandbox/src/compile.ts" "$LIBEXEC/workspace" "${SANDBOXED[@]}"
 
 for shell in "${SHELLS[@]}"; do
   cp -a "$WORKSPACE/$(shell_dir "$shell")/.vite/renderer/main_window" \

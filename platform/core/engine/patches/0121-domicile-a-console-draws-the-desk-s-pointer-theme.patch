@@ -30,7 +30,7 @@ job builds it on `crux`.
  4 files changed, 47 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index 7c93170..803836d 100644
+index d6d7232..5f64904 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -21,6 +21,7 @@
@@ -41,7 +41,7 @@ index 7c93170..803836d 100644
  
  #include <utility>
  
-@@ -619,6 +620,13 @@ void PopulateChromeFrameBinders(
+@@ -636,6 +637,13 @@ void PopulateChromeFrameBinders(
                          &domicile::InstallExtensionsInto,
                          Profile::FromBrowserContext(frame->GetBrowserContext())
                              ->GetWeakPtr())),

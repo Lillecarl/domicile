@@ -34,7 +34,7 @@ fi
 
 ROOT="$(cd "$SCRIPTS/../../../.." && pwd)"
 
-# `TURNED_COLORS` in test/client/src/window.rs.
+# `TURNED_COLORS` in tools/testing/client/src/window.rs.
 LEFT="3366CC"
 RIGHT="CC6633"
 APP="${APP:-app-1}"

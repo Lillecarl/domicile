@@ -1,0 +1,166 @@
+{
+  "dependencies": {
+    "ses": "catalog:",
+    "zod": "catalog:"
+  },
+  "description": "Runs each package of a Bun process in its own SES compartment: the build step that compiles a process's modules, and the loader that runs them.",
+  "devDependencies": {
+    "@babel/parser": "catalog:",
+    "@cprussin/tsconfig": "catalog:",
+    "@endo/module-source": "catalog:",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "exports": {
+    "./sandboxed-env": "./src/sandboxed-env.ts"
+  },
+  "files": [
+    "src/**",
+    "!src/**/*.test.ts",
+    "!src/__integration__/**"
+  ],
+  "license": "MIT",
+  "name": "@domicile-desktop/sandbox",
+  "policy": {
+    "eval": {
+      "Bun.plugin({ name: \"domicile-sandbox\", setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The loader's one Bun plugin, written out here: an onLoad hook that gives Bun's own load of the sandboxed entry file (matched exactly, from the graph) empty contents, so the entry runs only once, in its compartment."
+      },
+      "build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" }))": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The same plugin's hook: empty contents for the entry file alone."
+      },
+      "createRequire(import.meta.url)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Node's require for what a compartment loads natively: built-in modules, native addons and modules the build graph doesn't list (missing ones throw first)."
+      },
+      "Date: globalThis.Date": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Gives each compartment the real Date, since a new compartment's throws. A clock only."
+      },
+      "Function.prototype": {
+        "files": {
+          "src/run-graph.ts": 2
+        },
+        "why": "Reads Function.prototype.toString, then replaces it (below), before lockdown freezes it."
+      },
+      "filter: filter = new RegExp(`^${RegExp.escape(entryFile)}$`)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The same plugin's filter: the entry file's own path, escaped, matched whole."
+      },
+      "import \"ses\";": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Loads SES, whose lockdown and compartments are this package's whole job: running each package's code in a compartment of its own."
+      },
+      "import(specifier)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Bun's own import, for a module the build graph doesn't list: a built-in, or one named at run time, such as an Electron app's main."
+      },
+      "Math: globalThis.Math": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Gives each compartment the real Math, since a new compartment's Math.random throws."
+      },
+      "new Bun.Transpiler({ define: DEFINE, loader, target: \"bun\", trimUnusedImports: false, })": {
+        "files": {
+          "src/compile-module.ts": 1
+        },
+        "why": "Build time only: turns each module (js or ts, the loader written out in this file) into JavaScript for the build graph, as Bun does at load. Nothing it reads runs here, and the define keeps process.env.NODE_ENV as code."
+      },
+      "new Bun.Transpiler({ loader: \"js\" })": {
+        "files": {
+          "src/compile-module.ts": 1
+        },
+        "why": "Build time only: scans a .js module's imports and exports to tell CommonJS from ES module syntax. Nothing runs."
+      },
+      "new Compartment()": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "An empty compartment, only to list the globals a compartment starts with, so the host's others can be given to each package's. Runs nothing."
+      },
+      "new Compartment({ __options__: true, globals: { ...this.#hostGlobals, // The start compartment's, which tell the time and draw random // numbers; a new compartment's throw. Date: globalThis.Date, Math: globalThis.Math, }, importHook: async (specifier: Specifier) => this.#moduleOf(specifier) === undefined ? // Bun's own `import`, for a module with top-level await. { source: esModuleSource(await import(specifier)) } : this.#descriptorFor(compartment, specifier), importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: packageDirectory, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer), })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Each package's compartment: it runs that package's modules from the build graph (records compiled at build time, from files the build installed), resolving imports only through the graph."
+      },
+      "new Function(`let result; ${code}; return result;`)": {
+        "files": {
+          "src/defuse.test.ts": 1
+        },
+        "why": "Test only: runs a fixed test script, before and after defuse, to check its value is the same."
+      },
+      "Object.defineProperty(Function.prototype, \"toString\", { configurable: true, // A method, so it has the name and no prototype, as the original. value: { toString(this: unknown) { return Reflect.apply(original, this, []) .replaceAll(`${HIDDEN}___meta`, \"import.meta\") .replaceAll(`${HIDDEN}import(`, \"import(\"); }, }.toString, writable: true, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Makes a function's source text read as Bun gives it: the original toString, with SES's stand-ins for import.meta and import( written back, since Vite copies functions' text into the bundles and workers it makes. The replacement only rewrites the returned text; it runs no code and loads nothing."
+      },
+      "setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The same plugin's setup: one onLoad hook for the entry file alone."
+      }
+    },
+    "files": {
+      "src/defuse.ts": {
+        "sha256": "3acf4bf0da863952522df4643a5414820f898ca8bfdab60f09f6a639eec972be",
+        "why": "Writes \\x escapes into the modules it compiles (\\x3C!--, \\x69mport and the like), as text, so SES's text checks don't refuse a string that only names them. It runs nothing."
+      }
+    },
+    "globals": {
+      "Object.getOwnPropertyNames(globalThis)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Lists the host's globals (Bun's and Node's, such as process, Buffer and fetch), so each package's compartment gets the same ones it had before: report and refuse mode narrow these."
+      },
+      "Reflect.get(globalThis, name)": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Reads each of those globals, by the names just listed, to hand to the compartments."
+      }
+    },
+    "layer": "platform",
+    "network": {
+      "files": {
+        "src/run-graph.ts": 9
+      },
+      "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, and reads the host's globals by name (Reflect.get)."
+    }
+  },
+  "private": true,
+  "repository": {
+    "directory": "platform/core/sandbox",
+    "type": "git",
+    "url": "git+https://github.com/cprussin/domicile.git"
+  },
+  "scripts": {
+    "test:types": "tsc --noEmit",
+    "test:unit": "bun test"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}

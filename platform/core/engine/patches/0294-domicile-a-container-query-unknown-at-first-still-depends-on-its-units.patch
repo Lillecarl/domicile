@@ -21,14 +21,14 @@ EvalFeature now records the units before it can return unknown.
 Verified: not built. This repository cannot build Chromium; the engine
 job builds it on `crux`.
 ---
- third_party/blink/renderer/core/css/media_query_evaluator.cc | 9 ++++++++-
+ .../blink/renderer/core/css/media_query_evaluator.cc     | 9 ++++++++-
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/third_party/blink/renderer/core/css/media_query_evaluator.cc b/third_party/blink/renderer/core/css/media_query_evaluator.cc
-index 16f9d12f97722..531aa476fe76b 100644
+index b7a5297..fd5ca5a 100644
 --- a/third_party/blink/renderer/core/css/media_query_evaluator.cc
 +++ b/third_party/blink/renderer/core/css/media_query_evaluator.cc
-@@ -1646,6 +1646,14 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
+@@ -1665,6 +1665,14 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
      NOTREACHED();
    }
  
@@ -43,7 +43,7 @@ index 16f9d12f97722..531aa476fe76b 100644
    if (!media_values_->Width().has_value() && feature.IsWidthDependent()) {
      return KleeneValue::kUnknown;
    }
-@@ -1710,7 +1718,6 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
+@@ -1729,7 +1737,6 @@ KleeneValue MediaQueryEvaluator::EvalFeature(
          result_flags->is_viewport_dependent || feature.IsViewportDependent();
      result_flags->is_device_dependent =
          result_flags->is_device_dependent || feature.IsDeviceDependent();
@@ -51,6 +51,3 @@ index 16f9d12f97722..531aa476fe76b 100644
    }
  
    return result ? KleeneValue::kTrue : KleeneValue::kFalse;
--- 
-2.43.0
-

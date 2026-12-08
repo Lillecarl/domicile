@@ -23,10 +23,10 @@ under the shell's:
  3 files changed, 28 insertions(+), 10 deletions(-)
 
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 931aaf9..f99854e 100644
+index 4aa3c91..c57ae3b 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
-@@ -1272,6 +1272,17 @@ void ChromeContentRendererClient::GetInterface(
+@@ -1273,6 +1273,17 @@ void ChromeContentRendererClient::GetInterface(
        mojo::GenericPendingReceiver(interface_name, std::move(interface_pipe)));
  }
  
@@ -44,7 +44,7 @@ index 931aaf9..f99854e 100644
  void ChromeContentRendererClient::PrepareErrorPage(
      content::RenderFrame* render_frame,
      const blink::WebURLError& web_error,
-@@ -1279,6 +1290,10 @@ void ChromeContentRendererClient::PrepareErrorPage(
+@@ -1280,6 +1291,10 @@ void ChromeContentRendererClient::PrepareErrorPage(
      content::mojom::AlternativeErrorPageOverrideInfoPtr
          alternative_error_page_info,
      std::string* error_html) {
@@ -55,7 +55,7 @@ index 931aaf9..f99854e 100644
    NetErrorHelper::Get(render_frame)
        ->PrepareErrorPage(
            error_page::Error::NetError(
-@@ -1302,6 +1317,10 @@ void ChromeContentRendererClient::PrepareErrorPageForHttpStatusError(
+@@ -1303,6 +1318,10 @@ void ChromeContentRendererClient::PrepareErrorPageForHttpStatusError(
      content::mojom::AlternativeErrorPageOverrideInfoPtr
          alternative_error_page_info,
      std::string* error_html) {

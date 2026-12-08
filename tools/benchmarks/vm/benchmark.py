@@ -571,8 +571,9 @@ except Exception:
     for command in [
         "dmesg | grep -iE 'virgl|drm|gpu' | tail -10",
         "ls -la /tmp/*.log",
-        # Whether Slack got as far as writing its profile.
-        "ls -la /home/alice/.config/Slack",
+        # Whether Slack got as far as writing its profile: its own one on
+        # the other desktops, the default one on Domicile.
+        "ls -la /home/alice/.local/share/bench/slack /home/alice/.config/Slack",
         # A link left here is one Slack's first instance never read.
         "ls -la /home/alice/.config/Slack/DomicileSingletonInbox",
         "for log in /tmp/*.log; do echo \"== $log\"; tail -20 \"$log\" | sed 's,magic-login/[^ ]*,magic-login/…,' | cut -c1-200; done",

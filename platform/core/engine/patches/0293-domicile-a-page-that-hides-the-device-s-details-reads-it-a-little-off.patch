@@ -35,7 +35,7 @@ job builds it on `crux`.
  13 files changed, 69 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index e7be1c370de43..915cc21005a25 100644
+index 31599b6..1bbbe2d 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
 @@ -155,6 +155,7 @@ static_library("renderer") {
@@ -47,7 +47,7 @@ index e7be1c370de43..915cc21005a25 100644
      "//components/domicile:electron_schemes",
      "//components/facilitated_payments/content/renderer",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index a6184586294a6..f288108436765 100644
+index 99ebb03..0849fa6 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -7,6 +7,7 @@
@@ -58,7 +58,7 @@ index a6184586294a6..f288108436765 100644
  #include "components/domicile/renderer/electron_preload.h"
  
  #include <functional>
-@@ -714,6 +715,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
+@@ -715,6 +716,10 @@ void ChromeContentRendererClient::RenderFrameCreated(
    // sends a frame what to hide before each navigation commits. See
    // components/domicile/renderer/cosmetic_filters.h.
    domicile::CosmeticFilters::Attach(render_frame);
@@ -70,10 +70,10 @@ index a6184586294a6..f288108436765 100644
    auto content_settings_delegate =
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
 diff --git a/third_party/blink/public/web/web_local_frame.h b/third_party/blink/public/web/web_local_frame.h
-index 3f0b653476602..ed0dcf97e26b0 100644
+index 5e8ca39..ac0f642 100644
 --- a/third_party/blink/public/web/web_local_frame.h
 +++ b/third_party/blink/public/web/web_local_frame.h
-@@ -1001,6 +1001,11 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
+@@ -1010,6 +1010,11 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
    // This should only be used for extensions and the webview tag.
    virtual void SetAllowsCrossBrowsingInstanceFrameLookup() = 0;
  
@@ -82,14 +82,14 @@ index 3f0b653476602..ed0dcf97e26b0 100644
 +  // third_party/blink/renderer/core/frame/domicile_device_details.h.
 +  virtual void SetDomicileDeviceDetailsSeed(std::optional<uint64_t> seed) = 0;
 +
-   virtual void SetTargetToCurrentHistoryItem(const WebString& target) = 0;
+   // Updates the current history item to the current document loader's item and
+   // sets its target name to this frame's `UniqueName()`.
    virtual void UpdateCurrentHistoryItem() = 0;
-   virtual PageState CurrentHistoryItemToPageState() = 0;
 diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
-index 79319388ecac1..33401c9d63b78 100644
+index ce9cfab..9baf3e1 100644
 --- a/third_party/blink/renderer/core/BUILD.gn
 +++ b/third_party/blink/renderer/core/BUILD.gn
-@@ -417,6 +417,10 @@ component("core") {
+@@ -416,6 +416,10 @@ component("core") {
      # components/domicile/mojom's WebViewGuestHost.
      "//components/domicile/mojom:mojom_blink",
  
@@ -101,7 +101,7 @@ index 79319388ecac1..33401c9d63b78 100644
      "//components/performance_manager/public/mojom:mojom_blink",
      "//components/shared_highlighting/core/common",
 diff --git a/third_party/blink/renderer/core/execution_context/navigator_base.cc b/third_party/blink/renderer/core/execution_context/navigator_base.cc
-index 83f427c5ec9b7..b36d350d177d5 100644
+index 83f427c..b36d350 100644
 --- a/third_party/blink/renderer/core/execution_context/navigator_base.cc
 +++ b/third_party/blink/renderer/core/execution_context/navigator_base.cc
 @@ -8,6 +8,7 @@
@@ -125,7 +125,7 @@ index 83f427c5ec9b7..b36d350d177d5 100644
  
  ExecutionContext* NavigatorBase::GetUAExecutionContext() const {
 diff --git a/third_party/blink/renderer/core/frame/build.gni b/third_party/blink/renderer/core/frame/build.gni
-index d4c9fd8971317..8d65d5b46d0db 100644
+index b7fce94..b68313f 100644
 --- a/third_party/blink/renderer/core/frame/build.gni
 +++ b/third_party/blink/renderer/core/frame/build.gni
 @@ -38,6 +38,8 @@ blink_core_sources_frame = [
@@ -138,7 +138,7 @@ index d4c9fd8971317..8d65d5b46d0db 100644
    "frame_content_as_text.cc",
    "deprecation/deprecation.cc",
 diff --git a/third_party/blink/renderer/core/frame/local_dom_window.h b/third_party/blink/renderer/core/frame/local_dom_window.h
-index 1540c489fa4f5..beef45263b8b8 100644
+index 8465bef..e02379d 100644
 --- a/third_party/blink/renderer/core/frame/local_dom_window.h
 +++ b/third_party/blink/renderer/core/frame/local_dom_window.h
 @@ -28,6 +28,7 @@
@@ -166,7 +166,7 @@ index 1540c489fa4f5..beef45263b8b8 100644
    void DispatchPersistedPageshowEvent(base::TimeTicks navigation_start);
  
    void DispatchPagehideEvent(PageTransitionEventPersistence persistence);
-@@ -673,6 +684,8 @@ class CORE_EXPORT LocalDOMWindow final : public DOMWindow,
+@@ -668,6 +679,8 @@ class CORE_EXPORT LocalDOMWindow final : public DOMWindow,
    Member<ScriptController> script_controller_;
  
    Member<Document> document_;
@@ -176,10 +176,10 @@ index 1540c489fa4f5..beef45263b8b8 100644
    Member<DOMVisualViewport> visualViewport_;
  
 diff --git a/third_party/blink/renderer/core/frame/web_local_frame_impl.cc b/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
-index 05fe9d80fc120..8fbee35846019 100644
+index c35484f..b8206d3 100644
 --- a/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
 +++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
-@@ -3463,6 +3463,12 @@ void WebLocalFrameImpl::SetAllowsCrossBrowsingInstanceFrameLookup() {
+@@ -3488,6 +3488,12 @@ void WebLocalFrameImpl::SetAllowsCrossBrowsingInstanceFrameLookup() {
    window->GetMutableSecurityOrigin()->GrantCrossAgentClusterAccess();
  }
  
@@ -193,10 +193,10 @@ index 05fe9d80fc120..8fbee35846019 100644
    return WebHistoryItem(current_history_item_);
  }
 diff --git a/third_party/blink/renderer/core/frame/web_local_frame_impl.h b/third_party/blink/renderer/core/frame/web_local_frame_impl.h
-index 15cb071c2a775..9b3d764e9e822 100644
+index 480b8d3..318e79e 100644
 --- a/third_party/blink/renderer/core/frame/web_local_frame_impl.h
 +++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.h
-@@ -367,6 +367,7 @@ class CORE_EXPORT WebLocalFrameImpl final
+@@ -372,6 +372,7 @@ class CORE_EXPORT WebLocalFrameImpl final
    gfx::Rect GetSelectionBoundsRectForTesting() const override;
    gfx::Point GetPositionInViewportForTesting() const override;
    void SetAllowsCrossBrowsingInstanceFrameLookup() override;
@@ -205,7 +205,7 @@ index 15cb071c2a775..9b3d764e9e822 100644
        mojom::blink::UserActivationNotificationType notification_type) override;
    bool HasStickyUserActivation() override;
 diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-index 3a0282b5e7014..4256480ee923f 100644
+index 611b03c..e13d9df 100644
 --- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 +++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 @@ -73,6 +73,7 @@
@@ -216,7 +216,7 @@ index 3a0282b5e7014..4256480ee923f 100644
  #include "third_party/blink/renderer/core/frame/local_dom_window.h"
  #include "third_party/blink/renderer/core/frame/local_frame.h"
  #include "third_party/blink/renderer/core/frame/local_frame_client.h"
-@@ -1473,7 +1474,10 @@ String HTMLCanvasElement::ToDataURLInternal(
+@@ -1475,7 +1476,10 @@ String HTMLCanvasElement::ToDataURLInternal(
    ImageEncodingMimeType encoding_mime_type =
        ImageEncoderUtils::ToEncodingMimeType(mime_type);
  
@@ -228,7 +228,7 @@ index 3a0282b5e7014..4256480ee923f 100644
    if (image_bitmap) {
      std::unique_ptr<ImageDataBuffer> data_buffer =
          ImageDataBuffer::Create(image_bitmap);
-@@ -1576,7 +1580,9 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
+@@ -1578,7 +1582,9 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
        ImageEncoderUtils::ToEncodingMimeType(mime_type);
  
    CanvasAsyncBlobCreator* async_creator = nullptr;
@@ -240,7 +240,7 @@ index 3a0282b5e7014..4256480ee923f 100644
      auto* options = ImageEncodeOptions::Create();
      options->setType(ImageEncoderUtils::MimeTypeName(encoding_mime_type));
 diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
-index 774197367795c..306f0a6a6f5bb 100644
+index 545555d..e6251a3 100644
 --- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
 +++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
 @@ -2,6 +2,7 @@
@@ -251,7 +251,7 @@ index 774197367795c..306f0a6a6f5bb 100644
  #include "third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h"
  
  #include <stdint.h>
-@@ -1644,6 +1645,9 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
+@@ -1688,6 +1689,9 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
      }
    }
  
@@ -262,7 +262,7 @@ index 774197367795c..306f0a6a6f5bb 100644
  }
  
 diff --git a/third_party/blink/renderer/modules/webaudio/analyser_node.cc b/third_party/blink/renderer/modules/webaudio/analyser_node.cc
-index 4bc4b15f4b7ed..5e851c047f0b1 100644
+index 4bc4b15..5e851c0 100644
 --- a/third_party/blink/renderer/modules/webaudio/analyser_node.cc
 +++ b/third_party/blink/renderer/modules/webaudio/analyser_node.cc
 @@ -23,6 +23,7 @@
@@ -293,7 +293,7 @@ index 4bc4b15f4b7ed..5e851c047f0b1 100644
  
  void AnalyserNode::getByteTimeDomainData(NotShared<DOMUint8Array> array) {
 diff --git a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
-index a798c39c5263e..876fd8087694d 100644
+index a798c39..876fd80 100644
 --- a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
 +++ b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
 @@ -23,6 +23,7 @@
@@ -319,6 +319,3 @@ index a798c39c5263e..876fd8087694d 100644
    // Keep the target queued across `Resolve()` so synchronous thenable getters
    // can enqueue more chunks without starting a duplicate render.
    resolver->Resolve(rendered_buffer.Get());
--- 
-2.43.0
-

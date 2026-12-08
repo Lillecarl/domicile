@@ -11,9 +11,9 @@ name = "domicile-engine-abi-diff"
 path = "src/bin/domicile-engine-abi-diff.rs"
 
 [dependencies]
-# Reads the header with libclang, loaded at run time. Already built for the
-# `pipewire` crate's bindings.
-bindgen = { version = "0.72", default-features = false, features = ["runtime"] }
+# Reads the header with libclang, loaded at run time. 0.73 is the first whose
+# dynamic loader opens the library with a `&OsStr`, which libloading 0.9 takes.
+bindgen = { version = "0.73", default-features = false, features = ["runtime"] }
 # Reads what bindgen writes, to compare two headers' items.
 proc-macro2 = "1"
 quote = "1"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lays out the workspace the shell builder and `electron-host` run from: the
-# builder, manganese and `electron-host`, the workspace packages they link,
-# and their production modules.
+# builder, manganese, `electron-host` and the sandbox they run in, the
+# workspace packages they link, and their production modules.
 # `distro/stage.sh` and the flake's `distro/nix/workspace.nix` both run it.
 #
 #   distro/shell-workspace.sh modules <bun> <workspace> <out>
@@ -23,7 +23,7 @@ BUN="$2"
 WORKSPACE="$3"
 OUT="$4"
 
-ROOTS=(tools/builder shells/manganese/shell platform/app-runtimes/electron)
+ROOTS=(tools/builder shells/manganese/shell platform/app-runtimes/electron platform/core/sandbox)
 
 # Every manifest is copied because the frozen install checks the lockfile
 # against all of them. Each workspace package's version is set to 0.0.0, in its
@@ -33,6 +33,8 @@ ROOTS=(tools/builder shells/manganese/shell platform/app-runtimes/electron)
 modules() {
   mkdir -p "$OUT"
   cp "$WORKSPACE/package.json" "$WORKSPACE/bunfig.toml" "$OUT/"
+  # The install checks every patch the manifest names, installed or not.
+  cp -r "$WORKSPACE/patches" "$OUT/"
   sed -E '0,/^  "packages": \{/ s/^(      "version": )"[^"]*"/\1"0.0.0"/' \
     "$WORKSPACE/bun.lock" >"$OUT/bun.lock"
   bash "$(dirname "$0")/workspace-manifests.sh" "$BUN" "$WORKSPACE" |

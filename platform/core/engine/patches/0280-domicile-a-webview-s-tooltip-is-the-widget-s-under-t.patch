@@ -30,10 +30,10 @@ guard-webview-tooltip.sh checks it.
  5 files changed, 18 insertions(+)
 
 diff --git a/content/browser/renderer_host/render_widget_host_delegate.h b/content/browser/renderer_host/render_widget_host_delegate.h
-index bfcef58..4b5533c 100644
+index e322798..4b21673 100644
 --- a/content/browser/renderer_host/render_widget_host_delegate.h
 +++ b/content/browser/renderer_host/render_widget_host_delegate.h
-@@ -429,6 +429,10 @@ class CONTENT_EXPORT RenderWidgetHostDelegate {
+@@ -446,6 +446,10 @@ class CONTENT_EXPORT RenderWidgetHostDelegate {
    virtual void DomicileCursorChanged(RenderWidgetHostImpl* widget,
                                       const ui::Cursor& cursor) {}
  
@@ -45,10 +45,10 @@ index bfcef58..4b5533c 100644
    // Get the offset for the current touch sequence. e.g. visible top controls or
    // side UI will result in a nonzero offset being added to touch events.
 diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
-index fa0c3b0..1d75e87 100644
+index 655fa2e..0c9f7cd 100644
 --- a/content/browser/renderer_host/render_widget_host_impl.cc
 +++ b/content/browser/renderer_host/render_widget_host_impl.cc
-@@ -1851,6 +1851,8 @@ void RenderWidgetHostImpl::ForwardMouseEventWithLatencyInfo(
+@@ -1867,6 +1867,8 @@ void RenderWidgetHostImpl::ForwardMouseEventWithLatencyInfo(
    // Protect against delegate handling possibly destroying `this`.
    const auto weak_this = weak_factory_.GetWeakPtr();
    // `!IsIgnoringWebInputEvents()` implies `delegate_` is non-null.
@@ -58,10 +58,10 @@ index fa0c3b0..1d75e87 100644
      return;
    }
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index a1edbc0..c37c7f9 100644
+index 27e6149..f665b2b 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -5542,6 +5542,12 @@ void WebContentsImpl::DomicileCursorChanged(RenderWidgetHostImpl* widget,
+@@ -5585,6 +5585,12 @@ void WebContentsImpl::DomicileCursorChanged(RenderWidgetHostImpl* widget,
    }
  }
  
@@ -75,10 +75,10 @@ index a1edbc0..c37c7f9 100644
    if (WasDiscarded()) {
      return false;
 diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
-index 14f7383..5718533 100644
+index d19b054..ee37d7a 100644
 --- a/content/browser/web_contents/web_contents_impl.h
 +++ b/content/browser/web_contents/web_contents_impl.h
-@@ -1173,6 +1173,7 @@ class CONTENT_EXPORT WebContentsImpl
+@@ -1179,6 +1179,7 @@ class CONTENT_EXPORT WebContentsImpl
        const input::NativeWebKeyboardEvent& event) override;
    void DomicileCursorChanged(RenderWidgetHostImpl* widget,
                               const ui::Cursor& cursor) override;
@@ -87,7 +87,7 @@ index 14f7383..5718533 100644
    void RenderWidgetWasResized(RenderWidgetHostImpl* render_widget_host,
                                bool width_changed) override;
 diff --git a/content/public/browser/web_contents_delegate.h b/content/public/browser/web_contents_delegate.h
-index ceed1ca..f5d8aa9 100644
+index 9181d56..3ad0eca 100644
 --- a/content/public/browser/web_contents_delegate.h
 +++ b/content/public/browser/web_contents_delegate.h
 @@ -608,6 +608,11 @@ class CONTENT_EXPORT WebContentsDelegate {

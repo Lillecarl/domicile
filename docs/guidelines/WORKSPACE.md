@@ -28,7 +28,7 @@ and `Cargo.toml`'s `members` list them:
 | `shells/` | The shells: `manganese/` (`shell` and the packages it composes), `simple`, `splash` |
 | `apps/` | Domicile's own apps |
 | `examples/` | Examples for shell, app and extension authors |
-| `tools/`, `test/`, `site/`, `distro/` | Dev tools, the checks and harnesses, the website, the distribution packages |
+| `tools/`, `site/`, `distro/` | Dev tools (the checks and harnesses in `tools/testing/`, the security gate in `tools/security-gate/`), the website, the distribution packages |
 
 A directory drops the prefix its parent implies (`shells/manganese/lock` is
 `@domicile-desktop/manganese-lock`); the package keeps its name. A shell is a
@@ -80,11 +80,11 @@ changeset naming the packages it changes: `bun changeset`. See
 [/.changeset/README.md](/.changeset/README.md).
 
 Every package, Bun or Cargo, is in a layer, which says what it may use: its
-`package.json` policy's `layer`, one of `test/architecture/layers.json`'s. A
+`package.json` policy's `layer`, one of `tools/testing/architecture/layers.json`'s. A
 new package fails the check until it has one. The same file holds what its
 code may use and the network addresses it names; see
 [PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md) and
-[test/architecture](/test/architecture/README.md#layers).
+[tools/testing/architecture](/tools/testing/architecture/README.md#layers).
 
 A new public package goes in `.github/scripts/published-packages`, after what
 it depends on. npm gives a trusted publisher only to a package it has, so
@@ -188,7 +188,7 @@ its own, for when that is all you have changed.
 All TypeScript code should pass all checks run via
 `bun run turbo test -- --ui stream`. This runs linting, formatting,
 typechecking, unit tests and each package's shell checks (`test:shell`, run by
-[`test-runner`](/test/runner/README.md)), and builds the shells' Vite bundles so a green
+[`test-runner`](/tools/testing/runner/README.md)), and builds the shells' Vite bundles so a green
 run means they actually build. If code is failing, first try
 `bun run turbo fix -- --ui stream` to apply auto-fixes.
 

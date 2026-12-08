@@ -1856,16 +1856,93 @@ describe("PortalDialogs", () => {
       ]);
     });
 
-    it("takes another printer's options, copies, pages and paper", async () => {
+    it("takes another printer's options and paper", async () => {
       const user = userEvent.setup();
       const host = new FakeHost();
       render(<PortalDialogs domicile={host.domicile} />);
       host.push([print(1, twoPrinters)]);
 
       await choose(user, "Destination", "lab printer");
+      await user.click(screen.getByRole("button", { name: "Print it" }));
+
+      expect(host.answers).toEqual([
+        [
+          1,
+          {
+            kind: "print",
+            options: {
+              copies: 1,
+              media: "na_letter_8.5x11in",
+              pages: [],
+            },
+            printer: "lab",
+          },
+        ],
+      ]);
+    });
+
+    it("takes the layout chosen", async () => {
+      const user = userEvent.setup();
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([print(1, twoPrinters)]);
+
       await choose(user, "Layout", "Landscape");
+      await user.click(screen.getByRole("button", { name: "Print it" }));
+
+      expect(host.answers).toEqual([
+        [
+          1,
+          {
+            kind: "print",
+            options: {
+              color_mode: "monochrome",
+              copies: 1,
+              media: "iso_a4_210x297mm",
+              orientation: "landscape",
+              pages: [],
+              sides: "one_sided",
+            },
+            printer: "office",
+          },
+        ],
+      ]);
+    });
+
+    it("takes the copies typed", async () => {
+      const user = userEvent.setup();
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([print(1, twoPrinters)]);
+
       await user.clear(screen.getByRole("spinbutton", { name: "Copies" }));
       await user.type(screen.getByRole("spinbutton", { name: "Copies" }), "3");
+      await user.click(screen.getByRole("button", { name: "Print it" }));
+
+      expect(host.answers).toEqual([
+        [
+          1,
+          {
+            kind: "print",
+            options: {
+              color_mode: "monochrome",
+              copies: 3,
+              media: "iso_a4_210x297mm",
+              pages: [],
+              sides: "one_sided",
+            },
+            printer: "office",
+          },
+        ],
+      ]);
+    });
+
+    it("takes the pages typed", async () => {
+      const user = userEvent.setup();
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([print(1, twoPrinters)]);
+
       expect(screen.queryByRole("textbox", { name: "Page range" })).toBeNull();
       await choose(user, "Pages", "Custom");
       await user.type(
@@ -1880,21 +1957,22 @@ describe("PortalDialogs", () => {
           {
             kind: "print",
             options: {
-              copies: 3,
-              media: "na_letter_8.5x11in",
-              orientation: "landscape",
+              color_mode: "monochrome",
+              copies: 1,
+              media: "iso_a4_210x297mm",
               pages: [
                 { first: 1, last: 2 },
                 { first: 5, last: 5 },
               ],
+              sides: "one_sided",
             },
-            printer: "lab",
+            printer: "office",
           },
         ],
       ]);
     });
 
-    it("will not print pages it cannot read or more copies than allowed", async () => {
+    it("will not print more copies than allowed", async () => {
       const user = userEvent.setup();
       const host = new FakeHost();
       render(<PortalDialogs domicile={host.domicile} />);
@@ -1902,9 +1980,16 @@ describe("PortalDialogs", () => {
 
       await user.clear(screen.getByRole("spinbutton", { name: "Copies" }));
       await user.type(screen.getByRole("spinbutton", { name: "Copies" }), "10");
+
       expect(screen.getByRole("button", { name: "Print it" })).toBeDisabled();
-      await user.clear(screen.getByRole("spinbutton", { name: "Copies" }));
-      await user.type(screen.getByRole("spinbutton", { name: "Copies" }), "1");
+    });
+
+    it("will not print pages it cannot read", async () => {
+      const user = userEvent.setup();
+      const host = new FakeHost();
+      render(<PortalDialogs domicile={host.domicile} />);
+      host.push([print(1, twoPrinters)]);
+
       await choose(user, "Pages", "Custom");
       expect(screen.getByRole("button", { name: "Print it" })).toBeDisabled();
       await user.type(

@@ -29,7 +29,7 @@ job builds it on `crux`.
  4 files changed, 58 insertions(+)
 
 diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
-index 9f7515d..1a7396f 100644
+index 8b34738..c16e8e0 100644
 --- a/components/viz/service/BUILD.gn
 +++ b/components/viz/service/BUILD.gn
 @@ -303,6 +303,9 @@ viz_component("service") {
@@ -43,7 +43,7 @@ index 9f7515d..1a7396f 100644
      "//gpu/config",
      "//gpu/ipc/client",
 diff --git a/components/viz/service/display/surface_aggregator.cc b/components/viz/service/display/surface_aggregator.cc
-index 45b6bfb..c4dbf37 100644
+index 88a2fb0..0221f4f 100644
 --- a/components/viz/service/display/surface_aggregator.cc
 +++ b/components/viz/service/display/surface_aggregator.cc
 @@ -41,6 +41,8 @@
@@ -68,7 +68,7 @@ index 45b6bfb..c4dbf37 100644
      // Contributing passes aggregated in to the pass list need to take the
      // transform of the surface quad into account to update their transform to
      // the root surface.
-@@ -1537,6 +1545,12 @@ void SurfaceAggregator::CopyPasses(ResolvedFrameData& resolved_frame) {
+@@ -1536,6 +1544,12 @@ void SurfaceAggregator::CopyPasses(ResolvedFrameData& resolved_frame) {
        copy_pass->copy_requests = resolved_pass.TakeCopyOutputRequests();
      }
  
@@ -81,7 +81,7 @@ index 45b6bfb..c4dbf37 100644
      // We add an additional render pass for the transform if the root render
      // pass has any copy requests.
      apply_surface_transform_to_root_pass =
-@@ -2295,6 +2309,25 @@ AggregatedFrame SurfaceAggregator::Aggregate(
+@@ -2294,6 +2308,25 @@ AggregatedFrame SurfaceAggregator::Aggregate(
  
    AddRootReadbackPass();
  
@@ -107,7 +107,7 @@ index 45b6bfb..c4dbf37 100644
    ProcessAddedAndRemovedSurfaces();
    contained_surfaces_.swap(previous_contained_surfaces_);
    contained_frame_sinks_.swap(previous_contained_frame_sinks_);
-@@ -2356,6 +2389,7 @@ void SurfaceAggregator::ResetAfterAggregate() {
+@@ -2355,6 +2388,7 @@ void SurfaceAggregator::ResetAfterAggregate() {
    expected_display_time_ = base::TimeTicks();
    display_trace_id_ = -1;
    has_copy_requests_ = false;

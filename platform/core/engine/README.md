@@ -87,7 +87,7 @@ bun run turbo run test:nix --filter @domicile-desktop/engine      # VM tests, ne
 
 `tests/vm/` holds NixOS VM tests of a tty desktop on the pinned engine: software
 output, the CPU fallback, touchpad and touchscreen input. See
-[the e2e harness](../../../test/harnesses/e2e/README.md#nix-and-vm-tests).
+[the e2e harness](../../../tools/testing/harnesses/e2e/README.md#nix-and-vm-tests).
 
 ## More
 

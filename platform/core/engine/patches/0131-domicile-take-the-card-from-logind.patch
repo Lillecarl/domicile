@@ -41,7 +41,7 @@ covers the skipped flip.
  12 files changed, 126 insertions(+), 133 deletions(-)
 
 diff --git a/base/threading/thread_restrictions.h b/base/threading/thread_restrictions.h
-index 12342fc..e889034 100644
+index 2fab04e..6bfa21b 100644
 --- a/base/threading/thread_restrictions.h
 +++ b/base/threading/thread_restrictions.h
 @@ -443,6 +443,7 @@ class FuchsiaPerfettoProducerConnector;
@@ -52,7 +52,7 @@ index 12342fc..e889034 100644
  class ScopedAllowBlockingForGbmSurface;
  class SelectFileDialogLinux;
  class WindowResizeHelperMac;
-@@ -897,6 +898,7 @@ class BASE_EXPORT
+@@ -900,6 +901,7 @@ class BASE_EXPORT
    friend class mojo::core::ipcz_driver::MojoTrap;
    friend class net::NetworkConfigWatcherAppleThread;
    friend class ::tracing::EmergencyTraceFinalisationCoordinator;
@@ -137,10 +137,10 @@ index 078ee43..bb7486b 100644
     * Dumb Buffers
     **************/
 diff --git a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
-index 82fdde7..e6d09ee 100644
+index 8c07b39..95f3b51 100644
 --- a/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
 +++ b/ui/ozone/platform/drm/gpu/drm_gpu_display_manager.cc
-@@ -425,19 +425,10 @@ MovableDisplaySnapshots DrmGpuDisplayManager::GetDisplays() {
+@@ -409,19 +409,10 @@ MovableDisplaySnapshots DrmGpuDisplayManager::GetDisplays() {
  }
  
  bool DrmGpuDisplayManager::TakeDisplayControl() {
@@ -164,7 +164,7 @@ index 82fdde7..e6d09ee 100644
    const DrmDeviceVector& devices = drm_device_manager_->GetDrmDevices();
    for (const auto& drm : devices) {
      drm->AssumeMaster(true);
-@@ -464,19 +455,9 @@ bool DrmGpuDisplayManager::RelinquishDisplayControl() {
+@@ -448,19 +439,9 @@ bool DrmGpuDisplayManager::RelinquishDisplayControl() {
      return false;
    }
  
@@ -291,7 +291,7 @@ index 83b7385..5597a38 100644
         RecreateBuffersOnOldPlanesPageFlipFailure) {
    DrmOverlayPlaneList planes;
 diff --git a/ui/ozone/platform/drm/host/drm_display_host_manager.cc b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
-index 1daca27..2e1613f 100644
+index c71764b..1b28762 100644
 --- a/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 +++ b/ui/ozone/platform/drm/host/drm_display_host_manager.cc
 @@ -111,7 +111,8 @@ base::FilePath MapDevPathToSysPath(const base::FilePath& device_path) {
@@ -388,7 +388,7 @@ index 1daca27..2e1613f 100644
      if (!primary_drm_device_) {
        LOG(FATAL) << "Failed to open primary graphics card";
      }
-@@ -425,18 +421,6 @@ void DrmDisplayHostManager::TakeDisplayControl(
+@@ -410,18 +406,6 @@ void DrmDisplayHostManager::TakeDisplayControl(
    take_display_control_callback_ = std::move(callback);
    display_control_change_pending_ = true;
  
@@ -407,7 +407,7 @@ index 1daca27..2e1613f 100644
    if (!proxy_->GpuTakeDisplayControl())
      GpuTookDisplayControl(false);
  }
-@@ -514,7 +498,7 @@ void DrmDisplayHostManager::ProcessEvent() {
+@@ -499,7 +483,7 @@ void DrmDisplayHostManager::ProcessEvent() {
                {base::MayBlock(),
                 base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
                base::BindOnce(
@@ -416,7 +416,7 @@ index 1daca27..2e1613f 100644
                    base::SingleThreadTaskRunner::GetCurrentDefault(),
                    base::BindOnce(&DrmDisplayHostManager::OnAddGraphicsDevice,
                                   weak_ptr_factory_.GetWeakPtr())));
-@@ -534,6 +518,8 @@ void DrmDisplayHostManager::ProcessEvent() {
+@@ -519,6 +503,8 @@ void DrmDisplayHostManager::ProcessEvent() {
              << "Removing primary graphics card";
          auto it = drm_devices_.find(event.path);
          if (it != drm_devices_.end()) {
@@ -425,7 +425,7 @@ index 1daca27..2e1613f 100644
            task_pending_ =
                base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
                    FROM_HERE,
-@@ -552,9 +538,8 @@ void DrmDisplayHostManager::OnAddGraphicsDevice(
+@@ -537,9 +523,8 @@ void DrmDisplayHostManager::OnAddGraphicsDevice(
      std::unique_ptr<DrmWrapper> drm) {
    if (drm) {
      drm_devices_[dev_path] = sys_path;
@@ -437,7 +437,7 @@ index 1daca27..2e1613f 100644
      NotifyDisplayDelegate();
    }
  
-@@ -569,7 +554,6 @@ void DrmDisplayHostManager::OnUpdateGraphicsDevice(
+@@ -554,7 +539,6 @@ void DrmDisplayHostManager::OnUpdateGraphicsDevice(
  
  void DrmDisplayHostManager::OnRemoveGraphicsDevice(
      const base::FilePath& sys_path) {
@@ -445,7 +445,7 @@ index 1daca27..2e1613f 100644
    proxy_->GpuRemoveGraphicsDevice(sys_path);
    NotifyDisplayDelegate();
    task_pending_ = false;
-@@ -582,14 +566,6 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
+@@ -567,14 +551,6 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
    {
      base::ScopedAllowBlocking scoped_allow_blocking;
  
@@ -460,7 +460,7 @@ index 1daca27..2e1613f 100644
      drm_devices_.clear();
      drm_devices_[primary_graphics_card_path_] =
          MapDevPathToSysPath(primary_graphics_card_path_);
-@@ -603,7 +579,7 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
+@@ -588,7 +564,7 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
            OpenDrmDevice(primary_graphics_card_path_,
                          drm_devices_[primary_graphics_card_path_],
                          /*is_primary_device=*/true,
@@ -469,7 +469,7 @@ index 1daca27..2e1613f 100644
        if (!primary_drm_device) {
          LOG(FATAL) << "Failed to open the primary graphics card";
        }
-@@ -612,11 +588,9 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
+@@ -597,11 +573,9 @@ void DrmDisplayHostManager::OnGpuProcessLaunched() {
  
    // Send the primary device first since this is used to initialize graphics
    // state.
@@ -484,7 +484,7 @@ index 1daca27..2e1613f 100644
  }
  
  void DrmDisplayHostManager::OnGpuThreadReady() {
-@@ -741,30 +715,16 @@ void DrmDisplayHostManager::GpuRelinquishedDisplayControl(bool status) {
+@@ -726,30 +700,16 @@ void DrmDisplayHostManager::GpuRelinquishedDisplayControl(bool status) {
    CHECK(!display_externally_controlled_, base::NotFatalUntil::M163);
    CHECK(display_control_change_pending_, base::NotFatalUntil::M163);
  

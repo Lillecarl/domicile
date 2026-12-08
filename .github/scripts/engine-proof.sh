@@ -56,7 +56,7 @@ case "${1:-}" in
     # 0 when HEAD^..HEAD changes nothing engine.yml runs on but the
     # engine's package.json `version`.
     paths=(platform/core/engine .github/workflows/engine.yml
-           ':(glob).github/scripts/engine-*.sh' test/runner/src/report.sh
+           ':(glob).github/scripts/engine-*.sh' tools/testing/runner/src/report.sh
            ':(exclude,glob)**/*.md'
            ':(exclude)platform/core/engine/engine-release.nix'
            ':(exclude)platform/core/engine/engine-official.nix'

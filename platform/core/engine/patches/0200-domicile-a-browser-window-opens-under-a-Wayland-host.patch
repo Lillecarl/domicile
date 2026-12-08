@@ -19,10 +19,10 @@ guards that run the shell nested in a Wayland compositor hit it at once.
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc b/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc
-index 90152b0..8853183 100644
+index c1c1f2c..149c6dd 100644
 --- a/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc
 +++ b/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc
-@@ -148,7 +148,9 @@ void BrowserDesktopWindowTreeHostLinux::TabDraggingKindChanged(
+@@ -169,7 +169,9 @@ void BrowserDesktopWindowTreeHostLinux::TabDraggingKindChanged(
  }
  
  bool BrowserDesktopWindowTreeHostLinux::SupportsClientFrameShadow() const {

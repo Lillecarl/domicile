@@ -29,9 +29,9 @@
     "env": {
       "{}": {
         "files": {
-          "src/electron_wrapper.rs": 1
+          "src/electron_wrapper.rs": 2
         },
-        "why": "electron_wrapper.rs records the whole environment of the Electron app it wraps (std::env::vars_os) into its own 0700 launch directory, so the app starts again on the engine with the environment it was given; nothing leaves the machine."
+        "why": "electron_wrapper.rs records the whole environment of the Electron app it wraps (std::env::vars_os) into its own 0700 launch directory, so the app starts again on the engine with the environment it was given; nothing leaves the machine. It also reads each process's /proc/<pid>/environ (stop_what_it_started), only to find the processes its own launch started by DOMICILE_ELECTRON_LAUNCH, and stops them."
       },
       "DISPLAY": {
         "files": {

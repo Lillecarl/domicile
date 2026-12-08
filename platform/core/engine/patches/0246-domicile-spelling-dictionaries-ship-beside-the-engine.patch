@@ -27,7 +27,7 @@ job builds it on `crux`.
  2 files changed, 14 insertions(+), 18 deletions(-)
 
 diff --git a/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc b/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc
-index db88601..f614d27 100644
+index c1dc5b0..15069a7 100644
 --- a/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc
 +++ b/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc
 @@ -15,6 +15,7 @@
@@ -38,7 +38,7 @@ index db88601..f614d27 100644
  #include "base/no_destructor.h"
  #include "base/notreached.h"
  #include "base/observer_list.h"
-@@ -412,21 +413,14 @@ void SpellcheckHunspellDictionary::InitializeDictionaryLocationComplete(
+@@ -413,21 +414,14 @@ void SpellcheckHunspellDictionary::InitializeDictionaryLocationComplete(
    CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M163);
    dictionary_file_ = std::move(file);
  
@@ -68,10 +68,10 @@ index db88601..f614d27 100644
  
    InformListenersOfInitialization();
 diff --git a/chrome/common/chrome_paths.cc b/chrome/common/chrome_paths.cc
-index b2e5bf2..a1225f2 100644
+index a7aa254..f42932e 100644
 --- a/chrome/common/chrome_paths.cc
 +++ b/chrome/common/chrome_paths.cc
-@@ -275,20 +275,22 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -288,20 +288,22 @@ bool PathProvider(int key, base::FilePath* result) {
        break;
      case chrome::DIR_APP_DICTIONARIES:
  #if !BUILDFLAG(IS_WIN)

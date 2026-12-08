@@ -37,10 +37,10 @@ Claude-Session: https://claude.ai/code/session_011frZauaqzJEB21JbKkZ1iZ
  4 files changed, 40 insertions(+), 4 deletions(-)
 
 diff --git a/components/viz/common/features.cc b/components/viz/common/features.cc
-index e037739..31dfce7 100644
+index 6b49cae..51e240c 100644
 --- a/components/viz/common/features.cc
 +++ b/components/viz/common/features.cc
-@@ -225,12 +225,11 @@ BASE_FEATURE(kForceMacVSyncTimerForDebugging,
+@@ -250,12 +250,11 @@ BASE_FEATURE(kForceMacVSyncTimerForDebugging,
               base::FEATURE_DISABLED_BY_DEFAULT);
  #endif
  
@@ -75,7 +75,7 @@ index 5d1bd5b..a7ee444 100644
    SynchronizeVisualProperties();
  }
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index b82f793..251d6dc 100644
+index 3de8088..1ee8e0a 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
 @@ -292,6 +292,19 @@ void RemoteFrameView::UpdateCompositingRect() {
@@ -116,10 +116,10 @@ index b82f793..251d6dc 100644
      remote_frame_->SynchronizeVisualProperties();
  }
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.h b/third_party/blink/renderer/core/frame/remote_frame_view.h
-index 2f78617..d103a58 100644
+index 2408a8c..0c84750 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.h
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.h
-@@ -88,6 +88,13 @@ class CORE_EXPORT RemoteFrameView final
+@@ -90,6 +90,13 @@ class CORE_EXPORT RemoteFrameView final
  
    void UpdateCompositingScaleFactor();
    float GetCompositingScaleFactor() const { return compositing_scale_factor_; }

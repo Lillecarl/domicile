@@ -81,10 +81,10 @@ index 9a9c2c0..175b490 100644
    };
  
 diff --git a/ui/gfx/linux/gbm_wrapper.cc b/ui/gfx/linux/gbm_wrapper.cc
-index 8d94412..2ccdc77 100644
+index 2178a4f..c668670 100644
 --- a/ui/gfx/linux/gbm_wrapper.cc
 +++ b/ui/gfx/linux/gbm_wrapper.cc
-@@ -259,8 +259,12 @@ class Buffer final : public ui::GbmBuffer {
+@@ -262,8 +262,12 @@ class Buffer final : public ui::GbmBuffer {
   private:
    static void UnmapGbmBo(void* pixels, void* context) {
      Buffer* buffer = static_cast<Buffer*>(context);

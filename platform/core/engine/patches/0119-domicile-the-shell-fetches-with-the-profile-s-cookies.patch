@@ -20,7 +20,7 @@ job builds it on `crux`.
  3 files changed, 23 insertions(+)
 
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index de41b3c..7c93170 100644
+index 7f3f44d..d6d7232 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
 @@ -9,6 +9,7 @@
@@ -31,7 +31,7 @@ index de41b3c..7c93170 100644
  #include "chrome/browser/domicile/domicile_tab_helpers.h"
  #include "components/domicile/browser/app_channel.h"
  #include "components/domicile/browser/app_roots.h"
-@@ -685,6 +686,22 @@ void PopulateChromeFrameBinders(
+@@ -702,6 +703,22 @@ void PopulateChromeFrameBinders(
          domicile::BindBrowserWindows(frame, std::move(receiver));
        }));
  

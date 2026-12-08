@@ -29,12 +29,12 @@ job builds it on `crux`. guard-notification-window.sh covers it.
  5 files changed, 49 insertions(+)
 
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index 3a220f9..5948541 100644
+index bea642c..1c89b91 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
-@@ -340,6 +340,10 @@ source_set("impl") {
-       deps += [
+@@ -342,6 +342,10 @@ source_set("impl") {
          "//chrome/app/theme:chrome_unscaled_resources_grit",
+         "//chrome/browser:shell_integration_linux",
          "//chrome/browser/themes",
 +
 +        # Domicile's engine fork: which browser window a page's
@@ -44,10 +44,10 @@ index 3a220f9..5948541 100644
  
        if (use_glib && use_gio) {
 diff --git a/chrome/browser/notifications/notification_platform_bridge_linux.cc b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-index 5c20e20..9f6ec4f 100644
+index 3e35a6b..c61623c 100644
 --- a/chrome/browser/notifications/notification_platform_bridge_linux.cc
 +++ b/chrome/browser/notifications/notification_platform_bridge_linux.cc
-@@ -70,6 +70,7 @@
+@@ -77,6 +77,7 @@
  #include "components/dbus/utils/read_value.h"
  #include "components/dbus/utils/variant.h"
  #include "components/dbus/xdg/portal.h"
@@ -55,7 +55,7 @@ index 5c20e20..9f6ec4f 100644
  #include "components/url_formatter/elide_url.h"
  #include "content/public/browser/browser_task_traits.h"
  #include "content/public/browser/browser_thread.h"
-@@ -141,6 +142,8 @@ const char kCapabilityPersistence[] = "persistence";
+@@ -148,6 +149,8 @@ const char kCapabilityPersistence[] = "persistence";
  const char kCapabilityXKdeOriginName[] = "x-kde-origin-name";
  const char kCapabilityXKdeReplyPlaceholderText[] =
      "x-kde-reply-placeholder-text";
@@ -64,7 +64,7 @@ index 5c20e20..9f6ec4f 100644
  
  // Button IDs.
  const char kCloseButtonId[] = "close";
-@@ -1175,6 +1178,18 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
+@@ -1278,6 +1281,18 @@ class NotificationPlatformBridgeLinuxImpl : public NotificationPlatformBridge {
            dbus_utils::Variant::Wrap<"s">(std::move(context_display_text)));
      }
  

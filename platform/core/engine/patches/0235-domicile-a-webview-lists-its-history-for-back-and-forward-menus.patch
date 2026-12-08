@@ -18,10 +18,10 @@ job builds it on `crux`.
  2 files changed, 6 insertions(+)
 
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index d53dcfb..b569b09 100644
+index 4501500..eaf2655 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -210,6 +210,10 @@ generated_dictionary_sources_in_core = [
+@@ -216,6 +216,10 @@ generated_dictionary_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_dom_rect_init.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_device.h",
@@ -33,7 +33,7 @@ index d53dcfb..b569b09 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_identity_account.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_identity_provider.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 7adffde..91cd59f 100644
+index 5324af0..1be7d12 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
 @@ -478,6 +478,8 @@ static_idl_files_in_core = [

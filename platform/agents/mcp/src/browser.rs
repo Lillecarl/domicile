@@ -19,6 +19,7 @@ use domicile_atspi::MOST;
 pub(super) enum Browser {
     Snapshot,
     Text,
+    Find,
     Click,
     Drag,
     Scroll,
@@ -42,6 +43,9 @@ const LONGEST: usize = 200;
 /// leaves room under that for the lines said around it, such as where it
 /// was cut.
 const MOST_ANSWER: usize = 40_000;
+
+/// The most elements browser_find answers.
+const MOST_FOUND: usize = 20;
 
 /// How long a read waits for a page to stop loading, and `open` for its
 /// window to be listed.
@@ -84,6 +88,15 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
                 "from": {"type": "integer", "minimum": 0, "description": "Skip this many characters, to read on where the text was cut."},
             }),
             vec![],
+        ),
+        Browser::Find => (
+            "Find the elements of a browser window's page, or one of its views, whose words hold any of `query`'s, once it stops loading: up to 20, those holding the most of its words first, each a line with its role, a little of its text and the ref the other browser tools take. Far smaller than browser_snapshot or browser_text: use it to find one fact, link or field on a long page, such as a date in an article or a button to click.",
+            json!({
+                "window": window,
+                "view": view.clone(),
+                "query": {"type": "string", "description": "Words to find, such as \"first release\" or \"sign in\", matched whatever their case."},
+            }),
+            vec!["query"],
         ),
         Browser::Click => (
             "Click an element of a browser window's page or view by its ref, scrolling it into view first, or at a point `at` of the page, for a canvas or anything else with no ref. The user's pointer and focus stay where they are. Answers what it changed in the window.",
@@ -216,7 +229,7 @@ fn whole(arguments: &Map<String, Value>) -> bool {
 /// Whether `tool` acts on a window, rather than reading it.
 pub(super) fn acts(tool: Browser) -> bool {
     match tool {
-        Browser::Snapshot | Browser::Text | Browser::Screenshot => false,
+        Browser::Snapshot | Browser::Text | Browser::Find | Browser::Screenshot => false,
         Browser::Click
         | Browser::Drag
         | Browser::Scroll
@@ -558,14 +571,22 @@ fn marks_of<D: FnMut(&[String]) -> io::Result<Ran>>(
         .map(|texts| PrivateMarks { nodes, texts }))
 }
 
-/// Once it loads, the page or view as an outline of element `start` and what
-/// it holds, or of all of it, leaving out its first `from` elements, or why
-/// it can't be read.
-fn part_of<D: FnMut(&[String]) -> io::Result<Ran>>(
+/// A page or view's accessibility tree, read once it loads.
+struct Read {
+    /// That it still loads, if it does.
+    note: Option<String>,
+    tree: Value,
+    /// What the shell's page shows of private windows; nothing for others.
+    marks: PrivateMarks,
+    /// What its refs start with: its view's id and a colon, if it is one.
+    prefix: String,
+}
+
+/// Once it loads, the page or view's accessibility tree, or why it can't be
+/// read.
+fn read<D: FnMut(&[String]) -> io::Result<Ran>>(
     page: &mut Page<'_, D>,
-    start: Option<u64>,
-    from: usize,
-) -> io::Result<Result<String, String>> {
+) -> io::Result<Result<Read, String>> {
     let note = match loaded(page)? {
         Ok(note) => note,
         Err(why) => return Ok(Err(why)),
@@ -584,6 +605,31 @@ fn part_of<D: FnMut(&[String]) -> io::Result<Ran>>(
         .view
         .as_ref()
         .map_or(String::new(), |view| format!("{view}:"));
+    Ok(Ok(Read {
+        note,
+        tree,
+        marks,
+        prefix,
+    }))
+}
+
+/// Once it loads, the page or view as an outline of element `start` and what
+/// it holds, or of all of it, leaving out its first `from` elements, or why
+/// it can't be read.
+fn part_of<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    start: Option<u64>,
+    from: usize,
+) -> io::Result<Result<String, String>> {
+    let Read {
+        note,
+        tree,
+        marks,
+        prefix,
+    } = match read(page)? {
+        Ok(read) => read,
+        Err(why) => return Ok(Err(why)),
+    };
     Ok(match outline_from(&tree, start, from, 0, &prefix, &marks) {
         Some(lines) => Ok(noted(note, lines)),
         None => Err(format!(
@@ -591,6 +637,214 @@ fn part_of<D: FnMut(&[String]) -> io::Result<Ran>>(
             start.expect("only a part names an element")
         )),
     })
+}
+
+/// Once it loads, the elements of the page or view whose words hold those of
+/// `query`, as [`found`] lists them, or why they can't be read.
+fn found_in<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    query: &str,
+) -> io::Result<Result<String, String>> {
+    let Read {
+        note,
+        tree,
+        marks,
+        prefix,
+    } = match read(page)? {
+        Ok(read) => read,
+        Err(why) => return Ok(Err(why)),
+    };
+    // The shell's title may be a private window's, and a view's is no
+    // window's.
+    if page.window != SHELL && page.view.is_none() {
+        page.title = tree["nodes"][0]["name"]["value"]
+            .as_str()
+            .map(str::to_string);
+    }
+    Ok(Ok(noted(note, found(&tree, query, &prefix, &marks))))
+}
+
+/// The elements of Accessibility.getFullAXTree's nodes whose name or value
+/// holds any of `query`'s words, whatever their case: a line for each, up to
+/// [`MOST_FOUND`], those holding the most words first, then those holding
+/// the whole query, then in the page's order. A query's words under 3
+/// characters are left out when it has a longer one. A text is found as the element
+/// it is in, which a ref can click. Nothing of a private window is found.
+fn found(tree: &Value, query: &str, prefix: &str, marks: &PrivateMarks) -> String {
+    // Lowered as the page's words are.
+    let all: Vec<String> = query
+        .split_whitespace()
+        .map(|word| lowered(word).0)
+        .collect();
+    let whole_query = all.join(" ");
+    // A word under 3 characters, such as "in", is within too many others to
+    // find by, unless the query has no longer one.
+    let words: Vec<String> = match all.iter().any(|word| word.chars().count() >= 3) {
+        true => all
+            .into_iter()
+            .filter(|word| word.chars().count() >= 3)
+            .collect(),
+        false => all,
+    };
+    let nodes: Vec<&Value> = tree["nodes"]
+        .as_array()
+        .map_or(Vec::new(), |nodes| nodes.iter().collect());
+    let by_id: HashMap<&str, &Value> = nodes
+        .iter()
+        .filter_map(|node| Some((node["nodeId"].as_str()?, *node)))
+        .collect();
+    let mut parents: HashMap<&str, &str> = HashMap::new();
+    for node in &nodes {
+        let Some(id) = node["nodeId"].as_str() else {
+            continue;
+        };
+        for child in node["childIds"].as_array().into_iter().flatten() {
+            if let Some(child) = child.as_str() {
+                parents.insert(child, id);
+            }
+        }
+    }
+    // What the page shows, as a snapshot lists it: nothing within an element
+    // of a private window, which also keeps the elements a text is found as
+    // out of one.
+    let mut shown: HashSet<&str> = HashSet::new();
+    let mut unvisited: Vec<&Value> = nodes.first().copied().into_iter().collect();
+    while let Some(node) = unvisited.pop() {
+        if node["backendDOMNodeId"]
+            .as_u64()
+            .is_some_and(|element| marks.nodes.contains(&element))
+        {
+            continue;
+        }
+        let Some(id) = node["nodeId"].as_str() else {
+            continue;
+        };
+        if !shown.insert(id) {
+            continue;
+        }
+        for child in node["childIds"].as_array().into_iter().flatten() {
+            if let Some(child) = child.as_str().and_then(|id| by_id.get(id)) {
+                unvisited.push(child);
+            }
+        }
+    }
+    // Each element found: its best score, its place in the page, and the
+    // line that says it.
+    let mut found: HashMap<u64, ((usize, bool), usize, String)> = HashMap::new();
+    for (place, node) in nodes.iter().enumerate() {
+        let role = node["role"]["value"].as_str().unwrap_or("");
+        if node["ignored"].as_bool().unwrap_or(false) || role == "InlineTextBox" {
+            continue;
+        }
+        if !node["nodeId"].as_str().is_some_and(|id| shown.contains(id)) {
+            continue;
+        }
+        let name = node["name"]["value"].as_str().unwrap_or("");
+        let value = node["value"]["value"].as_str().unwrap_or("");
+        let said = match (name.is_empty(), value.is_empty()) {
+            (_, true) => name.to_string(),
+            (true, false) => value.to_string(),
+            (false, false) => format!("{name}: {value}"),
+        };
+        let said = marks.unless_private(&said);
+        if said == HIDDEN {
+            continue;
+        }
+        let (lower, _) = lowered(&said);
+        let matched = words
+            .iter()
+            .filter(|word| lower.contains(word.as_str()))
+            .count();
+        if matched == 0 {
+            continue;
+        }
+        let spaced = lower.split_whitespace().collect::<Vec<_>>().join(" ");
+        let score = (matched, spaced.contains(&whole_query));
+        // A text is found as the nearest element it is in that the page
+        // doesn't leave out.
+        let mut element = *node;
+        while element["role"]["value"] == "StaticText"
+            || element["ignored"].as_bool().unwrap_or(false)
+            || element["backendDOMNodeId"].as_u64().is_none()
+        {
+            match element["nodeId"]
+                .as_str()
+                .and_then(|id| parents.get(id))
+                .and_then(|parent| by_id.get(parent))
+            {
+                Some(parent) => element = *parent,
+                None => break,
+            }
+        }
+        let Some(id) = element["backendDOMNodeId"].as_u64() else {
+            continue;
+        };
+        if found.get(&id).is_some_and(|(best, _, _)| *best >= score) {
+            continue;
+        }
+        let role = element["role"]["value"].as_str().unwrap_or("");
+        let line = format!("- {role} {:?} [ref={prefix}{id}]\n", around(&said, &words));
+        let place = found.get(&id).map_or(place, |(_, first, _)| *first);
+        found.insert(id, (score, place, line));
+    }
+    if found.is_empty() {
+        return format!("Nothing on the page holds any of the words of {query:?}.\n");
+    }
+    let mut found: Vec<_> = found.into_values().collect();
+    found.sort_by(|(score, place, _), (other, other_place, _)| {
+        other.cmp(score).then(place.cmp(other_place))
+    });
+    let more = found.len().saturating_sub(MOST_FOUND);
+    let mut lines: String = found
+        .into_iter()
+        .take(MOST_FOUND)
+        .map(|(_, _, line)| line)
+        .collect();
+    if more > 0 {
+        lines.push_str(&format!(
+            "… and {more} more: find fewer with more of the words around what you want\n"
+        ));
+    }
+    lines
+}
+
+/// `said` in lower case a character at a time, with a word's last sigma, ς,
+/// as any other, σ, so a word matches however it is cased and wherever it
+/// ends, and for each of its bytes the place in `said` of the character it
+/// lowers, which may be longer or shorter in bytes.
+fn lowered(said: &str) -> (String, Vec<usize>) {
+    let mut lower = String::with_capacity(said.len());
+    let mut places = Vec::with_capacity(said.len());
+    for (place, character) in said.chars().enumerate() {
+        for lowered in character.to_lowercase() {
+            let lowered = if lowered == 'ς' { 'σ' } else { lowered };
+            lower.push(lowered);
+            places.extend(std::iter::repeat_n(place, lowered.len_utf8()));
+        }
+    }
+    (lower, places)
+}
+
+/// Up to [`LONGEST`] characters of `said` around the first of `words` it
+/// holds whatever their case, marked … where cut.
+fn around(said: &str, words: &[String]) -> String {
+    let count = said.chars().count();
+    if count <= LONGEST {
+        return said.to_string();
+    }
+    let (lower, places) = lowered(said);
+    let at = words
+        .iter()
+        .filter_map(|word| lower.find(word.as_str()))
+        .min()
+        .map_or(0, |at| places[at]);
+    let start = at.saturating_sub(LONGEST / 4).min(count - LONGEST);
+    let shown: String = said.chars().skip(start).take(LONGEST).collect();
+    format!(
+        "{}{shown}{}",
+        if start > 0 { "…" } else { "" },
+        if start + LONGEST < count { "…" } else { "" }
+    )
 }
 
 /// Whether element `element`, or the page's focus, is in a field a page
@@ -745,6 +999,15 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                 },
             };
             Ok(text_of(page, from)?.map(|text| said(true, text)))
+        }
+        Browser::Find => {
+            let query = arguments.get("query").and_then(Value::as_str).unwrap_or("");
+            if query.split_whitespace().next().is_none() {
+                return Ok(Err(
+                    "browser_find takes the words to find in `query`".to_string()
+                ));
+            }
+            Ok(found_in(page, query)?.map(|lines| said(true, lines)))
         }
         Browser::Click if element.is_none() => {
             let Some(at) = arguments.get("at") else {
@@ -1145,6 +1408,14 @@ fn outline_from(
     if let Some(root) = root {
         write_node(root, &by_id, depth, "", prefix, marks, &mut outline);
     }
+    // A ref that lists nothing says so, unless what it holds is hidden as
+    // private.
+    if let Some(start) = start.filter(|_| outline.listed == 0 && outline.lines.is_empty()) {
+        outline.lines.push_str(&format!(
+            "… element {prefix}{start} lists nothing: it holds no text or element a snapshot shows\n"
+        ));
+        return Some(outline.lines);
+    }
     if outline.cut {
         let view = match prefix.strip_suffix(':') {
             Some(view) => format!(" and view {view}"),
@@ -1397,9 +1668,12 @@ fn text_of<D: FnMut(&[String]) -> io::Result<Ran>>(
         Err(why) => return Ok(Err(why)),
     };
     let tree = sent!(page, "Accessibility.getFullAXTree", json!({}));
-    page.title = tree["nodes"][0]["name"]["value"]
-        .as_str()
-        .map(str::to_string);
+    // A view's title is no window's.
+    if page.view.is_none() {
+        page.title = tree["nodes"][0]["name"]["value"]
+            .as_str()
+            .map(str::to_string);
+    }
     // Read after the tree, so every element the tree has is laid out in it.
     let snapshot = sent!(
         page,
@@ -1511,7 +1785,8 @@ fn paged(lines: &[String], from: usize) -> String {
 /// spaces run together. A heading starts with a # for each level, a list item
 /// with "- ", and a table's cells share their row's line, split by " | ".
 /// An element whose display in `displays` is inline, such as a span, runs on
-/// within its line whatever its role.
+/// within its line whatever its role, except a heading, which starts its own
+/// unless it is in a table's cell.
 fn lines_of(tree: &Value, displays: &HashMap<u64, String>) -> Vec<String> {
     let nodes: Vec<&Value> = tree["nodes"]
         .as_array()
@@ -1536,6 +1811,8 @@ struct Text {
     line: String,
     /// What the line starts with once it holds text, such as a heading's #.
     mark: String,
+    /// How many of a table's cells the text being written is in.
+    cells: usize,
 }
 
 impl Text {
@@ -1596,11 +1873,17 @@ fn write_text(
         if !text.line.trim().is_empty() {
             text.line.push_str(" | ");
         }
+        text.cells += 1;
         write_children(node, by_id, displays, text);
+        text.cells -= 1;
         return;
     }
-    // A line break is laid out inline, but ends its line.
+    // A line break is laid out inline, but ends its line. A heading starts
+    // one of its own, marked, however it is laid out, unless it is in a
+    // table's cell, which shares its row's line: Wikipedia lays out its
+    // section headings inline beside their "edit" links.
     let inline = role != "LineBreak"
+        && (role != "heading" || text.cells > 0)
         && match display {
             Some(display) => runs_inline(display),
             None => INLINE.contains(&role),
@@ -1610,22 +1893,30 @@ fn write_text(
         return;
     }
     text.end_line();
-    match role {
-        "heading" => {
-            let level = node["properties"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|property| property["name"] == "level")
-                .and_then(|property| property["value"]["value"].as_u64())
-                .unwrap_or(1);
-            text.mark = format!("{} ", "#".repeat(level as usize));
-        }
-        "listitem" => text.mark = "- ".to_string(),
-        _ => {}
-    }
+    let level = node["properties"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|property| property["name"] == "level")
+        .and_then(|property| property["value"]["value"].as_u64())
+        .unwrap_or(1);
+    // The mark it replaces, unused so far: a list item's or a heading's it is
+    // in, or none.
+    let outer = match role {
+        "heading" => Some(std::mem::replace(
+            &mut text.mark,
+            format!("{} ", "#".repeat(level as usize)),
+        )),
+        "listitem" => Some(std::mem::replace(&mut text.mark, "- ".to_string())),
+        _ => None,
+    };
     write_children(node, by_id, displays, text);
     text.end_line();
+    // A heading or list item that wrote no text leaves its mark unused: the
+    // text after it takes the mark it replaced, as the item it is in.
+    if let Some(outer) = outer.filter(|_| !text.mark.is_empty()) {
+        text.mark = outer;
+    }
 }
 
 fn write_children(

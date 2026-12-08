@@ -83,6 +83,9 @@ const REPLY_ACTION = "inline-reply";
 /** A reply's label when the app sets no placeholder: the button macOS shows. */
 const REPLY_LABEL = "Reply";
 
+/** Each class {@link createNotification} made, and how it closes all it shows. */
+const closers = new WeakMap<object, () => void>();
+
 /**
  * Makes the `Notification` class for the app `appId` (its desktop entry's
  * name) called `name`, on `bus`.
@@ -231,7 +234,32 @@ export const createNotification = (
     });
   }
 
+  closers.set(Notification, () => {
+    for (const notification of shown.values()) {
+      notification.close();
+    }
+  });
   return Notification;
+};
+
+/**
+ * Closes every notification the class `notification` (made by
+ * {@link createNotification}) shows whenever `onLook` calls its listener: a
+ * window of the app took the keyboard. Looking at the app reads its
+ * notifications, as the compositor reads a native app's; Slack, for one,
+ * never closes its own once read. Throws for any other class.
+ */
+export const closeOnLook = (
+  notification: unknown,
+  onLook: (listener: () => void) => unknown,
+): void => {
+  const close =
+    typeof notification === "function" ? closers.get(notification) : undefined;
+  if (close === undefined) {
+    throw new TypeError("not a Notification class createNotification made");
+  } else {
+    onLook(close);
+  }
 };
 
 /** The hint naming `sound`: a file by its path, else a sound theme's name. */

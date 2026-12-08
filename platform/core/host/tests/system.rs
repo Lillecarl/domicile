@@ -337,6 +337,21 @@ mod processes {
         assert_eq!((out, end), (format!("{}\n", ours() + 3), exited(0)));
     }
 
+    /// A process that prompts on a terminal can't stop the compositor: it has
+    /// none, leading its own session.
+    #[test]
+    fn a_process_leads_its_own_session() {
+        let home = tempfile::tempdir().unwrap();
+        let (system, heard) = system_in(home.path());
+
+        system.handle(1, spawn(&["sh", "-c", "cut -d' ' -f1,6 /proc/$$/stat"]));
+
+        assert_eq!(reply(&heard, 1), SystemReply::Started);
+        let (out, _, end) = run_out(&heard, 1);
+        let (pid, session) = out.trim().split_once(' ').unwrap();
+        assert_eq!((session, end), (pid, exited(0)));
+    }
+
     /// The desktop's own variables, such as its `WAYLAND_DISPLAY`, are set or
     /// removed before the page's.
     #[test]

@@ -35,7 +35,7 @@ shipped "a test" -path '*/src/*' -not -path './node_modules/*' -name '*.test.ts*
 shipped "a source map" -name '*.map'
 shipped "a module's readme" -path './node_modules/*' -iname 'README*'
 shipped "a musl native module" -path './node_modules/.bun/*-musl@*'
-shipped "a package the builder does not link" -path ./test/support/src
+shipped "a package the builder does not link" -path ./tools/testing/support/src
 
 # `-dirty` when the flake is built from a dirty tree.
 commit="0.0.0-alpha-$(git rev-parse --short=12 HEAD)"

@@ -2,13 +2,15 @@ import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
 
 import type { NotificationsBus, NotifyCall } from "./notification";
-import { createNotification } from "./notification";
+import { closeOnLook, createNotification } from "./notification";
 
 /** A notification server that numbers each notification from 1. */
 const setUp = (refuse?: string) => {
   const calls: NotifyCall[] = [];
   const closed: number[] = [];
   const signals = new EventEmitter();
+  // The app's windows: "focus" when one takes the keyboard.
+  const windows = new EventEmitter();
   const bus: NotificationsBus = {
     close: (id) => {
       closed.push(id);
@@ -26,9 +28,10 @@ const setUp = (refuse?: string) => {
     appId: "com.example.Notes",
     name: "Notes",
   });
+  closeOnLook(Notification, (listener) => windows.on("focus", listener));
   /** Lets the server's answer to show() arrive. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { calls, closed, Notification, settle, signals };
+  return { calls, closed, Notification, settle, signals, windows };
 };
 
 describe(createNotification, () => {
@@ -198,6 +201,28 @@ describe(createNotification, () => {
     notification.close();
 
     expect(closed).toEqual([1]);
+  });
+
+  it("closes every one shown once a window of the app takes the keyboard", async () => {
+    // Looking at the app reads them, as the compositor reads a native app's.
+    const { closed, Notification, settle, signals, windows } = setUp();
+    new Notification({ title: "One" }).show();
+    new Notification({ title: "Two" }).show();
+    new Notification({ title: "Three" }).show();
+    await settle();
+    signals.emit("NotificationClosed", 2, 2);
+
+    windows.emit("focus");
+
+    expect(closed).toEqual([1, 3]);
+  });
+
+  it("refuses to close on look for a class it did not make", () => {
+    const refused = () => {
+      closeOnLook({}, () => undefined);
+    };
+
+    expect(refused).toThrow("not a Notification class createNotification made");
   });
 
   it("says when the desktop would not show it, with why", async () => {

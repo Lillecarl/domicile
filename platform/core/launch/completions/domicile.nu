@@ -4,12 +4,15 @@
 #
 # It is an external completer, wrapping any completer set before it, since
 # nushell only offers a command's declared flags to a custom completer.
+# Nushell hands a completer the inputs it names: this one takes `place`, so
+# needs nushell 0.116 or later, and hands it on to the completer before it.
 let domicile_completer_before = ($env.config.completions?.external?.completer?)
 
 $env.config.completions.external.enable = true
-$env.config.completions.external.completer = {|spans|
+$env.config.completions.external.completer = {|place|
+  let spans = $place.command
   if ($spans | first) != "domicile" {
-    if $domicile_completer_before == null { null } else { do $domicile_completer_before $spans }
+    if $domicile_completer_before == null { null } else { do $domicile_completer_before $place }
   } else {
     let said = (
       ^domicile completions $"--complete=($spans | last)" ...($spans | skip 1 | drop 1)

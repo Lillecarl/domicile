@@ -20,10 +20,10 @@ job builds it on `crux`. `guard-pdf-scaled-text.sh` checks it.
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/pdf/pdf_view_web_plugin.cc b/pdf/pdf_view_web_plugin.cc
-index 9a7c7ad..f827e11 100644
+index 1f32664..00a2a77 100644
 --- a/pdf/pdf_view_web_plugin.cc
 +++ b/pdf/pdf_view_web_plugin.cc
-@@ -105,6 +105,7 @@
+@@ -106,6 +106,7 @@
  #include "third_party/skia/include/core/SkImageInfo.h"
  #include "third_party/skia/include/core/SkRect.h"
  #include "third_party/skia/include/core/SkRefCnt.h"
@@ -31,7 +31,7 @@ index 9a7c7ad..f827e11 100644
  #include "third_party/skia/include/core/SkSize.h"
  #include "ui/base/cursor/cursor.h"
  #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
-@@ -714,7 +715,14 @@ void PdfViewWebPlugin::Paint(cc::PaintCanvas* canvas, const gfx::Rect& rect) {
+@@ -715,7 +716,14 @@ void PdfViewWebPlugin::Paint(cc::PaintCanvas* canvas, const gfx::Rect& rect) {
      canvas->scale(snapshot_scale_, snapshot_scale_);
    }
  

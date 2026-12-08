@@ -31,10 +31,10 @@ ozone_unittests.
  6 files changed, 43 insertions(+), 2 deletions(-)
 
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index 0f51c80..790368a 100644
+index e4f20ba..38b817b 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -3027,6 +3027,17 @@ void RenderWidgetHostViewAura::OnSystemCursorSizeChanged(
+@@ -3140,6 +3140,17 @@ void RenderWidgetHostViewAura::OnSystemCursorSizeChanged(
    UpdateSystemCursorSize(system_cursor_size);
  }
  
@@ -53,10 +53,10 @@ index 0f51c80..790368a 100644
  // RenderWidgetHostViewAura, aura::client::FocusChangeObserver implementation:
  
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.h b/content/browser/renderer_host/render_widget_host_view_aura.h
-index 6072501..c28c6b0 100644
+index 02f665f..8d92a1b 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.h
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.h
-@@ -400,6 +400,9 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
+@@ -402,6 +402,9 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
    // Overridden from aura::client::CursorClientObserver:
    void OnSystemCursorSizeChanged(const gfx::Size& cursor_size) override;
  
@@ -67,7 +67,7 @@ index 6072501..c28c6b0 100644
    void OnWindowFocused(aura::Window* gained_focus,
                         aura::Window* lost_focus) override;
 diff --git a/content/common/BUILD.gn b/content/common/BUILD.gn
-index ad25062..9cbe1c2 100644
+index dfd244e..eec3d1c 100644
 --- a/content/common/BUILD.gn
 +++ b/content/common/BUILD.gn
 @@ -363,7 +363,10 @@ source_set("common") {

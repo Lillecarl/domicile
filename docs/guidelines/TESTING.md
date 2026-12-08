@@ -102,15 +102,15 @@ kind takes, and runs from that package's turbo task:
   fails: an Electron app on the engine is the Electron runtime's test, a
   window reaching the screen on a card with no 3D is the engine's.
 - Machinery several packages' tests share (helpers, stand-ins, runners) lives
-  in `test/harnesses/`. A rule about the whole repo lives in a `test-*`
-  package under `test/`.
+  in `tools/testing/harnesses/`. A rule about the whole repo lives in a `test-*`
+  package under `tools/testing/`.
 - Never put a test in `flake.nix`'s `checks`, a `.github` workflow's `run:`
   step or `.github/scripts/`. A workflow only installs what a task needs and
   runs the task; a script there is CI plumbing, and its own test lives in
-  `test/ci-workflows`.
-- See [Script verdicts](/test/harnesses/e2e/docs/SCRIPT-VERDICTS.md) for how a
+  `tools/testing/ci-workflows`.
+- See [Script verdicts](/tools/testing/harnesses/e2e/docs/SCRIPT-VERDICTS.md) for how a
   shell check reports, and
-  [Nix and VM tests](/test/harnesses/e2e/README.md#nix-and-vm-tests) for writing one.
+  [Nix and VM tests](/tools/testing/harnesses/e2e/README.md#nix-and-vm-tests) for writing one.
 
 ## Selectors
 
@@ -227,7 +227,7 @@ either way.
 - Run a delay the code sets, such as a tooltip's or a long press's, on fake
   timers: `restOn` from `@domicile-desktop/test-support/rest-on`, or
   `jest.useFakeTimers()`. A Testing Library query or `waitFor` given its own
-  `timeout` fails `test/support/tests/test-no-test-waits-on-a-longer-timeout.sh`.
+  `timeout` fails `tools/testing/support/tests/test-no-test-waits-on-a-longer-timeout.sh`.
 - A run whose tests never started (GitHub created no jobs, a runner died
   before the job's steps) has no test result, so starting it again is not a
   retry.

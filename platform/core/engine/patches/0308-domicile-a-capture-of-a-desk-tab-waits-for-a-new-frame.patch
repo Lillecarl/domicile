@@ -57,6 +57,3 @@ index 0984744..7e28ed1 100644
  
  #if BUILDFLAG(IS_CHROMEOS)
    SYSLOG(INFO) << "Screenshot taken";
--- 
-2.43.0
-

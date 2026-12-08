@@ -108,10 +108,10 @@ index 7edcac8..f811dd3 100644
    // TODO(devlin): This method is yucky - callers probably only care about one
    // prompt type. We just need to comb through and figure out what it is.
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-index cde3f42..b0cdd04 100644
+index 0191b8d..d77e601 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
-@@ -207,6 +207,9 @@ const char kTimestampKey[] = "timestamp";
+@@ -215,6 +215,9 @@ const char kTimestampKey[] = "timestamp";
  constexpr char kDefaultNotAllowedMessage[] =
      "Showing a file picker is not allowed.";
  
@@ -121,7 +121,7 @@ index cde3f42..b0cdd04 100644
  void ShowFileSystemAccessRestrictedDirectoryDialogOnUIThread(
      content::GlobalRenderFrameHostId frame_id,
      const url::Origin& origin,
-@@ -233,6 +236,11 @@ void ShowFileSystemAccessRestrictedDirectoryDialogOnUIThread(
+@@ -241,6 +244,11 @@ void ShowFileSystemAccessRestrictedDirectoryDialogOnUIThread(
      return;
    }
  
@@ -131,9 +131,9 @@ index cde3f42..b0cdd04 100644
 +    return;
 +  }
    ShowFileSystemAccessRestrictedDirectoryDialog(
-       origin, handle_type, access_trigger, std::move(callback), web_contents);
+       origin, handle_type, allow_retry, std::move(callback), web_contents);
  }
-@@ -263,6 +271,11 @@ void ShowFileSystemAccessDangerousFileDialogOnUIThread(
+@@ -271,6 +279,11 @@ void ShowFileSystemAccessDangerousFileDialogOnUIThread(
      return;
    }
  
@@ -145,7 +145,7 @@ index cde3f42..b0cdd04 100644
    ShowFileSystemAccessDangerousFileDialog(origin, path_info,
                                            std::move(callback), web_contents);
  }
-@@ -1241,6 +1254,18 @@ ContentSetting GetGuardContentSetting(const HostContentSettingsMap& map,
+@@ -1440,6 +1453,18 @@ ContentSetting GetGuardContentSetting(const HostContentSettingsMap& map,
  
  }  // namespace
  
@@ -164,7 +164,7 @@ index cde3f42..b0cdd04 100644
  ChromeFileSystemAccessPermissionContext::Grants::Grants() = default;
  ChromeFileSystemAccessPermissionContext::Grants::~Grants() = default;
  ChromeFileSystemAccessPermissionContext::Grants::Grants(Grants&&) = default;
-@@ -1458,6 +1483,15 @@ class ChromeFileSystemAccessPermissionContext::PermissionGrantImpl
+@@ -1657,6 +1682,15 @@ class ChromeFileSystemAccessPermissionContext::PermissionGrantImpl
  
      auto* request_manager =
          FileSystemAccessPermissionRequestManager::FromWebContents(web_contents);
@@ -181,7 +181,7 @@ index cde3f42..b0cdd04 100644
        // Extension contexts (popup, side panel) may not have a permission
        // request manager attached. Since the user already explicitly selected a
 diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
-index 5fd89b9..908a583 100644
+index 3db9128..803db7a 100644
 --- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
 +++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.h
 @@ -74,6 +74,35 @@ class ChromeFileSystemAccessPermissionContext
@@ -221,7 +221,7 @@ index 5fd89b9..908a583 100644
        base::RepeatingCallbackList<void(const GURL&,
                                         const storage::FileSystemURL&)>;
 diff --git a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
-index 704ce94..51fe2cf 100644
+index fd9b154..588a103 100644
 --- a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
 +++ b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
 @@ -12,6 +12,7 @@
@@ -229,10 +229,10 @@ index 704ce94..51fe2cf 100644
  #include "base/i18n/message_formatter.h"
  #include "base/memory/raw_ptr.h"
 +#include "base/no_destructor.h"
+ #include "base/strings/strcat.h"
  #include "base/strings/utf_string_conversions.h"
  #include "chrome/browser/extensions/extension_install_prompt.h"
- #include "chrome/browser/extensions/extension_install_prompt_show_params.h"
-@@ -877,8 +878,24 @@ void ExtensionInstallDialogView::EnableInstallButton() {
+@@ -1013,8 +1014,24 @@ void ExtensionInstallDialogView::EnableInstallButton() {
  BEGIN_METADATA(ExtensionInstallDialogView)
  END_METADATA
  
@@ -258,10 +258,10 @@ index 704ce94..51fe2cf 100644
    return base::BindRepeating(&ShowExtensionInstallDialogImpl);
  }
 diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
-index 822fabd..9a7798b 100644
+index 4ebd113..0c77e05 100644
 --- a/third_party/blink/renderer/bindings/generated_in_core.gni
 +++ b/third_party/blink/renderer/bindings/generated_in_core.gni
-@@ -1230,6 +1230,8 @@ generated_interface_sources_in_core = [
+@@ -1238,6 +1238,8 @@ generated_interface_sources_in_core = [
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_external_app_event.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_sign_in_event.cc",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_domicile_sign_in_event.h",
@@ -271,7 +271,7 @@ index 822fabd..9a7798b 100644
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_geolocation_element.h",
    "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_head_element.cc",
 diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
-index 643b774..41f7cd7 100644
+index e3db09c..cef5ab2 100644
 --- a/third_party/blink/renderer/bindings/idl_in_core.gni
 +++ b/third_party/blink/renderer/bindings/idl_in_core.gni
 @@ -473,6 +473,7 @@ static_idl_files_in_core = [
@@ -283,7 +283,7 @@ index 643b774..41f7cd7 100644
    "//third_party/blink/renderer/core/html/html_head_element.idl",
    "//third_party/blink/renderer/core/html/html_heading_element.idl",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
-index 66e22c3..4d29868 100644
+index ceb469f..d41e881 100644
 --- a/third_party/blink/renderer/core/html/build.gni
 +++ b/third_party/blink/renderer/core/html/build.gni
 @@ -114,6 +114,8 @@ blink_core_sources_html = [

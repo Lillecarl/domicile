@@ -22,6 +22,12 @@
         },
         "why": "Guard fixture only: tells the test Electron app which check to run."
       },
+      "Environment::Create": {
+        "files": {
+          "src/ui/ozone/platform/drm/domicile/drm_cursor_factory.cc": 1
+        },
+        "why": "drm_cursor_factory.cc makes base::Environment to read the cursor theme's search path (XCURSOR_PATH, XDG_DATA_HOME, XDG_DATA_DIRS, listed above). The reader counts Environment::Create by its own entry, since the object it returns can read any name."
+      },
       "XCURSOR_PATH": {
         "files": {
           "src/ui/ozone/platform/drm/domicile/drm_cursor_factory.cc": 1
@@ -39,6 +45,236 @@
           "src/ui/ozone/platform/drm/domicile/drm_cursor_factory.cc": 1
         },
         "why": "Finds cursor themes installed for the user."
+      }
+    },
+    "eval": {
+      "_alloc_token_functions = [ \"__alloc_token_aligned_alloc\", \"__alloc_token_calloc\", \"__alloc_token_malloc\", \"__alloc_token_memalign\", \"__alloc_token_posix_memalign\", \"__alloc_token_pvalloc\", \"__alloc_token_realloc\", \"__alloc_token_reallocarray\", \"__alloc_token_valloc\", \"__alloc_token__Znam\", \"__alloc_token__ZnamRKSt9nothrow_t\", \"__alloc_token__ZnamSt11align_val_t\", \"__alloc_token__ZnamSt11align_val_tRKSt9nothrow_t\", \"__alloc_token__Znwm\", \"__alloc_token__ZnwmRKSt9nothrow_t\", \"__alloc_token__ZnwmSt11align_val_t\", \"__alloc_token__ZnwmSt11align_val_tRKSt9nothrow_t\", ]": {
+        "files": {
+          "src/components/domicile/engine/BUILD.gn": 1
+        },
+        "why": "The alloc-token allocation functions the engine library's link wraps (__alloc_token_* only), each sent to the process's allocator by process_allocator.c."
+      },
+      "args = [ rebase_path(\"//third_party/hunspell_dictionaries\", root_build_dir), rebase_path(\"$root_out_dir/dictionaries\", root_build_dir), rebase_path(outputs[0], root_build_dir), ]": {
+        "files": {
+          "src/chrome/browser/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "args = [ rebase_path(\"$js2c_dir/node_js2c\"), rebase_path(\"//electron\"), ] + rebase_path(outputs, \"//electron\") + rebase_path(sources, \"//electron\")": {
+        "files": {
+          "src/electron/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "args = [ rebase_path(inputs[0], root_build_dir), rebase_path(outputs[0], root_build_dir), ]": {
+        "files": {
+          "src/third_party/blink/renderer/modules/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "args = [ rebase_path(inputs[0], root_build_dir), rebase_path(outputs[0], root_build_dir), \"kProceduralFiltersScript\", ]": {
+        "files": {
+          "src/components/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "crate_root = \"//third_party/rust/chromium_crates_io/vendor/new_debug_unreachable-v1/src/lib.rs\"": {
+        "files": {
+          "src/third_party/rust/new_debug_unreachable/v1/BUILD.gn": 1
+        },
+        "why": "Chromium's vendored crate built under its library name: the crate new_debug_unreachable's library is debug_unreachable, so its crate_name differs from its directory and the reader can't match them."
+      },
+      "defines = [ \"IS_DESK_CURSOR_IMAGE_IMPL\" ]": {
+        "files": {
+          "src/ui/base/cursor/domicile/BUILD.gn": 1
+        },
+        "why": "The component's own export macro (IS_*_IMPL), which marks the symbols the component exports; it renames nothing."
+      },
+      "defines = [ \"IS_DESK_CURSOR_THEME_IMPL\" ]": {
+        "files": {
+          "src/ui/base/cursor/domicile/BUILD.gn": 1
+        },
+        "why": "The component's own export macro (IS_*_IMPL), which marks the symbols the component exports; it renames nothing."
+      },
+      "defines = [ \"IS_DESK_INPUT_METHOD_IMPL\" ]": {
+        "files": {
+          "src/ui/base/ime/domicile/BUILD.gn": 1
+        },
+        "why": "The component's own export macro (IS_*_IMPL), which marks the symbols the component exports; it renames nothing."
+      },
+      "enable_webui_generate_code_cache = false": {
+        "files": {
+          "src/build/args/domicile_trim.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "extern \"C++\" { include!(\"components/domicile/ad_blocking/domains.h\"), fn domain_length, fn is_public_suffix }": {
+        "files": {
+          "src/components/domicile/ad_blocking/filter_engine.rs": 1
+        },
+        "why": "The cxx bridge from the ad blocker's Rust into the engine's own domains.h, which answers registrable-domain and public-suffix questions from Chromium's domain registry; it reaches no library beyond the engine itself."
+      },
+      "extern \"Rust\" { fn new_filter_set, fn add_list, fn build, fn list_expires_hours, fn list_includes, fn assembled_list, fn use_scriptlets, fn check, fn csp_directives, fn check_popup, fn cosmetics, fn hidden_class_id_selectors }": {
+        "files": {
+          "src/components/domicile/ad_blocking/filter_engine.rs": 1
+        },
+        "why": "The cxx bridge that exports the ad blocker's Rust filter engine (building filter sets from lists and checking requests, CSP, popups and cosmetic rules) to the engine's C++; it declares Rust functions for C++ to call and loads nothing."
+      },
+      "ffmpeg_branding = \"Chrome\"": {
+        "files": {
+          "src/build/args/domicile_codecs.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "foreach(f, _alloc_token_functions)": {
+        "files": {
+          "src/components/domicile/engine/BUILD.gn": 1
+        },
+        "why": "Adds one --wrap link flag per alloc-token allocation function listed in _alloc_token_functions."
+      },
+      "inputs = [ \"domicile_layer.js\" ]": {
+        "files": {
+          "src/third_party/blink/renderer/modules/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "inputs = [ \"renderer/procedural_filters/procedural_filters.js\" ]": {
+        "files": {
+          "src/components/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "js2c_dir = get_label_info(\":anything($host_toolchain)\", \"root_out_dir\")": {
+        "files": {
+          "src/electron/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "ldflags += [ \"-Wl,--wrap=$f\" ]": {
+        "files": {
+          "src/components/domicile/engine/BUILD.gn": 1
+        },
+        "why": "Links each alloc-token allocation function in _alloc_token_functions to its wrapper in process_allocator.c (--wrap), which sends the engine library's allocations to the process's allocator when alloc tokens are on."
+      },
+      "ldflags = []": {
+        "files": {
+          "src/components/domicile/engine/BUILD.gn": 1
+        },
+        "why": "Starts the engine library's link flags empty when alloc tokens are on, before the --wrap flags below."
+      },
+      "node_module_version = 154": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "node_openssl_path = \"//third_party/boringssl\"": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "node_use_v8_platform = false": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "node_v8_path = \"//v8\"": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "outputs = [ \"$root_gen_dir/electron_natives.cc\" ]": {
+        "files": {
+          "src/electron/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "outputs = [ \"$root_out_dir/dictionaries.stamp\" ]": {
+        "files": {
+          "src/chrome/browser/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "outputs = [ \"$target_gen_dir/domicile_layer.h\" ]": {
+        "files": {
+          "src/third_party/blink/renderer/modules/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "outputs = [ \"$target_gen_dir/renderer/procedural_filters/procedural_filters_script.h\", ]": {
+        "files": {
+          "src/components/domicile/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "proprietary_codecs = true": {
+        "files": {
+          "src/build/args/domicile_codecs.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "root_extra_deps = [ \"//third_party/electron_node:node\" ]": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "script = \"build/js2c.py\"": {
+        "files": {
+          "src/electron/BUILD.gn": 1
+        },
+        "why": "An action's build-time script, one of the engine's own Python scripts beside its BUILD.gn (copying spellcheck dictionaries, embedding a script or Electron's JS into a header)."
+      },
+      "script = \"copy_dictionaries.py\"": {
+        "files": {
+          "src/chrome/browser/domicile/BUILD.gn": 1
+        },
+        "why": "An action's build-time script, one of the engine's own Python scripts beside its BUILD.gn (copying spellcheck dictionaries, embedding a script or Electron's JS into a header)."
+      },
+      "script = \"make_domicile_layer.py\"": {
+        "files": {
+          "src/third_party/blink/renderer/modules/domicile/BUILD.gn": 1
+        },
+        "why": "An action's build-time script, one of the engine's own Python scripts beside its BUILD.gn (copying spellcheck dictionaries, embedding a script or Electron's JS into a header)."
+      },
+      "script = \"renderer/procedural_filters/embed_script.py\"": {
+        "files": {
+          "src/components/domicile/BUILD.gn": 1
+        },
+        "why": "An action's build-time script, one of the engine's own Python scripts beside its BUILD.gn (copying spellcheck dictionaries, embedding a script or Electron's JS into a header)."
+      },
+      "sources = [ \"js2c/node_init.js\" ]": {
+        "files": {
+          "src/electron/BUILD.gn": 1
+        },
+        "why": "What an action's build-time script is run with: paths in the build tree it reads and writes (rebase_path of its inputs, outputs and Chromium directories), and for js2c Node's own js2c tool built for the host."
+      },
+      "v8_embedder_data_array_size = 40": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "v8_enable_javascript_promise_hooks = true": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "v8_expose_public_symbols = true": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
+      },
+      "v8_promise_internal_field_count = 1": {
+        "files": {
+          "src/build/args/domicile_node.gn": 1
+        },
+        "why": "A build argument every engine build imports (src/build/args), pinned by its text: arguments can swap the compiler, wrapper or toolchain, so each one is held. This one sets what its file's comment says (codecs, Electron's Node build, or what a desk never runs); none names a program or a path outside Chromium's tree."
       }
     },
     "globals": {
@@ -188,6 +424,14 @@
         "src/content/browser/domicile/domicile_code_cache.cc": 1
       },
       "why": "The engine is Chromium: it loads the pages, apps and shell the desktop shows, and its own code makes the requests the network policy lists. The guard scripts in scripts/ are CI checks that point webviews and windows at the test pages their harness serves, or at chrome:// pages. Some guards also open app windows on their harness pages (openAppWindow), or set a test element's style by a property they name at run time. The procedural cosmetic filters bind each operator's function, looked up by the rule's type in their own table of operator functions (ruleTypeToFuncMap), to its argument: a function by a key the reader can't pin. They also keep their state on the page's window (window.content_cosmetic) for the next run of the script, which the reader counts since any of the page's scripts can call a member of it: a timer's id, a queue count, and their own pump function, none a method of an element. They are Brave's, bundled unchanged by bundle.sh."
+    },
+    "programs": {
+      "channel_->Spawn(argv, from.IsNull() ? g_empty_string : from)": {
+        "files": {
+          "src/third_party/blink/renderer/modules/domicile/domicile_host.cc": 1
+        },
+        "why": "host.spawn(): the shell asks the compositor, over its control channel, to start a client program by its argv (a keybinding's or the launcher's command). The engine starts nothing itself."
+      }
     }
   },
   "private": true,

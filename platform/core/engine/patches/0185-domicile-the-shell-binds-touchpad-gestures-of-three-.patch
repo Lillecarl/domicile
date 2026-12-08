@@ -72,10 +72,10 @@ index 2154ee5..521172a 100644
    "//third_party/blink/renderer/modules/domicile/domicile_fetch_header.idl",
    "//third_party/blink/renderer/modules/domicile/domicile_fetch_response.idl",
 diff --git a/ui/events/BUILD.gn b/ui/events/BUILD.gn
-index c6e58f1..ff2fa8f 100644
+index 761cad8..71aa447 100644
 --- a/ui/events/BUILD.gn
 +++ b/ui/events/BUILD.gn
-@@ -269,6 +269,8 @@ component("events") {
+@@ -272,6 +272,8 @@ component("events") {
    ]
  
    sources = [
@@ -225,10 +225,10 @@ index 97de847..3ea611c 100644
      "native_scroll_source.h",
      "scroll_input_type.h",
 diff --git a/ui/ozone/platform/wayland/common/wayland_object.cc b/ui/ozone/platform/wayland/common/wayland_object.cc
-index 390c605..0ad2467 100644
+index 9a939e9..484d172 100644
 --- a/ui/ozone/platform/wayland/common/wayland_object.cc
 +++ b/ui/ozone/platform/wayland/common/wayland_object.cc
-@@ -231,6 +231,7 @@ IMPLEMENT_WAYLAND_OBJECT_TRAITS(zwp_locked_pointer_v1)
+@@ -247,6 +247,7 @@ IMPLEMENT_WAYLAND_OBJECT_TRAITS(zwp_locked_pointer_v1)
  IMPLEMENT_WAYLAND_OBJECT_TRAITS(zwp_pointer_constraints_v1)
  IMPLEMENT_WAYLAND_OBJECT_TRAITS(zwp_pointer_gesture_hold_v1)
  IMPLEMENT_WAYLAND_OBJECT_TRAITS(zwp_pointer_gesture_pinch_v1)
@@ -237,10 +237,10 @@ index 390c605..0ad2467 100644
  IMPLEMENT_WAYLAND_OBJECT_TRAITS(zwp_primary_selection_device_manager_v1)
  IMPLEMENT_WAYLAND_OBJECT_TRAITS(zwp_primary_selection_device_v1)
 diff --git a/ui/ozone/platform/wayland/common/wayland_object.h b/ui/ozone/platform/wayland/common/wayland_object.h
-index 1a9ecbe..d53b135 100644
+index 7610f8b..76473a1 100644
 --- a/ui/ozone/platform/wayland/common/wayland_object.h
 +++ b/ui/ozone/platform/wayland/common/wayland_object.h
-@@ -195,6 +195,7 @@ DECLARE_WAYLAND_OBJECT_TRAITS(zwp_locked_pointer_v1)
+@@ -200,6 +200,7 @@ DECLARE_WAYLAND_OBJECT_TRAITS(zwp_locked_pointer_v1)
  DECLARE_WAYLAND_OBJECT_TRAITS(zwp_pointer_constraints_v1)
  DECLARE_WAYLAND_OBJECT_TRAITS(zwp_pointer_gesture_hold_v1)
  DECLARE_WAYLAND_OBJECT_TRAITS(zwp_pointer_gesture_pinch_v1)

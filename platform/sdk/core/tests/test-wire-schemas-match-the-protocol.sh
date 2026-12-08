@@ -27,7 +27,7 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 CHECKED_IN=(
-  "$ROOT/test/harnesses/e2e/src/wire.ts"
+  "$ROOT/tools/testing/harnesses/e2e/src/wire.ts"
   "$ROOT/platform/sdk/core/src/desktop/portal-wire-schemas.ts"
   "$ROOT/platform/sdk/core/src/desktop/portal-wire-types.ts"
   "$ROOT/platform/sdk/core/src/wire-enums.ts"

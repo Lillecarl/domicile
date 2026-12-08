@@ -18,18 +18,18 @@ job builds it on crux.
  1 file changed, 15 insertions(+)
 
 diff --git a/content/browser/media/capture/desktop_capture_device.cc b/content/browser/media/capture/desktop_capture_device.cc
-index 7a88c4f..2984493 100644
+index 5152604..567d50c 100644
 --- a/content/browser/media/capture/desktop_capture_device.cc
 +++ b/content/browser/media/capture/desktop_capture_device.cc
-@@ -57,6 +57,7 @@
- #include "services/device/public/mojom/wake_lock.mojom.h"
+@@ -62,6 +62,7 @@
  #include "services/device/public/mojom/wake_lock_provider.mojom.h"
+ #include "skia/ext/color_profile.h"
  #include "third_party/libyuv/include/libyuv/convert.h"
 +#include "third_party/libyuv/include/libyuv/planar_functions.h"
  #include "third_party/libyuv/include/libyuv/scale.h"
  #include "third_party/webrtc/modules/desktop_capture/cropped_desktop_frame.h"
  #include "third_party/webrtc/modules/desktop_capture/cropping_window_capturer.h"
-@@ -926,6 +927,20 @@ void DesktopCaptureDevice::Core::OnCaptureResultLegacy(
+@@ -1016,6 +1017,20 @@ void DesktopCaptureDevice::Core::OnCaptureResultLegacy(
        if (!output_frame_) {
          output_frame_ = std::make_unique<webrtc::BasicDesktopFrame>(
              output_size, webrtc::FOURCC_I420);

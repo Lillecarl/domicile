@@ -227,7 +227,7 @@ index 1c0f81a..5d1bd5b 100644
    bool rect_changed = !sent_visual_properties_ ||
                        sent_visual_properties_->rect_in_local_root !=
 diff --git a/third_party/blink/renderer/core/frame/remote_frame_view.cc b/third_party/blink/renderer/core/frame/remote_frame_view.cc
-index 2e0b1bb..0c955f1 100644
+index d5bbd9a..ba4bf4c 100644
 --- a/third_party/blink/renderer/core/frame/remote_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/remote_frame_view.cc
 @@ -19,6 +19,7 @@

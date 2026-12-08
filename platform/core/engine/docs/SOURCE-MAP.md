@@ -103,7 +103,7 @@ The shell's SkSL, drawn as `filter: domicile-shader()`. Design:
 Patch 0273 adds `cc::FilterOperation::SHADER` and its mojo, the aggregator
 and renderer hooks, the CSS parsing and interpolation, and the binder. Patch
 0274 adds the filter's arrays and inputs, the mesh draw in `SkiaRenderer`,
-the mipmapped pass in the aggregator, the arrays in `PaintLayer`'s filters,
+the never-bypassed pass in the aggregator, the arrays in `PaintLayer`'s filters,
 and shader effects animating on the compositor.
 `DomicileHost.registerShaderEffect` and `shadereffectlost` are in
 `modules/domicile/`.

@@ -4,7 +4,9 @@ name: Cancel a pull request's stale queued engine runs
 # GitHub keeps them queued even after the pull request merges or closes.
 #
 # - On close (merged or abandoned): cancel runs that have not started.
-# - On push (`synchronize`): cancel runs for every commit but the new head.
+# - On push (`synchronize`): cancel runs for every commit but the branch's
+#   head, read live (crux-branch-head.sh) rather than from the event: two quick
+#   pushes start two passes, and the first must not cancel the second's run.
 #   This includes a started run with no job in progress (queued in engine.yml's
 #   `crux-compile` group, or between its build and checks) and, for
 #   same-repository pull requests, a run in "Build" or "The engine's checks".
@@ -56,8 +58,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           API: https://api.github.com/repos/${{ github.repository }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
-          # The commit to keep: the new head on a push, none on a close.
-          KEEP: ${{ github.event.action == 'synchronize' && github.event.pull_request.head.sha || '' }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -euo pipefail
@@ -65,14 +65,32 @@ jobs:
           api() { curl -sS -f -H "Authorization: Bearer $GH_TOKEN" \
                     -H "Accept: application/vnd.github+json" "$@"; }
 
+          # A fork's runs need engine.yml's approval gate, so they never take
+          # crux, and its read-only token could not cancel one. Its branch is
+          # not on origin either, so the head below could not be read.
+          [ "$SAME_REPO" = true ] || { echo "a fork's pull request has no crux runs"; exit 0; }
+
+          # The commit to keep: the branch's head now on a push, none on a
+          # close or once the branch is gone. Not the event's head: a later
+          # push may already have replaced it.
+          KEEP=""
+          if [ "$(jq -r .action "$GITHUB_EVENT_PATH")" = synchronize ]; then
+            if KEEP="$(.github/scripts/crux-branch-head.sh "$BRANCH")"; then
+              :
+            elif [ $? -eq 1 ]; then
+              echo "$KEEP"
+              KEEP=""
+            else
+              echo "::error::$KEEP" >&2
+              exit 1
+            fi
+          fi
+
           # Listed by branch so the filter has little to sort. One branch never
           # has more than 100 runs.
           runs="$(api "$API/actions/runs?branch=$BRANCH&per_page=100")"
 
           stale="$(printf '%s' "$runs" | .github/scripts/crux-stale-runs.sh "$BRANCH" "$KEEP")"
-          # A fork's pull request always exits here: fork runs need engine.yml's
-          # approval gate, so they never have a crux run, and their read-only
-          # token could not cancel one.
           [ -n "$stale" ] || { echo "nothing of $BRANCH's is waiting for crux"; exit 0; }
 
           [ -n "$KEEP" ] && moved="moved on to $KEEP" || moved="is closed"
@@ -107,11 +125,25 @@ jobs:
             now="$(printf '%s' "$run" | jq -r '.status')"
             sha="$(printf '%s' "$run" | jq -r '.head_sha')"
             case "$now" in
-              (queued|pending) cancel "$id" ;;
+              (queued|pending)
+                # The branch may have moved to this run's commit since KEEP
+                # was read (a later push, or a revert push), so ask now.
+                if [ -n "$KEEP" ]; then
+                  if head="$(.github/scripts/crux-branch-head.sh "$BRANCH")"; then
+                    if [ "$head" = "$sha" ]; then
+                      echo "run $id is for $BRANCH's head $sha — left alone"
+                      continue
+                    fi
+                  elif [ $? -ne 1 ]; then
+                    echo "::error::run $id: $head" >&2
+                    exit 1
+                  fi
+                fi
+                cancel "$id"
+                ;;
               (in_progress)
-                # Started runs are canceled only on a push to a same-repository
-                # branch; a fork's token could not cancel them anyway.
-                if [ -z "$KEEP" ] || [ "$SAME_REPO" != true ]; then
+                # Started runs are canceled only on a push.
+                if [ -z "$KEEP" ]; then
                   echo "run $id has started — left alone"
                   continue
                 fi

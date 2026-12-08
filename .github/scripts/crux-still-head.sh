@@ -35,14 +35,11 @@ ENGINE_PATHS=(platform/core/engine .github/workflows/engine.yml
               ':(exclude)platform/core/engine/tests'
               ':(exclude)platform/core/engine/scripts/update-engine-release.sh')
 
-line="$(git ls-remote --exit-code origin "refs/heads/$branch" 2>&1)"
-case $? in
-  0) ;;
-  2) echo "$branch no longer exists on origin"; exit 1 ;;
-  *) echo "could not ask origin where $branch points: $line"; exit 3 ;;
-esac
-
-head="${line%%[[:space:]]*}"
+head="$("$(dirname "$0")/crux-branch-head.sh" "$branch")" || {
+  status=$?
+  echo "$head"
+  exit "$status"
+}
 if [ "$head" = "$sha" ]; then
   echo "$sha is still $branch's head"
   exit 0

@@ -182,8 +182,8 @@ expect "a run between steps is left alone" 1 \
   "$(printf '{"jobs":[{"name":"engine","status":"in_progress","steps":[{"name":"Build","status":"completed"}]}]}' |
        "$STEP" >/dev/null 2>&1; echo $?)"
 
-# The workflow runs the filter on push and on close, passing the new head on a
-# push and nothing on a close.
+# The workflow runs the filter on push and on close, passing the branch's live
+# head on a push and nothing on a close.
 CANCELER="$ROOT/.github/workflows/engine-cancel-stale.yml"
 [ -f "$CANCELER" ]
 expect "the canceler is engine-cancel-stale.yml" 0 "$?"
@@ -191,8 +191,8 @@ grep -q 'types: \[closed, synchronize\]' "$CANCELER"
 expect "it runs on a push to the branch as well as a close" 0 "$?"
 grep -q "crux-stale-runs.sh \"\$BRANCH\" \"\$KEEP\"" "$CANCELER"
 expect "and hands the filter the commit to keep" 0 "$?"
-grep -q "KEEP: \${{ github.event.action == 'synchronize' && github.event.pull_request.head.sha || '' }}" "$CANCELER"
-expect "which is the new head on a push and nothing on a close" 0 "$?"
+grep -q 'KEEP="$(.github/scripts/crux-branch-head.sh "$BRANCH")"' "$CANCELER"
+expect "which is the branch's head read live, not the event's" 0 "$?"
 grep -q 'crux-still-head.sh "$BRANCH" "$sha"' "$CANCELER"
 expect "a started run is canceled only once its commit is not the branch's head" 0 "$?"
 grep -q 'crux-cancelable-step.sh' "$CANCELER"

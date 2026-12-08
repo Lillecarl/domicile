@@ -13,6 +13,7 @@
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/strings/strcat.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
@@ -31,14 +32,57 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/render_widget_host_observer.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
+#include "ui/aura/client/focus_client.h"
+#include "ui/aura/window.h"
+#include "ui/aura/window_tree_host.h"
+#include "ui/base/ime/input_method.h"
 #include "ui/events/keycodes/dom/dom_key.h"
 #include "ui/events/keycodes/dom/keycode_converter.h"
 
 namespace domicile {
 namespace {
+
+// The window with aura's focus in `page`'s root window, or null.
+aura::Window* FocusedAuraWindow(content::WebContents* page) {
+  aura::Window* native = page->GetNativeView();
+  aura::Window* root = native == nullptr ? nullptr : native->GetRootWindow();
+  aura::client::FocusClient* client =
+      root == nullptr ? nullptr : aura::client::GetFocusClient(root);
+  return client == nullptr ? nullptr : client->GetFocusedWindow();
+}
+
+// Where aura's focus and the input method's text client are, for the logs
+// around a sleep.
+std::string FocusStateOf(content::WebContents* page) {
+  aura::Window* native = page->GetNativeView();
+  aura::Window* root = native == nullptr ? nullptr : native->GetRootWindow();
+  if (root == nullptr) {
+    return "no root window";
+  }
+  aura::Window* focused = FocusedAuraWindow(page);
+  content::RenderWidgetHostView* view = page->GetRenderWidgetHostView();
+  ui::InputMethod* ime = root->GetHost()->GetInputMethod();
+  std::string state = "aura focus on ";
+  if (focused == nullptr) {
+    state += "nothing";
+  } else if (view != nullptr && focused == view->GetNativeView()) {
+    state += "the page's view";
+  } else if (native->Contains(focused)) {
+    state += base::StrCat({"a window in the page (", focused->GetName(), ")"});
+  } else {
+    state +=
+        base::StrCat({"a window outside the page (", focused->GetName(), ")"});
+  }
+  state += root->IsVisible() ? ", root shown" : ", root hidden";
+  state += ime == nullptr                         ? ", no input method"
+           : ime->GetTextInputClient() == nullptr ? ", no text client"
+                                                  : ", a text client";
+  return state;
+}
 
 class ShellPageFocus : public content::DomicileFocusOwner,
                        public content::WebContentsObserver,
@@ -60,6 +104,25 @@ class ShellPageFocus : public content::DomicileFocusOwner,
     if (locked) {
       content::FocusDomicileShellPage(page_);
     }
+  }
+
+  void Hiding() {
+    VLOG(1) << "domicile: every screen sleeps and the shell page hides; "
+            << FocusStateOf(page_);
+  }
+
+  // The displays going dark take aura's focus off the page's view before
+  // the page hides, and nothing gives it back: keys then reach no window
+  // until a press. Focus the view again if aura's focus is on nothing, so
+  // no other window loses it.
+  void Shown() {
+    if (FocusedAuraWindow(page_) == nullptr) {
+      content::RenderWidgetHostView* view = page_->GetRenderWidgetHostView();
+      if (view != nullptr) {
+        view->Focus();
+      }
+    }
+    VLOG(1) << "domicile: the shell page shows again; " << FocusStateOf(page_);
   }
 
   // What the shell's channel heard.
@@ -389,6 +452,18 @@ void OwnShellPageFocus(content::WebContents* contents) {
   }
   content::SetDomicileFocusOwner(contents,
                                  std::make_unique<ShellPageFocus>(contents));
+}
+
+void ShellPageHiding(content::WebContents* contents) {
+  OwnShellPageFocus(contents);
+  static_cast<ShellPageFocus*>(content::GetDomicileFocusOwner(contents))
+      ->Hiding();
+}
+
+void ShellPageShown(content::WebContents* contents) {
+  OwnShellPageFocus(contents);
+  static_cast<ShellPageFocus*>(content::GetDomicileFocusOwner(contents))
+      ->Shown();
 }
 
 void StartDeskFocus() {

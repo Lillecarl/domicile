@@ -3174,6 +3174,7 @@ export const scriptUses = (
     const fromObject = (
       object: Node | undefined,
       setTo: (value: Node | undefined) => Node | undefined,
+      loadsWith = setTo,
     ) => {
       const bare = unwrap(object);
       if (isOwnLiteral(target)) {
@@ -3195,32 +3196,74 @@ export const scriptUses = (
             ? stringOf(key)
             : (stringField(key, "name") ?? stringOf(key));
         // A getter is called, and what it returns is stored.
-        const value =
-          property.kind === "get" ? undefined : setTo(child(property, "value"));
+        const stored = (to: typeof setTo) =>
+          property.kind === "get" ? undefined : to(child(property, "value"));
+        // `{ a: img[k] }`: a method by a key the reader can't pin, stored.
+        flows(node, stored(setTo));
         storeOnto(
           node.start,
           target,
           name === undefined ? undefined : `.${name}`,
-          value,
+          stored(setTo),
         );
         const kind = loadsBy(target, name, key);
-        if (kind !== undefined && !pinned(kind, value)) {
+        if (kind !== undefined && !pinned(kind, stored(loadsWith))) {
           network();
         }
       }
     };
-    const descriptorValue = (descriptor: Node | undefined) => {
+    /**
+     * The node a descriptor literal sets its `name` member to: the last one
+     * written. `null` when the reader can't tell (not a literal, a spread, a
+     * key it can't pin, or an accessor of the descriptor's own, which
+     * `defineProperty` calls); `undefined` when it sets none.
+     */
+    const descriptorMember = (
+      descriptor: Node | undefined,
+      name: string,
+    ): Node | null | undefined => {
       const bare = unwrap(descriptor);
-      return bare?.type === "ObjectExpression"
-        ? child(
-            children(bare, "properties").find(
-              (property) =>
-                property?.type === "Property" &&
-                property.computed !== true &&
-                stringField(child(property, "key"), "name") === "value",
-            ),
-            "value",
-          )
+      if (bare?.type !== "ObjectExpression") {
+        return null;
+      }
+      let found: Node | undefined;
+      for (const property of children(bare, "properties")) {
+        const key = child(property, "key");
+        const keyName =
+          property?.computed === true
+            ? stringOf(key)
+            : (stringField(key, "name") ?? stringOf(key));
+        if (property?.type !== "Property" || keyName === undefined) {
+          return null;
+        } else if (keyName === name) {
+          if (property.kind !== "init") {
+            return null;
+          }
+          found = child(property, "value");
+        }
+      }
+      return found;
+    };
+    /** The value a descriptor sets, if the reader can tell. */
+    const descriptorValue = (descriptor: Node | undefined) =>
+      descriptorMember(descriptor, "value") ?? undefined;
+    /**
+     * What reading the member a descriptor defines gives, if the reader can
+     * tell: its value, or what its getter returns when that is an arrow with
+     * an expression body (`get: () => +size`).
+     */
+    const descriptorRead = (descriptor: Node | undefined) => {
+      const value = descriptorMember(descriptor, "value");
+      const getter = descriptorMember(descriptor, "get");
+      if (value === null || getter === null) {
+        return undefined;
+      } else if (value !== undefined) {
+        return value;
+      }
+      const bare = unwrap(getter);
+      return bare?.type === "ArrowFunctionExpression" &&
+        bare.expression === true
+        ? child(bare, "body")
         : undefined;
     };
     if (named === "Object.assign") {
@@ -3228,17 +3271,21 @@ export const scriptUses = (
         fromObject(source, (value) => value);
       }
     } else if (named === "Object.defineProperties") {
-      fromObject(rest[0], descriptorValue);
+      fromObject(rest[0], descriptorRead, descriptorValue);
     } else {
       const kind = loadsBy(target, stringOf(rest[0]), rest[0]);
       const value =
         named === "Reflect.set" ? rest[1] : descriptorValue(rest[1]);
       const name = stringOf(rest[0]);
+      const read = named === "Reflect.set" ? rest[1] : descriptorRead(rest[1]);
+      // `{ get: () => img[k] }`: a method by a key the reader can't pin,
+      // stored.
+      flows(node, read);
       storeOnto(
         node.start,
         target,
         name === undefined ? undefined : `.${name}`,
-        value,
+        read,
       );
       if (kind !== undefined && !pinned(kind, value)) {
         network();

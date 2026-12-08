@@ -1178,6 +1178,47 @@ describe(scriptUses, () => {
     ).toEqual(Array.from({ length: 10 }, () => "network"));
   });
 
+  it("reads a descriptor's last value, and none from a key it can't pin or an accessor of its own", () => {
+    expect(
+      read(
+        [
+          'Object.defineProperty(img, "a", { value: 1, value: pick(img, k) }); img.a("src", u);',
+          'Object.defineProperty(img, "b", { value: 1, ["val" + "ue"]: pick(img, k) }); img.b("src", u);',
+          'Object.defineProperty(img, "c", { get value() { return pick(img, k); } }); img.c("src", u);',
+          'Object.defineProperty(img, "d", { get: () => 1, get: () => pick(img, k) }); img.d("src", u);',
+          'Object.defineProperty(img, "e", { get: () => { return 1; } }); img.e("src", u);',
+        ].join("\n"),
+      ),
+    ).toEqual(Array.from({ length: 5 }, () => "network"));
+  });
+
+  it("reads a method by a key it can't pin stored by a write through Object or Reflect", () => {
+    expect(
+      read(
+        [
+          'Object.defineProperty(img, "a", { get: () => img[k] }); img.a("src", u);',
+          'Object.defineProperties(img, { b: { get: () => img[k] } }); img.b("src", u);',
+          'Reflect.defineProperty(img, "c", { get: () => (0, img[k]) }); img.c("src", u);',
+          'Object.defineProperty(img, "d", { value: img[k] }); img.d("src", u);',
+          'Object.assign(img, { e: img[k] }); img.e("src", u);',
+          'Reflect.set(img, "f", img[k]); img.f("src", u);',
+        ].join("\n"),
+      ),
+    ).toEqual(Array.from({ length: 6 }, () => "network"));
+  });
+
+  it("reads what a getter that is an arrow returns as what it stores", () => {
+    expect(
+      read(
+        [
+          "let size = 1;",
+          'Object.defineProperty(img, "a", { get: () => +size, set: (to) => { size = +to; } }); img.a("src", u);',
+          'Object.defineProperties(img, { b: { get: () => size + 1 } }); img.b("src", u);',
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
   it("reads SVG animation values and attribute nodes", () => {
     expect(
       read(

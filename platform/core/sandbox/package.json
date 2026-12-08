@@ -121,7 +121,7 @@
       },
       "isObjectLike(prototype)": {
         "files": {
-          "src/endowments.ts": 2
+          "src/endowments.ts": 1
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
       },
@@ -169,19 +169,19 @@
       },
       "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: sealedAs(value.name), writable: false, })": {
         "files": {
-          "src/endowments.ts": 3
+          "src/endowments.ts": 2
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
       },
       "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); return Reflect.apply(start, this, args); }, }.spawn, writable: false, })": {
         "files": {
-          "src/endowments.ts": 2
+          "src/endowments.ts": 1
         },
         "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn and changes nothing else."
       },
       "Object.getOwnPropertyDescriptor(prototype, \"constructor\")": {
         "files": {
-          "src/endowments.ts": 2
+          "src/endowments.ts": 1
         },
         "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
       },
@@ -208,12 +208,6 @@
           "src/endowments.ts": 1
         },
         "why": "A view of a function keeps that function's prototype, so instanceof and extends work through it. Reads it; changes nothing."
-      },
-      "prototype.spawn": {
-        "files": {
-          "src/endowments.ts": 1
-        },
-        "why": "Reads ChildProcess.prototype.spawn before any package runs, to wrap it (below). Reads it; changes nothing else."
       },
       "Reflect.getPrototypeOf(real)": {
         "files": {

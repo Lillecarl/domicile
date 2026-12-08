@@ -2014,6 +2014,38 @@ describe(scriptUses, () => {
     ).toEqual([]);
   });
 
+  it("counts a trap name of the file's own where it is bound, not where it is read", () => {
+    expect(
+      read(
+        [
+          "export {};",
+          "const m = new Map();",
+          "const f = (prototype: object) => m.get(prototype) === prototype;",
+          "export class P { constructor(public caller: Function) {} }",
+          "export enum getPrototypeOf { a }",
+          "namespace constructor { export const a = 1; }",
+          "export const k = constructor.a;",
+          "const __proto__ = 1;",
+          "enum E { __proto__ = 2 }",
+          "export * as caller from './x';",
+          "const o = { __proto__ };",
+        ].join("\n"),
+        "a.ts",
+      ),
+    ).toEqual([
+      "eval (prototype: object) => m.get(prototype) === prototype",
+      "eval public caller: Function",
+      "eval enum getPrototypeOf { a }",
+      "eval namespace constructor { export const a = 1; }",
+      "eval __proto__ = 1",
+      "eval __proto__ = 2",
+      "eval export * as caller from './x';",
+      // A shorthand's key and value, each the name.
+      "eval __proto__",
+      "eval __proto__",
+    ]);
+  });
+
   it("reads constructor or caller spelled as a name, a regex or JSX as code", () => {
     expect(
       read(

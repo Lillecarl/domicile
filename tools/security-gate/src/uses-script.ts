@@ -4928,6 +4928,7 @@ export const scriptUses = (
             ? holdsSpelling(decodeEntities(stringField(node, "value") ?? ""))
             : spellsTrap(nameOf(node))) &&
           !isConstructorKey(place) &&
+          !(isLocal(node) && readsOnly(node, place)) &&
           !(
             place.parent?.type === "MemberExpression" &&
             place.key === "property" &&
@@ -5365,6 +5366,47 @@ const isChanged = ({ grand, key, parent }: Place): boolean => {
       return false;
   }
 };
+
+/**
+ * Whether the name at `place` only reads a value: `p === null`, `m.get(p)`.
+ * For one of the file's own bindings, the name counts where it is bound; a
+ * read never makes it a string (`fn.name`, a key, an export's name). Only the
+ * places listed in `READS` are reads: anything else (a shorthand property, an
+ * export, a TS parameter property, enum or namespace) counts. A global's
+ * name counts wherever it is read (`constructor` is the global object's).
+ */
+const readsOnly = (node: Node, place: Place): boolean =>
+  node.type === "Identifier" &&
+  place.parent !== undefined &&
+  READS.get(place.parent.type)?.has(place.key) === true &&
+  !(place.parent.type === "Property" && place.parent.shorthand === true) &&
+  !isChanged(place);
+
+/** Where a name, by its parent's type and its key there, only reads a value. */
+const READS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries({
+    ArrayExpression: ["elements"],
+    AssignmentExpression: ["right"],
+    AwaitExpression: ["argument"],
+    BinaryExpression: ["left", "right"],
+    CallExpression: ["arguments", "callee"],
+    ConditionalExpression: ["alternate", "consequent", "test"],
+    ExpressionStatement: ["expression"],
+    IfStatement: ["test"],
+    LogicalExpression: ["left", "right"],
+    MemberExpression: ["object"],
+    NewExpression: ["arguments", "callee"],
+    ParenthesizedExpression: ["expression"],
+    Property: ["value"],
+    ReturnStatement: ["argument"],
+    TSAsExpression: ["expression"],
+    TSNonNullExpression: ["expression"],
+    TSSatisfiesExpression: ["expression"],
+    UnaryExpression: ["argument"],
+    VariableDeclarator: ["init"],
+    WhileStatement: ["test"],
+  }).map(([type, keys]) => [type, new Set(keys)]),
+);
 
 /**
  * Whether a name or literal at `place` is a class's own constructor's key,

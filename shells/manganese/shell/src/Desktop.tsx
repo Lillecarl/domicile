@@ -163,6 +163,7 @@ import { launcherGlancesOf } from "./launcher-glances";
 import { pressMediaKey } from "./media-keys";
 import { options } from "./options";
 import { usePageDuplicates } from "./page-duplicates";
+import { useReadOnLook } from "./read-on-look";
 import { Monitor } from "./screens/Monitor";
 import { NoScreens } from "./screens/NoScreens";
 import { SHADER_EFFECTS } from "./shader-effects/shader-effects";
@@ -768,11 +769,12 @@ export const Desktop = ({
       notificationsHandle,
     ],
   );
+  const activeBrowser =
+    windows.activeId === undefined ? undefined : browserIdOf(windows.activeId);
+  // Looking at a browser window reads its notifications.
+  useReadOnLook(domicile, inboxes, activeBrowser);
   // The tray shows the extensions of the last focused page's profile.
-  const trayProfile = useFocusedProfile(
-    domicile,
-    windows.activeId === undefined ? undefined : browserIdOf(windows.activeId),
-  );
+  const trayProfile = useFocusedProfile(domicile, activeBrowser);
   const trayState = useMemo(
     () => ({
       clicked: clickedExtension,

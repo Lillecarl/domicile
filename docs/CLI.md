@@ -878,7 +878,7 @@ packages install every one where its shell looks, so this is rarely needed.
 | bash | `share/bash-completion/completions/domicile` |
 | zsh | `share/zsh/site-functions/_domicile` |
 | fish | `share/fish/vendor_completions.d/domicile.fish` |
-| nushell | `share/nushell/vendor/autoload/domicile.nu`, loaded from `XDG_DATA_DIRS`. It sets the external completer, calling any set before it |
+| nushell | `share/nushell/vendor/autoload/domicile.nu`, loaded from `XDG_DATA_DIRS`. Needs nushell 0.116 or later. It sets the external completer, handing any set before it its `place` |
 | elvish | not installed: add `eval (domicile completions elvish \| slurp)` to `rc.elv` |
 | PowerShell | not installed: add `domicile completions powershell \| Invoke-Expression` to `$PROFILE` |
 

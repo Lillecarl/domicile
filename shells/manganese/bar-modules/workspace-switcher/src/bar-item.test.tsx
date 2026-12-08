@@ -18,6 +18,10 @@ const switcher = (toggleOverview: () => void) =>
           mode: "default",
           overviewOpen: false,
           select: () => undefined,
+          titles: {
+            "1": [{ id: "app:mail", isPrivate: false, title: "Inbox" }],
+            "2": [],
+          },
           toggleOverview,
         }}
       >

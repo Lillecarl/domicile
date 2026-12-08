@@ -93,13 +93,13 @@ describe("TopBar", () => {
     expect(screen.getByRole("banner")).toHaveTextContent("Sharing screen");
   });
 
-  it("draws its text white, with a shadow to keep it off the wallpaper", () => {
+  it("draws its text in onPhoto, with a shadow to keep it off the wallpaper", () => {
     // The bar has no background, so the shadow separates text from the
     // wallpaper. Checked by declarations because Panda hashes class names.
     const { container } = render(<TopBar layout={EMPTY} />);
 
     const bar = container.querySelector("header");
-    expect(bar?.className).toContain(css({ color: "white" }));
+    expect(bar?.className).toContain(css({ color: "onPhoto" }));
     expect(bar?.className).toContain(css({ textShadow: "textOverPhoto" }));
   });
 

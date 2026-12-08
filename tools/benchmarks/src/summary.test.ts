@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { markdown, parseRun, summarize } from "./summary";
+import { markdown, parseRun, summarize, unpublishable } from "./summary";
 
 const sample = (busyTicks: number, totalTicks: number, usedKib: number) => ({
   busyTicks,
@@ -12,12 +12,37 @@ const sample = (busyTicks: number, totalTicks: number, usedKib: number) => ({
 });
 
 const run = (desktop: string, workload: string, usedKib: number) => ({
+  animations: {},
+  attempt: 1,
+  browserPages: {},
+  clockSyscalls: 0,
+  clocksource: "kvm-clock",
+  content: {},
   cores: 4,
+  cpu: "QEMU Virtual CPU",
   desktop,
+  editorProcesses: [] as string[],
+  engineBuild: desktop.startsWith("domicile") ? "official" : null,
+  extensionFailures: [] as string[],
+  extensions: [] as string[],
+  focus: { after: [] as string[], before: [] as string[] },
+  gpuFeatures: {},
+  harness: { cpuPercent: 0, pssMib: 0 },
+  hostWarnings: [],
   measures: {},
+  outputs: [] as string[],
+  raw: { framesInASecond: {} },
+  reread: [] as string[],
+  retried: [] as string[],
   run: 1,
   samples: [sample(0, 1000, usedKib), sample(250, 2000, usedKib)],
+  settings: { intervalSeconds: 10, settleSeconds: 120, windowSeconds: 300 },
+  stalls: [],
+  stepTicks: {},
   top: [{ name: "sway", pssKib: 10_240 }],
+  upTicks: { stealTicks: 0, totalTicks: 0 },
+  viewports: {},
+  workflowRun: 1,
   workload,
 });
 
@@ -54,7 +79,7 @@ describe("summarize", () => {
       run("sway", "rest", 5120),
       run("sway", "rest", 4096),
     ]);
-    expect(row?.usedMib).toEqual({ max: 5, median: 4, min: 3 });
+    expect(row?.usedMib).toEqual({ max: 5, median: 4, min: 3, runs: 3 });
   });
 
   test("takes steal apart from busy, when the runs read it", () => {
@@ -105,16 +130,17 @@ describe("host measures", () => {
     expect(row?.host?.qemuCpuPercent.median).toBe(150);
   });
 
-  test("takes the GPU's medians", () => {
+  test("takes the GPU memory's median", () => {
     const [row] = summarize([withHost("sway")]);
-    expect(row?.host?.gpuPercent.median).toBe(20);
     expect(row?.host?.gpuMib.median).toBe(200);
   });
 
   test("leaves them out of runs measured without a GPU", () => {
     const [row] = summarize([run("sway", "rest", 4096)]);
     expect(row?.host).toBeUndefined();
-    expect(markdown([row].filter((r) => r !== undefined))).not.toContain("GPU");
+    expect(markdown([row].filter((r) => r !== undefined))).not.toContain(
+      "GPU memory",
+    );
   });
 
   test("throws on a group that mixes the two", () => {
@@ -125,8 +151,73 @@ describe("host measures", () => {
 
   test("tables them", () => {
     expect(markdown(summarize([withHost("sway")]))).toContain(
-      "| sway | 20% (20–20) |",
+      "| sway | 200 MiB (200–200) |",
     );
+  });
+
+  test("leaves out the GPU's instant readings: only the window's average is busy", () => {
+    expect(markdown(summarize([withHost("sway")]))).not.toContain(
+      "% busy, read on the host",
+    );
+  });
+});
+
+describe("fewer runs", () => {
+  test("says how many runs a group with fewer than the others stands on", () => {
+    const table = markdown(
+      summarize([
+        run("sway", "rest", 4096),
+        { ...run("sway", "rest", 4096), run: 2 },
+        run("gnome", "rest", 4096),
+      ]),
+    );
+    expect(table).toContain("| gnome | 4 MiB (4–4) [1 of 2 runs] |");
+    expect(table).toContain("| sway | 4 MiB (4–4) |");
+  });
+});
+
+describe("retries", () => {
+  test("lists every run that tried something twice", () => {
+    const table = markdown(
+      summarize([{ ...run("sway", "chat-and-web", 4096), retried: ["slack"] }]),
+    );
+    expect(table).toContain("- sway, chat-and-web, run 1: slack");
+  });
+
+  test("says nothing when no run retried", () => {
+    expect(markdown(summarize([run("sway", "rest", 4096)]))).not.toContain(
+      "### Retried",
+    );
+  });
+});
+
+describe("rereads", () => {
+  test("lists every page a run read again", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("sway", "chat-and-web", 4096),
+          reread: ["https://news.ycombinator.com/"],
+        },
+      ]),
+    );
+    expect(table).toContain("### Read again");
+    expect(table).toContain(
+      "- sway, chat-and-web, run 1: https://news.ycombinator.com/",
+    );
+  });
+
+  test("counts a run with apps and no re-read record as incomplete", () => {
+    const { reread: _, ...older } = run("sway", "chat-and-web", 4096);
+    expect(markdown(summarize([older]))).toContain(
+      "whether a launch was timed on its page's last document",
+    );
+  });
+
+  test("says nothing when no page was read again", () => {
+    expect(
+      markdown(summarize([run("sway", "chat-and-web", 4096)])),
+    ).not.toContain("### Read again");
   });
 });
 
@@ -166,6 +257,40 @@ describe("busiest threads", () => {
   });
 });
 
+describe("biggest programs", () => {
+  const holding = (top: { name: string; pssKib: number }[]) => ({
+    ...run("domicile", "rest", 4096),
+    top,
+  });
+
+  test("tables each group's programs by their median run, in MiB", () => {
+    const table = markdown(
+      summarize([
+        holding([{ name: "bun", pssKib: 3072 }]),
+        holding([{ name: "bun", pssKib: 1024 }]),
+        // A run where the program held nothing counts as nothing.
+        holding([]),
+      ]),
+    );
+    expect(table).toContain(
+      "### Biggest programs (PSS, each program's median over the runs",
+    );
+    expect(table).toContain("| bun | 1 MiB |");
+  });
+
+  test("puts the biggest first", () => {
+    const table = markdown(
+      summarize([
+        holding([
+          { name: "small", pssKib: 1024 },
+          { name: "big", pssKib: 4096 },
+        ]),
+      ]),
+    );
+    expect(table.indexOf("| big |")).toBeLessThan(table.indexOf("| small |"));
+  });
+});
+
 describe("memory over the window", () => {
   test("takes the peak and the drift from first to last sample", () => {
     const growing = {
@@ -198,6 +323,7 @@ describe("measures", () => {
       max: 60,
       median: 50,
       min: 40,
+      runs: 3,
     });
   });
 
@@ -207,13 +333,1066 @@ describe("measures", () => {
     ).toThrow();
   });
 
+  test("leaves a retried launch out of its median, and says so", () => {
+    const table = markdown(
+      summarize([
+        measured({ slackLaunchSeconds: 4 }),
+        measured({ slackLaunchSeconds: 6 }),
+        { ...measured({}), retried: ["slack"] },
+      ]),
+    );
+    expect(table).toContain("| sway | 5 s (4–6) [2 of 3 runs] |");
+  });
+
+  test("throws on a run that lacks one it never retried", () => {
+    expect(() =>
+      summarize([
+        measured({ slackLaunchSeconds: 4 }),
+        { ...measured({}), retried: ["editor"] },
+      ]),
+    ).toThrow();
+  });
+
   test("throws on a measure it has no title for", () => {
     expect(() => markdown(summarize([measured({ bogus: 1 })]))).toThrow();
   });
 
   test("tables each one under its title", () => {
     expect(markdown(summarize([measured({ frameRate: 58 })]))).toContain(
-      "| sway | 58 fps (58–58) |",
+      "| sway | 58 /s (58–58) |",
+    );
+  });
+});
+
+describe("runs asked for", () => {
+  test("says a group stands on fewer runs than were asked for", () => {
+    expect(markdown(summarize([run("sway", "rest", 4096)]), 3)).toContain(
+      "| sway | 4 MiB (4–4) [1 of 3 runs] |",
+    );
+  });
+});
+
+describe("what each ran on", () => {
+  const on = (desktop: string, cpu: string) => ({
+    ...run(desktop, "rest", 4096),
+    cpu,
+    outputs: ["1920x1080 @ 60 Hz"],
+    viewports: { browser: [640, 1000] as [number, number] },
+  });
+
+  test("tables each group's CPU, outputs and page sizes", () => {
+    const table = markdown(summarize([on("sway", "EPYC")]));
+    expect(table).toContain(
+      "| sway | rest | EPYC | – | – | – | – | 1920x1080 @ 60 Hz | browser 640x1000 |",
+    );
+    expect(table).not.toContain("different CPUs");
+  });
+
+  test("flags runs on different CPUs", () => {
+    expect(
+      markdown(summarize([on("sway", "EPYC"), on("gnome", "Xeon")])),
+    ).toContain("**The runs ran on 2 different CPUs.**");
+  });
+});
+
+describe("against Domicile", () => {
+  const runs = (desktop: string, kibs: readonly number[]) =>
+    kibs.map((kib, index) => ({
+      ...run(desktop, "rest", kib),
+      run: index + 1,
+    }));
+
+  test("calls no difference below 5 runs, however far apart", () => {
+    const table = markdown(
+      summarize([
+        run("domicile", "rest", 4096),
+        run("sway", "rest", 4096),
+        run("gnome", "rest", 8192),
+      ]),
+    );
+    expect(table).toContain("| sway | 4 MiB (4–4) ≈ |");
+    expect(table).toContain("| gnome | 8 MiB (8–8) ≈ |");
+    expect(table).toContain("| domicile | 4 MiB (4–4) |");
+  });
+
+  test("calls no gap of one rounding step", () => {
+    const table = markdown(
+      summarize([
+        ...runs("domicile", [11_264, 11_264, 11_264, 11_264, 11_264]),
+        ...runs("gnome", [12_288, 12_288, 12_288, 12_288, 12_288]),
+      ]),
+    );
+    expect(table).toContain("| gnome | 12 MiB (12–12) ≈ |");
+  });
+
+  test("calls a difference only past chance and noise", () => {
+    const table = markdown(
+      summarize([
+        ...runs("domicile", [4096, 5120, 6144, 5120, 5120]),
+        // Ranges apart, medians 7 MiB apart, wider range 2 MiB: differs.
+        ...runs("gnome", [12_288, 13_312, 12_288, 12_288, 12_288]),
+        // Ranges apart, but medians 2 MiB apart against a 4 MiB range.
+        ...runs("sway", [7168, 7168, 11_264, 7168, 7168]),
+      ]),
+    );
+    expect(table).toContain("| gnome | 12 MiB (12–13) ≠ |");
+    expect(table).toContain("| sway | 7 MiB (7–11) ≈ |");
+  });
+
+  // GPU busy: a drawing measure, which grows with the page's area.
+  const sized = (desktop: string, busy: readonly number[], width: number) =>
+    runs(desktop, [4096, 4096, 4096, 4096, 4096]).map((r, index) => ({
+      ...r,
+      measures: { gpuBusyPercent: busy[index] ?? 0 },
+      viewports: { browser: [width, 1000] as [number, number] },
+    }));
+
+  test("marks a difference where Domicile's page was smaller", () => {
+    const table = markdown(
+      summarize([
+        // 10% less page; 10.8% scaled to the other's area is 12%, no
+        // longer ahead of 12.
+        ...sized("domicile", [10.8, 10.8, 10.8, 10.8, 10.8], 900),
+        ...sized("gnome", [12, 12, 12, 12, 12], 1000),
+      ]),
+    );
+    expect(table).toContain("| gnome | 12% (12–12) ≈† |");
+    expect(table).toContain(
+      "†: the ranges differ, but the desktop that came out ahead had a smaller page",
+    );
+    expect(table).toContain("the smaller page may explain the gap (≈†)");
+  });
+
+  test("holds frame rate to the browser's page alone", () => {
+    // Slack's page 10% smaller, the browser's the same: a smaller Slack
+    // page explains nothing about the browser page's frame rate.
+    const framed = (desktop: string, rate: number, slack: number) =>
+      runs(desktop, [4096, 4096, 4096, 4096, 4096]).map((r) => ({
+        ...r,
+        measures: { frameRate: rate },
+        viewports: {
+          browser: [1000, 1000] as [number, number],
+          slack: [slack, 1000] as [number, number],
+        },
+      }));
+    const table = markdown(
+      summarize([...framed("domicile", 66, 900), ...framed("gnome", 60, 1000)]),
+    );
+    expect(table).toContain("| gnome | 60 /s (60–60) ≠ |");
+  });
+
+  test("holds whole-desktop GPU busy to every page summed", () => {
+    // Slack's page 10% smaller, the browser's the same: 5% less drawn in
+    // all, which 10% against 12% is more than (10.5% scaled).
+    const both = (desktop: string, busy: number, slack: number) =>
+      runs(desktop, [4096, 4096, 4096, 4096, 4096]).map((r) => ({
+        ...r,
+        measures: { gpuBusyPercent: busy },
+        viewports: {
+          browser: [1000, 1000] as [number, number],
+          slack: [slack, 1000] as [number, number],
+        },
+      }));
+    const table = markdown(
+      summarize([...both("domicile", 10, 900), ...both("gnome", 12, 1000)]),
+    );
+    expect(table).toContain("| gnome | 12% (12–12) ≠ |");
+  });
+
+  test("calls a gap bigger than the smaller page explains", () => {
+    const table = markdown(
+      summarize([
+        ...sized("domicile", [4, 5, 6, 5, 5], 900),
+        ...sized("gnome", [12, 13, 12, 12, 12], 1000),
+      ]),
+    );
+    expect(table).toContain("| gnome | 12% (12–13) ≠ |");
+  });
+
+  test("excuses no whole-VM memory gap by a smaller page", () => {
+    const table = markdown(
+      summarize([
+        ...runs("domicile", [10_240, 10_240, 10_240, 10_240, 10_240]).map(
+          (r) => ({
+            ...r,
+            viewports: { browser: [900, 1000] as [number, number] },
+          }),
+        ),
+        ...runs("gnome", [12_288, 12_288, 12_288, 12_288, 12_288]).map((r) => ({
+          ...r,
+          viewports: { browser: [1000, 1000] as [number, number] },
+        })),
+      ]),
+    );
+    expect(table).toContain("| gnome | 12 MiB (12–12) ≠ |");
+  });
+
+  test("counts drawing in software with the rest", () => {
+    const rated = (desktop: string, rates: readonly number[]) =>
+      runs(desktop, [4096, 4096, 4096, 4096, 4096]).map((r, index) => ({
+        ...r,
+        measures: { frameRate: rates[index] ?? 0 },
+      }));
+    const table = markdown(
+      summarize([
+        ...rated("domicile", [60, 60, 60, 60, 60]),
+        ...rated("gnome", [30, 30, 31, 30, 30]),
+      ]),
+    );
+    expect(table).not.toContain("cells of drawing on the card");
+  });
+
+  test("counts drawing on the card apart, as virgl leans", () => {
+    const rated = (desktop: string, rates: readonly number[]) =>
+      runs(desktop, [4096, 4096, 4096, 4096, 4096]).map((r, index) => ({
+        ...r,
+        // A GPU run: virgl drew it.
+        hostTicksPerSecond: 100,
+        measures: { frameRate: rates[index] ?? 0 },
+        samples: r.samples.map((one, at) => ({
+          ...one,
+          host: {
+            gpuMib: 100,
+            gpuPercent: 10,
+            qemuTicks: at * 1000,
+            seconds: at * 10,
+          },
+        })),
+      }));
+    const table = markdown(
+      summarize([
+        ...rated("domicile", [60, 60, 60, 60, 60]),
+        ...rated("gnome", [30, 30, 31, 30, 30]),
+      ]),
+    );
+    expect(table).toContain("| gnome | 30 /s (30–31) ≠ |");
+    expect(table).toContain(
+      "Nor: 1 of 3 cells of drawing on the card (frame rate, late frames, GPU busy and memory, QEMU's CPU on the host) differ",
+    );
+  });
+
+  test("still calls a loss by the desktop with the smaller page", () => {
+    const table = markdown(
+      summarize([
+        ...sized("domicile", [12, 13, 12, 12, 12], 900),
+        ...sized("gnome", [4, 5, 6, 5, 5], 1000),
+      ]),
+    );
+    expect(table).toContain("| gnome | 5% (4–6) ≠ |");
+  });
+
+  test("calls no memory difference within the harness's own", () => {
+    const table = markdown(
+      summarize([
+        ...runs("domicile", [4096, 5120, 6144, 5120, 5120]).map((r) => ({
+          ...r,
+          harness: { cpuPercent: 1, pssMib: 0 },
+        })),
+        ...runs("gnome", [12_288, 13_312, 12_288, 12_288, 12_288]).map((r) => ({
+          ...r,
+          harness: { cpuPercent: 1, pssMib: 6 },
+        })),
+      ]),
+    );
+    expect(table).toContain("| gnome | 12 MiB (12–13) ≈ |");
+    expect(table).toContain("### The test harness's own cost");
+  });
+
+  test("tables the harness's CPU over each timed step", () => {
+    const table = markdown(
+      summarize(
+        runs("domicile", [4096, 4096, 4096]).map((r, index) => ({
+          ...r,
+          harness: { cpuPercent: 1, pssMib: 0 },
+          stepHarness: {
+            "launch slack": { cpuSeconds: 0.5 + index * 0.1, seconds: 10 },
+          },
+        })),
+      ),
+    );
+    expect(table).toContain("| domicile | rest | launch slack | 6% |");
+  });
+});
+
+describe("editor extensions", () => {
+  const editing = (desktop: string, extensions: string[]) => ({
+    ...run(desktop, "chat-web-and-editor", 4096),
+    extensions,
+  });
+
+  test("says nothing when every editor activated the same", () => {
+    expect(
+      markdown(
+        summarize([
+          editing("sway", ["a", "b"]),
+          editing("domicile", ["b", "a"]),
+        ]),
+      ),
+    ).not.toContain("Editor extensions differ");
+  });
+
+  test("flags editors that activated different ones", () => {
+    const table = markdown(
+      summarize([editing("sway", ["a", "b"]), editing("domicile", ["a"])]),
+    );
+    expect(table).toContain("**VSCodium activated different extensions");
+    expect(table).toContain("- domicile, chat-web-and-editor: a");
+  });
+});
+
+describe("programs", () => {
+  test("lists each group's packages and Domicile's engine build", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("domicile", "rest", 4096),
+          binaries: ["domicile-engine-d8e9843"],
+          engineBuild: "official",
+        },
+      ]),
+    );
+    expect(table).toContain("domicile-engine-d8e9843, engine build: official");
+  });
+});
+
+describe("too few runs", () => {
+  const runs = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...run("sway", "rest", 4096),
+      run: index + 1,
+    }));
+
+  test("warns that 3 runs can't call a difference", () => {
+    expect(markdown(summarize(runs(3)))).toContain(
+      "ranges that don't meet 1 time in 10",
+    );
+  });
+
+  test("says nothing at 5 runs", () => {
+    expect(markdown(summarize(runs(5)))).not.toContain("Too few runs");
+  });
+});
+
+describe("not for publishing", () => {
+  test("says a run drawn in software isn't results", () => {
+    expect(markdown(summarize([run("sway", "rest", 4096)]))).toContain(
+      "**Not results to publish: Drawn in software",
+    );
+  });
+
+  test("says a run on the checked engine isn't results", () => {
+    expect(
+      markdown(
+        summarize([
+          { ...run("domicile", "rest", 4096), engineBuild: "checked" },
+        ]),
+      ),
+    ).toContain("checked engine build");
+  });
+});
+
+describe("Electron host warnings", () => {
+  test("lists them and says the results aren't to publish", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("domicile", "chat-and-web", 4096),
+          hostWarnings: ["electron-host: Slack reached for app.dock"],
+        },
+      ]),
+    );
+    expect(table).toContain("### Electron host warnings");
+    expect(table).toContain("- `electron-host: Slack reached for app.dock`");
+    expect(table).toContain("may have skipped work");
+  });
+
+  test("calls 5 clean GPU runs publishable", () => {
+    const rows = summarize(
+      Array.from({ length: 5 }, (_, index) => ({
+        ...run("domicile", "rest", 4096),
+        drawnOnCard: { "--type=gpu-process": true },
+        hostTicksPerSecond: 100,
+        otherLoad: {
+          steps: {},
+          window: {
+            alwaysOnCpuSeconds: 5,
+            camerasRunning: false,
+            changed: [],
+            comeAndGoneCpuSeconds: 0,
+            gpuSamples: 300,
+            hostBusySeconds: 40,
+            otherServicesCpuSeconds: 0,
+            othersSmPercentSum: 600,
+            othersVideoPercentSum: 3000,
+            ownCpuSeconds: 10,
+            seconds: 300,
+            services: [],
+            units: {},
+            userCpuSeconds: 0,
+            zfsBusy: [],
+          },
+        },
+        raw: {
+          ...run("domicile", "rest", 4096).raw,
+          gpuBusy: { samples: 300, smSamples: 300 },
+        },
+        ref: "refs/heads/main",
+        run: index + 1,
+        samples: [
+          {
+            ...sample(0, 1000, 4096),
+            host: { gpuMib: 100, gpuPercent: 10, qemuTicks: 0, seconds: 0 },
+            stealTicks: 0,
+          },
+          {
+            ...sample(250, 2000, 4096),
+            host: { gpuMib: 300, gpuPercent: 30, qemuTicks: 1500, seconds: 10 },
+            stealTicks: 0,
+          },
+        ],
+      })),
+    );
+    expect(unpublishable(rows)).toEqual([
+      "The desktops asked for weren't given, so none can be shown missing.",
+    ]);
+    expect(unpublishable(rows, 5, ["domicile"]).toSorted()).toEqual([
+      "No run finished for domicile chat-and-web, domicile chat-web-and-editor: a comparison without them is not the one asked for.",
+      "Not asked for: console, sway, hyprland, gnome, plasma. A comparison without them is not the whole one.",
+    ]);
+  });
+
+  test("calls a run with no steal recorded unpublishable", () => {
+    expect(
+      unpublishable(summarize([run("domicile", "rest", 4096)])).join("\n"),
+    ).toContain("(steal) in a run of domicile rest");
+  });
+
+  test("calls a run missing a gate's record unpublishable", () => {
+    const { content: _, ...bare } = run("domicile", "rest", 4096);
+    expect(unpublishable(summarize([bare])).join("\n")).toContain(
+      "Some runs lack a record the checks here read",
+    );
+  });
+
+  test("calls a page held to a lower frame rate unpublishable", () => {
+    expect(
+      unpublishable(
+        summarize([
+          {
+            ...run("domicile", "chat-and-web", 4096),
+            raw: { framesInASecond: { before: { browser: 60, slack: 30 } } },
+          },
+        ]),
+      ).join("\n"),
+    ).toContain("domicile chat-and-web: slack before (30)");
+  });
+
+  test("calls a page asked for less motion unpublishable", () => {
+    expect(
+      unpublishable(
+        summarize([
+          {
+            ...run("domicile", "chat-and-web", 4096),
+            reducedMotion: { browser: false, slack: true },
+          },
+        ]),
+      ).join("\n"),
+    ).toContain("domicile chat-and-web: slack): a page that honors it");
+  });
+
+  test("calls other work on crux unpublishable, and tables the rest", () => {
+    const load = (cpuSeconds: number, smPercentSum: number) => ({
+      alwaysOnCpuSeconds: 5,
+      camerasRunning: false,
+      changed: [],
+      comeAndGoneCpuSeconds: 0,
+      gpuSamples: 300,
+      hostBusySeconds: 40,
+      otherServicesCpuSeconds: 0,
+      othersSmPercentSum: 600,
+      othersVideoPercentSum: 3000,
+      ownCpuSeconds: 10,
+      seconds: 300,
+      services: [] as { cpuSeconds: number; kind: string }[],
+      units: {
+        "github-runner-domicile-light.service": { cpuSeconds, smPercentSum },
+      },
+      userCpuSeconds: 0,
+      zfsBusy: [] as string[],
+    });
+    const quiet = {
+      ...run("domicile", "rest", 4096),
+      otherLoad: {
+        steps: { "launch slack": load(0.1, 0) },
+        window: load(1, 0),
+      },
+    };
+    const results = summarize([quiet]);
+    expect(unpublishable(results).join("\n")).not.toContain(
+      "Something else ran on crux",
+    );
+    expect(markdown(results)).toContain(
+      "| domicile | rest | 10% | 10–10% | 2% | 10% |",
+    );
+    const busy = unpublishable(
+      summarize([
+        {
+          ...quiet,
+          otherLoad: {
+            steps: {
+              "launch slack": {
+                ...load(0, 5),
+                changed: ["a ZFS snapshot"],
+              },
+            },
+            window: {
+              ...load(30, 0),
+              alwaysOnCpuSeconds: 900,
+              camerasRunning: true,
+              comeAndGoneCpuSeconds: 20,
+              otherServicesCpuSeconds: 100,
+              services: [{ cpuSeconds: 100, kind: "the Chromium tree's sync" }],
+              userCpuSeconds: 60,
+              zfsBusy: ["scan: scrub in progress since Sun"],
+            },
+          },
+        },
+      ]),
+    ).join("\n");
+    expect(busy).toContain(
+      "run 1, the window: github-runner-domicile-light.service used 30.00 s of CPU in 300.0 s",
+    );
+    expect(busy).toContain(
+      "run 1, launch slack: github-runner-domicile-light.service used the GPU",
+    );
+    expect(busy).toContain(
+      "run 1, the window: sessions on crux used 60.00 s of CPU in 300.0 s",
+    );
+    expect(busy).toContain(
+      "run 1, the window: the Nix daemon, other services and those that came and went together used 120.00 s",
+    );
+    expect(busy).toContain(
+      "run 1, the window: the Chromium tree's sync used 100.00 s",
+    );
+    expect(busy).toContain(
+      "run 1, the window: a pool was busy (scan: scrub in progress since Sun)",
+    );
+    expect(busy).toContain(
+      "run 1, the window: crux's cameras were running (a night stops them)",
+    );
+    // A service that started or stopped is listed, not held against the
+    // night: its use is in the services that came and went.
+    expect(busy).not.toContain("started or stopped");
+  });
+
+  test("calls a burst of crux's always-on services, or many small services, unpublishable", () => {
+    const window = (alwaysOnCpuSeconds: number, services: number[]) => ({
+      alwaysOnCpuSeconds,
+      camerasRunning: false,
+      changed: [],
+      comeAndGoneCpuSeconds: 0,
+      gpuSamples: 300,
+      hostBusySeconds: 40,
+      otherServicesCpuSeconds: services.reduce((sum, used) => sum + used, 0),
+      othersSmPercentSum: 600,
+      othersVideoPercentSum: 3000,
+      ownCpuSeconds: 10,
+      seconds: 300,
+      services: services.map((cpuSeconds) => ({
+        cpuSeconds,
+        kind: "another service",
+      })),
+      units: {},
+      userCpuSeconds: 0,
+      zfsBusy: [],
+    });
+    const reasons = unpublishable(
+      summarize(
+        [window(5, []), window(5, []), window(200, [3, 3, 3])].map(
+          (load, index) => ({
+            ...run("domicile", "rest", 4096),
+            otherLoad: { steps: {}, window: load },
+            run: index + 1,
+          }),
+        ),
+      ),
+    ).join("\n");
+    expect(reasons).toContain(
+      "run 3, the window: crux's always-on services used 200.00 s of CPU in 300.0 s, against 1.7% of a core over the night",
+    );
+    expect(reasons).toContain(
+      "run 3, the window: the Nix daemon, other services and those that came and went together used 9.00 s of CPU in 300.0 s",
+    );
+    expect(reasons).not.toContain("run 1, the window");
+  });
+
+  test("holds the Nix daemon, other services and those that came and went to one limit together", () => {
+    const window = {
+      alwaysOnCpuSeconds: 5,
+      camerasRunning: false,
+      changed: [],
+      comeAndGoneCpuSeconds: 3,
+      gpuSamples: 300,
+      hostBusySeconds: 40,
+      otherServicesCpuSeconds: 3,
+      othersSmPercentSum: 600,
+      othersVideoPercentSum: 3000,
+      ownCpuSeconds: 10,
+      seconds: 300,
+      // Each under the listing's floor, so none is named.
+      services: [],
+      units: { "nix-daemon.service": { cpuSeconds: 3, smPercentSum: 0 } },
+      userCpuSeconds: 0,
+      zfsBusy: [],
+    };
+    const reasons = unpublishable(
+      summarize([
+        {
+          ...run("domicile", "rest", 4096),
+          otherLoad: { steps: {}, window },
+        },
+      ]),
+    ).join("\n");
+    expect(reasons).toContain(
+      "run 1, the window: the Nix daemon, other services and those that came and went together used 9.00 s of CPU in 300.0 s",
+    );
+    expect(reasons).not.toContain("nix-daemon.service used");
+  });
+
+  test("calls a burst on the rest of the card unpublishable", () => {
+    const window = (othersSmPercentSum: number) => ({
+      alwaysOnCpuSeconds: 5,
+      camerasRunning: false,
+      changed: [],
+      comeAndGoneCpuSeconds: 0,
+      gpuSamples: 300,
+      hostBusySeconds: 40,
+      otherServicesCpuSeconds: 0,
+      othersSmPercentSum,
+      othersVideoPercentSum: 3000,
+      ownCpuSeconds: 10,
+      seconds: 300,
+      services: [],
+      units: {},
+      userCpuSeconds: 0,
+      zfsBusy: [],
+    });
+    const reasons = unpublishable(
+      summarize(
+        [600, 900, 6000].map((sum, index) => ({
+          ...run("domicile", "rest", 4096),
+          otherLoad: { steps: {}, window: window(sum) },
+          run: index + 1,
+        })),
+      ),
+    ).join("\n");
+    expect(reasons).toContain(
+      "run 3, the window: the rest of the card's shader cores were 20.0% busy over 300 samples, against 3.0% over the night",
+    );
+    expect(reasons).not.toContain("run 2, the window");
+    expect(reasons).not.toContain("video engines");
+  });
+
+  test("calls animation callbacks faster than the refresh unpublishable", () => {
+    const fast = {
+      ...run("domicile", "rest", 4096),
+      measures: { frameRate: 120 },
+      raw: { refreshHz: 60 },
+    };
+    expect(unpublishable(summarize([fast])).join("\n")).toContain(
+      "domicile rest: run 1: 120 /s at 60 Hz",
+    );
+  });
+
+  test("calls a night with no sample of QEMU's share of the card unpublishable", () => {
+    const blind = {
+      ...run("domicile", "rest", 4096),
+      raw: { gpuBusy: { samples: 300, smSamples: 0 } },
+    };
+    const seen = {
+      ...run("sway", "rest", 4096),
+      raw: { gpuBusy: { samples: 300, smSamples: 12 } },
+    };
+    expect(unpublishable(summarize([blind])).join("\n")).toContain(
+      "On no GPU run did the driver give QEMU's share",
+    );
+    expect(unpublishable(summarize([blind, seen])).join("\n")).not.toContain(
+      "On no GPU run did the driver give QEMU's share",
+    );
+  });
+
+  test("calls runs from a branch unpublishable", () => {
+    const branch = { ...run("domicile", "rest", 4096), ref: "refs/heads/try" };
+    expect(unpublishable(summarize([branch])).join("\n")).toContain(
+      "other than main (refs/heads/try)",
+    );
+  });
+
+  test("calls a session on crux's card unpublishable", () => {
+    const window = {
+      alwaysOnCpuSeconds: 5,
+      camerasRunning: false,
+      changed: [],
+      comeAndGoneCpuSeconds: 0,
+      gpuSamples: 300,
+      hostBusySeconds: 40,
+      otherServicesCpuSeconds: 0,
+      othersSmPercentSum: 600,
+      othersVideoPercentSum: 3000,
+      ownCpuSeconds: 10,
+      seconds: 300,
+      services: [],
+      sessionsSmPercentSum: 450,
+      units: {},
+      userCpuSeconds: 0,
+      zfsBusy: [],
+    };
+    expect(
+      unpublishable(
+        summarize([
+          {
+            ...run("domicile", "rest", 4096),
+            otherLoad: { steps: {}, window },
+          },
+        ]),
+      ).join("\n"),
+    ).toContain("run 1, the window: a session on crux used the card");
+  });
+
+  test("calls a run counted twice unpublishable", () => {
+    expect(
+      unpublishable(
+        summarize([
+          run("domicile", "rest", 4096),
+          run("domicile", "rest", 4096),
+        ]),
+      ).join("\n"),
+    ).toContain("Two runs share a number in domicile rest");
+  });
+
+  test("calls runs with no Domicile row unpublishable", () => {
+    expect(unpublishable(summarize([run("sway", "rest", 4096)]))).toContain(
+      "No Domicile runs: every comparison with Domicile's went unchecked.",
+    );
+  });
+
+  test("tables what each page did over the window", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("domicile", "chat-and-web", 4096),
+          pageWork: {
+            slack: { LayoutCount: 12, ScriptDuration: 1.25, TaskDuration: 3.5 },
+          },
+        },
+      ]),
+    );
+    expect(table).toContain("### What each page did over the window");
+    expect(table).toContain("| domicile | chat-and-web | slack | 3.5 | 1.3 |");
+  });
+
+  test("calls a desktop asked for with no run unpublishable", () => {
+    const rows = summarize([run("sway", "rest", 4096)]);
+    expect(
+      unpublishable(rows, 1, ["console", "gnome"]).filter((why) =>
+        why.startsWith("No run finished"),
+      ),
+    ).toEqual([
+      "No run finished for console rest, gnome rest, gnome chat-and-web, gnome chat-web-and-editor: a comparison without them is not the one asked for.",
+    ]);
+  });
+
+  test("calls different editor extensions unpublishable", () => {
+    const rows = summarize([
+      { ...run("sway", "rest", 4096), extensions: ["a"] },
+      { ...run("gnome", "rest", 4096), extensions: ["a", "b"] },
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain("different extensions");
+  });
+
+  test("calls an app off the card unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("sway", "chat-and-web", 4096),
+        drawnOnCard: { sway: true },
+        gpuFeatures: {
+          browser: {
+            gpu_compositing: "enabled",
+            rasterization: "disabled_software",
+          },
+        },
+        hostTicksPerSecond: 100,
+      },
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain(
+      "off the card on a GPU run (sway chat-and-web)",
+    );
+    const table = markdown(rows);
+    expect(table).toContain("run 1: browser rasterization disabled_software");
+    expect(table).toContain("run 1: no record of what slack drew with");
+  });
+
+  test("calls a desktop drawn off the card unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("sway", "rest", 4096),
+        drawnOnCard: { "bin/sway": false },
+        hostTicksPerSecond: 100,
+      },
+      { ...run("gnome", "rest", 4096), hostTicksPerSecond: 100 },
+    ]);
+    const table = markdown(rows);
+    expect(table).toContain("run 1: bin/sway made no 3D context");
+    expect(table).toContain("run 1: no record of what drew the desktop");
+  });
+
+  test("calls failed runs, mixed attempts and missed keys unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("sway", "chat-and-web", 4096),
+        attempt: 1,
+        measures: { keysAnswered: 19 },
+      },
+      { ...run("gnome", "chat-and-web", 4096), attempt: 2, run: 1 },
+      { ...run("gnome", "chat-and-web", 4096), attempt: 2, run: 2 },
+    ]);
+    const reasons = unpublishable(rows, 2).join("\n");
+    expect(reasons).toContain(
+      "Runs failed or are extra: sway chat-and-web has 1 of 2",
+    );
+    expect(reasons).toContain("2 attempts of the workflow");
+    // gnome's runs recorded no key test: that counts as missed too.
+    expect(reasons).toContain(
+      "A page missed key presses (sway chat-and-web, gnome chat-and-web)",
+    );
+    expect(reasons).toContain("a re-run of the workflow");
+  });
+
+  test("calls desktops set up differently unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("domicile", "chat-and-web", 4096),
+        focus: { after: ["browser"], before: ["browser"] },
+        viewports: { browser: [600, 1000, 1] },
+      },
+      {
+        ...run("sway", "chat-and-web", 4096),
+        focus: { after: [], before: ["browser"] },
+        viewports: { browser: [900, 1000, 1.25] },
+      },
+    ]);
+    const reasons = unpublishable(rows).join("\n");
+    expect(reasons).toContain("different apps had the keyboard");
+    expect(reasons).toContain("different pixel ratios (1, 1.25)");
+    expect(reasons).toContain("sway's browser +50%");
+    expect(markdown(rows)).toContain("browser 900x1000 @1.25x");
+  });
+
+  test("calls differing hosts, clocks and own-run setups unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("sway", "rest", 4096),
+        clocksource: "kvm-clock",
+        cpu: "EPYC",
+        outputs: ["1920x1080 @ 60 Hz"],
+        workflowRun: 7,
+      },
+      {
+        ...run("sway", "rest", 4096),
+        clocksource: "kvm-clock",
+        cpu: "EPYC",
+        outputs: ["1920x1080 @ 75 Hz"],
+        run: 2,
+        workflowRun: 7,
+      },
+      {
+        ...run("gnome", "rest", 4096),
+        clocksource: "acpi_pm",
+        cpu: "Xeon",
+        outputs: ["1920x1080 @ 75 Hz"],
+        workflowRun: 8,
+      },
+    ]);
+    const reasons = unpublishable(rows).join("\n");
+    expect(reasons).toContain("2 workflow runs");
+    expect(reasons).toContain("2 different CPUs");
+    expect(reasons).toContain("different clock sources");
+    expect(reasons).toContain("sway rest: outputs");
+    expect(reasons).toContain("different output modes");
+  });
+
+  test("tables page areas against Domicile's, signed", () => {
+    const table = markdown(
+      summarize([
+        {
+          ...run("domicile", "chat-and-web", 4096),
+          viewports: { browser: [600, 1000, 1] },
+        },
+        {
+          ...run("sway", "chat-and-web", 4096),
+          viewports: { browser: [630, 1000, 1] },
+        },
+      ]),
+    );
+    expect(table).toContain("- sway, chat-and-web, browser: 5%");
+    expect(table).toContain(
+      "**Domicile's page is smaller than every other desktop's, so less for it to draw, in: chat-and-web browser.**",
+    );
+  });
+
+  test("calls editors with different helpers unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("domicile", "chat-web-and-editor", 4096),
+        editorProcesses: ["bun extensionHostProcess.js"],
+      },
+      {
+        ...run("sway", "chat-web-and-editor", 4096),
+        editorProcesses: [
+          "codium[node.mojom.NodeService]",
+          "codium tsserver.js",
+        ],
+      },
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain(
+      "started different helpers on different desktops (none / tsserver.js)",
+    );
+  });
+
+  test("calls stalls, odd timings, animations and Node services unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("domicile", "chat-web-and-editor", 4096),
+        animations: { slack: 0 },
+        editorProcesses: ["bun node-service:extensionHostProcess.js"],
+        stalls: ["domicile: frame sink 3 got no begin frames"],
+      },
+      {
+        ...run("sway", "chat-web-and-editor", 4096),
+        animations: { slack: 1 },
+        editorProcesses: [
+          "codium[node.mojom.NodeService]",
+          "codium[node.mojom.NodeService]",
+        ],
+        settings: {
+          intervalSeconds: 10,
+          settleSeconds: 30,
+          windowSeconds: 300,
+        },
+      },
+    ]);
+    const reasons = unpublishable(rows).join("\n");
+    expect(reasons).toContain("A desktop said a page stalled");
+    expect(reasons).toContain("weren't the standard");
+    expect(reasons).toContain(
+      "sway chat-web-and-editor slack: 1 against Domicile's 0",
+    );
+    expect(reasons).toContain(
+      "different number of Node services on different desktops (1 / 2)",
+    );
+    expect(markdown(rows)).toContain("### Stalls and restarts");
+  });
+
+  test("calls a dark page, or one whose scheme wasn't recorded, unpublishable", () => {
+    const light = { browser: false, slack: false };
+    const reasons = (dark: Record<string, boolean> | undefined) =>
+      unpublishable(
+        summarize([
+          { ...run("domicile", "chat-and-web", 4096), dark: light },
+          {
+            ...run("sway", "chat-and-web", 4096),
+            ...(dark === undefined ? {} : { dark }),
+          },
+        ]),
+      ).join("\n");
+    expect(reasons(light)).not.toContain("drawn dark");
+    expect(reasons({ ...light, browser: true })).toContain(
+      "sway chat-and-web: browser)",
+    );
+    expect(reasons(undefined)).toContain("browser (unrecorded)");
+  });
+
+  test("calls clock reads that make system calls unpublishable", () => {
+    expect(
+      unpublishable(
+        summarize([{ ...run("domicile", "rest", 4096), clockSyscalls: 1 }]),
+      ).join("\n"),
+    ).toContain("A guest's clock reads left the vDSO for a system call");
+  });
+
+  test("calls an emulated clock source unpublishable", () => {
+    const rows = summarize([
+      { ...run("domicile", "rest", 4096), clocksource: "acpi_pm" },
+      { ...run("sway", "rest", 4096), clocksource: "acpi_pm" },
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain("a clock QEMU emulates");
+  });
+
+  test("counts a short burst of steal in one interval", () => {
+    const burst = {
+      ...run("sway", "rest", 4096),
+      samples: [
+        { ...sample(0, 1000, 4096), stealTicks: 0 },
+        { ...sample(100, 2000, 4096), stealTicks: 100 },
+        { ...sample(200, 12_000, 4096), stealTicks: 100 },
+      ],
+    };
+    // 100 of 1000 ticks on 4 cores is 40% of a core, though the window
+    // averages to 3.6%.
+    expect(unpublishable(summarize([burst])).join("\n")).toContain("(steal)");
+  });
+
+  test("calls a page that shows something else than on Domicile unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("domicile", "chat-and-web", 4096),
+        content: { slack: ["general - Slack", []] },
+      },
+      {
+        ...run("sway", "chat-and-web", 4096),
+        content: { slack: ["Slack needs your permission - Slack", []] },
+      },
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain("sway chat-and-web slack");
+  });
+
+  test("counts each editor helper, not each kind once", () => {
+    const helpers = (tsservers: number) => ({
+      ...run("sway", "chat-web-and-editor", 4096),
+      editorProcesses: [
+        ...Array.from({ length: tsservers }, () => "codium tsserver.js"),
+        "codium typingsInstaller.js",
+      ],
+    });
+    const rows = summarize([
+      { ...helpers(2), desktop: "domicile" },
+      helpers(1),
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain(
+      "tsserver.js, tsserver.js, typingsInstaller.js",
+    );
+  });
+
+  test("calls steal before the window unpublishable", () => {
+    const rows = summarize([
+      {
+        ...run("sway", "rest", 4096),
+        samples: [
+          { ...sample(0, 1000, 4096), stealTicks: 100 },
+          { ...sample(250, 2000, 4096), stealTicks: 100 },
+        ],
+        upTicks: { stealTicks: 0, totalTicks: 0 },
+      },
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain("in a run of sway rest");
+  });
+
+  test("calls a retried Slack launch unpublishable", () => {
+    const rows = summarize([
+      { ...run("sway", "chat-and-web", 4096), retried: ["slack"] },
+    ]);
+    expect(unpublishable(rows).join("\n")).toContain(
+      "Slack's launch was retried (sway chat-and-web)",
     );
   });
 });

@@ -65,7 +65,9 @@ commands() { sed 's/[[:space:]]*#.*$//' "$1"; }
 for workflow in "$WORKFLOWS"/*.yml; do
   name="$(basename "$workflow")"
   # Scope by runner, not filename, so a new workflow on `crux` is covered.
-  grep -q 'self-hosted, *crux' "$workflow" || continue
+  # A plain label list or a trusted-or-sandbox route (engine.yml's
+  # CRUX_SANDBOX): both are crux.
+  grep -qE 'self-hosted"?, *"?crux' "$workflow" || continue
   checked=$((checked + 1))
 
   block="$(concurrency_block "$workflow")"
@@ -106,11 +108,11 @@ done
 # Without this, a renamed runner label makes every rule above pass vacuously.
 # The pattern also matches `crux-light`, which is intended: those workflows
 # must not evict each other either.
-if [ "$checked" -ge 2 ]; then
+if [ "$checked" -ge 7 ]; then
   ok "the crux workflows were found at all ($checked of them)"
 else
   fail "the crux workflows were found at all" \
-    "only $checked workflow(s) matched 'self-hosted, crux'; the rules above asserted nothing"
+    "only $checked workflow(s) matched 'self-hosted, crux', of the 7 there are; the rules above asserted less than they say"
 fi
 
 # Each side of the cancel split needs a subject, or one side asserts nothing.

@@ -26,16 +26,37 @@ export const policySchema = (z: typeof Zod) => {
   const ENTRY = z.strictObject({ files: FILES, why: z.string() });
 
   /**
-   * One of the lists of what a package's code uses (`env`, `programs`, `eval`,
-   * `globals`; see ./uses): each entry with why and each file using it. A name
-   * built at run time is `{}`.
+   * One of the lists of what a package's code uses (`env`, `programs`,
+   * `globals`, and the code lists `eval`, `exposesHost`, `loadsCode`, `native`,
+   * `patchesShared` and `reflection`; see docs/PACKAGE-POLICY.md): each entry
+   * with why and each file using it. A name built at run time is `{}`.
    */
   const LIST = z.record(z.string(), ENTRY).optional();
+
+  /** Why a dependency may use something. */
+  const WHY = z.strictObject({ why: z.string() });
+
+  /** A list of names a dependency may use, each with why. */
+  const NAMES = z.record(z.string(), WHY).optional();
+
+  /**
+   * What one of the package's dependencies may use at run time, written by
+   * hand: no review reads a dependency's code, so the runtime sandbox gives
+   * it only these. A name built at run time is `{}`.
+   */
+  const DEPENDENCY = z.strictObject({
+    env: NAMES,
+    eval: WHY.optional(),
+    network: WHY.optional(),
+    programs: NAMES,
+  });
 
   /** One package's policy. */
   const PACKAGE_POLICY = z.strictObject({
     // tools/testing/architecture's: written by hand, kept as they are here.
     clusterReason: z.string().optional(),
+    // What the dependencies its processes load may use, by package name.
+    dependencies: z.record(z.string(), DEPENDENCY).optional(),
     endpoints: z
       .record(
         z.string(),
@@ -50,6 +71,7 @@ export const policySchema = (z: typeof Zod) => {
       .optional(),
     env: LIST,
     eval: LIST,
+    exposesHost: LIST,
     // A file the gate would refuse to read (a binary, an encoded blob, a
     // minified or escaped line, a symlink), by its path in the package, pinned
     // to its contents, with why it has to be that way.
@@ -65,10 +87,14 @@ export const policySchema = (z: typeof Zod) => {
     globals: LIST,
     layer: z.string().optional(),
     layerExceptions: z.record(z.string(), z.string()).optional(),
+    loadsCode: LIST,
+    native: LIST,
     // Why the package uses the network, and each file using it; where to is
     // `endpoints`.
     network: ENTRY.optional(),
+    patchesShared: LIST,
     programs: LIST,
+    reflection: LIST,
     typeClusterReasons: z.record(z.string(), z.string()).optional(),
   });
   return PACKAGE_POLICY;
@@ -80,7 +106,19 @@ export type PackagePolicy = Zod.infer<ReturnType<typeof policySchema>>;
 /** What a package's code may use: its policy without the layout keys. */
 export type Grants = Pick<
   PackagePolicy,
-  "endpoints" | "env" | "eval" | "files" | "globals" | "network" | "programs"
+  | "dependencies"
+  | "endpoints"
+  | "env"
+  | "eval"
+  | "exposesHost"
+  | "files"
+  | "globals"
+  | "loadsCode"
+  | "native"
+  | "network"
+  | "patchesShared"
+  | "programs"
+  | "reflection"
 >;
 
 /** `policy`'s grants: what its package's code may use. */

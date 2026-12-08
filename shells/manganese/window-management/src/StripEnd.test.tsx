@@ -69,8 +69,8 @@ const dragTo = (container: HTMLElement, x: number, y: number): void => {
     clientY: 10,
     pointerId: 1,
   });
-  fireEvent.pointerMove(window, { clientX: x, clientY: y, pointerId: 1 });
-  fireEvent.pointerUp(window, { pointerId: 1 });
+  fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1 });
+  fireEvent.pointerUp(document, { pointerId: 1 });
 };
 
 describe("StripEnd", () => {
@@ -100,7 +100,7 @@ describe("StripEnd", () => {
       });
       expect(grabbing()).toBe(false);
 
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 700,
         clientY: 200,
         pointerId: 1,

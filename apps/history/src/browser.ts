@@ -13,11 +13,17 @@ export type Page = {
   onFocus: (listener: () => void) => () => void;
 };
 
-/** The page's own window gaining focus: it is called on, never handed on. */
+/**
+ * The page's own window gaining focus: it is called on, never handed on, and
+ * `listener` is called with nothing, so the event and its window stay here.
+ */
 const windowFocus = (listener: () => void) => {
-  window.addEventListener("focus", listener);
+  const focused = () => {
+    listener();
+  };
+  window.addEventListener("focus", focused);
   return () => {
-    window.removeEventListener("focus", listener);
+    window.removeEventListener("focus", focused);
   };
 };
 

@@ -132,6 +132,7 @@ export type PortalAnswer =
     }
   | {
       kind: "screen_cast";
+      microphone?: RecordMicrophone | null | undefined;
       sources: CastPick[];
     }
   | {
@@ -226,6 +227,17 @@ export type PrintOptions = {
 
 /** IPP's `print-quality`. */
 export type PrintQuality = "draft" | "normal" | "high";
+
+/** The microphone the shell's own screen recording records. */
+export type RecordMicrophone = {
+  /** Its PipeWire node name, or `None` for the default microphone. */
+  node?: string | null | undefined;
+  /**
+   * Whether it is recorded as a track of its own, rather than mixed into
+   * the recording's sound.
+   */
+  own_track: boolean;
+};
 
 /** A rectangle of a [`FrozenDesk`]'s frame, in its pixels. */
 export type ShotRect = {

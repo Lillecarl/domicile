@@ -1565,6 +1565,7 @@
         "@pandacss/dev": "catalog:",
         "@phosphor-icons/react": "catalog:",
         "react": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
@@ -1699,6 +1700,7 @@
         "@domicile-desktop/manganese-lock": "workspace:*",
         "@domicile-desktop/manganese-notifications": "workspace:*",
         "@domicile-desktop/manganese-page-requests": "workspace:*",
+        "@domicile-desktop/manganese-portal-dialog": "workspace:*",
         "@domicile-desktop/manganese-portal-dialogs": "workspace:*",
         "@domicile-desktop/manganese-quick-settings": "workspace:*",
         "@domicile-desktop/manganese-wallpaper": "workspace:*",
@@ -1914,6 +1916,7 @@
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
         "@domicile-desktop/manganese": "workspace:*",
+        "@domicile-desktop/sandbox": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@types/bun": "catalog:",
         "@vitejs/plugin-react": "catalog:",
@@ -2150,6 +2153,7 @@
   },
   "patchedDependencies": {
     "@endo/module-source@1.5.0": "patches/@endo%2Fmodule-source@1.5.0.patch",
+    "ses@2.3.0": "patches/ses@2.3.0.patch",
   },
   "catalog": {
     "@babel/parser": "~7.28.3",

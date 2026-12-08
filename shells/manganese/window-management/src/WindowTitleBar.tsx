@@ -5,6 +5,7 @@ import type { FloatDrag } from "./floating/useFloatDrag";
 import { useFloatDrag } from "./floating/useFloatDrag";
 import type { Rect } from "./rect";
 import type { Restack } from "./restacking";
+import type { TabPreview } from "./TitleBar";
 import { TitleBar } from "./TitleBar";
 import type { Aim, DropTargets } from "./tiled/aim";
 import { tabAimAt } from "./tiled/aim";
@@ -56,6 +57,8 @@ type Props = {
   onMove: (x: number, y: number) => void;
   /** A move of the window was pulled. See `useTileDrag`. */
   onPull: () => void;
+  /** What draws the window in its tab's card. See {@link TitleBar}. */
+  preview?: TabPreview | undefined;
   /**
    * Where the bar is drawn. Taken from the placement, not the float, which a
    * fullscreen window does not use.
@@ -109,6 +112,7 @@ export const WindowTitleBar = ({
   onMotionEnded,
   onMove,
   onPull,
+  preview,
   rect,
   restack,
   strip,
@@ -169,6 +173,7 @@ export const WindowTitleBar = ({
       onFullscreen={onFullscreen}
       onMiddleClick={onClose}
       onMotionEnded={onMotionEnded}
+      preview={preview}
       rect={rect}
       restack={restack}
       strip={strip}

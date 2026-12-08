@@ -697,7 +697,7 @@ const scrimStyles = css({
 const panelStyles = grid({
   _before: {
     background:
-      "linear-gradient(90deg, transparent, color-mix(in oklab, {colors.foreground} 40%, transparent), transparent)",
+      "linear-gradient(90deg, transparent, {colors.glassSheen}, transparent)",
     blockSize: "1px",
     content: '""',
     insetBlockStart: 0,
@@ -719,10 +719,9 @@ const panelStyles = grid({
     borderColor: "transparent",
   },
   backdropFilter: "blur({spacing.5}) saturate(180%)",
-  // More opaque than `ModalDialog`'s glass, for readable rows over anything.
-  backgroundColor: "color-mix(in oklab, {colors.card} 86%, transparent)",
+  backgroundColor: "glass",
   blockSize: "min(86vh, {spacing.168})",
-  border: "1px solid color-mix(in oklab, {colors.foreground} 16%, transparent)",
+  border: "1px solid {colors.glassEdge}",
   borderRadius: "xl",
   boxShadow: "modal",
   gap: 0,
@@ -757,7 +756,7 @@ const titleStyles = css({
 });
 
 const sidebarStyles = flex({
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 3%, transparent)",
+  backgroundColor: "fillSubtle",
   borderInlineEnd: "1px solid {colors.border}",
   direction: "column",
   gap: 6,
@@ -774,8 +773,7 @@ const placesStyles = flex({
     justifyContent: "flex-start",
   },
   "& > button[aria-current=location]": {
-    backgroundColor:
-      "color-mix(in oklab, {colors.foreground} 10%, transparent)",
+    backgroundColor: "fillSelected",
     color: "foreground",
     fontWeight: "semibold",
   },
@@ -833,9 +831,9 @@ const crumbSeparatorStyles = css({
 });
 
 const resultsStyles = css({
-  // White in light mode, as a document is.
+  // Near white in light mode, as a document is.
   backgroundColor: {
-    _light: "color-mix(in oklab, {colors.white} 80%, transparent)",
+    _light: "color-mix(in oklab, {colors.background} 80%, transparent)",
     base: "color-mix(in oklab, {colors.background} 30%, transparent)",
   },
   border: "1px solid {colors.border}",
@@ -856,8 +854,7 @@ const columnsStyles = grid({
   backgroundColor: "color-mix(in oklab, {colors.card} 70%, transparent)",
   color: "textTertiary",
   columnGap: 3,
-  // 11px, which has no scale token.
-  fontSize: "0.6875rem",
+  fontSize: "overline",
   fontWeight: "semibold",
   gridTemplateColumns: "minmax(0, 1fr) {spacing.32}",
   insetBlockStart: 0,
@@ -880,7 +877,7 @@ const listStyles = flex({
 
 const rowStyles = grid({
   _hoverEnabled: {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 5%, transparent)",
+    backgroundColor: "fillSubtle",
   },
   "--tone": "{colors.muted}",
   // A plain glyph, teal for a folder and gray for anything else, so folders
@@ -888,8 +885,7 @@ const rowStyles = grid({
   "& [data-row-tile]": { color: "var(--tone)" },
   // A neutral wash: color is kept for focus and the main action.
   "&[data-highlighted]": {
-    backgroundColor:
-      "color-mix(in oklab, {colors.foreground} 10%, transparent)",
+    backgroundColor: "fillSelected",
   },
   "&[data-marked] [data-row-tile]": {
     backgroundColor: "accent",
@@ -954,7 +950,7 @@ const placeholderStyles = vstack({
 });
 
 const placeholderGlyphStyles = css({
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 5%, transparent)",
+  backgroundColor: "fillSubtle",
   borderRadius: "full",
   color: "textTertiary",
   display: "inline-flex",

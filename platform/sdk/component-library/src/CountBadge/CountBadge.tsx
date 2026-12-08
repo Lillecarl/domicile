@@ -60,7 +60,7 @@ const badgeStyles = cva({
       false: {
         blockSize: 3.5,
         boxShadow: "lifted",
-        fontSize: "0.5625rem",
+        fontSize: "badge",
         insetBlockStart: 0,
         insetInlineEnd: 0,
         minInlineSize: 3.5,

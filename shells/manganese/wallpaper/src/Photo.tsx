@@ -16,6 +16,8 @@ type Props = {
   layer: Layer;
   /** Called on each failed attempt. */
   onError: () => void;
+  /** Called once it has loaded. */
+  onShown: () => void;
   /** How wide it shows, as an `<img sizes>`, to pick a file from `src`'s. */
   sizes: string;
   src: string;
@@ -26,7 +28,7 @@ type Props = {
  * loads, and retries with a doubling wait while it fails. A Commons
  * photograph comes at the smallest width that covers `sizes`.
  */
-export const Photo = ({ layer, onError, sizes, src }: Props) => {
+export const Photo = ({ layer, onError, onShown, sizes, src }: Props) => {
   // Failed attempts so far. Keys the `<img>`, so each retry is a new element
   // and a new request.
   const [failures, setFailures] = useState(0);
@@ -59,6 +61,7 @@ export const Photo = ({ layer, onError, sizes, src }: Props) => {
       }}
       onLoad={() => {
         setLoaded(true);
+        onShown();
       }}
       sizes={sizes}
       src={src}

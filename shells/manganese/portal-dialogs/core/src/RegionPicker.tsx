@@ -302,7 +302,7 @@ const hintStyles = css({
 // Shades the rest of the page, as the picker's preview shades the rest of
 // the desk.
 const selectedStyles = css({
-  border: "2px solid {colors.accent}",
+  border: "{spacing.0.5} solid {colors.accent}",
   boxShadow: "0 0 0 100vmax {colors.backdrop}",
   cursor: "move",
   position: "absolute",
@@ -334,7 +334,7 @@ const cornerStyles = css({
   },
   backgroundColor: "accent",
   blockSize: 3,
-  border: "2px solid {colors.background}",
+  border: "{spacing.0.5} solid {colors.background}",
   borderRadius: "xs",
   inlineSize: 3,
   position: "absolute",

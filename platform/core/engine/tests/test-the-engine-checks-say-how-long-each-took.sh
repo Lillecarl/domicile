@@ -13,7 +13,7 @@ fail() { printf '  FAIL  %s\n    %s\n' "$1" "$2"; FAILED=$((FAILED + 1)); }
 
 . "$ROOT/platform/core/engine/tests/stand-ins/engine-checks.sh"
 stand_in_engine_checks "$WORK/repo"
-export DOMICILE_RENDER_NODE_LOCK="$WORK/card" DOMICILE_RENDER_NODE_NOISE="$WORK/noise"
+export DOMICILE_RENDER_NODE_LOCK="$WORK/card"
 # One serial check and one batched check take a while; the rest return at once.
 cat >"$WORK/repo/stand-in.sh" <<'STUB'
 #!/usr/bin/env bash

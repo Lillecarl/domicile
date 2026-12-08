@@ -3,6 +3,7 @@ import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-st
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 
+import { css } from "../../styled-system/css";
 import { token } from "../../styled-system/tokens";
 import type { Rect } from "../rect";
 import { appWindowId } from "../window";
@@ -322,6 +323,31 @@ describe("OverviewPicker", () => {
     fireEvent.click(screen.getByRole("dialog", { name: "Workspaces" }));
 
     expect(picked).toStrictEqual([{ dismissed: true }, { dismissed: true }]);
+  });
+
+  it("rings a tile under the pointer, outside its edge", () => {
+    picker();
+
+    const { className } = tile("1");
+
+    expect(className).toContain(
+      css({ _hover: { outlineColor: "overviewTileHover" } }),
+    );
+    expect(className).toContain(css({ outlineOffset: "{spacing.0.75}" }));
+    expect(className).toContain(css({ outlineWidth: "{spacing.0.5}" }));
+  });
+
+  it("carries a dragged window as an outline washed in the accent", () => {
+    picker();
+
+    fireEvent.pointerDown(tile("1"), overWindow("1"));
+    fireEvent.pointerMove(tile("1"), { ...overWindow("3"), buttons: 1 });
+
+    const className = screen.getByRole("dialog", { name: "Workspaces" })
+      .lastElementChild?.className;
+
+    expect(className).toContain(css({ backgroundColor: "accentTint" }));
+    expect(className).toContain(css({ borderWidth: "{spacing.0.5}" }));
   });
 
   it("moves a window dragged onto another workspace, and picks nothing", () => {

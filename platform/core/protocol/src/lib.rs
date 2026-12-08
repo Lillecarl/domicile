@@ -2202,6 +2202,11 @@ pub enum EmulatedInput {
     /// keyboard focus. Only an [`ChromeMessage::Emulate`] with an `agent`
     /// takes it.
     Focus { window: String },
+    /// Hold window `window`, a `list-windows` id, which the agent acts on by
+    /// ref, with neither its keyboard nor its pointer: the shell marks it as
+    /// the agent's ([`AgentSeat::holds`]). Only an [`ChromeMessage::Emulate`]
+    /// with an `agent` takes it.
+    Hold { window: String },
 }
 
 /// A pointer button.
@@ -2291,6 +2296,17 @@ pub enum CastSource {
         /// In logical pixels.
         size: (i32, i32),
     },
+}
+
+/// The microphone the shell's own screen recording records.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecordMicrophone {
+    /// Its PipeWire node name, or `None` for the default microphone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    /// Whether it is recorded as a track of its own, rather than mixed into
+    /// the recording's sound.
+    pub own_track: bool,
 }
 
 /// A source the user picked in a [`ScreenCastDialog`].
@@ -2502,8 +2518,14 @@ pub enum PortalAnswer {
     InputCapture,
     /// The user installs a [`PortalKind::DynamicLauncher`] under `name`.
     DynamicLauncher { name: String },
-    /// The user picked these sources in a [`PortalKind::ScreenCast`].
-    ScreenCast { sources: Vec<CastPick> },
+    /// The user picked these sources in a [`PortalKind::ScreenCast`], and,
+    /// for the shell's own recording, a microphone to record beside them.
+    /// An application's cast takes no microphone.
+    ScreenCast {
+        sources: Vec<CastPick>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        microphone: Option<RecordMicrophone>,
+    },
     /// The printer the user picked in a [`PortalKind::Print`], one of its
     /// `printers`, and the options.
     Print {
@@ -3523,6 +3545,10 @@ pub struct AgentSeat {
 
     /// The windows the seat holds: the one its keyboard is in and the one
     /// its pointer is in. A window appears in one seat's `holds` at most.
+    // Every other window it used this session is held too, but those in
+    // `taken`: see `docs/architecture/AGENT-SEATS.md`. Said here, not above,
+    // so the engine's generated copy of this doc stays as it is until the
+    // engine series next changes.
     pub holds: Vec<String>,
 
     /// The windows the user took from this agent, which it can't drive

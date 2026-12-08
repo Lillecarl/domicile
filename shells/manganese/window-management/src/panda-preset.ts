@@ -105,7 +105,10 @@ const BACKDROP_FADE_OUT = {
   "100%": { opacity: "0" },
 };
 
-/** Keyframes and tokens for windows: opening, closing, restacking, workspace switches and the scratchpad. */
+/**
+ * Keyframes and tokens for windows: opening, closing, restacking, workspace
+ * switches, the scratchpad and the tab face.
+ */
 export const windowManagementPreset = definePreset({
   // A shader effect the shell lists on `<html>` as one that may draw: its
   // switch is on, motion is not reduced, and the GPU compiled and kept it.
@@ -288,8 +291,13 @@ export const windowManagementPreset = definePreset({
         },
         windowStowing: SCRATCHPAD_STOW,
       },
+      // Each default draws manganese's own. The tab face's shape and colors
+      // (`tab*`) are themed together; see "Tab face tokens" in
+      // `docs/WINDOW-MANAGEMENT.md`.
       semanticTokens: {
         colors: {
+          // An agent's arrow and name over a window the user took from it.
+          agentPointerPaused: { value: "{colors.neutral.500}" },
           // The open tab and the browser toolbar under it, one surface. White
           // in light mode, so it stands clear of the darker `tabRail`.
           chrome: {
@@ -298,6 +306,36 @@ export const windowManagementPreset = definePreset({
               base: "color-mix(in oklab, {colors.foreground} 14%, {colors.background})",
             },
           },
+          // The box a dragged window would drop into.
+          dropTint: {
+            value: "color-mix(in oklab, {colors.accent} 30%, transparent)",
+          },
+          // The overview's ring round a workspace under the pointer.
+          overviewTileHover: {
+            value: "color-mix(in oklab, {colors.onPhoto} 40%, transparent)",
+          },
+          // The edges of a strip, its open tab and its well inside another
+          // group's well, which is as light as the open tab, so `borderStrong`
+          // would fade into it.
+          tabEdgeNested: {
+            value:
+              "color-mix(in oklab, {colors.foreground} 40%, {colors.background})",
+          },
+          // A hidden tab's title. The open tab's is `foreground`.
+          tabHiddenTitle: { value: "{colors.muted}" },
+          // A hidden tab under the pointer, lifted toward `tabOpen`.
+          tabHover: {
+            value:
+              "color-mix(in oklab, {colors.tabOpen} 60%, {colors.tabRail})",
+          },
+          // The keyboard's own bar inside a selected group: `chrome` washed
+          // in the accent.
+          tabLeaf: {
+            value: "color-mix(in oklab, {colors.accent} 45%, {colors.chrome})",
+          },
+          // The open tab, what a hidden tab lifts toward under the pointer,
+          // and the ring round a profile dot on a tab's icon.
+          tabOpen: { value: "{colors.chrome}" },
           // A tab strip behind its tabs.
           tabRail: {
             value: {
@@ -306,6 +344,46 @@ export const windowManagementPreset = definePreset({
               base: "color-mix(in oklab, {colors.card} 45%, {colors.background})",
             },
           },
+          // A nested group's well, hung from its strip's open tab. In light
+          // mode a gray darker than the open tab's white: the mix `chrome` is
+          // in dark mode.
+          tabWell: {
+            value: {
+              _light:
+                "color-mix(in oklab, {colors.foreground} 14%, {colors.background})",
+              base: "{colors.tabOpen}",
+            },
+          },
+        },
+        radii: {
+          // The open tab's bottom corners, a hidden tab's hover lift's, and
+          // the top corners of the ring round its contents. Square, so the
+          // open tab meets its window.
+          tabBottom: { value: "0" },
+          // The open tab's top corners, and a hidden tab's hover lift's.
+          tabTop: { value: "{radii.md}" },
+        },
+        shadows: {
+          // The focused window's ring and glow. Dark: a 1px ring, like a
+          // window's edge, and a wide glow. Light: a translucent glow barely
+          // shows on a light wallpaper, so a solid ring with a pale outer
+          // band, which reads on light and dark parts of the photo alike.
+          focusGlow: {
+            value: {
+              _light:
+                "0 0 0 {spacing.0.75} {colors.accent}, 0 0 0 {spacing.1.25} color-mix(in oklab, {colors.accent} 35%, {colors.background}), 0 0 {spacing.6} {spacing.1.5} color-mix(in oklab, {colors.accent} 50%, transparent), {shadows.lifted}",
+              base: "0 0 0 1px color-mix(in oklab, {colors.accent} 70%, transparent), 0 0 {spacing.9} color-mix(in oklab, {colors.accent} 45%, transparent), {shadows.lifted}",
+            },
+          },
+        },
+        spacing: {
+          // Before each tab and before the new-tab button.
+          tabGap: { value: "{spacing.1}" },
+          // Between the tabs and the strip's bottom line. At zero the open
+          // tab covers the line to join its window; above it the open tab
+          // stands clear with an edge all round. A length even at zero: it
+          // goes into `calc()`, where a bare `0` is not one.
+          tabInset: { value: "0px" },
         },
       },
     },

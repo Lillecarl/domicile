@@ -6,6 +6,10 @@ import type { ApplicationsConfig } from "@domicile-desktop/manganese-launcher/ap
 import type { Inbox } from "@domicile-desktop/manganese-notifications/inbox";
 import type { Wallpapers } from "@domicile-desktop/manganese-wallpaper/wallpapers";
 import type { FloatingRules } from "@domicile-desktop/manganese-window-management/floating/floating-rules";
+import type {
+  TabControls,
+  TabRailControls,
+} from "@domicile-desktop/manganese-window-management/title-controls";
 import type { ShellKeybindings } from "@domicile-desktop/sdk/own-keybindings";
 import { applyAppearance } from "@domicile-desktop/sdk-component-library/appearance";
 import { useAppearance } from "@domicile-desktop/sdk-react/appearance";
@@ -14,6 +18,7 @@ import { useLayoutEffect, useMemo } from "react";
 
 import { Shell } from "./Shell";
 import { hostTheme } from "./theme/host-theme";
+import type { ManganeseTheme } from "./theme/shell-theme";
 
 type Props = {
   readonly applications: ApplicationsConfig;
@@ -21,6 +26,9 @@ type Props = {
   readonly floating: FloatingRules;
   readonly inboxes?: readonly Inbox[] | undefined;
   readonly keybindings?: ShellKeybindings | undefined;
+  readonly tab?: Partial<TabControls> | undefined;
+  readonly tabRail?: Partial<TabRailControls> | undefined;
+  readonly themeOverrides?: ManganeseTheme | undefined;
   readonly wallpapers?: Wallpapers | undefined;
 };
 
@@ -31,6 +39,9 @@ export const Manganese = ({
   floating,
   inboxes,
   keybindings,
+  tab,
+  tabRail,
+  themeOverrides,
   wallpapers,
 }: Props) => {
   const domicile = useDomicile();
@@ -49,7 +60,10 @@ export const Manganese = ({
       floating={floating}
       inboxes={inboxes}
       keybindings={keybindings}
+      tab={tab}
+      tabRail={tabRail}
       theme={theme}
+      themeOverrides={themeOverrides}
       wallpapers={wallpapers}
     />
   );

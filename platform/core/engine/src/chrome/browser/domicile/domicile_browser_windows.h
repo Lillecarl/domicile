@@ -80,6 +80,10 @@ std::optional<std::string> OpenAppWindow(const GURL& url,
 // docs/architecture/APP-MODULES.md.
 bool OpenAppModuleWindow(const GURL& url, const std::string& app_host);
 
+// Whether a shell's page is up to own Electron windows, as
+// OpenElectronWindow needs.
+bool AShellCanOwnElectronWindows();
+
 // Opens an app window at `url` for an Electron app, with `app_id`, in its own
 // `partition`, whose pages run `preload` (none when empty) in a renderer told
 // `arguments`, as Electron's additionalArguments, and make `calls`.

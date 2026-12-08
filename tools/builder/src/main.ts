@@ -11,6 +11,9 @@
 // Only a JSON object with a `step` field is a step. Other stdout output, such
 // as a tool's warnings, is the build log, which `domicile` shows as is.
 
+// First: before any module makes a schema.
+import "./zod-without-eval";
+
 import { createHash } from "node:crypto";
 import {
   existsSync,

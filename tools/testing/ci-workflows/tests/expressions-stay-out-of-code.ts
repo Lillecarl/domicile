@@ -12,7 +12,14 @@
  *   `NODE_OPTIONS`, `CARGO_TARGET_*_RUNNER` or another a tool reads;
  * - one `with` value, for one of this repository's workflows or an action
  *   input in `DATA_INPUTS`: never github-script's `script` or another input
- *   an action runs or downloads code from.
+ *   an action runs or downloads code from;
+ * - a job's `runs-on`, only as one of the exact expressions in `RUNS_ON`.
+ *
+ * And a plain `runs-on` that may take a self-hosted runner other than the
+ * sandbox (`crux-pr`) only in a workflow that runs on nothing but main's
+ * pushes, schedules and dispatches: on any other event (a pushed tag, which
+ * can name any commit, among them) it could run that event's code as the
+ * person.
  *
  * Never in a key. Pass values to scripts through `env:`. Prints one
  * `workflow path` line each; none is a pass.
@@ -35,8 +42,8 @@ const hasExpression = (value: string): boolean => value.includes("${{");
 // scripts read, never one a shell, a tool, the loader or the runner reads.
 // Add a name here only after checking that nothing but our scripts reads it.
 const DATA_ENV = new Set(
-  `API APP_TOKEN AUR_SSH_KEY BASE BENCH_SLACK_COOKIE BENCH_SLACK_WORKSPACE BRANCH
-  CARD_OWNER CHECK CHROMIUM COMMIT COMMITS DEFAULT_BRANCH DESCRIPTION DESKTOP
+  `API APP_TOKEN AUR_SSH_KEY BASE BENCH_HOST BENCH_SLACK_COOKIE BENCH_SLACK_WORKSPACE BRANCH
+  CARD_OWNER CHECK CHROMIUM CRUX_SANDBOX COMMIT COMMITS DEFAULT_BRANCH DESCRIPTION DESKTOP
   DESKTOPS
   DOCS_MEDIA_R2_BUCKET DOMICILE_BUILDS_TOKEN DOMICILE_BUILD_SHA
   DOMICILE_CARGO_TARGET DOMICILE_CHROMIUM DOMICILE_COMPILE_SLOT_RANK
@@ -48,7 +55,7 @@ const DATA_ENV = new Set(
   DOMICILE_TREE_STILL_WANTED DOMICILE_WRITEBACK_OUT DOMICILE_WRITEBACK_TOKEN
   FILTER FLY_API_TOKEN GH_TOKEN GITHUB_TOKEN HEAD HEAD_REF HEAD_SHA JOBS KEEP
   KEY LOCK_OWNER MAIN MEDIA NIX_CACHE_SIGNING_KEY NUMBER OWNER PR PULL_REQUESTS R2_ACCESS_KEY_ID
-  R2_ACCOUNT_ID R2_SECRET_ACCESS_KEY RAN RESULT RUN RUNS SAME_REPO SCENES SHA
+  R2_ACCOUNT_ID R2_SECRET_ACCESS_KEY RAN RESULT RUN RUNS SAME_REPO SCENES SHA SHA256 SNAPSHOT
   STAGE STATE STEP_ASIDE TARBALL TARGET TIMES UNDER_WAYLAND_RUNTIME_DIR VERDICT VERDICTS`.split(
     /\s+/,
   ),
@@ -67,6 +74,7 @@ const DATA_INPUTS = new Set([
   "actions/checkout token",
   "actions/create-github-app-token client-id",
   "actions/create-github-app-token private-key",
+  "actions/download-artifact artifact-ids",
   "actions/download-artifact github-token",
   "actions/download-artifact path",
   "actions/download-artifact run-id",
@@ -155,6 +163,85 @@ const flatMapping = (
 const env = (file: string, path: string[], value: unknown) =>
   flatMapping(file, path, value, (name) => DATA_ENV.has(name));
 
+// The only expressions a job's `runs-on` may be: main's own runs on a trusted
+// crux runner, which runs as the person, and every other run, every pull
+// request above all, on the sandbox (`crux-pr`) or off crux. Anything else
+// could steer a pull request onto a runner that runs as the person.
+// The same test as cprussin/dotfiles' job-started hook on those runners.
+const TRUSTED_RUN = `(github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name))`;
+const RUNS_ON = new Set(
+  [
+    `fromJSON('["self-hosted", "crux"]') || fromJSON('["self-hosted", "crux-pr"]')`,
+    `fromJSON('["self-hosted", "crux-light"]') || fromJSON('["self-hosted", "crux-pr"]')`,
+    `fromJSON('["self-hosted", "crux"]') || 'ubuntu-latest'`,
+  ].map((choice) => `\${{ ${TRUSTED_RUN} && ${choice} }}`),
+);
+
+// The sandbox runners' label. Every other self-hosted runner -- crux, crux-two
+// and crux-light, by any label they carry (`gpu` too), or by `self-hosted`
+// alone -- runs as the person (cprussin/dotfiles:
+// config/machines/crux/domicile-ci.nix).
+const SANDBOX_LABEL = "crux-pr";
+const HOSTED = /^(?:ubuntu|windows|macos)-[0-9a-z.-]+$/u;
+
+// Whether a workflow's `on:` holds only events whose runs are main's own:
+// pushes to main, schedules and dispatches. A dispatch from another branch is
+// left to the trusted runners' job-started hook.
+const onlyMainEvents = (on: unknown): boolean => {
+  const events = typeof on === "string" ? { [on]: null } : on;
+  if (Array.isArray(events)) {
+    return events.every((event) =>
+      ["schedule", "workflow_dispatch"].includes(String(event)),
+    );
+  }
+  if (!isObject(events)) {
+    return false;
+  }
+  return Object.entries(events).every(([event, filter]) => {
+    if (event === "schedule" || event === "workflow_dispatch") {
+      return true;
+    }
+    if (event !== "push" || !isObject(filter)) {
+      return false;
+    }
+    const keys = Object.keys(filter).filter((key) => key !== "paths");
+    const branches = filter.branches;
+    const mainOnly =
+      Array.isArray(branches) &&
+      branches.length === 1 &&
+      branches[0] === "main";
+    // A push with no `branches` (only `paths`, or nothing) fires on every
+    // branch and tag, and one with `tags` on tags, which can name any commit.
+    return (
+      keys.length > 0 && keys.every((key) => key === "branches" && mainOnly)
+    );
+  });
+};
+
+// Whether a plain `runs-on` could land on a runner that runs as the person:
+// anything but GitHub's own machines or the sandbox, in any of its forms (a
+// label, a list, or `{group, labels}`).
+const namesTrustedRunner = (runsOn: unknown): boolean => {
+  if (runsOn === undefined) {
+    return false; // a call of another workflow, which is checked itself
+  }
+  if (typeof runsOn === "string" && hasExpression(runsOn)) {
+    return false; // an expression, held to RUNS_ON above
+  }
+  if (isObject(runsOn) && "group" in runsOn) {
+    return true;
+  }
+  const labels = isObject(runsOn) ? runsOn.labels : runsOn;
+  const list = Array.isArray(labels) ? labels : [labels];
+  if (!list.every((label) => typeof label === "string")) {
+    return true;
+  }
+  return !(
+    list.includes(SANDBOX_LABEL) ||
+    (list.length === 1 && HOSTED.test(String(list[0])))
+  );
+};
+
 // Keys of a workflow, job or step whose value may be any expression.
 const ANYWHERE = new Set([
   "if",
@@ -220,6 +307,12 @@ const job = (file: string, path: string[], value: unknown): void => {
       env(file, at, item);
     } else if (key === "with" && local) {
       flatMapping(file, at, item, () => true);
+    } else if (
+      key === "runs-on" &&
+      typeof item === "string" &&
+      RUNS_ON.has(item)
+    ) {
+      // One of the routes above.
     } else if (key === "strategy" && isObject(item)) {
       for (const [inner, setting] of Object.entries(item)) {
         if (hasExpression(inner)) {
@@ -268,6 +361,13 @@ for (const file of readdirSync(dir).filter(
       }
     } else {
       forbid(file, [key], item);
+    }
+  }
+  if (!onlyMainEvents(workflow.on)) {
+    for (const [name, entry] of Object.entries(workflow.jobs)) {
+      if (isObject(entry) && namesTrustedRunner(entry["runs-on"])) {
+        findings.push(`${file} ${name}.runs-on may take a trusted runner`);
+      }
     }
   }
 }

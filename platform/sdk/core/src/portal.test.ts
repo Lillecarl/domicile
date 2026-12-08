@@ -1401,6 +1401,47 @@ describe("answerPortalRequest", () => {
       ],
     ]);
   });
+
+  it("writes the microphone picked for the shell's own recording", () => {
+    const host = new FakeHost();
+    const screen = CastSource.Monitor({
+      description: "",
+      name: "drm-1",
+      size: [1920, 1080],
+    });
+    answerPortalRequest(
+      host,
+      4,
+      PortalAnswer.ScreenCast([screen], {
+        node: "alsa_input.usb-mic",
+        ownTrack: true,
+      }),
+    );
+    answerPortalRequest(
+      host,
+      5,
+      PortalAnswer.ScreenCast([screen], { node: undefined, ownTrack: false }),
+    );
+
+    expect(host.answers).toEqual([
+      [
+        4,
+        {
+          kind: "screen_cast",
+          microphone: { node: "alsa_input.usb-mic", own_track: true },
+          sources: [{ name: "drm-1", type: "monitor" }],
+        },
+      ],
+      [
+        5,
+        {
+          kind: "screen_cast",
+          microphone: { own_track: false },
+          sources: [{ name: "drm-1", type: "monitor" }],
+        },
+      ],
+    ]);
+  });
 });
 
 describe("answerPortalRequest for a print dialog", () => {

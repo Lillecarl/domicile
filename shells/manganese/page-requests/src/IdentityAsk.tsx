@@ -522,10 +522,7 @@ const accountsStyles = vstack({
 });
 
 const accountButtonStyles = css({
-  _focusVisible: {
-    outline: "2px solid {colors.accent}",
-    outlineOffset: "-2px",
-  },
+  _focusVisible: { outlineOffset: -0.5 },
   _hover: {
     backgroundColor: "color-mix(in oklab, {colors.accent} 12%, {colors.card})",
   },

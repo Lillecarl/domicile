@@ -325,16 +325,32 @@ TEST(BrowserProfilesTest, AnExtensionsPageOpensInTheProfileThatAskedForIt) {
   const BrowserProfiles profiles = WithSites(R"({"github.com/acme":"work"})");
 
   EXPECT_EQ(ProfileForNewWindow(
-                profiles, "work",
+                profiles, "work", NewWindowFrom::kExtension,
                 GURL("chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/"
                      "app/app.html#/setup")),
             "work");
   // A web address goes by its site, whoever asked.
-  EXPECT_EQ(ProfileForNewWindow(profiles, "work", GURL("https://example.com/")),
+  EXPECT_EQ(ProfileForNewWindow(profiles, "work", NewWindowFrom::kExtension,
+                                GURL("https://example.com/")),
             profiles.default_profile);
   EXPECT_EQ(ProfileForNewWindow(profiles, profiles.default_profile,
+                                NewWindowFrom::kExtension,
                                 GURL("https://github.com/acme/repo")),
             "work");
+}
+
+TEST(BrowserProfilesTest, APagesNewWindowOpensInThePagesProfile) {
+  const BrowserProfiles profiles = WithSites(R"({"github.com/acme":"work"})");
+
+  // An address no site names, which would open in the default profile.
+  EXPECT_EQ(ProfileForNewWindow(profiles, "work", NewWindowFrom::kPage,
+                                GURL("https://example.com/")),
+            "work");
+  // Another profile's site.
+  EXPECT_EQ(ProfileForNewWindow(profiles, profiles.default_profile,
+                                NewWindowFrom::kPage,
+                                GURL("https://github.com/acme/repo")),
+            profiles.default_profile);
 }
 
 TEST(BrowserProfilesTest, PinnedSitesGoUnderTheConfigs) {

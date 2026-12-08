@@ -190,6 +190,17 @@ describe(App, () => {
       expect(history.map((page) => page.visits.length)).toEqual([0, 0, 0, 1]);
     });
 
+    it("keeps the selection when Escape leaves an empty search", async () => {
+      const { user } = renderApp();
+      await screen.findByRole("link", { name: /Cats/ });
+      await user.click(screen.getByRole("checkbox", { name: "Select Cats" }));
+      await user.keyboard("/");
+      await user.keyboard("{Escape}");
+      expect(
+        screen.getByRole("checkbox", { name: "Select Cats" }),
+      ).toBeChecked();
+    });
+
     it("clears the selection on Cancel", async () => {
       const { user } = renderApp();
       await screen.findByRole("link", { name: /Cats/ });

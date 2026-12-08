@@ -50,13 +50,12 @@ const tileStyles = css({
   // Lit with a filled glyph on the highlighted row, since an outline glyph
   // loses contrast on the lighter background.
   "[data-highlighted] > &": {
-    backgroundColor:
-      "color-mix(in oklab, {colors.foreground} 10%, transparent)",
+    backgroundColor: "fillSelected",
     borderColor: "color-mix(in oklab, {colors.foreground} 20%, transparent)",
     color: "foreground",
   },
   blockSize: 7,
-  border: "1px solid color-mix(in oklab, {colors.foreground} 8%, transparent)",
+  border: "1px solid {colors.fill}",
   borderRadius: "sm",
   color: "muted",
   display: "grid",

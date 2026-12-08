@@ -30,7 +30,9 @@ export const hostTheme = ({ theme }: Pick<Domicile, "theme">): ThemeSource => {
     for (const settle of turning.splice(0)) {
       // Sites in browser windows are drawn by this engine, which receives the
       // same message and repaints them a frame or two later.
-      setTimeout(settle, SITES_REPAINT_WITHIN_MS);
+      setTimeout(() => {
+        settle();
+      }, SITES_REPAINT_WITHIN_MS);
     }
   });
   return {

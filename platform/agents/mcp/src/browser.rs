@@ -106,18 +106,19 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
                 "view": view,
                 "at": at.clone(),
                 "button": {"type": "string", "enum": ["left", "right", "middle"], "description": "Left out, the left one."},
-                "count": {"type": "integer", "enum": [1, 2], "description": "2 double-clicks. Left out, 1."},
+                "count": {"type": "integer", "enum": [1, 2, 3], "description": "2 double-clicks, 3 triple-clicks. Left out, 1."},
+                "modifiers": held_schema("the click, such as [\"shift\"] to select a range"),
             }),
             vec![],
         ),
         Browser::Drag => (
             "Press the left button at point `from` of a browser window's page or view, move to `to` and let go, as on a canvas. The user's pointer and focus stay where they are. Answers what it changed in the window.",
-            json!({"window": window, "view": view, "from": at.clone(), "to": at.clone()}),
+            json!({"window": window, "view": view, "from": at.clone(), "to": at.clone(), "modifiers": held_schema("the drag, such as [\"shift\"] to keep a line straight")}),
             vec!["from", "to"],
         ),
         Browser::Scroll => (
             "Scroll a browser window's page or view with the wheel at point `at`, by `by`, [right, down], in the same pixels. The user's pointer stays where it is. Answers what it changed in the window.",
-            json!({"window": window, "view": view, "at": at.clone(), "by": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[right, down]; negative goes left or up."}}),
+            json!({"window": window, "view": view, "at": at.clone(), "by": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[right, down]; negative goes left or up."}, "modifiers": held_schema("the turn, such as [\"ctrl\"] to zoom")}),
             vec!["at", "by"],
         ),
         Browser::Type => (
@@ -126,8 +127,8 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
             vec!["text"],
         ),
         Browser::Key => (
-            "Press and release a key in a browser window's page or view. Answers what it changed in the window.",
-            json!({"window": window, "view": view, "key": {"type": "string", "enum": KEYS.iter().map(|key| key.0).collect::<Vec<_>>()}}),
+            "Press and release a key in a browser window's page or view, holding `modifiers`, such as key a with [\"ctrl\"] to select all. Answers what it changed in the window.",
+            json!({"window": window, "view": view, "key": {"type": "string", "description": format!("One of {}, or a letter or digit.", KEYS.iter().map(|key| key.0).collect::<Vec<_>>().join(", "))}, "modifiers": held_schema("the press, each pressed before it and released after it")}),
             vec!["key"],
         ),
         Browser::Navigate => (
@@ -158,11 +159,14 @@ pub(super) fn described(tool: Browser) -> (&'static str, Value, Vec<&'static str
 /// unless `quiet`, for a batch that reads the window once at its end. Each
 /// read notes the title of the page the window shows in `titles`. Its methods
 /// are sent for agent session `seat`, so a page it drives copies to and pastes
-/// from that agent's own clipboard.
+/// from that agent's own clipboard. With `hold`, the agent session's seat
+/// holds the window before the page is sent anything.
+#[allow(clippy::too_many_arguments)] // Each is a separate part of the session.
 pub(super) fn called(
     tool: Browser,
     arguments: &Map<String, Value>,
     seat: u32,
+    hold: Option<u32>,
     domicile: &mut impl FnMut(&[String]) -> io::Result<Ran>,
     read: &mut HashMap<String, String>,
     titles: &mut HashMap<String, String>,
@@ -183,6 +187,7 @@ pub(super) fn called(
         view,
         domicile,
         title: None,
+        hold,
     };
     let answer = carried_out(tool, arguments, element, &mut page);
     if let Some(title) = page.title.take() {
@@ -262,6 +267,7 @@ pub(super) fn chooser_note(
         view,
         domicile,
         title: None,
+        hold: None,
     };
     Ok(match waiting_chooser(&mut page)? {
         Ok(chooser) => chooser,
@@ -285,6 +291,7 @@ pub(super) fn read_again(
         view: None,
         domicile,
         title: None,
+        hold: None,
     };
     let after = match outline_of(&mut page)? {
         Ok(after) => after,
@@ -313,11 +320,26 @@ struct Page<'a, D> {
     domicile: &'a mut D,
     /// The title of the window's page as last read, if it was.
     title: Option<String>,
+    /// The agent session whose seat holds the window before the first
+    /// method is sent, once all the act's arguments are read: see
+    /// `held_first`.
+    hold: Option<u32>,
 }
 
 impl<D: FnMut(&[String]) -> io::Result<Ran>> Page<'_, D> {
     /// `method`'s result, or why there is none.
     fn send(&mut self, method: &str, params: Value) -> io::Result<Result<Value, String>> {
+        if let Some(seat) = self.hold.take() {
+            let ran = (self.domicile)(&[
+                "hold-window".to_string(),
+                "--agent".to_string(),
+                seat.to_string(),
+                self.window.clone(),
+            ])?;
+            if !ran.success {
+                return Ok(Err(ran.stderr));
+            }
+        }
         // Only input says who drove the page, which is what the engine keys
         // the page's clipboard on.
         let agent = self
@@ -931,6 +953,7 @@ pub(super) fn opened(
         view: None,
         domicile,
         title: None,
+        hold: None,
     };
     let note = match loaded(&mut page)? {
         Ok(None) => "It loaded.".to_string(),
@@ -1015,7 +1038,7 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                     "browser_click takes the ref of an element, or a point `at`".to_string(),
                 ));
             };
-            let (button, count) = match clicked_with(arguments) {
+            let (button, count, modifiers) = match clicked_with(arguments) {
                 Ok(how) => how,
                 Err(why) => return Ok(Err(why)),
             };
@@ -1027,25 +1050,14 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                 Ok((x, y)) => (x / scale, y / scale),
                 Err(why) => return Ok(Err(why)),
             };
-            sent!(
-                page,
-                "Input.dispatchMouseEvent",
-                json!({"type": "mouseMoved", "x": x, "y": y})
-            );
-            for click in 1..=count {
-                for kind in ["mousePressed", "mouseReleased"] {
-                    sent!(
-                        page,
-                        "Input.dispatchMouseEvent",
-                        json!({"type": kind, "x": x, "y": y, "button": button, "buttons": held(button, kind), "clickCount": click})
-                    );
-                }
+            if let Err(why) = pressed(page, (x, y), button, count, modifiers)? {
+                return Ok(Err(why));
             }
             Ok(Ok(said(true, format!("clicked at {at}"))))
         }
         Browser::Drag => {
-            let scale = match page.scale()? {
-                Ok(scale) => scale,
+            let (modifiers, scale) = match held_at_scale(page, arguments)? {
+                Ok(read) => read,
                 Err(why) => return Ok(Err(why)),
             };
             let ((x1, y1), (x2, y2)) = match (pair(arguments, "from"), pair(arguments, "to")) {
@@ -1055,51 +1067,52 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                 ),
                 (Err(why), _) | (_, Err(why)) => return Ok(Err(why)),
             };
-            sent!(
-                page,
-                "Input.dispatchMouseEvent",
-                json!({"type": "mouseMoved", "x": x1, "y": y1})
+            let moved = with_modifiers(json!({"type": "mouseMoved", "x": x1, "y": y1}), modifiers);
+            sent!(page, "Input.dispatchMouseEvent", moved);
+            let press = with_modifiers(
+                json!({"type": "mousePressed", "x": x1, "y": y1, "button": "left", "buttons": 1, "clickCount": 1}),
+                modifiers,
             );
-            sent!(
-                page,
-                "Input.dispatchMouseEvent",
-                json!({"type": "mousePressed", "x": x1, "y": y1, "button": "left", "buttons": 1, "clickCount": 1})
-            );
+            sent!(page, "Input.dispatchMouseEvent", press);
             // In steps, so a page that follows the pointer sees it travel.
             for step in 1..=DRAG_STEPS {
                 let along = f64::from(step) / f64::from(DRAG_STEPS);
-                sent!(
-                    page,
-                    "Input.dispatchMouseEvent",
-                    json!({"type": "mouseMoved", "x": x1 + (x2 - x1) * along, "y": y1 + (y2 - y1) * along, "button": "left", "buttons": 1})
+                let moved = with_modifiers(
+                    json!({"type": "mouseMoved", "x": x1 + (x2 - x1) * along, "y": y1 + (y2 - y1) * along, "button": "left", "buttons": 1}),
+                    modifiers,
                 );
+                sent!(page, "Input.dispatchMouseEvent", moved);
             }
-            sent!(
-                page,
-                "Input.dispatchMouseEvent",
-                json!({"type": "mouseReleased", "x": x2, "y": y2, "button": "left", "buttons": 0, "clickCount": 1})
+            let released = with_modifiers(
+                json!({"type": "mouseReleased", "x": x2, "y": y2, "button": "left", "buttons": 0, "clickCount": 1}),
+                modifiers,
             );
+            sent!(page, "Input.dispatchMouseEvent", released);
             Ok(Ok(said(true, "dragged".to_string())))
         }
         Browser::Scroll => {
-            let scale = match page.scale()? {
-                Ok(scale) => scale,
+            let (modifiers, scale) = match held_at_scale(page, arguments)? {
+                Ok(read) => read,
                 Err(why) => return Ok(Err(why)),
             };
             let ((x, y), (dx, dy)) = match (pair(arguments, "at"), pair(arguments, "by")) {
                 (Ok(at), Ok(by)) => ((at.0 / scale, at.1 / scale), (by.0 / scale, by.1 / scale)),
                 (Err(why), _) | (_, Err(why)) => return Ok(Err(why)),
             };
-            sent!(
-                page,
-                "Input.dispatchMouseEvent",
-                json!({"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy})
+            let wheel = with_modifiers(
+                json!({"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy}),
+                modifiers,
             );
+            sent!(page, "Input.dispatchMouseEvent", wheel);
             Ok(Ok(said(true, "scrolled".to_string())))
         }
         Browser::Click => {
             let Some(element) = element else {
                 unreachable!("a click with no ref is a click at a point, above")
+            };
+            let (button, count, modifiers) = match clicked_with(arguments) {
+                Ok(how) => how,
+                Err(why) => return Ok(Err(why)),
             };
             let node = json!({"backendNodeId": element});
             sent!(page, "DOM.scrollIntoViewIfNeeded", node.clone());
@@ -1109,12 +1122,8 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
                     "element {element} has no box on the page to click; it may be hidden"
                 )));
             };
-            for kind in ["mouseMoved", "mousePressed", "mouseReleased"] {
-                sent!(
-                    page,
-                    "Input.dispatchMouseEvent",
-                    json!({"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
-                );
+            if let Err(why) = pressed(page, (x, y), button, count, modifiers)? {
+                return Ok(Err(why));
             }
             Ok(Ok(said(true, format!("clicked element {element}"))))
         }
@@ -1156,12 +1165,16 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
             )))
         }
         Browser::Key => {
+            let modifiers = match modifiers_held(arguments) {
+                Ok(modifiers) => modifiers,
+                Err(why) => return Ok(Err(why)),
+            };
             let named = string(arguments, "key").ok().flatten();
-            let Some(&(key, code, vk, text)) =
-                KEYS.iter().find(|known| Some(known.0) == named.as_deref())
+            let Some((key, code, vk, text)) =
+                named.as_deref().and_then(|named| keyed(named, modifiers))
             else {
                 return Ok(Err(format!(
-                    "browser_key takes one of {}",
+                    "browser_key takes a letter, a digit or one of {}",
                     KEYS.iter().map(|key| key.0).collect::<Vec<_>>().join(", ")
                 )));
             };
@@ -1170,13 +1183,42 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
             if let Some(text) = text {
                 down["text"] = json!(text);
             }
-            sent!(page, "Input.dispatchKeyEvent", down);
+            // Each modifier goes down before the key and up after it, holding
+            // those pressed before it, as a hand presses a chord.
+            let mut mask = 0;
+            for &(_, bit, modifier, modifier_code, modifier_vk) in &MODIFIERS {
+                if modifiers & bit != 0 {
+                    mask |= bit;
+                    sent!(
+                        page,
+                        "Input.dispatchKeyEvent",
+                        json!({"type": "keyDown", "key": modifier, "code": modifier_code, "windowsVirtualKeyCode": modifier_vk, "modifiers": mask})
+                    );
+                }
+            }
             sent!(
                 page,
                 "Input.dispatchKeyEvent",
-                json!({"type": "keyUp", "key": key, "code": code, "windowsVirtualKeyCode": vk})
+                with_modifiers(down, modifiers)
             );
-            Ok(Ok(said(true, format!("pressed {key}"))))
+            let up =
+                json!({"type": "keyUp", "key": key, "code": code, "windowsVirtualKeyCode": vk});
+            sent!(
+                page,
+                "Input.dispatchKeyEvent",
+                with_modifiers(up, modifiers)
+            );
+            for &(_, bit, modifier, modifier_code, modifier_vk) in MODIFIERS.iter().rev() {
+                if modifiers & bit != 0 {
+                    mask &= !bit;
+                    let up = json!({"type": "keyUp", "key": modifier, "code": modifier_code, "windowsVirtualKeyCode": modifier_vk});
+                    sent!(page, "Input.dispatchKeyEvent", with_modifiers(up, mask));
+                }
+            }
+            Ok(Ok(said(
+                true,
+                format!("pressed {}", chord(modifiers, &key)),
+            )))
         }
         Browser::Navigate => {
             let url = match string(arguments, "url") {
@@ -1251,9 +1293,9 @@ fn carried_out<D: FnMut(&[String]) -> io::Result<Ran>>(
 /// How many moves a drag takes between its ends.
 const DRAG_STEPS: u32 = 8;
 
-/// Argument `button` and `count`: the button a click presses and how many
-/// times.
-fn clicked_with(arguments: &Map<String, Value>) -> Result<(&'static str, u32), String> {
+/// Argument `button`, `count` and `modifiers`: the button a click presses,
+/// how many times, and the keys it holds.
+fn clicked_with(arguments: &Map<String, Value>) -> Result<(&'static str, u32, u32), String> {
     let button = match string(arguments, "button")?.as_deref() {
         None | Some("left") => "left",
         Some("right") => "right",
@@ -1265,10 +1307,49 @@ fn clicked_with(arguments: &Map<String, Value>) -> Result<(&'static str, u32), S
         Some(_) => match number(arguments, "count")? {
             1.0 => 1,
             2.0 => 2,
-            other => return Err(format!("count is 1 or 2, not {other}")),
+            3.0 => 3,
+            other => return Err(format!("count is 1, 2 or 3, not {other}")),
         },
     };
-    Ok((button, count))
+    Ok((button, count, modifiers_held(arguments)?))
+}
+
+/// Argument `modifiers` of a drag or a wheel, read before the page is asked
+/// anything, then the page's scale.
+fn held_at_scale<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    arguments: &Map<String, Value>,
+) -> io::Result<Result<(u32, f64), String>> {
+    let modifiers = match modifiers_held(arguments) {
+        Ok(modifiers) => modifiers,
+        Err(why) => return Ok(Err(why)),
+    };
+    Ok(page.scale()?.map(|scale| (modifiers, scale)))
+}
+
+/// A click of `button` at `(x, y)` in the page's CSS pixels, `count` times,
+/// holding `modifiers`: a move there, then a press and a release for each
+/// click, each counting the clicks so far, so the page sees a double or
+/// triple click. A click by ref and one at a point both press here.
+fn pressed<D: FnMut(&[String]) -> io::Result<Ran>>(
+    page: &mut Page<'_, D>,
+    (x, y): (f64, f64),
+    button: &str,
+    count: u32,
+    modifiers: u32,
+) -> io::Result<Result<(), String>> {
+    let moved = with_modifiers(json!({"type": "mouseMoved", "x": x, "y": y}), modifiers);
+    sent!(page, "Input.dispatchMouseEvent", moved);
+    for click in 1..=count {
+        for kind in ["mousePressed", "mouseReleased"] {
+            let event = with_modifiers(
+                json!({"type": kind, "x": x, "y": y, "button": button, "buttons": held(button, kind), "clickCount": click}),
+                modifiers,
+            );
+            sent!(page, "Input.dispatchMouseEvent", event);
+        }
+    }
+    Ok(Ok(()))
 }
 
 /// The buttons held during a `kind` of `button`, as CDP's bit mask: held
@@ -1280,6 +1361,111 @@ fn held(button: &str, kind: &str) -> u32 {
         (_, "middle") => 4,
         _ => 1,
     }
+}
+
+/// The keys a click or a key press holds, in the order `browser_key` presses
+/// them: each one's name in argument `modifiers`, its bit in
+/// Input.dispatchMouseEvent's and Input.dispatchKeyEvent's `modifiers`, and
+/// the key, its code and its Windows virtual key code `browser_key` presses.
+const MODIFIERS: [(&str, u32, &str, &str, u32); 4] = [
+    ("alt", 1, "Alt", "AltLeft", 18),
+    ("ctrl", 2, "Control", "ControlLeft", 17),
+    ("meta", 4, "Meta", "MetaLeft", 91),
+    ("shift", SHIFT, "Shift", "ShiftLeft", 16),
+];
+
+/// Shift's bit in `MODIFIERS`: the one modifier a key types with.
+const SHIFT: u32 = 8;
+
+/// The schema of argument `modifiers`, keys held during `during`.
+fn held_schema(during: &str) -> Value {
+    json!({"type": "array", "items": {"type": "string", "enum": MODIFIERS.iter().map(|modifier| modifier.0).collect::<Vec<_>>()}, "description": format!("Keys held during {during}. Left out, none.")})
+}
+
+/// Argument `modifiers`: the keys held during a click or a key press, as
+/// CDP's bit mask. Left out, none.
+fn modifiers_held(arguments: &Map<String, Value>) -> Result<u32, String> {
+    match arguments.get("modifiers") {
+        None => Ok(0),
+        Some(Value::Array(named)) => named.iter().try_fold(0, |mask: u32, name| {
+            MODIFIERS
+                .iter()
+                .find(|known| Some(known.0) == name.as_str())
+                .map(|known| mask | known.1)
+                .ok_or_else(|| format!("{name} is not alt, ctrl, meta or shift"))
+        }),
+        Some(other) => Err(format!("modifiers is a list of keys, not {other}")),
+    }
+}
+
+/// Input.dispatchMouseEvent's or Input.dispatchKeyEvent's params `event`,
+/// holding `modifiers` if any: none is the method's default, so a plain
+/// click or key sends no `modifiers`.
+fn with_modifiers(mut event: Value, modifiers: u32) -> Value {
+    if modifiers != 0 {
+        event["modifiers"] = json!(modifiers);
+    }
+    event
+}
+
+/// The key `browser_key` presses for argument `key` `named`, holding
+/// `modifiers`: its key, its code, its Windows virtual key code, and the text
+/// it types, if any. A letter is named in either case and is upper case
+/// with Shift held. Alt, Ctrl or Meta held makes the press a shortcut, which
+/// types nothing. None when `named` is no letter, digit or key of `KEYS`.
+fn keyed(named: &str, modifiers: u32) -> Option<(String, String, u32, Option<String>)> {
+    let shortcut = modifiers & !SHIFT != 0;
+    let shifted = modifiers & SHIFT != 0;
+    let (key, code, vk, text) =
+        if let Some(&(key, code, vk, text)) = KEYS.iter().find(|known| known.0 == named) {
+            (
+                key.to_string(),
+                code.to_string(),
+                vk,
+                text.map(str::to_string),
+            )
+        } else {
+            let mut chars = named.chars();
+            let (Some(only), None) = (chars.next(), chars.next()) else {
+                return None;
+            };
+            if only.is_ascii_alphabetic() {
+                let upper = only.to_ascii_uppercase();
+                let key = if shifted {
+                    upper
+                } else {
+                    only.to_ascii_lowercase()
+                };
+                (
+                    key.to_string(),
+                    format!("Key{upper}"),
+                    u32::from(upper),
+                    Some(key.to_string()),
+                )
+            } else if only.is_ascii_digit() {
+                (
+                    only.to_string(),
+                    format!("Digit{only}"),
+                    u32::from(only),
+                    Some(only.to_string()),
+                )
+            } else {
+                return None;
+            }
+        };
+    Some((key, code, vk, text.filter(|_| !shortcut)))
+}
+
+/// A chord as `browser_key` answers it: the modifiers held, then the key,
+/// such as ctrl+a.
+fn chord(modifiers: u32, key: &str) -> String {
+    MODIFIERS
+        .iter()
+        .filter(|modifier| modifiers & modifier.1 != 0)
+        .map(|modifier| modifier.0)
+        .chain([key])
+        .collect::<Vec<_>>()
+        .join("+")
 }
 
 /// The keys `browser_key` presses: the key's name, its code, its Windows

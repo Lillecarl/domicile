@@ -2,8 +2,52 @@ name: Cargo test
 
 # The cargo workspace's required checks (`fmt`, `clippy -D warnings`, `test`;
 # see /docs/guidelines/RUST.md): `test-cargo`' `test:rust`.
+#
+# Only on a change the checks can read, which
+# tools/testing/cargo/tests/test-cargo-test-runs-on-what-rust-reads.sh asserts: the
+# Rust sources and manifests, every workspace member's whole directory (its
+# tests read their own fixtures, schemas and `package.json` policy), the docs
+# the CLI and config tests compare against, the engine headers the ABI is
+# generated from, and the runner that starts them.
 on:
   pull_request:
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - clippy.toml
+      - platform/portals/**
+      - platform/media/**
+      - platform/agents/**
+      - platform/app-runtimes/host/**
+      - platform/core/compositor/**
+      - platform/core/config/**
+      - platform/core/control/**
+      - platform/core/eis/**
+      - platform/core/engine-abi/**
+      - platform/core/host/**
+      - platform/core/launch/**
+      - platform/core/log/**
+      - platform/core/protocol/**
+      - platform/core/scene/**
+      - platform/system/atspi/**
+      - platform/system/xdg/**
+      - tools/testing/architecture-types/**
+      - tools/testing/chrome/**
+      - tools/testing/client/**
+      - docs/**
+      - platform/core/engine/src/components/domicile/engine/**
+      - tools/testing/cargo/**
+      - tools/testing/runner/**
+      - package.json
+      - bun.lock
+      - turbo.json
+      - .github/workflows/cargo-test.yml
+      - .github/scripts/apt-install.sh
+      - .github/scripts/apt-sources.sh
+  # Every push to main, unfiltered: the backstop for what a filter cannot see,
+  # such as a new stable clippy, or a pull request over GitHub's 300-file
+  # limit, whose later files the filter never reads.
   push:
     branches: [main]
 
@@ -30,11 +74,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Mesa's EGL and libgbm: `shm_upload`'s test draws on llvmpipe, and
       # `gbm`'s loads the real libgbm. Neither needs a GPU. `wl-clipboard`: the
       # selection tests run `wl-copy` and `wl-paste`. `grim`: the screencopy
@@ -47,7 +92,7 @@ jobs:
         run: .github/scripts/apt-install.sh libxkbcommon-dev libwayland-dev libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libgbm1 wl-clipboard grim dbus-daemon libpipewire-0.3-dev pipewire libclang-dev libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
 
       # Bun is here only to run turbo.
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       # The pull request's base, whose engine pin
       # `rust-engine-abi-only-grows.sh` compares the ABI against.
       - env:

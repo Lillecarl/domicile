@@ -122,7 +122,7 @@ const barStyles = css({
 // The highlight is `ContextMenu`'s item's, so the bar and its menus match.
 const triggerStyles = css({
   "&:focus-visible, &[data-popup-open], &:hover:not([data-disabled])": {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 8%, transparent)",
+    backgroundColor: "fill",
   },
   "&[data-disabled]": {
     color: "muted",

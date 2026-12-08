@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
-import { render, screen } from "@testing-library/react";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { startsAt } from "../__test__/starts-at";
 import { Button } from "../Button/Button";
 
-import { Tooltip } from "./Tooltip";
+import { Tooltip, TooltipGroup } from "./Tooltip";
 
 describe(Tooltip, () => {
   describe("rendering", () => {
@@ -72,6 +73,39 @@ describe(Tooltip, () => {
       expect(await screen.findByRole("tooltip")).toHaveTextContent(
         "Full title",
       );
+    });
+  });
+
+  describe(TooltipGroup, () => {
+    // As Chrome's tab cards: once one is open, moving to the next shows its
+    // own at once.
+    it("opens the next one in it at once while one is open", async () => {
+      render(
+        <TooltipGroup>
+          <Tooltip content="First title" trigger={<Button>One</Button>} />
+          <Tooltip content="Second title" trigger={<Button>Two</Button>} />
+        </TooltipGroup>,
+      );
+      await restOn(screen.getByRole("button", { name: "One" }));
+
+      await userEvent.hover(screen.getByRole("button", { name: "Two" }));
+      await act(() => Promise.resolve());
+
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Second title");
+    });
+
+    it("keeps the delay for the first one", async () => {
+      render(
+        <TooltipGroup>
+          <Tooltip content="First title" trigger={<Button>One</Button>} />
+          <Tooltip content="Second title" trigger={<Button>Two</Button>} />
+        </TooltipGroup>,
+      );
+
+      await userEvent.hover(screen.getByRole("button", { name: "Two" }));
+      await act(() => Promise.resolve());
+
+      expect(screen.queryByRole("tooltip")).toBeNull();
     });
   });
 });

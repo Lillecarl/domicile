@@ -229,7 +229,9 @@ export const HostShell = (_root, desktop) => {
       read();
     }
   });
-  setTimeout(read, READ_DEADLINE_MS);
+  setTimeout(() => {
+    read();
+  }, READ_DEADLINE_MS);
 
   // Reading binds the channel, which is what has the compositor announce.
   void host.windows;

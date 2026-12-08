@@ -589,6 +589,9 @@ class MODULES_EXPORT DomicileHost final
                            const String& id,
                            const String& profile,
                            ExceptionState&);
+  ScriptPromise<IDLString> restoreClosedBrowserWindow(ScriptState*,
+                                                      const String& id,
+                                                      ExceptionState&);
   ScriptPromise<IDLString> browserProfileFor(ScriptState*,
                                              const String& url,
                                              ExceptionState&);

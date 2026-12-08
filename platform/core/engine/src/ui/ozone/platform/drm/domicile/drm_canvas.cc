@@ -5,6 +5,7 @@
 
 #include <drm_fourcc.h>
 
+#include <memory>
 #include <utility>
 
 #include "base/check.h"
@@ -22,6 +23,38 @@
 #include "ui/ozone/platform/drm/gpu/drm_framebuffer.h"
 
 namespace ui {
+
+namespace {
+
+// Answers viz with what the canvas's flips said. Viz asks at each swap.
+class DrmCanvasVSyncProvider : public gfx::VSyncProvider {
+ public:
+  explicit DrmCanvasVSyncProvider(base::WeakPtr<DrmCanvas> canvas)
+      : canvas_(std::move(canvas)) {}
+
+  void GetVSyncParameters(UpdateVSyncCallback callback) override {
+    base::TimeTicks timebase;
+    base::TimeDelta interval;
+    if (GetVSyncParametersIfAvailable(&timebase, &interval)) {
+      std::move(callback).Run(timebase, interval);
+    }
+  }
+
+  bool GetVSyncParametersIfAvailable(base::TimeTicks* timebase,
+                                     base::TimeDelta* interval) override {
+    return canvas_ && canvas_->GetVSyncParameters(timebase, interval);
+  }
+
+  bool SupportGetVSyncParametersIfAvailable() const override { return true; }
+
+  // The flips' times are the kernel's.
+  bool IsHWClock() const override { return true; }
+
+ private:
+  const base::WeakPtr<DrmCanvas> canvas_;
+};
+
+}  // namespace
 
 DrmScanoutBuffer::DrmScanoutBuffer() = default;
 DrmScanoutBuffer::DrmScanoutBuffer(DrmScanoutBuffer&&) = default;
@@ -114,8 +147,17 @@ void DrmCanvas::PresentCanvas(const gfx::Rect& damage) {
 }
 
 std::unique_ptr<gfx::VSyncProvider> DrmCanvas::CreateVSyncProvider() {
-  // Viz's own begin frames pace painting; a swap is acknowledged at the flip.
-  return nullptr;
+  return std::make_unique<DrmCanvasVSyncProvider>(weak_factory_.GetWeakPtr());
+}
+
+bool DrmCanvas::GetVSyncParameters(base::TimeTicks* timebase,
+                                   base::TimeDelta* interval) const {
+  if (!timebase_) {
+    return false;
+  }
+  *timebase = *timebase_;
+  *interval = interval_;
+  return true;
 }
 
 bool DrmCanvas::SupportsAsyncBufferSwap() const {
@@ -162,6 +204,13 @@ void DrmCanvas::OnSubmitted(gfx::SwapResult result,
 
 void DrmCanvas::OnPresented(const gfx::PresentationFeedback& feedback) {
   flipping_ = false;
+  if (!feedback.failed() && !feedback.interval.is_zero()) {
+    interval_ = feedback.interval;
+    if (!timebase_ ||
+        (feedback.flags & gfx::PresentationFeedback::kVSync)) {
+      timebase_ = feedback.timestamp;
+    }
+  }
   if (swap_ack_) {
     std::move(swap_ack_).Run(gfx::Size(frame_.width(), frame_.height()));
   }

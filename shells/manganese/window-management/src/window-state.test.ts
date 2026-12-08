@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
 import { Axis, Direction } from "./direction";
+import type { ClosedWindow as Closed } from "./recently-closed";
+import { ClosedKind, ClosedWindow, Reopening } from "./recently-closed";
 import { SURFACE_TUCK, TITLE_BAR } from "./rect";
 import { Beside } from "./tree/drop";
 import { Layout, LayoutNode, NodeKind, windowsIn } from "./tree/node";
@@ -14,11 +16,13 @@ import {
   closedIdsOf,
   currentHere,
   currentOn,
+  isShutInOverview,
   NO_WINDOWS,
   reduceWindows,
   screenHolding,
   screenOfApp,
   shutIdsOf,
+  titlesByWorkspace,
   WindowAction,
   windowActedOn,
   windowNamed,
@@ -585,7 +589,10 @@ describe("the apps that run in the background", () => {
 
   it("hides the window again when it is closed", () => {
     const shown = reduce(running(), WindowAction.FocusRequested(BROWSER("1")));
-    const state = reduce(shown, WindowAction.WindowClosed(BROWSER("1")));
+    const state = reduce(
+      shown,
+      WindowAction.WindowClosed(BROWSER("1"), undefined),
+    );
 
     expect(state.windows.map(({ id }) => id)).toContain(BROWSER("1"));
     expect(windowsOn(workspaceHere(state))).toEqual([APP("kitty")]);
@@ -605,7 +612,10 @@ describe("the apps that run in the background", () => {
   it("counts the window closed only while it is off every workspace and the scratchpad", () => {
     const shown = reduce(running(), WindowAction.FocusRequested(BROWSER("1")));
     const stashed = reduce(shown, WindowAction.WindowSentToScratchpad());
-    const closed = reduce(shown, WindowAction.WindowClosed(BROWSER("1")));
+    const closed = reduce(
+      shown,
+      WindowAction.WindowClosed(BROWSER("1"), undefined),
+    );
 
     expect(closedBrowsersOf(running())).toEqual(["1"]);
     expect(closedBrowsersOf(shown)).toEqual([]);
@@ -1402,6 +1412,32 @@ describe("an agent that chose no workspace", () => {
   });
 });
 
+describe("titlesByWorkspace", () => {
+  it("lists each workspace's window titles, in its windows' order", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.AppAppeared("mail", "Inbox"),
+    );
+
+    const titles = titlesByWorkspace(state);
+
+    // Each client is titled with its app id here.
+    expect(titles["1"]).toEqual(
+      windowsOn(workspaceNamed(state, "1")).map((id) => ({
+        id,
+        isPrivate: false,
+        title: id === APP("kitty") ? "kitty" : "editor",
+      })),
+    );
+    expect(titles["1"]).toHaveLength(2);
+    expect(titles["2"]).toEqual([
+      { id: APP("mail"), isPrivate: false, title: "Inbox" },
+    ]);
+    expect(titles["3"]).toEqual([]);
+  });
+});
+
 describe("the workspaces each screen has", () => {
   /**
    * Two monitors: kitty on the left one's workspace 1, and an editor on
@@ -1879,6 +1915,54 @@ describe("what the compositor says about the keyboard", () => {
     expect(activeIdOf(state)).toBe(APP("editor"));
   });
 
+  it("follows the window the first report names onto its workspace", () => {
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.FocusChanged("kitty"),
+    );
+
+    expect(currentHere(state)).toBe("1");
+  });
+
+  it("stays on a workspace switched to when the first report named the chrome", () => {
+    // A fresh session's first word gives the chrome the keyboard. Meta+2 can
+    // land before the grant of the shell's own ask for kitty.
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.FocusChanged(undefined),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.FocusChanged("kitty"),
+    );
+
+    expect(state.focusedId).toBe(APP("kitty"));
+    expect(currentHere(state)).toBe("2");
+  });
+
+  it("waits for the compositor's word when a read at mount finds the chrome", () => {
+    // Before its first word, the compositor seems to give the chrome the
+    // keyboard.
+    const state = reduce(
+      desktop("kitty"),
+      WindowAction.FocusChanged(undefined, false),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.FocusChanged("kitty"),
+    );
+
+    expect(currentHere(state)).toBe("1");
+  });
+
+  it("ends the replay when a read at mount names a window", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.FocusChanged("kitty", false),
+      WindowAction.WorkspaceSelected("2"),
+      WindowAction.FocusChanged("editor"),
+    );
+
+    expect(currentHere(state)).toBe("2");
+  });
+
   it("says nothing twice", () => {
     // The host reports focus to a newly connected chrome, which usually matches
     // the existing state.
@@ -2349,6 +2433,75 @@ describe("the buttons on a tab group's strip", () => {
   });
 });
 
+describe("a tab closed from its strip", () => {
+  /** The strip the close holds the tab widths of. See `heldOnClose`. */
+  const HELD = {
+    box: { height: TITLE_BAR, width: 1000, x: 0, y: 0 },
+    tabs: 2,
+    widened: 116,
+    width: 116,
+  };
+
+  it("holds the strip's tab widths, leaving the window to its app", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.WindowClosed(APP("kitty"), HELD),
+    );
+
+    expect(workspaceHere(state).heldTabs).toEqual(HELD);
+    // A request only: the window goes when its app says it closed.
+    expect(windowsOn(workspaceHere(state))).toEqual([
+      APP("kitty"),
+      APP("editor"),
+    ]);
+  });
+
+  // A group's tab, closed with its close button. The group here is the
+  // workspace's root group, not a nested tab in a tabbed strip: the reducer
+  // only finds the workspace by the window naming the group and the group's
+  // windows. `heldOnGroupClose` builds `held`.
+  it("holds the strip's tab widths for a group closed from its tab", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.GroupClosed({ id: APP("kitty"), up: 1 }, HELD),
+    );
+
+    expect(workspaceHere(state).heldTabs).toEqual(HELD);
+    // A request only, as for a window's tab.
+    expect(windowsOn(workspaceHere(state))).toEqual([
+      APP("kitty"),
+      APP("editor"),
+    ]);
+  });
+
+  // `useHeldTabs` watches one strip, so a close elsewhere ends the old hold.
+  it("holds only the strip closed from last", () => {
+    const elsewhere = { ...HELD, box: { ...HELD.box, x: 1000 } };
+    const state = reduce(
+      desktop("kitty", "editor", "foot", "mpv"),
+      WindowAction.WindowMovedToWorkspace(APP("foot"), "2"),
+      WindowAction.WindowMovedToWorkspace(APP("mpv"), "2"),
+      WindowAction.WindowClosed(APP("kitty"), HELD),
+      WindowAction.WindowClosed(APP("foot"), elsewhere),
+    );
+
+    expect(workspaceNamed(state, "1").heldTabs).toBeUndefined();
+    expect(workspaceNamed(state, "2").heldTabs).toEqual(elsewhere);
+  });
+
+  it("lets go of the strip once the pointer leaves it", () => {
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.WindowClosed(APP("kitty"), HELD),
+      WindowAction.TabStripLeft(),
+    );
+
+    expect(state.workspaces.map(({ heldTabs }) => heldTabs)).toEqual(
+      state.workspaces.map(() => undefined),
+    );
+  });
+});
+
 describe("a page's text, link or image dropped on a tab strip", () => {
   it("opens its tab where the drop aimed, and only that one", () => {
     const state = reduce(
@@ -2805,6 +2958,23 @@ describe("the launcher", () => {
     );
 
     expect(state.launcherOpen).toBe(true);
+    expect(activeIdOf(state)).toBe(APP("editor"));
+  });
+
+  it("stays shut when a tab strip's control runs a command, on the strip's open tab", () => {
+    // What the command opens opens beside the focused window, so it joins the
+    // strip.
+    const state = reduce(
+      desktop("kitty", "editor"),
+      WindowAction.LayoutSet(Layout.SplitH),
+      WindowAction.ContainerSplit(Axis.Vertical),
+      WindowAction.AppAppeared("mail", "mail"),
+      WindowAction.FocusStepped(Direction.Left),
+      WindowAction.FocusStepped(Direction.Left),
+      WindowAction.NewTabRun(APP("mail"), ["open", "https://example.com/"]),
+    );
+
+    expect(state.launcherOpen).toBe(false);
     expect(activeIdOf(state)).toBe(APP("editor"));
   });
 
@@ -3381,5 +3551,269 @@ describe("a command on a named window", () => {
         windowActedOn(APP("kitty"), WindowAction.WorkspaceSelected("2")),
       ),
     ).toBe(before);
+  });
+});
+
+describe("the windows closed lately", () => {
+  const PAGE = "https://example.com/";
+
+  /** The window `reopen` takes next. */
+  const nextReopenedOf = (state: WindowState): Closed | undefined =>
+    state.closed[0];
+
+  /** Browser windows 1, 2 and 3, tabbed in one group on workspace 1. */
+  const three = () =>
+    reduce(
+      NO_WINDOWS,
+      WindowAction.BrowserWindowsListed([
+        listed("1", PAGE),
+        listed("2", PAGE),
+        listed("3", PAGE),
+      ]),
+    );
+
+  /** `three` with 2 closed, from workspace 1, and workspace 4 shown. */
+  const closedTwo = () =>
+    reduce(
+      three(),
+      WindowAction.BrowserWindowsListed([listed("1", PAGE), listed("3", PAGE)]),
+      WindowAction.WorkspaceSelected("4"),
+    );
+
+  it("remembers a closed window, newest first", () => {
+    const state = reduce(
+      closedTwo(),
+      WindowAction.BrowserWindowsListed([listed("3", PAGE)]),
+    );
+
+    expect(nextReopenedOf(state)).toMatchObject({ windowId: "1" });
+    expect(state.closed.map((closed) => closed.kind)).toEqual([
+      ClosedKind.Browser,
+      ClosedKind.Browser,
+    ]);
+  });
+
+  it("remembers a client's window by its desktop id", () => {
+    const state = reduce(
+      desktop("1"),
+      WindowAction.AppDesktopIdChanged("1", "foot"),
+      WindowAction.AppClosed("1"),
+    );
+
+    expect(nextReopenedOf(state)).toEqual(
+      ClosedWindow.App("foot", { neighbor: undefined, workspace: "1" }),
+    );
+  });
+
+  it("forgets nothing of a background app's window, which only hides", () => {
+    const state = reduce(
+      NO_WINDOWS,
+      WindowAction.BrowserWindowsListed(
+        [{ ...listed("1", PAGE), appId: "messages", isApp: true }],
+        ["messages"],
+      ),
+      WindowAction.BrowserWindowsListed([], ["messages"]),
+    );
+
+    expect(state.closed).toEqual([]);
+  });
+
+  it("forgets the one `reopen` takes", () => {
+    const closed = reduce(
+      closedTwo(),
+      WindowAction.BrowserWindowsListed([listed("3", PAGE)]),
+    );
+    const taken = nextReopenedOf(closed);
+    if (taken === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(closed, WindowAction.ReopenTaken(taken));
+
+    expect(state.closed).toEqual(closedTwo().closed);
+  });
+
+  it("puts a reopened browser window back in its slot, on its workspace", () => {
+    const slot = nextReopenedOf(closedTwo())?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closedTwo(),
+      WindowAction.ReopenStarted(Reopening.Browser(BROWSER("9"), slot)),
+      WindowAction.BrowserWindowsListed([
+        listed("1", PAGE),
+        listed("3", PAGE),
+        listed("9", PAGE),
+      ]),
+    );
+
+    expect(currentHere(state)).toBe("1");
+    expect(activeIdOf(state)).toBe(BROWSER("9"));
+    expect(windowsOn(workspaceNamed(state, "1"))).toEqual([
+      BROWSER("1"),
+      BROWSER("9"),
+      BROWSER("3"),
+    ]);
+    expect(state.reopening).toEqual([]);
+  });
+
+  it("puts back a window listed before the engine said which it was", () => {
+    const slot = nextReopenedOf(closedTwo())?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closedTwo(),
+      WindowAction.WindowReopened(),
+      WindowAction.BrowserWindowsListed([
+        listed("1", PAGE),
+        listed("3", PAGE),
+        listed("9", PAGE),
+      ]),
+      WindowAction.ReopenStarted(Reopening.Browser(BROWSER("9"), slot)),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "1"))).toEqual([
+      BROWSER("1"),
+      BROWSER("9"),
+      BROWSER("3"),
+    ]);
+  });
+
+  it("puts a client's window back once it names its app", () => {
+    const closed = reduce(
+      desktop("1", "2"),
+      WindowAction.AppDesktopIdChanged("1", "foot"),
+      WindowAction.AppDesktopIdChanged("2", "editor"),
+      WindowAction.AppClosed("1"),
+      WindowAction.WorkspaceSelected("4"),
+    );
+    const slot = nextReopenedOf(closed)?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closed,
+      WindowAction.ReopenStarted(Reopening.App("foot", slot, [])),
+      WindowAction.AppAppeared("3", "foot"),
+      WindowAction.AppDesktopIdChanged("3", "foot"),
+    );
+
+    expect(currentHere(state)).toBe("1");
+    expect(windowsOn(workspaceNamed(state, "1"))).toEqual([APP("3"), APP("2")]);
+  });
+
+  it("puts two windows of one app back one each, as they open", () => {
+    const closed = reduce(
+      desktop("1", "2"),
+      WindowAction.AppDesktopIdChanged("1", "foot"),
+      WindowAction.AppDesktopIdChanged("2", "foot"),
+      WindowAction.WindowMovedToWorkspace(APP("2"), "2"),
+      WindowAction.AppClosed("1"),
+      WindowAction.AppClosed("2"),
+      WindowAction.WorkspaceSelected("4"),
+    );
+    const [second, first] = closed.closed;
+    if (first === undefined || second === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closed,
+      WindowAction.ReopenStarted(Reopening.App("foot", second.slot, [])),
+      WindowAction.ReopenStarted(Reopening.App("foot", first.slot, [])),
+      WindowAction.AppAppeared("3", "foot"),
+      WindowAction.AppDesktopIdChanged("3", "foot"),
+      WindowAction.AppAppeared("4", "foot"),
+      WindowAction.AppDesktopIdChanged("4", "foot"),
+    );
+
+    expect(state.reopening).toEqual([]);
+    expect(windowsOn(workspaceNamed(state, "2"))).toEqual([APP("3")]);
+    expect(windowsOn(workspaceNamed(state, "1"))).toEqual([APP("4")]);
+  });
+
+  it("stops waiting on time after another wait took a window", () => {
+    const closed = reduce(
+      desktop("1", "2"),
+      WindowAction.AppDesktopIdChanged("1", "foot"),
+      WindowAction.AppDesktopIdChanged("2", "foot"),
+      WindowAction.WindowMovedToWorkspace(APP("2"), "2"),
+      WindowAction.AppClosed("1"),
+      WindowAction.AppClosed("2"),
+    );
+    const [second, first] = closed.closed;
+    if (first === undefined || second === undefined) {
+      throw new Error("nothing closed");
+    }
+    const one = Reopening.App("foot", second.slot, []);
+    const other = Reopening.App("foot", first.slot, []);
+
+    const state = reduce(
+      closed,
+      WindowAction.ReopenStarted(one),
+      WindowAction.ReopenStarted(other),
+      WindowAction.AppAppeared("3", "foot"),
+      WindowAction.AppDesktopIdChanged("3", "foot"),
+      WindowAction.ReopenExpired(other),
+    );
+
+    expect(state.reopening).toEqual([]);
+  });
+
+  it("leaves a client's later window alone once its wait ran out", () => {
+    const closed = reduce(
+      desktop("1", "2"),
+      WindowAction.AppDesktopIdChanged("1", "foot"),
+      WindowAction.AppDesktopIdChanged("2", "editor"),
+      WindowAction.AppClosed("1"),
+      WindowAction.WorkspaceSelected("4"),
+    );
+    const slot = nextReopenedOf(closed)?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+    const reopening = Reopening.App("foot", slot, []);
+
+    const state = reduce(
+      closed,
+      WindowAction.ReopenStarted(reopening),
+      WindowAction.ReopenExpired(reopening),
+      WindowAction.AppAppeared("3", "foot"),
+      WindowAction.AppDesktopIdChanged("3", "foot"),
+    );
+
+    expect(state.reopening).toEqual([]);
+    expect(currentHere(state)).toBe("4");
+    expect(windowsOn(workspaceNamed(state, "4"))).toEqual([APP("3")]);
+  });
+
+  it("goes to its workspace when what it sat beside has closed too", () => {
+    const slot = nextReopenedOf(closedTwo())?.slot;
+    if (slot === undefined) {
+      throw new Error("nothing closed");
+    }
+
+    const state = reduce(
+      closedTwo(),
+      WindowAction.BrowserWindowsListed([listed("3", PAGE)]),
+      WindowAction.ReopenStarted(Reopening.Browser(BROWSER("9"), slot)),
+      WindowAction.BrowserWindowsListed([listed("3", PAGE), listed("9", PAGE)]),
+    );
+
+    expect(windowsOn(workspaceNamed(state, "1"))).toEqual([
+      BROWSER("3"),
+      BROWSER("9"),
+    ]);
+  });
+
+  it("does nothing on `reopen` while the overview is open", () => {
+    expect(
+      isShutInOverview({ overviewOpen: true }, WindowAction.WindowReopened()),
+    ).toBe(true);
   });
 });

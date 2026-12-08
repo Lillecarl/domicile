@@ -31,6 +31,15 @@ export type DialogDesktop = {
   readonly processes: Pick<Processes, "run" | "spawn">;
 };
 
+/** A microphone the shell's own screen recording can record. */
+export type Microphone = {
+  /** Its PipeWire node name. */
+  node: string;
+  description: string;
+  /** Whether it is the default microphone. */
+  default: boolean;
+};
+
 /** The kinds a dialog answers. Inhibitors are not questions. */
 export type AskedKind = Exclude<
   PortalKind,
@@ -60,6 +69,11 @@ export type PortalDialogProps<K extends AskedKind> = {
   claim: CastClaim | undefined;
   domicile: DialogDesktop;
   folders: Folders;
+  /**
+   * The microphones the shell's own screen recording offers. Empty, it
+   * offers none.
+   */
+  microphones: readonly Microphone[];
   /** A browser window's page icon, by the engine's id. */
   pageIcon: (id: string) => string | undefined;
   presence: Presence;

@@ -18,6 +18,8 @@ import {
   SURFACE_TUCK,
   TITLE_BAR,
 } from "@domicile-desktop/manganese-window-management/rect";
+import { NewTabButton } from "@domicile-desktop/manganese-window-management/TabRailButtons";
+import type { TabRailControls } from "@domicile-desktop/manganese-window-management/title-controls";
 import { GrabCursor } from "@domicile-desktop/manganese-window-management/useGrabCursor";
 import { movingStyles } from "@domicile-desktop/manganese-window-management/window-styles";
 import { APP_TAG_NAME } from "@domicile-desktop/sdk/app-element";
@@ -48,6 +50,7 @@ import {
 } from "@domicile-desktop/system-backlight/fixture";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { patchElements } from "@domicile-desktop/test-support/patch-elements";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
 import { EnvelopeSimpleIcon } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 import {
   act,
@@ -292,6 +295,7 @@ const renderingShell = async (
   keybindings: ShellKeybindings = MANGANESE_KEYS,
   inboxes?: readonly Inbox[],
   strict = true,
+  tabRail?: Partial<TabRailControls>,
 ) => {
   domicile = new Desk();
   if (desktop !== undefined) {
@@ -308,6 +312,7 @@ const renderingShell = async (
           bar={bar}
           inboxes={inboxes}
           keybindings={keybindings}
+          tabRail={tabRail}
           theme={standaloneThemeSource()}
         />
       </DomicileProvider>,
@@ -563,6 +568,17 @@ const faceOf = (bar: HTMLElement): HTMLElement => {
     return face;
   }
 };
+
+/** A tab's longest wait before its card opens: a full-width tab's. */
+const TAB_CARD_REST_MS = 800;
+
+/** Every request the shell sent the system, parsed. */
+const systemCalls = (): unknown[] =>
+  domicile.calls.flatMap(([method, , request]) =>
+    method === "callSystem" && typeof request === "string"
+      ? [JSON.parse(request)]
+      : [],
+  );
 
 /** Every title bar's window, from the start of the strip. */
 const tabOrder = (container: HTMLElement): (string | undefined)[] =>
@@ -994,6 +1010,28 @@ describe("Shell", () => {
         document.documentElement.style.getPropertyValue("--desktop-font"),
       ).toBe('"DejaVu Sans"');
       document.documentElement.style.removeProperty("--desktop-font");
+    });
+
+    it("sets the shell's theme option over the tokens as the config changes", async () => {
+      await renderShell();
+
+      act(() => {
+        domicile.fake.set({
+          shellOptions: '{"theme":{"colors":{"background":"#000000"}}}',
+        });
+      });
+
+      const overrides = document.head.querySelector<HTMLStyleElement>(
+        "style[data-theme-overrides]",
+      );
+      const rule = overrides?.sheet?.cssRules[0];
+      expect(rule instanceof CSSStyleRule ? rule.style.cssText : "").toContain(
+        "#000000",
+      );
+      act(() => {
+        domicile.fake.set({ shellOptions: "{}" });
+      });
+      expect(overrides?.sheet?.cssRules).toHaveLength(0);
     });
 
     it("lays out every item of manganese's when it is given none", async () => {
@@ -2014,7 +2052,7 @@ describe("Shell", () => {
         clientX: GAP + 100,
         clientY: TOP_BAR + TOP_GAP + TITLE_BAR / 2,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: Number.parseFloat(window2.x) + 200,
         clientY: Number.parseFloat(window2.y) + 300,
       });
@@ -2061,8 +2099,8 @@ describe("Shell", () => {
         clientX: GAP + 100,
         clientY: y,
       });
-      fireEvent.pointerMove(window, { clientX: GAP + 600, clientY: y });
-      fireEvent.pointerUp(window, { clientX: GAP + 600, clientY: y });
+      fireEvent.pointerMove(document, { clientX: GAP + 600, clientY: y });
+      fireEvent.pointerUp(document, { clientX: GAP + 600, clientY: y });
 
       expect(tabOrder(container)).toEqual(["app:two", "app:three", "app:one"]);
       // Still one group: only its open tab's window shows.
@@ -2085,8 +2123,8 @@ describe("Shell", () => {
         const from = middleOf(container, id);
         const to = middleOf(container, onto);
         fireEvent.pointerDown(barFor(container, id), from);
-        fireEvent.pointerMove(window, to);
-        fireEvent.pointerUp(window, to);
+        fireEvent.pointerMove(document, to);
+        fireEvent.pointerUp(document, to);
       };
 
       /** Tiled "one"; floating "two" and `rest` as its tabs, clear of it. */
@@ -2105,8 +2143,8 @@ describe("Shell", () => {
           clientX: 1000,
           clientY: 60,
         });
-        fireEvent.pointerMove(window, { clientX: 1400, clientY: 460 });
-        fireEvent.pointerUp(window, { clientX: 1400, clientY: 460 });
+        fireEvent.pointerMove(document, { clientX: 1400, clientY: 460 });
+        fireEvent.pointerUp(document, { clientX: 1400, clientY: 460 });
         return container;
       };
 
@@ -2153,8 +2191,8 @@ describe("Shell", () => {
         clientX: GAP + 300,
         clientY: TOP_BAR + TOP_GAP + TITLE_BAR / 2,
       });
-      fireEvent.pointerMove(window, { clientX: 1800, clientY: 500 });
-      fireEvent.pointerUp(window, { clientX: 1800, clientY: 500 });
+      fireEvent.pointerMove(document, { clientX: 1800, clientY: 500 });
+      fireEvent.pointerUp(document, { clientX: 1800, clientY: 500 });
 
       expect(windowsOnScreen(container)).toEqual(["one", "two"]);
       expect(boxOf(appBox(container, "two"))).toMatchObject({
@@ -2175,19 +2213,19 @@ describe("Shell", () => {
         clientY: TOP_BAR + TOP_GAP + TITLE_BAR / 2,
       });
       // A click's jitter moves nothing, so it shows no grabbing pointer.
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 103,
         clientY: TOP_BAR + TOP_GAP + TITLE_BAR / 2 + 3,
       });
       expect(() => grabbingSheet(container)).toThrow();
 
-      fireEvent.pointerMove(window, { clientX: 1800, clientY: 10 });
+      fireEvent.pointerMove(document, { clientX: 1800, clientY: 10 });
 
       expect(grabbingSheet(container).className).toContain(
         grabCursorStyles[GrabCursor.Grabbing],
       );
 
-      fireEvent.pointerUp(window, { clientX: 1800, clientY: 10 });
+      fireEvent.pointerUp(document, { clientX: 1800, clientY: 10 });
       expect(() => grabbingSheet(container)).toThrow();
     });
 
@@ -2200,11 +2238,14 @@ describe("Shell", () => {
         clientX: GAP + 600,
         clientY: TOP_BAR,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: LEFT.width + 600,
         clientY: 500,
       });
-      fireEvent.pointerUp(window, { clientX: LEFT.width + 600, clientY: 500 });
+      fireEvent.pointerUp(document, {
+        clientX: LEFT.width + 600,
+        clientY: 500,
+      });
 
       expect(tabOrder(container)).toEqual(["app:one", "app:two"]);
       expect(
@@ -2344,6 +2385,29 @@ describe("Shell", () => {
           name: "Open an app, a file, a URL, or search",
         }),
       ).toBeVisible();
+    });
+
+    it("runs the domicile command the config's new-tab button names", async () => {
+      const user = userEvent.setup();
+      await renderingShell([LEFT], undefined, MANGANESE_KEYS, undefined, true, {
+        afterTabs: [
+          <NewTabButton key="new" run={["open", "file:///start.html"]} />,
+        ],
+      });
+      clientAppears("term");
+
+      await user.click(screen.getByRole("button", { name: "New tab" }));
+
+      expect(
+        domicile.calls.flatMap(([kind, argv]) =>
+          kind === "spawn" ? [argv] : [],
+        ),
+      ).toEqual([["domicile", "open", "file:///start.html"]]);
+      expect(
+        screen.queryByRole("combobox", {
+          name: "Open an app, a file, a URL, or search",
+        }),
+      ).toBeNull();
     });
 
     it("takes the window away when the client goes", async () => {
@@ -2779,11 +2843,69 @@ describe("Shell", () => {
       act(() => {
         view.dispatchEvent(new Event(WEBVIEW_DESCRIPTION_CHANGE_EVENT));
       });
-      await user.hover(screen.getByText("example.com", { selector: "span" }));
+      await restOn(
+        screen.getByText("example.com", { selector: "span" }),
+        TAB_CARD_REST_MS,
+      );
 
-      const tooltip = await screen.findByRole("tooltip");
+      const tooltip = screen.getByRole("tooltip");
       expect(tooltip).toHaveTextContent("example.com");
       expect(tooltip).toHaveTextContent("An example page");
+    });
+
+    it("draws a hidden browser tab's window in its card", async () => {
+      const { container } = await renderShell();
+      domicile.engineOpens("https://example.com");
+      clientAppears("two");
+      press("w");
+
+      await restOn(faceOf(barFor(container, "browser:1")), TAB_CARD_REST_MS);
+
+      screen.getByRole("tooltip");
+      expect(systemCalls()).toContainEqual(
+        expect.objectContaining({
+          call: "preview_window",
+          window: { id: "1", type: "browser" },
+        }),
+      );
+    });
+
+    it("draws no picture of a hidden tab while the shell's option turns pictures off", async () => {
+      const { container } = await renderShell();
+      act(() => {
+        domicile.fake.set({
+          shellOptions: '{"windows":{"tabPictures":false}}',
+        });
+      });
+      domicile.engineOpens("https://example.com");
+      clientAppears("two");
+      press("w");
+
+      await restOn(faceOf(barFor(container, "browser:1")), TAB_CARD_REST_MS);
+
+      screen.getByRole("tooltip");
+      expect(systemCalls()).not.toContainEqual(
+        expect.objectContaining({ call: "preview_window" }),
+      );
+    });
+
+    // Drawing a page the engine unloaded to free memory would load it again.
+    it("draws no picture of a hidden tab whose page the engine unloaded", async () => {
+      const { container } = await renderShell();
+      domicile.engineOpens("https://example.com");
+      clientAppears("two");
+      press("w");
+      act(() => {
+        domicile.fake.discardBrowser("1");
+      });
+
+      await restOn(faceOf(barFor(container, "browser:1")), TAB_CARD_REST_MS);
+
+      const tooltip = screen.getByRole("tooltip");
+      expect(within(tooltip).queryByRole("img")).toBeNull();
+      expect(systemCalls()).not.toContainEqual(
+        expect.objectContaining({ call: "preview_window" }),
+      );
     });
 
     // A video's fullscreen button: the page fills its window, and the window
@@ -3096,7 +3218,7 @@ describe("Shell", () => {
         clientX: GAP + 100,
         clientY: y,
       });
-      fireEvent.pointerMove(window, { clientX: GAP + 400, clientY: y });
+      fireEvent.pointerMove(document, { clientX: GAP + 400, clientY: y });
 
       expect(tabOrder(container)).toEqual(["app:two", "app:one"]);
       expect(barFor(container, "app:one").getAnimations()).toHaveLength(1);
@@ -3255,8 +3377,11 @@ describe("Shell", () => {
       press("v");
       clientAppears("three");
 
-      // The strip draws the line; the open tab covers it to join its window.
-      const covers = css({ marginBlockEnd: "-1px" });
+      // The strip draws the line; the open tab covers it to join its window,
+      // `-1px` at the default `tabInset`.
+      const covers = css({
+        marginBlockEnd: "calc(min({spacing.tabInset} * 1000, 1px) - 1px)",
+      });
       expect(faceOf(barFor(container, "app:two")).className).not.toContain(
         covers,
       );
@@ -3589,8 +3714,8 @@ describe("Shell", () => {
       const was = Number.parseFloat(bar.style.insetInlineStart);
 
       fireEvent.pointerDown(bar, { clientX: 100, clientY: 100 });
-      fireEvent.pointerMove(window, { clientX: 140, clientY: 100 });
-      fireEvent.pointerUp(window, { clientX: 140, clientY: 100 });
+      fireEvent.pointerMove(document, { clientX: 140, clientY: 100 });
+      fireEvent.pointerUp(document, { clientX: 140, clientY: 100 });
 
       expect(
         Number.parseFloat(barFor(container, "app:term").style.insetInlineStart),
@@ -3608,7 +3733,7 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, { clientX: 140, clientY: 130 });
+      fireEvent.pointerMove(document, { clientX: 140, clientY: 130 });
 
       expect(() => grabbingSheet(container)).toThrow();
     });
@@ -3624,12 +3749,12 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         buttons: 1,
         clientX: 140,
         clientY: 130,
       });
-      fireEvent.pointerUp(window, { clientX: 140, clientY: 130 });
+      fireEvent.pointerUp(document, { clientX: 140, clientY: 130 });
 
       expect(Number.parseFloat(floatShadow(container).style.inlineSize)).toBe(
         was + 40,
@@ -3647,14 +3772,14 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         buttons: 1,
         clientX: 140,
         clientY: 130,
       });
       expect(appElement(container, "term").hasAttribute("resizing")).toBe(true);
 
-      fireEvent.pointerUp(window, { clientX: 140, clientY: 130 });
+      fireEvent.pointerUp(document, { clientX: 140, clientY: 130 });
       expect(appElement(container, "term").hasAttribute("resizing")).toBe(
         false,
       );
@@ -3681,7 +3806,7 @@ describe("Shell", () => {
           clientX: 100,
           clientY: 100,
         });
-        fireEvent.pointerMove(window, {
+        fireEvent.pointerMove(document, {
           buttons: 1,
           clientX: 140,
           clientY: 130,
@@ -3691,7 +3816,7 @@ describe("Shell", () => {
           false,
         );
 
-        fireEvent.pointerUp(window, { clientX: 140, clientY: 130 });
+        fireEvent.pointerUp(document, { clientX: 140, clientY: 130 });
       });
     });
 
@@ -3704,7 +3829,7 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, { clientX: 140, clientY: 100 });
+      fireEvent.pointerMove(document, { clientX: 140, clientY: 100 });
 
       expect(appElement(container, "term").hasAttribute("resizing")).toBe(
         false,
@@ -3724,7 +3849,7 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, { clientX: 140, clientY: 130 });
+      fireEvent.pointerMove(document, { clientX: 140, clientY: 130 });
 
       for (const part of [
         appBox(container, "term"),
@@ -3745,7 +3870,7 @@ describe("Shell", () => {
       const bar = barFor(container, "app:term");
 
       fireEvent.pointerDown(bar, { clientX: 100, clientY: 100 });
-      fireEvent.pointerMove(window, { clientX: 140, clientY: 100 });
+      fireEvent.pointerMove(document, { clientX: 140, clientY: 100 });
 
       expect(glowing(container).getAnimations()).toHaveLength(0);
     });
@@ -3769,7 +3894,7 @@ describe("Shell", () => {
         clientX: 600,
         clientY: 60,
       });
-      fireEvent.pointerMove(window, { clientX: 700, clientY: 100 });
+      fireEvent.pointerMove(document, { clientX: 700, clientY: 100 });
 
       expect(parts().map((part) => part.style.insetInlineStart)).not.toEqual(
         before,
@@ -3796,15 +3921,18 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 100 + LEFT.width,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 110 + LEFT.width,
         clientY: 100,
       });
-      fireEvent.pointerUp(window, { clientX: 110 + LEFT.width, clientY: 100 });
+      fireEvent.pointerUp(document, {
+        clientX: 110 + LEFT.width,
+        clientY: 100,
+      });
 
       expect(
         Number.parseFloat(barFor(container, "app:term").style.insetInlineStart),
@@ -3827,7 +3955,10 @@ describe("Shell", () => {
         clientY: 100,
       });
       // The first move pulls the float, which puts the sheet up.
-      fireEvent.pointerMove(window, { clientX: LEFT.width - 40, clientY: 100 });
+      fireEvent.pointerMove(document, {
+        clientX: LEFT.width - 40,
+        clientY: 100,
+      });
       const sheet = grabbingSheet(container);
       domicile.calls.length = 0;
       fireEvent.pointerMove(sheet, { clientX: LEFT.width + 10, clientY: 100 });
@@ -3853,11 +3984,14 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 100 + LEFT.width,
         clientY: 100,
       });
-      fireEvent.pointerUp(window, { clientX: 100 + LEFT.width, clientY: 100 });
+      fireEvent.pointerUp(document, {
+        clientX: 100 + LEFT.width,
+        clientY: 100,
+      });
 
       expect(container.querySelectorAll("webview")).toHaveLength(1);
       expect(container.querySelector("webview")).toBe(view);
@@ -3876,8 +4010,8 @@ describe("Shell", () => {
         clientX: 100,
         clientY: 100,
       });
-      fireEvent.pointerMove(window, { clientX: 1500, clientY: 100 });
-      fireEvent.pointerUp(window, { clientX: 1500, clientY: 100 });
+      fireEvent.pointerMove(document, { clientX: 1500, clientY: 100 });
+      fireEvent.pointerUp(document, { clientX: 1500, clientY: 100 });
 
       expect(
         container.querySelectorAll(`:not([hidden]) > ${APP_TAG_NAME}`),
@@ -4056,7 +4190,7 @@ describe("Shell", () => {
           clientX: 100,
           clientY: 100,
         });
-        fireEvent.pointerUp(window, { clientX: 100, clientY: 100 });
+        fireEvent.pointerUp(document, { clientX: 100, clientY: 100 });
       }
 
       expect(appBox(container, "one").dataset.motion).toBe("restacking-again");
@@ -4094,8 +4228,11 @@ describe("Shell", () => {
       clientAppears("notes");
       press("minus", true);
       motionsPlayOut(container);
-      await userEvent.hover(screen.getByText("one", { selector: "span" }));
-      await screen.findByRole("tooltip");
+      await restOn(
+        screen.getByText("one", { selector: "span" }),
+        TAB_CARD_REST_MS,
+      );
+      screen.getByRole("tooltip");
 
       press("minus");
 

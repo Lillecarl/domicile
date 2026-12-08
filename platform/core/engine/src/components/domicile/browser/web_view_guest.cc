@@ -1497,7 +1497,8 @@ void WebViewGuest::WithdrawIdentity(int id) {
 }
 
 WebViewGuest* WebViewGuest::OpenWindowAt(const GURL& url) {
-  return Host().Open(*guest_contents_->GetBrowserContext(), url, partition());
+  return Host().Open(*guest_contents_->GetBrowserContext(),
+                     NewWindowFrom::kPage, url, partition());
 }
 
 void WebViewGuest::BindPagePicker(
@@ -3964,7 +3965,8 @@ void WebViewGuest::RequestWindow(const GURL& url) {
   }
   LOG(INFO) << "domicile: opened a browser window at "
             << url.possibly_invalid_spec() << " in the profile's own storage.";
-  Host().Open(*guest_contents_->GetBrowserContext(), url, std::nullopt);
+  Host().Open(*guest_contents_->GetBrowserContext(), NewWindowFrom::kExtension,
+              url, std::nullopt);
 }
 
 void WebViewGuest::RequestPopupWindow(int window_id,

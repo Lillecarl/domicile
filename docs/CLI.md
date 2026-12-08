@@ -95,6 +95,10 @@ window ([LAUNCHER.md](LAUNCHER.md#opening-files)).
   - `--reuse focus` brings `<id>`'s open window to the front instead of
     opening another; `--reuse navigate` also loads the address in it. Both
     need `--id`. `new`, the default, always opens a window.
+- `domicile open domicile://settings/<page>` opens Settings on that page, and
+  `domicile open domicile://history` opens History, as `domicile-settings
+  <page>` and `domicile-history` do
+  ([APP-MODULES.md](architecture/APP-MODULES.md#own-addresses)).
 - A link of a scheme the shell claims, such as manganese's `mailto:`, goes to
   the shell instead of an app ([Links](WRITING-A-SHELL.md#links)).
 - `domicile open --which <file|url>` prints the app `open` would use.
@@ -766,11 +770,11 @@ Each tool runs a verb and answers what it printed, or its error:
 | `browser_snapshot` | `devtools --window <window> Accessibility.getFullAXTree` once `Domicile.loading` answers the page loaded, then the same for each view the window holds, answered as an outline of the page and each view, one element a line with its ref. A view's refs are `<view>:<element>`. Past 1,500 elements or 40,000 bytes a tree is cut; `from` skips that many elements, `ref` reads one element and what it holds, and `view` one view. For `shell`, then `DOMSnapshot.captureSnapshot` and `list-windows --json`: what the shell marks `data-domicile-private`, and any name or value holding a private window's title or address, reads "(hidden: private window)" |
 | `browser_text` | `devtools --window <window> [--view <view>] Accessibility.getFullAXTree` once `Domicile.loading` answers the page loaded, then `DOMSnapshot.captureSnapshot` for each element's CSS display, answered as plain text: a line for each paragraph, list item and table row, a heading's level in #s, a list item after "- ", and cells split by " \| ", with no refs. An element laid out inline runs on within its line whatever its role. Past 40,000 characters it is cut at a line; `from` skips that many characters. Refused for `shell` |
 | `browser_find` | `devtools --window <window> [--view <view>] Accessibility.getFullAXTree` once `Domicile.loading` answers the page loaded, answered as up to 20 lines, one for each element whose name or value holds any of `query`'s words, whatever their case: its role, up to 200 characters of its text around the words, and its ref. Those holding the most words come first, then those holding the whole query, then in the page's order. Words under 3 characters are left out when the query has a longer one. A text is found as the element it is in. Nothing of a private window is found in `shell` |
-| `browser_click` | `devtools` scrolling the element into view, finding its box, and clicking its middle; or, given `at`, pressing at that point of the page, in `browser_screenshot`'s pixels, with `button` and `count`. Then `focus-window --agent` on the window, unless it clicked in a view, so `key` and `type_text` type there; when the window can't have the agent's keyboard, the answer says why |
-| `browser_drag` | `devtools` pressing at `from`, moving to `to` in steps, and letting go |
-| `browser_scroll` | `devtools` turning the wheel at `at` by `by` |
+| `browser_click` | `devtools` scrolling the element into view, finding its box, and clicking its middle; or, given `at`, pressing at that point of the page, in `browser_screenshot`'s pixels. Either presses `button`, `count` times, 3 for a triple click, and holds `modifiers`, any of `alt`, `ctrl`, `meta` and `shift`, during the click, as `Input.dispatchMouseEvent`'s `modifiers`, so a Shift-click selects a range. Then `focus-window --agent` on the window, unless it clicked in a view, so `key` and `type_text` type there; when the window can't have the agent's keyboard, the answer says why |
+| `browser_drag` | `devtools` pressing at `from`, moving to `to` in steps, and letting go, holding `modifiers` as `browser_click` does |
+| `browser_scroll` | `devtools` turning the wheel at `at` by `by`, holding `modifiers` as `browser_click` does, so Ctrl zooms |
 | `browser_type` | `devtools` focusing the element, if given a ref, then `Input.insertText`; into a date or time field, which takes no inserted text, a key for each character |
-| `browser_key` | `devtools` pressing and releasing Enter, Tab, Escape, an arrow or another named key |
+| `browser_key` | `devtools` pressing and releasing Enter, Tab, Escape, an arrow, another named key, a letter or a digit. Given `modifiers`, each is pressed before the key and released after it, and the key holds them all, as `Input.dispatchKeyEvent`'s `modifiers`, so `a` with `ctrl` selects all. A letter is upper case with Shift held; with Alt, Ctrl or Meta held the key types nothing |
 | `browser_navigate` | `devtools --window <window> Page.navigate`, then `Domicile.loading` until the page loads |
 | `browser_screenshot` | `devtools --window <window> [--view <view>] Page.captureScreenshot`, answered as a WebP. The engine refuses `shell` while it shows a private window |
 | `browser_choose_files` | `devtools --window <window> [--view <view>] Domicile.chooseFiles` with `paths` or `cancel`: answers the file chooser the agent's press or key opened, which never reaches the shell. `browser_click`, `browser_drag` and `browser_key` ask `Domicile.fileChooser` after and say when the page waits on one |
@@ -781,7 +785,7 @@ Each tool runs a verb and answers what it printed, or its error:
 | `stop_using_desktop` | nothing: ends the agent's session, as **Stop** does, so its next call asks again |
 | `batch` | each of up to 20 `steps`, `{tool, arguments}`, in order, up to the first that fails; then reads each window they acted on once |
 
-Every tool that acts on a window takes `window`, by its `list_windows` id. Left out, it acts on the window the agent's own keyboard is in, never the user's; an agent shared only some windows names one. The browser and app tools work on a window the desk hides and need no screenshot, so prefer them for browser windows and for native apps that support accessibility. The browser tools reach the shell's own bars, panels and dialogs as window `shell`, with the entire desktop. `initialize`'s instructions tell the agent so. Each browser and app act answers what it changed in the window since the agent last read it, or all of it, read a quarter second after. A `batch` waits that quarter second once, after its last step, and answers what changed in each window its steps acted on. An Electron app such as Claude or Slack draws its page in views: `browser_click` acts in the view its ref names, and `browser_type`, `browser_key`, `browser_screenshot`, `browser_drag`, `browser_scroll` and a `browser_click` at a point take a `view`. Points are for what has no ref, such as a canvas. Tools the lock refuses are refused while the desktop is locked.
+Every `browser_` and `app_` act of an agent let reach the whole desk runs `hold-window --agent` on its window first, so the shell marks the window as the agent's while it acts, until it leaves. Every tool that acts on a window takes `window`, by its `list_windows` id. Left out, it acts on the window the agent's own keyboard is in, never the user's; an agent shared only some windows names one. The browser and app tools work on a window the desk hides and need no screenshot, so prefer them for browser windows and for native apps that support accessibility. The browser tools reach the shell's own bars, panels and dialogs as window `shell`, with the entire desktop. `initialize`'s instructions tell the agent so. Each browser and app act answers what it changed in the window since the agent last read it, or all of it, read a quarter second after. A `batch` waits that quarter second once, after its last step, and answers what changed in each window its steps acted on. An Electron app such as Claude or Slack draws its page in views: `browser_click` acts in the view its ref names, and `browser_type`, `browser_key`, `browser_screenshot`, `browser_drag`, `browser_scroll` and a `browser_click` at a point take a `view`. Points are for what has no ref, such as a canvas. Tools the lock refuses are refused while the desktop is locked.
 
 ### Over HTTP
 
@@ -858,6 +862,13 @@ at most.
   pointer and keyboard use it. Clicking or typing in it takes it back.
 - **Not now**, or no answer, fails the command. After Not now, the agent can't
   ask for that window again for a minute.
+
+## `domicile hold-window --agent <session> <id>`
+
+Mark window `<id>`, as `list-windows` prints it, as one agent `<session>`
+uses, before it acts there by ref. The shell shows it as the agent's until the
+agent leaves, the window closes, or you key or press in it. Neither the agent's keyboard nor its pointer
+goes there, and yours stay where they are.
 
 ## `domicile forget-agent <name>`
 

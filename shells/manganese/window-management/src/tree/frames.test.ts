@@ -2,8 +2,17 @@ import { describe, expect, it } from "bun:test";
 
 import { WELL_MARGIN } from "../gaps";
 import { SURFACE_TUCK, TITLE_BAR } from "../rect";
-import { areaOf, focusBoxOf, framesOf, tabKeyOf } from "./frames";
+import type { HeldTabs } from "./frames";
+import {
+  areaOf,
+  focusBoxOf,
+  framesOf,
+  heldOnClose,
+  heldOnGroupClose,
+  tabKeyOf,
+} from "./frames";
 import { Layout, LayoutNode } from "./node";
+import type { Tiling } from "./tiling";
 import { NOTHING_TILED, withFocusOn } from "./tiling";
 
 const AREA = { height: 1000, width: 1000, x: 0, y: 0 };
@@ -23,6 +32,15 @@ const COLUMN_BESIDE_A_WINDOW = {
     1,
   ),
 };
+
+/** A `layout` group of `count` windows, named `0` up, focused on the first. */
+const tilingOf = (layout: Layout, count: number): Tiling => ({
+  depth: 1,
+  root: LayoutNode.Container(
+    layout,
+    Array.from({ length: count }, (_, at) => LayoutNode.Window(at.toString())),
+  ),
+});
 
 const frameFor = (
   tiled: ReturnType<typeof framesOf>,
@@ -268,20 +286,10 @@ describe("framesOf", () => {
       wells: 0,
       windows: Array.from({ length: count }, (_, at) => at.toString()),
     });
-    const strip = (layout: Layout, count: number) =>
-      framesOf(
-        {
-          depth: 1,
-          root: LayoutNode.Container(
-            layout,
-            Array.from({ length: count }, (_, at) =>
-              LayoutNode.Window(at.toString()),
-            ),
-          ),
-        },
-        AREA,
-        0,
-      ).frames.map(({ bar, strip }) => ({ strip, width: bar.width, x: bar.x }));
+    const strip = (layout: Layout, count: number, held?: HeldTabs) =>
+      framesOf(tilingOf(layout, count), AREA, 0, held).frames.map(
+        ({ bar, strip }) => ({ strip, width: bar.width, x: bar.x }),
+      );
 
     it("caps each tab's width, leaving the rest of the strip after the last", () => {
       // The strip always shows past the tabs, so even one tab reads as a tab.
@@ -358,6 +366,48 @@ describe("framesOf", () => {
         open: false,
         tabs: 8,
       });
+    });
+
+    // After a close, until the pointer leaves the strip: here the last tab's,
+    // on a strip already held at 116. See `HeldTabs`.
+    const HELD: HeldTabs = {
+      box: { height: TITLE_BAR, width: 1000, x: 0, y: 0 },
+      tabs: 5,
+      widened: 145,
+      width: 116,
+    };
+
+    // So a close the window refuses leaves the strip as it was.
+    it("keeps a held strip's tabs at their width until the closing tab goes", () => {
+      const held = strip(Layout.Tabbed, 5, HELD);
+
+      expect(held.map(({ width }) => width)).toEqual([116, 116, 116, 116, 116]);
+      expect(held.at(-1)?.strip?.end).toEqual({
+        height: TITLE_BAR,
+        width: 420,
+        x: 580,
+        y: 0,
+      });
+    });
+
+    it("widens a held strip's tabs once the closing tab goes", () => {
+      const widened = strip(Layout.Tabbed, 4, HELD);
+
+      expect(widened.map(({ width, x }) => ({ width, x }))).toEqual([
+        { width: 145, x: 0 },
+        { width: 145, x: 145 },
+        { width: 145, x: 290 },
+        { width: 145, x: 435 },
+      ]);
+    });
+
+    it("shares out a strip the hold does not name", () => {
+      const elsewhere = strip(Layout.Tabbed, 4, {
+        ...HELD,
+        box: { ...HELD.box, x: 10 },
+      });
+
+      expect(elsewhere.map(({ width }) => width)).toEqual([232, 232, 232, 232]);
     });
 
     it("runs a stack's bars full width, each under a line but the first", () => {
@@ -689,6 +739,99 @@ describe("framesOf", () => {
 
     expect(tiled.frames.every(({ selected }) => selected)).toBe(true);
     expect(tiled.tabs.map(({ selected }) => selected)).toEqual([true]);
+  });
+});
+
+describe("heldOnClose", () => {
+  const STRIP = { height: TITLE_BAR, width: 1000, x: 0, y: 0 };
+  /**
+   * What closing window `id` of a `layout` group of `count` holds, on a strip
+   * `held` already holds, if any.
+   */
+  const closing = (
+    layout: Layout,
+    count: number,
+    id: string,
+    held?: HeldTabs,
+  ) =>
+    heldOnClose(frameFor(framesOf(tilingOf(layout, count), AREA, 0, held), id));
+
+  it("holds a tab's own width", () => {
+    expect(closing(Layout.Tabbed, 8, "3")).toEqual({
+      box: STRIP,
+      tabs: 8,
+      widened: 116,
+      width: 116,
+    });
+  });
+
+  // So the new last tab's close button comes under the pointer.
+  it("widens the rest to the last tab's right edge once it goes", () => {
+    expect(closing(Layout.Tabbed, 5, "4")).toEqual({
+      box: STRIP,
+      tabs: 5,
+      widened: 232,
+      width: 928 / 5,
+    });
+    // Never wider than a tab grows.
+    expect(closing(Layout.Tabbed, 2, "1")?.widened).toBe(240);
+    // On a strip already held, from the held width, which it keeps meanwhile.
+    const held = { box: STRIP, tabs: 6, widened: 116, width: 116 };
+    expect(closing(Layout.Tabbed, 5, "4", held)).toEqual({
+      box: STRIP,
+      tabs: 5,
+      widened: 145,
+      width: 116,
+    });
+  });
+
+  it("holds nothing for a stack's bar or a group's only tab", () => {
+    expect(closing(Layout.Stacking, 2, "1")).toBeUndefined();
+    expect(closing(Layout.Tabbed, 1, "0")).toBeUndefined();
+  });
+});
+
+describe("heldOnGroupClose", () => {
+  const STRIP = { height: TITLE_BAR, width: 1000, x: 0, y: 0 };
+  /**
+   * What closing the group of windows `a` and `b` from its tab holds, the tab
+   * at `at` of a `layout` strip of `count`.
+   */
+  const closing = (layout: Layout, count: number, at: number) => {
+    const group = LayoutNode.Container(Layout.SplitH, [
+      LayoutNode.Window("a"),
+      LayoutNode.Window("b"),
+    ]);
+    const children = Array.from({ length: count }, (_, index) =>
+      index === at ? group : LayoutNode.Window(index.toString()),
+    );
+    const { tabs } = framesOf(
+      { depth: 1, root: LayoutNode.Container(layout, children) },
+      AREA,
+      0,
+    );
+    const tab = tabs.find(({ id }) => id === "a");
+    if (tab === undefined) {
+      throw new Error("no tab for the group");
+    } else {
+      return heldOnGroupClose(tab);
+    }
+  };
+
+  it("holds the tab's own width, as a window's tab does", () => {
+    expect(closing(Layout.Tabbed, 4, 1)).toEqual({
+      box: STRIP,
+      tabs: 4,
+      widened: 232,
+      width: 232,
+    });
+    // After the last tab, never wider than a tab grows.
+    expect(closing(Layout.Tabbed, 4, 3)?.widened).toBe(240);
+  });
+
+  it("holds nothing for a stack's bar or a group's only tab", () => {
+    expect(closing(Layout.Stacking, 2, 1)).toBeUndefined();
+    expect(closing(Layout.Tabbed, 1, 0)).toBeUndefined();
   });
 });
 

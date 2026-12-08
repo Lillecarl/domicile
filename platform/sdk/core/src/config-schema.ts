@@ -653,7 +653,7 @@ export const configSchema = z.strictObject({
       },
     },
     scriptlet_resources:
-      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json#sha256=6bd4dd8a5068ab41d2c79caa4b364ce7063cccab92a854d7c97c9a568effc7b8",
+      "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.4/resources.json#sha256=17e4aeda8b883a862d33b420025c7358f6e30f91f372a10f75514c67b07489e1",
     sites: {},
   }),
   electron: electronConfigSchema.prefault({ apps: [] }),

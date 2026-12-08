@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { Policy } from "./policy";
-import { useFindings } from "./use-findings";
+import { useFindings as findingsOf, useFindings } from "./use-findings";
 import type { PlacedUse } from "./uses";
 
 const roots = ["pkg"];
@@ -21,6 +21,49 @@ const rules = (uses: readonly PlacedUse[], policy: Policy) =>
   );
 
 describe("useFindings", () => {
+  it("refuses host power handed on anywhere but the hand-off files, whatever the policy lists", () => {
+    const electron = "platform/app-runtimes/electron";
+    const exposes = (path: string): PlacedUse => ({
+      at: 0,
+      entry: "p = process",
+      key: "exposesHost",
+      line: 3,
+      path,
+      text: "",
+    });
+    const listing = (root: string, file: string): Policy => ({
+      [root]: {
+        exposesHost: { "p = process": { files: { [file]: 1 }, why: "w" } },
+      },
+    });
+    const found = (path: string, root: string, policy: Policy) =>
+      findingsOf([exposes(path)], [root], policy).map(
+        ({ rule, why }) => `${rule}: ${why}`,
+      );
+    for (const [root, file] of [
+      [electron, "src/host-hand-offs.ts"],
+      ["platform/core/sandbox", "src/host-globals.ts"],
+    ] as const) {
+      expect(found(`${root}/${file}`, root, listing(root, file))).toEqual([]);
+      expect(found(`${root}/${file}`, root, {})).toEqual([
+        `new-host-exposure: ${root}/${file}:3 uses the host object given to code it runs \`p = process\`, which ${root}'s policy does not list for this file.`,
+      ]);
+    }
+    for (const [root, file] of [
+      [electron, "src/main.ts"],
+      [electron, "src/utility-process-child.ts"],
+      ["platform/core/sandbox", "src/run-graph.ts"],
+      [electron, "src/other.ts"],
+      [electron, "host-hand-offs.ts"],
+      ["pkg", "src/host-hand-offs.ts"],
+      [`${electron}-copy`, "src/host-hand-offs.ts"],
+    ] as const) {
+      expect(found(`${root}/${file}`, root, listing(root, file))).toEqual([
+        `new-host-exposure: ${root}/${file}:3 uses the host object given to code it runs \`p = process\`, which no policy may allow outside the Electron host's host-hand-offs.ts and the sandbox's host-globals.ts.`,
+      ]);
+    }
+  });
+
   it("refuses a use its package's policy doesn't list", () => {
     expect(rules([env("pkg/a.ts", "HOME")], {})).toEqual([
       "new-env pkg env HOME",

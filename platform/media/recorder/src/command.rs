@@ -6,7 +6,13 @@ use crate::pipeline::Encoder;
 /// encoder it chose. The compositor waits for it before it says the
 /// recording runs, and logs the encoder.
 pub fn started(encoder: &Encoder) -> String {
-    format!("recording with {encoder:?}")
+    format!("recording with {}", self::encoder(encoder))
+}
+
+/// What `--encoder` prints: the encoder a recording would use, `Cpu` or
+/// `Gpu(<codec>)`. The compositor sizes the cast for it.
+pub fn encoder(encoder: &Encoder) -> String {
+    format!("{encoder:?}")
 }
 
 /// One line of the recorder's stdin.
@@ -50,6 +56,12 @@ mod tests {
             "recording with Gpu(Av1)"
         );
         assert_eq!(started(&Encoder::Cpu), "recording with Cpu");
+    }
+
+    #[test]
+    fn the_encoder_line_is_its_name_alone() {
+        assert_eq!(encoder(&Encoder::Gpu(GpuEncoder::Vp9)), "Gpu(Vp9)");
+        assert_eq!(encoder(&Encoder::Cpu), "Cpu");
     }
 
     #[test]

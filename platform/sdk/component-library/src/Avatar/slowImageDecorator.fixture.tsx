@@ -24,8 +24,7 @@ const installSlowImage = () => {
   if (typeof window === "undefined") {
     return;
   } else {
-    const w = window as PatchedWindow;
-    if (w[PATCH_FLAG] === undefined) {
+    if ((window as PatchedWindow)[PATCH_FLAG] === undefined) {
       const OriginalImage = window.Image;
       const srcDescriptor = Object.getOwnPropertyDescriptor(
         HTMLImageElement.prototype,
@@ -62,7 +61,7 @@ const installSlowImage = () => {
           });
           return img;
         } as unknown as typeof window.Image;
-        w[PATCH_FLAG] = OriginalImage;
+        (window as PatchedWindow)[PATCH_FLAG] = OriginalImage;
         window.Image = SlowImage;
       }
     } else {
@@ -75,11 +74,10 @@ const uninstallSlowImage = () => {
   if (typeof window === "undefined") {
     return;
   } else {
-    const w = window as PatchedWindow;
-    const original = w[PATCH_FLAG];
+    const original = (window as PatchedWindow)[PATCH_FLAG];
     if (original !== undefined) {
       window.Image = original;
-      delete w[PATCH_FLAG];
+      delete (window as PatchedWindow)[PATCH_FLAG];
     }
   }
 };

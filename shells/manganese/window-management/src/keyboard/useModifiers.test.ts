@@ -58,7 +58,7 @@ describe("useModifiers", () => {
     const { result } = renderHook(() => useModifiers(domicile));
     act(() => {
       fireEvent.keyDown(document, { key: "Meta", metaKey: true });
-      fireEvent.blur(window);
+      window.dispatchEvent(new FocusEvent("blur"));
     });
     expect(result.current.modifiers).toEqual({ meta: false, shift: false });
   });

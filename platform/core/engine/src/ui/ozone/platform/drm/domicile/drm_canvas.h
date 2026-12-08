@@ -10,6 +10,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkCanvas.h"
 #include "third_party/skia/include/core/SkRegion.h"
@@ -55,6 +56,10 @@ std::optional<DrmScanoutBuffer> AllocateDrmScanoutBuffer(
 //
 // A swap is acknowledged when its flip lands, so viz paints the next frame
 // into the buffer the display just let go of.
+//
+// Its vsync provider gives viz the mode's refresh interval from the flips, and
+// the time of the last one that landed on a vsync. Without it viz ticks at
+// 60 Hz whatever the mode.
 class DrmCanvas : public SurfaceOzoneCanvas {
  public:
   // The window's side of the DRM thread.
@@ -89,6 +94,14 @@ class DrmCanvas : public SurfaceOzoneCanvas {
                      gfx::FrameData data) override;
   int MaxFramesPending() const override;
 
+  // The last vsync a flip landed on and the mode's refresh interval, once a
+  // flip has landed. A flip off the vsync grid (a driver without vblank
+  // interrupts, or a variable refresh rate) leaves the timebase at the first
+  // flip's: phasing to each would stretch every frame by the time the last
+  // one took to land.
+  bool GetVSyncParameters(base::TimeTicks* timebase,
+                          base::TimeDelta* interval) const;
+
  private:
   // Allocates both buffers at the frame's size, each stale by all of it.
   void AllocateBuffers();
@@ -112,6 +125,10 @@ class DrmCanvas : public SurfaceOzoneCanvas {
   bool reallocate_ = false;
   bool flipping_ = false;
   SwapBuffersCallback swap_ack_;
+
+  // See `GetVSyncParameters`. Unset until a flip lands.
+  std::optional<base::TimeTicks> timebase_;
+  base::TimeDelta interval_;
 
   // A flip can land after the window is gone.
   base::WeakPtrFactory<DrmCanvas> weak_factory_{this};

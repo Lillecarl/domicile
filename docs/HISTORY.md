@@ -32,7 +32,7 @@ History page ─ spawn, stdio ─▶ domicile-app-host ─ DOMICILE_SOCK ─▶ 
 | Listing and searching | The engine's `history` command: the pages matching a search, last visited before a time, each with its favicon as a `data:` URL. `visits` gives the times a page was visited. |
 | Removing entries | The engine's `delete_history` command deletes visits by their times. |
 | Clearing browsing data | The engine's `clear_browsing_data` command clears the named data types since a time, for the named origins or every origin. |
-| Opening it | `domicile-history` runs `domicile open --app` on `history.js`. |
+| Opening it | `domicile-history` runs `domicile open --app` on `history.js`; `domicile open domicile://history` does the same. |
 
 Times are milliseconds since the epoch, fractional, on every hop.
 

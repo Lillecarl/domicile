@@ -21,6 +21,12 @@
 //!   agent is in leaves the user's keyboard waiting outside it until they key
 //!   or press there, so focus passing over a window, as Alt-Tab's does,
 //!   leaves the agent typing.
+//! - A seat holds every window its agent used: focused, pressed, scrolled or
+//!   typed in, started, or acted on by ref (`domicile hold-window`), until
+//!   the agent leaves, the window closes or the user uses it. The shell marks
+//!   what a seat holds, so this one set is what says a window is an agent's.
+//!   Driving rights (`held_by`, shell commands) count only the window its
+//!   pointer or keyboard is in.
 //! - A window that closes leaves every seat.
 //! - The shell hears every agent seat (`HostMessage::Seats`) to draw them.
 //!
@@ -78,6 +84,11 @@ pub enum AgentStep {
     },
     /// Give the window the agent's keyboard.
     Focus {
+        window: String,
+    },
+    /// Hold the window, which the agent acts on by ref, without its
+    /// keyboard or pointer.
+    Hold {
         window: String,
     },
 }
@@ -186,7 +197,9 @@ enum Work {
 enum Asked {
     Pointer,
     Press,
-    /// A release, a scroll or a key: nothing comes of what it reached.
+    /// A scroll: the window it reached is the agent's.
+    Scroll,
+    /// A release or a key: nothing comes of what it reached.
     Other,
     Focus,
 }
@@ -214,6 +227,10 @@ struct AgentSeat {
     /// Windows the user took from it, which no agent can drive until given
     /// back.
     taken: BTreeSet<String>,
+    /// Every window it used: focused, pressed, scrolled or typed in, started,
+    /// or acted on by ref, until it leaves or they close. It holds them all,
+    /// but those taken from it, so the shell marks each as its own.
+    used: BTreeSet<String>,
     /// The window it asks the user for.
     asking: Option<Asking>,
     /// Windows the user handed it, which the user's pointer passes over
@@ -296,6 +313,17 @@ impl AgentSeats {
     /// Every agent's keyboard.
     pub fn keyboards(&self) -> Vec<KeyboardHandle<DomicileCompositor>> {
         self.seats.values().map(|agent| agent.devices().0).collect()
+    }
+
+    /// Agent `session` used window `window`: its seat holds it, and no other
+    /// agent's does, so a window is one seat's at most.
+    fn used(&mut self, session: u32, window: String) {
+        for (other, agent) in &mut self.seats {
+            if *other != session {
+                agent.used.remove(&window);
+            }
+        }
+        self.mine(session).used.insert(window);
     }
 }
 
@@ -445,6 +473,11 @@ impl DomicileCompositor {
                     self.agent_types_in_pages(session, window);
                 }
             }
+            Asked::Scroll => {
+                if let Some(window) = window {
+                    self.agent_seats.used(session, window);
+                }
+            }
             Asked::Other => {}
         }
         self.agent_goes_on(session);
@@ -453,6 +486,7 @@ impl DomicileCompositor {
     /// Agent `session`'s keyboard is in browser window `window`, out of any
     /// native window.
     fn agent_types_in_pages(&mut self, session: u32, window: String) {
+        self.agent_seats.used(session, window.clone());
         let agent = self.agent_seats.mine(session);
         let (keyboard, _) = agent.devices();
         agent.typing_in = Some(window);
@@ -646,14 +680,30 @@ impl DomicileCompositor {
 
     /// The user pressed evdev key `keycode`, which the shell sent the app it
     /// gave their keyboard. A key that types or runs a shortcut there takes
-    /// the app from an agent the user's keyboard waits on. A modifier, or a
+    /// the app from an agent the user's keyboard waits on, and unmarks a
+    /// window of it an agent used. A modifier, or a
     /// key already down, takes nothing: it is on its way past, as Alt is in
     /// Alt-Tab.
     pub fn the_person_keys(&mut self, keycode: u32) {
-        let Some(waiting) = self.agent_seats.users_keyboard_waits.clone() else {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        // Or the app their keyboard is in, when an agent used that window by
+        // ref: it is marked the agent's until they key there.
+        let used = |surface: &WlSurface| {
+            self.window_of(surface).is_some_and(|window| {
+                self.agent_seats
+                    .seats
+                    .values()
+                    .any(|agent| agent.used.contains(&window) && !agent.taken.contains(&window))
+            })
+        };
+        let Some(waiting) = self
+            .agent_seats
+            .users_keyboard_waits
+            .clone()
+            .or_else(|| keyboard.current_focus().filter(used))
+        else {
             return;
         };
-        let keyboard = self.seat.get_keyboard().unwrap();
         let key: Keycode = (keycode + 8).into();
         let passing = keyboard.pressed_keys().contains(&key)
             || keyboard.with_xkb_state(self, |context| {
@@ -691,6 +741,15 @@ impl DomicileCompositor {
     /// keyboard, if it waits on that app, goes in.
     pub fn the_person_acts_in(&mut self, surface: &WlSurface) {
         self.agent_seats.users_pointer_passes = None;
+        // A window an agent only used, by ref or before, is the user's again
+        // once they key or press in it: no longer marked as the agent's.
+        if let Some(users) = self.window_of(surface) {
+            for agent in self.agent_seats.seats.values_mut() {
+                if !agent.taken.contains(&users) && agent.used.remove(&users) {
+                    debug!(window = users, "the user took a window an agent used");
+                }
+            }
+        }
         self.yield_to_the_person(surface, true);
         let waiting = self
             .agent_seats
@@ -759,22 +818,39 @@ impl DomicileCompositor {
         // A menu is taken with its window.
         let app_id = &self.window_named(app_id);
         self.take_back_lent(app_id);
+        let in_it = |agent: &AgentSeat| {
+            [&agent.typing_in, &agent.pointing_at]
+                .into_iter()
+                .flatten()
+                .any(|held| self.window_named(held) == *app_id)
+        };
         let held_by = self
             .agent_seats
             .seats
             .iter()
-            .find(|(_, agent)| {
-                [&agent.typing_in, &agent.pointing_at]
-                    .into_iter()
-                    .flatten()
-                    .any(|held| self.window_named(held) == *app_id)
+            .find(|(_, agent)| in_it(agent))
+            .or_else(|| {
+                self.agent_seats
+                    .seats
+                    .iter()
+                    .find(|(_, agent)| agent.used.contains(app_id))
             })
-            .map(|(session, _)| *session);
-        let Some(session) = held_by else {
+            .map(|(session, agent)| (*session, in_it(agent)));
+        let Some((session, in_it)) = held_by else {
             // The shell's list was a frame behind the agent's.
             debug!(app_id, "the shell took a window no agent holds");
             return;
         };
+        if !in_it {
+            // Used by ref only: nothing of the agent's is in it to leave.
+            debug!(session, app_id, "the shell took a window an agent used");
+            self.agent_seats
+                .mine(session)
+                .taken
+                .insert(app_id.to_string());
+            self.tell_the_chromes_the_seats(false);
+            return;
+        }
         let agent = self.agent_seats.mine(session);
         let pointing = agent.in_pages && agent.pointing_at.as_deref() == Some(app_id);
         let typing = agent.typing_in_pages && agent.typing_in.as_deref() == Some(app_id);
@@ -849,6 +925,10 @@ impl DomicileCompositor {
         }
         let mut sessions: Vec<u32> = self.agent_seats.seats.keys().copied().collect();
         sessions.sort_unstable();
+        // The windows each seat's keyboard or pointer is in, which it may act
+        // on as its own (`list-windows`' `held_by`). Its `holds` marks more:
+        // every window it used.
+        let mut driving: HashMap<String, String> = HashMap::new();
         let seats: Vec<SeatSummary> = sessions
             .into_iter()
             .map(|session| {
@@ -863,12 +943,45 @@ impl DomicileCompositor {
                         .map(|on| self.window_named(on))
                         .filter(|window| self.toplevel_for(window).is_some()),
                 };
+                // A window another agent's keyboard or pointer is in is that
+                // agent's, though this one used it before; one the user took
+                // from any agent is the user's.
+                let others: Vec<String> = self
+                    .agent_seats
+                    .seats
+                    .iter()
+                    .filter(|(other, _)| **other != session)
+                    .flat_map(|(_, other)| [&other.typing_in, &other.pointing_at])
+                    .flatten()
+                    .map(|window| self.window_named(window))
+                    .collect();
+                let taken = |window: &String| {
+                    self.agent_seats
+                        .seats
+                        .values()
+                        .any(|agent| agent.taken.contains(window))
+                };
+                let used = agent
+                    .used
+                    .iter()
+                    .filter(|window| !others.contains(window))
+                    .cloned();
                 let mut holds: Vec<String> = Vec::new();
-                for held in [agent.typing_in.clone(), pointing_at].into_iter().flatten() {
-                    if !holds.contains(&held) {
+                for held in [agent.typing_in.clone(), pointing_at.clone()]
+                    .into_iter()
+                    .flatten()
+                    .chain(used)
+                {
+                    if !holds.contains(&held) && !taken(&held) {
                         holds.push(held);
                     }
                 }
+                driving.extend(
+                    [agent.typing_in.clone(), pointing_at]
+                        .into_iter()
+                        .flatten()
+                        .map(|window| (window, format!("agent-{session}"))),
+                );
                 SeatSummary {
                     id: format!("agent-{session}"),
                     name: agent.name.clone(),
@@ -883,17 +996,8 @@ impl DomicileCompositor {
                 }
             })
             .collect();
-        if !always && seats == self.agent_seats.told {
-            return;
-        }
-        let holds = seats
-            .iter()
-            .flat_map(|seat| {
-                seat.holds
-                    .iter()
-                    .map(|held| (held.clone(), seat.id.clone()))
-            })
-            .collect();
+        // Drive rights may change while what the shell sees doesn't: a
+        // pointer moving between two windows the seat used.
         let focuses = seats
             .iter()
             .filter_map(|seat| Some((seat.focused.clone()?, seat.id.clone())))
@@ -903,7 +1007,10 @@ impl DomicileCompositor {
             .lock()
             .unwrap()
             .windows
-            .describe_agent_holds(holds, focuses);
+            .describe_agent_holds(driving, focuses);
+        if !always && seats == self.agent_seats.told {
+            return;
+        }
         self.agent_seats.told = seats.clone();
         self.hub.broadcast(HostMessage::Seats { seats });
     }
@@ -962,6 +1069,7 @@ impl DomicileCompositor {
                 pending: None,
                 menus: Vec::new(),
                 taken: BTreeSet::new(),
+                used: BTreeSet::new(),
                 asking: None,
                 lent: BTreeSet::new(),
             },
@@ -1059,6 +1167,18 @@ impl DomicileCompositor {
                     self.agent_asks_the_browser(session, AgentPageInput::Focus { window }, false);
                 Ok(serial.map(|serial| (serial, Asked::Focus)))
             }
+            AgentStep::Hold { window: said } => {
+                let listed = self
+                    .hub
+                    .host
+                    .lock()
+                    .unwrap()
+                    .windows
+                    .window_listed_as(&said);
+                let window = listed.unwrap_or_else(|| said.clone());
+                self.agent_holds(session, &window, &said)?;
+                Ok(None)
+            }
         }
     }
 
@@ -1095,7 +1215,7 @@ impl DomicileCompositor {
             SeatInput::PointerAxis { dx, dy, .. } if in_pages => {
                 let asked =
                     self.agent_asks_the_browser(session, AgentPageInput::Scroll { dx, dy }, false);
-                return Ok(asked.map(|serial| (serial, Asked::Other)));
+                return Ok(asked.map(|serial| (serial, Asked::Scroll)));
             }
             SeatInput::Key { keycode, pressed } if typing_in_pages => {
                 if pressed {
@@ -1182,8 +1302,12 @@ impl DomicileCompositor {
                 source,
                 ..
             } => {
-                if pointing_at.is_none() {
+                let Some(over) = pointing_at else {
                     return Err(NOWHERE.to_string());
+                };
+                let window = self.window_named(&over);
+                if self.toplevel_for(&window).is_some() {
+                    self.agent_seats.used(session, window);
                 }
                 let source = match source {
                     PointerAxisSource::Wheel => AxisSource::Wheel,
@@ -1254,6 +1378,42 @@ impl DomicileCompositor {
         let (keyboard, _) = self.agent_seats.mine(session).devices();
         keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
         self.agent_seats.mine(session).typing_in = Some(window.to_string());
+        self.agent_seats.used(session, window.to_string());
+        Ok(())
+    }
+
+    /// Agent `session` acts on window `window` by ref: its seat holds it,
+    /// with neither its keyboard nor its pointer, as it holds the windows it
+    /// typed in. One the user took stays theirs, though refs reach it still.
+    /// Refusals name it `said`, as the agent did.
+    fn agent_holds(&mut self, session: u32, window: &str, said: &str) -> Result<(), String> {
+        let window = match self.toplevel_for(window) {
+            Some(_) => window.to_string(),
+            None => match self.surface_for(window) {
+                // A menu is held through its window.
+                Some(surface) => self
+                    .window_of(&surface)
+                    .ok_or_else(|| format!("window {said} has closed"))?,
+                None => {
+                    let host = self.hub.host.lock().unwrap();
+                    match host.windows.browser_window_private(window) {
+                        None => {
+                            return Err(format!(
+                                "there is no window {said}; list-windows lists them"
+                            ))
+                        }
+                        Some(true) => {
+                            return Err(format!(
+                                "window {said} is private, and agents do not drive private \
+                                 windows"
+                            ))
+                        }
+                        Some(false) => window.to_string(),
+                    }
+                }
+            },
+        };
+        self.agent_seats.used(session, window);
         Ok(())
     }
 
@@ -1319,6 +1479,7 @@ impl DomicileCompositor {
         let (keyboard, _) = self.agent_seats.mine(session).devices();
         keyboard.set_focus(self, Some(surface.clone()), SERIAL_COUNTER.next_serial());
         self.agent_seats.mine(session).typing_in = Some(app_id.to_string());
+        self.agent_seats.used(session, app_id.to_string());
         self.tell_the_chromes_the_seats(false);
     }
 
@@ -1331,7 +1492,7 @@ impl DomicileCompositor {
             .agent_seats
             .seats
             .values()
-            .flat_map(|agent| agent.taken.iter())
+            .flat_map(|agent| agent.taken.iter().chain(&agent.used))
             .filter(|window| !open.contains(window) && self.toplevel_for(window).is_none())
             .cloned()
             .collect();
@@ -1344,6 +1505,7 @@ impl DomicileCompositor {
                 agent.pointing_at = None;
             }
             agent.taken.retain(|window| !closed.contains(window));
+            agent.used.retain(|window| !closed.contains(window));
         }
         let asked_closed: Vec<String> = self
             .agent_seats
@@ -1565,6 +1727,7 @@ impl DomicileCompositor {
                 agent.typing_in = None;
             }
             agent.taken.remove(app_id);
+            agent.used.remove(app_id);
         }
         self.asked_for_a_closed_window(|window| window == app_id);
         self.tell_the_chromes_the_seats(false);

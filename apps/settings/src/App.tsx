@@ -22,7 +22,7 @@ import type {
 } from "./host";
 import { Notice } from "./Notice";
 import { Page } from "./Page";
-import { PAGES, PageId, pageNamed } from "./pages";
+import { PAGES, PageId, pageAddressed, pageNamed } from "./pages";
 import { AgentsPage } from "./pages/AgentsPage";
 import { AppearancePage } from "./pages/AppearancePage";
 import { CodePage } from "./pages/CodePage";
@@ -59,10 +59,12 @@ type Props = {
 /** The Settings page: the sidebar and the page it picks. */
 export const App = ({ extensions, host }: Props) => {
   const [toasts] = useState(createToastManager);
-  // On the page its address names, as `domicile-settings privacy` opens it,
-  // and on another when the address changes to name it.
+  // On the page its address names, by its hash or else its path, and on
+  // another when the hash changes to name it.
   const [page, setPage] = useState(
-    () => pageNamed(location.hash) ?? PageId.Appearance,
+    () =>
+      pageAddressed({ hash: location.hash, pathname: location.pathname }) ??
+      PageId.Appearance,
   );
   useEffect(() => {
     const follow = () => {

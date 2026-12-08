@@ -24,7 +24,9 @@
   /** Runs `then` a second after this page loads. */
   const later = (then) => {
     window.addEventListener("load", () => {
-      setTimeout(then, AFTER_MS);
+      setTimeout(() => {
+        then();
+      }, AFTER_MS);
     });
   };
 

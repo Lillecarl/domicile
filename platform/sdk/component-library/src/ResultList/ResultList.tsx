@@ -83,8 +83,7 @@ const rowStyles = hstack({
   // A neutral wash, so color is left for what needs attention. There is no
   // separate hover style; the pointer moves the highlight.
   "&[data-highlighted]": {
-    backgroundColor:
-      "color-mix(in oklab, {colors.foreground} 10%, transparent)",
+    backgroundColor: "fillSelected",
   },
   borderRadius: "md",
   color: "foreground",

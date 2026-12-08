@@ -3,6 +3,7 @@ import type { Seat } from "@domicile-desktop/sdk/desktop/seats";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { css } from "../styled-system/css";
 import { AgentSeats } from "./AgentSeats";
 
 /** The window the agent works in, and one beside it that is the user's. */
@@ -78,6 +79,21 @@ describe("AgentSeats", () => {
     expect(pointer?.textContent).toBe("Claude Code");
     expect(pointer?.style.insetInlineStart).toBe("600px");
     expect(pointer?.style.insetBlockStart).toBe("100px");
+  });
+
+  it("grays the agent's arrow and name over a window the user took", () => {
+    const { container } = seats([seat({ holds: [], taken: ["report"] })]);
+
+    const pointer = container.querySelector("[data-agent-pointer]");
+    expect(pointer?.hasAttribute("data-paused")).toBe(true);
+    expect(pointer?.querySelector("svg")?.getAttribute("class")).toContain(
+      css({ "[data-paused] > &": { fill: "agentPointerPaused" } }),
+    );
+    expect(pointer?.querySelector("span")?.className).toContain(
+      css({
+        "[data-paused] > &": { backgroundColor: "agentPointerPaused" },
+      }),
+    );
   });
 
   it("hides the agent's pointer over a window it doesn't use", () => {

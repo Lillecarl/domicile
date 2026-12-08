@@ -1,0 +1,11 @@
+<!doctype html>
+<title>ready</title>
+<body style="margin: 0; height: 100vh; background: #3366cc"></body>
+<script>
+  let presses = 0;
+  addEventListener("pointerdown", (event) => {
+    presses += 1;
+    document.title = `pressed ${presses}${event.metaKey ? " meta" : ""}`;
+  });
+  addEventListener("contextmenu", (event) => event.preventDefault());
+</script>

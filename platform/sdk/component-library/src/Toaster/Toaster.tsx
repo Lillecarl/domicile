@@ -293,7 +293,7 @@ const rootStyles = css({
   backdropFilter: "blur({spacing.4})",
   backgroundColor: "color-mix(in oklab, {colors.card} 80%, transparent)",
   blockSize: "var(--height)",
-  border: "1px solid color-mix(in oklab, {colors.foreground} 12%, transparent)",
+  border: "1px solid {colors.glassEdge}",
   borderRadius: "2xl",
   boxShadow: "lifted",
   boxSizing: "border-box",

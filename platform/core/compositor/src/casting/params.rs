@@ -130,8 +130,26 @@ pub enum Memory {
 }
 
 /// The `Buffers` pod for buffers of `memory`.
+///
+/// The data type is a flags choice, as Mutter's and xdg-desktop-portal-wlr's
+/// are: PipeWire intersects flags by their bits, but two plain ints only if
+/// they are equal. OBS asks for every type it reads as one plain int
+/// (`MemPtr | DmaBuf`), which a plain `DmaBuf` never equals, so its buffers
+/// failed to allocate (#3129).
 pub fn buffers(memory: Memory) -> Vec<u8> {
     let int = |key: u32, value: u32| Property::new(key, Value::Int(value as i32));
+    let data_type = |kind: u32| {
+        Property::new(
+            spa::sys::SPA_PARAM_BUFFERS_dataType,
+            Value::Choice(ChoiceValue::Int(Choice(
+                ChoiceFlags::empty(),
+                ChoiceEnum::Flags {
+                    default: 1 << kind,
+                    flags: vec![],
+                },
+            ))),
+        )
+    };
     let mut properties = vec![int(spa::sys::SPA_PARAM_BUFFERS_buffers, BUFFERS)];
     match memory {
         Memory::Shm { size } => {
@@ -140,18 +158,12 @@ pub fn buffers(memory: Memory) -> Vec<u8> {
                 int(spa::sys::SPA_PARAM_BUFFERS_blocks, 1),
                 int(spa::sys::SPA_PARAM_BUFFERS_size, bytes),
                 int(spa::sys::SPA_PARAM_BUFFERS_stride, stride),
-                int(
-                    spa::sys::SPA_PARAM_BUFFERS_dataType,
-                    1 << spa::sys::SPA_DATA_MemFd,
-                ),
+                data_type(spa::sys::SPA_DATA_MemFd),
             ]);
         }
         Memory::Dmabuf { planes } => properties.extend([
             int(spa::sys::SPA_PARAM_BUFFERS_blocks, planes),
-            int(
-                spa::sys::SPA_PARAM_BUFFERS_dataType,
-                1 << spa::sys::SPA_DATA_DmaBuf,
-            ),
+            data_type(spa::sys::SPA_DATA_DmaBuf),
         ]),
     }
     serialize(Object {
@@ -395,6 +407,16 @@ mod tests {
         }
     }
 
+    /// The data type of a `Buffers` pod, if it is a flags choice.
+    fn data_type(object: &Object) -> Option<i32> {
+        match property(object, spa::sys::SPA_PARAM_BUFFERS_dataType).map(|it| &it.value) {
+            Some(Value::Choice(ChoiceValue::Int(Choice(_, ChoiceEnum::Flags { default, .. })))) => {
+                Some(*default)
+            }
+            _ => None,
+        }
+    }
+
     fn serialized(object: Object) -> Vec<u8> {
         PodSerializer::serialize(std::io::Cursor::new(Vec::new()), &Value::Object(object))
             .expect("serializes")
@@ -561,8 +583,9 @@ mod tests {
         assert_eq!(int(&pod, spa::sys::SPA_PARAM_BUFFERS_stride), 320 * 4);
         assert_eq!(int(&pod, spa::sys::SPA_PARAM_BUFFERS_blocks), 1);
         assert_eq!(
-            int(&pod, spa::sys::SPA_PARAM_BUFFERS_dataType),
-            1 << spa::sys::SPA_DATA_MemFd
+            data_type(&pod),
+            Some(1 << spa::sys::SPA_DATA_MemFd),
+            "a flags choice of memfds"
         );
     }
 
@@ -572,8 +595,9 @@ mod tests {
 
         assert_eq!(int(&pod, spa::sys::SPA_PARAM_BUFFERS_blocks), 2);
         assert_eq!(
-            int(&pod, spa::sys::SPA_PARAM_BUFFERS_dataType),
-            1 << spa::sys::SPA_DATA_DmaBuf
+            data_type(&pod),
+            Some(1 << spa::sys::SPA_DATA_DmaBuf),
+            "a flags choice of dmabufs"
         );
     }
 

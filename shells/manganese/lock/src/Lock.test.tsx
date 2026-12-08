@@ -383,6 +383,74 @@ describe("Lock", () => {
         screen.getByRole("slider", { name: "Level" }),
       );
     });
+    it("cannot be blurred", async () => {
+      // Focus falls to the page's body when the field is blurred, and no
+      // `focusin` follows.
+      const { field } = lock();
+
+      field().blur();
+      await nextTask();
+
+      expect(document.activeElement).toBe(field());
+    });
+
+    it("comes back to the field when a panel the bar opened closes", async () => {
+      // Focus that went elsewhere while it was open does not move as it
+      // closes.
+      const drawn = (open: boolean) => (
+        <>
+          <input aria-label="Elsewhere" />
+          <Lock
+            bar={() => (
+              <Popover open={open} quiet>
+                <Slider label="Level" max={100} min={0} value={50} />
+              </Popover>
+            )}
+            checking={false}
+            locked
+            onUnlock={() => undefined}
+            refusals={0}
+            screen={SCREEN}
+          />
+        </>
+      );
+      const { rerender } = render(drawn(true), { wrapper: OnOneScreen });
+      screen.getByLabelText("Elsewhere").focus();
+      await nextTask();
+
+      rerender(drawn(false));
+      await nextTask();
+
+      expect(document.activeElement).toBe(screen.getByLabelText("Passphrase"));
+    });
+
+    it("leaves focus alone while a panel the bar opened is open", async () => {
+      // Taking it back to the field would close the panel.
+      render(
+        <Lock
+          bar={() => (
+            <Popover trigger={<button type="button">Brightness</button>}>
+              <Slider label="Level" max={100} min={0} value={50} />
+            </Popover>
+          )}
+          checking={false}
+          locked
+          onUnlock={() => undefined}
+          refusals={0}
+          screen={SCREEN}
+        />,
+        { wrapper: OnOneScreen },
+      );
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Brightness" }));
+
+      screen.getByRole("button", { name: "Brightness" }).focus();
+      await nextTask();
+
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Brightness" }),
+      );
+    });
   });
 
   it("offers what was typed and never decides anything itself", async () => {

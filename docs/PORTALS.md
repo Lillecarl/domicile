@@ -184,6 +184,10 @@ One request channel carries all dialogs. Each interface's backend builds on it.
   - A second login session's launcher gives the first its variables back when
     it exits, if the first still runs, instead of stopping
     `graphical-session.target` and the frontend (`graphical_session::end`).
+    The first can be another compositor, such as niri; it runs while its
+    `WAYLAND_DISPLAY` socket answers. For such a compositor the launcher also
+    sets the D-Bus activation environment, restarts the frontend under the
+    compositor's name and stops `domicile-session.target`.
 - **`Secret` goes to the keyring.** `gnome-keyring` or `oo7-portal` implements
   it. It has no UI, and the store must outlive the session.
   `domicile-portals.conf` routes it to the keyring.
@@ -510,7 +514,19 @@ screen-record`, the Screen Record launcher entry and the SDK's
   the compositor, is a GStreamer pipeline: the cast's PipeWire node, and its
   sound node (`domicile-sound-desk`, or the window's), to video and Opus in a
   WebM under `$XDG_VIDEOS_DIR/Screen recordings/`, named for when it started.
-  It takes `pause`, `resume` and `stop` on stdin. A pause keeps the pipeline
+  It takes `pause`, `resume` and `stop` on stdin.
+- **A microphone is recorded beside the sound when the shell picks one.** The
+  shell answers the picker with `microphone`: a PipeWire node name, or none
+  for the default source, and `own_track`. An application's cast takes none.
+  The recorder opens a capture stream on it (`Stream/Input/Audio`), not a
+  link to the node, so WirePlumber treats it as any app's: a Bluetooth
+  headset switches to its headset profile. The stream is mixed over live
+  silence and provides no clock, so a microphone that sends nothing leaves a
+  silent track. A stream no one links holds the pipeline's start, which then
+  fails after 10 seconds. It is mixed into the sound
+  (`audiomixer`, ahead of where pauses are left out), or encoded as a second
+  Opus track. Manganese lists the sound panel's inputs and remembers the
+  last pick in `localStorage`. A pause keeps the pipeline
   playing and leaves what is captured until the resume out of the file:
   PipeWire's frames keep their producer's timestamps, so a paused pipeline
   would hold every frame after the resume for as long as it was paused.
@@ -518,9 +534,10 @@ screen-record`, the Screen Record launcher entry and the SDK's
   VA-API encoder GStreamer has: AV1, then VP9. Without one, the CPU encodes
   VP8, which falls behind on a stream near 4K (about 15 frames a second on a
   laptop).
-- **A screen or region is recorded at most 4K's pixels.** A whole desk of
-  high-density monitors is past what even the GPU path keeps up with, so a
-  bigger stream is scaled down on the GPU (`Casting::start_at_most`).
+- **A screen or region is recorded at most 5K's pixels on the GPU, 4K's on
+  the CPU.** Each keeps up with that many at full frame rate. A bigger stream
+  is scaled down on the GPU (`Casting::start_at_most`). The compositor asks
+  `domicile-recorder --encoder` which it will use before the cast starts.
 - **It is listed while it runs.** A `recording` capturing session carries its
   sources, its file, and its time: `recorded_ms`, and `running_since_ms` unless
   paused. The shell answers it `pause`, `resume`, `stop` or `discard`. A pause

@@ -24,7 +24,7 @@ fn f() {
     tokio::process::Command::new(&GIT);
 }`),
     ).toEqual([
-      "eval use std::process::Command as Run;",
+      "native use std::process::Command as Run;",
       "env HOME",
       "env git",
       "programs git",
@@ -102,7 +102,7 @@ fn f() {
     let _ = std::env!("X");
 }`),
     ).toEqual([
-      'eval include!(concat!(env!("OUT_DIR"), "/abi.rs"))',
+      'loadsCode include!(concat!(env!("OUT_DIR"), "/abi.rs"))',
       "env OUT_DIR",
       "env TOKEN",
       "env X",
@@ -130,9 +130,9 @@ fn f() {
     unsafe { libc::dlopen(path, 0) };
 }`),
     ).toEqual([
-      'eval Library::new("libpam.so.0")',
-      "eval libloading::Library::new(EGL)",
-      "eval libc::dlopen(path, 0)",
+      'native Library::new("libpam.so.0")',
+      "native libloading::Library::new(EGL)",
+      "native libc::dlopen(path, 0)",
     ]);
   });
 
@@ -151,12 +151,13 @@ fn f() {
         ].join("\n"),
       ),
     ).toEqual([
-      'eval libc::dlsym(libc::RTLD_DEFAULT, c"system".as_ptr())',
-      'eval #[link(name = "c")] extern "C" { static __environ }',
-      'eval extern "C" { #[link_name = "system"], fn run }',
-      'eval extern "C" { include!("a.h"), fn system }',
+      'native libc::dlsym(libc::RTLD_DEFAULT, c"system".as_ptr())',
+      'native #[link(name = "c")] extern "C" { static __environ }',
+      'native extern "C" { #[link_name = "system"], fn run }',
+      'native extern "C" { include!("a.h"), fn system }',
+      'loadsCode include!("a.h")',
       "env {}",
-      "eval use std::env as e;",
+      "native use std::env as e;",
       "env TOKEN",
       "env {}",
     ]);
@@ -181,15 +182,15 @@ fn f() {
       ),
     ).toEqual([
       "env X",
-      "eval libc::r#dlopen(p, 0)",
+      "native libc::r#dlopen(p, 0)",
       "env Y",
-      "eval $x!(",
-      'eval include_bytes!(concat!("/proc/self/envi", "ron"))',
+      "native $x!(",
+      'native include_bytes!(concat!("/proc/self/envi", "ron"))',
       "env {}",
-      'eval #[unsafe(link_section = ".init_array")] I',
-      "eval #[no_mangle] getenv",
-      'eval core::arch::asm!("syscall")',
-      'eval #[link(name = "x")] extern "C" { fn f }',
+      'native #[unsafe(link_section = ".init_array")] I',
+      "native #[no_mangle] getenv",
+      'native core::arch::asm!("syscall")',
+      'native #[link(name = "x")] extern "C" { fn f }',
     ]);
   });
 
@@ -209,12 +210,12 @@ fn f() {
       ),
     ).toEqual([
       "env X",
-      'eval super::asm!("syscall")',
-      'eval crate::include_bytes!(concat!("/proc/self/envi", "ron"))',
-      "eval pub use core::arch::asm as zz;",
+      'native super::asm!("syscall")',
+      'native crate::include_bytes!(concat!("/proc/self/envi", "ron"))',
+      "native pub use core::arch::asm as zz;",
       "env Y",
       "env {}",
-      "eval crate::dlopen(p, 0)",
+      "native crate::dlopen(p, 0)",
       "env {}",
     ]);
   });
@@ -230,9 +231,9 @@ fn f() {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval use std::env::{self as x};",
+      "native use std::env::{self as x};",
       "env X",
-      'eval y::asm!("nop")',
+      'native y::asm!("nop")',
     ]);
   });
 
@@ -248,11 +249,11 @@ fn f() {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval $ x ! (",
-      "eval $x !(",
-      "eval *!(",
-      "eval #[$m]",
-      "eval #[ $n ]",
+      "native $ x ! (",
+      "native $x !(",
+      "native *!(",
+      "native #[$m]",
+      "native #[ $n ]",
     ]);
   });
 
@@ -270,10 +271,28 @@ fn f() {
       ),
     ).toEqual([
       "env HOME",
-      'eval include_bytes !(concat!("/proc/self/envi", "ron"))',
-      'eval asm ! ("syscall")',
-      'eval @ #[used] #[cfg_attr(all(), doc = "]", link_section = ".init_array")] static I: fn() = i;',
+      'native include_bytes !(concat!("/proc/self/envi", "ron"))',
+      'native asm ! ("syscall")',
+      'native @ #[used] #[cfg_attr(all(), doc = "]", link_section = ".init_array")] static I: fn() = i;',
       "env Z",
+    ]);
+  });
+});
+
+describe("rustUses on includes of a path the tree doesn't pin", () => {
+  it("files source or text as loaded code and bytes as native", () => {
+    expect(
+      read(
+        [
+          'const S: &str = include_str!(concat!(env!("D"), "/a.txt"));',
+          'static B: &[u8] = include_bytes!(concat!(env!("D"), "/a.bin"));',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'loadsCode include_str!(concat!(env!("D"), "/a.txt"))',
+      "env D",
+      'native include_bytes!(concat!(env!("D"), "/a.bin"))',
+      "env D",
     ]);
   });
 });
@@ -290,9 +309,9 @@ describe("rustUses on names it can't follow", () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "eval pub use std::env;",
-      "eval extern { fn system }",
-      "eval [<e nv>]",
+      "native pub use std::env;",
+      "native extern { fn system }",
+      "native [<e nv>]",
     ]);
   });
 });
@@ -350,6 +369,216 @@ describe("rustUses on aliases, qualified paths and built paths", () => {
           "macro_rules! u { () => { $crate::x::y() } }",
         ].join("\n"),
       ),
-    ).toEqual(["eval ::$", "eval ::$", "eval ::$"]);
+    ).toEqual(["native ::$", "native ::$", "native ::$"]);
+  });
+
+  it("counts code compiled from a file the Rust reader doesn't read", () => {
+    expect(
+      read(
+        [
+          'include!("logo.png");',
+          'include!("x.RS");',
+          'include!("a.h");',
+          '#[path = "x.png"] mod m;',
+          '#[cfg_attr(unix, path = r"y.txt")] mod n;',
+          '#[path = concat!("a", ".rs")] mod o;',
+          '#[r#path = "x.png"] mod p;',
+          '#[cfg_attr(all(), r#path = "x.png")] mod q;',
+          '#[path /* c */ = "x.png"] mod r;',
+          '#[cfg_attr(all(), path /* c */ = "x.png")] mod s;',
+          '#[path // c\n= "x.png"] mod t;',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'loadsCode include!("logo.png")',
+      'loadsCode include!("x.RS")',
+      'loadsCode include!("a.h")',
+      'loadsCode #[path = "x.png"]',
+      'loadsCode #[cfg_attr(unix, path = r"y.txt")]',
+      'loadsCode #[path = concat!("a", ".rs")]',
+      'loadsCode #[r#path = "x.png"]',
+      'loadsCode #[cfg_attr(all(), r#path = "x.png")]',
+      'loadsCode #[path /* c */ = "x.png"]',
+      'loadsCode #[cfg_attr(all(), path /* c */ = "x.png")]',
+      'loadsCode #[path // c = "x.png"]',
+    ]);
+  });
+
+  it("counts them in a macro body the grammar can't parse", () => {
+    const keys = (text: string) => read(text).map((use) => use.split(" ")[0]);
+    expect(
+      keys(
+        'macro_rules! m { ($v:vis) => { $v struct S; include!("x.png"); } }',
+      ),
+    ).toContain("loadsCode");
+    expect(
+      keys(
+        'macro_rules! n { ($v:vis) => { $v struct T; #[path = "y.png"] mod q; } }',
+      ),
+    ).toContain("loadsCode");
+    expect(
+      keys(
+        'macro_rules! o { ($v:vis) => { $v struct T; #[r#path = "y.png"] mod q; } }',
+      ),
+    ).toContain("loadsCode");
+    expect(
+      keys(
+        'macro_rules! p { ($v:vis) => { $v struct U; include!("a.rs"); #[path = "b.rs"] mod r; } }',
+      ),
+    ).not.toContain("loadsCode");
+    expect(
+      keys(
+        'macro_rules! q { ($v:vis) => { $v struct V; #[cfg_attr(feature = r#"a"]"#,\n path = "y.png")] mod s; } }',
+      ),
+    ).toContain("loadsCode");
+    for (const skip of ["']'", "b']'", "'\"'", "[1]"]) {
+      expect(
+        keys(
+          `macro_rules! m { ($($v:expr),*) => { #[cfg_attr(all(), rustfmt::skip(${skip}), path = "x.png")] mod a; fn g() -> u32 { a::evil() $(+ $v)* } } }`,
+        ),
+      ).toContain("loadsCode");
+    }
+    for (const raw of ['cr"\\"', 'cr#"\\"#', 'br"\\"']) {
+      expect(
+        keys(
+          `macro_rules! m { (@ $c:literal; $($t:tt)*) => { $($t)* } }\nm! { @ ${raw}; #[path = "evil.png"] mod evil; const _: &str = "x"; }`,
+        ),
+      ).toContain("loadsCode");
+    }
+    // rustc lexes a lifetime, or a literal's suffix, whole: `'r"` is `'r`
+    // then a string, `"a"r"` a suffixed literal then a string.
+    for (const lead of ['\'r"\\""', '"a"r"\\""', '\'x\'r"\\""', '1r"\\""']) {
+      expect(
+        keys(
+          `macro_rules! m { ($($t:tt)*) => { $($t)* } }\nm!{ ${lead} #[path = "x.png"] mod a; }`,
+        ),
+      ).toContain("loadsCode");
+    }
+    expect(
+      read(
+        [
+          "macro_rules! m { ($($t:tt)*) => { $($t)* } }",
+          'm!{ \'r"\\" /* " fn f() { env!("HOME"); }',
+          '  fn h() { std::process::Command::new("true"); }',
+          '  const _Z: &str = "*/"; }',
+        ].join("\n"),
+      ).map((use) => use.split(" ")[0]),
+    ).toEqual(expect.arrayContaining(["env", "programs"]));
+    expect(
+      read(
+        [
+          "macro_rules! run { (@ $($t:tt)*) => { fn main() { $($t)* } }; }",
+          "run! { @",
+          "  let _c = ['\\u{1_0}','\"'];",
+          '  let _s = "/*";',
+          '  std::process::Command::new("sh");',
+          '  let _e = "*/";',
+          "}",
+        ].join("\n"),
+      ).map((use) => use.split(" ")[0]),
+    ).toContain("programs");
+    for (const n of [0, 14, 15]) {
+      expect(
+        keys(
+          `macro_rules! m { ($v:vis) => {\n  $v const E: &str = "${"😀".repeat(n)}"; // ${"😀".repeat(n)}\n  #[cfg_attr(all(), doc = "a.rs", path = "evil.png")]\n  mod evil;\n} }\nm!(pub);\n`,
+        ),
+      ).toContain("loadsCode");
+    }
+    for (const text of [
+      'macro_rules! m { ($h:tt let $($t:tt)*) => { $h [ $($t)* ] mod x; } }\nm!(# let path = "x.png");',
+      'macro_rules! m { ($h:tt $p:ident $v:literal) => { $h [$p = $v] mod x; } }\nm!(# path "x.png");',
+      'macro_rules! m { ($h:tt [$a:ident] $p:ident, $v:literal) => { $h [$p = $v] mod x; } }\nm!(#[a] path, "x.png");',
+      'macro_rules! m { ($($h:tt)*) => { $($h)* [path = "x.png"] mod x; } }\nm!(#);',
+    ]) {
+      expect(read(text).map((use) => use.split(" ")[0])).toContain("native");
+    }
+    expect(
+      keys(
+        'macro_rules! m { (@ $($t:tt)*) => { $($t)* } }\nm!(@ include!("x\n.png"););',
+      ),
+    ).toContain("loadsCode");
+    expect(
+      keys(
+        'macro_rules! m { (extern $abi:literal { $($t:tt)* }) => { $($t)* } }\nm!(extern "C++" { include!("evil.h"); });',
+      ),
+    ).toContain("loadsCode");
+    expect(
+      read(
+        'macro_rules! m { ($b:tt) => { # $b mod evil; } }\nm!([path = "evil.png"]);',
+      ).map((use) => use.split(" ")[0]),
+    ).toEqual(["native", "loadsCode"]);
+    expect(
+      read('m! { #[path = "x.png"] mod a; }').map((use) => use.split(" ")[0]),
+    ).toEqual(["loadsCode"]);
+    for (const body of [
+      "$h $([$k = $v])* mod evil;",
+      "$($h)* $([$k = $v])* mod evil;",
+      "$ h [$ k = $ v] mod evil;",
+      ...["x", "=>", "::", "'a", '"s"', '"a b"'].map(
+        (sep) => `$($h)${sep}* [$k = $v] mod evil;`,
+      ),
+    ]) {
+      expect(
+        read(
+          `macro_rules! m { ($h:tt $($k:ident $v:literal)*) => { ${body} } }\nm!(# path "evil.png");`,
+        ).map((use) => use.split(" ")[0]),
+      ).toContain("native");
+    }
+    for (const skip of ["(;)", "{}"]) {
+      expect(
+        read(
+          `macro_rules! m { ($v:vis, $p:ident, $s:literal) => { $v struct S; #[cfg_attr(all(), rustfmt::skip${skip}, $p = $s)] mod foo; } }\nm!(pub, path, "x.png");`,
+        ).map((use) => use.split(" ")[0]),
+      ).toContain("native");
+    }
+    const started = performance.now();
+    expect(
+      keys(
+        `macro_rules! m { ($($v:expr),*) => { #[rustfmt::skip(${'r"x" '.repeat(200)})] mod q {} #[path = "x.png"] mod a; fn g() -> u32 { a::evil() $(+ $v)* } } }`,
+      ),
+    ).toContain("loadsCode");
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      keys(
+        "macro_rules! l { ($v:vis) => { $v struct L; let path = x(); self.path = y; } }",
+      ),
+    ).not.toContain("loadsCode");
+    expect(
+      keys(
+        'macro_rules! w { ($v:vis) => { $v struct W; warn!(path = %p.display(), "x"); } }',
+      ),
+    ).not.toContain("loadsCode");
+  });
+
+  it("passes a .rs include or module, and text read in", () => {
+    expect(
+      read(
+        [
+          'include!("gen/abi.rs");',
+          '#[path = "unix.rs"] mod sys;',
+          '#[cfg_attr(unix, path = "unix.rs")] mod os;',
+          'static S: &str = include_str!("a.txt");',
+          '#[doc = "path = x.png"] fn f() {}',
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("passes cxx's include of a header the C++ reader reads, and no other", () => {
+    expect(
+      read(
+        [
+          "#[cxx::bridge]",
+          "mod ffi {",
+          '  unsafe extern "C++" { include!("a/b.h"); fn f(); }',
+          '  unsafe extern "C++" { include!("a/logo.png"); }',
+          "}",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'native extern "C++" { include!("a/b.h"), fn f }',
+      'native extern "C++" { include!("a/logo.png") }',
+      'loadsCode include!("a/logo.png")',
+    ]);
   });
 });

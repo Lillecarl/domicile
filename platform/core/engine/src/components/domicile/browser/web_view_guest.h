@@ -24,6 +24,7 @@
 #include "base/values.h"
 #include "components/content_settings/core/browser/content_settings_observer.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
+#include "components/domicile/browser/browser_profiles.h"
 #include "components/domicile/browser/guest_dialogs.h"
 #include "components/domicile/browser/screen_choice.h"
 #include "components/domicile/browser/web_view_partition.h"
@@ -126,11 +127,12 @@ class BrowserWindowHost {
  public:
   virtual ~BrowserWindowHost() = default;
 
-  // Opens a browser window at `url` in `context`'s desk and `partition`, for a
-  // page's new window or an extension's tabs.create. Returns it, or null when
-  // there is no shell to own it.
+  // Opens a browser window at `url` in `context`'s desk and `partition`, for
+  // `from`: a page's new window or an extension's tabs.create. Returns it, or
+  // null when there is no shell to own it.
   virtual WebViewGuest* Open(
       content::BrowserContext& context,
+      NewWindowFrom from,
       const GURL& url,
       const std::optional<WebViewPartition>& partition) = 0;
 

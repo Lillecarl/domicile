@@ -282,6 +282,19 @@ class DeskWindows final : public base::SupportsUserData::Data,
                                base::OnceCallback<void(bool)> handled) = 0;
   };
 
+  // A window closed, as RestoreClosed opens it again: its page's profile,
+  // partition and app, and its back and forward list as addresses and titles,
+  // at the entry it was at.
+  struct ClosedWindow {
+    std::string id;
+    std::string profile;
+    std::optional<WebViewPartition> partition;
+    bool app = false;
+    std::string app_id;
+    std::vector<WebViewGuest::HistoryEntry> history;
+    int index = 0;
+  };
+
   // Returns `profile`'s windows, creating them on first use.
   static DeskWindows& For(Profile* profile) {
     if (auto* windows = static_cast<DeskWindows*>(
@@ -834,6 +847,7 @@ class DeskWindows final : public base::SupportsUserData::Data,
     // <webview> shows the page only while the page exists. Muted meanwhile,
     // since the window is closed as far as anyone hears.
     found->guest->contents().SetAudioMuted(true);
+    KeepClosed(*found);
     // Its message boxes answer with their cancel buttons, as the app waits on
     // each.
     std::deque<AskedMessageBox> boxes = std::move(found->message_boxes);
@@ -855,6 +869,40 @@ class DeskWindows final : public base::SupportsUserData::Data,
     if (popup.has_value()) {
       std::move(popup->closed).Run(0);
     }
+  }
+
+  // Takes closed window `id` off the closed windows, for RestoreClosed, or
+  // nothing for one not among them.
+  std::optional<ClosedWindow> TakeClosed(const std::string& id) {
+    auto found = std::ranges::find(closed_, id, &ClosedWindow::id);
+    if (found == closed_.end()) {
+      LOG(INFO) << "domicile: asked to restore browser window " << id
+                << ", which it kept nothing of.";
+      return std::nullopt;
+    }
+    ClosedWindow taken = std::move(*found);
+    closed_.erase(found);
+    return taken;
+  }
+
+  // Opens `closed` again, as a new window; see
+  // mojom::BrowserWindows.RestoreClosed. Returns its id, or nothing when the
+  // profile has no shell to own it.
+  std::optional<std::string> Restore(const ClosedWindow& closed) {
+    WebViewGuest* made =
+        Make([&](WebViewGuest& guest) {
+               guest.RestoreHistory(closed.history, closed.index);
+             },
+             /*popup_window=*/std::nullopt, 0, 0,
+             /*private_browsing=*/false, closed.profile, closed.app,
+             closed.partition, /*app_host=*/std::string(), closed.app_id);
+    if (made == nullptr) {
+      return std::nullopt;
+    }
+    // The restore guard greps for this.
+    LOG(INFO) << "domicile: restored closed browser window " << closed.id
+              << " as " << made->window_id() << ".";
+    return made->window_id();
   }
 
   // Moves window `id`'s page to browser profile `profile`, as `move` says; see
@@ -1327,6 +1375,61 @@ class DeskWindows final : public base::SupportsUserData::Data,
     return made;
   }
 
+  // Keeps `window`, closing, for RestoreClosed, unless WhyNotKept says why
+  // not. The oldest past kMostClosed is forgotten.
+  void KeepClosed(const Window& window) {
+    const std::string why = WhyNotKept(window);
+    if (!why.empty()) {
+      LOG(INFO) << "domicile: kept nothing of closed browser window "
+                << window.id << "; " << why << ".";
+      return;
+    }
+    content::WebContents& page = window.guest->contents();
+    content::NavigationController& history = page.GetController();
+    ClosedWindow closed{
+        .id = window.id,
+        .profile =
+            BrowserProfileRegistry::Get().IdOf(*page.GetBrowserContext()),
+        .partition = window.guest->partition(),
+        .app = window.app,
+        .app_id = window.app_id,
+        .index = history.GetLastCommittedEntryIndex()};
+    for (int i = 0; i < history.GetEntryCount(); ++i) {
+      const content::NavigationEntry& entry = *history.GetEntryAtIndex(i);
+      closed.history.push_back(
+          {.url = entry.GetURL(), .title = entry.GetTitle()});
+    }
+    closed_.push_front(std::move(closed));
+    if (closed_.size() > kMostClosed) {
+      closed_.pop_back();
+    }
+  }
+
+  // Why closing `window` keeps nothing for RestoreClosed, or an empty string
+  // when it keeps it: an app module's or Electron app's page, which is its
+  // app's; an extension's popup window, which closes with its one tab; a
+  // private page, which leaves nothing behind; a DevTools window, whose front
+  // end would load again inspecting nothing; and a page that showed nothing.
+  static std::string WhyNotKept(const Window& window) {
+    content::WebContents& page = window.guest->contents();
+    if (!window.profiled) {
+      return "it is in no browser profile";
+    }
+    if (window.guest->popup_window().has_value()) {
+      return "it is an extension's popup window";
+    }
+    if (page.GetBrowserContext()->IsOffTheRecord()) {
+      return "it is private";
+    }
+    if (page.GetLastCommittedURL().SchemeIs(content::kChromeDevToolsScheme)) {
+      return "it is a DevTools window";
+    }
+    if (page.GetController().GetLastCommittedEntry()->IsInitialEntry()) {
+      return "it showed nothing";
+    }
+    return std::string();
+  }
+
   // Destroys `guest`, which its window no longer shows, after `linger`.
   void ReapIn(base::TimeDelta linger, std::unique_ptr<WebViewGuest> guest) {
     const int serial = next_closing_++;
@@ -1529,6 +1632,13 @@ class DeskWindows final : public base::SupportsUserData::Data,
   std::vector<Window> windows_;
   int next_id_ = 1;
 
+  // How many closed windows RestoreClosed can open again, as a browser keeps
+  // its recently closed tabs.
+  static constexpr size_t kMostClosed = 25;
+
+  // The windows closed, newest first, for RestoreClosed; see KeepClosed.
+  std::deque<ClosedWindow> closed_;
+
   // How long a closed window's page outlives it: longer than the shell's
   // close animation, which draws its <webview> until the end.
   static constexpr base::TimeDelta kLinger = base::Seconds(1);
@@ -1561,12 +1671,13 @@ class DeskWindows final : public base::SupportsUserData::Data,
 // the shell's, for a page in any browser profile (BrowserProfileRegistry).
 class Host final : public BrowserWindowHost {
  public:
-  // A page's new window with no opener, or an extension's new tab, is in the
-  // profile its site opens in, and an extension's own page in the profile
-  // that asked for it (ProfileForNewWindow); a private page's stays in its
-  // profile.
+  // A page's new window with no opener is in its page's profile; an
+  // extension's new tab is in the profile its site opens in, and an
+  // extension's own page in the profile that asked for it
+  // (ProfileForNewWindow). A private page's stays in its profile.
   WebViewGuest* Open(
       content::BrowserContext& context,
+      NewWindowFrom from,
       const GURL& url,
       const std::optional<WebViewPartition>& partition) override {
     BrowserProfileRegistry& registry = BrowserProfileRegistry::Get();
@@ -1576,7 +1687,7 @@ class Host final : public BrowserWindowHost {
         url, private_browsing,
         private_browsing
             ? asker
-            : ProfileForNewWindow(registry.profiles(), asker, url),
+            : ProfileForNewWindow(registry.profiles(), asker, from, url),
         partition);
   }
 
@@ -1871,6 +1982,30 @@ class BrowserWindowsService final
     windows_->Reopen(id, profile, PageMove());
   }
 
+  void RestoreClosed(const std::string& id,
+                     RestoreClosedCallback callback) override {
+    std::optional<DeskWindows::ClosedWindow> closed = windows_->TakeClosed(id);
+    if (!closed.has_value()) {
+      std::move(callback).Run(std::nullopt);
+      return;
+    }
+    // A profile still loading would block the UI thread on the disk, so the
+    // window waits for it, as Open's does.
+    const std::string profile = closed->profile;
+    BrowserProfileRegistry::Get().WhenLoaded(
+        *Profile::FromBrowserContext(render_frame_host().GetBrowserContext())
+             ->GetOriginalProfile(),
+        profile,
+        base::BindOnce(&BrowserWindowsService::RestoreLoaded,
+                       weak_factory_.GetWeakPtr(), std::move(*closed),
+                       std::move(callback)));
+  }
+
+  void RestoreLoaded(const DeskWindows::ClosedWindow& closed,
+                     RestoreClosedCallback callback) {
+    std::move(callback).Run(windows_->Restore(closed));
+  }
+
   void ProfileFor(const GURL& url, ProfileForCallback callback) override {
     std::move(callback).Run(
         ProfileForUrl(BrowserProfileRegistry::Get().profiles(), url));
@@ -2104,6 +2239,10 @@ DeskWindows* ShellDeskWindows() {
 }
 
 }  // namespace
+
+bool AShellCanOwnElectronWindows() {
+  return ShellDeskWindows() != nullptr;
+}
 
 std::optional<std::string> AdoptElectronWindow(
     std::unique_ptr<ElectronHeldPage> page,

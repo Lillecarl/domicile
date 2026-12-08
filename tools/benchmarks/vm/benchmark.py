@@ -2,11 +2,14 @@
 # workload's apps, let them settle, then sample memory and CPU over a window.
 # desktops.nix fills in `DESKTOP`; the rest comes from the environment
 # run.sh sets. See tools/benchmarks/README.md.
+from typing import Any
+import base64
 import datetime as dt
+import glob
 import json
 import os
+import re
 import shlex
-import shutil
 import statistics
 import subprocess
 import time
@@ -20,6 +23,8 @@ WAIT = dt.timedelta(seconds=300)
 SETTLE_SECONDS = int(os.environ.get("BENCH_SETTLE_SECONDS", "120"))
 WINDOW_SECONDS = int(os.environ.get("BENCH_WINDOW_SECONDS", "300"))
 INTERVAL_SECONDS = 10
+SCREENSHOT_SETTLE_SECONDS = 30
+# src/summary.ts's workloadApps names the same apps: keep the two alike.
 WORKLOADS = {
     "rest": [],
     "chat-and-web": ["slack", "browser"],
@@ -46,8 +51,17 @@ def session_command(argv):
 
 
 def in_the_session(argv, log):
-    """Starts `argv` in the session, in the background, as its launcher would."""
-    machine.succeed(f"{session_command(DESKTOP['launch'] + argv)} >{log} 2>&1 &")
+    """Starts `argv` in the session, in the background, as its launcher
+    would. Answers when, on the VM's wall clock in seconds: launch times
+    count from there to a time a page reads off its own clock (`on_page`),
+    so they don't depend on how often the run looks."""
+    # In a scope of the user's own systemd, as a desktop's launcher starts
+    # an app, not in the test driver's root service it runs from.
+    scope = ["systemd-run", "--user", "--scope", "--quiet", "--"]
+    command = session_command(scope + DESKTOP["launch"] + ["bench-stamp", f"{log}.start"] + argv)
+    machine.succeed(f"rm -f {log}.start; {command} >{log} 2>&1 &")
+    machine.wait_until_succeeds(f"test -s {log}.start", timeout=WAIT)
+    return float(machine.succeed(f"cat {log}.start"))
 
 
 def focused_window():
@@ -73,11 +87,14 @@ def split_out(matches, what):
 
 
 def cdp_urls():
-    """Every DevTools page's address, its query left off, which can hold tokens."""
-    return machine.execute(
-        "curl -s http://127.0.0.1:9222/json/list http://127.0.0.1:9223/json/list"
-        " | grep -o '\"url\": \"[^\"?]*' | cut -c9-120"
+    """Every DevTools page's address, its query and fragment left off, which
+    can hold tokens: masked whole, then cut."""
+    urls = machine.execute(
+        "curl -s http://127.0.0.1:9222/json/list http://127.0.0.1:9223/json/list http://127.0.0.1:9224/json/list"
+        " | grep -o '\"url\": \"[^\"?#]*' | sed -e 's,slack://[^ ]*,slack://masked,g; s,magic-login/[^ ]*,magic-login/…,g' -e 's,app\\.slack\\.com/client/[^ ]*,app.slack.com/client/…,'"
+        " | cut -c9-"
     )[1].split()
+    return [masked(url)[:112] for url in urls]
 
 
 def cdp_targets(port):
@@ -87,7 +104,9 @@ def cdp_targets(port):
 def evaluate(target, expression):
     """`expression`'s value in a DevTools page, a promise's awaited."""
     address = shlex.quote(target["webSocketDebuggerUrl"])
-    return json.loads(machine.succeed(f"bench-eval {address} {shlex.quote(expression)}"))
+    # A frozen page may never answer: fail the run rather than hang it
+    # (long enough for the slowest launch a page waits out).
+    return json.loads(machine.succeed(f"timeout 600 bench-eval {address} {shlex.quote(expression)}"))
 
 
 def loaded(target, expression="document.readyState === 'complete'"):
@@ -108,8 +127,294 @@ def pages(port, matches):
     ]
 
 
+# What DevTools answers when a page navigates while it's read: in its
+# renderer, across renderers, or before the new page has a context.
+NAVIGATED = ("Execution context was destroyed", "Inspected target navigated or closed", "Cannot find default execution context")
+# How long a page's document must hold after the time read off it, by
+# the page's own clock: a page that navigates again within it (a script's
+# redirect after its load) is read again on its new document. The same on
+# every desktop, each page by its own deadline; a navigation later than
+# this isn't caught (see `on_pages` for what else isn't).
+SETTLED_SECONDS = 5
+# The pages read again on a later document than the first, by the address
+# they had before it.
+REREAD: list[str] = []
+# Each page's time origin as its read held, by DevTools target ID: a later
+# read of it (Hacker News's first paint) must be on that document.
+HELD: dict[str, float] = {}
+# Where the launch step being timed ends: at its last read (a re-read
+# moves it), not after the check that the page held, which would spread
+# the step's CPU over idle seconds. Set by `read_time`, which `on_pages`
+# calls.
+STEP_END: dict[str, Any] = {}
+
+
+def read_now(target, expression):
+    """`expression`'s value on a page, or None if the page navigated while
+    it was read."""
+    address = shlex.quote(target["webSocketDebuggerUrl"])
+    status, output = machine.execute(f"timeout 600 bench-eval {address} {shlex.quote(expression)} 2>/tmp/bench-eval.err")
+    if status == 0:
+        return json.loads(output)
+    error = machine.succeed("cat /tmp/bench-eval.err")
+    if any(navigated in error for navigated in NAVIGATED):
+        return None
+    raise RuntimeError(f"reading {masked(target['url'])[:112]} failed ({status}): {masked(error.strip())[-300:]}")
+
+
+def read_time(target, expression):
+    """[its time origin, `expression`'s milliseconds after it] on a page,
+    read again while the page navigates as it's read."""
+    for attempt in range(5):
+        if attempt > 0:
+            REREAD.append(masked(target["url"])[:112])
+        read = read_now(target, f"(async () => [performance.timeOrigin, await ({expression})])()")
+        if read is not None:
+            STEP_END.update(
+                ticks=ticks(),
+                used=harness_usec(),
+                clock=time.monotonic(),
+                load=host_load() if DESKTOP["gpu"] else None,
+            )
+            return read
+        machine.sleep(dt.timedelta(seconds=1))
+    raise RuntimeError(f"{masked(target['url'])[:112]} kept navigating, or closed")
+
+
+def on_pages(targets, expression):
+    """A time on each page's own clock, `expression` milliseconds after its
+    time origin, as the VM's wall clock in seconds. Each is read, then each
+    page's document is checked at that page's own deadline, its time read
+    plus SETTLED_SECONDS (by the VM's clock, which the pages' share; as soon
+    after as the harness gets to it). A page whose current document began
+    (its time origin, when its navigation started) before its deadline is
+    read again on that document, and checked again at the new deadline;
+    one that began later is a navigation the rule doesn't catch, and its
+    first time stands. A navigation that began in time but hadn't committed
+    by the check, or gave way to a later one before it, may go uncaught; a
+    re-read that finds a document that began after the deadline fails the
+    run. A navigation while a time is first read (`read_time`'s retries,
+    listed in REREAD too) or between its load and that read is timed on
+    its new document, whatever the deadline."""
+    reads = [read_time(target, expression) for target in targets]
+    # Each page is checked once per read: after the first pass only the
+    # pages just read again, so one page's re-read never re-checks another.
+    pending = list(range(len(targets)))
+    for _ in range(5):
+        ends = [(origin + value) / 1000 for origin, value in reads]
+        deadlines = [end + SETTLED_SECONDS for end in ends]
+        moved = []
+        for i in sorted(pending, key=lambda i: deadlines[i]):
+            wait = deadlines[i] - float(machine.succeed("date +%s.%N"))
+            if wait > 0:
+                machine.sleep(dt.timedelta(seconds=wait))
+            origin = None
+            for _ in range(5):
+                origin = read_now(targets[i], "performance.timeOrigin")
+                if origin is not None:
+                    break
+                machine.sleep(dt.timedelta(seconds=1))
+            if origin is None:
+                raise RuntimeError(f"{masked(targets[i]['url'])[:112]} kept navigating, or closed")
+            if origin != reads[i][0] and origin / 1000 < deadlines[i]:
+                moved.append(i)
+        if not moved:
+            HELD.update((target["id"], read[0]) for target, read in zip(targets, reads))
+            return ends
+        for i in moved:
+            url = masked(targets[i]["url"])[:112]
+            REREAD.append(url)
+            print(f"{url} (first address) navigated again within {SETTLED_SECONDS} s of its time: read on its new page")
+            read = read_time(targets[i], expression)
+            if read[0] / 1000 >= deadlines[i]:
+                raise RuntimeError(f"{url}'s new page gave way to a later one before it could be read")
+            reads[i] = read
+        pending = moved
+    raise RuntimeError("a page kept navigating after its time was read")
+
+
+def on_page(target, expression):
+    """`on_pages` for one page."""
+    return on_pages([target], expression)[0]
+
+
+# When the page's load event ended: `readyState` turns complete before the
+# load event runs, so this waits for its end.
+LOAD_ENDED = """new Promise((resolve) => {
+  const read = () => {
+    const end = performance.getEntriesByType("navigation")[0].loadEventEnd;
+    if (end > 0) resolve(end);
+    else setTimeout(read, 50);
+  };
+  read();
+})"""
+
+
+# When VSCodium marked its workbench started, once it has.
+WORKBENCH_STARTED = """new Promise((resolve) => {
+  const read = () => {
+    const [mark] = performance.getEntriesByName("code/didStartWorkbench");
+    if (mark !== undefined) resolve(mark.startTime);
+    else setTimeout(read, 50);
+  };
+  read();
+})"""
+
+
 # Once-per-run measures, by name: see `MEASURES` in src/summary.ts.
 MEASURED: dict[str, float] = {}
+# The raw readings behind the timed figures, so they can be derived again:
+# each launch's start and end stamps (s, the VM's wall clock; the
+# browser's by page), every animation frame callback's time (ms, the
+# page's clock), the refresh rate, each key's kernel stamp and the page's
+# answers (s, the wall clock), the network's byte counts and the card's
+# busy readings.
+RAW: dict[str, object] = {}
+# Each app's page size, the outputs' modes, and what had to be tried twice.
+VIEWPORTS: dict[str, list[float]] = {}
+UP_TICKS: dict[str, int] = {}
+# The CPU ticks, steal among them, at each end of each timed step (each
+# app's launch, the smoothness and key tests): a burst of the host's other
+# work in one of them would skew its timing, however short.
+STEP_TICKS: dict[str, list[dict[str, int]]] = {}
+# The harness's own CPU over each timed step, and the step's length.
+STEP_HARNESS: dict[str, dict[str, float]] = {}
+# The rest of crux over the window and each timed step: each other runner's
+# and the Nix daemon's CPU and GPU, and the whole host's CPU, so a night that
+# shared the machine with anything shows it.
+OTHER_LOAD: dict[str, object] = {}
+OTHER_LOAD_STEPS: dict[str, dict[str, object]] = {}
+# What each app's shown page shows, coarsely: its title (digits as #, so
+# an unread count doesn't count) and, in the editor, its open tabs. A banner
+# or tab one desktop shows and another doesn't is other work.
+CONTENT: dict[str, list] = {}
+# The Slack workspace's name (its subdomain), masked in the log and in the
+# results' text, with the name Slack's title shows: "\0" matches nothing.
+# The screenshots show the test workspace, as the README says.
+WORKSPACE = os.environ.get("BENCH_SLACK_WORKSPACE") or "\0"
+
+
+def masked(text):
+    """`text` with the Slack workspace's name masked: its subdomain, and the
+    display name in a Slack window's title ("<channel> - <name> - Slack");
+    any Slack token (`xoxc-…`, `xoxd-…`) or email address a page logged; and Slack's team,
+    user, channel, file and app IDs, which name the workspace too."""
+    text = re.sub(r"app\.slack\.com/client/[^\s\"':]*", "app.slack.com/client/…", text)
+    # Any address's query or fragment, which may carry what a page sent:
+    # any scheme (Slack's socket is wss://), its slashes escaped in JSON too.
+    text = re.sub(r"([A-Za-z][A-Za-z0-9+.-]*:(?://|\\/\\/)[^\s?#\"']*)[?#][^\s\"']*", r"\1?…", text)
+    # The sign-in link whole: `slack://<team ID>/magic-login/<token>`.
+    text = re.sub(r"slack://[^\s\"']*", "slack://masked", text)
+    # And any other form of it: an https:// one, or one in escaped JSON.
+    text = re.sub(r"magic-login[/\\]\S*", "magic-login/…", text)
+    text = re.sub(r" - [^\"\n]*? - Slack", " - … - Slack", text)
+    text = re.sub(r"xox[a-z]-[^\s\"']+", "xox…", text)
+    # Any email address a page logged: a person's, not the benchmark's.
+    text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "email…", text)
+    # Team, user, channel and other Slack IDs anywhere else (a warning's
+    # "(T0…)", a cache path): a capital, then 8 or more capitals and digits,
+    # as run.sh's `mask` (an all-capitals word too: only readability lost).
+    text = re.sub(r"(?<![A-Z0-9])[TUCDGWEBFASRK][A-Z0-9]{8,}(?![A-Z0-9])", "ID…", text)
+    # JavaScriptCore (Bun's engine) puts the failing expression in an
+    # error's own message: an app's bundled code, which stays private.
+    # A line that quotes source (JavaScriptCore's "(evaluating '…')",
+    # "(near '…')" and "(In '…')", whose subject before them is source too)
+    # is masked from its error's name, or from its start, to its end: a
+    # line cut short may have lost the closing quote.
+    text = re.sub(r"([A-Za-z]*Error: )[^\n]*\((?:evaluating|near|In) '[^\n]*", r"\1… (source masked)", text)
+    text = re.sub(r"(?m)^[^\n]*\((?:evaluating|near|In) '[^\n]*", "… (source masked)", text)
+    return re.sub(re.escape(WORKSPACE), "…", text, flags=re.I)
+
+
+def masked_lines(text, width):
+    """`text` masked, then each line cut to `width`: cut first, a line could
+    end inside a name the masks need whole (a subdomain, an ID)."""
+    return [line[:width] for line in masked(text).splitlines()]
+
+
+CONTENT_SHOWN = """[document.title.replace(/[0-9]+/g, "#"),
+  [...document.querySelectorAll(".tabs-container .tab")].map((tab) => tab.getAttribute("aria-label") ?? tab.textContent)]"""
+# Each browser page's state as the window ended, hidden tabs included:
+# its visibility and whether it was frozen in the window (Chromium freezes
+# some hidden pages: one frozen on one desktop and not another is less work).
+HIDDEN: dict[str, object] = {}
+WATCH_FREEZE = """(document.addEventListener("freeze", () => { window.benchFrozen = true; }, { once: true }), true)"""
+PAGE_STATE = """[document.visibilityState, window.benchFrozen === true,
+  document.title.replace(/[0-9]+/g, "#")]"""
+# What each app's shown page did over the window, from DevTools' Performance
+# metrics (task, script, layout and style time and counts): a page that
+# skipped background work on one desktop shows it.
+PAGE_WORK: dict[str, dict[str, float]] = {}
+# The test harness's own cost over the window, which every whole-VM figure
+# holds: the test driver's root shell's cgroup (the sampler, the page-work
+# readers, the root `runuser` parents of the apps' commands; the thread
+# walks are outside the window), its CPU as % of one core and its processes' PSS at the end.
+HARNESS: dict[str, float] = {}
+# How long the window took on the guest's clock.
+WINDOW: dict[str, float] = {}
+# Each app's browser, as its DevTools says it: the Chromium it runs on.
+BROWSERS: dict[str, str] = {}
+# Each app's shown page's running CSS and Web Animations, which redraw it.
+ANIMATIONS: dict[str, int] = {}
+# Whether each app's shown page is drawn dark (prefers-color-scheme): a dark
+# page is other CSS and images than a light one.
+DARK: dict[str, bool] = {}
+# Whether each app's shown page was asked for less motion: Domicile's engine
+# takes it from its compositor, Chromium elsewhere from GTK, and a page that
+# honors it animates less.
+REDUCED_MOTION: dict[str, bool] = {}
+# A desktop's own word that a page stalled or a part restarted, from its
+# log: Domicile's (the engine's patches 0237, 0248, 0255, logged at ERROR,
+# the level the engine starts at; the launcher's restart line) and
+# start-hyprland's, which restarts a Hyprland that crashed. Then any
+# program's crash on any desktop, from the journal: systemd-coredump's line
+# for each core dumped (KWin's wrapper and Plasma's units restart theirs),
+# and KCrash's, which KDE programs log as they crash.
+STALLS = (
+    "{ grep -aE \"domicile: (dropped |an observer dropped |frame sink |compositor )"
+    "|starting the .* again|Hyprland exit not-cleanly\" /tmp/desktop.log 2>/dev/null;"
+    " journalctl -b -o cat | grep -aE 'dumped core|KCrash: Application'; }"
+    " | sed -E 's,slack://[^ ]*,slack://masked,g; s,magic-login/[^ ]*,magic-login/…,g; s,([A-Za-z][A-Za-z0-9+.-]*:(//|\\\\/\\\\/)[^ ?#]*)[?#][^ ]*,\\1,g' | sort -u | head -50 || true"
+)
+# How many animation frame callbacks a shown page runs in a second: a page
+# whose compositor stopped sending begin frames runs none.
+FRAMES_IN_A_SECOND = """new Promise((resolve) => {
+  let count = 0;
+  const start = performance.now();
+  const step = (now) => {
+    count += 1;
+    if (now - start < 1000) requestAnimationFrame(step);
+    else resolve(count);
+  };
+  requestAnimationFrame(step);
+})"""
+# Fewer callbacks in a second than this, and a page isn't drawing.
+DRAWING_FRAMES = 10
+# Which apps' pages had the keyboard before and after the window: a focused
+# page blinks a caret and draws focus rings an unfocused one doesn't.
+FOCUS: dict[str, list[str]] = {}
+# The editor's extensions that failed to activate.
+EXTENSION_FAILURES: list[str] = []
+OUTPUTS: list[str] = []
+RETRIED: list[str] = []
+# The VSCodium extensions its extension host activated: the same on every
+# desktop, or one desktop's editor did less.
+EXTENSIONS: list[str] = []
+# Where the run laid each window out, on a desktop it arranges.
+WINDOWS: list[list[int]] = []
+# What each app's pages draw WebGL with, on the card or in software.
+RENDERERS: dict[str, str] = {}
+# On a GPU run, whether each process that draws the desktop (DESKTOP's
+# `drawers`, a `pgrep -f` pattern each) made a 3D context on the card, and
+# every process that made one.
+ON_CARD: dict[str, bool] = {}
+CONTEXTS: list[str] = []
+# What each app's browser composites and rasters with on a GPU run, by
+# chrome://gpu's names: each should be `enabled...`, on the card.
+GPU_FEATURES = ("gpu_compositing", "rasterization", "webgl", "2d_canvas")
+FEATURES: dict[str, dict[str, str]] = {}
+# The VM's screen: the card's xres and yres in desktops.nix.
+SCREEN = (1920, 1080)
 
 
 def the_desktop_is_up():
@@ -118,6 +423,78 @@ def the_desktop_is_up():
         return
     machine.wait_until_succeeds(f"pgrep -u alice -f '{DESKTOP['compositor']}'", timeout=WAIT)
     machine.wait_until_succeeds("ls /run/user/1000/wayland-[0-9]", timeout=WAIT)
+    if DESKTOP["ready"] is not None:
+        # What a user does first: GNOME opens its overview at login.
+        machine.wait_until_succeeds(session_command(DESKTOP["ready"]), timeout=WAIT)
+
+
+def up_ticks():
+    """The CPU ticks so far, steal among them: from here to the window, the
+    host's other work is read too, over the launches and the smoothness and
+    key tests, not only the window's."""
+    UP_TICKS.update(ticks())
+
+
+def ticks() -> dict[str, int]:
+    """The CPU ticks so far, steal among them."""
+    reading = json.loads(machine.succeed("bench-sample"))
+    return {"stealTicks": reading.get("stealTicks", 0), "totalTicks": reading["totalTicks"]}
+
+
+def harness_usec() -> int:
+    """The test harness's CPU so far, in microseconds: the cgroup of the
+    test driver's root shell, which runs this read, the polling DevTools
+    clients, the page-work readers and the apps' root `runuser` parents."""
+    cgroup = "/sys/fs/cgroup" + machine.succeed("cut -d: -f3 /proc/self/cgroup").strip()
+    return int(machine.succeed(f"awk '$1 == \"usage_usec\" {{ print $2 }}' {cgroup}/cpu.stat"))
+
+
+def timed_step(name, step):
+    """Runs `step`, recording the ticks at each end in STEP_TICKS, the
+    harness's own CPU over it (its polling while an app starts) in
+    STEP_HARNESS, and on crux the rest of the host's load in
+    OTHER_LOAD_STEPS: all from its start to its last time read off a page
+    (STEP_END), or to its end if it reads none."""
+    load = host_load() if DESKTOP["gpu"] else None
+    start, used, clock = ticks(), harness_usec(), time.monotonic()
+    STEP_END.clear()
+    step()
+    # At the step's last read where it has one (see STEP_END).
+    end = STEP_END or {
+        "ticks": ticks(),
+        "used": harness_usec(),
+        "clock": time.monotonic(),
+        "load": host_load() if DESKTOP["gpu"] else None,
+    }
+    STEP_HARNESS[name] = {"cpuSeconds": (end["used"] - used) / 1e6, "seconds": end["clock"] - clock}
+    STEP_TICKS[name] = [start, end["ticks"]]
+    if load is not None:
+        OTHER_LOAD_STEPS[name] = host_load_since(load, end["load"])
+
+
+def arrange():
+    """Lays the apps out side by side, on a desktop that would overlap them,
+    and checks where they ended up: one window per app, each on the screen,
+    none over another."""
+    places = json.loads(machine.succeed(session_command(DESKTOP["arrange"])))
+    print(f"windows: {places}")
+    WINDOWS.extend(places)
+    apps = len(WORKLOADS[WORKLOAD])
+    if len(places) != apps:
+        raise RuntimeError(f"{len(places)} windows, not one for each of {apps} apps: {places}")
+    for x, y, width, height in places:
+        if x < 0 or y < 0 or x + width > SCREEN[0] or y + height > SCREEN[1]:
+            raise RuntimeError(f"a window leaves the screen: {places}")
+    # Equal columns, as laid out: an app that kept a minimum size of its own
+    # would get a bigger page than on the tiling desktops.
+    widths = [width for _, _, width, _ in places]
+    heights = [height for _, _, _, height in places]
+    if max(widths) - min(widths) > 8 or max(heights) - min(heights) > 8:
+        raise RuntimeError(f"the windows aren't equal columns: {places}")
+    for index, (x, y, width, height) in enumerate(places):
+        for other_x, other_y, other_width, other_height in places[index + 1 :]:
+            if x < other_x + other_width and other_x < x + width and y < other_y + other_height and other_y < y + height:
+                raise RuntimeError(f"windows overlap: {places}")
 
 
 def fresh_slack_link():
@@ -130,29 +507,45 @@ def fresh_slack_link():
     machine.succeed("chmod 644 /tmp/slack-link")
 
 
-def slack_signed_in(_):
-    """The workspace's client page loaded, not the sign-in screen: the
-    address alone shows as soon as Slack starts to load it."""
+def slack_clients():
+    """The workspace's client pages that have loaded, not the sign-in
+    screen: the address alone shows as soon as Slack starts to load it."""
     clients = pages(DESKTOP["slackDevtoolsPort"], lambda url: "app.slack.com/client" in url)
-    return any(loaded(target) for target in clients)
+    # The one on screen first: Slack may keep another page at the address.
+    shown = [target for target in clients if loaded(target)]
+    # One that navigates away as it's asked counts as not on screen.
+    return sorted(shown, key=lambda target: not loaded(target, "document.visibilityState === 'visible'"))
 
 
 def start_slack():
-    fresh_slack_link()
-    started = time.monotonic()
-    in_the_session(DESKTOP["slack"], "/tmp/slack.log")
+    # The link is fetched before the step (see the launch loop), so the
+    # host's sign-in work isn't in its steal.
+    started = in_the_session(DESKTOP["slack"], "/tmp/slack.log")
     try:
-        retry(slack_signed_in, timeout=dt.timedelta(seconds=90))
+        # Any client page, loaded or not: one that is still loading is a slow
+        # launch, timed as it is, never retried.
+        retry(
+            lambda _: pages(DESKTOP["slackDevtoolsPort"], lambda url: "app.slack.com/client" in url),
+            timeout=dt.timedelta(seconds=90),
+        )
     except Exception:
         # A link given to Slack as it starts can be lost to its first-run
-        # screen; given to the running app, it signs in. The launch counts
-        # from then: the first try's wait is the link's, not the desktop's.
-        print(f"Slack isn't signed in yet: {cdp_urls()}; giving it a new link")
+        # screen, which then never opens a client page; given to the running
+        # app, it signs in. That isn't a launch, so it isn't timed.
+        print(masked(f"Slack isn't signed in yet: {cdp_urls()}; giving it a new link"))
+        RETRIED.append("slack")
         fresh_slack_link()
-        started = time.monotonic()
-        in_the_session(DESKTOP["slack"], "/tmp/slack-again.log")
-        retry(slack_signed_in, timeout=WAIT)
-    MEASURED["slackLaunchSeconds"] = round(time.monotonic() - started, 1)
+        started = in_the_session(DESKTOP["slack"], "/tmp/slack-again.log")
+    # Then until it has loaded, however long that takes: a slow launch is
+    # timed as it is.
+    retry(lambda _: slack_clients(), timeout=WAIT)
+    [client, *_] = slack_clients()
+    # A second link goes to a Slack already running: not a launch, so not
+    # timed. The summary lists the retry and medians the other runs.
+    if "slack" not in RETRIED:
+        ended = on_page(client, LOAD_ENDED)
+        RAW["slackLaunch"] = {"started": started, "loadEnded": ended}
+        MEASURED["slackLaunchSeconds"] = round(ended - started, 2)
 
 
 def browser_pages():
@@ -162,14 +555,13 @@ def browser_pages():
 
 
 def start_browser():
-    started = time.monotonic()
-    for index, argv in enumerate(DESKTOP["browser"]):
+    # On Domicile one command opens every page and splits the first out
+    # beside Slack, in the VM (`bench-domicile-open-pages`); elsewhere one
+    # command opens Chromium with every page.
+    starts = [in_the_session(argv, f"/tmp/browser-{index}.log") for index, argv in enumerate(DESKTOP["browser"][:1])]
+    for index, argv in enumerate(DESKTOP["browser"][1:], 1):
         in_the_session(argv, f"/tmp/browser-{index}.log")
-        if index == 0 and "slack" in WORKLOADS[WORKLOAD]:
-            # The first page beside Slack; the rest open as its tabs, as
-            # the other desktops' browser opens them.
-            page = DESKTOP["pages"][0]
-            split_out(lambda window: (window.get("url") or "").startswith(page), "the browser")
+    [started] = starts
     def every_page_loaded(_):
         targets = browser_pages()
         return all(any(t["url"].startswith(page) for t in targets) for page in DESKTOP["pages"]) and all(
@@ -177,12 +569,29 @@ def start_browser():
         )
 
     retry(every_page_loaded, timeout=WAIT)
-    MEASURED["browserLaunchSeconds"] = round(time.monotonic() - started, 1)
+    targets = browser_pages()
+    # Each page's load end, by its address before any re-read (query left
+    # off), so which page ended the clock shows.
+    ends = dict(zip([re.split(r"[?#]", t["url"])[0] for t in targets], on_pages(targets, LOAD_ENDED)))
+    MEASURED["browserLaunchSeconds"] = round(max(ends.values()) - started, 2)
+    # The page every desktop shows, the same one on each. Domicile opens it
+    # last (see `browser` in desktops.nix), after the others and the split.
+    [shown] = [t for t in targets if t["url"].startswith(DESKTOP["pages"][0])]
+    origin, paint = evaluate(
+        shown,
+        "[performance.timeOrigin, performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null]",
+    )
+    if origin != HELD[shown["id"]]:
+        raise RuntimeError(f"{masked(shown['url'])[:112]} navigated again before its first paint was read")
+    painted = None if paint is None else origin + paint
+    if painted is None:
+        raise RuntimeError(f"{masked(shown['url'])[:112]} has not drawn")
+    MEASURED["browserFirstPaintSeconds"] = round(painted / 1000 - started, 2)
+    RAW["browserLaunch"] = {"started": started, "loadEnded": ends, "firstPaint": painted / 1000}
 
 
 def start_editor():
-    started = time.monotonic()
-    in_the_session(DESKTOP["editor"], "/tmp/editor.log")
+    started = in_the_session(DESKTOP["editor"], "/tmp/editor.log")
 
     # Drawn: the workbench's activity bar is on its page.
     def drawn(_):
@@ -193,7 +602,12 @@ def start_editor():
         )
 
     retry(drawn, timeout=WAIT)
-    MEASURED["editorLaunchSeconds"] = round(time.monotonic() - started, 1)
+    [workbench] = pages(DESKTOP["editorDevtoolsPort"], lambda url: "workbench" in url)
+    # VSCodium's own mark, once its workbench is laid out and restored: later
+    # than the activity bar, so waited for.
+    ready = on_page(workbench, WORKBENCH_STARTED)
+    MEASURED["editorLaunchSeconds"] = round(ready - started, 2)
+    RAW["editorLaunch"] = {"started": started, "workbenchStarted": ready}
     split_out(
         lambda window: "codium" in f"{window.get('app')} {window.get('title')}".lower(), "the editor"
     )
@@ -201,7 +615,7 @@ def start_editor():
 
 # Every list of processes: the one-time Slack link is on Slack's command
 # line, and the log and the artifact are public.
-PROCESSES = "ps -u alice -o pid=,rss=,args= | sed 's,magic-login/[^ ]*,magic-login/…,' | cut -c1-200"
+PROCESSES = "ps -u alice -o pid=,rss=,args= | sed 's,slack://[^ ]*,slack://masked,g; s,magic-login/[^ ]*,magic-login/…,g'"
 
 STARTS = {"slack": start_slack, "browser": start_browser, "editor": start_editor}
 
@@ -228,28 +642,268 @@ def qemu_pid():
     raise RuntimeError("no QEMU under the driver")
 
 
-# The CI runner's PATH leaves out the system's programs, where NixOS puts it.
-NVIDIA_SMI = shutil.which("nvidia-smi") or "/run/current-system/sw/bin/nvidia-smi"
+# The runner's share of the NVIDIA card, from a service on crux
+# (cprussin/dotfiles: config/machines/crux/gpu-usage.nix). The runner's own
+# PID namespace hides every process from `nvidia-smi pmon` here, so it reads
+# them in the host's and sums them by systemd unit. QEMU is the only process
+# on the card in this runner's unit.
+GPU_USAGE = "/run/gpu-usage/units.json"
+
+
+def own_unit():
+    with open("/proc/self/cgroup") as file:
+        for line in file:
+            if line.startswith("0::/system.slice/"):
+                return line[len("0::/system.slice/"):].split("/")[0].strip()
+    raise RuntimeError("this runner is in no system service")
+
+
+def gpu_usage():
+    """The usage file and this runner's entry in it, None before QEMU's
+    first context on the card."""
+    try:
+        with open(GPU_USAGE) as file:
+            usage = json.load(file)
+    except FileNotFoundError:
+        raise RuntimeError(f"no {GPU_USAGE}: is crux's gpu-usage service running?") from None
+    except PermissionError:
+        raise RuntimeError(
+            f"this runner may not read {GPU_USAGE}: only the gpu-usage group's (restart the runner after deploying it)"
+        ) from None
+    # It writes about once a second; older means it stopped or hangs.
+    if time.time() - usage["time"] > 30:
+        raise RuntimeError(f"{GPU_USAGE} is {time.time() - usage['time']:.0f} s old: is crux's gpu-usage service running?")
+    return usage, usage["units"].get(own_unit())
+
+
+CGROUPS = "/sys/fs/cgroup/system.slice"
+
+
+def cgroup_usec(unit):
+    """A system service's CPU so far, in microseconds; None once it's gone."""
+    try:
+        with open(f"{CGROUPS}/{unit}/cpu.stat") as file:
+            for line in file:
+                if line.startswith("usage_usec "):
+                    return int(line.split()[1])
+    except FileNotFoundError:
+        return None
+    raise RuntimeError(f"no usage_usec in {CGROUPS}/{unit}/cpu.stat")
+
+
+def host_load():
+    """Where crux's other work stands: every other system service's CPU
+    (the runners', the Nix daemon's, which builds for every runner, the
+    timers'), the runners' GPU totals, this
+    runner's own CPU, everyone's sessions' CPU, the rest of the card, and
+    the whole host's busy CPU time."""
+    # A scrub, resilver or trim of crux's pools works in kernel threads, in no
+    # service: `zpool status` says whether one is under way.
+    status = subprocess.run(
+        ["/run/current-system/sw/bin/zpool", "status", "-t"], capture_output=True, text=True, check=True
+    ).stdout
+    # Only which kind, never the line: a trim's line starts with the disk's
+    # name, its model and serial number.
+    zfs_busy = sorted(
+        {
+            kind
+            for kind, pattern in (
+                ("scrub", r"scrub in progress"),
+                ("resilver", r"resilver in progress"),
+                ("trim", r"% trimmed, started at|\(trimming\)"),
+            )
+            if re.search(pattern, status)
+        }
+    )
+    # Every counter below in one tight pass, nothing slow between them: a
+    # gap at one end and not the other would move CPU between them.
+    own = own_unit()
+    usage, _ = gpu_usage()
+    # The units' own counters next, right beside the slices' totals.
+    # Every system service, not only the runners: crux's own timers (its
+    # backups every 15 minutes, a ZFS scrub, Nix's garbage collection)
+    # run beside a night too.
+    others = sorted(
+        {os.path.basename(os.path.dirname(path)) for path in glob.glob(f"{CGROUPS}/*/cpu.stat")}
+        | {unit for unit in usage["units"] if unit.startswith("github-runner-domicile")}
+    )
+    units = {
+        unit: {
+            "cpuUsec": cgroup_usec(unit),
+            "smPercentSum": usage["units"].get(unit, {}).get("smPercentSum", 0),
+        }
+        for unit in others
+        if unit != own
+    }
+    with open("/proc/stat") as file:
+        fields = [int(field) for field in file.readline().split()[1:]]
+    # user nice system idle iowait irq softirq steal: everything but idle
+    # and iowait, in USER_HZ.
+    busy = sum(fields[:8]) - fields[3] - fields[4]
+    with open("/sys/fs/cgroup/user.slice/cpu.stat") as file:
+        user_usec = next(int(line.split()[1]) for line in file if line.startswith("usage_usec "))
+    # Every system service's together, those that came and went included
+    # (a parent cgroup keeps a removed child's use).
+    # This runner's (QEMU's) right beside the services' total it is part
+    # of: its use between two reads would count as a service that came
+    # and went.
+    own_usec = cgroup_usec(own)
+    with open(f"{CGROUPS}/cpu.stat") as file:
+        services_usec = next(int(line.split()[1]) for line in file if line.startswith("usage_usec "))
+    if own_usec is None:
+        raise RuntimeError(f"no {CGROUPS}/{own}/cpu.stat")
+    # Containers (crux's home automation), outside system.slice: counted
+    # with the always-on services.
+    try:
+        with open("/sys/fs/cgroup/machine.slice/cpu.stat") as file:
+            machines_usec = next(int(line.split()[1]) for line in file if line.startswith("usage_usec "))
+    except FileNotFoundError:
+        machines_usec = 0
+    return {
+        "zfsBusy": zfs_busy,
+        # crux stops its cameras for a night (dotfiles: benchmark-quiet.nix);
+        # one running means a deploy or a hand started them again.
+        "camerasRunning": os.path.isdir("/sys/fs/cgroup/system.slice/frigate.service"),
+        "epoch": usage["epoch"],
+        "samples": usage["samples"],
+        "hostBusySeconds": busy / os.sysconf("SC_CLK_TCK"),
+        "ownCpuUsec": own_usec,
+        # Everyone's sessions and user services: a person working on crux.
+        "userCpuUsec": user_usec,
+        "servicesCpuUsec": services_usec,
+        "machinesCpuUsec": machines_usec,
+        # Everything else on the card, unnamed (Frigate's decoders, a
+        # session): its shader cores' and its video engines' (encode,
+        # decode, JPEG) busy sums; None from a gpu-usage service too old to
+        # total them.
+        "othersSmPercentSum": usage["others"]["smPercentSum"] if "others" in usage else None,
+        "othersVideoPercentSum": usage["others"].get("videoPercentSum") if "others" in usage else None,
+        "sessionsSmPercentSum": usage["others"].get("sessionsSmPercentSum") if "others" in usage else None,
+        "units": units,
+        "seconds": time.monotonic(),
+    }
+
+
+# crux's always-on services, which serve its own network around the clock (a
+# camera recorder, home automation, photos, chat, DNS, the GPU sampler): they
+# run beside every desktop alike, so they aren't held to the summary's limit
+# on other work, only totaled (`alwaysOnCpuSeconds`) and tabled. Every other
+# service is held to it.
+ALWAYS_ON = re.compile(
+    r"^(frigate|go2rtc|podman-|zwave-js|home-assistant|immich|postgresql|redis|matrix-synapse|vaultwarden|nginx"
+    r"|coredns|vsftpd|cups|mosquitto|syncthing|gpu-usage|systemd-journald|systemd-udevd|systemd-logind"
+    r"|systemd-networkd|systemd-resolved|systemd-timesyncd|dbus|nscd|sshd|nvidia-persistenced|zfs-zed|wireguard"
+    r"|acpid|cron|tailscaled"
+    # A web service of the person's own, the kernel's network tuner (which
+    # follows every host connection, QEMU's among them), the UPS monitor and
+    # the NFS server's daemons.
+    r"|private|bpftune|pwrstatd|nfs-|nfsdcld|rpc-|rpcbind)"
+)
+# The services named in the results: the runners and the Nix daemon, held to
+# the limit by name. crux's other services are its owner's business: one
+# over the limit is listed by a public kind, or as "another service".
+NAMED = re.compile(r"^(github-runner-domicile[a-z-]*\.service|nix-daemon\.service)$")
+KINDS = [
+    (re.compile(r"^borgbackup-job-"), "a backup"),
+    (re.compile(r"^zfs-snapshot-"), "a ZFS snapshot"),
+    (re.compile(r"^(zfs-scrub|zpool-trim)"), "a ZFS scrub or trim"),
+    (re.compile(r"^fstrim"), "a filesystem trim"),
+    (re.compile(r"^nix-(gc|optim)"), "Nix's garbage collection"),
+    (re.compile(r"^bootstrap-chromium-tree"), "the Chromium tree's sync"),
+    (re.compile(r"^domicile-sandbox"), "the CI sandbox's upkeep"),
+]
+
+
+def service_kind(unit):
+    return next((kind for pattern, kind in KINDS if pattern.search(unit)), "another service")
+
+
+def host_load_since(start, end=None):
+    """The rest of crux's load from `start` to `end` (a `host_load()`, by
+    default now). A unit that started, stopped
+    or restarted in between (its counter reset) is listed in `changed`, its
+    use counted with the services that came and went."""
+    end = end if end is not None else host_load()
+    if start["epoch"] != end["epoch"]:
+        raise RuntimeError("crux's gpu-usage service restarted during a measurement")
+    units = {}
+    services = []
+    always_on = 0.0
+    other_services = 0.0
+    changed = []
+    present = 0.0
+    for unit in sorted(set(start["units"]) | set(end["units"])):
+        before, after = start["units"].get(unit), end["units"].get(unit)
+        cpu_before = before["cpuUsec"] if before else None
+        cpu_after = after["cpuUsec"] if after else None
+        if cpu_before is None and cpu_after is None:
+            continue
+        if cpu_before is None or cpu_after is None or cpu_after < cpu_before:
+            # Its use in the stretch is in comeAndGoneCpuSeconds.
+            changed.append(unit if NAMED.match(unit) else service_kind(unit))
+            continue
+        used = (cpu_after - cpu_before) / 1e6
+        present += used
+        if NAMED.match(unit):
+            units[unit] = {
+                "cpuSeconds": used,
+                "smPercentSum": (after["smPercentSum"] if after else 0) - (before["smPercentSum"] if before else 0),
+            }
+        elif ALWAYS_ON.match(unit):
+            always_on += used
+        else:
+            other_services += used
+            if used >= 0.05:
+                services.append({"kind": service_kind(unit), "cpuSeconds": used})
+    return {
+        # Any pool scrubbed, resilvered or trimmed at either end.
+        "zfsBusy": sorted(set(start["zfsBusy"]) | set(end["zfsBusy"])),
+        "camerasRunning": start["camerasRunning"] or end["camerasRunning"],
+        "seconds": end["seconds"] - start["seconds"],
+        "gpuSamples": end["samples"] - start["samples"],
+        "hostBusySeconds": end["hostBusySeconds"] - start["hostBusySeconds"],
+        "ownCpuSeconds": (end["ownCpuUsec"] - start["ownCpuUsec"]) / 1e6,
+        "userCpuSeconds": (end["userCpuUsec"] - start["userCpuUsec"]) / 1e6,
+        # Services that weren't there at both ends (a timer's job that ran
+        # between them, or one that started or stopped): all services' use
+        # but this runner's and those at both ends.
+        "comeAndGoneCpuSeconds": (
+            end["servicesCpuUsec"]
+            - start["servicesCpuUsec"]
+            - (end["ownCpuUsec"] - start["ownCpuUsec"])
+            - round(present * 1e6)
+        )
+        / 1e6,
+        "alwaysOnCpuSeconds": always_on + (end["machinesCpuUsec"] - start["machinesCpuUsec"]) / 1e6,
+        # Every other service with any use to speak of, by kind, and every
+        # other service's use, however small, together.
+        "services": services,
+        "otherServicesCpuSeconds": other_services,
+        "othersSmPercentSum": None
+        if start["othersSmPercentSum"] is None or end["othersSmPercentSum"] is None
+        else end["othersSmPercentSum"] - start["othersSmPercentSum"],
+        "othersVideoPercentSum": None
+        if start["othersVideoPercentSum"] is None or end["othersVideoPercentSum"] is None
+        else end["othersVideoPercentSum"] - start["othersVideoPercentSum"],
+        # Anyone's session on the card: a person at crux using it.
+        "sessionsSmPercentSum": None
+        if start["sessionsSmPercentSum"] is None or end["sessionsSmPercentSum"] is None
+        else end["sessionsSmPercentSum"] - start["sessionsSmPercentSum"],
+        "units": units,
+        # Services that started or stopped (not held against the night:
+        # their use is in comeAndGoneCpuSeconds), by kind.
+        "changed": sorted(changed),
+    }
 
 
 def host_sample(pid):
     """QEMU's CPU ticks and its share of the host's NVIDIA card."""
     with open(f"/proc/{pid}/stat") as file:
         fields = file.read().rsplit(")", 1)[1].split()
-    # pmon's columns vary by driver, so they're found by the header's names.
-    lines = subprocess.run(
-        [NVIDIA_SMI, "pmon", "-c", "1", "-s", "um"], check=True, capture_output=True, text=True
-    ).stdout.splitlines()
-    header = lines[0].lstrip("#").split()
-    rows = [dict(zip(header, line.split())) for line in lines if not line.startswith("#")]
-    mine = [row for row in rows if row.get("pid") == str(pid)]
-
-    def total(column):
-        return sum(int(row[column]) for row in mine if row.get(column, "-").isdigit())
-
+    _, mine = gpu_usage()
     return {
-        "gpuMib": total("fb"),
-        "gpuPercent": total("sm"),
+        "gpuMib": mine["fbMib"] if mine else 0,
+        "gpuPercent": mine["sm"] if mine else 0,
         # utime and stime, every thread's.
         "qemuTicks": int(fields[11]) + int(fields[12]),
         "seconds": time.monotonic(),
@@ -263,13 +917,37 @@ def screenshot(name):
     Taken in the session with the desktop's own tool: under virgl, QEMU's
     `screendump` has "no surface" to read. The console has no session.
     """
+    if DESKTOP["screenshot"] is None and DESKTOP["gpu"]:
+        # The console's text instead, which needs no surface.
+        path = f"/tmp/{name}.txt"
+        machine.succeed(f"setterm --dump 1 --file {path}")
+        machine.copy_from_machine(path)
+        return
     if DESKTOP["screenshot"] is None:
         machine.screenshot(name)
         return
     path = f"/tmp/{name}.png"
+    # The tool runs in a scope of its own, so whatever it leaves running
+    # (Spectacle can stay up after a shot), which the window would count as
+    # the desktop's, is stopped once the shot is taken, and logged.
+    unit = f"bench-shot-{name}.scope"
+    scope = ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}", "--"]
     # A tool that hangs fails the boot now, not at the driver's timeout.
-    machine.succeed(f"timeout 60 {session_command(DESKTOP['screenshot'] + [path])} 2>&1")
+    machine.succeed(f"timeout 60 {session_command(scope + DESKTOP['screenshot'] + [path])} 2>&1")
     machine.copy_from_machine(path)
+    machine.sleep(dt.timedelta(seconds=2))
+    left = machine.succeed(
+        session_command(
+            [
+                "sh",
+                "-c",
+                f"if systemctl --user is-active -q {unit}; then"
+                f" systemd-cgls --no-pager --user-unit {unit}; systemctl --user stop {unit}; fi",
+            ]
+        )
+    )
+    if left.strip():
+        print(f"screenshot {name}: stopped what the tool left running: {left.strip()}")
 
 
 # Animates a box on the page for 10 s and answers every frame's time.
@@ -288,25 +966,107 @@ ANIMATE = """new Promise((resolve) => {
   requestAnimationFrame(step);
 })"""
 
-# Times each key press from the event's own stamp to the frame after the
-# page painted its answer: a box that changes color.
+# Notes, on the wall clock in milliseconds, when the frame after each key
+# press had run: its answer, a box that changes color, is then in a frame.
+# Not from the event's own stamp: a Wayland client like Chromium stamps a
+# key when its compositor hands it over, which leaves the compositor's share
+# out, while Domicile's engine reads the kernel's stamp. The run times both
+# from the kernel's stamp instead (`key_presses`).
 LISTEN = """(() => {
   const box = document.createElement("div");
   box.style.cssText = "position:fixed;left:0;top:0;width:50px;height:50px;"
     + "background:#33c;z-index:2147483647";
   document.documentElement.append(box);
-  window.benchLags = [];
-  addEventListener("keydown", (event) => {
+  window.benchAnswered = [];
+  window.benchRepeats = 0;
+  const listener = (event) => {
+    // A key held long enough to repeat answers once, for its press: a
+    // repeat's later answer would count as more lag, and each desktop
+    // repeats on its own delay.
+    if (event.repeat) {
+      window.benchRepeats += 1;
+      return;
+    }
     box.style.background = box.style.background === "rgb(51, 51, 204)" ? "#3c3" : "#33c";
     requestAnimationFrame(() => {
       const channel = new MessageChannel();
-      channel.port1.onmessage = () => window.benchLags.push(performance.now() - event.timeStamp);
+      channel.port1.onmessage = () =>
+        window.benchAnswered.push([event.key, performance.timeOrigin + performance.now()]);
       channel.port2.postMessage(null);
     });
-  }, true);
+  };
+  addEventListener("keydown", listener, true);
+  // Taken away once the keys are in, so the page holds nothing of the test
+  // into the window.
+  window.benchStop = () => {
+    removeEventListener("keydown", listener, true);
+    box.remove();
+  };
 })()"""
 
-KEY_PRESSES = 20
+
+# A key's press as `evtest` prints it: the kernel's stamp, on the wall clock
+# (evdev's default for a reader that doesn't ask for another).
+PRESS = re.compile(r"^Event: time (\d+\.\d+), type 1 \(EV_KEY\), code \d+ \(KEY_(\w)\), value 1$")
+
+# The letters pressed, one each: a letter, not a modifier (five presses of
+# Shift turn on sticky keys on some desktops, and a function key past F12 is
+# a media key a desktop may bind; nothing on the page takes a letter typed
+# outside a field), and a different one each time, so each answer is matched
+# to its own press and a press the page never saw is counted as missed.
+KEYS = "abcdefghijklmnopqrst"
+
+
+def key_presses(log):
+    """Each letter's press and its kernel stamp in an `evtest` log, in
+    seconds, by letter."""
+    return {
+        match[2].lower(): float(match[1]) for line in log.splitlines() if (match := PRESS.match(line.strip()))
+    }
+
+
+def lags(presses, answered):
+    """Each answered letter's time from its own press to its answer, in
+    seconds."""
+    return [answer - presses[key] for key, answer in answered if key in presses]
+
+
+def current_modes():
+    """Each output's current mode, as `wayland-info` lists it, and its
+    refresh rate in Hz: the line before a mode's `flags: current`."""
+    listed = machine.succeed(session_command(["sh", "-c", "wayland-info -i wl_output"])).splitlines()
+    modes = [
+        (line.strip().rstrip(","), float(found.group(1)))
+        for line, flags in zip(listed, listed[1:])
+        if (found := re.search(r"refresh: ([0-9.]+) Hz", line)) and re.search(r"flags:.*\bcurrent\b", flags)
+    ]
+    if not modes:
+        raise RuntimeError(f"wayland-info lists no current mode: {listed}")
+    return modes
+
+
+def drawn_on_card():
+    """Which processes made a 3D context on the card since boot, from the
+    VM's trace of virtio-gpu's context creation (`bench-gpu-contexts` in
+    desktops.nix): a client drawing in software (pixman, llvmpipe) makes
+    none. Recorded for the desktop's own drawers, whatever the workload."""
+    trace = machine.succeed("cat /sys/kernel/tracing/trace")
+    if "virtio_gpu_cmd_queue" not in machine.succeed("cat /sys/kernel/tracing/set_event"):
+        raise RuntimeError("virtio-gpu's context creation isn't traced: bench-gpu-contexts didn't run")
+    tgids = set(re.findall(r"\(\s*(\d+)\)\s+\[\d+\]", trace))
+    for tgid in sorted(tgids, key=int):
+        status, name = machine.execute(f"cat /proc/{tgid}/comm")
+        CONTEXTS.append(name.strip() if status == 0 else "(exited)")
+    for pattern in DESKTOP["drawers"]:
+        pids = set(machine.execute(f"pgrep -u alice -f -- {shlex.quote(pattern)}")[1].split())
+        if not pids:
+            raise RuntimeError(f"no process matches {pattern}, which draws the desktop")
+        ON_CARD[pattern] = bool(pids & tgids)
+    if DESKTOP["engineBuild"] is not None:
+        # Domicile's engine composites the whole desktop, at rest too: what
+        # it does on the card, as each app's browser says it under load.
+        FEATURES["desktop"] = gpu_features(DESKTOP["browserDevtoolsPort"])
+    print(f"3D contexts on the card: {CONTEXTS}; drawers on it: {ON_CARD}")
 
 
 def smoothness():
@@ -319,57 +1079,537 @@ def smoothness():
         [front] = [target for target in browser_pages() if evaluate(target, "document.visibilityState") == "visible"]
         machine.succeed(f"bench-eval {shlex.quote(front['webSocketDebuggerUrl'])} --front")
         machine.succeed(session_command(DESKTOP["focusBrowser"]))
-        machine.sleep(1)
+        machine.sleep(dt.timedelta(seconds=1))
     states = [
         (target, evaluate(target, "[document.visibilityState, document.hasFocus()]"))
         for target in browser_pages()
     ]
     shown = [target for target, state in states if state == ["visible", True]]
     if len(shown) != 1:
-        found = [(target["url"].split("?")[0], state) for target, state in states]
+        found = [(re.split(r"[?#]", target["url"])[0], state) for target, state in states]
         raise RuntimeError(f"{len(shown)} browser pages show with the keyboard, not one: {found}")
     [target] = shown
     times = evaluate(target, ANIMATE)
     seconds = (times[-1] - times[0]) / 1000
     gaps = [later - earlier for earlier, later in zip(times, times[1:])]
     MEASURED["frameRate"] = round(len(gaps) / seconds, 1)
-    MEASURED["longFrames"] = round(sum(gap > 25 for gap in gaps) * 10 / seconds, 1)
-    if not DESKTOP["keyLag"]:
-        return
+    # Late: a callback at least one and a half of the output's refresh
+    # periods after the last, so at least one refresh went by without one.
+    # From the output's rate, not the page's own usual gap: a page held to
+    # every other refresh is late on every frame, not on none.
+    refreshes = {hz for _, hz in current_modes()}
+    if len(refreshes) != 1:
+        raise RuntimeError(f"the outputs refresh at {sorted(refreshes)}, not one rate")
+    [hz] = refreshes
+    if hz <= 0:
+        raise RuntimeError("the output says no refresh rate, so no frame can be called late")
+    period = 1000 / hz
+    MEASURED["longFrames"] = round(sum(gap >= period * 1.5 for gap in gaps) * 10 / seconds, 1)
+    RAW["frameTimesMs"] = times
+    RAW["refreshHz"] = hz
     evaluate(target, LISTEN)
-    for _ in range(KEY_PRESSES):
-        machine.send_key("shift")
-        time.sleep(0.3)
-    machine.sleep(1)
-    lags = evaluate(target, "window.benchLags")
-    if len(lags) < KEY_PRESSES * 3 // 4:
-        raise RuntimeError(f"the page saw {len(lags)} of {KEY_PRESSES} key presses")
-    MEASURED["inputLagMs"] = round(statistics.median(lags), 1)
-    MEASURED["inputLagP95Ms"] = round(statistics.quantiles(lags, n=20)[-1], 1)
-
-
-def gpu_busy(seconds):
-    """Reads QEMU's share of the card each second for `seconds`, in the
-    background: `measure()` collects the average."""
-    return subprocess.Popen(
-        [NVIDIA_SMI, "pmon", "-d", "1", "-c", str(seconds), "-s", "u"],
-        stdout=subprocess.PIPE,
-        text=True,
+    # The keyboard QEMU's `sendkey` types on: its virtio keyboard, which the
+    # NixOS test VM adds and QEMU puts first, not the PS/2 one. Read beside
+    # the desktop: no reader grabs it.
+    machine.succeed(
+        "device=$(awk '/^N: Name=\"QEMU Virtio Keyboard\"/ { found = 1 }"
+        " found && /^H: Handlers=/ { match($0, /event[0-9]+/); print substr($0, RSTART, RLENGTH); exit }'"
+        " /proc/bus/input/devices) && test -n \"$device\""
+        " && (stdbuf -oL evtest /dev/input/$device >/tmp/keys.log 2>&1 &)"
     )
+    machine.sleep(dt.timedelta(seconds=1))
+    for key in KEYS:
+        machine.send_key(key)
+        time.sleep(0.3)
+    machine.sleep(dt.timedelta(seconds=1))
+    machine.succeed("pkill -x evtest")
+    presses = key_presses(machine.succeed("cat /tmp/keys.log"))
+    if sorted(presses) != sorted(KEYS):
+        raise RuntimeError(f"the kernel saw {''.join(sorted(presses))}, not {KEYS}")
+    answered = [(key, answer / 1000) for key, answer in evaluate(target, "window.benchAnswered")]
+    RAW["keyRepeats"] = evaluate(target, "window.benchRepeats")
+    evaluate(target, "window.benchStop()")
+    seen = {key for key, _ in answered}
+    seen &= set(KEYS)
+    if len(seen) < len(KEYS) * 3 // 4:
+        raise RuntimeError(f"the page saw {len(seen)} of {len(KEYS)} key presses")
+    MEASURED["keysAnswered"] = len(seen)
+    RAW["keyPresses"] = presses
+    RAW["keyAnswers"] = answered
+    taken = [lag * 1000 for lag in lags(presses, answered)]
+    MEASURED["inputLagMs"] = round(statistics.median(taken), 1)
+    # Over the presses the page saw, within their range: a press it missed
+    # is in `keysAnswered`, beside this.
+    MEASURED["inputLagP95Ms"] = round(statistics.quantiles(taken, n=20, method="inclusive")[-1], 1)
 
 
-def gpu_busy_average(pmon, pid):
-    output, _ = pmon.communicate(timeout=60)
-    if pmon.returncode != 0:
-        raise RuntimeError(f"nvidia-smi pmon failed: {pmon.returncode}")
-    lines = output.splitlines()
-    header = lines[0].lstrip("#").split()
-    rows = [dict(zip(header, line.split())) for line in lines if not line.startswith("#")]
-    # A second in which QEMU drew nothing shows "-".
-    busy = [int(row["sm"]) if row["sm"].isdigit() else 0 for row in rows if row.get("pid") == str(pid)]
-    if not busy:
-        raise RuntimeError("pmon never listed QEMU")
-    return round(statistics.mean(busy), 1)
+# What a page draws WebGL with: the GPU's name, or SwiftShader in software.
+WEBGL_RENDERER = """(() => {
+  const gl = document.createElement("canvas").getContext("webgl");
+  if (!gl) return "no WebGL";
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  // Let it go now, so the context holds no GPU memory of its own into the
+  // window (initializing WebGL leaves some state in the GPU process).
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return renderer;
+})()"""
+
+# Domicile's Electron host's warnings and errors, from every log an app or the
+# desktop wrote and the journal at warning and above (off the journal the
+# host leaves its debug lines out), and the engine's word that an Electron
+# preload didn't compile, so its page ran without it: once each, Slack's
+# sign-in link masked and addresses' queries left off.
+HOST_WARNINGS = (
+    "{ cat /tmp/desktop.log /tmp/editor.log /tmp/slack*.log /tmp/browser-*.log;"
+    " journalctl -b -p warning -o cat; } 2>/dev/null"
+    " | grep -aE 'electron-host:|preload.* did not compile|preload stopped before"
+    "|runs on the engine without what its wrappers set'"
+    " | sed -E 's,slack://[^ ]*,slack://masked,g; s,magic-login/[^ ]*,magic-login/…,g; s,([A-Za-z][A-Za-z0-9+.-]*:(//|\\\\/\\\\/)[^ ?#]*)[?#][^ ]*,\\1,g' | sort -u | head -50 || true"
+)
+
+# The editor's processes, one line each, sorted (a Node service elsewhere
+# shows its Chromium type, node.mojom.NodeService): every one of alice's
+# processes whose command line runs from VSCodium's package (lib/vscode), labeled by its program and
+# Chromium type, or for bun, the script it runs.
+EDITOR_PROCESSES = (
+    "for dir in /proc/[0-9]*; do"
+    " grep -qE '^Uid:[[:space:]]+1000[[:space:]]' $dir/status 2>/dev/null || continue;"
+    " args=$(tr '\\0' ' ' <$dir/cmdline 2>/dev/null) || continue;"
+    " case $args in *vscodium*|*/lib/vscode/*) ;; *) continue;; esac;"
+    " name=$(cat $dir/comm 2>/dev/null) || continue;"
+    " type=$(grep -oE -- '--(type|utility-sub-type)=[^ ]*' <<<\"$args\" | tail -1 | cut -d= -f2 || true);"
+    " script=$(grep -oE '[^ /]+\\.(ts|js|mjs|cjs)( |$)' <<<\"$args\" | head -1 | tr -d ' ' || true);"
+    # Domicile's utility processes all run one script: each by the module
+    # it was forked with, as a Node service (Electron's utilityProcess).
+    " case $args in *utility-process-child.ts\\ *) rest=${args#*utility-process-child.ts };"
+    " module=${rest%% *}; script=\"node-service:${module##*/}\";; esac;"
+    " echo \"$name${type:+[$type]}${script:+ $script}\";"
+    " done | sort"
+)
+
+# Each program's package, from the processes' executables and the paths
+# in their command lines: which engine, Chromium, Slack and VSCodium, and
+# which compositor and desktop parts (sway's, Hyprland's, GNOME's, Plasma's,
+# Domicile's), each run had. A program started by name (`exec sway`) shows
+# by its executable.
+BINARIES = (
+    "{ for dir in /proc/[0-9]*; do [ \"$(stat -c %u $dir 2>/dev/null)\" = 1000 ] && readlink $dir/exe; done;"
+    " ps -u alice -o args=; } 2>/dev/null"
+    " | grep -oE '/nix/store/[a-z0-9]{32}-[^/ ]+' | sed 's,^/nix/store/[a-z0-9]*-,,'"
+    " | grep -E '^(domicile|manganese|chromium|slack|vscodium|electron|sway|hyprland|gnome-shell|mutter"
+    "|kwin|plasma-workspace|xwayland|bun-)' | sort -u || true"
+)
+
+
+# What a page shows and keeps animating: its visibility, and its running
+# CSS and Web Animations, which redraw it every frame.
+SHOWING = """[document.visibilityState,
+  document.getAnimations().filter((a) => a.playState === "running").length]"""
+
+
+def visible(target):
+    """Whether a page says it is visible: a frozen hidden page may not
+    answer at all, which counts as not visible rather than hanging."""
+    status, output = machine.execute(
+        f"timeout 10 bench-eval {shlex.quote(target['webSocketDebuggerUrl'])} {shlex.quote('document.visibilityState')}"
+    )
+    return status == 0 and json.loads(output) == "visible"
+
+
+def app_page(app):
+    """The page `app` shows: Slack's signed-in client, the browser's visible
+    page, the editor's workbench. None if it has none."""
+    found = {
+        "slack": slack_clients,
+        "browser": lambda: [t for t in browser_pages() if visible(t)],
+        "editor": lambda: pages(DESKTOP["editorDevtoolsPort"], lambda url: "workbench" in url),
+    }[app]()
+    return found[0] if found else None
+
+
+def gpu_features(port):
+    """What the browser with DevTools on `port` composites, rasters and
+    draws with, by chrome://gpu's feature status."""
+    browser = json.loads(machine.succeed(f"curl -sf http://127.0.0.1:{port}/json/version"))
+    status: dict[str, str] = json.loads(
+        machine.succeed(f"bench-eval {shlex.quote(browser['webSocketDebuggerUrl'])} --gpu")
+    )
+    return {feature: status.get(feature, "absent") for feature in GPU_FEATURES}
+
+
+def devtools_ports():
+    """The DevTools ports this workload's apps answer on, and on Domicile
+    its engine's, which holds the shell and every page, at rest too."""
+    ports = {DESKTOP[f"{app}DevtoolsPort"] for app in WORKLOADS[WORKLOAD]}
+    if DESKTOP["engineBuild"] is not None:
+        ports.add(DESKTOP["browserDevtoolsPort"])
+    return ports
+
+
+def port_holders(port):
+    """The processes listening on `port`."""
+    listening = machine.succeed(f"ss -Hltnp 'sport = :{port}' || true")
+    return sorted(set(re.findall(r"pid=(\d+)", listening)))
+
+
+def command_line(pid):
+    """Process `pid`'s whole command line, an argument each, uncut.
+    Chromium (and so Slack's, VSCodium's and Domicile's engine) writes its
+    own over its arguments as one line, the arguments joined by spaces
+    (`SetProcessTitleFromCommandLine`): split at the spaces again. No flag
+    the checks read holds a space."""
+    raw = base64.b64decode(machine.succeed(f"base64 -w0 /proc/{pid}/cmdline"))
+    line = raw.decode(errors="replace").rstrip("\0").split("\0")
+    return line[0].split(" ") if len(line) == 1 else line
+
+
+def kept(line):
+    """A command line as it is kept: Slack's sign-in link and workspace
+    masked. The checks read the line unmasked."""
+    return [masked(re.sub(r"magic-login/\S*", "magic-login/…", arg)) for arg in line]
+
+
+def last_copy(line, flag):
+    """The last argument in `line` that sets `flag`'s switch (all of it, up
+    to an `=`), or None."""
+    switch = flag.split("=")[0]
+    found = [arg for arg in line if arg == switch or arg.startswith(switch + "=")]
+    return found[-1] if found else None
+
+
+def command_lines():
+    """What each app ran with, as it ran: each DevTools port's holder's whole
+    command line (Chromium's, Slack's and VSCodium's main process; Domicile's
+    engine), and Domicile's Electron hosts'. Raises if a holder lacks a flag
+    the desktop gives it (`flags`), or an app's host one the run gives that
+    app (`hostFlags`), as a flag lost in a wrapper would leave
+    that app doing other work than the README says."""
+    found: dict[str, list[list[str]]] = {}
+    for port in sorted(devtools_ports()):
+        lines = [command_line(pid) for pid in port_holders(port)]
+        # On every holder, and as the last copy of its switch: Chromium
+        # takes a switch's last value, so a wrapper's later copy would win.
+        missing = [
+            flag
+            for flag in DESKTOP["flags"].get(str(port), [])
+            if not lines or not all(last_copy(line, flag) == flag for line in lines)
+        ]
+        if missing:
+            raise RuntimeError(f"what holds DevTools port {port} runs without {missing}: {[kept(line) for line in lines]}")
+        found[f"DevTools {port}"] = [kept(line) for line in lines]
+    hosts = machine.execute("pgrep -u alice -f 'app-runtimes/electron/src/main\\.ts'")[1].split()
+    lines = [command_line(pid) for pid in sorted(hosts)]
+    if lines:
+        found["Electron hosts"] = [kept(line) for line in lines]
+    if DESKTOP["engineBuild"] is None:
+        # Each app on Wayland, never Xwayland (sway and Hyprland run it):
+        # the platform each of its processes was started on, at least one
+        # of them saying, every one saying Wayland.
+        table = [line.split(None, 2) for line in machine.succeed("ps -u alice -o pid=,ppid=,args=").splitlines()]
+        parents = {row[0]: row[1] for row in table if len(row) >= 2}
+        args = {row[0]: row[2] if len(row) == 3 else "" for row in table}
+
+        def under(pid, root):
+            while pid in parents and pid != root:
+                pid = parents[pid]
+            return pid == root
+
+        for port in sorted(devtools_ports()):
+            for holder in port_holders(port):
+                platforms = sorted(
+                    {
+                        flag
+                        for pid in args
+                        if under(pid, holder)
+                        for flag in re.findall(r"--ozone-platform=[a-z0-9_]+", args[pid])
+                    }
+                )
+                if platforms != ["--ozone-platform=wayland"]:
+                    raise RuntimeError(f"what holds DevTools port {port} doesn't run on Wayland alone: {platforms}")
+                found.setdefault(f"ozone platforms {port}", []).append(platforms)
+    # On Domicile, each app's host must run with the flags the run gives it.
+    for app, want in DESKTOP["hostFlags"].items():
+        if app not in WORKLOADS[WORKLOAD]:
+            continue
+        mine = [line for line in lines if any(want["resources"] in arg for arg in line)]
+        if not any(all(last_copy(line, flag) == flag for flag in want["flags"]) for line in mine):
+            raise RuntimeError(f"no Electron host for {app} runs with {want['flags']}: {[kept(line) for line in mine]}")
+    return found
+
+
+def survivors():
+    """The processes that must live through the window, by role: each
+    DevTools port's browser (Chromium's, Slack's, VSCodium's main process;
+    Domicile's engine), every GPU process, the apps' Node side, the
+    desktop's drawers, its other parts (sway's bar, Plasma's shell) and
+    its compositor. A crash in the window would
+    otherwise leave less work measured."""
+    roles: dict[str, list[str]] = {}
+    for port in sorted(devtools_ports()):
+        roles[f"DevTools {port}"] = port_holders(port)
+    patterns = [
+        ("GPU processes", "--type=gpu-process"),
+        # The apps' Node side: Electron's Node services elsewhere (VSCodium's
+        # extension host, shared process, pty host), Domicile's Electron
+        # hosts and the utility processes they fork on bun.
+        (
+            "apps' Node processes",
+            "--utility-sub-type=node.mojom.NodeService|app-runtimes/electron/src/main\\.ts|utility-process-child"
+            "|domicile open --electron",
+        ),
+        # The browsers' network and storage services: a crash restarts them.
+        ("network services", "--utility-sub-type=network.mojom.NetworkService"),
+        ("storage services", "--utility-sub-type=storage.mojom.StorageService"),
+        *((drawer, drawer) for drawer in DESKTOP["drawers"]),
+        *((part, part) for part in DESKTOP["parts"]),
+        *([("compositor", DESKTOP["compositor"])] if DESKTOP["compositor"] is not None else []),
+    ]
+    for role, pattern in patterns:
+        roles[role] = sorted(machine.execute(f"pgrep -u alice -f -- {shlex.quote(pattern)}")[1].split())
+    # The desktop's own: none of them missing, or before and after would
+    # match with nothing running.
+    for role in [*DESKTOP["drawers"], *DESKTOP["parts"], *(["compositor"] if DESKTOP["compositor"] is not None else [])]:
+        if not roles[role]:
+            raise RuntimeError(f"no process matches {role}: the desktop isn't all running")
+    return roles
+
+
+def pages_now():
+    """Each app's page, and on Domicile the shell's, by its DevTools target
+    and the time its document began: a page that reloaded, or whose
+    renderer crashed and came back, has a new one."""
+    found = {app: app_page(app) for app in WORKLOADS[WORKLOAD]}
+    if "browser" in WORKLOADS[WORKLOAD]:
+        # The hidden pages too: one discarded or crashed is less work.
+        for target in browser_pages():
+            found[f"browser {re.split(r'[?#]', target['url'])[0][:60]}"] = target
+    if DESKTOP["engineBuild"] is not None:
+        shells = sorted(
+            pages(DESKTOP["browserDevtoolsPort"], lambda url: url.startswith("domicile://shell/")),
+            key=lambda target: target["id"],
+        )
+        if not shells:
+            raise RuntimeError("Domicile's shell has no DevTools target")
+        found["shell"] = shells[0]
+    def document(target):
+        # A frozen page may not answer: that is its state, not a hang.
+        status, output = machine.execute(
+            f"timeout 10 bench-eval {shlex.quote(target['webSocketDebuggerUrl'])}"
+            f" {shlex.quote('[performance.timeOrigin, document.wasDiscarded === true]')}"
+        )
+        return [target["id"], *(json.loads(output) if status == 0 else ["unreadable"])]
+
+    return {name: None if target is None else document(target) for name, target in found.items()}
+
+
+def drawing(when):
+    """That every app's shown page draws: enough animation frame callbacks
+    in a second, on every desktop alike. Each count is kept in `raw`, by
+    `when`: a page held to a lower rate (a throttle) shows there."""
+    counted = RAW.setdefault("framesInASecond", {})
+    assert isinstance(counted, dict)
+    counts = counted.setdefault(when, {})
+    for app in WORKLOADS[WORKLOAD]:
+        target = app_page(app)
+        frames = 0 if target is None else evaluate(target, FRAMES_IN_A_SECOND)
+        counts[app] = frames
+        if frames < DRAWING_FRAMES:
+            raise RuntimeError(f"{app}'s page ran {frames} animation frames in a second: it isn't drawing")
+    if DESKTOP["engineBuild"] is not None and not WORKLOADS[WORKLOAD]:
+        # At rest, Domicile's shell page: the other desktops' compositors
+        # have no page to ask.
+        [shell, *_] = sorted(
+            pages(DESKTOP["browserDevtoolsPort"], lambda url: url.startswith("domicile://shell/")),
+            key=lambda target: target["id"],
+        )
+        frames = evaluate(shell, FRAMES_IN_A_SECOND)
+        counts["shell"] = frames
+        if frames < DRAWING_FRAMES:
+            raise RuntimeError(f"the shell's page ran {frames} animation frames in a second: it isn't drawing")
+
+
+def still_running(before, documents):
+    """That the window ended with what it started with: the same processes
+    in each role, the same documents (none reloaded), every app's page still
+    loaded and on screen, and on a GPU run, each app's browser still on the
+    card as it was."""
+    after = survivors()
+    if after != before:
+        raise RuntimeError(f"processes changed over the window: before {before}, after {after}")
+    now = pages_now()
+    frozen = RAW.setdefault("hiddenUnreadable", [])
+    assert isinstance(frozen, list)
+    for name, document in list(now.items()):
+        earlier = documents.get(name)
+        # A hidden browser page that no longer answers, under the same
+        # DevTools target, was frozen: a state the browser chose, kept in
+        # `HIDDEN` and compared there, not a failed run.
+        if (
+            name.startswith("browser ")
+            and document is not None
+            and earlier is not None
+            and document[1:] == ["unreadable"]
+            and document[0] == earlier[0]
+        ):
+            frozen.append(name)
+            now[name] = earlier
+    if now != documents:
+        raise RuntimeError(f"a page reloaded or lost its renderer over the window: before {documents}, after {now}")
+    for app in WORKLOADS[WORKLOAD]:
+        target = app_page(app)
+        if target is None:
+            raise RuntimeError(f"{app} lost its page over the window")
+        if evaluate(target, "[document.visibilityState, document.readyState]") != ["visible", "complete"]:
+            raise RuntimeError(f"{app}'s page isn't loaded and on screen after the window")
+        if DESKTOP["gpu"] and gpu_features(DESKTOP[f"{app}DevtoolsPort"]) != FEATURES[app]:
+            raise RuntimeError(f"{app}'s browser changed what it draws with over the window: {FEATURES[app]}")
+    # Domicile's engine composites the whole desktop, every workload: the
+    # same on the card after the window as before it.
+    if DESKTOP["gpu"] and "desktop" in FEATURES:
+        if gpu_features(DESKTOP["browserDevtoolsPort"]) != FEATURES["desktop"]:
+            raise RuntimeError(f"Domicile's engine changed what it draws with over the window: {FEATURES['desktop']}")
+    print(f"after the window, still running: {after}")
+
+
+# Where VSCodium keeps its logs, the extension host's among them: 1.143
+# keeps them under XDG_STATE_HOME whatever --user-data-dir says, an older
+# one in its data directory.
+EDITOR_LOGS = "/home/alice/.local/state/VSCodium /home/alice/.local/share/bench/codium/logs /home/alice/.config/VSCodium/logs"
+
+
+def what_shows():
+    """Each page's visibility and running animations, in the log, and that
+    the browser shows the same page on every desktop: the first of
+    `pages`. A page that animates where another desktop shows a still one
+    is work the other desktop never does (Wikipedia's pulsing dot, shown
+    on the other desktops but not on Domicile's, 2026-12-09)."""
+    ports = {DESKTOP[port] for port in ("browserDevtoolsPort", "slackDevtoolsPort", "editorDevtoolsPort")}
+    # Every target, by type and origin only (a Slack path holds its
+    # sign-in link): what each renderer in the process table runs.
+    for port in sorted(ports):
+        for target in json.loads(cdp_targets(port)):
+            url = target.get("url", "")
+            origin = url.split("/")[:3] if "://" in url else [url]
+            print(masked(f"target {port} {target.get('type')}: {'/'.join(origin)}")[:100])
+    for port in sorted(ports):
+        for target in pages(port, lambda url: url.startswith(("http", "vscode-file:"))):
+            status, state = machine.execute(f"timeout 10 bench-eval {shlex.quote(target['webSocketDebuggerUrl'])} {shlex.quote(SHOWING)}")
+            page = re.sub(r"magic-login/\S*", "magic-login/…", re.split(r"[?#]", target["url"])[0])
+            print(masked_lines(f"page {page}: {state.strip() if status == 0 else 'unreadable'}", 300))
+    # Every app on screen, none hidden behind another and throttled for it,
+    # and how big each one's page is.
+    for app in WORKLOADS[WORKLOAD]:
+        target = app_page(app)
+        if target is None:
+            raise RuntimeError(f"{app} has no page to show")
+        visibility, width, height, ratio = evaluate(
+            target, "[document.visibilityState, innerWidth, innerHeight, devicePixelRatio]"
+        )
+        if visibility != "visible":
+            raise RuntimeError(f"{app}'s page is {visibility}, not on screen")
+        VIEWPORTS[app] = [width, height, ratio]
+        ANIMATIONS[app] = evaluate(target, SHOWING)[1]
+        DARK[app] = evaluate(target, "matchMedia('(prefers-color-scheme: dark)').matches")
+        REDUCED_MOTION[app] = evaluate(target, "matchMedia('(prefers-reduced-motion: reduce)').matches")
+        # Masked as the log is: each string by itself, as masked()'s
+        # source rule would eat the rest of a JSON text's line.
+        title, tabs = evaluate(target, CONTENT_SHOWN)
+        title, tabs = masked(title), [masked(tab) for tab in tabs]
+        if app == "slack":
+            # "<channel> - <workspace's display name> - Slack": the name
+            # masked, however it's spelled.
+            parts = title.split(" - ")
+            # "<name> - Slack" too.
+            title = " - ".join([*parts[:-2], "…", parts[-1]]) if len(parts) >= 2 else title
+        shown = json.dumps([title, tabs], ensure_ascii=False)
+        CONTENT[app] = json.loads(re.sub(re.escape(WORKSPACE), "…", shown, flags=re.I))
+        port = DESKTOP[f"{app}DevtoolsPort"]
+        version = json.loads(machine.succeed(f"curl -sf http://127.0.0.1:{port}/json/version"))
+        BROWSERS[app] = version.get("Browser", "unknown")
+        # Proof each app draws on the card on a GPU run: Chromium blocklists
+        # some GPUs and falls back to software, which a run would otherwise
+        # measure unawares.
+        # Only on the card: in software it would make each Chromium's GPU
+        # process start a context the window then holds.
+        if not DESKTOP["gpu"]:
+            continue
+        RENDERERS[app] = evaluate(target, WEBGL_RENDERER)
+        if re.search("swiftshader|llvmpipe|softpipe|software|no webgl", RENDERERS[app], re.I):
+            raise RuntimeError(f"{app} draws in software on a GPU run: {RENDERERS[app]}")
+        # WebGL on the card isn't the whole of it: a GPU process can still
+        # composite or raster pages in software. Each app's browser says
+        # what it does in hardware, as chrome://gpu does.
+        # Recorded, not raised on: the summary calls a run with any of them
+        # off the card unpublishable, and the other desktops' runs that night
+        # still say whether it's the card or one app.
+        FEATURES[app] = gpu_features(DESKTOP[f"{app}DevtoolsPort"])
+    print(f"viewports: {VIEWPORTS}; renderers: {RENDERERS}; features: {FEATURES}")
+    if "editor" in WORKLOADS[WORKLOAD]:
+        activated = machine.succeed(
+            f"grep -arhoE '_doActivateExtension [^ ,]+' {EDITOR_LOGS} 2>/dev/null | cut -d' ' -f2 | sort -u || true"
+        )
+        EXTENSIONS.extend(activated.split())
+        # Started isn't activated: one whose activation threw did less work.
+        failed = machine.succeed(
+            f"grep -arhoE 'Activating extension [^ ]+ failed' {EDITOR_LOGS} 2>/dev/null | cut -d' ' -f3 | sort -u || true"
+        )
+        EXTENSION_FAILURES.extend(failed.split())
+        print(f"editor extensions activated: {EXTENSIONS}; failed: {EXTENSION_FAILURES}")
+        if not EXTENSIONS:
+            raise RuntimeError("the editor's extension host activated no extension")
+    if DESKTOP["compositor"] is not None:
+        # Each output's mode and refresh: a frame rate is read against it.
+        OUTPUTS.extend(line for line, _ in current_modes())
+        print(f"outputs: {OUTPUTS}")
+    if "browser" not in WORKLOADS[WORKLOAD]:
+        return
+    shown = [t["url"] for t in browser_pages() if evaluate(t, "document.visibilityState") == "visible"]
+    if len(shown) != 1 or not shown[0].startswith(DESKTOP["pages"][0]):
+        raise RuntimeError(f"the browser shows {shown}, not {DESKTOP['pages'][0]}")
+
+
+def gpu_busy():
+    """Where the usage file's totals stand: `gpu_busy_average()` takes the
+    average from here."""
+    return gpu_usage()
+
+
+def gpu_busy_average(start, pid):
+    (before, mine_before), (after, mine_after) = start, gpu_usage()
+    if before["epoch"] != after["epoch"]:
+        raise RuntimeError("crux's gpu-usage service restarted during the window")
+    if mine_after is None:
+        # Why: the service lists a unit once it has a process with a
+        # context on the card, so QEMU missing from it most likely means
+        # virgl drew on something else. The GL libraries QEMU loaded say
+        # what.
+        with open(f"/proc/{pid}/maps") as file:
+            libraries = sorted(
+                {
+                    line.rsplit("/", 1)[-1].strip()
+                    for line in file
+                    if any(name in line for name in ("nvidia", "EGL", "GLX", "gbm", "mesa", "swrast", "dri"))
+                }
+            )
+        raise RuntimeError(
+            f"QEMU (pid {pid}) never had a context on the card; its GL libraries: {libraries};"
+            # Not the whole file: its `others` follow crux's cameras' work.
+            f" {after['samples']} samples, its own entry {mine_after}"
+        )
+    samples = after["samples"] - before["samples"]
+    if samples <= 0:
+        raise RuntimeError(f"crux's gpu-usage service took no sample in the window (samples {after['samples']})")
+    busy = mine_after["smPercentSum"] - (mine_before["smPercentSum"] if mine_before else 0)
+    # pmon prints "-" for a process's sm when the driver has no sample of it,
+    # which the service adds as 0: a card that never gives QEMU's would read
+    # idle for every desktop alike. An idle desktop may have none in its
+    # window, so the summary checks the whole night has some.
+    if "smSamples" not in mine_after:
+        raise RuntimeError("crux's gpu-usage service doesn't count its sm samples: deploy a newer one")
+    sm_samples = mine_after["smSamples"] - (mine_before.get("smSamples", 0) if mine_before else 0)
+    RAW["gpuBusy"] = {"smPercentSum": busy, "samples": samples, "smSamples": sm_samples}
+    return round(busy / samples, 1)
 
 
 def sample():
@@ -403,16 +1643,116 @@ def busiest(before, after, seconds):
     ]
 
 
+# The bytes eth0 has received and sent, summed: the apps' network traffic.
+NETWORK_BYTES = "awk '$1 == \"eth0:\" { print $2 + $10 }' /proc/net/dev"
+
+
+def focused():
+    """The apps whose page has the keyboard, by name."""
+    return [
+        app
+        for app in WORKLOADS[WORKLOAD]
+        if (target := app_page(app)) is not None and evaluate(target, "document.hasFocus()")
+    ]
+
+
 def measure():
-    pmon = gpu_busy(WINDOW_SECONDS) if DESKTOP["gpu"] else None
-    start, before = time.monotonic(), thread_ticks()
+    drawing("before")
+    FOCUS["before"] = focused()
+    alive = survivors()
+    documents = pages_now()
+    print(f"before the window, running: {alive}; documents: {documents}")
+    if "browser" in WORKLOADS[WORKLOAD]:
+        for target in browser_pages():
+            evaluate(target, WATCH_FREEZE)
+    machine.succeed("rm -f /tmp/work-stop /tmp/work-stop-ready-*")
+    targets = {app: app_page(app) for app in WORKLOADS[WORKLOAD]}
+    # The thread walk takes seconds, longer with more threads, so it goes
+    # outside the window, and the network and GPU readings sit right beside
+    # the window's first and last samples: every desktop's window is as long.
+    harness = "/sys/fs/cgroup" + machine.succeed("cut -d: -f3 /proc/self/cgroup").strip()
+    # Timed from the middle of the first walk to the middle of the second,
+    # as each walk's reads fall about midway.
+    walked = time.monotonic()
+    before = thread_ticks()
+    start = time.monotonic()
+    walked = (walked + start) / 2
+    # Each app's page's work over the window, read by a DevTools session
+    # held across it, the same on every desktop, scaled to the window's
+    # length by the seconds each read over.
+    readers = {}
+    for app, target in targets.items():
+        assert target is not None
+        readers[app] = machine.succeed(
+            f"bench-eval {shlex.quote(target['webSocketDebuggerUrl'])} --work /tmp/work-stop"
+            f" >/tmp/work-{app}.json 2>/tmp/work-{app}.err & echo $!"
+        ).strip()
+    # Each reader connected and enabled before the window, so their start
+    # isn't in it.
+    for reader in readers.values():
+        machine.wait_until_succeeds(f"test -e /tmp/work-stop-ready-{reader}", timeout=dt.timedelta(seconds=60))
+    gpu_start = gpu_busy() if DESKTOP["gpu"] else None
+    load_start = host_load() if DESKTOP["gpu"] else None
+    network = int(machine.succeed(NETWORK_BYTES))
+    uptime = float(machine.succeed("cut -d' ' -f1 /proc/uptime"))
+    harness_usec = int(machine.succeed(f"awk '$1 == \"usage_usec\" {{ print $2 }}' {harness}/cpu.stat"))
     samples = [sample()]
     for _ in range(WINDOW_SECONDS // INTERVAL_SECONDS):
-        machine.sleep(INTERVAL_SECONDS)
+        machine.sleep(dt.timedelta(seconds=INTERVAL_SECONDS))
         samples.append(sample())
-    threads = busiest(before, thread_ticks(), time.monotonic() - start)
-    if pmon is not None:
-        MEASURED["gpuBusyPercent"] = gpu_busy_average(pmon, qemu_pid())
+    received = int(machine.succeed(NETWORK_BYTES)) - network
+    elapsed = float(machine.succeed("cut -d' ' -f1 /proc/uptime")) - uptime
+    harness_used = int(machine.succeed(f"awk '$1 == \"usage_usec\" {{ print $2 }}' {harness}/cpu.stat")) - harness_usec
+    HARNESS["cpuPercent"] = round(harness_used / 1e6 / elapsed * 100, 2)
+    # While the page-work readers still run, as they did in the window.
+    HARNESS["pssMib"] = round(
+        int(
+            machine.succeed(
+                f"for pid in $(cat {harness}/cgroup.procs); do"
+                " awk '/^Pss:/ { print $2 }' /proc/$pid/smaps_rollup 2>/dev/null || true; done"
+                " | awk '{ sum += $1 } END { print sum + 0 }'"
+            )
+        )
+        / 1024,
+        1,
+    )
+    machine.succeed("touch /tmp/work-stop")
+    WINDOW["guestSeconds"] = round(elapsed, 1)
+    # Per WINDOW_SECONDS of the guest's time: the samples' own reads make
+    # each desktop's window a little longer than that, by its processes.
+    MEASURED["networkMib"] = round(received / 2**20 * WINDOW_SECONDS / elapsed, 1)
+    RAW["network"] = {"bytes": received, "seconds": elapsed}
+    if load_start is not None:
+        OTHER_LOAD.update(host_load_since(load_start))
+    if gpu_start is not None:
+        MEASURED["gpuBusyPercent"] = gpu_busy_average(gpu_start, qemu_pid())
+    walking = time.monotonic()
+    after = thread_ticks()
+    seconds = (walking + time.monotonic()) / 2 - walked
+    threads = busiest(before, after, seconds)
+    for app, reader in readers.items():
+        machine.wait_until_succeeds(f"! kill -0 {reader} 2>/dev/null", timeout=dt.timedelta(seconds=60))
+        work = machine.succeed(f"cat /tmp/work-{app}.json")
+        if not work.strip():
+            raise RuntimeError(f"{app}'s page's work wasn't read: {machine.succeed(f'cat /tmp/work-{app}.err')}")
+        read = json.loads(work)
+        seconds = read.pop("seconds")
+        PAGE_WORK[app] = {name: round(value * WINDOW_SECONDS / seconds, 3) for name, value in read.items()}
+        # Unscaled, with the seconds the reader read over.
+        unscaled = RAW.setdefault("pageWork", {})
+        assert isinstance(unscaled, dict)
+        unscaled[app] = {"seconds": seconds, **read}
+    FOCUS["after"] = focused()
+    print(f"focus: {FOCUS}")
+    if "browser" in WORKLOADS[WORKLOAD]:
+        for target in browser_pages():
+            # A frozen page may not answer: that is its state too.
+            status, state = machine.execute(
+                f"timeout 10 bench-eval {shlex.quote(target['webSocketDebuggerUrl'])} {shlex.quote(PAGE_STATE)}"
+            )
+            HIDDEN[re.split(r"[?#]", target["url"])[0][:60]] = json.loads(state) if status == 0 else "unreadable"
+    still_running(alive, documents)
+    drawing("after")
     return samples, threads
 
 
@@ -446,9 +1786,9 @@ def overview_trace():
         shell("workspace", str(workspace))
         for page in (2 * workspace - 2, 2 * workspace - 1):
             machine.succeed(session_command(["domicile", "open", f"file:///tmp/pages/{page}.html"]))
-            machine.sleep(3)
+            machine.sleep(dt.timedelta(seconds=3))
     shell("workspace", "1")
-    machine.sleep(30)
+    machine.sleep(dt.timedelta(seconds=30))
     print(machine.succeed(session_command(["domicile", "list-windows"])))
     print(shell("get-workspaces"))
     # It waits 31 s for the engine's processes to attach, then records.
@@ -472,14 +1812,14 @@ def overview_trace():
             f"bench-eval {address} --profile 14 >/tmp/shell.cpuprofile 2>/tmp/profile.log"
             " & echo $! >/tmp/profile.pid"
         )
-    machine.sleep(3)
+    machine.sleep(dt.timedelta(seconds=3))
     actions = []
     started = time.monotonic()
     for _ in range(OVERVIEW_CYCLES):
         for action in ("show", "hide"):
             actions.append({"action": action, "seconds": round(time.monotonic() - started, 3)})
             shell("overview", action)
-            machine.sleep(3)
+            machine.sleep(dt.timedelta(seconds=3))
     machine.wait_until_succeeds("! kill -0 $(cat /tmp/trace.pid)", timeout=dt.timedelta(seconds=recording + 60))
     print(machine.succeed("cat /tmp/trace.log; ls -la /tmp/overview.pftrace"))
     machine.copy_from_machine("/tmp/overview.pftrace")
@@ -489,66 +1829,177 @@ def overview_trace():
         machine.copy_from_machine("/tmp/shell.cpuprofile")
     # Proof of what it drew: the overview open, after the trace.
     shell("overview", "show")
-    machine.sleep(3)
+    machine.sleep(dt.timedelta(seconds=3))
     screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-open")
     shell("overview", "hide")
     with open(RESULT.replace(".run.json", ".overview.json"), "w") as file:
         json.dump({"actions": actions}, file, indent=2)
 
 
+if DESKTOP["gpu"] and DESKTOP["engineBuild"] == "checked":
+    # DCHECKs and no PGO: what a GPU run publishes would understate Domicile.
+    raise RuntimeError("the engine is the checked build, not the official one: wait for engine-release")
+
 machine.start()
 try:
     the_desktop_is_up()
-    machine.sleep(SETTLE_SECONDS)
+    up_ticks()
+    machine.sleep(dt.timedelta(seconds=SETTLE_SECONDS))
     if WORKLOAD == "overview":
         overview_trace()
     else:
         for app in WORKLOADS[WORKLOAD]:
-            STARTS[app]()
+            if app == "slack":
+                fresh_slack_link()
+            timed_step(f"launch {app}", STARTS[app])
+        if WORKLOADS[WORKLOAD] and DESKTOP["arrange"] is not None:
+            # Side by side, as the tiling desktops lay them out.
+            arrange()
         if WORKLOADS[WORKLOAD]:
-            machine.sleep(SETTLE_SECONDS)
-        if WORKLOAD == "rest":
-            # Everything the VM has: the desktop and the same apps on each.
-            MEASURED["storeMib"] = int(machine.succeed("du -sm /nix/store").split()[0])
+            machine.sleep(dt.timedelta(seconds=SETTLE_SECONDS))
         if WORKLOAD == "chat-and-web":
             # Before the window, so its work isn't measured.
-            smoothness()
+            timed_step("smoothness and keys", smoothness)
         if DESKTOP["gpu"]:
+            drawn_on_card()
             # Proof the desktop draws on the card and not in software: the
             # guest's GL renderer, and the engines' GPU processes' flags.
             print(machine.execute("eglinfo -B -p surfaceless 2>&1 | grep -i renderer")[1])
             print(machine.execute("ps -u alice -o args= | grep -- --type=gpu-process | grep -o -- '--use-[^ ]*\\|--disable-gpu[^ ]*\\|--ozone-platform=[^ ]*' | sort | uniq -c")[1])
+        what_shows()
+        if DESKTOP["engineBuild"] is not None:
+            # Domicile's engine, at rest too: the Chromium it runs on.
+            version = json.loads(
+                machine.succeed(f"curl -sf http://127.0.0.1:{DESKTOP['browserDevtoolsPort']}/json/version")
+            )
+            BROWSERS["engine"] = version.get("Browser", "unknown")
         if DESKTOP["split"] is not None:
             # Proof of the layout: each group and the windows in it.
-            print(machine.succeed(session_command(["domicile", "send-shell", "get-tree"])))
+            print(masked(machine.succeed(session_command(["domicile", "send-shell", "get-tree"]))))
+        # Before the window: a run whose apps lost a flag stops here.
+        command_lines_now = command_lines()
         screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}")
-        # Let the screenshot's own work finish before measuring.
-        machine.sleep(INTERVAL_SECONDS)
+        # Let the screenshot's own work finish before measuring: on Plasma
+        # it's Spectacle, a whole app.
+        machine.sleep(dt.timedelta(seconds=SCREENSHOT_SETTLE_SECONDS))
         samples, threads = measure()
+        # The biggest programs as the window ended, before the end
+        # screenshot's own work.
+        top = json.loads(machine.succeed("bench-top"))
         screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-end")
+        if WORKLOAD == "rest":
+            # Everything the VM has: the desktop and the same apps on each.
+            # After the window: the scan fills the kernel's caches.
+            MEASURED["storeMib"] = int(machine.succeed("du -sm /nix/store").split()[0])
         result = {
             "cores": int(machine.succeed("nproc").strip()),
+            # What ran it and when: runs of different desktops are compared
+            # only on the same CPU, and a run's time shows where in a long
+            # night it fell.
+            "binaries": machine.succeed(BINARIES).split(),
+            # What Domicile's Electron host said an app reached for and it
+            # doesn't have, or failed at: work the app may have skipped.
+            "hostWarnings": list(dict.fromkeys(masked_lines(machine.succeed(HOST_WARNINGS), 300))),
+            "cpu": machine.succeed("grep -m1 '^model name' /proc/cpuinfo | cut -d: -f2-").strip(),
+            "engineBuild": DESKTOP["engineBuild"],
+            "extensions": EXTENSIONS,
+            "extensionFailures": EXTENSION_FAILURES,
+            # The guest's clock source: each clock read's cost depends on it.
+            "clocksource": machine.succeed(
+                "cat /sys/devices/system/clocksource/clocksource0/current_clocksource"
+            ).strip(),
+            # Whether the guest's clock reads skip the system call: the
+            # sources it could use, and the kernel's word on the TSC and
+            # kvm-clock (a stable TSC lets the vDSO read kvm-clock).
+            # Clock reads that left the vDSO for a system call, in one
+            # `date`: 0 when the guest's clock source reads without one.
+            "clockSyscalls": int(
+                machine.succeed(
+                    "strace -f -qq -e trace=clock_gettime,clock_gettime64,gettimeofday -o /tmp/clock-calls date >/dev/null"
+                    " && { grep -cE '^([0-9]+ +)?(clock_gettime|gettimeofday)' /tmp/clock-calls || true; }"
+                ).strip()
+            ),
+            "clockDetail": {
+                "available": machine.succeed(
+                    "cat /sys/devices/system/clocksource/clocksource0/available_clocksource"
+                ).split(),
+                "kernel": machine.succeed("dmesg | grep -iE 'tsc|kvm-clock|clocksource' | cut -c1-200 | head -30 || true")
+                .strip()
+                .splitlines(),
+            },
+            # The editor's processes, by program and Chromium type or bun
+            # script: its extension host and any helper an extension started.
+            "editorProcesses": machine.succeed(EDITOR_PROCESSES).splitlines()
+            if "editor" in WORKLOADS[WORKLOAD]
+            else [],
+            "focus": FOCUS,
+            # Which attempt of the workflow's run: results from two attempts
+            # aren't one night's comparison.
+            **({"attempt": int(os.environ["GITHUB_RUN_ATTEMPT"])} if "GITHUB_RUN_ATTEMPT" in os.environ else {}),
+            **({"workflowRun": int(os.environ["GITHUB_RUN_ID"])} if "GITHUB_RUN_ID" in os.environ else {}),
+            # The commit the run's code came from.
+            **({"commit": os.environ["GITHUB_SHA"]} if "GITHUB_SHA" in os.environ else {}),
+            # The branch or tag the workflow ran from: only main's nights count.
+            **({"ref": os.environ["GITHUB_REF"]} if "GITHUB_REF" in os.environ else {}),
+            # The workflow's run number, one more each dispatch: a gap in the
+            # published nights' numbers shows a run that isn't among them.
+            **({"runNumber": int(os.environ["GITHUB_RUN_NUMBER"])} if "GITHUB_RUN_NUMBER" in os.environ else {}),
+            "finishedAt": machine.succeed("date -u +%Y-%m-%dT%H:%M:%SZ").strip(),
+            "outputs": OUTPUTS,
+            "renderers": RENDERERS,
+            "gpuFeatures": FEATURES,
+            **({"drawnOnCard": ON_CARD, "gpuContexts": CONTEXTS} if DESKTOP["gpu"] else {}),
+            "retried": RETRIED,
+            "reread": REREAD,
+            "upTicks": UP_TICKS,
+            "stepTicks": STEP_TICKS,
+            "stepHarness": STEP_HARNESS,
+            "otherLoad": {"window": OTHER_LOAD, "steps": OTHER_LOAD_STEPS} if DESKTOP["gpu"] else None,
+            "raw": RAW,
+            "window": WINDOW,
+            "harness": HARNESS,
+            "browsers": BROWSERS,
+            "animations": ANIMATIONS,
+            "dark": DARK,
+            "reducedMotion": REDUCED_MOTION,
+            "content": CONTENT,
+            "pageWork": PAGE_WORK,
+            "browserPages": HIDDEN,
+            # Domicile's word that a page stalled or a part restarted.
+            "stalls": list(dict.fromkeys(masked_lines(machine.succeed(STALLS), 300))),
+            # The run's own timings, which the environment can change.
+            "settings": {
+                "settleSeconds": SETTLE_SECONDS,
+                "windowSeconds": WINDOW_SECONDS,
+                "intervalSeconds": INTERVAL_SECONDS,
+            },
+            "viewports": VIEWPORTS,
+            "windows": WINDOWS,
             "desktop": DESKTOP["name"],
             "measures": MEASURED,
             **({"hostTicksPerSecond": os.sysconf("SC_CLK_TCK")} if DESKTOP["gpu"] else {}),
-            "processes": machine.succeed(PROCESSES),
+            "processes": "\n".join(masked_lines(machine.succeed(PROCESSES), 200)),
+            # Every app's flags as it ran, which `processes` cuts short.
+            "commandLines": command_lines_now,
             "run": RUN,
             "samples": samples,
             "threads": threads,
-            "top": json.loads(machine.succeed("bench-top")),
+            "top": top,
             "workload": WORKLOAD,
         }
         with open(RESULT, "w") as file:
             json.dump(result, file, indent=2)
-        # The run in the job's log too, readable without the artifact.
-        print(f"result: {json.dumps({**result, 'processes': None})}")
+        # The run in the job's log too, readable without the artifact; not
+        # on crux, whose numbers nobody sees before the night is signed and
+        # released whole.
+        if not DESKTOP["gpu"]:
+            print(f"result: {json.dumps({**result, 'processes': None})}")
 except Exception:
     # The failure first: a failing step below would hide it.
     traceback.print_exc()
-    print(f"DevTools pages: {cdp_urls()}")
+    print(masked(f"DevTools pages: {cdp_urls()}"))
     # Why a Slack page stalled: what it logged, errors and warnings only, with
     # the workspace's name masked (GitHub masks secrets in the log too).
-    workspace = os.environ.get("BENCH_SLACK_WORKSPACE") or "\0"
     for port in (9222, 9223, 9224):
         for target in json.loads(cdp_targets(port)):
             url = target.get("url", "")
@@ -562,12 +2013,12 @@ except Exception:
                     )
                 )
                 print(f"== editor page {url.split('/')[-1]}: {shown if status == 0 else 'unreadable'}")
-                print(machine.execute(f"bench-console '{target['webSocketDebuggerUrl']}'")[1])
+                print("\n".join(masked_lines(machine.execute(f"bench-console '{target['webSocketDebuggerUrl']}'")[1], 300)))
             if "slack.com" in url and "webSocketDebuggerUrl" in target:
-                page = target["url"].split("?")[0]
+                page = re.split(r"[?#]", target["url"])[0]
                 logged = machine.execute(f"bench-console '{target['webSocketDebuggerUrl']}'")[1]
-                print(f"== console of {page}".replace(workspace, "…"))
-                print(logged.replace(workspace, "…"))
+                print(masked(re.sub(r"magic-login/\S*", "magic-login/…", f"== console of {page}")))
+                print("\n".join(masked_lines(re.sub(r"magic-login/\S*", "magic-login/…", logged), 300)))
     for command in [
         "dmesg | grep -iE 'virgl|drm|gpu' | tail -10",
         "ls -la /tmp/*.log",
@@ -576,11 +2027,21 @@ except Exception:
         "ls -la /home/alice/.local/share/bench/slack /home/alice/.config/Slack",
         # A link left here is one Slack's first instance never read.
         "ls -la /home/alice/.config/Slack/DomicileSingletonInbox",
-        "for log in /tmp/*.log; do echo \"== $log\"; tail -20 \"$log\" | sed 's,magic-login/[^ ]*,magic-login/…,' | cut -c1-200; done",
+        # Only lines shaped like log lines (Chromium's "[pid:…]", a
+        # bracketed tag, an error's name or its stack's "at …", Domicile's
+        # Electron host's "electron-host: …"), each cut short once masked
+        # (masked_lines: cut first, a name could escape its mask): an uncaught
+        # error's preview of the source line that threw (Node's, Bun's)
+        # would put an app's own bundled code in the public log. A log with
+        # no such line goes on to the next: the driver runs commands under
+        # `set -euo pipefail`, where grep's miss ended the listing after its
+        # first log (2026-12-12). Printable bytes only, so a stray byte
+        # can't break the driver's decoding of the output.
+        "for log in /tmp/*.log; do echo \"== $log\"; { grep -aE '^\\[|^[A-Za-z]*Error:|^ +at |^(<[0-7]>)?electron-host: ' \"$log\" || true; } | tr -c '[:print:]\\t\\n' ' ' | tail -30 | sed 's,slack://[^ ]*,slack://masked,g; s,magic-login/[^ ]*,magic-login/…,g'; done",
         PROCESSES,
     ]:
         print(f"$ {command}")
-        print(machine.execute(f"{command} 2>&1")[1])
+        print("\n".join(masked_lines(machine.execute(f"{command} 2>&1")[1], 200)))
     screenshot(f"{DESKTOP['name']}-{WORKLOAD}-{RUN}-failed")
     raise
 finally:

@@ -514,7 +514,10 @@ The engine hides the pointer by two keys, which applications do not read:
 
 In manganese:
 
-- `accent_color` replaces the `accent` token in both themes.
+- `accent_color` replaces the `accent` token in both themes, over the
+  `theme` option's.
+- `shell_options.theme` overrides any other token: colors, radii, spacing.
+  See [Theming](guidelines/STYLING.md#theming).
 - `contrast: "high"` draws text at the palette's ends and darkens borders and
   muted text.
 - `reduced_motion` runs every animation and transition once at the shortest

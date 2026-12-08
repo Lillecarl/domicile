@@ -1,0 +1,5 @@
+{
+  "input": {
+    "pointers": [{ "device": "test touchscreen", "display": "Virtual-1" }]
+  }
+}

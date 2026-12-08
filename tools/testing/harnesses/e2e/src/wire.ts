@@ -541,6 +541,10 @@ export const emulatedInputSchema = z.union([
     kind: z.literal("focus"),
     window: z.string(),
   }),
+  z.object({
+    kind: z.literal("hold"),
+    window: z.string(),
+  }),
 ]);
 
 /**
@@ -1072,6 +1076,15 @@ export const fileChooserAnswerSchema = z.object({
   paths: z.array(z.string()),
 });
 
+/** The microphone the shell's own screen recording records. */
+export const recordMicrophoneSchema = z.object({
+  node: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  own_track: z.boolean(),
+});
+
 /** IPP's `print-color-mode`, as far as a dialog offers it. */
 export const colorModeSchema = z.enum(["color", "monochrome"]);
 
@@ -1152,6 +1165,9 @@ export const portalAnswerSchema = z.union([
   }),
   z.object({
     kind: z.literal("screen_cast"),
+    microphone: recordMicrophoneSchema
+      .nullish()
+      .transform((value) => value ?? undefined),
     sources: z.array(castPickSchema),
   }),
   z.object({

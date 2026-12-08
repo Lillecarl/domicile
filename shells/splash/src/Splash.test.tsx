@@ -92,7 +92,7 @@ describe(Splash, () => {
     expect(
       screen.getAllByText("src/shell.ts: no Shell export")[0],
     ).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(document, { key: "Enter" });
     expect(fake.calls).toContainEqual(["spawn", ["kill", "-TERM", "42"]]);
   });
 
@@ -143,7 +143,7 @@ describe(Splash, () => {
   it("logs out on nothing while the build runs", () => {
     const { fake, report } = splash();
     report(Progress.Bundling());
-    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(document, { key: "Enter" });
     expect(fake.calls.filter(([call]) => call === "spawn")).toEqual([]);
   });
 });

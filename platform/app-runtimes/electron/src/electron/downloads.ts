@@ -168,8 +168,9 @@ export class DownloadItem extends EventEmitter {
     return this.#link.progress?.mime_type ?? this.#link.details.mime_type;
   }
 
+  /** The name the download suggests, as Electron's: never the save path's. */
   getFilename() {
-    return this.#link.progress?.filename ?? this.#link.details.filename;
+    return this.#link.details.filename;
   }
 
   hasUserGesture() {

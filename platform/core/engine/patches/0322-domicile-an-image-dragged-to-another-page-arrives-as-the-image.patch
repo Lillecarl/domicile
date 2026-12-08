@@ -1,0 +1,193 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: an image dragged to another page arrives as the
+ image
+
+Dragging an image from one <webview> into another, or into an Electron
+window, dropped only its link: a site taking image files (an image
+search, Google Messages, Claude) got nothing it could use.
+
+- <webview>s and Electron windows are guests of the shell's page, so
+  every drag between them starts and ends in the shell's
+  WebContentsViewAura. Its drag security info then withheld the
+  image's bytes from any target unless the source frame could read
+  the image, a rule meant only for the page the drag started in
+  (crbug.com/1264873). Most images on a site are cross-origin.
+- PrepareDropData() now always reads the image. Once the target is
+  found, DropImageIfInaccessible() takes it back out unless
+  IsImageAccessibleTo(target) allows it: a drag between a guest and
+  another page crosses pages, as IsValidDragTarget() already treats it,
+  and gets the image as a tab gets one dragged from another tab
+  (components/domicile/browser/dropped_image.h).
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ .../web_contents/web_contents_view_aura.cc    | 57 ++++++++++++-------
+ .../web_contents/web_contents_view_aura.h     |  5 ++
+ .../web_contents_view_drag_security_info.cc   | 16 ++++++
+ .../web_contents_view_drag_security_info.h    |  7 +++
+ 4 files changed, 63 insertions(+), 22 deletions(-)
+
+diff --git a/content/browser/web_contents/web_contents_view_aura.cc b/content/browser/web_contents/web_contents_view_aura.cc
+index 13835a9..46f51b4 100644
+--- a/content/browser/web_contents/web_contents_view_aura.cc
++++ b/content/browser/web_contents/web_contents_view_aura.cc
+@@ -749,6 +749,20 @@ void WebContentsViewAura::SetDelegateForTesting(
+ ////////////////////////////////////////////////////////////////////////////////
+ // WebContentsViewAura, private:
+ 
++// DOMICILE: AN IMAGE DRAGGED TO ANOTHER PAGE. Takes the image PrepareDropData()
++// gave `drop_data` back out if `target_rwh` may not have it.
++void WebContentsViewAura::DropImageIfInaccessible(
++    DropData* drop_data,
++    RenderWidgetHostImpl* target_rwh) const {
++  if (drag_security_info_.IsImageAccessibleTo(target_rwh)) {
++    return;
++  }
++  drop_data->file_contents.clear();
++  drop_data->file_contents_image_accessible = false;
++  drop_data->file_contents_source_url = GURL();
++  drop_data->file_contents_filename_extension.clear();
++}
++
+ void WebContentsViewAura::PrepareDropData(
+     DropData* drop_data,
+     const ui::OSExchangeData& data) const {
+@@ -800,26 +814,22 @@ void WebContentsViewAura::PrepareDropData(
+   if (drop_data->filenames.empty()) {
+     // Only add FileContents if Filenames is empty to avoid duplicates
+     // (https://crbug.com/1251482). We prefer filenames since it supports
+-    // multiple files and does not send all file data upfront. Do not add
+-    // FileContents if this is a tainted-cross-origin same-page image
+-    // (https://crbug.com/1264873).
+-    bool access_allowed =
+-        // Drag began in this top-level WebContents, and image access is allowed
+-        // (not cross-origin).
+-        drag_security_info_.IsImageAccessibleFromFrame();
+-    if (access_allowed) {
+-      if (std::optional<ui::OSExchangeData::FileContentsInfo> file_contents =
+-              data.GetFileContents();
+-          file_contents.has_value()) {
+-        drop_data->file_contents = std::move(file_contents->file_contents);
+-        drop_data->file_contents_image_accessible = true;
+-        drop_data->file_contents_source_url =
+-            GURL(ui::FilePathToFileURL(file_contents->filename));
+-        base::FilePath::StringType extension =
+-            file_contents->filename.Extension();
+-        if (!extension.empty()) {
+-          drop_data->file_contents_filename_extension = extension.substr(1);
+-        }
++    // multiple files and does not send all file data upfront.
++    // DOMICILE: AN IMAGE DRAGGED TO ANOTHER PAGE. Whether a tainted
++    // cross-origin image may reach the target (https://crbug.com/1264873)
++    // depends on which page the target is, known only once it is found:
++    // DropImageIfInaccessible() takes it back out then.
++    if (std::optional<ui::OSExchangeData::FileContentsInfo> file_contents =
++            data.GetFileContents();
++        file_contents.has_value()) {
++      drop_data->file_contents = std::move(file_contents->file_contents);
++      drop_data->file_contents_image_accessible = true;
++      drop_data->file_contents_source_url =
++          GURL(ui::FilePathToFileURL(file_contents->filename));
++      base::FilePath::StringType extension =
++          file_contents->filename.Extension();
++      if (!extension.empty()) {
++        drop_data->file_contents_filename_extension = extension.substr(1);
+       }
+     }
+   }
+@@ -1607,6 +1617,7 @@ void WebContentsViewAura::DragEnteredCallback(
+   current_rvh_for_drag_ =
+       GetRenderViewHostID(web_contents_->GetRenderViewHost());
+   current_drag_data_ = std::move(drop_data);
++  DropImageIfInaccessible(current_drag_data_.get(), target_rwh);
+   current_rwh_for_drag_->FilterDropData(current_drag_data_.get());
+ 
+   blink::DragOperationsMask op_mask =
+@@ -1688,12 +1699,14 @@ void WebContentsViewAura::DragUpdatedCallback(
+     return;
+   }
+ 
++  RenderWidgetHostImpl* target_rwh =
++      RenderWidgetHostImpl::From(target->GetRenderWidgetHost());
++  DropImageIfInaccessible(drop_data.get(), target_rwh);
++
+   if (transformed_pt.has_value()) {
+     web_contents_->PreHandleDragUpdate(*drop_data, transformed_pt.value());
+   }
+ 
+-  RenderWidgetHostImpl* target_rwh =
+-      RenderWidgetHostImpl::From(target->GetRenderWidgetHost());
+   if (!drag_security_info_.IsValidDragTarget(target_rwh)) {
+     return;
+   }
+diff --git a/content/browser/web_contents/web_contents_view_aura.h b/content/browser/web_contents/web_contents_view_aura.h
+index 17f318f..6d01e73 100644
+--- a/content/browser/web_contents/web_contents_view_aura.h
++++ b/content/browser/web_contents/web_contents_view_aura.h
+@@ -248,6 +248,11 @@ class CONTENT_EXPORT WebContentsViewAura
+   void PrepareDropData(DropData* drop_data,
+                        const ui::OSExchangeData& data) const;
+ 
++  // DOMICILE: AN IMAGE DRAGGED TO ANOTHER PAGE. Takes the dragged image back
++  // out of `drop_data` if `target_rwh` may not have it.
++  void DropImageIfInaccessible(DropData* drop_data,
++                               RenderWidgetHostImpl* target_rwh) const;
++
+   // Virtual for testing.
+   virtual bool IsDragAllowedByDataControlPolicy(const ClipboardEndpoint& source,
+                                                 const DropData& drop_data);
+diff --git a/content/browser/web_contents/web_contents_view_drag_security_info.cc b/content/browser/web_contents/web_contents_view_drag_security_info.cc
+index 82a7b68..a5abf5a 100644
+--- a/content/browser/web_contents/web_contents_view_drag_security_info.cc
++++ b/content/browser/web_contents/web_contents_view_drag_security_info.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "content/browser/web_contents/web_contents_view_drag_security_info.h"
+ 
++#include "components/domicile/browser/dropped_image.h"
+ #include "content/browser/renderer_host/frame_tree.h"
+ #include "content/browser/renderer_host/render_widget_host_impl.h"
+ #include "content/browser/site_instance_group.h"
+@@ -64,6 +65,21 @@ bool WebContentsViewDragSecurityInfo::IsImageAccessibleFromFrame() const {
+   return image_accessible_from_frame_;
+ }
+ 
++bool WebContentsViewDragSecurityInfo::IsImageAccessibleTo(
++    RenderWidgetHostImpl* target_rwh) const {
++  const domicile::DragStart start = [&] {
++    if (!did_initiate_) {
++      return domicile::DragStart::kElsewhere;
++    }
++    RenderWidgetHostImpl* source_rwh = source_rwh_.get();
++    if (source_rwh && IsDragBetweenGuestAndOtherPage(source_rwh, target_rwh)) {
++      return domicile::DragStart::kOtherPage;
++    }
++    return domicile::DragStart::kSamePage;
++  }();
++  return domicile::DropGivesImage(start, image_accessible_from_frame_);
++}
++
+ // The browser-side check for https://crbug.com/59081 to block drags between
+ // cross-origin frames within the same page. Otherwise, a malicious attacker
+ // could abuse drag interactions to leak information across origins without
+diff --git a/content/browser/web_contents/web_contents_view_drag_security_info.h b/content/browser/web_contents/web_contents_view_drag_security_info.h
+index c4e5238..bf0ca67 100644
+--- a/content/browser/web_contents/web_contents_view_drag_security_info.h
++++ b/content/browser/web_contents/web_contents_view_drag_security_info.h
+@@ -45,6 +45,13 @@ class CONTENT_EXPORT WebContentsViewDragSecurityInfo {
+   // https://crbug.com/1264873.
+   bool IsImageAccessibleFromFrame() const;
+ 
++  // DOMICILE: AN IMAGE DRAGGED TO ANOTHER PAGE. Whether a drop on `target_rwh`
++  // may carry the dragged image. The check above holds only for the page the
++  // drag started in: a drag between a guest and another page crosses pages
++  // like a drag between two tabs. See components/domicile/browser/
++  // dropped_image.h.
++  bool IsImageAccessibleTo(RenderWidgetHostImpl* target_rwh) const;
++
+   // Returns whether `target_rwh` is a valid RenderWidgetHost to be dragging
+   // over. This enforces that same-page, cross-site drags are not allowed. See
+   // https://crbug.com/666858, https://crbug.com/1266953,

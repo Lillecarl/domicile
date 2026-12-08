@@ -339,14 +339,51 @@ such as a Slack huddle.
 - The group's open tab draws the strip, and its tabs lie on it, each drawn by
   its own window. A tab switch hands the strip to the next open tab.
 - Tabs are at most 240px wide, so the strip always runs on past the last one.
-- Resting the pointer on a tab shows its whole name in a tooltip, with a
-  browser window's page description (`<meta name="description">`) under it.
+- Closing a tab with its close button or a middle click, a window's tab or a
+  nested group's, keeps the strip's tabs at their width until the pointer goes
+  more than 16px past the strip (`HeldTabs`, `useHeldTabs.ts`), so the next
+  tab's close button comes under the pointer, as in Chrome. Once a closed last
+  tab goes, the rest widen out to its right edge instead. A close a window
+  refuses leaves the strip as it was; a group's tab goes once its last window
+  does. Only the strip closed from last holds.
+- Resting the pointer on a tab shows its card: its whole name, a browser
+  window's page description (`<meta name="description">`) and, for a hidden
+  tab, its window as it last drew itself (`capture.preview`). The picture
+  mounts only while the card is open, so only a hover draws a window, and a
+  reply for a tab no longer hovered is dropped. A page unloaded to free memory
+  (`isDiscarded`) gets no picture, so a hover never loads it. The card opens
+  after 300 ms on the narrowest tab and 800 ms on a full one, Chrome's log
+  scale (`hover-card.ts`). Once one card is open, the next tab's opens at once
+  (`TooltipGroup` around the stage). A dragged tab's card stays shut. The
+  `windows.tabPictures` shell option (`Stage`'s `tabPictures`) drops pictures.
 - A "+" past a tabbed strip's last tab focuses the strip's open tab and opens
   the launcher, so the launched window opens as a tab beside it.
 - Two buttons at the far end of a tabbed strip float/tile and fullscreen the
   whole group (`StripButtons.tsx`). Float selects the group as Meta+A does.
   Fullscreen focuses the strip's open tab and leaves the selection on it.
 - A hidden tab shows only its close button. Dividers separate hidden tabs.
+
+### Tab controls
+
+The buttons above are each bar's and strip's defaults (`title-controls.tsx`).
+`runManganese`'s `tab` and `tabRail` options, or `Shell`'s props of the same
+names, replace any list:
+
+- `tab.onHover`: on the open tab under the pointer or keyboard, and always on
+  a window's own bar unless it is under 10rem wide. A hidden tab leaves them
+  out. Defaults to `FloatTabButton` and `MaximizeTabButton`.
+- `tab.always`: on every tab, a hidden one's under the pointer. Defaults to
+  `CloseTabButton`.
+- `tabRail.afterTabs`: past the last tab, easing along with it. Defaults to
+  `NewTabButton`.
+- `tabRail.end`: at the strip's far end. Defaults to `FloatGroupButton` and
+  `MaximizeGroupButton`.
+- A tab's controls read it with `useTab()` (`tab-context.ts`); a strip's with
+  `useTabRail()` (`tab-rail-context.ts`). `run(args)` focuses the strip's
+  open tab, as "+" does, and starts `domicile <args>` (`NewTabRun`), so a
+  window the command opens joins the strip. `NewTabButton`'s `run` calls it.
+- The strip keeps 72px past its last tab (`STRIP_END` in `tree/frames.ts`)
+  whatever its controls are.
 - A tab for a nested container shows the name of its last-focused window, an
   icon for its layout and its window count.
 - A shown nested container sits in a well under its tab, in the open tab's
@@ -356,6 +393,69 @@ such as a Slack huddle.
 - A bar has four states, set as `data-focus` (`title-focus.ts`): sway's
   `focused`, `focused_inactive` and `unfocused`, plus `leaf` for the focused
   window inside a selected group.
+
+### Tab face tokens
+
+The tab face reads these tokens from the window-management Panda preset
+(`src/panda-preset.ts`). Each default draws manganese's own tab.
+
+| Token | Default | What it sets |
+|---|---|---|
+| `radii.tabTop` | `{radii.md}` | The open tab's top corners and a hidden tab's hover lift's. |
+| `radii.tabBottom` | `0` | The open tab's bottom corners, the hover lift's, and the top corners of the ring round a tab's contents as they open or close. |
+| `spacing.tabInset` | `0px` | The space between the tabs and the strip's bottom line. At zero the open tab covers the line to join its window. Above zero it stands clear with an edge all round. |
+| `spacing.tabGap` | `{spacing.1}` | The space before each tab and before the "+". Dividers sit in its middle. |
+| `colors.tabOpen` | `{colors.chrome}` | The open tab's fill, the color a hidden tab lifts toward under the pointer, and the ring round a profile dot on a tab's icon. |
+| `colors.tabHiddenTitle` | `{colors.muted}` | A hidden tab's title. |
+| `colors.tabHover` | `tabOpen` 60% over `tabRail` | A hidden tab under the pointer. |
+| `colors.tabLeaf` | `accent` 45% over `chrome` | The keyboard's own bar inside a selected group. |
+| `colors.tabWell` | `{colors.tabOpen}`; light: `foreground` 14% over `background` | A nested group's well, under its strip's open tab. |
+| `colors.tabEdgeNested` | `foreground` 40% over `background` | The edges of a strip, its open tab and its well inside another group's well. |
+
+- A window's own bar and the accent wash on the `leaf` bar stay on `chrome`,
+  the address bar's surface.
+- A stack's bars ignore `tabInset` and `tabGap`: they span the strip.
+- The switch at `tabInset` zero is CSS alone: `min(inset * 1000, 1px)` is
+  `0px` at zero and `1px` at any inset a theme sets. Give the inset a unit,
+  since it goes into `calc()`.
+
+A theme sets them through `runManganese`'s `theme` option, which lands
+separately. A tab with four rounded corners, clear of the strip, as in Helium:
+
+```ts
+runManganese({
+  theme: {
+    radii: { tabBottom: "{radii.lg}", tabTop: "{radii.lg}" },
+    spacing: { tabInset: "{spacing.1}" },
+  },
+});
+```
+
+A black desk, with the open tab lifted off it:
+
+```ts
+runManganese({
+  theme: {
+    colors: {
+      tabOpen: "color-mix(in oklab, {colors.foreground} 20%, {colors.background})",
+    },
+  },
+});
+```
+
+### Window chrome tokens
+
+The rest of the window chrome reads these tokens from the same preset. Each
+default draws manganese's own; [TOKENS.md](/shells/manganese/shell/docs/TOKENS.md)
+has their values.
+
+| Token | What it sets |
+|---|---|
+| `shadows.focusGlow` | The focused window's ring and glow. |
+| `colors.accentTint` | The selected windows' wash and the window dragged in the overview. From the component library. |
+| `colors.dropTint` | The box a dragged window would drop into. |
+| `colors.overviewTileHover` | The overview's ring round a workspace under the pointer. |
+| `colors.agentPointerPaused` | An agent's arrow and name over a window the user took from it. |
 
 ## Overview
 

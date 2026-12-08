@@ -41,6 +41,65 @@ fullscreen and close it. In a tabbed group the title bars are the tabs.
 - The **+** after a group's last tab opens the launcher, and what you open
   joins the group.
 - Drag a tab along its strip to reorder it, or off the strip to pull it out.
+- Rest the pointer on a tab to see its whole name and its page's description.
+  A background tab also shows a picture of its window. A page unloaded to save
+  memory shows no picture, so resting on its tab does not load it. Once one
+  card is open, moving to the next tab shows its card at once.
+- To keep tab cards to text, turn off **Show a picture of a hidden tab** on
+  the Shell page in Settings, or:
+
+  ```json
+  { "shell_options": { "windows": { "tabPictures": false } } }
+  ```
+
+### Change a tab's buttons
+
+A [config module](CONFIGURE.md#a-config-module) sets the buttons on tabs and
+on a group's strip of tabs, the tab rail:
+
+| Option | Where | Default |
+|---|---|---|
+| `tab.onHover` | A tab's end, under the pointer; always on a window's own bar | Float, maximize |
+| `tab.always` | A tab's end | Close |
+| `tabRail.afterTabs` | Just past the last tab | **+** |
+| `tabRail.end` | The rail's far end | Float group, maximize group |
+
+A list left out keeps its default. A hidden tab shows only `tab.always`, under
+the pointer. This makes **+** open a start page, adds a button for a new
+terminal, and drops the float buttons:
+
+```tsx
+import { runManganese } from "@domicile-desktop/manganese";
+import { MaximizeTabButton } from "@domicile-desktop/manganese-window-management/TabButtons";
+import {
+  MaximizeGroupButton,
+  NewTabButton,
+} from "@domicile-desktop/manganese-window-management/TabRailButtons";
+
+export const Shell = runManganese({
+  tab: { onHover: [<MaximizeTabButton key="max" />] },
+  tabRail: {
+    afterTabs: [
+      <NewTabButton key="new" run={["open", "file:///home/me/start.html"]} />,
+      <NewTabButton key="term" label="New terminal" run={["exec", "foot"]} />,
+    ],
+    end: [<MaximizeGroupButton key="max" />],
+  },
+});
+```
+
+- `NewTabButton`'s `run` runs that [`domicile` command](../CLI.md) after
+  focusing the group's open tab, so a window it opens joins the group. Without
+  it, the button opens the launcher. `label` names it; it defaults to "New
+  tab".
+- Manganese's buttons: `FloatTabButton`, `MaximizeTabButton` and
+  `CloseTabButton` for a tab; `NewTabButton`, `FloatGroupButton` and
+  `MaximizeGroupButton` for the rail.
+- A button of your own acts on its tab with `useTab()`
+  (`@domicile-desktop/manganese-window-management/tab-context`), or on its
+  group with `useTabRail()` (`.../tab-rail-context`).
+- The rail keeps 72px past its last tab. Wider controls overlap the last tab
+  once the tabs fill the rail.
 
 ## Floating
 
@@ -67,6 +126,9 @@ Each rule matches the window's app id and title, as regular expressions.
 - There are ten, Meta+1 to Meta+0. Meta+Shift+number sends the window there.
 - Each monitor shows one workspace. The bar lists the ones on its monitor
   that have windows.
+- Rest the pointer on a workspace's number in the bar to see the names of its
+  windows. Past five, it lists four and the last line says how many more
+  there are.
 - Going to a workspace another monitor shows moves you to that monitor.
 - Pressing the number of the workspace you are on goes back to the last one.
 

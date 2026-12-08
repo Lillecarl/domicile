@@ -306,7 +306,7 @@ const popupStyles = flex({
   "&[data-surface=glass]": {
     _before: {
       background:
-        "linear-gradient(90deg, transparent, color-mix(in oklab, {colors.foreground} 40%, transparent), transparent)",
+        "linear-gradient(90deg, transparent, {colors.glassSheen}, transparent)",
       blockSize: "1px",
       content: '""',
       insetBlockStart: 0,
@@ -314,12 +314,8 @@ const popupStyles = flex({
       position: "absolute",
     },
     backdropFilter: "blur({spacing.5}) saturate(180%)",
-    // Near white in light mode: the light card through blur reads as gray.
-    backgroundColor: {
-      _light: "color-mix(in oklab, {colors.white} 86%, transparent)",
-      base: "color-mix(in oklab, {colors.card} 62%, transparent)",
-    },
-    borderColor: "color-mix(in oklab, {colors.foreground} 16%, transparent)",
+    backgroundColor: "glass",
+    borderColor: "glassEdge",
   },
   // Makes form controls translucent on glass. Controls mark their element
   // with `data-control`, so its parent is the wrapper that paints the
@@ -331,7 +327,7 @@ const popupStyles = flex({
   },
   backgroundColor: "card",
   border: "1px solid {colors.border}",
-  borderRadius: "0.875rem",
+  borderRadius: "{spacing.3.5}",
   boxShadow: "modal",
   direction: "column",
   inlineSize: "min({spacing.120}, 92cqw)",

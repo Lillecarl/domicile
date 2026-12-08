@@ -5,7 +5,8 @@
     "@domicile-desktop/sdk-component-library": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@phosphor-icons/react": "catalog:",
-    "react": "catalog:"
+    "react": "catalog:",
+    "zod": "catalog:"
   },
   "description": "The dialog for the ScreenCast portal: picks the screens, windows or region a screen cast records, and draws the toolbar of the shell's own recording.",
   "devDependencies": {

@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Mon, 7 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a touchscreen with only multitouch axes is a
+ touchscreen
+
+EventDeviceInfo::HasTouchscreen asked for ABS_X and ABS_Y. A type B
+multitouch driver need not report them: the Fairphone 4's
+himax-touchscreen has ABS_MT_POSITION_X and ABS_MT_POSITION_Y, slots
+and INPUT_PROP_DIRECT, and no single-touch axes. udev tags it
+ID_INPUT_TOUCHSCREEN and libinput reads it, but the engine listed it as
+"other" and opened no converter, so touches reached nothing.
+
+TouchEventConverterEvdev already takes its ranges from the multitouch
+axes when the device has slots. A touchpad still is none: it carries
+INPUT_PROP_POINTER, so HasDirect is false.
+
+- `EventDeviceInfoTest.MultitouchOnlyTouchscreen`: the himax device's
+  bits, from its driver, are a touchscreen and nothing else.
+- `EventDeviceInfoTest.MultitouchOnlyPointerIsNoTouchscreen`: the same
+  axes with INPUT_PROP_POINTER are not.
+
+Verified: the change ran on a Fairphone 4 at the previous pin, where
+touches reached the desk. Not built at this pin; the engine job builds
+it on `crux`.
+---
+ ui/events/ozone/evdev/event_device_info.cc          |  2 +-
+ ui/events/ozone/evdev/event_device_info_unittest.cc | 62 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 63 insertions(+), 1 deletion(-)
+
+diff --git a/ui/events/ozone/evdev/event_device_info.cc b/ui/events/ozone/evdev/event_device_info.cc
+index 06d9489..95736be 100644
+--- a/ui/events/ozone/evdev/event_device_info.cc
++++ b/ui/events/ozone/evdev/event_device_info.cc
+@@ -909,7 +909,7 @@ bool EventDeviceInfo::HasTablet() const {
+ }
+ 
+ bool EventDeviceInfo::HasTouchscreen() const {
+-  return HasAbsXY() && HasDirect();
++  return (HasAbsXY() || HasMTAbsXY()) && HasDirect();
+ }
+ 
+ bool EventDeviceInfo::HasStylusSwitch() const {
+diff --git a/ui/events/ozone/evdev/event_device_info_unittest.cc b/ui/events/ozone/evdev/event_device_info_unittest.cc
+index 56ed502..c1d4294 100644
+--- a/ui/events/ozone/evdev/event_device_info_unittest.cc
++++ b/ui/events/ozone/evdev/event_device_info_unittest.cc
+@@ -605,4 +605,66 @@ TEST(EventDeviceInfoTest, RexHeatmapTouchScreen) {
+   EXPECT_TRUE(devinfo.SupportsHeatmap());
+ }
+ 
++namespace {
++
++// The Fairphone 4's himax-touchscreen, a type B multitouch driver that reports
++// only the multitouch axes: no ABS_X or ABS_Y. The bits are those the driver
++// sets (hxchipset/himax_common.c), the ranges the 1080x2340 panel's.
++const DeviceAbsoluteAxis kFairphone4TouchscreenAbsAxes[] = {
++    {ABS_MT_SLOT, {0, 0, 9, 0, 0, 0}},
++    {ABS_MT_TOUCH_MAJOR, {0, 0, 255, 0, 0, 0}},
++    {ABS_MT_WIDTH_MAJOR, {0, 0, 255, 0, 0, 0}},
++    {ABS_MT_POSITION_X, {0, 0, 1079, 0, 0, 0}},
++    {ABS_MT_POSITION_Y, {0, 0, 2339, 0, 0, 0}},
++    {ABS_MT_TRACKING_ID, {0, 0, 65535, 0, 0, 0}},
++    {ABS_MT_PRESSURE, {0, 0, 255, 0, 0, 0}},
++};
++
++DeviceCapabilities Fairphone4Touchscreen(const char* prop) {
++  return {
++      /* path */ "/sys/devices/virtual/input/input1/event1",
++      /* name */ "himax-touchscreen",
++      /* phys */ "",
++      /* uniq */ "",
++      /* bustype */ "0000",
++      /* vendor */ "0000",
++      /* product */ "0000",
++      /* version */ "0000",
++      prop,
++      /* ev */ "b",
++      /* key */ "10 0 0 0 400 0 2000000 40000800 4000000000 0",
++      /* rel */ "0",
++      /* abs */ "665800000000000",
++      /* msc */ "0",
++      /* sw */ "0",
++      /* led */ "0",
++      /* ff */ "0",
++      kFairphone4TouchscreenAbsAxes,
++      std::size(kFairphone4TouchscreenAbsAxes),
++  };
++}
++
++}  // namespace
++
++TEST(EventDeviceInfoTest, MultitouchOnlyTouchscreen) {
++  EventDeviceInfo devinfo;
++  // INPUT_PROP_DIRECT.
++  EXPECT_TRUE(CapabilitiesToDeviceInfo(Fairphone4Touchscreen("2"), &devinfo));
++
++  EXPECT_FALSE(devinfo.HasAbsXY());
++  EXPECT_TRUE(devinfo.HasMTAbsXY());
++  EXPECT_TRUE(devinfo.HasTouchscreen());
++  EXPECT_FALSE(devinfo.HasTouchpad());
++  EXPECT_FALSE(devinfo.HasTablet());
++  EXPECT_FALSE(devinfo.HasMouse());
++}
++
++TEST(EventDeviceInfoTest, MultitouchOnlyPointerIsNoTouchscreen) {
++  EventDeviceInfo devinfo;
++  // INPUT_PROP_POINTER: the same axes on a touchpad.
++  EXPECT_TRUE(CapabilitiesToDeviceInfo(Fairphone4Touchscreen("1"), &devinfo));
++
++  EXPECT_FALSE(devinfo.HasTouchscreen());
++}
++
+ }  // namespace ui

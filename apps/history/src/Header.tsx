@@ -31,9 +31,9 @@ export const Header = ({ onClearData, onSearch, scrolled, search }: Props) => {
         searchRef.current?.select();
       }
     };
-    window.addEventListener("keydown", focusSearch);
+    document.addEventListener("keydown", focusSearch);
     return () => {
-      window.removeEventListener("keydown", focusSearch);
+      document.removeEventListener("keydown", focusSearch);
     };
   }, []);
   return (

@@ -73,7 +73,8 @@ A preview of the highlighted row sits beside the list. It updates once typing
 settles, and keeps the last preview until then.
 
 - **Text file**: the start of the file, highlighted with `lowlight` in the
-  theme's colors.
+  theme's colors. Variables and types take the launcher preset's
+  `syntaxVariable` and `syntaxType` tokens.
 - **Folder**: a grid of its contents; images show as thumbnails.
 - **Audio**: tags and cover art, over a player. Told by content, not name:
   ID3v2 (MP3, WAV, AIFF), FLAC, Ogg Vorbis and Opus, MP4.

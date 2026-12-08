@@ -155,6 +155,13 @@ pub fn engine(
         // shell there. The switch also clears the saved last-active profiles,
         // so none of them opens a second shell.
         "--profile-directory=Default".into(),
+        // Without a performance class, Chromium starts its on-device model
+        // service three minutes in to measure the GPU, and that utility
+        // process stays at about 100 MB for the rest of the run. The engine
+        // never runs on-device models (patch 0291), so the class is never
+        // needed. 8 is `kGpuBlocked`, the class Chrome for Testing assumes;
+        // naming one skips the measurement.
+        "--optimization-guide-performance-class=8".into(),
         format!("--domicile-broker-socket={}", runtime.broker.display()).into(),
     ];
     // The root is `domicile dev`'s socket, so an engine restarted during

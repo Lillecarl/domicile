@@ -564,7 +564,7 @@ const pointerStyles = hstack({
 });
 
 const arrowStyles = css({
-  "[data-paused] > &": { fill: "neutral.400" },
+  "[data-paused] > &": { fill: "agentPointerPaused" },
   blockSize: 4.5,
   fill: "agent",
   flexShrink: 0,
@@ -575,7 +575,7 @@ const arrowStyles = css({
 });
 
 const nameStyles = css({
-  "[data-paused] > &": { backgroundColor: "neutral.500" },
+  "[data-paused] > &": { backgroundColor: "agentPointerPaused" },
   backgroundColor: "agent",
   borderRadius: "full",
   color: "onAgent",

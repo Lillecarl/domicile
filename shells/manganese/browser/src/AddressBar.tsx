@@ -24,7 +24,7 @@ import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ClockC
 import { DetectiveIcon } from "@phosphor-icons/react/dist/ssr/Detective";
 import { GlobeSimpleIcon } from "@phosphor-icons/react/dist/ssr/GlobeSimple";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
-import type { CSSProperties, FormEvent } from "react";
+import type { CSSProperties, FormEvent, Ref } from "react";
 import { useState } from "react";
 import { css } from "../styled-system/css";
 import { hstack } from "../styled-system/patterns";
@@ -89,6 +89,8 @@ type Props = {
   onForward: () => void;
   /** Goes forward in a new window, for a middle click on Forward. */
   onForwardInNewWindow: () => void;
+  /** Gives the keyboard back to the page, on Escape in the address field. */
+  onLeave: () => void;
   /** Loads `url`, already resolved from what was typed. */
   onNavigate: (url: string) => void;
   /** Opens a popup popup blocking stopped, as a click would. */
@@ -122,6 +124,8 @@ type Props = {
    * that is never blocked, which shows none.
    */
   privacy: SitePrivacy | undefined;
+  /** The address field, which Ctrl+L and Alt+D focus with its text selected. */
+  ref?: Ref<HTMLInputElement> | undefined;
   /** The browser's security state for {@link Props.address}. */
   security: ConnectionSafety;
   /** The page's site's permission settings. */
@@ -154,6 +158,7 @@ export const AddressBar = ({
   onBackInNewWindow,
   onForward,
   onForwardInNewWindow,
+  onLeave,
   onNavigate,
   onOpenBlockedPopup,
   onOpenPrivacySettings,
@@ -169,6 +174,7 @@ export const AddressBar = ({
   permissionRequest,
   privacy,
   profile,
+  ref,
   security,
   sitePermissions,
   visited,
@@ -258,6 +264,15 @@ export const AddressBar = ({
         // reaches the form, which ignores it.
         autoHighlight={typed.trim() !== ""}
         filled
+        // Puts the address back, as Chrome does, and hands the page the
+        // keyboard. Stops base-ui's own Escape, which empties the field.
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventBaseUIHandler();
+            type(address);
+            onLeave();
+          }
+        }}
         onSuggestionTaken={onNavigate}
         onValueChange={type}
         prefixButtons={
@@ -272,6 +287,7 @@ export const AddressBar = ({
             />
           </>
         }
+        ref={ref}
         size="sm"
         spellCheck={false}
         // At the field's end, where Brave keeps its Shields.

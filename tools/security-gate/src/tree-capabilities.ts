@@ -15,6 +15,7 @@ import { lstat, readFile, readlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { anyHost, READ } from "./endpoints";
+import { HOST_EXPOSERS } from "./host-exposers";
 import type { PackagePolicy } from "./policy";
 import { policyMap } from "./policy";
 import { POLICY_FILE, readPolicy } from "./policy-file";
@@ -102,6 +103,17 @@ if (process.argv.includes("--write")) {
         if (why.trim() === "") {
           problems.push(
             `${key} ${entry} in ${root}: say why the package needs it${entry === COMPUTED ? ", and what names it can be" : ""}`,
+          );
+        }
+      }
+    }
+    for (const [entry, { files }] of Object.entries(
+      listed[root]?.exposesHost ?? {},
+    )) {
+      for (const path of Object.keys(files)) {
+        if (!HOST_EXPOSERS.has(`${root}/${path}`)) {
+          problems.push(
+            `exposesHost ${entry} in ${root}: ${path} may not hand host power on; only the Electron host's host-hand-offs.ts and the sandbox's host-globals.ts may`,
           );
         }
       }

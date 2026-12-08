@@ -2,7 +2,7 @@
 // Domicile has it, so an app never meets a bare `undefined` where Electron
 // has a function. A method Electron has only on macOS or Windows does
 // nothing, as Electron's does on Linux. One Domicile has no stand-in for hands the app back to its
-// own Electron when called, naming the API; see `unsupported` in main.ts.
+// own Electron when called, naming the API; see `unsupported` in run-app.ts.
 // Reads of what not even Electron has are logged at debug, for the app's
 // developer.
 // See "Every API" in docs/architecture/ELECTRON-APPS.md.

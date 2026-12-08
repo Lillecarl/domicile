@@ -630,6 +630,16 @@ const wireAnswer = (answer: PortalAnswer): WireAnswer => {
     case PortalAnswerKind.ScreenCast:
       return {
         kind: "screen_cast",
+        ...(answer.microphone === undefined
+          ? {}
+          : {
+              microphone: {
+                ...(answer.microphone.node === undefined
+                  ? {}
+                  : { node: answer.microphone.node }),
+                own_track: answer.microphone.ownTrack,
+              },
+            }),
         sources: answer.sources.map((source) => wireSource(source)),
       };
     case PortalAnswerKind.Stop:

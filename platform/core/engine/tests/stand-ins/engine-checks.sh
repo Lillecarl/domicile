@@ -9,7 +9,7 @@ stand_in_engine_checks() { # repo
   mkdir -p "$scripts" "$repo/tools/testing/runner/src" "$repo/.github/scripts"
   cp "$ROOT/platform/core/engine/scripts/run-checks.sh" "$scripts/"
   cp "$ROOT/tools/testing/runner/src/report.sh" "$repo/tools/testing/runner/src/"
-  cp "$ROOT/.github/scripts/engine-render-node-lock.sh" "$repo/.github/scripts/"
+  cp "$ROOT/.github/scripts/engine-render-node-lock.sh" "$ROOT/.github/scripts/crux-lock-lib.sh" "$repo/.github/scripts/"
   for script in build-produced-what-the-guards-load unit-tests drm-unit-tests build-the-compositor; do
     stand_in_script "$repo" "$script" "$script"
   done

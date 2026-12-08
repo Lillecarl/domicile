@@ -4,6 +4,14 @@
 export const SCRIPT = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/u;
 export const RUST = /\.rs$/u;
 export const CPP = /\.(?:cc|cpp|h|mm)$/u;
+/**
+ * The C++ standard library's headers, which `#include <name>` names with no
+ * extension. A file of one of these names on an include path is compiled in
+ * their place (`-I` comes before the system's), so it is read as C++.
+ */
+export const STANDARD_HEADER =
+  /(?:^|\/)(?:algorithm|any|array|atomic|barrier|bit|bitset|cassert|cctype|cerrno|cfenv|cfloat|charconv|chrono|cinttypes|climits|clocale|cmath|codecvt|compare|complex|concepts|condition_variable|coroutine|csetjmp|csignal|cstdarg|cstddef|cstdint|cstdio|cstdlib|cstring|ctime|cuchar|cwchar|cwctype|deque|exception|execution|expected|filesystem|flat_map|flat_set|format|forward_list|fstream|functional|future|generator|initializer_list|iomanip|ios|iosfwd|iostream|istream|iterator|latch|limits|list|locale|map|mdspan|memory|memory_resource|mutex|new|numbers|numeric|optional|ostream|print|queue|random|ranges|ratio|regex|scoped_allocator|semaphore|set|shared_mutex|source_location|span|spanstream|sstream|stack|stacktrace|stdexcept|stdfloat|stop_token|streambuf|string|string_view|syncstream|system_error|thread|tuple|type_traits|typeindex|typeinfo|unordered_map|unordered_set|utility|valarray|variant|vector|version)$/u;
+
 /** GN files, and anything under an args directory, which `import()` reads whatever its name. */
 export const GN = /\.gni?$|(?:^|\/)build\/args\//u;
 
@@ -11,15 +19,36 @@ export const GN = /\.gni?$|(?:^|\/)build\/args\//u;
 export const parsed = (path: string): boolean =>
   [SCRIPT, RUST, CPP, GN].some((pattern) => pattern.test(path));
 
+/**
+ * The policy lists whose entries are code, each use's source: what runs a
+ * string as code (`eval`), and the uses the gate can't follow far enough to
+ * bound, by what they do.
+ */
+export const CODE_LISTS = [
+  "eval",
+  "exposesHost",
+  "loadsCode",
+  "native",
+  "patchesShared",
+  "reflection",
+] as const;
+
+/** A policy list whose entries are code. */
+export type CodeList = (typeof CODE_LISTS)[number];
+
+/** Whether `list` is one whose entries are code. */
+export const isCodeList = (list: string): list is CodeList =>
+  (CODE_LISTS as readonly string[]).includes(list);
+
 /** The policy lists that name what a package uses. */
-export type List = "env" | "programs" | "eval" | "globals";
+export type List = "env" | "programs" | "globals" | CodeList;
 
 /** The entry for a name built at run time. */
 export const COMPUTED = "{}";
 
 /**
  * One use, at the offset in its file where it starts. A list's `entry` is the
- * name (or `{}`); an `eval` or `globals` entry is the call or access itself,
+ * name (or `{}`); a code list's or `globals` entry is the call or access itself,
  * its whitespace collapsed, so a formatter can't change it.
  */
 export type Use =

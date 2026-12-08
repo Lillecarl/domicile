@@ -1093,7 +1093,10 @@ watchShellOptions(domicile, options, (values) => {
 <!-- /tabs -->
 
 - Kinds: `toggle`, `choice`, `number` (with an optional `min` and `max`),
-  `text` and `list` (of text). A plain object is a group. Each option has a
+  `text`, `list` (of text) and `theme` (token overrides, which
+  `applyThemeOverrides` applies; see
+  [Theming](guidelines/STYLING.md#theming)). The Settings app shows a
+  `theme` as set in the config file. A plain object is a group. Each option has a
   label and a default. `defineOptions` throws on a default that its own
   choices or limits refuse.
 - Export it from the shell's entry as `options`. The builder writes it to

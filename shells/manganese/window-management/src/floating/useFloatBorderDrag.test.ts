@@ -31,7 +31,7 @@ const press = (x: number, y: number, border = capturingElement()) =>
 
 /** A move with the button still held, as every move in a drag is. */
 const moveTo = (x: number, y: number): void => {
-  fireEvent.pointerMove(window, {
+  fireEvent.pointerMove(document, {
     buttons: 1,
     clientX: x,
     clientY: y,
@@ -82,7 +82,7 @@ describe("useFloatBorderDrag", () => {
     expect(moves(added)).toBe(1);
 
     act(() => {
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
     });
     expect(moves(removed)).toBe(1);
   });
@@ -116,8 +116,8 @@ describe("useFloatBorderDrag", () => {
       vertical: Direction.Up,
     });
     act(() => {
-      fireEvent.pointerUp(window, { pointerId: 1 });
-      fireEvent.pointerCancel(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
+      fireEvent.pointerCancel(document, { pointerId: 1 });
       moveTo(800, 300);
     });
     expect(calls.onDrop).toHaveBeenCalledTimes(1);
@@ -132,7 +132,7 @@ describe("useFloatBorderDrag", () => {
       border,
     );
     act(() => {
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         buttons: 0,
         clientX: 800,
         clientY: 300,

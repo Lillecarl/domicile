@@ -147,7 +147,7 @@
           "type": "object"
         },
         "scriptlet_resources": {
-          "default": "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json#sha256=6bd4dd8a5068ab41d2c79caa4b364ce7063cccab92a854d7c97c9a568effc7b8",
+          "default": "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.4/resources.json#sha256=17e4aeda8b883a862d33b420025c7358f6e30f91f372a10f75514c67b07489e1",
           "description": "The scriptlets the lists' `##+js(...)` rules run in a page, and the\nstand-ins their `$redirect` rules answer a request with, as\nadblock-rust's resources file: an `https:` address, which the engine\nfetches and keeps up to date, or an absolute path. An address may end\nin `#sha256=` and the file's SHA-256, in hex, so a file that is not\nthat one is left out. uBlock Origin's, as Domicile's CI builds and\npublishes them, unless set; `null` runs none, and `$redirect` rules\nonly block.",
           "type": ["string", "null"]
         },
@@ -1244,7 +1244,7 @@
             }
           }
         },
-        "scriptlet_resources": "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.2/resources.json#sha256=6bd4dd8a5068ab41d2c79caa4b364ce7063cccab92a854d7c97c9a568effc7b8",
+        "scriptlet_resources": "https://github.com/cprussin/domicile-builds/releases/download/ublock-origin-resources-1.77.4/resources.json#sha256=17e4aeda8b883a862d33b420025c7358f6e30f91f372a10f75514c67b07489e1",
         "sites": {}
       }
     },

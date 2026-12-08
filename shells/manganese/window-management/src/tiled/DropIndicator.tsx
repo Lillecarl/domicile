@@ -103,14 +103,14 @@ const partStyles = cva({
   variants: {
     name: {
       box: {
-        background: "color-mix(in oklab, {colors.accent} 30%, transparent)",
+        background: "dropTint",
         border: "{spacing.0.5} solid {colors.accent}",
         borderRadius: "lg",
       },
       // The box, fading out where it was.
       fading: {
         animation: "dropBoxFading {durations.fast} {easings.out} forwards",
-        background: "color-mix(in oklab, {colors.accent} 30%, transparent)",
+        background: "dropTint",
         border: "{spacing.0.5} solid {colors.accent}",
         borderRadius: "lg",
       },

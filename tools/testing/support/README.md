@@ -23,9 +23,10 @@ screen's recorded system requests.
   records what a library sends.
 - **`@domicile-desktop/test-support/popup-layout`**: fakes the layout base-ui's
   positioner reads, so a test can check where a popup lands.
-- **`@domicile-desktop/test-support/rest-on`**: `restOn(trigger)` rests the
-  pointer on a trigger until its tooltip opens, on fake timers, so the test
-  waits on no clock.
+- **`@domicile-desktop/test-support/rest-on`**: `restOn(trigger, restMs?)`
+  rests the pointer on a trigger until its tooltip opens, on fake timers, so
+  the test waits on no clock. `restMs` is Base UI's 600 ms unless the tooltip
+  sets its own delay.
 
 ## Usage
 

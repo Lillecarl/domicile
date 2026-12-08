@@ -273,7 +273,7 @@ const hostOf = (url: string): string => {
 // label was, so the page's profile shows on every page.
 // Hovered and pressed as the shared Button's tinted variants are.
 const chipStyles = hstack({
-  _focusVisible: { outline: "2px solid {colors.accent}", outlineOffset: 1 },
+  _focusVisible: { outlineOffset: 1 },
   backgroundColor: {
     _activeEnabled:
       "color-mix(in oklab, var(--profile-color) 80%, {colors.background})",

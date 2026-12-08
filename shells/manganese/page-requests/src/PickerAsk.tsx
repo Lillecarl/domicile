@@ -822,7 +822,7 @@ const footerStyles = css({
 });
 
 const fieldStyles = css({
-  _focusVisible: { outline: "2px solid {colors.accent}", outlineOffset: 2 },
+  _focusVisible: { outlineOffset: 2 },
   aspectRatio: "4 / 3",
   borderRadius: "sm",
   cursor: "crosshair",
@@ -906,17 +906,16 @@ const weekNumberStyles = css({
 
 const chosenWeekStyles = css({
   "& button": {
-    backgroundColor: "color-mix(in oklab, {colors.accent} 16%, transparent)",
+    backgroundColor: "accentTint",
   },
 });
 
 const dayStyles = cx(
   css({
-    _disabled: { cursor: "default", opacity: 0.35 },
-    _focusVisible: { outline: "2px solid {colors.accent}", outlineOffset: -2 },
+    _disabled: { cursor: "default", opacity: "inactive" },
+    _focusVisible: { outlineOffset: -2 },
     _hover: {
-      backgroundColor:
-        "color-mix(in oklab, {colors.foreground} 8%, transparent)",
+      backgroundColor: "fill",
     },
     "&[aria-current=date]": { fontWeight: "semibold" },
     "&[data-chosen]": {
@@ -968,11 +967,11 @@ const listStyles = css({
 
 const optionStyles = css({
   _focusVisible: {
-    backgroundColor: "color-mix(in oklab, {colors.accent} 16%, transparent)",
+    backgroundColor: "accentTint",
     outline: "none",
   },
   _hover: {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 8%, transparent)",
+    backgroundColor: "fill",
   },
   alignItems: "baseline",
   backgroundColor: "transparent",

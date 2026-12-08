@@ -88,7 +88,8 @@ every page and keep one state (one Bitwarden login).
   so existing sign-ins stay.
 - **Other profiles** live in `domicile-<id>` in the user data directory,
   since `ProfileManager` loads only its direct children. Each is loaded when
-  the config names it.
+  the config names it, except a private one, loaded with its first page: a
+  loaded profile holds several MiB.
 - **A private profile** is the primary off-the-record profile of a hidden
   regular profile `<id>`. Chrome gives an off-the-record profile its parent's
   extensions, so the hidden profile holds the private profile's extension
@@ -121,8 +122,10 @@ and `chrome.tabs.create` behave the same.
   pins in the shell profile's prefs and adds them under the config's `sites`:
   a site the config names keeps the config's profile and shows locked. Pinning
   to the default profile removes the pin.
-- **New windows** with no opener open in `profileFor(url)`, unless the caller
-  names a profile. A window at an address that isn't a web address, such as an
+- **A page's new windows** (links, middle and Ctrl clicks, `window.open`,
+  with or without an opener) open in the page's profile.
+- **Other new windows** open in `profileFor(url)`, unless the caller names a
+  profile. A window at an address that isn't a web address, such as an
   extension's own page from `chrome.tabs.create`, opens in the profile that
   asked for it, where that extension is switched on.
 - **Top-level navigations the user starts** (link clicks, the address bar,
@@ -178,8 +181,8 @@ Mockup: `/mnt/project-files/browser-profiles/mockup.html` in the project.
   Chrome profile.
 - **Swap in place over a new tab** for a link to another profile's site: the
   user asked for it, and back swaps back.
-- **Unlisted sites go to the default profile** rather than inheriting the
-  opener's: one rule to predict.
+- **A page's new window starts in the page's profile**, whatever its site:
+  the user asked for it. Following a link from there routes as usual.
 - **Private is a profile option** rather than a mode of each profile: a
   private Work profile is one more profile.
 

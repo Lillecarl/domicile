@@ -37,8 +37,8 @@
 # file to take for the published one, or `none`.
 set -euo pipefail
 
-UBO_VERSION=1.77.2
-UBO_COMMIT=f1fa299dc5ef105f2ae3759e0f3ae7bf9fd796cf
+UBO_VERSION=1.77.4
+UBO_COMMIT=107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa
 UBO_REPO=https://github.com/gorhill/uBlock
 
 usage() {
@@ -120,7 +120,7 @@ if [ -n "$PUBLISH" ]; then
   cat >"$work/notes.md" <<NOTES
 uBlock Origin $UBO_VERSION's scriptlets ($UBO_REPO/tree/$UBO_COMMIT/src/js/resources) and redirect stand-ins ($UBO_REPO/tree/$UBO_COMMIT/src/web_accessible_resources), as the resources file Domicile's engine runs for filter lists' \`##+js(...)\` rules and answers their \`\$redirect\` rules with.
 
-They are uBlock Origin's, under the GPL-3.0 (https://github.com/gorhill/uBlock/blob/$UBO_COMMIT/LICENSE.txt), built by .github/scripts/scriptlet-resources.ts in cprussin/domicile at ${GITHUB_SHA:-a local checkout}. Those that need a trusted list are left out, and those uBlock Origin runs in its isolated world run in the page's.
+They are uBlock Origin's, under the GPL-3.0 (https://github.com/gorhill/uBlock/blob/$UBO_COMMIT/LICENSE.txt), built by .github/scripts/scriptlet-resources.ts in cprussin/domicile at ${GITHUB_SHA:-a local checkout}. The scriptlets that need a trusted list carry adblock-rust's permission 1, which Domicile's engine grants only to uBlock Origin's own lists, and the stand-ins that need one are left out. Those uBlock Origin runs in its isolated world run in the page's.
 
 sha256: $PIN
 NOTES

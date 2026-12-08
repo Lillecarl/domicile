@@ -17,6 +17,7 @@ import {
   notifications,
   overview,
   removeVirtualMonitor,
+  reopen,
   screenshot,
   searchClipboard,
   stepWorkspace,
@@ -141,6 +142,18 @@ describe("manganese's default keys", () => {
     });
     expect(layer("up")).toEqual({
       args: ["layer", "up"],
+      kind: KeyActionKind.SendShell,
+    });
+  });
+
+  it("open the launcher on Meta+T, as a new tab does", () => {
+    expect(DEFAULT_KEYBINDINGS["Meta+t"]).toEqual(launcher());
+  });
+
+  it("reopen the window closed last on Meta+Shift+T", () => {
+    expect(DEFAULT_KEYBINDINGS["Meta+Shift+t"]).toEqual(reopen());
+    expect(reopen()).toEqual({
+      args: ["reopen"],
       kind: KeyActionKind.SendShell,
     });
   });

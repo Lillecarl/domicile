@@ -82,7 +82,7 @@ const contentStyles = vstack({
   alignItems: "stretch",
   gap: 6,
   inlineSize: "100%",
-  maxInlineSize: "32rem",
+  maxInlineSize: 128,
 });
 
 const heroStyles = vstack({

@@ -27,17 +27,20 @@ B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 mkdir "$WORK/bin"
 # The stub. A pull request: state/pull.<n> ("<head> <base branch>"). A
 # branch's tip: state/branch.<name>.<n> for the n-th read, else
-# state/branch.<name>. A head's gate statuses: state/count.<sha>.
+# state/branch.<name>. A head's gate statuses: state/count.<sha>. A pull
+# request's comments: state/comments.<n> (a JSON array), read through --jq.
 cat >"$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 set -u
 state="$STATE"
 args=()
 fields=()
+filter=.
 while [ "$#" -gt 0 ]; do
   case "$1" in
   -f) fields+=("$2"); shift 2 ;;
-  --jq | -X | --repo | --ref) shift 2 ;;
+  --jq) filter="$2"; shift 2 ;;
+  -X | --repo | --ref) shift 2 ;;
   --paginate) shift ;;
   *) args+=("$1"); shift ;;
   esac
@@ -62,6 +65,10 @@ api\ repos/o/r/commits/*/statuses*)
   sha="${args[1]#repos/o/r/commits/}"
   cat "$state/count.${sha%%/*}" 2>/dev/null || echo 0
   ;;
+api\ repos/o/r/issues/*/comments*)
+  n="${args[1]#repos/o/r/issues/}"
+  jq "$filter" "$state/comments.${n%%/*}" 2>/dev/null || jq "$filter" <<<'[]'
+  ;;
 api\ repos/o/r/statuses/*)
   echo "status $GH_TOKEN ${args[1]##*/} ${fields[*]}" >>"$state/log"
   ;;
@@ -79,10 +86,20 @@ fresh() {
 pull() { # number head base-branch
   echo "$2 $3" >"$STATE/pull.$1"
 }
-verdict() { # number head base target state description
+verdict() { # number head base target state description [newest comment read]
   jq -cn --argjson n "$1" --arg h "$2" --arg b "$3" --arg t "$4" \
     --arg v "$(jq -cn --arg s "$5" --arg d "$6" '{state: $s, description: $d}')" \
-    '{number: $n, head: $h, base: $b, target: $t, verdict: $v}'
+    --argjson c "${7:-0}" '{number: $n, head: $h, base: $b, target: $t, verdict: $v, comment: $c}'
+}
+SIGNED='Security gate approval
+-----BEGIN PGP SIGNATURE-----
+x
+-----END PGP SIGNATURE-----'
+comments() { # number, then id:body pairs
+  local n="$1"
+  shift
+  for c in "$@"; do jq -n --argjson id "${c%%:*}" --arg body "${c#*:}" '{id: $id, body: $body}'; done |
+    jq -s . >"$STATE/comments.$n"
 }
 run() { # [flag] < lines
   PATH="$WORK/bin:$PATH" STATE="$STATE" GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=9 \
@@ -105,6 +122,47 @@ fresh failure
 pull 7 "$A" main
 expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main failure "1 finding needs a signed approval" | run)"
 expect "is posted" "status app $A context=security-gate state=failure description=1 finding needs a signed approval target_url=$RUN?base=$TIP;" "$(logged)"
+
+echo "a failure judged together, signed after it was judged"
+fresh signed-since
+pull 7 "$A" main
+comments 7 "5:hi" "9:$SIGNED"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main failure "1 finding needs a signed approval" 5 | run --confirm-passes)"
+expect "posts nothing: the signature's own run posts" "" "$(logged)"
+
+echo "a failure judged alone, signed after it was judged"
+fresh signed-since-alone
+pull 7 "$A" main
+comments 7 "9:$SIGNED"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main failure "1 finding needs a signed approval" 5 | run)"
+expect "is posted: it may be over a pass, not a pending" 1 "$(grep -c "state=failure" "$STATE/log")"
+
+echo "a failure judged alone, with no newest comment named (the post job's line)"
+fresh alone-no-comment
+pull 7 "$A" main
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main failure "1 finding needs a signed approval" | jq -c 'del(.comment)' | run)"
+expect "is posted" 1 "$(grep -c "state=failure" "$STATE/log")"
+
+echo "a failure whose signature it read"
+fresh signed-before
+pull 7 "$A" main
+comments 7 "9:$SIGNED" "12:thanks"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main failure "1 finding needs a signed approval" 12 | run --confirm-passes)"
+expect "is posted" 1 "$(grep -c "status app $A context=security-gate state=failure" "$STATE/log")"
+
+echo "a failure with only unsigned comments since"
+fresh unsigned-since
+pull 7 "$A" main
+comments 7 "9:BEGIN PGP SIGNATURE, quoted" "10:-----BEGIN PGP MESSAGE-----"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main failure "1 finding needs a signed approval" 5 | run --confirm-passes)"
+expect "is posted" 1 "$(grep -c "status app $A context=security-gate state=failure" "$STATE/log")"
+
+echo "a pass signed again after it was judged"
+fresh pass-signed-since
+pull 7 "$A" main
+comments 7 "9:$SIGNED"
+expect "exits 0" 0 "$(verdict 7 "$A" "$TIP" main success "Approved" 5 | run)"
+expect "is posted" 1 "$(grep -c "state=success" "$STATE/log")"
 
 echo "a head that moved"
 fresh moved-head
@@ -187,6 +245,16 @@ expect "fails" 1 "$({
   verdict 7 "$A" "$TIP" main success "Approved; see https://e"
   echo 'not json'
 } | run)"
+expect "posts nothing" "" "$(logged)"
+
+echo "a verdict judged together without a plain newest comment"
+fresh forged-comment
+pull 7 "$A" main
+expect "fails" 1 "$({
+  verdict 7 "$A" "$TIP" main failure "Fails" | jq -c 'del(.comment)'
+  verdict 7 "$A" "$TIP" main failure "Fails" | jq -c '.comment = "0) or true or (0"'
+  verdict 7 "$A" "$TIP" main failure "Fails" -1
+} | run --confirm-passes)"
 expect "posts nothing" "" "$(logged)"
 
 echo "a bad verdict among good ones"

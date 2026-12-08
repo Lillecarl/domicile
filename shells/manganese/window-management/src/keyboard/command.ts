@@ -1,7 +1,7 @@
 // Parses the words of a `send-shell <words>` binding into a window action.
 //
 // - Commands use sway's syntax where sway has one (`focus left`, `layout
-//   tabbed`), so sway bindings can be copied over. `lock`, `launcher`,
+//   tabbed`), so sway bindings can be copied over. `lock`, `launcher`, `reopen`,
 //   `overview`, `layer`, `clipboard`, `search-clipboard`, `screenshot`, `terminal`,
 //   `volume`, `mic`,
 //   `brightness`, `keymap`, `notifications`, `idle-inhibitor`,
@@ -44,6 +44,8 @@ type Command = readonly [words: string, action: Action];
 /** Every known command, by its words. */
 const COMMANDS: ReadonlyMap<string, Action> = new Map<string, Action>([
   ["kill", WindowAction.WindowKilled()],
+  // Manganese's: the window closed last, as a browser's reopen closed tab.
+  ["reopen", WindowAction.WindowReopened()],
   // Sway has no lock command.
   ["lock", WindowAction.DeskLocked()],
   // A toggle, so the same key opens and closes it. Escape and the backdrop
@@ -228,6 +230,10 @@ export const COMMAND_HELP: readonly ShellCommandHelp[] = [
     window: true,
   },
   { description: "Open the config's terminal.", usage: "terminal" },
+  {
+    description: "Bring back the window closed last, where it was.",
+    usage: "reopen",
+  },
   { description: "Lock the desktop.", usage: "lock" },
   {
     description:

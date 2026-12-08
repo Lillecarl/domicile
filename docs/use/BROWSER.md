@@ -18,6 +18,11 @@ tiles beside your apps like any other.
 A new tab is a new window: it opens beside the one you were in, in the same
 group. Meta+W merges groups side by side into one group of tabs.
 
+Meta+Shift+T brings back the window you closed last, beside the window it was
+next to, with its back and forward history. Press it again for the one before.
+It brings back apps' windows too, by starting the app again. Private windows
+aren't kept.
+
 ## The address bar
 
 Each browser window has one, with:

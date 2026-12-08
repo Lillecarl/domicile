@@ -14,6 +14,7 @@
 import type { KINDS } from "../../../platform/sdk/core/src/policy-schema.ts";
 import type { AddedLine } from "./added-line";
 import type { Finding } from "./finding";
+import { isGenerated } from "./generated";
 import {
   COMMENT,
   inPackage,
@@ -21,7 +22,6 @@ import {
   NOT_SHIPPED,
   packageOf,
 } from "./package-of";
-import { isGenerated } from "./unreadable-code";
 
 /** The files read: code, and the markup and styles a page loads. */
 export const READ = /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|cc|cpp|h|mm|css|html)$/u;

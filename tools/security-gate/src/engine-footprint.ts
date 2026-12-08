@@ -1,10 +1,7 @@
 import type { ChangedContent } from "./changed-content";
 import type { Finding } from "./finding";
+import { NETWORK_FILE } from "./network-code";
 import { patchedFiles, SERIES } from "./patch-code";
-
-/** Chromium's network, sync, crash, metrics, update and sign-in code: where the browser talks to servers. */
-const NETWORK =
-  /^(?:net|google_apis|services\/network|content\/browser\/(?:loader|network)|components\/(?:sync|crash|metrics|update_client|safe_browsing|variations|signin)|chrome\/browser\/(?:net|sync|metrics|updates|safe_browsing|signin))\//u;
 
 /**
  * Flags a changed patch that edits a Chromium directory outside `directories`
@@ -38,7 +35,7 @@ export const engineFootprintFindings = (
               },
             ]
           : []),
-        ...(edited.some((file) => NETWORK.test(file))
+        ...(edited.some((file) => NETWORK_FILE.test(file))
           ? [
               {
                 path,

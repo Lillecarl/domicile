@@ -121,6 +121,21 @@ describe("utilityProcess.fork", () => {
     await closed;
   });
 
+  it("closes a port given after the module went", async () => {
+    const child = utilityProcess.fork(
+      await worker("gone.js", `process.exit(0);`),
+    );
+    await next<[number]>(child, "exit");
+    const { port1, port2 } = new MessageChannelMain();
+    const closed = new Promise<void>((resolve) => {
+      port1.once("close", () => resolve());
+    });
+
+    child.postMessage("too late", [port2]);
+
+    await closed;
+  });
+
   it("tells the app of a module that went with an error or was killed, not one that finished", async () => {
     gone.length = 0;
     const failed = utilityProcess.fork(

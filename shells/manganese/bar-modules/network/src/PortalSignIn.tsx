@@ -34,7 +34,7 @@ export const PortalSignIn = ({ onDismiss, screen, url }: Props) => (
 
 // A portal page is laid out for a phone or a laptop; this fits either.
 const viewStyles = css({
-  blockSize: "min(40rem, 70vh)",
+  blockSize: "min({spacing.160}, 70vh)",
   borderRadius: "md",
   display: "block",
   inlineSize: "full",

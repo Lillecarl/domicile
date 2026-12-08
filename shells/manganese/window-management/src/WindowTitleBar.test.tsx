@@ -134,12 +134,12 @@ describe("WindowTitleBar", () => {
         clientY: 10,
         pointerId: 1,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 620,
         clientY: 200,
         pointerId: 1,
       });
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
       expect(onDropOn).toHaveBeenCalledWith(
         Aim.Window(OTHER.id, Direction.Left, {
           ...OTHER.frame,
@@ -159,7 +159,7 @@ describe("WindowTitleBar", () => {
       });
       expect(cursor()).not.toBe("grabbing");
 
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 620,
         clientY: 200,
         pointerId: 1,
@@ -248,12 +248,12 @@ describe("WindowTitleBar", () => {
         clientY: 110,
         pointerId: 1,
       });
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         clientX: 720,
         clientY: 10,
         pointerId: 1,
       });
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
       return { onDropOn, onMove };
     };
 

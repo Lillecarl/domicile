@@ -318,7 +318,7 @@ const popupStyles = flex({
     textShadow: "textOverPhoto",
   },
   "&[data-wide]": {
-    maxInlineSize: "min(30rem, 90vw, var(--available-width))",
+    maxInlineSize: "min({spacing.120}, 90vw, var(--available-width))",
   },
   // Opacity rather than `visibility`, so an embedded page keeps drawing.
   // Showing it plays the opening transition.

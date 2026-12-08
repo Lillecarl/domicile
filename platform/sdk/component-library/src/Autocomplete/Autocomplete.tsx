@@ -273,7 +273,7 @@ const listStyles = css({
 
 const itemStyles = css({
   "&[data-highlighted]": {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 8%, transparent)",
+    backgroundColor: "fill",
   },
   alignItems: "center",
   color: "foreground",

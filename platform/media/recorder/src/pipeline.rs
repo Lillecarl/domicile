@@ -1,5 +1,6 @@
 //! The GStreamer pipeline a recording runs: its sources, encoded as AV1 or
-//! VP9 on the GPU or VP8 on the CPU, and Opus, muxed into WebM.
+//! VP9 on the GPU or VP8 on the CPU, and Opus, muxed into WebM. A microphone
+//! is mixed into the sound, or written as a second Opus track.
 
 use std::path::Path;
 
@@ -10,31 +11,99 @@ pub struct Sources {
     pub video: String,
     /// `None` for a recording without sound.
     pub sound: Option<String>,
+    /// `None` for a recording without a microphone.
+    pub microphone: Option<Microphone>,
+}
+
+/// A microphone a recording records beside its sound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Microphone {
+    /// A `gst-launch` fragment that ends in a source pad.
+    pub source: String,
+    /// Whether it is written as a track of its own, rather than mixed into
+    /// the sound.
+    pub own_track: bool,
+}
+
+impl Microphone {
+    /// A capture stream on the PipeWire source node `node`, by name, or on
+    /// the default source when `None`, mixed over live silence.
+    ///
+    /// - A capture stream rather than a link to the node, so the session
+    ///   manager treats it as any app's: it switches a Bluetooth headset to
+    ///   the profile with a microphone.
+    /// - Over silence, so a linked microphone that never sends leaves a
+    ///   silent track rather than one the muxer waits on for its format. A
+    ///   stream nothing links, such as on a missing default microphone,
+    ///   holds the start instead, which [`crate::recording`] times out.
+    /// - It provides no clock: one that never runs would stop the pipeline's.
+    pub fn pipewire(node: Option<&str>, own_track: bool) -> Microphone {
+        let stream = "pipewiresrc do-timestamp=true provide-clock=false \
+                      stream-properties=\"props,media.type=Audio,media.category=Capture\"";
+        let stream = match node {
+            Some(node) => format!("{stream} target-object={}", quoted(node)),
+            None => stream.to_string(),
+        };
+        Microphone {
+            source: format!(
+                "audiotestsrc is-live=true wave=silence ! {RAW_SOUND} ! microphone_bed. \
+                 {stream} ! queue ! audioconvert ! audioresample ! {RAW_SOUND} ! microphone_bed. \
+                 audiomixer name=microphone_bed latency={MIXER_LATENCY} start-time-selection=first"
+            ),
+            own_track,
+        }
+    }
 }
 
 impl Sources {
-    /// A cast's PipeWire video node, by id, and its sound node, by name.
-    pub fn pipewire(video_node: u32, sound_node: Option<&str>) -> Sources {
+    /// A cast's PipeWire video node, by id, its sound node, by name, and the
+    /// microphone recorded beside them.
+    pub fn pipewire(
+        video_node: u32,
+        sound_node: Option<&str>,
+        microphone: Option<Microphone>,
+    ) -> Sources {
         Sources {
             // `do-timestamp` stamps what the producer left unstamped with the
             // pipeline's running time. `path` takes the node's id, which is
             // what the cast reports; `target-object` takes a serial or a name.
-            video: format!("pipewiresrc path={video_node} do-timestamp=true always-copy=true"),
+            // The frames are the cast's own buffers, a dmabuf among them,
+            // which a copy would bring into system memory.
+            video: format!("pipewiresrc path={video_node} do-timestamp=true"),
             sound: sound_node.map(|node| {
                 format!(
                     "pipewiresrc target-object={} do-timestamp=true",
                     quoted(node)
                 )
             }),
+            microphone,
         }
     }
 }
 
+/// What a frame passes on its way to `vapostproc`. A dmabuf passes as it is.
+/// A frame in system memory becomes NV12 on the CPU: `vapostproc` uploads
+/// BGRx at a few frames a second near 4K, and NV12 about ten times faster.
+const TO_THE_GPU: &str =
+    "queue ! videoconvert n-threads=0 ! video/x-raw(memory:DMABuf);video/x-raw,format=NV12";
+
 /// The element each video frame passes on its way to the encoder.
 pub const FRAMES: &str = "frames";
 
-/// The element the sound passes on its way to the encoder.
+/// The element the sound passes on its way to the encoder, mixed with the
+/// microphone's when the microphone has no track of its own.
 pub const SOUND: &str = "sound";
+
+/// The element a microphone on its own track passes on its way to the
+/// encoder.
+pub const MICROPHONE: &str = "microphone";
+
+/// How long a mixer waits for a late input, in nanoseconds: the desk's sound
+/// and a microphone run on separate PipeWire drivers.
+const MIXER_LATENCY: u64 = 50_000_000;
+
+/// The raw sound each track or mixer input is converted to.
+const RAW_SOUND: &str = "audio/x-raw,channels=2,rate=48000";
 
 /// What encodes a recording's video.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,14 +162,15 @@ impl Encoder {
     /// The pipeline from a source's raw frames to encoded ones.
     fn video(self) -> String {
         match self {
-            // The frames come in system memory: `always-copy` copies a
-            // buffer, which a dmabuf cannot be. Constant QP: the default,
-            // CBR, picks 1/16 of the raw rate and AMD pads every frame up
-            // to it, over 300 Mbit/s near 4K, which players stall on.
+            // Constant QP: the default, CBR, picks 1/16 of the raw rate and
+            // AMD pads every frame up to it, over 300 Mbit/s near 4K, which
+            // players stall on. A golden-frame group of one: the default
+            // holds 32 frames, and the capture stalls ~300 ms while they
+            // are coded.
             Encoder::Gpu(gpu) => format!(
-                "video/x-raw ! queue ! vapostproc ! \
+                "{TO_THE_GPU} ! queue ! vapostproc ! \
                  video/x-raw(memory:VAMemory),format=NV12 ! queue ! \
-                 {} rate-control=cqp key-int-max=240 ! {}",
+                 {} rate-control=cqp key-int-max=240 gf-group-size=1 ! {}",
                 gpu.element(),
                 gpu.parser(),
             ),
@@ -126,16 +196,39 @@ pub fn description(sources: &Sources, encoder: Encoder, file: &Path) -> String {
         sources.video,
         encoder.video()
     );
-    let sound = sources.sound.as_ref().map(|sound| {
-        format!(
-            " {sound} ! identity name={SOUND} ! queue ! audioconvert ! audioresample ! \
-             audio/x-raw,channels=2,rate=48000 ! opusenc ! queue ! mux."
-        )
-    });
+    let sound = match (&sources.sound, &sources.microphone) {
+        (None, None) => String::new(),
+        (Some(sound), None) => track(sound, SOUND),
+        (None, Some(microphone)) => track(&microphone.source, SOUND),
+        (Some(sound), Some(microphone)) if microphone.own_track => {
+            track(sound, SOUND) + &track(&microphone.source, MICROPHONE)
+        }
+        (Some(sound), Some(microphone)) => mixed(sound, &microphone.source),
+    };
     format!(
-        "{video}{} webmmux name=mux ! filesink async=false location={}",
-        sound.unwrap_or_default(),
+        "{video}{sound} webmmux name=mux ! filesink async=false location={}",
         quoted(&file.to_string_lossy()),
+    )
+}
+
+/// `source`'s sound, through the element `name`, as an Opus track.
+fn track(source: &str, name: &str) -> String {
+    format!(
+        " {source} ! identity name={name} ! queue ! audioconvert ! audioresample ! \
+         {RAW_SOUND} ! opusenc ! queue ! mux."
+    )
+}
+
+/// `sound` and `microphone` mixed into one Opus track, through [`SOUND`].
+/// Mixed before `SOUND`, where the pauses are left out: the mixer goes by
+/// the pipeline's running time, which the pauses do not move back.
+fn mixed(sound: &str, microphone: &str) -> String {
+    let input = format!("queue ! audioconvert ! audioresample ! {RAW_SOUND} ! mix.");
+    format!(
+        " {sound} ! {input} {microphone} ! {input} \
+         audiomixer name=mix latency={MIXER_LATENCY} start-time-selection=first ! \
+         identity name={SOUND} ! \
+         queue ! audioconvert ! opusenc ! queue ! mux."
     )
 }
 
@@ -153,6 +246,8 @@ fn quoted(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gstreamer as gst;
+    use gstreamer::prelude::*;
 
     #[test]
     fn the_gpus_av1_encoder_comes_first() {
@@ -170,24 +265,98 @@ mod tests {
 
     #[test]
     fn the_gpu_converts_and_encodes_its_frames() {
-        let sources = Sources::pipewire(42, None);
+        let sources = Sources::pipewire(42, None, None);
         let described = description(
             &sources,
             Encoder::Gpu(GpuEncoder::Av1),
             Path::new("/tmp/a.webm"),
         );
 
-        assert!(described.contains(
-            "video/x-raw ! queue ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
-        ));
+        assert!(described.contains(&format!(
+            "{TO_THE_GPU} ! queue ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12"
+        )));
         assert!(described.contains("! vaav1enc rate-control=cqp "));
         assert!(described.contains("! av1parse ! queue ! mux."));
         assert!(!described.contains("vp8enc"));
     }
 
     #[test]
+    fn the_gpu_codes_each_frame_as_it_comes() {
+        let sources = Sources::pipewire(42, None, None);
+        let described = description(
+            &sources,
+            Encoder::Gpu(GpuEncoder::Vp9LowPower),
+            Path::new("/tmp/a.webm"),
+        );
+
+        assert!(
+            described.contains("! vavp9lpenc rate-control=cqp key-int-max=240 gf-group-size=1 ")
+        );
+    }
+
+    #[test]
+    fn a_cast_lends_its_frames_rather_than_copy_them() {
+        assert_eq!(
+            Sources::pipewire(42, None, None).video,
+            "pipewiresrc path=42 do-timestamp=true"
+        );
+    }
+
+    #[test]
+    fn a_dmabuf_reaches_the_gpu_as_it_is() {
+        gst::init().expect("GStreamer starts");
+        let chain = gst::parse::bin_from_description(&format!("{TO_THE_GPU} ! fakesink"), true)
+            .expect("the chain parses");
+        let input = chain.static_pad("sink").expect("the chain takes frames");
+        let dmabuf = "video/x-raw(memory:DMABuf),format=DMA_DRM,\
+                      drm-format=XR24:0x0100000000000009,width=64,height=48,framerate=60/1";
+
+        assert!(input.query_accept_caps(&dmabuf.parse().expect("the caps parse")));
+    }
+
+    #[test]
+    fn a_frame_in_system_memory_reaches_the_gpu_as_nv12() {
+        gst::init().expect("GStreamer starts");
+        let pipeline = gst::parse::launch(&format!(
+            "videotestsrc num-buffers=1 ! video/x-raw,format=BGRx,width=64,height=48 ! \
+             {TO_THE_GPU} ! fakesink name=gpu"
+        ))
+        .expect("the chain parses")
+        .downcast::<gst::Pipeline>()
+        .expect("a launched description is a pipeline");
+        pipeline
+            .set_state(gst::State::Playing)
+            .expect("the chain plays");
+        let ended = pipeline
+            .bus()
+            .expect("a pipeline has a bus")
+            .timed_pop_filtered(
+                gst::ClockTime::from_seconds(10),
+                &[gst::MessageType::Eos, gst::MessageType::Error],
+            )
+            .expect("the frame passes within 10 s");
+        let caps = pipeline
+            .by_name("gpu")
+            .and_then(|sink| sink.static_pad("sink"))
+            .and_then(|pad| pad.current_caps());
+        pipeline
+            .set_state(gst::State::Null)
+            .expect("the chain stops");
+
+        assert!(matches!(ended.view(), gst::MessageView::Eos(_)));
+        let caps = caps.expect("the frame reached the GPU's side");
+        assert_eq!(
+            caps.structure(0).and_then(|s| s.get::<&str>("format").ok()),
+            Some("NV12")
+        );
+        assert!(caps
+            .features(0)
+            .is_some_and(|features| features.contains("memory:SystemMemory")));
+    }
+
+    #[test]
     fn the_cpu_converts_its_frames_on_every_core() {
-        let sources = Sources::pipewire(42, None);
+        let sources = Sources::pipewire(42, None, None);
         let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
 
         assert!(described.contains("videoconvert n-threads=0 "));
@@ -196,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_cast_without_sound_records_video_alone() {
-        let sources = Sources::pipewire(42, None);
+        let sources = Sources::pipewire(42, None, None);
         let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
 
         assert!(described.starts_with("pipewiresrc path=42 "));
@@ -207,7 +376,7 @@ mod tests {
 
     #[test]
     fn a_cast_with_sound_records_its_sound_node_by_name() {
-        let sources = Sources::pipewire(42, Some("domicile-sound-desk"));
+        let sources = Sources::pipewire(42, Some("domicile-sound-desk"), None);
         let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
 
         assert!(described.contains("pipewiresrc target-object=\"domicile-sound-desk\""));
@@ -216,8 +385,83 @@ mod tests {
     }
 
     #[test]
+    fn the_default_microphone_is_a_capture_stream_on_no_node() {
+        let microphone = Microphone::pipewire(None, false);
+
+        assert!(microphone.source.contains(
+            " pipewiresrc do-timestamp=true provide-clock=false \
+             stream-properties=\"props,media.type=Audio,media.category=Capture\" ! queue ! "
+        ));
+    }
+
+    #[test]
+    fn a_microphone_is_mixed_over_silence_so_a_silent_one_holds_nothing_up() {
+        let microphone = Microphone::pipewire(None, false);
+
+        assert!(microphone
+            .source
+            .starts_with("audiotestsrc is-live=true wave=silence ! "));
+        assert!(microphone.source.ends_with(&format!(
+            " audiomixer name=microphone_bed latency={MIXER_LATENCY} start-time-selection=first"
+        )));
+    }
+
+    #[test]
+    fn a_named_microphone_is_a_capture_stream_on_its_node() {
+        let microphone = Microphone::pipewire(Some("alsa_input.usb-mic"), true);
+
+        assert!(microphone
+            .source
+            .contains("media.category=Capture\" target-object=\"alsa_input.usb-mic\" ! "));
+        assert!(microphone.own_track);
+    }
+
+    #[test]
+    fn a_microphone_without_sound_is_the_sound_track() {
+        let sources = Sources::pipewire(42, None, Some(Microphone::pipewire(None, true)));
+        let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
+
+        assert!(described.contains("start-time-selection=first ! identity name=sound ! "));
+        assert!(!described.contains("name=mix "));
+        assert!(!described.contains("identity name=microphone"));
+    }
+
+    #[test]
+    fn a_microphone_is_mixed_into_the_sound() {
+        let sources = Sources::pipewire(
+            42,
+            Some("domicile-sound-desk"),
+            Some(Microphone::pipewire(None, false)),
+        );
+        let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
+
+        assert!(described
+            .contains("target-object=\"domicile-sound-desk\" do-timestamp=true ! queue ! "));
+        assert!(described.contains("name=microphone_bed latency="));
+        assert!(described.contains(&format!(" audiomixer name=mix latency={MIXER_LATENCY} ")));
+        assert!(described.contains(" ! identity name=sound ! "));
+        assert_eq!(described.matches("opusenc").count(), 1);
+    }
+
+    #[test]
+    fn a_microphone_on_its_own_track_is_encoded_apart() {
+        let sources = Sources::pipewire(
+            42,
+            Some("domicile-sound-desk"),
+            Some(Microphone::pipewire(None, true)),
+        );
+        let described = description(&sources, Encoder::Cpu, Path::new("/tmp/a.webm"));
+
+        assert!(described
+            .contains("\"domicile-sound-desk\" do-timestamp=true ! identity name=sound ! "));
+        assert!(described.contains("start-time-selection=first ! identity name=microphone ! "));
+        assert!(!described.contains("name=mix "));
+        assert_eq!(described.matches("opusenc").count(), 2);
+    }
+
+    #[test]
     fn a_file_name_with_quotes_stays_one_value() {
-        let sources = Sources::pipewire(1, None);
+        let sources = Sources::pipewire(1, None, None);
         let described = description(&sources, Encoder::Cpu, Path::new("/tmp/say \"hi\".webm"));
 
         assert!(described.ends_with("location=\"/tmp/say \\\"hi\\\".webm\""));

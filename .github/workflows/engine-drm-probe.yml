@@ -34,8 +34,8 @@ jobs:
   drm-probe:
     # `crux` is a label set in cprussin/dotfiles:
     # config/machines/crux/domicile-ci.nix. It is the only machine with the 97G
-    # checkout. Safe only while fork pull requests need approval (Settings ->
-    # Actions -> "Require approval for all external contributors").
+    # checkout. Dispatch it from main: the trusted runners' job-started hook
+    # refuses any other ref, since this runs as the person.
     runs-on: [self-hosted, crux]
 
     # `out/DrmProbe` starts empty each run, and `//ui/ozone`'s closure is most
@@ -64,7 +64,7 @@ jobs:
       GIT_COMMITTER_EMAIL: ci@domicile.invalid
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Public repository: nothing on crux needs git's credentials.
           persist-credentials: false

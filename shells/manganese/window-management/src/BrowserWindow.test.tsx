@@ -32,7 +32,10 @@ import {
   installedApp,
 } from "@domicile-desktop/system-apps/fake-desktop";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
-import { patchElements } from "@domicile-desktop/test-support/patch-elements";
+import {
+  onElement,
+  patchElements,
+} from "@domicile-desktop/test-support/patch-elements";
 import {
   act,
   fireEvent,
@@ -1882,9 +1885,11 @@ describe("BrowserWindow", () => {
     const keysWindow = ({
       covered = false,
       focused = true,
+      isApp = false,
     }: {
       covered?: boolean;
       focused?: boolean;
+      isApp?: boolean;
     }) => (
       <BrowserWindow
         behindPanel={false}
@@ -1896,6 +1901,7 @@ describe("BrowserWindow", () => {
         focused={focused}
         frame={FRAME}
         fullscreen={false}
+        isApp={isApp}
         motion="resting"
         onDescription={noDescription}
         onFocusRequest={() => undefined}
@@ -1946,6 +1952,50 @@ describe("BrowserWindow", () => {
       fireEvent.keyDown(address(), { ctrlKey: true, key: "R", shiftKey: true });
 
       expect(calls).toStrictEqual(["reload"]);
+    });
+
+    // Chrome's focus-location, pressed in the page and forwarded by the
+    // engine.
+    it("gives its address the keyboard on Ctrl+L and Alt+D, text selected", () => {
+      const { container } = renderWindow();
+
+      guestPresses(view(container), { ctrlKey: true, key: "l" });
+
+      expect(address()).toHaveFocus();
+      expect(address()).toHaveProperty("selectionStart", 0);
+      expect(address()).toHaveProperty(
+        "selectionEnd",
+        "https://example.com".length,
+      );
+
+      act(() => {
+        view(container).focus();
+      });
+      guestPresses(view(container), { altKey: true, key: "d" });
+
+      expect(address()).toHaveFocus();
+    });
+
+    // As the find bar's Escape does.
+    it("hands the page back the keyboard on Escape from its address", async () => {
+      const { container } = renderWindow();
+      guestPresses(view(container), { ctrlKey: true, key: "l" });
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(view(container)).toHaveFocus();
+    });
+
+    // As in Chrome, a window with no address bar has nowhere to go.
+    it("leaves the keyboard in the page of a window with no address bar", () => {
+      const { container } = render(keysWindow({ isApp: true }));
+      act(() => {
+        view(container).focus();
+      });
+
+      guestPresses(view(container), { ctrlKey: true, key: "l" });
+
+      expect(view(container)).toHaveFocus();
     });
 
     it("leaves a chord that is not a browser's alone", () => {
@@ -2600,12 +2650,12 @@ describe("BrowserWindow", () => {
       const unpatch = patchElements("focus", (original) => {
         const focus = original?.value as HTMLElement["focus"];
         return {
-          value(this: HTMLElement, options?: FocusOptions) {
-            if (this.closest("[role=alertdialog]") !== null) {
+          value: onElement((element, options?: FocusOptions) => {
+            if (element.closest("[role=alertdialog]") !== null) {
               scrolling.push(options?.preventScroll !== true);
             }
-            focus.call(this, options);
-          },
+            focus.call(element, options);
+          }),
         };
       });
       try {

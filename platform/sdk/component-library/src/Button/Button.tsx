@@ -192,8 +192,8 @@ const tinted = (color: ColorToken, text: ColorToken = "background") => ({
 
 const ghost = {
   backgroundColor: {
-    _activeEnabled: "color-mix(in oklab, {colors.foreground} 10%, transparent)",
-    _hoverEnabled: "color-mix(in oklab, {colors.foreground} 5%, transparent)",
+    _activeEnabled: "fillSelected",
+    _hoverEnabled: "fillSubtle",
     base: "transparent",
   },
   borderColor: "transparent",

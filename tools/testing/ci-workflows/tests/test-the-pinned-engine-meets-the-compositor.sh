@@ -119,11 +119,12 @@ fi
 
 # A render node needs hardware, and only `crux` has one. AGENTS.md lists the
 # dmabuf import as unreachable on other runners.
-if grep -q 'self-hosted, *crux' "$WORKFLOW"; then
+# Every run, main's too, on the sandbox runners, crux-pr, which are crux.
+if grep -qE '^    runs-on: \[self-hosted, crux-pr\]$' "$WORKFLOW"; then
   ok "it asks for the machine with a render node"
 else
   fail "it asks for the machine with a render node" \
-    "$NAME does not run on [self-hosted, crux], so the dmabuf import cannot happen"
+    "$NAME does not run on crux-pr, so the dmabuf import cannot happen"
 fi
 
 # The compositor must be built from this checkout; that is the pair under test.

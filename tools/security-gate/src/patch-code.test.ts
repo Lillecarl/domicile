@@ -93,6 +93,146 @@ describe("patchCodeFindings", () => {
         .length,
     ).toBe(1);
   });
+
+  it("ends a splice an added line carries onto a context line", () => {
+    const file = "chrome/browser/foo/a.cc";
+    const patch = `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1,3 +1,5 @@\n #include "a.h"\n+// note \\\n \n+#include "net/base/net_errors.h"\n int x;\n`;
+    expect(held("", patch).length).toBe(1);
+    const hunks = `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1,1 +1,2 @@\n a\n+// note \\\n@@ -9,1 +10,2 @@\n b\n+  getenv("X");\n`;
+    expect(held("", hunks).length).toBe(1);
+  });
+
+  it("reads a run from where the hunk's context leaves it", () => {
+    const file = "chrome/browser/foo/a.cc";
+    const head = `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n`;
+    const include = '#include "net/base/net_errors.h"';
+    // A context line's splice carries its `//` comment onto the `/*`.
+    expect(
+      held(
+        "",
+        `${head}@@ -1,3 +1,6 @@\n #include "a.h"\n // See C:\\\n+/*\n+${include}\n+// */\n int x;\n`,
+      ).length,
+    ).toBe(1);
+    // A digit separator is no character literal.
+    expect(
+      held(
+        "",
+        `${head}@@ -1,3 +1,8 @@\n int f();\n+#pragma clang diagnostic ignored "-Wcomment"\n+/*\n /* Shared note. */\n+int a = 1'0; auto s = "'/*";\n int h();\n+${include}\n+// */\n`,
+      ).length,
+    ).toBe(1);
+    // A string a spliced context line starts goes on into the run.
+    expect(
+      held(
+        "",
+        `${head}@@ -1,3 +1,3 @@\n const char* k = "a\\\n  b\\\n-";\n+"; const char* y = getenv("X"); (void)y; //"\n`,
+      ).length,
+    ).toBe(1);
+    // So does a directive.
+    expect(
+      held(
+        "",
+        `${head}@@ -1,2 +1,2 @@\n #include \\\n-"a.h"\n+"net/base/net_errors.h"\n`,
+      ).length,
+    ).toBe(1);
+    // A splice with spaces after its backslash is a splice still.
+    expect(
+      held(
+        "",
+        `${head}@@ -1,2 +1,2 @@\n #include \\ \t\n-"a.h"\n+"net/base/net_errors.h"\n`,
+      ).length,
+    ).toBe(1);
+    // A hunk with no leading context goes wherever its trailing context
+    // matches, under any line above it.
+    expect(
+      held("", `${head}@@ -3,2 +3,2 @@\n-"a.h"\n+"b.h"\n int m;\n`).length,
+    ).toBe(1);
+    // Every line shown above the run splices on: what starts it is unseen.
+    expect(
+      held(
+        "",
+        `${head}@@ -2,4 +2,5 @@\n   \\\n   \\\n   \\\n+"net/base/net_errors.h" // \\\n "base/logging.h"\n`,
+      ).length,
+    ).toBe(1);
+    // A block comment carries a directive on into the run too.
+    expect(
+      held(
+        "",
+        `${head}@@ -2,2 +2,3 @@\n int x;\n #include /* a\n+*/ "net/base/net_errors.h"\n b\n`,
+      ).length,
+    ).toBe(1);
+    // Or one the hunk's first line closes, opened above it.
+    expect(
+      held(
+        "",
+        `${head}@@ -1,2 +1,3 @@\n int x;\n a "*/ #define G(x) /* "\n+*/ get##env(x)\n b\n`,
+      ).length,
+    ).toBe(1);
+    // Or one a string above it hides, on a `#define`'s logical line.
+    expect(
+      held("", `${head}@@ -2,2 +2,3 @@\n foo" /* "\n+*/ get##env(x)\n b\n`)
+        .length,
+    ).toBe(1);
+    // A run closing a comment a later hunk opens above it.
+    expect(
+      held(
+        "",
+        `${head}@@ -15,2 +15,3 @@\n int v15;\n+*/ get##env(x)\n int v16;\n@@ -3,2 +3,3 @@\n int v3;\n+#define G(x) /*\n int v4;\n`,
+      ).length,
+    ).toBe(1);
+    // Whatever a quote or `//` before the close seems to start.
+    for (const close of ['" */', "' */", "// */"]) {
+      expect(
+        held(
+          "",
+          `${head}@@ -15,2 +15,3 @@\n int v15;\n+${close} get##env(x)\n int v16;\n@@ -3,2 +3,3 @@\n int v3;\n+#define G(x) /*\n int v4;\n`,
+        ).length,
+      ).toBe(1);
+    }
+    expect(
+      held(
+        "",
+        `${head}@@ -15,2 +15,3 @@\n int v15;\n+// )d" get##env(x)\n int v16;\n@@ -3,2 +3,3 @@\n int v3;\n+#define G(x) R"d(\n int v4;\n`,
+      ).length,
+    ).toBe(1);
+    // A script's run below context could be inside a template it opens.
+    const ts = "chrome/browser/resources/settings/x.ts";
+    expect(
+      held(
+        "",
+        `diff --git a/${ts} b/${ts}\n--- a/${ts}\n+++ b/${ts}\n@@ -1,2 +1,3 @@\n const t = html\`\n+\`; const u = html\`\n </div>\`;\n`,
+      ).length,
+    ).toBe(1);
+    // A run inside a license comment closes it.
+    expect(
+      held(
+        "",
+        `${head}@@ -1,4 +1,8 @@\n /*\n  * Copyright\n+"*/ static_assert(sizeof " /* ");\n+${include}\n+// */\n+static_assert(1); /*\n  *\n  * Redistribution\n`,
+      ).length,
+    ).toBe(1);
+  });
+
+  it("reads each run of added lines on its own, wherever git places it", () => {
+    const file = "chrome/browser/ui/a.cc";
+    const head = `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n`;
+    const at = (line: number, shift: number, added: string) =>
+      `@@ -${line},2 +${line + shift},3 @@\n int v${line} = ${line};\n+${added}\n int v${line + 1} = ${line + 1};\n`;
+    const include = '#include "net/base/net_errors.h"';
+    expect(
+      held(
+        "",
+        `${head}${at(20, 0, "/*")}${at(2, 0, include)}${at(25, 1, "*/")}`,
+      ).length,
+    ).toBe(1);
+    expect(
+      patchCodeFindings([
+        { after: `${head}${at(20, 0, "/*")}`, path: `${series}/0300-a.patch` },
+        {
+          after: `${head}${at(2, 0, include)}${at(25, 2, "*/")}`,
+          path: `${series}/0301-b.patch`,
+        },
+      ]).length,
+    ).toBe(1);
+  });
 });
 
 describe("mailedPatch", () => {

@@ -261,6 +261,16 @@ interface BrowserWindows {
   // shell's lists may be a change behind.
   Reopen(string id, string profile);
 
+  // Opens window `id` again, a window closed since the browser started, as
+  // a browser's reopen closed tab does: a new window, with a new id, in the
+  // profile, partition and app it was in, given its back and forward list as
+  // addresses and titles, which loads the entry it was at. It appears in the
+  // next list. Answers its id, or null for a window the browser kept nothing
+  // of, logged: one never closed or restored already, one of the oldest past
+  // the most it keeps (kMostClosed), and one it keeps nothing of when it
+  // closes (DeskWindows::WhyNotKept).
+  RestoreClosed(string id) => (string? window);
+
   // The browser profile `url` opens in: the most specific of the config's
   // sites that matches it, else the default profile. See
   // components/domicile/browser/browser_profiles.h.

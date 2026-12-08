@@ -50,12 +50,43 @@ const listSchema = z.strictObject({
   label,
 });
 
+// A token's value: one for every condition, or one per condition. See
+// "Theming" in docs/guidelines/STYLING.md.
+const themeValueSchema = z.union([
+  z.string(),
+  z.strictObject({
+    _contrastHigh: z.string().optional(),
+    _light: z
+      .union([
+        z.string(),
+        z.strictObject({
+          _contrastHigh: z.string().optional(),
+          base: z.string().optional(),
+        }),
+      ])
+      .optional(),
+    base: z.string().optional(),
+  }),
+]);
+
+const themeSchema = z.record(
+  z.string(),
+  z.record(z.string(), themeValueSchema),
+);
+
+const themeOptionSchema = z.strictObject({
+  default: themeSchema,
+  kind: z.literal("theme"),
+  label,
+});
+
 const optionSchema = z.union([
   toggleSchema,
   choiceSchema,
   numberSchema,
   textSchema,
   listSchema,
+  themeOptionSchema,
 ]);
 
 /** A switch. Its value is `true` or `false`. */
@@ -78,13 +109,46 @@ export type ListOption = Omit<z.infer<typeof listSchema>, "default"> & {
   readonly default: readonly string[];
 };
 
+/**
+ * A token's value in a theme: a string for every condition, or one per
+ * condition. `base` is the dark theme, `_light` the light one, and
+ * `_contrastHigh` either under high contrast.
+ */
+export type ThemeValue = z.infer<typeof themeValueSchema>;
+
+/**
+ * Token overrides by category, then by the rest of the token's path:
+ * `{ colors: { background: "#000000", "neutral.950": "#111111" } }`. Given the
+ * union of a Panda config's token paths, as its generated `Token` type, only
+ * those paths type check.
+ */
+export type ThemeOverrides<Path extends string = string> = string extends Path
+  ? { readonly [category: string]: { readonly [name: string]: ThemeValue } }
+  : {
+      readonly [Category in CategoryOf<Path>]?: {
+        readonly [Name in NameIn<Path, Category>]?: ThemeValue;
+      };
+    };
+
+type CategoryOf<Path extends string> =
+  Path extends `${infer Category}.${string}` ? Category : never;
+
+type NameIn<
+  Path extends string,
+  Category extends string,
+> = Path extends `${Category}.${infer Name}` ? Name : never;
+
+/** Overrides of a shell's design tokens. Its value is a `ThemeOverrides`. */
+export type ThemeOption = z.infer<typeof themeOptionSchema>;
+
 /** One option a shell reads. */
 export type Option =
   | ToggleOption
   | ChoiceOption
   | NumberOption
   | TextOption
-  | ListOption;
+  | ListOption
+  | ThemeOption;
 
 /** Options under one key, as `clock: { format, seconds }`. */
 export type GroupOption<T extends Options = Options> = {
@@ -126,7 +190,9 @@ export type OptionValue<E> =
             ? string
             : E extends ListOption
               ? readonly string[]
-              : never;
+              : E extends ThemeOption
+                ? ThemeOverrides
+                : never;
 
 /** The values a config gives, and why any it gave were dropped. */
 export type ReadOptions<T extends Options> = {
@@ -176,6 +242,11 @@ export const option = {
   text: (label: string, defaultText: string): TextOption => ({
     default: defaultText,
     kind: "text",
+    label,
+  }),
+  theme: (label: string): ThemeOption => ({
+    default: {},
+    kind: "theme",
     label,
   }),
   toggle: (label: string, defaultValue: boolean): ToggleOption => ({
@@ -249,6 +320,10 @@ export const optionProblem = (
         value.every((item) => typeof item === "string")
         ? undefined
         : "is not a list of text";
+    case "theme":
+      return themeSchema.safeParse(value).success
+        ? undefined
+        : "is not a theme";
   }
 };
 

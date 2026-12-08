@@ -16,6 +16,7 @@ const inMode = (mode: string) =>
         mode,
         overviewOpen: false,
         select: () => undefined,
+        titles: {},
         toggleOverview: () => undefined,
       }}
     >

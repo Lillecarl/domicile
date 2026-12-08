@@ -58,6 +58,10 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
   Whatever following the wrappers started is killed after, found by the
   launch directory in its environment, so a program that left their process
   group never runs the app on its own Electron as well.
+  `USER` and `SHELL` the session leaves unset are given from the user's
+  passwd entry, as a login would: Bun's `os.userInfo()` reads them where
+  Node's reads the entry, and VS Code's login-shell probe needs them
+  ([`login_variables.rs`](../../platform/core/launch/src/login_variables.rs)).
 - **`electron.apps`** in the desk config lists desktop entry ids. The
   compositor copies each entry into a directory first on the desk's
   `XDG_DATA_DIRS`, with every `Exec` running
@@ -71,6 +75,14 @@ domicile open --electron claude-desktop.desktop [-- <its Exec>]
   (`~/.local/share/applications`) comes before every data directory, so it
   can't be overridden; that is logged as an error. The app's own package
   installs and updates it; nothing is repackaged.
+- **`lib.withoutElectron`** in the flake, for a Nix config, makes a copy of an
+  app's package without the Electron it bundles, since an app in
+  `electron.apps` never runs it: Electron's binary becomes a script that
+  says the app runs on Domicile only, and everything beside it but
+  `resources/` goes
+  ([`without-electron.nix`](../../distro/nix/without-electron.nix)).
+  VSCodium's copy is 290 MiB against 584, its closure 1.35 GiB against
+  1.67.
 - **`domicile` runs `electron-host`** (`libexec/domicile/electron-host`, or
   `DOMICILE_ELECTRON_HOST`) and waits on it, in the place of whatever started
   it: the compositor, for an app the launcher starts. So the app outlives a
@@ -89,7 +101,8 @@ A bun workspace package, `platform/app-runtimes/electron`, run by Bun.
   implements Electron's main-process API over the Electron socket, and
   `original-fs` with Node's `fs`: the mirror is plain files.
 - `module.registerHooks`, which Bun lacks, is given to the scripts that
-  import it (found once per mirror), in the main and in utility processes. Resolve hooks run for `require`; the
+  import it, by name or as a member of `node:module`'s default (found once
+  per mirror), in the main and in utility processes. Resolve hooks run for `require`; the
   app's imports resolve as Bun resolves them, which is logged. Load hooks
   throw. VS Code registers one at start
   ([`module-hooks.ts`](../../platform/app-runtimes/electron/src/module-hooks.ts)).
@@ -106,7 +119,12 @@ A bun workspace package, `platform/app-runtimes/electron`, run by Bun.
   message carry structured clones over the child's IPC channel. Messages
   wait until the module has loaded, so one sent right after `fork` is not
   lost. The child lives until it exits or the app kills it, and goes with the
-  host. Its `require("electron")` is not answered yet.
+  host. Its `require("electron")` gets Electron's `net` (no `WebSocket`).
+- Native modules that start a libuv thread crash Bun. VS Code's extension
+  host starts `@vscode/native-watchdog`, so a utility process gets a
+  stand-in whose `start` does nothing; the host polls its parent itself.
+- SES lets a function's own `apply` and `call` be set (VS Code's
+  `Object.assign(fn, { apply, call })`), as it lets `bind` be.
 - **Quirks table:** per-app overrides inside the package, keyed by the
   app's `package.json` name
   ([`quirks.ts`](../../platform/app-runtimes/electron/src/quirks.ts)). Today it names
@@ -128,6 +146,10 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
   ([`electron_protocol.h`](../../platform/core/engine/src/components/domicile/browser/electron_protocol.h)).
   Protocol bodies travel as base64.
 - One connection is one app. Closing it closes the app's windows.
+- The engine binds it once the shell's page is up, so no window is refused
+  for want of a shell at login. An app waits up to 60 s for the socket
+  (`connectEngineWhenUp`); the engine binds it anyway after 60 s without a
+  shell, and logs why.
 - A request the engine needs answered (a protocol request, `sendSync`)
   carries an id; the host replies with that id.
 
@@ -195,7 +217,11 @@ names it to apps in `DOMICILE_ELECTRON_SOCK`.
     the app asked before it heard the user moved on, as Claude Desktop does
     just after the user picks another tab in its group. xdg-activation drops
     a native window's request from before the keyboard last moved the same
-    way.
+    way. A page has the keyboard when its `window` has focus: an Electron
+    page is a `<webview>`'s, whose view tells nothing of focus, so the
+    engine tells it from `SetPageFocus` (patch
+    `0315-domicile-a-webview-s-page-hears-its-own-focus`,
+    `guard-electron-focus.sh`).
   - **Title:** a window has its own title, which the desktop shows (the
     shell's tab, capture tools) over its page's: `title` with `open_window`,
     then `set_title {window, title}` on `setTitle` and on each page title the
@@ -499,7 +525,10 @@ The host carries out the webContents members that act on the page with
   arrives on it over the socket as `port_message`; the host's `port_post`
   goes the other way. A port's name says who made it (`m1` by the main
   process, `r1` by the page), and `page_gone` tells the host that a new
-  document took the old one's ports.
+  document took the old one's ports. When the app sends both ends of one
+  channel away (VSCodium gives one to its extension host and the other to
+  its window), the host relays between the two. What a port's other end
+  sent before it went follows the message that names the port there.
 
 ### Requests
 
@@ -953,6 +982,7 @@ Inspected 2026-11-13: every `.node` file's imports and every window's
 - [x] engine: a window's own title (`set_title`), hidden windows (`set_hidden`), and the user's close asking the app (`close_asked`); `ipcRenderer` is an EventEmitter (`emit` reaches the preload's own listeners, which Element's preload relies on)
 - [x] `electron-host`: `setTitle`, `hide`, `show`, `showInactive`, `show: false`, and the `close` event for the user's close
 - [x] engine, Manganese and `electron-host`: window state (`set_window_state`, `window_state`): `maximize`, `minimize`, `restore`, `setFullScreen` and the `is*` calls and events, from what the shell makes the window (`guard-electron-window-state.sh`)
+- [x] engine: a page taking and losing the keyboard, to another page or the shell, reaches the app (`page_state`'s `focused`), for `isFocused`, `focus` and `blur` (`guard-electron-focus.sh`)
 - [x] Manganese: hidden Electron windows off every workspace; app windows drawn with their app's icon
 - [x] engine: `webContents.executeJavaScript` and `mainFrame` (a `WebFrameMain` for the page's one frame), which Claude calls at start: the code runs in the page's main world after any load under way, a promise it gives is awaited, and what it gives comes back as JSON carries it (`execute_javascript` and `javascript_result` in `electron_protocol.h`). A throw rejects with a generic reason; the page's console has the exception
 - [x] engine: the rest of a sandboxed preload's `electron` module (`webFrame`, `webUtils`, `crashReporter`, `nativeImage`), `process.isMainFrame`, and `additionalArguments` in its `process.argv`, without which Claude's preloads expose nothing and claude.ai shows its web layout (`guard-electron-preload.sh`)

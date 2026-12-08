@@ -20,7 +20,11 @@ import type { HandedDrag } from "./handed-drag";
 import { followPresses } from "./handed-drag";
 import { heldByAnAgent } from "./held-by-an-agent";
 import { pathArgument } from "./open-command";
+import type { ClosedWindow } from "./recently-closed";
+import { ClosedKind, REOPEN_WAIT_MS } from "./recently-closed";
+import { reopened } from "./reopen";
 import type { PlacedScreen } from "./screens/screen-toward";
+import { useHeldTabs } from "./useHeldTabs";
 import { appIdOf, appWindowId, browserIdOf } from "./window";
 import { windowChanges } from "./window-changes";
 import { describedAction, describedChange } from "./window-log";
@@ -87,7 +91,8 @@ export const useWindows = (
   //
   // A window asking for the keyboard is asked as held when an agent's seat
   // holds it, whoever passed the request on: a client's, or a browser
-  // window's page.
+  // window's page. That is every window the agent used, not only the one it
+  // drives now, as its acts there may ask late.
   const dispatch = useCallback(
     (action: WindowAction) => {
       const asked =
@@ -105,6 +110,8 @@ export const useWindows = (
   // The state as last drawn, for `act` to read without depending on it. A new
   // `act` would re-add every listener that runs commands.
   const drawn = useRef(state);
+  // The closed windows `reopen` took, which `drawn` may still list.
+  const taken = useRef(new WeakSet<ClosedWindow>());
   useLayoutEffect(() => {
     const changed = describedChange(drawn.current, state);
     if (changed !== undefined) {
@@ -136,7 +143,10 @@ export const useWindows = (
         domicile.processes.launch(["xdg-open", pathArgument(action.path)]);
       }
       if (action.kind === WindowActionKind.AppLaunched) {
-        domicile.processes.launch(action.command);
+        launchApp(domicile, action.command);
+      }
+      if (action.kind === WindowActionKind.NewTabRun) {
+        launchApp(domicile, ["domicile", ...action.args]);
       }
       if (action.kind === WindowActionKind.ClipboardSearched) {
         // From a private window, the search stays private.
@@ -183,6 +193,12 @@ export const useWindows = (
       ) {
         closeWindows(domicile, closedIdsOf(drawn.current, [action.id]));
       }
+      if (
+        action.kind === WindowActionKind.WindowReopened &&
+        !isShutInOverview(drawn.current, action)
+      ) {
+        reopenFrom(domicile, dispatch, () => drawn.current, taken.current);
+      }
       if (action.kind === WindowActionKind.GroupClosed) {
         closeWindows(
           domicile,
@@ -195,6 +211,9 @@ export const useWindows = (
     },
     [domicile, dispatch],
   );
+
+  // A tab strip a close held lets go once the pointer leaves it.
+  useHeldTabs({ act: dispatch, workspaces: state.workspaces });
 
   // The host's last window list, diffed against the next. A ref, not
   // effect-local, so a re-run effect does not announce every window again.
@@ -214,6 +233,11 @@ export const useWindows = (
     const focusChanged = () => {
       dispatch(Action.FocusChanged(windows.focused));
     };
+    // Before the compositor's first word, `focused` says the chrome has the
+    // keyboard, so a read is not that word.
+    const focusRead = () => {
+      dispatch(Action.FocusChanged(windows.focused, false));
+    };
     // The compositor forwards the request without granting it;
     // `reduceWindows` decides.
     const focusRequested = (appId: string) => {
@@ -228,7 +252,7 @@ export const useWindows = (
       }
     };
     windowsChanged();
-    focusChanged();
+    focusRead();
     browserWindowsChanged();
     // `AppWindow` and `AppPopup` render each window's `frame`.
     windows.syncFrames();
@@ -392,6 +416,71 @@ const clipboardUrl = (
 ): string | undefined => {
   const current = domicile.clipboard.entries?.find((entry) => entry.current);
   return current === undefined ? undefined : typedAddress(current.preview)?.url;
+};
+
+/**
+ * Brings back the newest closed window that can come back, as `reopen` does:
+ * takes each off the list, and says where to put the one that comes. One the
+ * engine kept nothing of, or whose app no desktop entry starts, is passed
+ * over for the next. `state` gives the desk as last drawn; `taken` holds the
+ * windows taken since, which it may not show yet, so two quick presses, or a
+ * press while another passes one over, never take the same one.
+ */
+const reopenFrom = (
+  domicile: Domicile,
+  dispatch: (action: WindowAction) => void,
+  state: () => WindowState,
+  taken: WeakSet<ClosedWindow>,
+) => {
+  const first = state().closed.find((closed) => !taken.has(closed));
+  if (first !== undefined) {
+    taken.add(first);
+    dispatch(Action.ReopenTaken(first));
+    reopened(
+      domicile,
+      first,
+      () => state().windows,
+      (command) => {
+        launchApp(domicile, command);
+      },
+    )
+      .then((reopening) => {
+        if (reopening === undefined) {
+          log.info(`nothing to reopen of ${describedClosed(first)}; next`);
+          reopenFrom(domicile, dispatch, state, taken);
+        } else {
+          dispatch(Action.ReopenStarted(reopening));
+          setTimeout(() => {
+            dispatch(Action.ReopenExpired(reopening));
+          }, REOPEN_WAIT_MS);
+        }
+      })
+      .catch((error: unknown) => {
+        log.error(`reopening ${describedClosed(first)} failed`, error);
+      });
+  }
+};
+
+/**
+ * Starts `command`: a launcher entry's, for the launcher and for `reopen`
+ * starting a closed window's app again, or a tab rail control's `domicile`
+ * command.
+ */
+const launchApp = (
+  domicile: Pick<Domicile, "processes">,
+  command: readonly string[],
+) => {
+  domicile.processes.launch(command);
+};
+
+/** A closed window, for the log. */
+const describedClosed = (closed: ClosedWindow): string => {
+  switch (closed.kind) {
+    case ClosedKind.App:
+      return `the closed window of ${closed.desktopId}`;
+    case ClosedKind.Browser:
+      return `closed browser window ${closed.windowId}`;
+  }
 };
 
 /** Asks the compositor or the engine to close each window in `ids`. */

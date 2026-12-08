@@ -170,6 +170,11 @@
         default = domicile;
       };
 
+      # Helpers for configs that install Domicile. `withoutElectron pkgs`
+      # makes an Electron app's package without the Electron it bundles, for
+      # an app in `electron.apps` (distro/nix/without-electron.nix).
+      lib.withoutElectron = pkgs: import ./distro/nix/without-electron.nix { inherit pkgs; };
+
       # NixOS module for the machine-level settings.
       nixosModules = rec {
         domicile = import ./distro/nix/nixos.nix {

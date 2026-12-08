@@ -20,6 +20,7 @@ const BAR = {
   onBackInNewWindow: () => undefined,
   onForward: () => undefined,
   onForwardInNewWindow: () => undefined,
+  onLeave: () => undefined,
   onNavigate: () => undefined,
   onOpenBlockedPopup: () => undefined,
   onOpenPrivacySettings: () => undefined,
@@ -775,6 +776,27 @@ describe("AddressBar", () => {
       );
 
       expect(sent).toStrictEqual(["https://docs.example.com/guide"]);
+    });
+  });
+
+  describe("Escape", () => {
+    // base-ui's own Escape empties the field.
+    it("puts the address back and hands the page the keyboard", async () => {
+      const left = new Promise<void>((resolve) => {
+        render(
+          <AddressBar
+            {...BAR}
+            onLeave={() => {
+              resolve();
+            }}
+          />,
+        );
+      });
+      await userEvent.clear(address());
+      await userEvent.type(address(), "half a typed add{Escape}");
+      await left;
+
+      expect(address()).toHaveValue("https://example.com");
     });
   });
 

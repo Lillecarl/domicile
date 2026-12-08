@@ -170,7 +170,7 @@ const magnifierStyles = css({
   borderColor: "accent",
   borderRadius: "md",
   borderStyle: "solid",
-  borderWidth: "2px",
+  borderWidth: "{spacing.0.5}",
   flexShrink: 0,
   height: "120px",
   imageRendering: "pixelated",

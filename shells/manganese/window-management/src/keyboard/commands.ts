@@ -24,6 +24,11 @@ export const exec = (...argv: readonly string[]) => KeyAction.Exec(argv);
 export const terminal = () => command("terminal");
 /** Close the focused window, or every window in a `focus parent` selection. */
 export const kill = () => command("kill");
+/**
+ * Bring back the window closed last, where it was: a browser window with its
+ * history, or a client's by starting its app again.
+ */
+export const reopen = () => command("reopen");
 /** Lock the desk. */
 export const lock = () => command("lock");
 /** Toggle the launcher. */
@@ -177,10 +182,13 @@ export const DEFAULT_KEYBINDINGS: ModeKeybindings = {
   "Meta+Shift+Return": lock(),
   "Meta+Shift+space": searchClipboard(),
   "Meta+Shift+Tab": floating(),
+  "Meta+Shift+t": reopen(),
   "Meta+Shift+v": clipboard(),
   "Meta+s": layout("stacking"),
   "Meta+space": launcher(),
   "Meta+Tab": focus("mode_toggle"),
+  // As a browser's new tab.
+  "Meta+t": launcher(),
   "Meta+v": split("v"),
   "Meta+w": layout("tabbed"),
   Print: screenshot(),

@@ -195,13 +195,13 @@ const entriesStyles = grid({
 const entryStyles = vstack({
   "&[data-kind=Audio]": { color: "warning" },
   "&[data-kind=Code]": {
-    color: "color-mix(in oklab, {colors.accent} 55%, {colors.foreground})",
+    color: "syntaxVariable",
   },
   "&[data-kind=Folder]": { color: "accent" },
   "&[data-kind=Image]": { color: "success" },
   "&[data-kind=Pdf]": { color: "danger" },
   "&[data-kind=Video]": {
-    color: "color-mix(in oklab, {colors.warning} 60%, {colors.danger})",
+    color: "syntaxType",
   },
   borderRadius: "md",
   color: "muted",
@@ -212,8 +212,8 @@ const entryStyles = vstack({
 // The same square for glyphs and thumbnails, so a mixed grid lines up.
 const tileStyles = css({
   aspectRatio: "1",
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 5%, transparent)",
-  border: "1px solid color-mix(in oklab, {colors.foreground} 8%, transparent)",
+  backgroundColor: "fillSubtle",
+  border: "1px solid {colors.fill}",
   borderRadius: "lg",
   display: "grid",
   inlineSize: "100%",

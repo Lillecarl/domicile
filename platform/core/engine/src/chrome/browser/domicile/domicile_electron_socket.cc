@@ -28,6 +28,7 @@
 #include "base/no_destructor.h"
 #include "base/task/bind_post_task.h"
 #include "base/threading/sequence_bound.h"
+#include "base/time/time.h"
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "chrome/browser/domicile/domicile_browser_windows.h"
@@ -41,6 +42,7 @@
 #include "components/domicile/browser/electron_app.h"
 #include "components/domicile/browser/electron_protocol.h"
 #include "components/domicile/browser/line_framer.h"
+#include "components/domicile/browser/shell_window_wait.h"
 #include "components/domicile/common/domicile_scheme.h"
 #include "components/domicile/common/electron_schemes.h"
 #include "components/embedder_support/user_agent_utils.h"
@@ -63,6 +65,13 @@ namespace {
 constexpr int kBacklog = 16;
 
 constexpr int kReadBufferSize = 16 * 1024;
+
+// How long the socket waits for a shell's page before it takes apps anyway.
+// The launcher gives the engine as long to take its shell
+// (`while_the_engine_starts` in domicile-launch's domicile.rs), and an app
+// started with the desktop waits as long for the socket (`ENGINE_WAIT` in
+// app-runtimes/electron's run-app.ts).
+constexpr base::TimeDelta kShellPatience = base::Seconds(60);
 
 // A line's `type` and `id`, for the log: never what it carries, which can be
 // a page's IPC, a cookie or a file.
@@ -543,6 +552,28 @@ void ListenOnIOThread(const std::string& path) {
   socket->Listen(path);
 }
 
+// The shell's page, looked for until it is up. Before it is, no shell can own
+// an app's window; the shell window opens after this socket starts.
+ShellWindowState LookForAShellToOwnWindows() {
+  return AShellCanOwnElectronWindows() ? ShellWindowState::kShowingAPage
+                                       : ShellWindowState::kOpening;
+}
+
+// Listens on `path` once a shell can own an app's windows. An app that starts
+// with the desktop reaches the socket before the shell's page is up, and a
+// window it opened then would be refused. Its connection waits instead, as the
+// app waits for a socket that is not there yet.
+void ListenOnceAShellIsUp(const std::string& path, bool shell_is_up) {
+  if (!shell_is_up) {
+    LOG(ERROR) << "domicile: no shell's page came up within "
+               << kShellPatience.InSeconds()
+               << " s, so Electron apps are taken without one, and each "
+                  "window they open is refused until one does.";
+  }
+  content::GetIOThreadTaskRunner({})->PostTask(
+      FROM_HERE, base::BindOnce(&ListenOnIOThread, path));
+}
+
 }  // namespace
 
 void StartElectronSocket() {
@@ -552,10 +583,10 @@ void StartElectronSocket() {
   if (!command_line.HasSwitch(kDomicileElectronSocketSwitch)) {
     return;
   }
-  content::GetIOThreadTaskRunner({})->PostTask(
-      FROM_HERE,
-      base::BindOnce(&ListenOnIOThread, command_line.GetSwitchValueASCII(
-                                            kDomicileElectronSocketSwitch)));
+  WhenTheShellWindowHasAPage(
+      base::BindRepeating(&LookForAShellToOwnWindows), kShellPatience,
+      base::BindOnce(&ListenOnceAShellIsUp, command_line.GetSwitchValueASCII(
+                                                kDomicileElectronSocketSwitch)));
 }
 
 }  // namespace domicile

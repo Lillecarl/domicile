@@ -17,7 +17,7 @@ const press = (x: number, y: number, border = capturingElement()) =>
 
 /** A move with the button still held, as every move in a drag is. */
 const moveTo = (x: number, y: number): void => {
-  fireEvent.pointerMove(window, {
+  fireEvent.pointerMove(document, {
     buttons: 1,
     clientX: x,
     clientY: y,
@@ -65,7 +65,7 @@ describe("useBorderDrag", () => {
     expect(moves(added)).toBe(1);
 
     act(() => {
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
     });
     expect(moves(removed)).toBe(1);
   });
@@ -91,8 +91,8 @@ describe("useBorderDrag", () => {
   it("drops only once when a release and a cancel both arrive", () => {
     const calls = dragging(Direction.Left);
     act(() => {
-      fireEvent.pointerUp(window, { pointerId: 1 });
-      fireEvent.pointerCancel(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
+      fireEvent.pointerCancel(document, { pointerId: 1 });
       moveTo(200, 100);
     });
     expect(calls.onDrop).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe("useBorderDrag", () => {
     const border = capturingElement();
     const calls = dragging(Direction.Right, border);
     act(() => {
-      fireEvent.pointerMove(window, {
+      fireEvent.pointerMove(document, {
         buttons: 0,
         clientX: 300,
         clientY: 100,

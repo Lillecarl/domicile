@@ -28,3 +28,18 @@ export const patchElements = (
     }
   };
 };
+
+/**
+ * A getter or method for `patchElements` that hands `body` the element it is
+ * called on. The security gate may read a test file that exports nothing as
+ * a sloppy script, where `this` handed on could be the global object; here
+ * it is surely the element.
+ */
+export const onElement = <A extends unknown[], R>(
+  body: (element: HTMLElement, ...args: A) => R,
+): ((this: HTMLElement, ...args: A) => R) =>
+  ({
+    method(this: HTMLElement, ...args: A): R {
+      return body(this, ...args);
+    },
+  }).method;

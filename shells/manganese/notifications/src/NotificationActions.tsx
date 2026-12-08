@@ -203,8 +203,7 @@ const rowStyles = css({
 const buttonsStyles = css({
   "& > button": {
     "&:focus-visible": {
-      backgroundColor:
-        "color-mix(in oklab, {colors.foreground} 10%, transparent)",
+      backgroundColor: "fillSelected",
       color: "foreground",
       outline: "none",
     },

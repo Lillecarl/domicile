@@ -1,8 +1,11 @@
 /** A press `element` captured, followed on `window` until it ends. */
 type Press = {
   element: Element;
-  /** Each move while the press lasts. */
-  onMove: (event: PointerEvent) => void;
+  /**
+   * Each move while the press lasts, by where the pointer is: its event,
+   * which holds the window, stays here.
+   */
+  onMove: (at: Pick<PointerEvent, "clientX" | "clientY">) => void;
   /** Once, when the press ends. */
   onEnd: () => void;
   pointerId: number;
@@ -31,7 +34,7 @@ export const followPress = ({
     if (event.buttons === 0) {
       ended();
     } else {
-      onMove(event);
+      onMove({ clientX: event.clientX, clientY: event.clientY });
     }
   };
   const stop = () => {

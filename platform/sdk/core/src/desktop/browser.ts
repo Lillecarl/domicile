@@ -184,6 +184,16 @@ export type Browser = {
    */
   reopen: (id: string, profile: string) => void;
   /**
+   * Open closed window `id` again, as a browser's reopen closed tab does: a
+   * new window in the profile, partition and app it was in, with its back
+   * and forward list's addresses, at the entry it was at. Resolves the new
+   * window's id, or `undefined` for a window the browser kept nothing of: one
+   * not closed or reopened already, one of the oldest of the 25 it keeps, a
+   * private window, an extension's popup window, a DevTools window, an
+   * Electron app's or app module's window, and one that never showed a page.
+   */
+  restoreClosed: (id: string) => Promise<string | undefined>;
+  /**
    * Open an app window, with no address bar, or reuse the oldest one with
    * `id` as `reuse` says. The browser matches the window, so two quick calls
    * never open two.
@@ -271,6 +281,7 @@ export type BrowserHost = Pick<
   | "pinBrowserSite"
   | "removeEventListener"
   | "reopenBrowserWindow"
+  | "restoreClosedBrowserWindow"
   | "setBrowserProfileExtensionEnabled"
   | "setBrowserWindowState"
 >;
@@ -361,6 +372,10 @@ export const browser = (
     },
     resetExtension: async (profile, id) => {
       await resetInConfig(config, profile, id);
+    },
+    restoreClosed: async (id) => {
+      const restored = await host.restoreClosedBrowserWindow(id);
+      return restored === "" ? undefined : restored;
     },
     setExtensionEnabled: async (profile, id, enabled) => {
       const switches = host.browserProfiles?.find(

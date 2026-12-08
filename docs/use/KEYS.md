@@ -44,7 +44,8 @@ or Super key).
 
 | Keys | Does |
 |---|---|
-| Meta+Space, Meta+D, spreading three fingers | [The launcher](LAUNCHER.md) |
+| Meta+Space, Meta+D, Meta+T, spreading three fingers | [The launcher](LAUNCHER.md) |
+| Meta+Shift+T | Bring back the window you closed last, where it was |
 | Meta+Shift+V | [Clipboard history](CLIPBOARD.md) |
 | Meta+Shift+Space | Open the copied address, or search for the copied text |
 | Meta+Shift+Return | Lock |
@@ -56,6 +57,7 @@ or Super key).
 
 | Keys | Does |
 |---|---|
+| Ctrl+L, Alt+D | Type in the address field, its text selected. Escape goes back to the page |
 | Alt+Left / Alt+Right | Back / forward |
 | Ctrl+R | Reload |
 | Ctrl+F | Find in the page |

@@ -270,7 +270,7 @@ const quietStyles = css({
     outline: "1px solid {colors.accent}",
   },
   "&:has([data-control]:is(:hover, [data-popup-open]))": {
-    backgroundColor: "color-mix(in oklab, currentcolor 12%, transparent)",
+    backgroundColor: "fillHover",
   },
   alignItems: "center",
   borderRadius: "sm",
@@ -533,7 +533,7 @@ const itemStyles = css({
   },
   // Keyboard highlight and mouse hover look the same.
   "&[data-highlighted], &:hover:not([data-disabled])": {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 8%, transparent)",
+    backgroundColor: "fill",
   },
   alignItems: "center",
   color: "foreground",

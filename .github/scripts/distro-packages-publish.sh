@@ -27,13 +27,11 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 # Stable runs the official engine; promote-stable.sh checks the same way.
-identity_of() { sed -n 's/^ *identity = "\([0-9a-f]*\)";.*/\1/p' "$1" | head -1; }
-checked="$(identity_of platform/core/engine/engine-release.nix)"
-official="$(identity_of platform/core/engine/engine-official.nix)"
-[ "$checked" = "$official" ] || {
-  echo "this commit runs the checked engine (series ${checked:0:12}), so its packages are not published" >&2
+why="$(.github/scripts/engine-official-pinned.sh 2>&1)" || {
+  echo "$why, so its packages are not published" >&2
   exit 1
 }
+official="$(.github/scripts/engine-series-stamp.sh identity)"
 
 head="$(git rev-parse HEAD)"
 LATEST=packages-latest

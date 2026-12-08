@@ -12,6 +12,7 @@ import {
   runningServiceWorkerSchema,
 } from "../engine-wire-schemas";
 import type { ElectronRequest } from "../engine-wire-types";
+import { Priority, say } from "../journal";
 
 /** The calls the host makes on a session, by their names on the wire. */
 export type SessionCallMessage = Extract<
@@ -384,8 +385,10 @@ export const createSessionCalls = (
           sockets: numSockets,
           url,
         }).catch((error: unknown) => {
-          // biome-ignore lint/suspicious/noConsole: a refusal is the engine's bug
-          console.error(`the engine refused to preconnect to ${url}`, error);
+          say(
+            Priority.Error,
+            `electron-host: the engine refused to preconnect to ${url}: ${String(error)}`,
+          );
         });
       },
       resolveHost: async (host, options = {}) =>
@@ -411,10 +414,9 @@ export const createSessionCalls = (
         // Electron's is synchronous and says nothing back.
         call(session, { method: "set_code_cache_path", path }).catch(
           (error: unknown) => {
-            // biome-ignore lint/suspicious/noConsole: a refusal is the engine's bug
-            console.error(
-              `the engine refused to move the code cache to ${path}`,
-              error,
+            say(
+              Priority.Error,
+              `electron-host: the engine refused to move the code cache to ${path}: ${String(error)}`,
             );
           },
         );

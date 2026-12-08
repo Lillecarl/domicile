@@ -52,10 +52,7 @@ describe("SelectionTint", () => {
     const { container } = render(<SelectionTint {...tintProps} />);
 
     expect(tint(container).className).toContain(
-      css({
-        backgroundColor:
-          "color-mix(in oklab, {colors.accent} 15%, transparent)",
-      }),
+      css({ backgroundColor: "accentTint" }),
     );
   });
 

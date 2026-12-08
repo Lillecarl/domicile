@@ -83,7 +83,7 @@ const barStyles = grid({
   // Buttons inherit this through the preflight reset's `color: inherit`. The
   // theme toggle depends on it: it draws in `currentcolor`, so without this it
   // would turn black on a light desktop.
-  color: "white",
+  color: "onPhoto",
   // Equal outer columns keep the center one centered on the screen.
   gridTemplateColumns: "1fr auto 1fr",
   insetBlockStart: 0,

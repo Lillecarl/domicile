@@ -45,12 +45,13 @@ jobs:
   guard:
     # The dmabuf import needs a DRM render node, which `ubuntu-latest` lacks.
     #
-    # `crux-light`, not `crux`: both are job slots on the same machine
-    # (cprussin/dotfiles: config/machines/crux/domicile-ci.nix). `crux` holds
-    # the Chromium checkout and is busy with engine.yml for ~29 minutes at a
-    # time. This job uses none of the checkout, and sharing that slot queued
-    # it for hours.
-    runs-on: [self-hosted, crux-light]
+    # It uses none of the Chromium checkout.
+    #
+    # Every run, main's too, on the sandbox runners, `crux-pr`, which run as
+    # a user of their own: the guard and the compositor are code no signature
+    # covers, and the trusted runners run as the person beside the trees main
+    # releases from.
+    runs-on: [self-hosted, crux-pr]
 
     # A warm run takes about two minutes, so a run at half an hour is stuck.
     # The two legitimate waits fit inside it and report what they waited for:
@@ -63,7 +64,7 @@ jobs:
       CARD_OWNER: pinned-engine.yml run ${{ github.run_id }} attempt ${{ github.run_attempt }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Public repository: nothing on crux needs git's credentials.
           persist-credentials: false

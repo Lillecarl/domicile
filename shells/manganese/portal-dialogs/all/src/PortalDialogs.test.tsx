@@ -3011,6 +3011,163 @@ describe("screen recording", () => {
     ]);
   });
 
+  describe("microphone", () => {
+    const MICROPHONES = [
+      {
+        default: true,
+        description: "AirPods Pro",
+        node: "bluez_input.airpods",
+      },
+      {
+        default: false,
+        description: "Built-in microphone",
+        node: "alsa_input.pci",
+      },
+    ];
+    const recordScreen = {
+      ...screenCast(false, MONITORS),
+      app_id: SHELL_APP_ID,
+    };
+
+    afterEach(() => {
+      globalThis.localStorage.clear();
+    });
+
+    /** Record the second screen, after `pick`. */
+    const record = async (pick?: () => Promise<void> | void) => {
+      const host = new FakeHost();
+      const view = render(
+        <PortalDialogs domicile={host.domicile} microphones={MICROPHONES} />,
+      );
+      host.push([recordScreen]);
+      await userEvent.click(screen.getByRole("radio", { name: "drm-2" }));
+      await pick?.();
+      await userEvent.click(screen.getByRole("button", { name: "Record" }));
+      view.unmount();
+      return host.answers;
+    };
+
+    const choose = async (name: string | RegExp) => {
+      await userEvent.click(
+        screen.getByRole("combobox", { name: "Microphone" }),
+      );
+      await userEvent.click(await screen.findByRole("option", { name }));
+    };
+
+    it("records no microphone until one is picked", async () => {
+      const answers = await record(() => {
+        expect(
+          screen.getByRole("combobox", { name: "Microphone" }).textContent,
+        ).toContain("No microphone");
+        expect(
+          screen.queryByRole("switch", { name: /own track/ }),
+        ).not.toBeInTheDocument();
+      });
+
+      expect(answers).toEqual([
+        [
+          5,
+          {
+            kind: "screen_cast",
+            sources: [{ name: "drm-2", type: "monitor" }],
+          },
+        ],
+      ]);
+    });
+
+    it("records the default microphone, mixed in, or one by name on its own track", async () => {
+      const mixed = await record(async () => {
+        await choose(/^Default microphone · AirPods Pro$/);
+      });
+      const own = await record(async () => {
+        await choose("Built-in microphone");
+        await userEvent.click(
+          screen.getByRole("switch", { name: /own track/ }),
+        );
+      });
+
+      expect([mixed[0]?.[1], own[0]?.[1]]).toEqual([
+        {
+          kind: "screen_cast",
+          microphone: { own_track: false },
+          sources: [{ name: "drm-2", type: "monitor" }],
+        },
+        {
+          kind: "screen_cast",
+          microphone: { node: "alsa_input.pci", own_track: true },
+          sources: [{ name: "drm-2", type: "monitor" }],
+        },
+      ]);
+    });
+
+    it("remembers the last microphone picked", async () => {
+      await record(async () => {
+        await choose("Built-in microphone");
+        await userEvent.click(
+          screen.getByRole("switch", { name: /own track/ }),
+        );
+      });
+
+      const again = await record();
+
+      expect(again[0]?.[1]).toMatchObject({
+        microphone: { node: "alsa_input.pci", own_track: true },
+      });
+    });
+
+    it("starts with the default microphone when the one picked last is gone, or none when unreadable", async () => {
+      globalThis.localStorage.setItem(
+        "screen-record-microphone:v1",
+        '{"node":"usb-headset","ownTrack":true}',
+      );
+      const gone = await record();
+      globalThis.localStorage.setItem("screen-record-microphone:v1", "{");
+      const unreadable = await record();
+
+      expect([gone[0]?.[1], unreadable[0]?.[1]]).toEqual([
+        {
+          kind: "screen_cast",
+          microphone: { own_track: true },
+          sources: [{ name: "drm-2", type: "monitor" }],
+        },
+        { kind: "screen_cast", sources: [{ name: "drm-2", type: "monitor" }] },
+      ]);
+    });
+
+    it("finds the microphone picked last once the microphones are listed", async () => {
+      globalThis.localStorage.setItem(
+        "screen-record-microphone:v1",
+        '{"node":"alsa_input.pci","ownTrack":false}',
+      );
+      const host = new FakeHost();
+      const view = render(
+        <PortalDialogs domicile={host.domicile} microphones={[]} />,
+      );
+      host.push([recordScreen]);
+      view.rerender(
+        <PortalDialogs domicile={host.domicile} microphones={MICROPHONES} />,
+      );
+      await userEvent.click(screen.getByRole("radio", { name: "drm-2" }));
+      await userEvent.click(screen.getByRole("button", { name: "Record" }));
+
+      expect(host.answers[0]?.[1]).toMatchObject({
+        microphone: { node: "alsa_input.pci", own_track: false },
+      });
+    });
+
+    it("offers no microphone to an application's cast", () => {
+      const host = new FakeHost();
+      render(
+        <PortalDialogs domicile={host.domicile} microphones={MICROPHONES} />,
+      );
+      host.push([screenCast(false, MONITORS)]);
+
+      expect(
+        screen.queryByRole("combobox", { name: "Microphone" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("shows a toolbar timing the recording, not an indicator row", () => {
     setSystemTime(new Date(100_000));
     const host = new FakeHost();

@@ -4,7 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use domicile_launch::open::{
-    app_opening, claimable, opener, opening, AppOpening, OpenError, Opening, Places,
+    app_opening, check_own_app, claimable, opener, opening, own_app, AppOpening, OpenError,
+    Opening, OwnApp, Places,
 };
 
 /// A directory holding `files`, as relative paths and text.
@@ -512,7 +513,7 @@ fn without_a_terminal_a_terminal_application_opens_nothing() {
 }
 
 #[test]
-fn a_shell_may_claim_a_link_but_not_a_web_address_or_a_file() {
+fn a_shell_may_claim_a_link_but_not_a_web_address_a_file_or_domiciles_own() {
     assert!(claimable("mailto:a@example.com"));
     assert!(claimable("MAILTO:a@example.com"));
     assert!(claimable("zoommtg://zoom.us/join"));
@@ -520,4 +521,129 @@ fn a_shell_may_claim_a_link_but_not_a_web_address_or_a_file() {
     assert!(!claimable("HTTP://example.com/"));
     assert!(!claimable("file:///etc/hosts"));
     assert!(!claimable("notes.md"));
+    assert!(!claimable("domicile://settings/privacy"));
+    assert!(!claimable("DOMICILE://shell/"));
+}
+
+mod own_apps {
+    use super::*;
+
+    #[test]
+    fn settings_and_history_have_addresses() {
+        assert_eq!(
+            own_app("domicile://settings/privacy"),
+            Ok(Some(OwnApp {
+                name: "settings",
+                page: Some("privacy".into())
+            }))
+        );
+        assert_eq!(
+            own_app("domicile://settings"),
+            Ok(Some(OwnApp {
+                name: "settings",
+                page: None
+            }))
+        );
+        assert_eq!(
+            own_app("domicile://settings/"),
+            Ok(Some(OwnApp {
+                name: "settings",
+                page: None
+            }))
+        );
+        assert_eq!(
+            own_app("domicile://history/"),
+            Ok(Some(OwnApp {
+                name: "history",
+                page: None
+            }))
+        );
+        // An address's scheme and host are not case-sensitive.
+        assert_eq!(
+            own_app("DOMICILE://Settings/site-data/"),
+            Ok(Some(OwnApp {
+                name: "settings",
+                page: Some("site-data".into())
+            }))
+        );
+        // A query or fragment is no part of the page.
+        assert_eq!(
+            own_app("domicile://settings/privacy?x=1#y"),
+            Ok(Some(OwnApp {
+                name: "settings",
+                page: Some("privacy".into())
+            }))
+        );
+    }
+
+    #[test]
+    fn no_other_address_names_an_own_app() {
+        assert_eq!(own_app("domicile://shell/"), Ok(None));
+        assert_eq!(own_app("domicile://home/Notes/a.png"), Ok(None));
+        assert_eq!(
+            own_app("domicile://app-3f34b27d8967e876d882c16c62df92be/"),
+            Ok(None)
+        );
+        assert_eq!(own_app("domicile:settings"), Ok(None));
+        assert_eq!(own_app("domicile://settings:80/"), Ok(None));
+        assert_eq!(own_app("https://settings/privacy"), Ok(None));
+        assert_eq!(own_app("settings"), Ok(None));
+    }
+
+    #[test]
+    fn a_page_no_app_has_is_an_error() {
+        for target in [
+            "domicile://settings/%",
+            "domicile://settings/%70rivacy",
+            "domicile://settings/privacy/more",
+            "domicile://history/yesterday",
+        ] {
+            assert_eq!(
+                own_app(target),
+                Err(OpenError::NoSuchPage {
+                    target: target.into()
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn opening_an_own_app_runs_it_and_names_no_opener() {
+        let desk = desk();
+        let places = places(desk.path(), "");
+        let privacy = OwnApp {
+            name: "settings",
+            page: Some("privacy".into()),
+        };
+
+        assert_eq!(
+            opening("domicile://settings/privacy", Path::new("/"), &places),
+            Ok(Opening::OwnApp(privacy.clone()))
+        );
+        assert_eq!(
+            opener("domicile://history", Path::new("/"), &places),
+            Ok(None)
+        );
+        assert_eq!(
+            app_opening("domicile://settings/privacy", Path::new("/")),
+            Ok(AppOpening::OwnApp(privacy))
+        );
+    }
+
+    #[test]
+    fn an_own_app_takes_no_browser_profile_or_agent() {
+        assert_eq!(check_own_app("domicile://settings", None, None), Ok(()));
+        assert_eq!(
+            check_own_app("domicile://settings", Some("work"), None),
+            Err(OpenError::OwnAppTakesNoProfileOrAgent {
+                target: "domicile://settings".into()
+            })
+        );
+        assert_eq!(
+            check_own_app("domicile://history", None, Some(3)),
+            Err(OpenError::OwnAppTakesNoProfileOrAgent {
+                target: "domicile://history".into()
+            })
+        );
+    }
 }

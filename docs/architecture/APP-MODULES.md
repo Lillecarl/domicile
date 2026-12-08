@@ -53,7 +53,9 @@ With React, `mount(App)` from `@domicile-desktop/sdk-react/mount` is a `main`;
   is its own, and two copies of an app in different directories do not share
   it.
 - `domicile://shell/` and `domicile://home/` keep their meaning. Any other
-  host is refused.
+  host is refused. `domicile open` runs `domicile://settings/` and
+  `domicile://history/` as Domicile's own apps
+  ([Own addresses](#own-addresses)).
 
 ### Windows
 
@@ -74,6 +76,31 @@ With React, `mount(App)` from `@domicile-desktop/sdk-react/mount` is a `main`;
   open any directory as an app.
 - Links out of the app and its new windows behave as in any app window
   ([WEB-APPS.md](WEB-APPS.md#design)).
+
+### Own addresses
+
+Domicile's own apps have fixed addresses, as Chrome's pages have
+`chrome://settings`:
+
+| Address | Opens |
+|---|---|
+| `domicile://settings/` | Settings |
+| `domicile://settings/<page>` | Settings on `<page>`, its name in kebab case: `privacy`, `site-data` |
+| `domicile://history/` | History |
+
+- `domicile open` and `domicile open --app` run the app on the address's page,
+  as `domicile-settings <page>` does: `run_app` with `fragment: "<page>"`.
+  So does `xdg-open`, which runs `domicile open`.
+- The names are a fixed list in `domicile_launch::open`, each the app's
+  directory under `app-modules`. No address runs a directory Domicile did not
+  install.
+- The scheme and name are not case-sensitive. A query and fragment are
+  dropped.
+- A page is refused unless it is letters and `-`, one path segment; History
+  takes none.
+- A shell cannot claim `domicile:` links.
+- The engine serves neither host, so a page, `target="_blank"` and an
+  extension's `tabs.update` cannot reach them ([Windows](#windows)).
 
 ### The host
 
@@ -169,6 +196,12 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
   grants an app nothing a binary lacks.
 - **The engine keeps the id-to-root map.** It serves the files, and the
   supervisor already hands it paths (`load_shell`).
+- **`domicile://<name>/<page>` over a new scheme.** `domicile:` is already
+  Domicile's, its hosts are already reserved, and `chrome://settings/<page>`
+  has the same shape. The page is the path, so the address reads as Chrome's.
+- **The own apps' names in the supervisor over the engine.** The supervisor
+  already finds own apps (`app_module`, `DOMICILE_APP_MODULES`) and hands the
+  engine paths.
 
 ## Plan
 
@@ -187,6 +220,20 @@ An app reaches Domicile's own state through programs it spawns. Each inherits
 - [x] remove apps as extensions: `--apps`, `DOMICILE_APPS`, the native
   messaging manifest, `domicile_launch::apps`; update HISTORY.md, SETTINGS.md
   and WEB-APPS.md
+- [x] supervisor: `domicile open domicile://settings/<page>` and
+  `domicile://history`; a shell cannot claim `domicile:`
+- [ ] engine: serve an own app at its name's host (`domicile://settings/`),
+  the supervisor handing the engine `app-modules`' roots; the app's document
+  for any path that is no file, so `/privacy` loads
+- [x] Settings: read the page from `location.pathname` as well as the hash
+- [ ] engine and SDK: a typed-address navigation from the shell, the only way
+  a guest shows an own address in place, which pins the guest to it until it
+  leaves; `MayShowInWebView` refuses it from anything else
+- [ ] manganese: the address bar and launcher send typed own addresses that
+  way, and complete them
+- [ ] guard: a page's link, `target="_blank"` and `tabs.update` to
+  `domicile://settings/` are refused (`guard-app-module.sh`)
+- [ ] the address bar shows `domicile://settings/<page>` on Settings' window
 
 ## Open questions
 

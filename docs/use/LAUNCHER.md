@@ -1,6 +1,6 @@
 # The launcher
 
-Press Meta+Space (or Meta+D, or the button at the left of the bar) and type.
+Press Meta+Space (or Meta+D, Meta+T, or the button at the left of the bar) and type.
 The launcher finds apps, files, websites and searches. Enter opens the
 highlighted row; a preview of it shows beside the list.
 

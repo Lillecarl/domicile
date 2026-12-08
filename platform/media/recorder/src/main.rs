@@ -1,5 +1,7 @@
-//! `domicile-recorder --video <node> [--sound <node>] <file.webm>`: records a
-//! screen cast until stdin says `stop` or closes. See the crate's docs.
+//! `domicile-recorder --video <node> [--sound <node>] [--microphone <node> |
+//! --default-microphone [--own-microphone-track]] <file.webm>`: records a
+//! screen cast until stdin says `stop` or closes. `domicile-recorder
+//! --encoder` prints the encoder a recording would use. See the crate's docs.
 
 #![allow(
     clippy::print_stderr,
@@ -11,8 +13,8 @@ use std::process::ExitCode;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use domicile_recorder::args::parse;
-use domicile_recorder::command::{started, Command};
+use domicile_recorder::args::{parse, Asked};
+use domicile_recorder::command::{self, started, Command};
 use domicile_recorder::pipeline::description;
 use domicile_recorder::recording::{encoder, Recording};
 
@@ -20,8 +22,8 @@ use domicile_recorder::recording::{encoder, Recording};
 const POLL: Duration = Duration::from_millis(100);
 
 fn main() -> ExitCode {
-    let args = match parse(std::env::args().skip(1)) {
-        Ok(args) => args,
+    let asked = match parse(std::env::args().skip(1)) {
+        Ok(asked) => asked,
         Err(usage) => {
             eprintln!("domicile-recorder: {usage}");
             return ExitCode::from(2);
@@ -32,6 +34,13 @@ fn main() -> ExitCode {
         Err(why) => {
             eprintln!("domicile-recorder: the recording did not start: {why}");
             return ExitCode::FAILURE;
+        }
+    };
+    let args = match asked {
+        Asked::Record(args) => args,
+        Asked::Encoder => {
+            println!("{}", command::encoder(&encoder));
+            return ExitCode::SUCCESS;
         }
     };
     let recording = match Recording::start(&description(&args.sources, encoder, &args.file)) {

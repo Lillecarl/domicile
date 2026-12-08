@@ -136,7 +136,7 @@ const panelStyles = hstack({
     "levelToastEnter {durations.springs.smooth} {easings.springs.smooth}",
   backdropFilter: "blur({spacing.4}) saturate(160%)",
   backgroundColor: "color-mix(in oklab, {colors.card} 85%, transparent)",
-  border: "1px solid color-mix(in oklab, {colors.foreground} 12%, transparent)",
+  border: "1px solid {colors.glassEdge}",
   borderRadius: "3xl",
   boxShadow: "lifted",
   color: "foreground",
@@ -148,11 +148,10 @@ const panelStyles = hstack({
 
 const iconStyles = circle({
   "[data-muted] &": {
-    backgroundColor:
-      "color-mix(in oklab, {colors.foreground} 10%, transparent)",
+    backgroundColor: "fillSelected",
     color: "muted",
   },
-  backgroundColor: "color-mix(in oklab, {colors.accent} 18%, transparent)",
+  backgroundColor: "accentTint",
   color: "accent",
   flexShrink: 0,
   size: 12,
@@ -182,7 +181,7 @@ const valueStyles = css({
 // A track filled from the start edge. The fill eases to each new level, which
 // shows while a key is held.
 const meterStyles = css({
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 14%, transparent)",
+  backgroundColor: "fillHover",
   blockSize: 2,
   borderRadius: "full",
   marginBlockStart: 2,

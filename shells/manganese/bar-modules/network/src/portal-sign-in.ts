@@ -150,7 +150,9 @@ type FollowState = {
 };
 
 const waitToRecheck = (ms: number, then: () => void): (() => void) => {
-  const timer = setTimeout(then, ms);
+  const timer = setTimeout(() => {
+    then();
+  }, ms);
   return () => {
     clearTimeout(timer);
   };

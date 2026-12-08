@@ -6,6 +6,7 @@
 import { EventEmitter } from "node:events";
 
 import type { EngineEvent } from "../engine";
+import { Priority, say } from "../journal";
 import type { RunningServiceWorker } from "./session-calls";
 
 /** A change to a session's service workers, as the engine says it. */
@@ -44,8 +45,10 @@ export const createServiceWorkers = (
       }
     })
     .catch((error: unknown) => {
-      // biome-ignore lint/suspicious/noConsole: a refusal is the engine's bug
-      console.error("the engine refused to watch service workers", error);
+      say(
+        Priority.Error,
+        `electron-host: the engine refused to watch service workers: ${String(error)}`,
+      );
     });
 
   const getInfoFromVersionID = (versionId: number) => {

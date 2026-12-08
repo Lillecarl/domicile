@@ -1121,10 +1121,15 @@ fn emulate(hub: &ChromeHub, input: &[EmulatedInput]) -> Result<(), String> {
     }
     let keyboard = desk_keyboard(hub)?;
     let steps = steps(input, &keyboard)?;
-    if steps.iter().any(|step| matches!(step, Step::Focus { .. })) {
-        return Err("only an agent's own keyboard is focused this way: \
+    if steps
+        .iter()
+        .any(|step| matches!(step, Step::Focus { .. } | Step::Hold { .. }))
+    {
+        return Err(
+            "only an agent's own seat focuses or holds a window this way: \
              give --agent, or use focus-window"
-            .to_string());
+                .to_string(),
+        );
     }
     let eis = hub.eis.get().ok_or("the desktop takes no input yet")?;
     // Dropped at the end, which lets go of every key and button it holds.
@@ -1134,7 +1139,7 @@ fn emulate(hub: &ChromeHub, input: &[EmulatedInput]) -> Result<(), String> {
             Step::Send(emulated) => emulator.send(emulated),
             Step::Keysym { keysym, pressed } => emulator.keysym(keysym, pressed),
             Step::Wait(time) => std::thread::sleep(time),
-            Step::Focus { .. } => unreachable!("refused above"),
+            Step::Focus { .. } | Step::Hold { .. } => unreachable!("refused above"),
         }
     }
     Ok(())
@@ -1178,6 +1183,11 @@ fn emulate_for_an_agent(
                 .expect("never empty")
                 .0
                 .push(AgentStep::Focus { window }),
+            Step::Hold { window } => runs
+                .last_mut()
+                .expect("never empty")
+                .0
+                .push(AgentStep::Hold { window }),
         }
     }
     let last = runs.len() - 1;

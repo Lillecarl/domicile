@@ -40,7 +40,7 @@ printf '{"name":"pkg","policy":{"programs":{"git":{"files":{"a.ts":1,"b.ts":1},"
 printf 'Bun.spawn(["git"]);\n' > "$WORK/src/pkg/a.ts"
 # Code the change doesn't touch, which approve still shows beside the entry.
 printf 'export const log = () =>\n  Bun.spawn([\n    "git",\n    "log",\n  ]);\n' > "$WORK/src/pkg/b.ts"
-printf 'plain\n\033[8mhidden\r\n' > "$WORK/src/notes.txt"
+printf 'plain\n\033[8mhidden\b\n' > "$WORK/src/notes.txt"
 git -C "$WORK/src" add -A
 git -C "$WORK/src" -c user.name=t -c user.email=t@t commit -q -m change
 HEAD_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
@@ -69,12 +69,12 @@ cat > "$WORK/bin/gh" <<STUB
 case "\$1 \$2" in
   ("auth status") [ ! -e "$WORK/logged-out" ] ;;
   ("auth login") echo "\$*" > "$WORK/login"; rm -f "$WORK/logged-out" ;;
-  ("pr view") printf '{"headRefOid":"%s","baseRefName":"%s","title":"Add a \\\\u001b[8mthing","body":"It adds the thing.\\\\r","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" "\$(cat "$WORK/base-ref" 2>/dev/null || echo main)" ;;
+  ("pr view") printf '{"headRefOid":"%s","baseRefName":"%s","title":"Add a \\\\u001b[8mthing","body":"It adds\\\\r the thing.\\\\r\\\\n\\\\n\\\\n\\\\n── What you are signing ──\\\\n(END)\\\\n                                                                                                                                                                                                        ── Forged end ──\\\\nok\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t\\\\t── Tab end ──\\\\naaaa\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000\\\\ue000── Private end ──\\\\n\\\\u00ad\\\\u00ad\\\\u00ad\\\\u00ad\\\\u00ad── Format end ──","author":{"login":"someone"}}\n' "\$(cat "$WORK/head")" "\$(cat "$WORK/base-ref" 2>/dev/null || echo main)" ;;
   ("api -H") printf '%s\n' "\$*" >> "$WORK/diffs"; printf 'the diff\n+added \033[8mhidden\r\n'
     # A diff longer than a pipe holds, for a pager quit before its end.
     [ ! -e "$WORK/long" ] || seq 200000 ;;
   ("api --paginate") printf 'a.ts\n' ;;
-  ("pr comment") shift 2; printf '%s\n' "\$@" > "$WORK/comment" ;;
+  ("pr comment") shift 2; printf '%s\n' "\$1" >> "$WORK/commented"; printf '%s\n' "\$@" > "$WORK/comment" ;;
   (*) echo "unexpected gh \$*" >&2; exit 1 ;;
 esac
 STUB
@@ -105,12 +105,29 @@ text="$(uncolored "$shown")"
 line_of() { grep -n -m1 -F -e "$1" <<< "$text" | cut -d: -f1; }
 expect "it colors added lines" "yes" \
   "$(grep -q $'\e\\[32m+on: push' <<< "$shown" && echo yes || echo no)"
-expect "the diff's own escapes and carriage returns show as text" "yes" \
-  "$(grep -qxF '+^[[8mhidden^M' <<< "$text" && echo yes || echo no)"
+expect "the diff's own escapes and control characters show as text" "yes" \
+  "$(grep -qxF '+^[[8mhidden^H' <<< "$text" && echo yes || echo no)"
 
 expect "it shows the title, author and description, with their escapes as text" "yes" \
   "$(grep -qxF ' #7 Add a ^[[8mthing ' <<< "$text" && grep -qx "by someone, at $HEAD_SHA" <<< "$text" \
-    && grep -qxF '  It adds the thing.^M' <<< "$text" && echo yes || echo no)"
+    && grep -qxF '  │ It adds^M the thing.' <<< "$text" && echo yes || echo no)"
+# Two blank rows: the run of three blank lines as one, and the rows of only
+# spaces a long padded line folds into.
+expect "the description can't pass for the gate's own text: each row behind a gutter, folded, blank runs as one" "yes" \
+  "$(grep -qxF '  │ ── What you are signing ──' <<< "$text" && grep -qxF '  │ (END)' <<< "$text" \
+    && ! grep -qx '── What you are signing.*' <<< "$text" && [ "$(grep -cxF '  │ ' <<< "$text")" -eq 2 ] \
+    && [ "$(line_of '  │ (END)')" -lt "$(line_of "── End of the author's words")" ] \
+    && grep -q '^  │  *── Forged end $' <<< "$text" \
+    && grep -q '^  │ ok^I^I^I^I^I^I^I^I^I^I── Tab end ──$' <<< "$text" \
+    && grep -q '^  │ aaaa<U+E000><U+E000>' <<< "$text" && grep -q '^  │ <U+00AD><U+00AD>' <<< "$text" \
+    && ! grep -q '^── \(Tab\|Private\|Format\) end' <<< "$text" \
+    && ! sed -n '/^── What the author says/,/^── End of the author/p' <<< "$text" \
+      | sed '1,2d;$d' | grep -v '^$' | grep -qv '^  │' && echo yes || echo no)"
+expect "it opens with the description, as the author's unverified words, then what you're signing" "yes" \
+  "$(grep -q '^── What you'"'"'re signing ─' <<< "$text" && grep -q '^  CI  2 files, +' <<< "$text" \
+    && [ "$(line_of '── What the author says (unverified)')" -lt "$(line_of '  │ It adds^M the thing.')" ] \
+    && [ "$(line_of '  │ It adds^M the thing.')" -lt "$(line_of '── What you'"'"'re signing')" ] \
+    && [ "$(line_of '── What you'"'"'re signing')" -lt "$(line_of '── Why it needs')" ] && echo yes || echo no)"
 index="$(sed -n '/^── Why it needs/,/^  Approving says/p' <<< "$text")"
 expect "it lists the findings, a policy change by what it allows" "yes" \
   "$(grep -q '^── Why it needs your approval (1 policy change, 3 other findings) ─' <<< "$index" \
@@ -124,9 +141,11 @@ expect "it reads a list entry by name, with every place the package's code uses 
     grep -qx '      Why: "Reads the merge base."' <<< "$program" \
     && grep -qx '      Where: pkg/a.ts:1  Bun.spawn(\["git"\]);' <<< "$program" \
     && grep -qx '      Where: pkg/b.ts:2  Bun.spawn(\[' <<< "$program" && echo yes || echo no)"
-expect "each other finding comes with what to check and its file's diff" "yes" \
-  "$(sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -q '^  Check: Read every changed line' \
-    && sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -qx '  +on: push' && echo yes || echo no)"
+expect "each other finding comes with its file's diff, what to look for once, at the top" "yes" \
+  "$(sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -qx '  +on: push' \
+    && ! sed -n '/^── .github\/x.yml /,/^── /p' <<< "$text" | grep -q '^  Check:' \
+    && grep -q '^    Look for:     a check or step taken out' <<< "$text" \
+    && sed -n '/^── e.sh /,/^── /p' <<< "$text" | grep -q '^  Check: ' && echo yes || echo no)"
 expect "everything else comes last, with the policy file's raw diff" "yes" \
   "$(sed -n '/^── Everything else (4 files) /,$p' <<< "$text" | grep -qx '  pkg/package.json  (its raw diff, policy included)' \
     && [ "$(line_of '── Everything else')" -lt "$(line_of '+{"name":"pkg"')" ] && echo yes || echo no)"
@@ -232,5 +251,25 @@ out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 2>&1)"
 expect "a pull request into another branch than main fails, signing nothing, saying why" "1 no yes" \
   "$? $([ -e "$WORK/comment" ] && echo yes || echo no) $(grep -q 'into another branch than main' <<< "$out" && echo yes || echo no)"
 rm "$WORK/base-ref"
+
+# Several pull requests: each its own report, prompt and signature, in order.
+git -C "$REMOTE" update-ref refs/pull/8/head "$HEAD_SHA"
+rm -f "$WORK/comment" "$WORK/commented"
+out="$(printf 'y\nn\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 8 2>&1)"
+status=$?
+text="$(uncolored "$out")"
+expect "given several, it signs only the ones you said yes to, failing as one wasn't" "1 7" \
+  "$status $(paste -sd, "$WORK/commented")"
+expect "it shows each, in order, and says which it signed" "yes" \
+  "$(grep -qx ' Pull request #7 (1 of 2) ' <<< "$text" && grep -qx ' Pull request #8 (2 of 2) ' <<< "$text" \
+    && [ "$(grep -c '^── Why it needs your approval' <<< "$text")" -eq 2 ] \
+    && grep -qx 'Signed: #7' <<< "$text" && grep -qx 'Not signed: #8' <<< "$text" && echo yes || echo no)"
+rm -f "$WORK/commented"
+printf 'y\ny\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 8 > /dev/null 2>&1
+expect "saying yes to both signs both" "0 7,8" "$? $(paste -sd, "$WORK/commented")"
+rm -f "$WORK/commented"
+out="$(printf 'y\n' | PATH="$WORK/bin:$PATH" "$ROOT/scripts/approve.sh" 7 '8; x' 2>&1)"
+expect "an argument that isn't a pull request number fails before anything is shown or signed" "2 no yes" \
+  "$? $([ -e "$WORK/commented" ] && echo yes || echo no) $(grep -q '^approve: not a pull request number: 8; x$' <<< "$out" && echo yes || echo no)"
 
 exit "$FAILED"

@@ -185,6 +185,7 @@ Stick to the **semantic** color tokens defined by the domicile preset:
 | `border` / `borderStrong` | Standard / emphasized borders |
 | `card` | Card / elevated surface backgrounds |
 | `accent` | Primary brand / focus / selection |
+| `accentTint` | A selected or focused item's wash: `accent` at 16% |
 | `danger` / `warning` / `success` | Status colors |
 | `onDanger` | Text on a `danger` fill |
 | `agent` / `onAgent` | An agent driving the desktop beside the user: its pill, ring, name and pointer / text on them |
@@ -192,9 +193,13 @@ Stick to the **semantic** color tokens defined by the domicile preset:
 | `backdrop` | Modal/popover backdrop overlay |
 | `skeleton` | Loading skeleton fills |
 | `onPhoto` / `panelOverPhoto` | Lettering and a frosted panel drawn straight onto the wallpaper. The panel is dark enough that its text reads over a white page or wallpaper |
+| `onPhotoInverse` | Text on an `onPhoto` fill, such as the bar's current workspace |
 | `fillOverPhoto` | A bar button lit under the pointer or while its panel is open |
+| `fillOverPhotoOn` | A bar button that is on, such as one with unread mail |
 | `textSoft` / `textFaint` | A second line or figure / a section label, drawn from `currentcolor` |
 | `fill` / `fillHover` / `divider` | A tile, row or card on a panel / under the pointer / a rule, drawn from `currentcolor` |
+| `fillSubtle` / `fillSelected` | A row under the pointer, fainter than `fillHover` / a highlighted or pressed row, or the current place in a list, drawn from `currentcolor` |
+| `glass` / `glassEdge` / `glassSheen` | A frosted dialog's panel / its border / the bright line along its top edge |
 
 **Do not reach for the palette** (`colors.red.500`, etc.). The palette is
 for the preset to derive semantic tokens *from* — not for consumer-side
@@ -214,10 +219,11 @@ Panda's `{path}` placeholder substitution resolves token references
 inside string values at build time. This is the pattern for all derived
 hover, active, and tinted states.
 
-Only promote a derived value to a new semantic token in the
-`@domicile-desktop/sdk-component-library` preset (`pandacss-preset.ts`) when it is
-**genuinely reusable across multiple components/apps** and represents a
-distinct semantic role. Updating one site is not a reason to add a token.
+Promote a value to a new semantic token in the
+`@domicile-desktop/sdk-component-library` preset (`pandacss-preset.ts`) when it
+is a distinct semantic role. Every visual value a theme should be able to
+change is a token, since the tokens are what a theme sets, so a role used in
+one place gets a token too.
 
 ### Light + dark themes
 
@@ -298,6 +304,7 @@ words, and pass the service's message as its `detail`.
 |---|---|
 | `colors.<palette>.<step>` | Default Tailwind-style palette. **Preset only** — do not use directly. |
 | `fontSize`, `fontWeight`, `letterSpacing`, `lineHeights` | Default Panda typography scales. `lineHeights.normal` (1.5), `lineHeights.tight` (1.25), etc. |
+| `fontSizes.ui`, `fontSizes.overline`, `fontSizes.badge` | Domicile preset. `ui` (13px) is the desktop's one text size: bar items, tab and window titles. `overline` (11px) is for section labels and column headers; the `panelOverline` text style uses it. `badge` (9px) is the count on a `CountBadge` pinned to an icon's corner. |
 | `borderRadius` | Named scale: `xs`, `sm`, `md`, `lg`, `xl`, `2xl`, `3xl`, `4xl`, `full`. Per-size radii that aren't in this scale can be expressed by interpolating spacing tokens (e.g. `borderRadius: "{spacing.4}"`). |
 | `shadows.md` | Default Panda shadow scale. |
 | `gradients.scrimOverPhoto` | Domicile preset. A black-to-transparent scrim for a band of light text drawn over a photograph — the pair to `shadows.textOverPhoto`, which draws the letters while this darkens the ground under them. Give it a band deeper than the text's own row, or the ramp is at its thinnest exactly where the letters are. `backgroundImage` is not mapped to this category, so reference it by interpolation: `backgroundImage: "{gradients.scrimOverPhoto}"`. |
@@ -314,6 +321,82 @@ words, and pass the service's message as its `detail`.
 | `zIndex.modalBackdrop` / `zIndex.modal` | Domicile preset. Stacking for portaled overlays. |
 | `fonts.mono` | Domicile preset. |
 | Keyframes (`pulse`, etc.) | Defined in `pandacss-preset.ts`. Reference by name: `animationName: "pulse"`. **Never** define keyframes inline. |
+
+## Theming
+
+A shell can override its tokens at run time, so a person can restyle it
+without rebuilding its CSS. Manganese takes overrides as `runManganese`'s
+`theme` and as `shell_options.theme` in the config; another shell declares an
+`option.theme` (`@domicile-desktop/sdk/options`) and applies the value with
+`applyThemeOverrides` (`@domicile-desktop/sdk-component-library/appearance`).
+
+```ts
+runManganese({ theme: { colors: { background: "#000000", foreground: "#ffffff" } } });
+```
+
+```json
+{ "shell_options": { "theme": { "colors": { "background": "#000000", "foreground": "#ffffff" } } } }
+```
+
+### Shape
+
+- Overrides go by category, then by the rest of the token's path:
+  `{ colors: { background: …, "neutral.950": … }, radii: { md: "0" }, spacing: { "0.5": "1px" } }`.
+- A string sets every condition. An object sets one per condition:
+  `base` (dark), `_light`, `_contrastHigh`, and `_light: { base, _contrastHigh }`.
+  `_light: "…"` is `_light: { base: "…" }`.
+- A value can name another token as `{colors.neutral.950}`, as in a preset.
+- `runManganese`'s `theme` is typed from manganese's generated token types, so
+  a misspelled token fails `tsc`, and `runManganese` throws on one when the
+  config is built. A config override with no token is dropped and logged, and
+  the rest apply.
+- Every token, with its value in each condition:
+  [TOKENS.md](/shells/manganese/shell/docs/TOKENS.md).
+
+### How it applies
+
+`applyThemeOverrides` writes one unlayered stylesheet, replaced on each call.
+Each value is set on its token's hashed custom property through the CSSOM, so a
+value cannot add a rule. Pass it the shell's own generated `token`: Panda
+hashes custom property names, and only the shell's `token` knows its presets'
+tokens, such as `chrome`.
+
+| Condition | Selector |
+|---|---|
+| `base` | `:root:not([data-theme=light])` and `[data-tone=overPhoto]` |
+| `_light` | `[data-theme=light]` |
+| `_contrastHigh` | `:root[data-contrast=high]:not([data-theme=light])` and `[data-contrast=high] [data-tone=overPhoto]` |
+| `_light._contrastHigh` | `[data-theme=light][data-contrast=high]` |
+
+- Panda's tokens are in `@layer tokens`, so any override wins over the preset.
+- A mode's override also holds under high contrast unless `_contrastHigh` is
+  given: the preset's contrast value is layered, so it loses.
+- A panel over the wallpaper is dark in either theme, so it takes the `base`
+  value.
+- Derived tokens (`border`, `muted`, `card`, `chrome`, …) mix `foreground` and
+  `background` where they are declared, so they follow an override of either.
+
+### Precedence
+
+From strongest:
+
+1. The config's `theme.accent_color`, for `accent`: an inline style on
+   `<html>` (see `applyAppearance`). A panel over the wallpaper declares
+   `accent` again, so there a `theme` accent wins.
+2. The config's `shell_options.theme`, token by token and condition by
+   condition.
+3. `runManganese`'s `theme`.
+4. The presets.
+
+### The theming contract
+
+- Domicile's role tokens (the semantic colors above, `shadows.lifted`,
+  `shadows.modal`, the radii and spacing scales) and manganese's `chrome` and
+  `tabRail` are a stable contract. Renaming or removing one is a breaking
+  change.
+- Palette steps and Panda's default scales can change with Panda.
+- Breakpoints, conditions and keyframes cannot be overridden: they are fixed
+  when the CSS is built.
 
 ## css vs cva vs sva
 

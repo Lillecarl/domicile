@@ -8,6 +8,7 @@
 export enum BrowserCommand {
   Back = "Back",
   Find = "Find",
+  FocusAddress = "FocusAddress",
   Forward = "Forward",
   Inspect = "Inspect",
   Print = "Print",
@@ -24,11 +25,13 @@ export enum BrowserCommand {
  * none an extension may have.
  */
 export const BROWSER_KEYS: readonly string[] = [
+  "Alt+D",
   "Alt+Left",
   "Alt+Right",
   "Ctrl+F",
   "Ctrl+Shift+F",
   "Ctrl+Shift+I",
+  "Ctrl+L",
   "Ctrl+Shift+P",
   "Ctrl+R",
   "Ctrl+Shift+R",
@@ -49,10 +52,9 @@ type Press = Pick<
  */
 export const browserCommandFor = (press: Press): BrowserCommand | undefined => {
   if (press.altKey && !press.ctrlKey && !press.metaKey && !press.shiftKey) {
-    return altCommandFor(press.key);
+    return altCommandFor(caseFolded(press.key));
   } else if (press.ctrlKey && !press.altKey && !press.metaKey) {
-    // Shift is ignored: Chrome accepts both `=` and `+`, `r` and `R`.
-    return ctrlCommandFor(press.key);
+    return ctrlCommandFor(caseFolded(press.key), press.shiftKey);
   } else {
     return undefined;
   }
@@ -60,6 +62,9 @@ export const browserCommandFor = (press: Press): BrowserCommand | undefined => {
 
 const altCommandFor = (key: string): BrowserCommand | undefined => {
   switch (key) {
+    case "d": {
+      return BrowserCommand.FocusAddress;
+    }
     case "ArrowLeft": {
       return BrowserCommand.Back;
     }
@@ -72,24 +77,34 @@ const altCommandFor = (key: string): BrowserCommand | undefined => {
   }
 };
 
-const ctrlCommandFor = (key: string): BrowserCommand | undefined => {
+/**
+ * The Ctrl command for a case-folded key. Inspect and Print need Shift,
+ * Ctrl+L needs it released, and the rest ignore it, as Chrome accepts both
+ * `=` and `+`, Ctrl+R and Ctrl+Shift+R.
+ */
+const ctrlCommandFor = (
+  key: string,
+  shiftKey: boolean,
+): BrowserCommand | undefined => {
   switch (key) {
-    case "f":
-    case "F": {
+    case "f": {
       return BrowserCommand.Find;
     }
-    // Shift is the whole of it: Ctrl+I alone is a page's italic, and a
-    // shifted letter arrives capital.
-    case "I": {
-      return BrowserCommand.Inspect;
+    // Shift makes it DevTools: Ctrl+I alone is a page's italic.
+    case "i": {
+      return shiftKey ? BrowserCommand.Inspect : undefined;
+    }
+    // Chrome's focus-location. Without Shift only: Ctrl+Shift+L is
+    // Bitwarden's and other extensions' key.
+    case "l": {
+      return shiftKey ? undefined : BrowserCommand.FocusAddress;
     }
     // Shift too: Ctrl+P alone is Chrome's Print Preview, which the engine
     // does not have, and a page may want it.
-    case "P": {
-      return BrowserCommand.Print;
+    case "p": {
+      return shiftKey ? BrowserCommand.Print : undefined;
     }
-    case "r":
-    case "R": {
+    case "r": {
       return BrowserCommand.Reload;
     }
     case "+":
@@ -108,3 +123,11 @@ const ctrlCommandFor = (key: string): BrowserCommand | undefined => {
     }
   }
 };
+
+/**
+ * A one-character key in lowercase. Caps Lock flips a letter's case without
+ * Shift, so case cannot tell Shift; `shiftKey` does. Named keys such as
+ * `ArrowLeft` stay as they are.
+ */
+const caseFolded = (key: string): string =>
+  key.length === 1 ? key.toLowerCase() : key;

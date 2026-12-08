@@ -411,6 +411,14 @@ pub enum Event {
         surface: SurfaceId,
         buffer: BufferId,
     },
+    /// Viz gave `buffer` back, and its GPU may still be reading it:
+    /// [`Event::Released`] follows once those reads end. Viz no longer keeps
+    /// it, so [`crate::engine_buffers`] stops its deadline. An older engine
+    /// never sends it.
+    Returned {
+        surface: SurfaceId,
+        buffer: BufferId,
+    },
     /// A copy made in the browser, for the seat's clipboard.
     ///
     /// The engine is not a Wayland client of this compositor, so this is how
@@ -1809,6 +1817,7 @@ fn join(
         viewed_browser_windows: Some(on_viewed_browser_windows),
         showing: Some(on_showing),
         presented_timed: Some(on_presented_timed),
+        returned: Some(on_returned),
     };
     let socket_c = CString::new(socket.as_os_str().as_encoded_bytes())?;
     let connect = function(
@@ -1947,6 +1956,10 @@ extern "C" fn on_imported(
 
 extern "C" fn on_released(user_data: *mut c_void, surface: SurfaceId, buffer: BufferId) {
     push(user_data, Event::Released { surface, buffer });
+}
+
+extern "C" fn on_returned(user_data: *mut c_void, surface: SurfaceId, buffer: BufferId) {
+    push(user_data, Event::Returned { surface, buffer });
 }
 
 /// Queues the display list, from an engine that reports no connectors.

@@ -40,6 +40,9 @@ source_set("browser") {
     # Public for the same reason: //content binds a page to the broker only if
     # it is the shell.
     ":shell_origin",
+    # Public for the same reason: //content gives a page an image dragged
+    # from another page under the same view.
+    ":dropped_image",
     # Public for the same reason: //content gives the shell's restriction
     # targets the id captures of the desk leave out.
     "//components/viz/service/display/domicile:hidden_from_captures_id",
@@ -407,6 +410,16 @@ source_set("warp_landing") {
   sources = [ "common/warp_landing.h" ]
 
   public_deps = [ "//ui/gfx/geometry" ]
+}
+
+# Whether a drop gives the target page the dragged image. Its own target for
+# :web_view_url's reason: the rule needs no browser, so its tests need none
+# either.
+source_set("dropped_image") {
+  sources = [
+    "browser/dropped_image.cc",
+    "browser/dropped_image.h",
+  ]
 }
 
 # Whether an origin is the shell's or an app's. Its own target for
@@ -820,6 +833,8 @@ source_set("web_view_guest") {
   ]
 
   public_deps = [
+    # Which profile a page's new window opens in (NewWindowFrom).
+    ":browser_profiles",
     # Whether a picked browser window shows views (ShowsViews).
     ":browser_window_listing",
     ":context_menu",
@@ -2114,6 +2129,7 @@ source_set("unit_tests") {
     "browser/shell_source_unittest.cc",
     "browser/shell_url_loader_factory_unittest.cc",
     "browser/shell_fetch_unittest.cc",
+    "browser/dropped_image_unittest.cc",
     "browser/shell_origin_unittest.cc",
     "browser/shell_death_unittest.cc",
     "browser/shell_dev_server_unittest.cc",
@@ -2224,6 +2240,7 @@ source_set("unit_tests") {
     ":render_process",
     ":screen_capture",
     ":shell_fetch",
+    ":dropped_image",
     ":shell_origin",
     ":shell_death",
     ":shell_scheme",

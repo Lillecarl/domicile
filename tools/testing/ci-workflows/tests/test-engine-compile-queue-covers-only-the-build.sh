@@ -71,10 +71,15 @@ COMPILES='engine-build-in-shell\.sh|engine-build\.sh|engine-release-build\.sh|au
 echo "the build job"
 build="$(job build)"
 has "engine.yml has a build job" '^  build:' "$build"
-has "on crux, where the trees are" 'runs-on: \[self-hosted, crux\]' "$build"
+has "on crux, trusted or sandboxed" 'runs-on: \$\{\{ \(github\.ref == '"'"'refs/heads/main'"'"' && contains\(fromJSON\('"'"'\["push", "schedule", "workflow_dispatch"\]'"'"'\), github\.event_name\)\) && fromJSON\('"'"'\["self-hosted", "crux"\]'"'"'\) \|\| fromJSON\('"'"'\["self-hosted", "crux-pr"\]'"'"'\) \}\}' "$build"
 has "that queues on the compile queue" "group: .*'crux-compile'" "$build"
 has "and builds" '^      - name: Build$' "$build"
 has "in a tree it takes" 'engine-tree-pool\.sh pick' "$build"
+# The helper names a tree by its slot (tree-N) and answers a clone with the
+# slot; the checkout is the slot's src, as the pool's trees are.
+has "or, sandboxed, in the src of its pull request's clone" 'tree="\$\(domicile-sandbox clone "\$pin"\)/src"' "$build"
+has "and on main lets the clones start from its tree's slot" \
+  'domicile-sandbox snapshot "\$\(basename "\$\(dirname "\$CHROMIUM"\)"\)"' "$build"
 has "and hands that tree on" \
   'chromium: \$\{\{ steps\.[a-z]+\.outputs\.chromium \}\}' "$build"
 lacks "and runs no checks" 'test:engine|run-checks\.sh' "$build"
@@ -84,7 +89,7 @@ lacks "and publishes nothing" \
 # before the checks.
 drop="$(step_running "$build" 'engine-tree-lock\.sh drop')"
 has_line "drops the tree only if it failed or was canceled" \
-  "        if: \${{ (failure() || cancelled()) && env.CHROMIUM != '' }}" "$drop"
+  "        if: \${{ (failure() || cancelled()) && env.CHROMIUM != '' && env.CRUX_SANDBOX != 'true' }}" "$drop"
 last="$(printf '%s\n' "$build" | awk '/^      - / { step = "" } { step = step $0 "\n" } END { printf "%s", step }')"
 has "and drops the compile slot last" 'engine-compile-slot\.sh drop "\$LOCK_OWNER"' "$last"
 has "from a step that runs whatever happened" 'if: \$\{\{ always\(\) \}\}' "$last"
@@ -93,7 +98,7 @@ echo "the engine job"
 engine="$(job engine)"
 has "is still called engine, the check name everything else knows" '^  engine:' "$engine"
 has "needs the build" 'needs: \[gate, build\]' "$engine"
-has "on crux, which reaches every tree" 'runs-on: \[self-hosted, crux\]' "$engine"
+has "on crux, trusted or sandboxed" 'runs-on: \$\{\{ \(github\.ref == '"'"'refs/heads/main'"'"' && contains\(fromJSON\('"'"'\["push", "schedule", "workflow_dispatch"\]'"'"'\), github\.event_name\)\) && fromJSON\('"'"'\["self-hosted", "crux"\]'"'"'\) \|\| fromJSON\('"'"'\["self-hosted", "crux-pr"\]'"'"'\) \}\}' "$engine"
 lacks "outside the compile queue" '^    concurrency:|crux-compile' "$engine"
 lacks "without taking a tree of its own" \
   'engine-tree-pool\.sh pick|engine-tree-lock\.sh take' "$engine"
@@ -126,9 +131,41 @@ has "and hands the release on" 'name: engine-release$' "$engine"
 echo "the release job"
 release="$(job release)"
 has "engine.yml has a release job" '^  release:' "$release"
-has "after the checks" 'needs: \[gate, build, engine\]' "$release"
-has "only when they passed" "needs\\.engine\\.result == 'success'" "$release"
+has "after the checks" 'needs: \[gate, build, engine, checks\]' "$release"
+has "only when they passed" "needs\\.engine\\.result == 'success' && (needs\\.checks\\.result == 'success' || needs\\.checks\\.result == 'skipped')" "$release"
+
+echo "main's checks"
+# A trusted runner runs as the person beside the trees main releases from, so
+# main's guards, which no signature covers, run on the sandbox, in a clone of
+# the snapshot the build took.
+checks_job="$(job checks)"
+has "engine.yml has a checks job" '^  checks:' "$checks_job"
+has "for main's own runs, once the engine job packaged it" "if: .*needs\\.build\\.result == 'success' && needs\\.engine\\.result == 'success' && github\\.ref == 'refs/heads/main'" "$checks_job"
+has "after the engine job" '^    needs: \[gate, build, engine\]$' "$checks_job"
+has "on the sandbox" '^    runs-on: \[self-hosted, crux-pr\]$' "$checks_job"
+has "in a clone of the build's snapshot" 'domicile-sandbox clone "\$pin" "\$SNAPSHOT"' "$checks_job"
+has "runs test:engine" 'test:engine' "$checks_job"
+has "and checks the packaged release" 'check-the-packaged-release\.sh' "$checks_job"
+has "the trusted engine job checks the package only for a pull request" \
+  "env\\.CRUX_SANDBOX == 'true'" "$(step_running "$engine" 'check-the-packaged-release\.sh')"
+has "the trusted engine job runs them only for a pull request" \
+  "if: \\$\\{\\{ env\\.CRUX_SANDBOX == 'true' \\}\\}" "$(step_running "$engine" 'test:engine')"
 has "on GitHub's machines, not crux" 'runs-on: ubuntu-latest' "$release"
+# Main's checks job runs code no signature covers after the engine job uploads
+# the release, so what is published is pinned to what the engine job built.
+has "fetches the release by the engine job's artifact id" \
+  'artifact-ids: \$\{\{ needs\.engine\.outputs\.artifact \}\}' "$release"
+lacks "never by name" '^          name: engine-release$' "$release"
+has "and checks its hash against the engine job's" \
+  'SHA256: \$\{\{ needs\.engine\.outputs\.sha256 \}\}' "$release"
+hashed="$(line_of "$release" 'needs\.engine\.outputs\.sha256')"
+published="$(line_of "$release" 'engine-release-publish\.sh')"
+if [ "$hashed" -gt 0 ] && [ "$hashed" -lt "$published" ]; then
+  ok "before it publishes"
+else
+  fail "before it publishes" "hash at line $hashed, publish at line $published"
+fi
+has "the engine job hashes the release itself" 'sha256: \$\{\{ steps\.hash\.outputs\.sha256 \}\}' "$engine"
 for what in 'engine-release-publish\.sh' 'engine-release-repin\.sh' 'engine-proof\.sh record'; do
   has "runs $what" "$what" "$release"
 done
@@ -140,9 +177,9 @@ drop_tree="$(job drop-tree)"
 has "engine.yml has a drop-tree job" '^  drop-tree:' "$drop_tree"
 has "after both" 'needs: \[build, engine\]' "$drop_tree"
 has "whenever the build took a tree and the checks did not finish" \
-  "if: \\$\\{\\{ always\\(\\) && needs\\.build\\.outputs\\.chromium != '' && needs\\.engine\\.result != 'success' \\}\\}" \
+  "if: \\$\\{\\{ always\\(\\) && needs\\.build\\.outputs\\.chromium != '' && needs\\.engine\\.result != 'success' && github\\.ref == 'refs/heads/main' && contains\\(fromJSON\\('\\[\"push\", \"schedule\", \"workflow_dispatch\"\\]'\\), github\\.event_name\\) \\}\\}" \
   "$drop_tree"
-has "on crux, where the lock is" 'runs-on: \[self-hosted, crux\]' "$drop_tree"
+has "on crux, trusted or sandboxed" 'runs-on: \$\{\{ \(github\.ref == '"'"'refs/heads/main'"'"' && contains\(fromJSON\('"'"'\["push", "schedule", "workflow_dispatch"\]'"'"'\), github\.event_name\)\) && fromJSON\('"'"'\["self-hosted", "crux"\]'"'"'\) \|\| fromJSON\('"'"'\["self-hosted", "crux-pr"\]'"'"'\) \}\}' "$drop_tree"
 has "the build's tree" 'CHROMIUM: \$\{\{ needs\.build\.outputs\.chromium \}\}' "$drop_tree"
 has "and drops it" 'engine-tree-lock\.sh drop "\$CHROMIUM" "\$LOCK_OWNER"' "$drop_tree"
 

@@ -17,12 +17,15 @@
 #   in ffmpeg) that slow mirrors time out on.
 # - `declare -f` carries the function into `bash -c`, because `timeout` cannot
 #   run a shell function.
+# - `apt-sources.sh` first writes the Ubuntu source when the runner's is empty.
 set -euo pipefail
 
 [ "$#" -gt 0 ] || {
   echo "usage: apt-install.sh <package>..." >&2
   exit 2
 }
+
+"$(dirname "$0")/apt-sources.sh"
 
 install() {
   sudo apt-get update && sudo apt-get install -y --no-install-recommends "$@"

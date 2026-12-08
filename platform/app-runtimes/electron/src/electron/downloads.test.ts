@@ -234,6 +234,23 @@ describe(createDownloads, () => {
       }).toEqual({ end: 0, percent: 100, speed: 50 });
     });
 
+    it("keeps the download's own name wherever the app saves it", () => {
+      // Claude saves to a staging file named by a UUID, then moves it to the
+      // name getFilename() gives once it is done.
+      const { downloads, session } = setUp();
+      const items = listen(session(""));
+      downloads.hearWillDownload(willDownload());
+
+      downloads.hearUpdate(
+        update({
+          filename: "0b5e8f9c-2a1d-4c3e-9f7a-6d8b1e2c3a4f",
+          save_path: "/home/me/.staging/0b5e8f9c-2a1d-4c3e-9f7a-6d8b1e2c3a4f",
+        }),
+      );
+
+      expect(items[0]?.getFilename()).toBe("a.csv");
+    });
+
     it("names a canceled download as Electron does", () => {
       const { downloads, session } = setUp();
       const items = listen(session(""));

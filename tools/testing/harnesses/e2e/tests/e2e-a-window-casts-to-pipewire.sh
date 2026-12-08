@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks a window reaches a PipeWire consumer as video, upright, and that the
-# cast ends when the consumer leaves.
+# cast ends when the consumer leaves. The consumer asks for its buffers as OBS
+# does, so a cast whose `Buffers` pod OBS can't meet reads no frames.
 #
 #   nix develop .#full -c tools/testing/harnesses/e2e/tests/e2e-a-window-casts-to-pipewire.sh
 #

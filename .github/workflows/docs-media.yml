@@ -39,7 +39,12 @@ jobs:
     # Shared-memory clients need a DRM render node, which `ubuntu-latest`
     # lacks. `crux-light`, since this never opens the Chromium checkout
     # (cprussin/dotfiles: config/machines/crux/domicile-ci.nix).
-    runs-on: [self-hosted, crux-light]
+    #
+    # Main's own runs on `crux-light`; everything else, every pull request
+    # above all, on the sandbox runners, `crux-pr`, which run as a user of
+    # their own. The trusted runners run as the person and take only main's
+    # runs (engine.yml's `CRUX_SANDBOX`).
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux-light"]') || fromJSON('["self-hosted", "crux-pr"]') }}
 
     # A fork's branch is not writable, and its scenes would run on crux.
     if: >-
@@ -55,7 +60,7 @@ jobs:
       BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The branch tip, so the write-back commits onto it and never merges
           # main in.
@@ -92,7 +97,7 @@ jobs:
 
       - name: Upload the media
         if: ${{ steps.gate.outputs.run == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-media
           path: docs/media/
@@ -105,7 +110,7 @@ jobs:
           DOMICILE_WRITEBACK_OUT: ${{ runner.temp }}/writeback
         run: .github/scripts/docs-media-writeback.sh "$BRANCH"
       - if: ${{ steps.gate.outputs.run == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: writeback
           path: ${{ runner.temp }}/writeback/
@@ -131,7 +136,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Find the write-back

@@ -10,10 +10,13 @@ const INSPECT_CUSTOM = Symbol.for("nodejs.util.inspect.custom");
 export const registerNodeInspection = () => {
   Object.defineProperty(Node.prototype, INSPECT_CUSTOM, {
     configurable: true,
-    // Not an arrow function: the protocol passes the node as `this`.
-    value: function inspectNode(this: Node) {
-      return describeNode(this);
-    },
+    // A method, not an arrow function: the protocol passes the node as
+    // `this`.
+    value: {
+      inspectNode(this: Node) {
+        return describeNode(this);
+      },
+    }.inspectNode,
     writable: true,
   });
 };

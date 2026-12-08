@@ -106,6 +106,23 @@ fn the_engine_starts_the_shell_in_the_default_profile() {
 }
 
 #[test]
+fn the_engine_never_starts_the_on_device_model_service() {
+    // Without a performance class, Chromium starts the on-device model
+    // service a few minutes in to measure the GPU, and the process stays.
+    let args = args_of(&engine(
+        Path::new("/l/engine"),
+        &shell(),
+        "wayland",
+        &runtime(),
+        None,
+    ));
+    assert!(
+        args.contains(&"--optimization-guide-performance-class=8".to_string()),
+        "{args:?}"
+    );
+}
+
+#[test]
 fn the_engine_takes_commands_on_a_socket_of_this_runs_own() {
     // Without this switch `domicile load-shell` has nowhere to send
     // `load_shell`, and the shell cannot be replaced.

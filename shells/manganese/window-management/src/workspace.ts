@@ -24,6 +24,7 @@ import { INNER_GAP, tiledAreaOf } from "./gaps";
 import type { Rect } from "./rect";
 import { arrivedOn, Beside, droppedOn } from "./tree/drop";
 import { enteredFrom, focusMoved, leavesBy } from "./tree/focus-direction";
+import type { HeldTabs } from "./tree/frames";
 import { grouped, groupedBelowRoot, groupedRef } from "./tree/grouped";
 import { inserted, insertedNode } from "./tree/insert";
 import { laidOut, split, splitToggled, subgrouped } from "./tree/layout";
@@ -85,6 +86,11 @@ export type Workspace = {
   floatFocus: string | undefined;
   /** The window or group filling the screen, or `undefined` when none is. */
   fullscreen: Fullscreen | undefined;
+  /**
+   * The tab strip a close from the pointer holds the tab widths of, until the
+   * pointer leaves it. See `HeldTabs`.
+   */
+  heldTabs: HeldTabs | undefined;
   /** The workspace's name in the config, `1` through `10`. */
   name: string;
   tiling: Tiling;
@@ -94,6 +100,7 @@ export const emptyWorkspace = (name: string): Workspace => ({
   floatFocus: undefined,
   floats: [],
   fullscreen: undefined,
+  heldTabs: undefined,
   name,
   tiling: NOTHING_TILED,
 });

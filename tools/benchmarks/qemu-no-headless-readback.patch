@@ -1,0 +1,18 @@
+--- a/ui/egl-headless.c
++++ b/ui/egl-headless.c
+@@ -146,6 +146,15 @@
+ {
+     egl_dpy *edpy = container_of(dcl, egl_dpy, dcl);
+ 
++    /*
++     * Domicile's benchmark: no copy of the frame for the 2D surface. Nothing
++     * reads it (screenshots are taken in the guest), and a whole-frame
++     * readback on every flush would charge a desktop for how often it
++     * flushes rather than what it draws.
++     */
++    if (edpy) {
++        return;
++    }
+     if (!edpy->guest_fb.texture || !edpy->ds) {
+         return;
+     }

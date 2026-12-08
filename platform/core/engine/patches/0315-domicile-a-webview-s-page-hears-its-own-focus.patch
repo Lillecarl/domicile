@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Tue, 8 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a webview's page hears its own focus
+
+A <webview>'s page is an inner WebContents, whose view is a
+WebContentsViewChildFrame. Only a top-level view (WebContentsViewAura)
+tells a WebContents' observers OnWebContentsFocused and
+OnWebContentsLostFocus, as its window takes and loses focus; the child
+frame view's GotFocus is NOTREACHED and its LostFocus does nothing. So
+an observer of a guest never heard either, though the page's own
+`window` heard focus and blur.
+
+An Electron app's page is such a guest, and ElectronPage tells the app
+`focused` from exactly those two calls. The app always heard false:
+BrowserWindow.isFocused() never held, `focus` and `blur` never fired,
+and an app that calls win.focus() when it believes it is not focused
+(Claude Desktop) took the keyboard back after every tab switch.
+
+Every change of a page's focus goes through
+RenderWidgetHostImpl::SetPageFocus on its main frame's widget: focus
+moving between <webview>s, to the shell's own document, and the
+engine's window losing the keyboard (Blur routes to the widget with
+page focus). There the widget tells its delegate,
+DomicilePageFocusChanged, and an inner WebContents tells its observers.
+A top-level one does nothing there: its view already did.
+
+guard-electron-focus.sh checks it.
+---
+ .../renderer_host/render_widget_host_delegate.h    |  8 ++++++++
+ .../renderer_host/render_widget_host_impl.cc       |  6 ++++++
+ content/browser/web_contents/web_contents_impl.cc  | 14 ++++++++++++++
+ content/browser/web_contents/web_contents_impl.h   |  2 ++
+ 4 files changed, 30 insertions(+)
+
+diff --git a/content/browser/renderer_host/render_widget_host_delegate.h b/content/browser/renderer_host/render_widget_host_delegate.h
+index 4b21673..3bd5940 100644
+--- a/content/browser/renderer_host/render_widget_host_delegate.h
++++ b/content/browser/renderer_host/render_widget_host_delegate.h
+@@ -446,6 +446,14 @@ class CONTENT_EXPORT RenderWidgetHostDelegate {
+   virtual void DomicileCursorChanged(RenderWidgetHostImpl* widget,
+                                      const ui::Cursor& cursor) {}
+ 
++  // Domicile: `widget`, a main frame's, took or lost page focus: the focus
++  // its page's `window` hears as focus and blur. A top-level page's view
++  // tells the WebContents' observers as its window takes or loses focus; an
++  // inner WebContents' view (WebContentsViewChildFrame) never does, so this
++  // is the only place a <webview>'s page's focus is told.
++  virtual void DomicilePageFocusChanged(RenderWidgetHostImpl* widget,
++                                        bool focused) {}
++
+   // Domicile: the mouse event PreHandleMouseEvent is about to see goes to
+   // `widget`, in its coordinates.
+   virtual void DomicileMouseEventTo(RenderWidgetHostImpl* widget) {}
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index 0c9f7cd..e9bbbd8 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -1562,7 +1562,13 @@ void RenderWidgetHostImpl::FlushForTesting() {
+ void RenderWidgetHostImpl::SetPageFocus(bool focused) {
+   OPTIONAL_TRACE_EVENT1("content", "RenderWidgetHostImpl::SetPageFocus",
+                         "is_focused", focused);
++  const bool domicile_changed = is_focused_ != focused;
+   is_focused_ = focused;
++  // Domicile: a page's focus changing, which a <webview>'s page hears from
++  // nowhere else. See RenderWidgetHostDelegate::DomicilePageFocusChanged.
++  if (domicile_changed && owner_delegate_ && delegate_) {
++    delegate_->DomicilePageFocusChanged(this, focused);
++  }
+ 
+   // If focused state is being set is_active must be true. Android does
+   // not call SetActive so if we are trying to focus ensure `is_active`
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index 8f74a78..39ce9d7 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -5629,6 +5629,20 @@ void WebContentsImpl::DomicileCursorChanged(RenderWidgetHostImpl* widget,
+   }
+ }
+ 
++void WebContentsImpl::DomicilePageFocusChanged(RenderWidgetHostImpl* widget,
++                                               bool focused) {
++  // A top-level WebContents' view already told its observers
++  // (WebContentsViewAura::GotFocus and LostFocus).
++  if (!GetOuterWebContents()) {
++    return;
++  }
++  if (focused) {
++    NotifyWebContentsFocused(widget);
++  } else {
++    NotifyWebContentsLostFocus(widget);
++  }
++}
++
+ void WebContentsImpl::DomicileMouseEventTo(RenderWidgetHostImpl* widget) {
+   if (delegate_) {
+     delegate_->DomicileMouseEventTo(this, widget);
+diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
+index ee37d7a..cc962b4 100644
+--- a/content/browser/web_contents/web_contents_impl.h
++++ b/content/browser/web_contents/web_contents_impl.h
+@@ -1179,6 +1179,8 @@ class CONTENT_EXPORT WebContentsImpl
+       const input::NativeWebKeyboardEvent& event) override;
+   void DomicileCursorChanged(RenderWidgetHostImpl* widget,
+                              const ui::Cursor& cursor) override;
++  void DomicilePageFocusChanged(RenderWidgetHostImpl* widget,
++                                bool focused) override;
+   void DomicileMouseEventTo(RenderWidgetHostImpl* widget) override;
+   void RenderWidgetDeleted(RenderWidgetHostImpl* render_widget_host) override;
+   void RenderWidgetWasResized(RenderWidgetHostImpl* render_widget_host,

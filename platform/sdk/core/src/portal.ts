@@ -302,6 +302,14 @@ export type ChosenTrigger = { id: string; trigger: string | undefined };
 /** A rectangle of a {@link FrozenDesk}'s frame, in its pixels. */
 export type ShotRect = { x: number; y: number; width: number; height: number };
 
+/** The microphone the shell's own screen recording records. */
+export type RecordMicrophone = {
+  /** Its PipeWire node name, or `undefined` for the default microphone. */
+  node: string | undefined;
+  /** Whether it gets a track of its own, rather than mixed into the sound. */
+  ownTrack: boolean;
+};
+
 /** A monitor of a {@link FrozenDesk}. */
 export type ShotArea = {
   /** Its `wl_output` name. */
@@ -833,8 +841,13 @@ export const PortalAnswer = {
     options,
     path,
   }),
-  ScreenCast: (sources: readonly CastSource[]) => ({
+  /** `microphone` only for the shell's own recording; an app's cast takes none. */
+  ScreenCast: (
+    sources: readonly CastSource[],
+    microphone?: RecordMicrophone | undefined,
+  ) => ({
     kind: PortalAnswerKind.ScreenCast as const,
+    microphone,
     sources,
   }),
   /**

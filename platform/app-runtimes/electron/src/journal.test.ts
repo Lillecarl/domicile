@@ -20,5 +20,10 @@ describe(journalLine, () => {
 
   it("is the text as said anywhere else", () => {
     expect(journalLine(Priority.Error, "one\ntwo", false)).toBe("one\ntwo");
+    expect(journalLine(Priority.Warning, "one", false)).toBe("one");
+  });
+
+  it("leaves a debug line out anywhere else", () => {
+    expect(journalLine(Priority.Debug, "one", false)).toBeUndefined();
   });
 });

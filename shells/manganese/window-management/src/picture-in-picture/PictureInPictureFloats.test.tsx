@@ -152,14 +152,14 @@ describe("PictureInPictureFloats", () => {
       clientY: 900,
       pointerId: 1,
     });
-    fireEvent.pointerMove(window, {
+    fireEvent.pointerMove(document, {
       buttons: 1,
       clientX: 1000,
       clientY: 5000,
       pointerId: 1,
     });
     // Ends the drag, so its listeners on `window` do not outlive the test.
-    fireEvent.pointerUp(window, { pointerId: 1 });
+    fireEvent.pointerUp(document, { pointerId: 1 });
 
     expect(float.style.insetInlineStart).toBe(
       `${(1920 - 24 - 480 - 500).toString()}px`,
@@ -297,13 +297,13 @@ describe("PictureInPictureFloats", () => {
       clientY: 1000,
       pointerId: 1,
     });
-    fireEvent.pointerMove(window, {
+    fireEvent.pointerMove(document, {
       buttons: 1,
       clientX: 1000,
       clientY: 500,
       pointerId: 1,
     });
-    fireEvent.pointerUp(window, { pointerId: 1 });
+    fireEvent.pointerUp(document, { pointerId: 1 });
 
     expect(float?.style.insetInlineStart).toBe(
       `${(1920 - 24 - 480).toString()}px`,

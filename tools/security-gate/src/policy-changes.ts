@@ -13,7 +13,7 @@ import { endpointsIn as endpointsOnLine } from "./endpoints";
 import { inPackage, packageOf } from "./package-of";
 import { PACKAGE_POLICY } from "./package-policy";
 import type { List } from "./use";
-import { COMPUTED } from "./use";
+import { COMPUTED, isCodeList } from "./use";
 import type { PlacedUse } from "./uses";
 
 type PackagePolicy = z.infer<typeof PACKAGE_POLICY>;
@@ -46,6 +46,20 @@ export type PolicyChange = {
    * nothing new, so it needs no approval.
    */
   readonly narrows?: true;
+  /**
+   * When an entry's files changed: only the files whose count changed, each
+   * with its count before and after (none when it wasn't, or isn't, listed).
+   */
+  readonly files?: readonly FileCountChange[];
+  /** How many of its files kept their count, which `files` leaves out. */
+  readonly unchangedFiles?: number;
+};
+
+/** One file of an entry's files whose count changed. */
+export type FileCountChange = {
+  readonly file: string;
+  readonly was?: number;
+  readonly is?: number;
 };
 
 /** Each changed package's policy changes. */
@@ -164,11 +178,35 @@ const LIST_TITLES: Readonly<
     may: () => "May run code from a string",
     not: () => "No longer runs this code from a string",
   },
+  exposesHost: {
+    check:
+      "Whatever code it runs gets the whole process through this. Is that code the package's job to run, as an app is the Electron host's, or are they checked views, as the sandbox's compartments get? Only the Electron host's host-hand-offs.ts and the sandbox's host-globals.ts may: the gate refuses it in any other file. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May give process, fs or Module to code it runs",
+    not: () => "No longer gives this to code it runs",
+  },
   globals: {
     check:
       "Which globals can the computed name be? None of them may reach the network, programs or the environment.",
     may: () => "May reach a global by a computed name",
     not: () => "No longer reaches this global by a computed name",
+  },
+  loadsCode: {
+    check:
+      "Find what code it loads and where that comes from. It must never come from the network, a page, a file anyone else can write or user input. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May load code from a place the gate can't follow",
+    not: () => "No longer loads this code",
+  },
+  native: {
+    check:
+      "Native code and the raw process can do anything, beyond every other check. Is there no way to do this without it? Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May use native code or the raw process",
+    not: () => "No longer uses this native code or raw process",
+  },
+  patchesShared: {
+    check:
+      "What does it change, and could another file's code now run differently? It must change nothing a check depends on. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May change what every file shares",
+    not: () => "No longer changes this",
   },
   programs: {
     check:
@@ -181,6 +219,12 @@ const LIST_TITLES: Readonly<
       entry === COMPUTED
         ? "No longer starts programs it names at run time"
         : `No longer starts the program ${entry}`,
+  },
+  reflection: {
+    check:
+      "What does it read, and what does it do with it? A prototype or constructor must reach no code runner, and a stack frame no loader. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May read a prototype, constructor or stack frame",
+    not: () => "No longer reads this",
   },
 };
 
@@ -259,6 +303,7 @@ const entryChanges = (
                     title: `${titles.may}: which files, and how often, changed`,
                   }),
               was: filesText(was.files),
+              ...filesDiff(was.files, is.files),
               where: using(
                 context,
                 (use) =>
@@ -282,8 +327,8 @@ const list =
       const titles = LIST_TITLES[key];
       return entryChanges(
         key,
-        // An eval or globals entry is its code, which the title can't hold.
-        key === "eval" || key === "globals" ? { entry } : {},
+        // A code list's or globals entry is its code, which the title can't hold.
+        isCodeList(key) || key === "globals" ? { entry } : {},
         {
           check: `${titles.check}${entry === COMPUTED ? COMPUTED_CHECK : ""}`,
           may: titles.may(entry),
@@ -322,6 +367,33 @@ const narrows = (
   Object.entries(is ?? {}).every(
     ([file, count]) => count <= (was?.[file] ?? 0),
   );
+
+/** The files whose count differs between `was` and `is`, by name. */
+const filesDiff = (
+  was: Readonly<Record<string, number>> | undefined,
+  is: Readonly<Record<string, number>> | undefined,
+): { files: FileCountChange[]; unchangedFiles: number } => {
+  const names = [
+    ...new Set([...Object.keys(was ?? {}), ...Object.keys(is ?? {})]),
+  ].sort();
+  const files = names.flatMap((file): FileCountChange[] => {
+    // Own keys only: a file named `toString` isn't Object's.
+    const before =
+      was !== undefined && Object.hasOwn(was, file) ? was[file] : undefined;
+    const after =
+      is !== undefined && Object.hasOwn(is, file) ? is[file] : undefined;
+    return before === after
+      ? []
+      : [
+          {
+            file,
+            ...(before === undefined ? {} : { was: before }),
+            ...(after === undefined ? {} : { is: after }),
+          },
+        ];
+  });
+  return { files, unchangedFiles: names.length - files.length };
+};
 
 const filesText = (files: Readonly<Record<string, number>> | undefined) =>
   Object.entries(files ?? {})
@@ -388,6 +460,7 @@ const endpoints: Describer = (before, after, context) =>
                 }
               : { title: "Which files build this address changed" }),
             was: filesText(was.files),
+            ...filesDiff(was.files, is.files),
             why: filesText(is.files),
           });
         }
@@ -449,6 +522,94 @@ const files: Describer = (before, after) =>
     },
   );
 
+/** How what a dependency may use reads: what it may now do, and the check. */
+const DEPENDENCY_USES = {
+  env: {
+    check:
+      "Read where the dependency reads it: does it need the variable, and does what it holds go nowhere it shouldn't?",
+    may: (name: string) =>
+      name === COMPUTED
+        ? "read any environment variable"
+        : `read the environment variable ${name}`,
+  },
+  eval: {
+    check:
+      "Read where the dependency runs code from a string or loads native code: what runs, and where does it come from? Nothing from the network, a page, a file or user input.",
+    may: () => "run code from a string or load native code",
+  },
+  network: {
+    check:
+      "Read where the dependency uses the network: whom does it reach, and what does it send?",
+    may: () => "use the network",
+  },
+  programs: {
+    check:
+      "Read where the dependency starts it: is it the program the why says, with arguments nothing a page or the network controls?",
+    may: (name: string) =>
+      name === COMPUTED ? "start any program" : `start the program ${name}`,
+  },
+} as const;
+
+const dependencies: Describer = (before, after) =>
+  keyed(before.dependencies, after.dependencies).flatMap(
+    ({ is, key: name, was }) => {
+      const uses = (
+        grants: NonNullable<PackagePolicy["dependencies"]>[string] | undefined,
+      ) =>
+        Object.fromEntries([
+          ...(["env", "programs"] as const).flatMap((key) =>
+            Object.entries(grants?.[key] ?? {}).map(
+              ([entry, { why }]) =>
+                [JSON.stringify([key, entry]), why] as const,
+            ),
+          ),
+          ...(["eval", "network"] as const).flatMap((key) => {
+            const why = grants?.[key]?.why;
+            return why === undefined
+              ? []
+              : [[JSON.stringify([key, ""]), why] as const];
+          }),
+        ]) as Record<string, string>;
+      return keyed(uses(was), uses(is)).map(
+        ({ is: why, key: use, was: wasWhy }): PolicyChange => {
+          // Packed as JSON, which keeps any name whole, a NUL in it too.
+          const [key, entry] = JSON.parse(use) as [
+            keyof typeof DEPENDENCY_USES,
+            string,
+          ];
+          const titles = DEPENDENCY_USES[key];
+          const may = `Lets its dependency ${name} ${titles.may(entry)}`;
+          const base = { entry: name, key: "dependencies" };
+          if (why === undefined) {
+            return {
+              ...base,
+              op: "removed",
+              title: `No longer lets its dependency ${name} ${titles.may(entry)}`,
+              ...(wasWhy === undefined ? {} : { was: wasWhy }),
+            };
+          } else if (wasWhy === undefined) {
+            return {
+              ...base,
+              check: titles.check,
+              op: "added",
+              title: may,
+              why,
+            };
+          } else {
+            return {
+              ...base,
+              check: "Is the new why true?",
+              op: "changed",
+              title: `${may}, for a new reason`,
+              was: wasWhy,
+              why,
+            };
+          }
+        },
+      );
+    },
+  );
+
 /**
  * How each policy key reads, or `undefined` for one that only explains code
  * layout and is no security matter. The type requires every key, so adding one
@@ -458,15 +619,21 @@ const DESCRIBERS: {
   readonly [K in keyof Required<PackagePolicy>]: Describer | undefined;
 } = {
   clusterReason: undefined,
+  dependencies,
   endpoints,
   env: list("env"),
   eval: list("eval"),
+  exposesHost: list("exposesHost"),
   files,
   globals: list("globals"),
   layer: undefined,
   layerExceptions: undefined,
+  loadsCode: list("loadsCode"),
+  native: list("native"),
   network,
+  patchesShared: list("patchesShared"),
   programs: list("programs"),
+  reflection: list("reflection"),
   typeClusterReasons: undefined,
 };
 

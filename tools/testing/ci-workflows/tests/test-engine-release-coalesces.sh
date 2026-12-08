@@ -5,7 +5,7 @@
 # requests' engine jobs on crux. Nothing pins `engine-official-*`, so a nightly
 # build of main is enough.
 #
-# Triggers: a nightly cron, a dispatch, and tag pushes; no branch pushes. The
+# Triggers: a nightly cron and a dispatch; no pushes, of a branch or a tag. The
 # concurrency group (asserted by tools/testing/ci-workflows/tests/test-engine-concurrency.sh) keeps one
 # run and one pending, so a dispatch during the nightly queues after it.
 set -u
@@ -60,10 +60,12 @@ else
   fail "it can be dispatched by hand" "on has no workflow_dispatch"
 fi
 
-if trigger push | grep -q 'tags:'; then
-  ok "a pushed engine-v* tag still publishes"
+# A tag can name any commit, and the build runs on a trusted runner, whose
+# job-started hook takes only main's own runs.
+if printf '%s\n' "$on" | grep -qE '^  push:'; then
+  fail "a push never starts it" "on.push is set: a pushed tag or branch would reach a trusted runner"
 else
-  fail "a pushed engine-v* tag still publishes" "on.push has no tags:"
+  ok "a push never starts it"
 fi
 
 [ "$FAILED" = "0" ] || exit 1

@@ -14,7 +14,7 @@ describe(usesInFileOf, () => {
         'import "./tests/n.ts";',
         new Set(),
       ).map(({ key }) => key),
-    ).toContain("eval");
+    ).toContain("loadsCode");
   });
 
   it("places each use on its line, with the line's text", () => {
@@ -57,6 +57,15 @@ describe(usesInFileOf, () => {
     for (const path of ["pkg/src/a.test.ts", "pkg/tests/b.ts", "site/a.ts"]) {
       expect(usesInFile(path, text).map(({ key }) => key)).toEqual(["eval"]);
     }
+  });
+
+  it("reads a file named like a standard library header as C++ and as a script", () => {
+    const keys = (path: string, text: string) =>
+      usesInFile(path, text).map(({ key }) => key);
+    expect(
+      keys("engine/src/vector", 'int f() { return system("x"); }\n'),
+    ).toEqual(["programs"]);
+    expect(keys("engine/src/string", "fetch(url);\n")).toEqual(["network"]);
   });
 
   it("reads a file with no or an unknown extension as a script", () => {

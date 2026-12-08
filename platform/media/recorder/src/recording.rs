@@ -6,7 +6,7 @@ use std::time::Duration;
 use gstreamer as gst;
 use gstreamer::prelude::*;
 
-use crate::pipeline::{Encoder, FRAMES, SOUND};
+use crate::pipeline::{Encoder, FRAMES, MICROPHONE, SOUND};
 use crate::stamps::Stamps;
 use crate::timeline::Timeline;
 
@@ -57,10 +57,27 @@ impl Recording {
     fn launched(pipeline: gst::Element) -> Result<Recording, Failed> {
         let timeline = Arc::new(Mutex::new(Timeline::default()));
         place_frames(&pipeline, Arc::clone(&timeline));
-        place_sound(&pipeline, Arc::clone(&timeline));
+        place_sound(&pipeline, SOUND, Arc::clone(&timeline));
+        place_sound(&pipeline, MICROPHONE, Arc::clone(&timeline));
         let recording = Recording { pipeline, timeline };
-        recording.pipeline.set_state(gst::State::Playing)?;
-        recording.until("start", |message| match message.view() {
+        // On a thread of its own: a source can hold its start forever, as a
+        // PipeWire stream does until the session manager links it. Its
+        // state change then holds the pipeline's state lock, so a timed-out
+        // start leaves the pipeline as it is, for the process to exit.
+        let playing = recording.pipeline.clone();
+        let (changed, change) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = changed.send(playing.set_state(gst::State::Playing));
+        });
+        let deadline = std::time::Instant::now() + WITHIN;
+        // An error an element posted while the start was held says why
+        // better than the time out.
+        change.recv_timeout(WITHIN).map_err(|_| {
+            recording
+                .failure()
+                .unwrap_or(Failed::TimedOut { doing: "start" })
+        })??;
+        recording.until_by(deadline, "start", |message| match message.view() {
             gst::MessageView::StateChanged(changed) => {
                 message.src() == Some(recording.pipeline.upcast_ref())
                     && changed.current() == gst::State::Playing
@@ -119,8 +136,17 @@ impl Recording {
         doing: &'static str,
         wanted: impl Fn(&gst::Message) -> bool,
     ) -> Result<(), Failed> {
+        self.until_by(std::time::Instant::now() + WITHIN, doing, wanted)
+    }
+
+    /// [`Recording::until`], by `deadline`.
+    fn until_by(
+        &self,
+        deadline: std::time::Instant,
+        doing: &'static str,
+        wanted: impl Fn(&gst::Message) -> bool,
+    ) -> Result<(), Failed> {
         let bus = self.pipeline.bus().expect("a pipeline has a bus");
-        let deadline = std::time::Instant::now() + WITHIN;
         loop {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             let Some(message) = bus.timed_pop(gst::ClockTime::from_nseconds(
@@ -172,18 +198,18 @@ fn place_frames(pipeline: &gst::Element, timeline: Arc<Mutex<Timeline>>) {
     });
 }
 
-/// Places the sound, when there is any, on `timeline` on the way out of
-/// [`SOUND`].
-fn place_sound(pipeline: &gst::Element, timeline: Arc<Mutex<Timeline>>) {
+/// Places the sound that leaves the element `name`, when there is one, on
+/// `timeline`: [`SOUND`], or [`MICROPHONE`] on its own track.
+fn place_sound(pipeline: &gst::Element, name: &str, timeline: Arc<Mutex<Timeline>>) {
     if pipeline
         .downcast_ref::<gst::Bin>()
         .expect("a pipeline is a bin")
-        .by_name(SOUND)
+        .by_name(name)
         .is_none()
     {
         return;
     }
-    on_each_buffer(pipeline, SOUND, move |buffer| {
+    on_each_buffer(pipeline, name, move |buffer| {
         let Some(pts) = buffer.pts() else {
             return gst::PadProbeReturn::Ok;
         };

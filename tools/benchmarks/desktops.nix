@@ -8,12 +8,35 @@ let
     inherit system;
     config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "slack" ];
   };
+  # From `unfree`, which allows Slack: the copy keeps its license.
+  withoutElectron = self.lib.withoutElectron unfree;
 
+  # The apps every desktop but Domicile installs: a browser, and Slack and
+  # VSCodium on their own Electron.
+  installs = [ pkgs.chromium unfree.slack pkgs.vscodium ];
+
+  # The first is the page the browser shows, the same on every desktop (the
+  # run checks): a still one, so no desktop redraws a page every frame where
+  # another doesn't. Chromium shows the first page it's given, Domicile the
+  # last it opens, so Domicile opens them in reverse.
   pages = [
-    "https://en.wikipedia.org/wiki/Wayland_(protocol)"
-    "https://github.com/cprussin/domicile"
     "https://news.ycombinator.com/"
+    "https://en.wikipedia.org/wiki/Wayland_(protocol)"
+    # One commit's tree, not the repository's front page, which changes
+    # with every push (mid-night too).
+    "https://github.com/cprussin/domicile/tree/59ced816861d7a44df86809e78d8607d788d3199"
   ];
+  # Which engine build Domicile's VM gets (see engine-pin.nix): `official`,
+  # optimized with PGO as Chrome ships, or `checked`, with DCHECKs on and no
+  # PGO, which would slow Domicile down. Each run records it, and a run on
+  # crux refuses the checked one.
+  engineBuild =
+    let
+      checked = import ../../platform/core/engine/engine-release.nix;
+      official = import ../../platform/core/engine/engine-official.nix;
+    in
+    if official.identity == checked.identity then "official" else "checked";
+
   # A small TypeScript project for the editor to open.
   project = ../../shells/manganese/window-management;
 
@@ -34,24 +57,29 @@ let
       # Kernel threads have no memory to read, and a process can exit
       # between the glob and the read: getline skips both, where reading
       # them as awk's input files would end awk at the first.
+      # Whose a process is comes from its real uid in `status`, not from
+      # who owns its /proc directory: a process that made itself
+      # non-dumpable, as Chromium's sandboxed processes do, has a
+      # directory root owns.
       read -r all mine < <(
-        {
-          stat -c '%n %u' /proc/[0-9]* 2>/dev/null || true
-          echo ---
-          awk 'BEGIN {
-            for (i = 1; i < ARGC; i++) {
-              while ((getline line < ARGV[i]) > 0) {
-                if (line ~ /^Pss:/) { split(line, field); print ARGV[i], field[2] }
-              }
-              close(ARGV[i])
+        awk 'BEGIN {
+          for (i = 1; i < ARGC; i++) {
+            dir = ARGV[i]; uid = ""; pss = ""
+            while ((getline line < (dir "/status")) > 0) {
+              if (line ~ /^Uid:/) { split(line, field); uid = field[2] }
             }
-            exit
-          }' /proc/[0-9]*/smaps_rollup
-        } | awk '
-          $1 == "---" { pss = 1; next }
-          !pss { uid[$1] = $2; next }
-          { dir = $1; sub("/smaps_rollup", "", dir); all += $2; if (uid[dir] == 1000) mine += $2 }
-          END { printf "%d %d\n", all, mine }'
+            close(dir "/status")
+            while ((getline line < (dir "/smaps_rollup")) > 0) {
+              if (line ~ /^Pss:/) { split(line, field); pss = field[2] }
+            }
+            close(dir "/smaps_rollup")
+            if (pss == "") continue
+            all += pss
+            if (uid == 1000) mine += pss
+          }
+          printf "%d %d\n", all, mine
+          exit
+        }' /proc/[0-9]*
       )
       if [ "$all" -le 0 ]; then
         echo "bench-sample: read no process's memory" >&2
@@ -62,15 +90,29 @@ let
     '';
   };
 
-  # The 25 programs holding the most proportional memory, by name, as JSON.
+  # The 25 programs holding the most proportional memory, as JSON: by name,
+  # Chromium's processes by their type, and bun's by the script they run
+  # (Domicile runs each Electron app's main process, and its children, in
+  # bun), so a sum says which part holds it.
   top = pkgs.writeShellApplication {
     name = "bench-top";
-    runtimeInputs = [ pkgs.coreutils pkgs.gawk pkgs.jq ];
+    runtimeInputs = [ pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.jq ];
     text = ''
       for dir in /proc/[0-9]*; do
         pss=$(awk '/^Pss:/ { print $2 }' "$dir/smaps_rollup" 2>/dev/null) || continue
         name=$(cat "$dir/comm" 2>/dev/null) || continue
-        [ -n "$pss" ] && printf '%s\t%s\n' "$pss" "$name"
+        args=$(tr '\0' ' ' <"$dir/cmdline" 2>/dev/null) || continue
+        type=$(grep -o -- '--type=[^ ]*' <<<"$args" | head -1 | cut -d= -f2) || true
+        # A utility process by its service: the network, storage, audio.
+        service=$(grep -o -- '--utility-sub-type=[^ ]*' <<<"$args" | head -1 | cut -d= -f2) || true
+        type="$type''${service:+:$service}"
+        if [ "$name" = bun ]; then
+          type=$(grep -oE '[^ /]+\.(ts|js|mjs|cjs)( |$)' <<<"$args" | tail -1 | tr -d ' ') || true
+          # Whose: Domicile's Slack host and editor host both run main.ts.
+          app=$(grep -oE -m1 'slack|codium|vscode' <<<"$args" | head -1) || true
+          type="$type''${app:+:$app}"
+        fi
+        [ -n "$pss" ] && printf '%s\t%s\n' "$pss" "$name''${type:+[$type]}"
       done |
         awk -F'\t' '{ sum[$2] += $1 } END { for (name in sum) printf "%d\t%s\n", sum[name], name }' |
         sort -rn | head -25 |
@@ -93,6 +135,12 @@ let
         # the type is found among spaces as well as NULs.
         type=$(tr '\0' ' ' <"$dir/cmdline" 2>/dev/null | grep -o -- '--type=[^ ]*' | head -1) || true
         label="$program''${type:+[''${type#--type=}]}"
+        if [ "$program" = bun ]; then
+          # Whose, as bench-top tells them: Domicile's Slack host and editor
+          # host are both bun.
+          app=$(tr '\0' ' ' <"$dir/cmdline" 2>/dev/null | grep -oE -m1 'slack|codium|vscode' | head -1) || true
+          label="$program''${app:+[$app]}"
+        fi
         for task in "$dir"/task/[0-9]*; do
           stat=$(cat "$task/stat" 2>/dev/null) || continue
           thread=$(cat "$task/comm" 2>/dev/null) || continue
@@ -112,9 +160,11 @@ let
   };
 
   # The errors and warnings a DevTools page has logged so far, given its
-  # WebSocket address: one line each, its message cut short and its first
+  # WebSocket address: one line each, its message whole (cut short only
+  # once masked, by benchmark.py) and its first
   # frame's file (query left off, which can hold tokens) and line. Enabling
   # Runtime and Log replays what the page logged before anyone listened.
+  # A logged function is named, never shown: its description is its source.
   console = pkgs.writeShellApplication {
     name = "bench-console";
     runtimeInputs = [ pkgs.coreutils pkgs.jq pkgs.websocat ];
@@ -123,14 +173,14 @@ let
         timeout 10 websocat -t -B 16777216 "$1" |
         jq -r '
           def where(url; line): " at \((url // "?") | sub("\\?.*"; "")):\(line // "?")";
-          def short: tostring | split("\n")[0] | .[0:200];
+          def short: tostring | split("\n")[0];
           if .method == "Runtime.exceptionThrown" then
             .params.exceptionDetails
             | "exception: \((.exception.description // .text) | short)"
               + where(.stackTrace.callFrames[0].url // .url; .stackTrace.callFrames[0].lineNumber // .lineNumber)
           elif .method == "Runtime.consoleAPICalled" and (.params.type == "error" or .params.type == "warning") then
             .params
-            | "console.\(.type): \(.args | map(.value // .description // "" | short) | join(" ") | .[0:200])"
+            | "console.\(.type): \(.args | map(if .type == "function" then "function" else .value // .description // "" end | short) | join(" "))"
               + where(.stackTrace.callFrames[0].url; .stackTrace.callFrames[0].lineNumber)
           elif .method == "Log.entryAdded" and (.params.entry.level == "error" or .params.entry.level == "warning") then
             .params.entry | "log.\(.level): \(.text | short)" + where(.url; .lineNumber)
@@ -207,6 +257,160 @@ let
     '';
   };
 
+  # Lays the apps' windows side by side in equal columns over the work area,
+  # in the order they opened, on the desktops that would otherwise open them
+  # at their own sizes and overlap: a covered window isn't drawn, which would
+  # spare that desktop work the tiling desktops do. Prints how many it laid.
+  gnomeArrange = pkgs.writeShellApplication {
+    name = "bench-gnome-arrange";
+    runtimeInputs = [ pkgs.glib ];
+    text = ''
+      gdbus call --session --dest org.gnome.Shell \
+        --object-path /org/gnome/Shell --method org.gnome.Shell.Eval '
+          const windows = global.display.list_all_windows()
+            .filter((w) => w.get_window_type() === 0 /* Meta.WindowType.NORMAL */)
+            .sort((a, b) => a.get_stable_sequence() - b.get_stable_sequence());
+          const area = global.workspace_manager.get_active_workspace()
+            .get_work_area_for_monitor(global.display.get_primary_monitor());
+          const width = Math.floor(area.width / windows.length);
+          windows.forEach((w, i) => {
+            // Mutter 49 dropped the flags; before it, 3 is both directions.
+            if (w.is_maximized ? w.is_maximized() : w.get_maximized()) {
+              try { w.unmaximize(); } catch { w.unmaximize(3); }
+            }
+            w.move_resize_frame(true, area.x + i * width, area.y, width, area.height);
+          });
+          windows.length' >/dev/null
+      # Where the windows ended up, once their clients took the new sizes:
+      # the run checks none overlaps another or leaves the screen. Eval
+      # answers its value as JSON already.
+      sleep 2
+      reply=$(gdbus call --session --dest org.gnome.Shell \
+        --object-path /org/gnome/Shell --method org.gnome.Shell.Eval '
+          global.display.list_all_windows()
+            .filter((w) => w.get_window_type() === 0)
+            .map((w) => { const r = w.get_frame_rect(); return [r.x, r.y, r.width, r.height]; })')
+      case "$reply" in
+        "(true, '"*) printf '%s\n' "$reply" | sed -E "s/^\(true, '(.*)'\)$/\1/" ;;
+        *) echo "Shell gave no window places: $reply" >&2; exit 1 ;;
+      esac
+    '';
+  };
+
+  # Hides GNOME Shell's overview, which it opens at login and which holds
+  # the keyboard and shows the windows as thumbnails: a user leaves it on
+  # their first click. Waits until it's gone.
+  gnomeReady = pkgs.writeShellApplication {
+    name = "bench-gnome-ready";
+    runtimeInputs = [ pkgs.glib pkgs.coreutils ];
+    text = ''
+      for _ in $(seq 60); do
+        reply=$(gdbus call --session --dest org.gnome.Shell \
+          --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
+          'Main.overview.hide(); Main.overview.visible || Main.overview.animationInProgress')
+        if [ "$reply" = "(true, 'false')" ]; then
+          exit 0
+        fi
+        sleep 1
+      done
+      echo "GNOME Shell's overview won't close: $reply" >&2
+      exit 1
+    '';
+  };
+
+  plasmaArrange = pkgs.writeShellApplication {
+    name = "bench-plasma-arrange";
+    runtimeInputs = [ pkgs.glib pkgs.gnused pkgs.coreutils pkgs.systemd pkgs.jq ];
+    text = ''
+      script=$(mktemp --suffix .js)
+      cat >"$script" <<'JS'
+      const windows = workspace.windowList().filter((w) => w.normalWindow);
+      const area = workspace.clientArea(KWin.MaximizeArea, workspace.activeScreen, workspace.currentDesktop);
+      const width = Math.floor(area.width / windows.length);
+      windows.forEach((w, i) => {
+        w.setMaximize(false, false);
+        w.frameGeometry = { x: area.x + i * width, y: area.y, width, height: area.height };
+      });
+      JS
+      reply=$(gdbus call --session --dest org.kde.KWin --object-path /Scripting \
+        --method org.kde.kwin.Scripting.loadScript "$script" "bench-arrange-$$")
+      # gdbus prints an int32 bare: "(0,)".
+      id=$(printf '%s' "$reply" | sed -E 's/^\((int32 )?(-?[0-9]+),\)$/\2/')
+      case "$id" in
+        ""|-*|*[!0-9]*) echo "KWin didn't load the script: $reply" >&2; exit 1 ;;
+      esac
+      gdbus call --session --dest org.kde.KWin --object-path "/Scripting/Script$id" \
+        --method org.kde.kwin.Script.run >/dev/null
+      # Where the windows ended up, once their clients took the new sizes:
+      # the run checks none overlaps another or leaves the screen. KWin's
+      # window runner lists the normal windows, by `<action>_<uuid>`.
+      sleep 2
+      places=$(busctl --user --json=short call org.kde.KWin /WindowsRunner org.kde.krunner1 Match s window |
+        jq -r '.data[0][][0] | sub("^[0-9]+_"; "")' |
+        while read -r uuid; do
+          busctl --user --json=short call org.kde.KWin /KWin org.kde.KWin getWindowInfo s "$uuid"
+        done |
+        jq -c -s 'map(.data[0] | [.x.data, .y.data, .width.data, .height.data])')
+      # Unloaded once it has run, so KWin keeps no script engine for it
+      # through the window.
+      gdbus call --session --dest org.kde.KWin --object-path /Scripting \
+        --method org.kde.kwin.Scripting.unloadScript "bench-arrange-$$" >/dev/null
+      printf '%s\n' "$places"
+    '';
+  };
+
+  # Opens Domicile's browser pages, all from one command in the session, as
+  # Chromium elsewhere gets all of its pages in one: the first, then, once
+  # its window has the keyboard, splits it out beside Slack (manganese
+  # would tab it with Slack's window), then the rest, as tabs of its group.
+  # Waits in the VM, polling tightly, so the browser's launch time holds
+  # none of the test driver's round trips.
+  domicileOpenPages = pkgs.writeShellApplication {
+    name = "bench-domicile-open-pages";
+    runtimeInputs = [ pkgs.jq pkgs.coreutils ];
+    text = ''
+      first=$1
+      shift
+      domicile open "$first"
+      until domicile list-windows --json |
+        jq -e --arg page "$first" 'any(.[]; .focused and ((.url // "") | startswith($page)))' >/dev/null; do
+        if ((SECONDS > 120)); then
+          echo "$first's window never had the keyboard" >&2
+          exit 1
+        fi
+        sleep 0.05
+      done
+      domicile send-shell split h
+      for page in "$@"; do
+        domicile open "$page"
+      done
+    '';
+  };
+
+  # Hyprland's default dwindle layout gives the first window half the screen
+  # and stacks the rest, where the other desktops give each app an equal
+  # column: this floats each window into the equal column its default
+  # gaps and borders would give it tiled (the example config's gaps_out 20,
+  # gaps_in 5, border_size 2: 20 px from the screen's edges, 10 between
+  # columns, a 2 px border drawn around each window), through Hyprland's
+  # Lua API (`hl.dsp.window.*`, 0.55 and on), then answers each window's
+  # place, as the GNOME and Plasma helpers do.
+  hyprlandArrange = pkgs.writeShellApplication {
+    name = "bench-hyprland-arrange";
+    runtimeInputs = [ pkgs.hyprland pkgs.jq pkgs.coreutils ];
+    text = ''
+      hyprctl --instance 0 eval 'local windows = {}; for _, w in ipairs(hl.get_windows()) do if w.mapped and not w.hidden then table.insert(windows, w) end end; local outer, inner, border = 20, 5, 2; local column = (1920 - 2 * outer - (#windows - 1) * 2 * inner) / #windows; for i, w in ipairs(windows) do hl.dispatch(hl.dsp.window.float({ action = "enable", window = w })); hl.dispatch(hl.dsp.window.resize({ x = math.floor(column - 2 * border), y = 1080 - 2 * outer - 2 * border, window = w })); hl.dispatch(hl.dsp.window.move({ x = math.floor(outer + (i - 1) * (column + 2 * inner) + border), y = outer + border, window = w })) end' >&2
+      sleep 2
+      clients=$(hyprctl --instance 0 clients -j)
+      # The Lua said nothing back if it failed: every window must be floated.
+      if ! jq -e '[.[] | select(.mapped and (.hidden | not)) | .floating] | all' <<<"$clients" >/dev/null; then
+        echo "Hyprland didn't float every window: $clients" >&2
+        exit 1
+      fi
+      jq -c '[.[] | select(.mapped and (.hidden | not)) | [.at[0], .at[1], .size[0], .size[1]]]' <<<"$clients"
+    '';
+  };
+
   # Starts an app the way GNOME Shell's own launcher does, with an activation
   # token from Shell: mutter gives the keyboard only to a window that brings
   # one, and the other desktops here focus a new window anyway.
@@ -214,12 +418,15 @@ let
     name = "bench-gnome-launch";
     runtimeInputs = [ pkgs.glib pkgs.gnused ];
     text = ''
+      # The app, past `bench-stamp <file>` when the benchmark times it.
+      app=$1
+      if [ "$1" = bench-stamp ]; then app=$3; fi
       reply=$(gdbus call --session --dest org.gnome.Shell \
         --object-path /org/gnome/Shell --method org.gnome.Shell.Eval \
-        "global.create_app_launch_context(0, -1).get_startup_notify_id(Gio.AppInfo.get_all().find((a) => (a.get_executable() ?? \"\").split(\"/\").pop() === \"$1\"), [])")
+        "global.create_app_launch_context(0, -1).get_startup_notify_id(Gio.AppInfo.get_all().find((a) => (a.get_executable() ?? \"\").split(\"/\").pop() === \"$app\"), [])")
       case "$reply" in
         "(true, '\""*) ;;
-        *) echo "Shell gave no activation token for $1: $reply" >&2; exit 1 ;;
+        *) echo "Shell gave no activation token for $app: $reply" >&2; exit 1 ;;
       esac
       token=$(printf '%s' "$reply" | sed -E "s/^\(true, '\"(.*)\"'\)$/\1/")
       export XDG_ACTIVATION_TOKEN="$token" DESKTOP_STARTUP_ID="$token"
@@ -232,12 +439,17 @@ let
   # in place of the expression it instead brings the page's tab to the front
   # and gives it the browser's own focus. With `--profile <seconds>` it prints
   # a JS CPU profile of the page over that many seconds (a .cpuprofile).
+  # With `--work <file>` it prints how much the page did until that file
+  # exists: DevTools' Performance metrics' growth (task, script, layout and
+  # style time; layout and style counts).
   evaluate = pkgs.writers.writePython3Bin "bench-eval" {
     libraries = [ pkgs.python3Packages.websockets ];
   } ''
     import asyncio
     import json
+    import os
     import sys
+    import time
 
     from websockets.asyncio.client import connect
 
@@ -265,12 +477,61 @@ let
         print(json.dumps(answer["result"]["profile"]))
 
 
+    WORK = (
+        "TaskDuration",
+        "ScriptDuration",
+        "LayoutDuration",
+        "RecalcStyleDuration",
+        "LayoutCount",
+        "RecalcStyleCount",
+    )
+
+
+    async def work(address, stop):
+        async with connect(address, max_size=None) as page:
+            async def call(number, method):
+                await page.send(json.dumps({"id": number, "method": method}))
+                while True:
+                    answer = json.loads(await page.recv())
+                    if answer.get("id") == number:
+                        break
+                if "error" in answer:
+                    raise RuntimeError(answer["error"])
+                return answer["result"]
+
+            def read(result):
+                return {m["name"]: m["value"] for m in result["metrics"]}
+
+            await call(1, "Performance.enable")
+            before = read(await call(2, "Performance.getMetrics"))
+            start = time.monotonic()
+            # Ready: the run starts its window once every reader is.
+            open(stop + "-ready-" + str(os.getpid()), "w").close()
+            while not os.path.exists(stop):
+                # Drains the page's events, so none back up the socket.
+                try:
+                    await asyncio.wait_for(page.recv(), 0.5)
+                except TimeoutError:
+                    pass
+            after = read(await call(3, "Performance.getMetrics"))
+            seconds = time.monotonic() - start
+        grown = {name: round(after[name] - before[name], 3) for name in WORK}
+        print(json.dumps({"seconds": round(seconds, 2), **grown}))
+
+
     async def main(address, expression):
         if expression == "--profile":
             await profile(address, float(sys.argv[3]))
             return
+        if expression == "--work":
+            await work(address, sys.argv[3])
+            return
         if expression == "--front":
             request = {"id": 1, "method": "Page.bringToFront"}
+        elif expression == "--gpu":
+            # On a browser's own endpoint: what its GPU process does in
+            # hardware, from chrome://gpu's feature status.
+            request = {"id": 1, "method": "SystemInfo.getInfo"}
         else:
             request = {
                 "id": 1,
@@ -292,6 +553,9 @@ let
         result = answer["result"]
         if expression == "--front":
             return
+        if expression == "--gpu":
+            print(json.dumps(result["gpu"]["featureStatus"]))
+            return
         if "exceptionDetails" in result:
             raise RuntimeError(result["exceptionDetails"])
         print(json.dumps(result["result"].get("value")))
@@ -300,46 +564,84 @@ let
     asyncio.run(main(sys.argv[1], sys.argv[2]))
   '';
 
-  # Runs a command in the environment the desktop gives its apps: the
-  # compositor's own, which root copies to /tmp/session-environ first
-  # (Hyprland's isn't readable by its own user), its Wayland socket and the
-  # user bus.
-  inSession = pkgs.writeShellApplication {
-    name = "in-session";
+  # Writes the time to a file, then runs the command: the launch clock
+  # starts here, after any of the desktop's own steps before an app starts
+  # (GNOME's activation token), so those steps don't count.
+  stamp = pkgs.writeShellApplication {
+    name = "bench-stamp";
     runtimeInputs = [ pkgs.coreutils ];
     text = ''
-      while IFS= read -r -d "" var; do
-        case "$var" in
-          DOMICILE_* | XDG_* | DBUS_* | WAYLAND_*) export "''${var?}" ;;
-        esac
-      done </tmp/session-environ
-      export XDG_RUNTIME_DIR=/run/user/1000
-      # A tty login says `tty`, and Chromium's ozone hint then picks X11:
-      # the apps would run in Xwayland rather than on the desktop.
-      export XDG_SESSION_TYPE=wayland
-      export DBUS_SESSION_BUS_ADDRESS="''${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/1000/bus}"
-      sockets=(/run/user/1000/wayland-[0-9])
-      WAYLAND_DISPLAY=$(basename "''${sockets[0]}")
-      export WAYLAND_DISPLAY
-      # nixpkgs' Chromium, Slack and VSCodium wrappers run on Wayland with it.
-      export NIXOS_OZONE_WL=1
-      export PATH="/etc/profiles/per-user/alice/bin:/run/current-system/sw/bin:$PATH"
+      date +%s.%N >"$1"
+      shift
       exec "$@"
     '';
   };
 
+  # Runs a command in the session's environment: the compositor's own as
+  # it started (not what some compositors add for their children later),
+  # whole, which root copies to /tmp/session-environ
+  # first (Hyprland's isn't readable by its own user), and nothing of the
+  # test driver's root shell (its DISPLAY, PAGER and the like), then its
+  # Wayland socket and the user bus.
+  inSession = pkgs.writeShellApplication {
+    name = "in-session";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      vars=()
+      bus=unix:path=/run/user/1000/bus
+      path=/run/current-system/sw/bin
+      while IFS= read -r -d "" var; do
+        case "$var" in
+          # The compositor's own: a socket or fd handed to it alone.
+          WAYLAND_SOCKET=* | NOTIFY_SOCKET=* | LISTEN_*) ;;
+          DBUS_SESSION_BUS_ADDRESS=*) bus=''${var#*=} ;;
+          PATH=*) path=''${var#*=} ;;
+          *) vars+=("$var") ;;
+        esac
+      done </tmp/session-environ
+      sockets=(/run/user/1000/wayland-[0-9])
+      # XDG_SESSION_TYPE: a tty login says `tty`, and Chromium's ozone hint
+      # then picks X11: the apps would run in Xwayland rather than on the
+      # desktop. NIXOS_OZONE_WL: nixpkgs' Chromium, Slack and VSCodium
+      # wrappers run on Wayland with it.
+      exec env -i "''${vars[@]}" \
+        XDG_RUNTIME_DIR=/run/user/1000 \
+        XDG_SESSION_TYPE=wayland \
+        DBUS_SESSION_BUS_ADDRESS="$bus" \
+        WAYLAND_DISPLAY="$(basename "''${sockets[0]}")" \
+        NIXOS_OZONE_WL=1 \
+        PATH="/etc/profiles/per-user/alice/bin:/run/current-system/sw/bin:$path" \
+        "$@"
+    '';
+  };
+
   # What every desktop's apps are run with when Domicile isn't the desktop.
-  ownApps = {
+  ownApps = let apps = {
     # Each app gets its own profile: Slack refuses to launch with
     # --remote-debugging-port on its default profile, and Chromium-based apps
     # are moving the same way, so none of them rely on the default.
     browser = [
       ([ "chromium" "--no-first-run" "--no-default-browser-check" "--password-store=basic"
          "--user-data-dir=/home/alice/.local/share/bench/chromium"
+         # As Domicile's engine starts: without it, Chromium starts its
+         # on-device model service about 3 minutes in, inside the measured
+         # window, to rate the GPU for models no page here uses.
+         "--optimization-guide-performance-class=8"
+         # No component updates, as the engine gets too: the engine's
+         # patch 0291 still updates 7 components a page may need about a
+         # minute in, and Chromium would update more.
+         "--disable-component-update"
+         # What the engine's patch 0291 turns off: no network time from
+         # Google, no preconnect to the search engine, no AI Mode check.
+         # A name this Chromium doesn't know is ignored.
+         "--disable-features=NetworkTimeServiceQuerying,PreconnectToSearch,AimEnabled"
          "--remote-debugging-port=9222" ] ++ pages)
     ];
     browserDevtoolsPort = 9222;
-    slack = [ "slack" "--password-store=basic" "--user-data-dir=/home/alice/.local/share/bench/slack"
+    # `-s` as nixpkgs' slack.desktop gives it, which is what Domicile runs
+    # (its `domicile open` of the link runs that entry's command), so Slack
+    # gets the same flags of its own on every desktop.
+    slack = [ "slack" "-s" "--password-store=basic" "--user-data-dir=/home/alice/.local/share/bench/slack"
               "--remote-debugging-port=9223" "@LINK@" ];
     slackDevtoolsPort = 9223;
     editor = [ "codium" "--disable-workspace-trust" "--password-store=basic"
@@ -349,6 +651,16 @@ let
     # The other desktops show every window they open, so there's nothing to
     # arrange.
     split = null;
+  }; in apps // {
+    # Every flag each app is given, by its DevTools port: the run fails if
+    # the process holding the port wasn't started with all of them.
+    # The apps run on their own Electron: no Electron hosts.
+    hostFlags = { };
+    flags = let given = lib.filter (lib.hasPrefix "-"); in {
+      "9222" = given (lib.head apps.browser);
+      "9223" = given apps.slack;
+      "9224" = given apps.editor;
+    };
   };
 
   ttyLogin = command: {
@@ -371,22 +683,52 @@ let
     };
 
     domicile = {
-      compositor = "bin/domicile-compositor";
+      compositor = "bin/domicile-compositor( |$)";
+      # What draws the desktop on a GPU run: the engine's GPU process
+      # composites the shell, the pages and the apps' windows. Elsewhere,
+      # the compositor.
+      drawers = [ "--type=gpu-process" ];
       apps = {
-        browser = map (page: [ "domicile" "open" page ]) pages;
+        # Every page from one command: see `domicileOpenPages`. Hacker
+        # News, the page every desktop shows, last.
+        browser = [ ([ "bench-domicile-open-pages" ] ++ lib.reverseList pages) ];
         browserDevtoolsPort = 9222;
         slack = [ "domicile" "open" "@LINK@" ];
         slackDevtoolsPort = 9222;
-        editor = [ "domicile" "open" "--electron" "codium.desktop" "--"
+        # Through the compositor, as its launcher starts an app: with the
+        # environment it gives its clients (without the engine's libraries,
+        # with its desktop name), not its own. The launch clock starts
+        # before the hand-off, so that hop counts against Domicile.
+        editor = [ "domicile" "exec" "domicile" "open" "--electron" "codium.desktop" "--"
                    "codium" "--disable-workspace-trust" "${project}" ];
         # Manganese opens each window as a tab of the focused group, so only
         # one would show while the other desktops show them all. Slack, the
         # browser's pages and the editor each get a group, side by side.
         editorDevtoolsPort = 9222;
         split = [ "domicile" "send-shell" "split" "h" ];
+        # The engine holds every app's DevTools port; its flags, from
+        # DOMICILE_ENGINE_ARGS below. The run fails without them.
+        # And the ones its launcher gives it (`spawn.rs`) that stock
+        # Chromium is given here too.
+        flags."9222" = [ "--remote-debugging-port=9222" "--disable-field-trial-config" "--disable-component-update"
+                         "--password-store=basic" "--optimization-guide-performance-class=8" ];
+        # Each app's Electron host, known by its package's resources, and
+        # the flags the run gives that app (Slack's `-s` from its desktop
+        # entry): the run fails if no host runs with all of them.
+        hostFlags = {
+          slack = { resources = "/lib/slack/resources"; flags = [ "-s" ]; };
+          editor = { resources = "/lib/vscode/resources"; flags = [ "--disable-workspace-trust" ]; };
+        };
         windows = [ "domicile" "list-windows" "--json" ];
       };
       screenshot = [ "domicile" "screenshot" ];
+      tools = [ domicileOpenPages ];
+      # Its browser is the engine, and it runs Slack and VSCodium on the
+      # engine too, so it installs neither Chromium nor their Electron.
+      installs = [
+        (withoutElectron { package = unfree.slack; program = "lib/slack/slack"; })
+        (withoutElectron { package = pkgs.vscodium; program = "lib/vscode/codium"; keep = [ "bin" ]; })
+      ];
       module.imports = [
         {
           imports = [ self.nixosModules.domicile ];
@@ -398,27 +740,68 @@ let
           let
             config = pkgs.writeText "domicile.json" (builtins.toJSON {
               electron.apps = [ "slack.desktop" "codium.desktop" ];
-              # Like the other desktops at rest: a clock to the minute and
-              # one wallpaper, so nothing redraws every second or minute.
-              shell_options = {
-                clock.seconds = false;
-                wallpaper.rotate = false;
+              # Light, as every other desktop here is by default: Domicile's
+              # default is dark, which pages follow (prefers-color-scheme),
+              # and a dark page is other CSS and images than a light one.
+              # The run records each page's scheme and compares them.
+              theme.mode = "light";
+              # The browser does what stock Chromium does with its pages: no
+              # ad, tracker or cookie-banner lists fetched or applied, and
+              # none of the protections Chromium lacks. Those it has by
+              # default (popup blocking, local IPs hidden in WebRTC) stay:
+              # ad blocking stays `standard` with no lists, as popup
+              # blocking is off wherever ad blocking is `off`.
+              # The shell keeps its own defaults, as every desktop here does,
+              # but for night light, which GNOME and Plasma ship off, and
+              # which would tint the screen on some runs and not others by
+              # the hour the run falls in.
+              shell_options.nightLight.schedule = "off";
+              browser = {
+                block_lists = [ ];
+                cookie_banner_lists = [ ];
+                scriptlet_resources = null;
+                profiles = {
+                  default = {
+                    name = "Default";
+                    color = "#0d9488";
+                    protections = {
+                      block_ads_and_trackers = "standard";
+                      block_third_party_cookies = false;
+                      global_privacy_control = false;
+                      remove_tracking_from_links = false;
+                      hide_device_details = false;
+                      hide_cookie_banners = false;
+                    };
+                  };
+                  private = { name = "Private"; color = "#a78bfa"; private = true; };
+                };
               };
             });
           in
           ''
             mkdir -p ~/.config/domicile
             cp ${config} ~/.config/domicile/domicile.json
-            export DOMICILE_ENGINE_ARGS="--remote-debugging-port=9222"
+            # No field-trial testing config: Domicile's engine builds it in
+            # (its experiments), and nixpkgs' Chromium leaves it out, so
+            # the engine runs here with none of its studies, as Chromium does.
+            # No component updates, as stock Chromium gets too.
+            export DOMICILE_ENGINE_ARGS="--remote-debugging-port=9222 --disable-field-trial-config --disable-component-update"
             exec ${self.packages.${system}.manganese}/bin/manganese >/tmp/desktop.log 2>&1
           ''))
       ];
     };
 
     sway = {
-      compositor = "bin/sway";
+      compositor = "(^|/)sway( |$)";
+      # The compositor itself, not a helper whose name starts the same.
+      drawers = [ "(^|/)sway( |$)" ];
+      # The desktop's own parts besides the compositor, which must live
+      # through the window as the compositor must.
+      # swaybg draws the default config's wallpaper.
+      parts = [ "swaybar( |$)" "swaybg( |$)" ];
       apps = ownApps;
       screenshot = [ "grim" ];
+      tools = [ pkgs.grim ];
       module.imports = [
         { programs.sway.enable = true; }
         # pixman: the CPU renderer, for a card with no 3D.
@@ -427,24 +810,40 @@ let
     };
 
     hyprland = {
-      compositor = "Hyprland";
+      compositor = "(^|/)Hyprland( |$)";
       apps = ownApps;
       screenshot = [ "grim" ];
+      tools = [ pkgs.grim hyprlandArrange ];
+      arrange = [ "bench-hyprland-arrange" ];
       module.imports = [
         { programs.hyprland.enable = true; }
-        (ttyLogin "exec Hyprland >/tmp/desktop.log 2>&1")
+        # Hyprland's own example config, which is what it writes for a user
+        # who has none, less the line that marks it written: with that line
+        # it shows a warning bar and starts its welcome app, a first-run
+        # screen with a spinner that animated through the window.
+        # Started as Hyprland asks to be, by start-hyprland: started bare it
+        # draws a red warning for its first 15 seconds and runs without the
+        # watchdog that restarts it after a crash (in safe mode, a restart
+        # the run fails on: see STALLS in vm/benchmark.py).
+        (ttyLogin ''
+          mkdir -p ~/.config/hypr
+          cp ${pkgs.hyprland}/share/hypr/hyprland.lua ~/.config/hypr/hyprland.lua
+          exec start-hyprland >/tmp/desktop.log 2>&1
+        '')
       ];
     };
 
     gnome = {
-      compositor = "bin/gnome-shell";
+      compositor = "(^|/)gnome-shell( |$)";
+      # The compositor itself, not a helper whose name starts the same.
+      drawers = [ "(^|/)gnome-shell( |$)" ];
       apps = ownApps;
       screenshot = [ "bench-gnome-screenshot" ];
       launch = [ "bench-gnome-launch" ];
+      arrange = [ "bench-gnome-arrange" ];
+      ready = [ "bench-gnome-ready" ];
+      tools = [ gnomeScreenshot gnomeFocus gnomeLaunch gnomeUnsafeMode gnomeArrange gnomeReady ];
       focusBrowser = [ "bench-gnome-focus" "chromium" ];
-      # QEMU's key presses never reach the page under GNOME, though Shell and
-      # the page both say it has the keyboard (2026-11-26): no key lag here.
-      keyLag = false;
       module = {
         services.displayManager.gdm.enable = true;
         services.displayManager.autoLogin = { enable = true; user = "alice"; };
@@ -466,10 +865,16 @@ let
     };
 
     plasma = {
-      compositor = "kwin_wayland";
+      # KWin itself, not its wrapper (`kwin_wayland_wrapper`), which starts first.
+      compositor = "kwin_wayland( |$)";
+      # The compositor itself, not a helper whose name starts the same.
+      drawers = [ "kwin_wayland( |$)" ];
+      parts = [ "plasmashell( |$)" ];
       apps = ownApps;
       # KWin lets only Spectacle read the screen. Background, no notification.
       screenshot = [ "spectacle" "-b" "-n" "-f" "-o" ];
+      arrange = [ "bench-plasma-arrange" ];
+      tools = [ pkgs.kdePackages.spectacle plasmaArrange ];
       module = {
         services.displayManager.sddm = { enable = true; wayland.enable = true; };
         services.displayManager.autoLogin = { enable = true; user = "alice"; };
@@ -502,7 +907,8 @@ let
     };
   };
 
-  # Identical for every desktop: the machine, the network, the apps.
+  # Identical for every desktop: the machine, the network, the apps (each
+  # installed as that desktop runs it).
   machine = gpu: name: desktop: { lib, ... }: {
     imports = [ desktop.module ];
     hardware.graphics.enable = lib.mkIf gpu true;
@@ -510,7 +916,7 @@ let
       memorySize = 8192;
       cores = 4;
       diskSize = 8192;
-      # See platform/core/engine/tests/vm/tty-on-a-card-with-no-3d.nix.
+      # See tools/testing/harnesses/e2e/lib/tty-desktop-test.nix.
       useNixStoreImage = true;
       # With `gpu`, a 3D card that virgl draws on the host's GPU. The host
       # picks that GPU's render node at run time (bin/run.sh).
@@ -528,6 +934,73 @@ let
       uid = 1000;
       extraGroups = [ "video" "input" ];
     };
+    # What Domicile's engine turns off in every profile (its patch 0048:
+    # no password manager, autofill or translate offers), turned off in
+    # stock Chromium too, by policy, so the two browsers offer the same.
+    # Safe Browsing is off in both: nixpkgs' Chromium has Google API keys
+    # and would fetch its lists and check pages with Google, which the
+    # engine's build has no keys for. Domicile's engine reads the same
+    # policy, so both run under it.
+    environment.etc."chromium/policies/managed/benchmark.json".text = builtins.toJSON {
+      PasswordManagerEnabled = false;
+      AutofillAddressEnabled = false;
+      AutofillCreditCardEnabled = false;
+      TranslateEnabled = false;
+      SafeBrowsingProtectionLevel = 0;
+    };
+    # Which processes draw on the card: virtio-gpu makes a 3D context on the
+    # host (VIRTIO_GPU_CMD_CTX_CREATE, 0x200) for each client that draws
+    # through virgl, and none for one drawing in software (pixman,
+    # llvmpipe), which uses plain buffers. Traced from before the desktop
+    # starts, only that command kept, so it costs little in the window; the run
+    # reads which processes made one (see `drawn_on_card`). The tracepoint's
+    # filter runs on every virtio-gpu command, the same on every GPU VM.
+    systemd.services.bench-gpu-contexts = lib.mkIf gpu {
+      wantedBy = [ "multi-user.target" ];
+      before = [ "getty@tty1.service" "display-manager.service" ];
+      after = [ "sys-kernel-tracing.mount" ];
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+      # The driver's events exist once its module is in.
+      path = [ pkgs.kmod ];
+      script = ''
+        modprobe virtio_gpu
+        cd /sys/kernel/tracing
+        echo 1 >options/record-tgid
+        echo 'type == 512' >events/virtio_gpu/virtio_gpu_cmd_queue/filter
+        echo 1 >events/virtio_gpu/virtio_gpu_cmd_queue/enable
+      '';
+    };
+    # No clock changes in the middle of a run: launch times and key lag
+    # take their two ends from different clocks (the kernel's realtime
+    # stamp, `date`, a page's time origin), which a sync's slew or step
+    # would pull apart. Off on every desktop alike.
+    services.timesyncd.enable = lib.mkForce false;
+    # The guest reads time from KVM's paravirtual clock, through the vDSO,
+    # as a VM on real hardware does, not from the ACPI PM timer NixOS's
+    # test instrumentation picks (`clocksource=acpi_pm`), each read of which
+    # is a system call and a trip to QEMU: CPU would then count how often
+    # each program reads the clock. The kernel takes the last value given.
+    # The summary refuses runs on any clock but kvm-clock or tsc.
+    boot.kernelParams = lib.mkAfter [ "clocksource=kvm-clock" ];
+    # The test VM forwards the journal to its serial console, a slow port
+    # every write to which stops the VM: GNOME and Plasma log their
+    # sessions there, the others to a file. Off, so no desktop pays for it.
+    # The kernel's own messages too: only errors and worse (level 4 prints
+    # those below it).
+    boot.consoleLogLevel = lib.mkForce 4;
+    environment.etc."systemd/journald.conf.d/90-benchmark.conf".text = ''
+      [Journal]
+      ForwardToConsole=no
+    '';
+    # The same scheduling limits on every VM: Domicile's NixOS module grants
+    # its `domicile` group nice -10 and realtime priority 8, so the threads
+    # that draw frames can raise themselves without rtkit, and Chromium and
+    # Electron ask for the same raises on every desktop. Granted to the user
+    # here, they're granted to every desktop's apps alike.
+    security.pam.loginLimits = [
+      { domain = "alice"; type = "-"; item = "nice"; value = -10; }
+      { domain = "alice"; type = "-"; item = "rtprio"; value = 8; }
+    ];
     environment.systemPackages = [
       sample
       top
@@ -535,17 +1008,23 @@ let
       console
       evaluate
       pkgs.curl
-      pkgs.chromium
-      unfree.slack
-      pkgs.vscodium
-      # Screenshots, taken in the session (see `screenshot` in vm/benchmark.py).
-      pkgs.grim
-      gnomeScreenshot
-      gnomeFocus
-      gnomeLaunch
-      gnomeUnsafeMode
-      pkgs.kdePackages.spectacle
+      # `ss`: which process holds each DevTools port, before and after the
+      # window.
+      pkgs.iproute2
+      # Reads the kernel's stamp of each key press, for the key lag.
+      pkgs.evtest
+      # Whether a clock read makes a system call (one `date`, after the
+      # run), for the clock-source check.
+      pkgs.strace
+      # The outputs' modes and refresh rates, in the log.
+      pkgs.wayland-utils
+      stamp
     ]
+    # The desktop's own helpers: its screenshot tool (see `screenshot` in
+    # vm/benchmark.py) and the like, only on the desktop that uses them, so
+    # no desktop's installed size holds another's.
+    ++ desktop.tools or [ ]
+    ++ desktop.installs or installs
     # For proof of what draws: `eglinfo` names the GL renderer.
     ++ lib.optional gpu pkgs.mesa-demos
     ++ lib.optional (desktop.compositor != null) inSession;
@@ -555,11 +1034,15 @@ let
 
   driver = gpu: name: desktop: (pkgs.testers.runNixOSTest {
     name = "benchmark-${name}${lib.optionalString gpu "-gpu"}";
-    # The VM tests' QEMU has no OpenGL, so no virgl.
-    qemu.package = lib.mkIf gpu pkgs.qemu_kvm;
+    # The VM tests' QEMU has no OpenGL, so no virgl. egl-headless, without
+    # the whole-frame readback it does on every flush for a 2D surface
+    # nothing reads (see the patch).
+    qemu.package = lib.mkIf gpu (pkgs.qemu_kvm.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./qemu-no-headless-readback.patch ];
+    }));
     nodes.machine = machine gpu name desktop;
     testScript = builtins.replaceStrings [ "@DESKTOP@" ] [
-      (builtins.toJSON ({ inherit gpu name pages; inherit (desktop) compositor screenshot; focusBrowser = desktop.focusBrowser or null; launch = desktop.launch or [ ]; keyLag = desktop.keyLag or true; } // desktop.apps))
+      (builtins.toJSON ({ inherit gpu name pages; inherit (desktop) compositor screenshot; focusBrowser = desktop.focusBrowser or null; arrange = desktop.arrange or null; ready = desktop.ready or null; engineBuild = if name == "domicile" || lib.hasPrefix "domicile-" name then engineBuild else null; launch = desktop.launch or [ ]; parts = desktop.parts or [ ]; drawers = desktop.drawers or (lib.optional (desktop.compositor != null) desktop.compositor); } // desktop.apps))
     ] (builtins.readFile ./vm/benchmark.py);
   }).driver;
 
@@ -575,7 +1058,7 @@ let
 
   run = pkgs.writeShellApplication {
     name = "benchmark";
-    runtimeInputs = [ slackMagicLink pkgs.coreutils ];
+    runtimeInputs = [ slackMagicLink pkgs.coreutils pkgs.gnused ];
     text = builtins.readFile ./bin/run.sh;
   };
 in

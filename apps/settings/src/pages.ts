@@ -120,8 +120,28 @@ export const PAGES = [
 export const pageName = (page: PageId): string =>
   PageId[page].replaceAll(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
 
-/** The page `hash`, an address's `#<name>`, names, if it names one. */
-export const pageNamed = (hash: string): PageId | undefined => {
-  const name = decodeURIComponent(hash.replace(/^#/, "")).toLowerCase();
-  return PAGES.find((page) => pageName(page.id) === name)?.id;
+/**
+ * The page `hash`, an address's `#<name>`, names, if it names one. It is
+ * matched as it stands, not percent-decoded: a page's name is only `a-z` and
+ * `-`, which no address escapes, so a malformed escape names no page rather
+ * than throwing.
+ */
+export const pageNamed = (hash: string): PageId | undefined =>
+  pageCalled(hash.replace(/^#/, ""));
+
+/**
+ * The page an address names: its hash's, as `domicile-settings privacy` opens
+ * it, or else its path's, `domicile://settings/privacy`, each matched as it
+ * stands.
+ */
+export const pageAddressed = ({
+  hash,
+  pathname,
+}: Pick<Location, "hash" | "pathname">): PageId | undefined =>
+  pageNamed(hash) ?? pageCalled(pathname.replaceAll(/^\/+|\/+$/g, ""));
+
+/** The page `name` names, in any case. */
+const pageCalled = (name: string): PageId | undefined => {
+  const lower = name.toLowerCase();
+  return PAGES.find((page) => pageName(page.id) === lower)?.id;
 };

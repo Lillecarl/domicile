@@ -319,7 +319,7 @@ const whoStyles = hstack({ fontWeight: "semibold", gap: 2 });
 const appIconStyles = css({ blockSize: 5, flexShrink: 0, inlineSize: 5 });
 
 const sourcesStyles = flex({
-  backgroundColor: "color-mix(in oklab, currentcolor 8%, transparent)",
+  backgroundColor: "fill",
   borderRadius: "lg",
   direction: "column",
   listStyle: "none",
@@ -330,7 +330,7 @@ const sourcesStyles = flex({
 const sourceStyles = hstack({ gap: 3, padding: 1.5 });
 
 const sourceIconStyles = center({
-  backgroundColor: "color-mix(in oklab, currentcolor 12%, transparent)",
+  backgroundColor: "fillHover",
   blockSize: 8,
   borderRadius: "md",
   flexShrink: 0,
@@ -349,4 +349,4 @@ const sourceNameStyles = css({
   whiteSpace: "nowrap",
 });
 
-const detailStyles = css({ fontSize: "xs", opacity: 0.75 });
+const detailStyles = css({ color: "textSoft", fontSize: "xs" });

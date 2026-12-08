@@ -262,13 +262,13 @@ const NOT_ON_PULL_REQUESTS =
 const RESTORE_NOTHING = new Set([
   "actions/cache/save",
   "actions/checkout",
+  "actions/attest-build-provenance",
   "actions/create-github-app-token",
   "actions/download-artifact",
   "actions/upload-artifact",
   "cachix/install-nix-action",
   "changesets/action",
   "dtolnay/rust-toolchain",
-  "superfly/flyctl-actions/setup-flyctl",
 ]);
 
 // Actions whose job is to restore the cache.

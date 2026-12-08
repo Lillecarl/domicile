@@ -33,9 +33,12 @@ const fakePage = () => {
   return {
     document,
     onFocus: (listener: () => void) => {
-      window.addEventListener("focus", listener);
+      const focused = () => {
+        listener();
+      };
+      window.addEventListener("focus", focused);
       return () => {
-        window.removeEventListener("focus", listener);
+        window.removeEventListener("focus", focused);
       };
     },
     window,

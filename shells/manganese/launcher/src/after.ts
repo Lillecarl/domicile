@@ -10,7 +10,9 @@ export type After = (then: () => void) => () => void;
 export const afterMs =
   (ms: number): After =>
   (then) => {
-    const timer = setTimeout(then, ms);
+    const timer = setTimeout(() => {
+      then();
+    }, ms);
     return () => {
       clearTimeout(timer);
     };

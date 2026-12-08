@@ -20,6 +20,7 @@ export const WorkspaceSwitcher = () => {
     homes,
     overviewOpen,
     select,
+    titles,
     toggleOverview,
   } = useWorkspaces();
   const workspaces = useMemo(
@@ -34,6 +35,8 @@ export const WorkspaceSwitcher = () => {
         current={shownOn(current, screen)}
         focused={focused === screen}
         onSelect={select}
+        overviewOpen={overviewOpen}
+        titles={titles}
         workspaces={workspaces}
       />
     </div>

@@ -24,7 +24,7 @@ export const SelectionTint = (props: Props) => (
 /** Rounded like a window's frame. Light, so the windows stay readable. */
 const tintStyles = css({
   _starting: { opacity: 0 },
-  backgroundColor: "color-mix(in oklab, {colors.accent} 15%, transparent)",
+  backgroundColor: "accentTint",
   borderRadius: "lg",
   pointerEvents: "none",
 });

@@ -39,12 +39,16 @@ jobs:
           permission-contents: write
           permission-workflows: write
       # The whole history, so stable can be checked as an ancestor of main.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
       - id: promote
         run: .github/scripts/promote-stable.sh
+        env:
+          # To read the official release's series from the builds repository
+          # (engine-official-pinned.sh) without the anonymous rate limit.
+          GH_TOKEN: ${{ github.token }}
 
   packages:
     needs: promote

@@ -28,6 +28,12 @@
 //! deadline after that draw, the copy is leaked or viz stalled, and only that is
 //! reported. A display that never draws again reports nothing.
 //!
+//! A buffer viz gave back (`Event::Returned`) has no deadline. Its release
+//! waits only for viz's GPU reads of it to end, which a busy GPU can put off
+//! past the deadline, and taking it back sooner would let its client, or the
+//! next copy, draw into it while the GPU still reads it. An older engine never
+//! says so, and its buffers keep their deadlines until released.
+//!
 //! The cost is memory while viz is stuck. A stalled viz leaves out a copy for
 //! each frame the window commits meanwhile, which come back when viz catches
 //! up. A copy viz leaks stays out until its window closes or the engine is
@@ -64,6 +70,9 @@ struct Held<B> {
     /// When the compositor heard of a display draw that started after
     /// `outdrawn`. A copy's deadline starts here.
     drawn_past: Option<Instant>,
+    /// When viz gave it back, its GPU reads of it perhaps still running. It
+    /// has no deadline from then.
+    returned: Option<Instant>,
     /// Whether [`HeldBuffers::overstayed`] has reported it.
     reported: bool,
 }
@@ -74,6 +83,15 @@ impl<B: AtTheDeadline> Held<B> {
     /// a draw after viz took a newer frame, since viz shows the copy until
     /// then.
     fn deadline_from(&self) -> Option<Instant> {
+        if self.returned.is_some() {
+            return None;
+        }
+        self.viz_deadline_from()
+    }
+
+    /// When its deadline started, as for [`Held::deadline_from`], whether or
+    /// not viz has given it back since.
+    fn viz_deadline_from(&self) -> Option<Instant> {
         if self.buffer.taken_back() {
             self.superseded
         } else {
@@ -177,6 +195,7 @@ impl<B> HeldBuffers<B> {
                     superseded: None,
                     outdrawn: None,
                     drawn_past: None,
+                    returned: None,
                     reported: false,
                 },
             )
@@ -226,6 +245,33 @@ impl<B> HeldBuffers<B> {
         }
     }
 
+    /// Viz gave `id` on `surface` back at `now` (`Event::Returned`), and
+    /// releases it once its GPU reads of it end: its deadline stops.
+    pub fn returned(&mut self, surface: SurfaceId, id: BufferId, now: Instant) {
+        if let Some(held) = self
+            .held
+            .get_mut(&surface)
+            .and_then(|holds| holds.get_mut(&id))
+        {
+            held.returned.get_or_insert(now);
+        }
+    }
+
+    /// Removes `id` on `surface` and returns its buffer. A release viz sent
+    /// goes through [`HeldBuffers::release_from_viz`].
+    pub fn release(&mut self, surface: SurfaceId, id: BufferId) -> Option<B> {
+        self.remove(surface, id).map(|held| held.buffer)
+    }
+
+    fn remove(&mut self, surface: SurfaceId, id: BufferId) -> Option<Held<B>> {
+        let holds = self.held.get_mut(&surface)?;
+        let removed = holds.remove(&id);
+        if holds.is_empty() {
+            self.held.remove(&surface);
+        }
+        removed
+    }
+
     /// The frame on screen for `surface`: its newest hold, if viz has not
     /// released it.
     pub fn on_screen(&self, surface: SurfaceId) -> Option<(BufferId, &B)> {
@@ -234,16 +280,6 @@ impl<B> HeldBuffers<B> {
             .iter()
             .find(|(_, held)| held.superseded.is_none())
             .map(|(id, held)| (*id, &held.buffer))
-    }
-
-    /// Viz released `id` on `surface`.
-    pub fn release(&mut self, surface: SurfaceId, id: BufferId) -> Option<B> {
-        let holds = self.held.get_mut(&surface)?;
-        let released = holds.remove(&id).map(|held| held.buffer);
-        if holds.is_empty() {
-            self.held.remove(&surface);
-        }
-        released
     }
 
     /// Removes every hold after the engine is lost, split into each surface's
@@ -285,6 +321,33 @@ impl<B> HeldBuffers<B> {
 }
 
 impl<B: AtTheDeadline> HeldBuffers<B> {
+    /// Viz released `id` on `surface`, heard at `now` (`Event::Released`).
+    ///
+    /// One viz gave back in time, whose GPU reads then ran past the deadline,
+    /// is logged with how long each took: that wait is the GPU's, not viz
+    /// keeping it.
+    pub fn release_from_viz(
+        &mut self,
+        surface: SurfaceId,
+        id: BufferId,
+        now: Instant,
+    ) -> Option<B> {
+        let held = self.remove(surface, id)?;
+        if let (Some(from), Some(returned)) = (held.viz_deadline_from(), held.returned) {
+            if now.saturating_duration_since(from) >= self.deadline {
+                tracing::debug!(
+                    ?surface,
+                    buffer = id,
+                    viz_ms = returned.saturating_duration_since(from).as_millis(),
+                    gpu_ms = now.saturating_duration_since(returned).as_millis(),
+                    "viz gave a buffer back in time, and its GPU reads of it ended past the \
+                     deadline"
+                );
+            }
+        }
+        Some(held.buffer)
+    }
+
     /// Removes and returns every superseded buffer past its deadline that is
     /// [taken back](AtTheDeadline::taken_back). The caller logs each one.
     ///
@@ -456,6 +519,64 @@ mod tests {
         assert_eq!(held.next_expiry(), Some(at(now, 5_600)));
         assert!(held.overstayed(at(now, 5_599)).is_empty());
         assert_eq!(held.overstayed(at(now, 5_600)), vec![(SURFACE, 1)]);
+    }
+
+    /// A copy, buffer 1, whose deadline started at `now` + 30 ms: viz took a
+    /// newer frame and the display drew past it.
+    fn a_copy_viz_drew_past(now: Instant) -> HeldBuffers<Copied> {
+        let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
+        held.hold(SURFACE, 1, 1, Copied("older"), now);
+        held.hold(SURFACE, 2, 2, Copied("on screen"), at(now, 10));
+        held.frame_done(SURFACE, 2, mono(20));
+        held.display_drew(mono(30), at(now, 30));
+        held
+    }
+
+    // Viz gave the copy back in time: the GPU still reading it is no leak,
+    // however long a busy GPU takes.
+    #[test]
+    fn a_copy_viz_gave_back_is_not_reported_while_its_gpu_reads_run() {
+        let now = Instant::now();
+        let mut held = a_copy_viz_drew_past(now);
+
+        held.returned(SURFACE, 1, at(now, 100));
+
+        assert_eq!(held.overstayed(at(now, 2_000)), vec![]);
+        assert_eq!(held.next_expiry(), None);
+        assert_eq!(
+            held.release_from_viz(SURFACE, 1, at(now, 2_000)),
+            Some(Copied("older"))
+        );
+    }
+
+    // Taking a client's buffer back while the GPU reads it would let the
+    // client draw into it mid-read.
+    #[test]
+    fn a_clients_buffer_viz_gave_back_waits_for_its_gpu_reads() {
+        let now = Instant::now();
+        let mut held = HeldBuffers::with_deadline(Duration::from_millis(500));
+        held.hold(SURFACE, 1, 1, "older", now);
+        held.hold(SURFACE, 2, 2, "on screen", at(now, 10));
+
+        held.returned(SURFACE, 1, at(now, 100));
+
+        assert_eq!(held.expired(at(now, 2_000)), vec![]);
+        assert_eq!(
+            held.release_from_viz(SURFACE, 1, at(now, 2_000)),
+            Some("older")
+        );
+    }
+
+    // Viz keeping a copy is still reported: only its giving it back stops
+    // the deadline.
+    #[test]
+    fn a_copy_viz_gives_back_late_was_reported() {
+        let now = Instant::now();
+        let mut held = a_copy_viz_drew_past(now);
+
+        assert_eq!(held.overstayed(at(now, 600)), vec![(SURFACE, 1)]);
+        held.returned(SURFACE, 1, at(now, 700));
+        assert_eq!(held.next_expiry(), None);
     }
 
     // Viz taking a frame says nothing of newer ones, which it may show yet.

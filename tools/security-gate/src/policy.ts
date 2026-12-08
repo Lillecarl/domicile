@@ -19,13 +19,22 @@ export type PackagePolicy = {
   readonly layer?: string | undefined;
   readonly layerExceptions?: Readonly<Record<string, string>> | undefined;
   readonly typeClusterReasons?: Readonly<Record<string, string>> | undefined;
+  // What its dependencies may use at run time, written by hand.
+  readonly dependencies?:
+    | Readonly<Record<string, DependencyGrants>>
+    | undefined;
   readonly endpoints?: Readonly<Record<string, Endpoint>> | undefined;
   readonly files?: Readonly<Record<string, PinnedFile>> | undefined;
   // What its code uses, by name (./uses).
   readonly env?: Readonly<Record<string, ListEntry>> | undefined;
   readonly programs?: Readonly<Record<string, ListEntry>> | undefined;
   readonly eval?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly exposesHost?: Readonly<Record<string, ListEntry>> | undefined;
   readonly globals?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly loadsCode?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly native?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly patchesShared?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly reflection?: Readonly<Record<string, ListEntry>> | undefined;
   /**
    * Why the package uses the network, and how many uses each file has; where
    * to is `endpoints`.
@@ -41,6 +50,16 @@ export type PackagePolicy = {
 export type ListEntry = {
   readonly why: string;
   readonly files: Readonly<Record<string, number>>;
+};
+
+/** What one dependency may use at run time: each with why. */
+export type DependencyGrants = {
+  readonly env?: Readonly<Record<string, { readonly why: string }>> | undefined;
+  readonly eval?: { readonly why: string } | undefined;
+  readonly network?: { readonly why: string } | undefined;
+  readonly programs?:
+    | Readonly<Record<string, { readonly why: string }>>
+    | undefined;
 };
 
 /** A file the gate reads only by its hash, with why it has to be that way. */
@@ -88,9 +107,14 @@ export const policyMap = (
           endpoints: _endpoints,
           env: _env,
           eval: _eval,
+          exposesHost: _exposesHost,
           globals: _globals,
+          loadsCode: _loadsCode,
+          native: _native,
           network: _network,
+          patchesShared: _patchesShared,
           programs: _programs,
+          reflection: _reflection,
           ...kept
         } = listed[root] ?? {};
         const policy: PackagePolicy = {

@@ -189,6 +189,8 @@ export class FakeDomicileHost {
   readonly #target = new EventTarget();
   readonly #state: DomicileState = { ...UNDESCRIBED };
   #browsersOpened = 0;
+  /** The browser windows `closeBrowser` closed, for `restoreBrowser`. */
+  readonly #closedBrowsers = new Map<string, DomicileBrowserWindow>();
 
   constructor() {
     const target = this.#target;
@@ -244,6 +246,11 @@ export class FakeDomicileHost {
           return (id: string, profile: string) => {
             calls.push([name, id, profile]);
             this.moveBrowser(id, profile);
+          };
+        } else if (name === "restoreClosedBrowserWindow") {
+          return (id: string) => {
+            calls.push([name, id]);
+            return Promise.resolve(this.restoreBrowser(id));
           };
         } else if (name === "closeBrowserWindow") {
           return (id: string) => {
@@ -689,11 +696,39 @@ export class FakeDomicileHost {
 
   /** The engine closed browser window `id`. `closeBrowserWindow` calls this too. */
   closeBrowser(id: string): void {
+    const closing = this.#state.browserWindows?.find(
+      (window) => window.id === id,
+    );
+    if (closing !== undefined && !closing.isPrivate) {
+      this.#closedBrowsers.set(id, closing);
+    }
     this.set({
       browserWindows: (this.#state.browserWindows ?? []).filter(
         (window) => window.id !== id,
       ),
     });
+  }
+
+  /**
+   * `restoreClosedBrowserWindow`, as the engine carries it out: opens a
+   * window closed by `closeBrowser` again, once, at its address and in its
+   * profile, and returns its id; "" for one it kept nothing of. A private
+   * window leaves nothing behind.
+   */
+  restoreBrowser(id: string): string {
+    const closed = this.#closedBrowsers.get(id);
+    if (closed === undefined) {
+      return "";
+    } else {
+      this.#closedBrowsers.delete(id);
+      this.openBrowser(closed.url, {
+        appId: closed.appId,
+        isApp: closed.isApp,
+        partition: closed.partition,
+        profile: closed.profile,
+      });
+      return this.#browsersOpened.toString();
+    }
   }
 
   /** Dispatch a moment, such as `shortcut` or `focusrequested`, with its fields. */

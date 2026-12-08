@@ -340,6 +340,22 @@ pick() {
   [ -n "$share" ] || fail "FAIL: the picker has no Share button"
   # shellcheck disable=SC2086 # "x y"
   click $share || fail "FAIL: the click on Share did not go through"
+  # Gone before the next pick: a picker animating out still lists its radios,
+  # and a pick that clicked those would leave the next picker unanswered.
+  for _ in $(seq 1 60); do
+    picker_gone && return
+    sleep 0.5
+  done
+  fail "FAIL: the share picker stayed up after Share"
+}
+# Whether the shell lists no picker's choice of the hidden window. Fails the
+# check when the shell's tree cannot be read, rather than taking that for gone.
+picker_gone() {
+  local tree
+  tree="$("$D" devtools --window shell Accessibility.getFullAXTree '{}')" ||
+    fail "FAIL: the shell's accessibility tree could not be read"
+  "$JQ" -e 'all(.nodes[]; .ignored == true or .role.value != "radio" or
+    ((.name.value // "") | contains("Hidden") | not))' <<<"$tree" >/dev/null
 }
 # The sharer's tab arrives over the front one, and the shell redraws the
 # tabs: the window must be hidden when the share starts.
@@ -374,7 +390,8 @@ goes_on() { # seconds what
   after="$(frames)"
   ! grep -aq "viz kept a copy" "$LOG" ||
     fail "FAIL: viz kept the frames of a $2 window: $(grep -ac "viz kept a copy" "$LOG") times, first at" \
-      "  $(grep -am1 "viz kept a copy" "$LOG" | cut -c1-240)"
+      "  $(grep -am1 "viz kept a copy" "$LOG" | cut -c1-240)" \
+      "  Buffers viz gave back in time whose GPU reads ran late, not counted: $(grep -ac "its GPU reads of it ended past" "$LOG")"
   [ "$after" -gt "$before" ] ||
     fail "FAIL: the share of a $2 window stopped at frame $before: $(titled shared)"
   passed "the share of a $2 window goes on: frame $before to $after, $(titled shared | cut -d' ' -f4)"

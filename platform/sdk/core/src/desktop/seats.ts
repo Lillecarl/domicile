@@ -19,7 +19,12 @@ export type Seat = {
   readonly pointer: { readonly x: number; readonly y: number } | undefined;
   /** The window its keyboard is in. */
   readonly focused: string | undefined;
-  /** The windows it holds: the one its keyboard is in and the one its pointer is in. */
+  /**
+   * The windows it holds: every window its agent used, by its seat or by
+   * ref, until the agent leaves, the window closes or the user uses it, but
+   * those `taken` lists. One seat holds a window at most. Mark these as the
+   * agent's.
+   */
   readonly holds: readonly string[];
   /** The windows the user took from it, which it can't drive until given back. */
   readonly taken: readonly string[];

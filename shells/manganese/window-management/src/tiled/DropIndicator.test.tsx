@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { render } from "@testing-library/react";
 
+import { css } from "../../styled-system/css";
 import { Direction } from "../direction";
 import { recordedSettles } from "../recorded-settles.fixture";
 import { SettleHandoffs } from "../SettleHandoffs";
@@ -18,6 +19,19 @@ const part = (
   container.querySelector<HTMLElement>(`[data-drop="${name}"]`);
 
 describe("DropIndicator", () => {
+  it("tints the box a window would drop into", () => {
+    const { container } = render(
+      <DropIndicator
+        aim={Aim.Window("a", undefined, AIM)}
+        settler={recordedSettles().settler}
+      />,
+    );
+
+    expect(part(container, "box")?.className).toContain(
+      css({ background: "dropTint" }),
+    );
+  });
+
   describe("settling", () => {
     // Easing its size and place would lay it out every frame.
     it("takes the next aim's box at once, and eases into it from the last", () => {

@@ -46,7 +46,11 @@ bun run turbo test --filter=@domicile-desktop/test-security
   verdict is posted only if main is still where it was judged. That job's
   failures are posted, but each pass is judged again in a run of its own
   before it is: one pull request that broke the shared job could have
-  written any other's verdict. A schedule rechecks a tip of main no recheck
+  written any other's verdict. Nor is a failure from that job once a
+  signature came after the comments it was judged on: that signature's own
+  run posts, and a queued runner must not let the older failure land over
+  it. The pull request stays pending meanwhile, never on an older pass.
+  A schedule rechecks a tip of main no recheck
   marked (a dropped event, a recheck cut short), and once it is marked,
   judges again a pull request left pending with no gate run coming, up to
   three times ([scripts/recheck.sh](scripts/recheck.sh)). A pull request whose
@@ -62,7 +66,7 @@ bun run turbo test --filter=@domicile-desktop/test-security
 
 | Rule | Flags |
 |---|---|
-| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `platform/core/engine/scripts/`, `platform/core/engine/tests/`, the test runner's shell (`test/runner/**/*.sh`, `tools/testing/runner/**/*.sh`), any `package.json`'s `scripts`, `bin` or `directories` and the engine's dependencies (what CI runs on crux, and the programs it finds on `PATH`), any `package.json` with a key twice (bun reads the first, the gate the last), or `.cargo/` anywhere (cargo's wrapper, linker, runner and env), to `test/security/` or `tools/security-gate/` (the gate), to a Python file in the engine's tree (`platform/core/engine/src/**/*.py`, which the build runs or imports beside a script it runs), to `tools/auth/` (the logins `approve` and the npm tools run), an entry added to, or changed in, a package's `package.json` `policy`'s `endpoints`, `files`, `env`, `programs`, `eval`, `globals` or `network` (what a package may use, name or hold unreadable; an entry only removed goes through), to what configures what CI runs, installs or updates (any `turbo.json` or `turbo.jsonc`, any `bunfig.toml`, `renovate.json`, any `.gitattributes` (a filter or `working-tree-encoding` changes the bytes CI checks out), `.gitmodules`, `.npmrc`, `.env` files, which can point `bun install` at another registry), to the tools you run with your GPG key or npm login and what builds them (`flake.nix`, which also names the binary caches `nix run` trusts, `distro/nix/bun.nix`, `tools/npm-claim/`), or to the check that proves a generated file. Code-quality settings, such as lint rules, layers, cluster reasons or the clone baseline, are not security policy and change freely. |
+| `sensitive-path` | A change to `.github/` (CI, its scripts and secrets' users), to `platform/core/engine/scripts/`, `platform/core/engine/tests/`, the test runner's shell (`test/runner/**/*.sh`, `tools/testing/runner/**/*.sh`), any `package.json`'s `scripts`, `bin` or `directories` and the engine's dependencies (what CI runs on crux, and the programs it finds on `PATH`), any `package.json` with a key twice (bun reads the first, the gate the last), or `.cargo/` anywhere (cargo's wrapper, linker, runner and env), to `test/security/` or `tools/security-gate/` (the gate), to a Python file in the engine's tree (`platform/core/engine/src/**/*.py`, which the build runs or imports beside a script it runs), to `tools/auth/` (the logins `approve` and the npm tools run), an entry added to, or changed in, a package's `package.json` `policy`'s `endpoints`, `files`, `env`, `programs`, `eval`, `globals` or `network` (what a package may use, name or hold unreadable; an entry only removed goes through), to what configures what CI runs, installs or updates (any `turbo.json` or `turbo.jsonc`, any `bunfig.toml`, `renovate.json`, any `.gitattributes` (a filter or `working-tree-encoding` changes the bytes CI checks out), `.gitmodules`, `.npmrc`, `.env` files, which can point `bun install` at another registry), to the tools you run with your GPG key or npm login and what builds them (`flake.nix`, which also names the binary caches `nix run` trusts, `distro/nix/bun.nix`, `tools/npm-claim/`), to what picks and unpacks the engine `stable` ships (`distro/nix/engine.nix`, `platform/core/engine/engine-pin.nix`), to the files that hand host power on (`host-hand-offs.ts`, `host-globals.ts`), their callers and the files they hand it to, or to what could alias an import of one (any `tsconfig*.json` or `jsconfig*.json`, any `package.json`'s `imports`, `exports`, `main`, `module` and `browser`, other than `exports`, `main` or `module` pointed only at plain files of its own, none a hand-off or a test, fixture, example or website file). Code-quality settings, such as lint rules, layers, cluster reasons or the clone baseline, are not security policy and change freely. |
 | `engine-footprint` | An engine patch that edits a Chromium directory not in `engine-footprint.json`. |
 | `engine-patch-code` | What a changed engine patch newly adds to a Chromium file, read from the diff `git am` decodes from the mail (`git mailsplit` + `git mailinfo`), hunk by hunk: a use the file's reader finds (or code it can't parse), any line in a file no reader reads (Python, `DEPS`, …) or in the root `.gn`, a mode, rename, copy or binary header, or a file named two ways without a rename or named in quotes (git decodes their escapes, so `\000` ends a name); a section without `diff --git`, a `diff --git` header line git doesn't read, any `\ No newline` line, a hunk with no context after line 1, a side that isn't UTF-8, a `Files … differ` line, a control character other than a tab, or a file of more than one message. Also anything under `patches/` that is not a top-level `.patch` file (`git am` reads a `.patch` directory as a Maildir). |
 | `engine-network` | An engine patch that edits Chromium's network, sync, crash, metrics, update or sign-in code. |
@@ -80,7 +84,12 @@ bun run turbo test --filter=@domicile-desktop/test-security
 |---|---|
 | `new-env` | Shipped code that reads an environment variable its package's `package.json` policy doesn't list in `env` for that file, or more often than it counts there ([docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md)). A name built at run time is `{}`. |
 | `new-program` | Shipped code that starts a program its package's policy doesn't list in `programs` for that file, or more often than it counts there. A name built at run time is `{}`. |
-| `new-eval` | Code, shipped or not, that runs code from a string, or loads code the reader can't see (`bun:ffi`, `bun:sqlite`, `node:sqlite`, `node:inspector`, `node:vm`, `node:module`, `node:wasi`, a `.node` addon, `Bun.plugin`, a Bun member no rule reads (`Bun.FFI`, `Bun.Transpiler`), a bundler plugin's `setup` or hook, `/proc/self/mem`, a function's `.constructor`, a prototype handed on or written, V8's call sites, an import attribute `type` that runs a file as code, the CommonJS wrapper's `arguments` or `.caller`, `with`, a JSX or `@bun` pragma, `import.meta` handed on, `process.dlopen`, `process.binding`, a module named by a URL or an absolute path, `process`, a loader, a built-in module or a shared global handed on whole, a built-in module re-exported, or one on no reviewed list), or loads a native library, or starts a worker on code that isn't a file of its package, where its package's policy doesn't list that exact call for that file in `eval`. |
+| `new-eval` | Code, shipped or not, that runs code from a string (`eval`, `Function`, `Compartment` or `import "ses"`, `executeJavaScript`, a string to `setTimeout`, `node:vm`, `node:repl`, a function's `.constructor` or `constructor` named, `with`), or starts a worker on code that isn't a file of its package, where its package's policy doesn't list that exact call for that file in `eval`. |
+| `new-code-load` | Code that loads code from a place the reader can't follow (a computed or URL `import()`, an import attribute `type` that runs a file as code, a JSX or `@bun` pragma, `node:module`, the CommonJS wrapper's `arguments` or `.caller`, a loader handed on, a write to `import.meta`, `importScripts`, `Bun.plugin`, `Bun.build`, `Bun.Transpiler`, a bundler plugin's `setup` or hook, a Rust `include!` or `include_str!` of a path the tree doesn't pin, `caller` named, or a built-in module on no reviewed list), where its package's policy doesn't list that exact use for that file in `loadsCode`. |
+| `new-host-exposure` | Code that hands host power to code the reader can't follow (`process`, Bun, `import.meta`, the global object, a loader, a built-in module or a shared global handed on whole, a built-in module re-exported, `process`'s listener methods kept), anywhere but the Electron host's `host-hand-offs.ts` and the sandbox's `host-globals.ts`, whatever the policy says, and there where its package's policy doesn't list that exact use for that file in `exposesHost`. |
+| `new-native` | Code that uses native code or the raw process (`bun:ffi`, `bun:sqlite`, `node:sqlite`, `node:inspector`, `node:wasi`, a `.node` addon, `process.dlopen`, `process.binding`, a `process` or Bun member no rule reads, `/proc/self/mem`, and every Rust, C++ and GN use that loads or builds native code the reader can't see, such as a C++ include of a file not read as C++), where its package's policy doesn't list that exact use for that file in `native`. |
+| `new-reflection` | Code that reads a prototype, constructor or stack frame (`prototype` or another trap's name spelled, V8's call sites, `.valueOf`, `Symbol.species`), where its package's policy doesn't list that exact use for that file in `reflection`. |
+| `new-shared-patch` | Code that changes what every file shares (a write to a built-in module or a shared global, a global replaced, a prototype written or handed on, `setPrototypeOf`, `__defineGetter__`, `__defineSetter__`, `__lookupSetter__` or `__proto__` named), where its package's policy doesn't list that exact use for that file in `patchesShared`. |
 | `new-global` | Shipped code that reaches a global by a computed name, hands the global object on whole, or reaches any member by a name built from parts, where its package's policy doesn't list that exact access for that file in `globals`. |
 | `new-network` | Shipped code that uses the network, or loads an address or HTML it can't pin (by `src`, `href`, any window's `location`, `open`, `navigation.navigate`, the SDK's `browser.open`, `innerHTML` and its kin), in a file its package's policy `network` doesn't list, or more often than it counts there. |
 | `new-endpoint` | Shipped desktop code that names a URL its package lacks in its policy, where each endpoint also says its kind and why it is reached (a test fails on one that doesn't). Query and fragment are dropped and interpolations read `{}`; reserved test hosts and loopback are not endpoints. |
@@ -90,9 +99,10 @@ bun run turbo test --filter=@domicile-desktop/test-security
 | `minified` | In JS or TS: an added line over 1000 characters, in a file its package's policy does not pin. |
 | `symlink` | A symlink its package's policy does not pin. |
 | `submodule` | A submodule. |
-| `hidden-text` | A bidi control or an invisible character. |
+| `hidden-text` | A bidi control, an invisible character, or a line end besides a newline: a carriage return (C and C++ end a line at a lone one), U+2028, U+2029 or U+0085. |
 | `lookalike-url` | A URL whose host holds a character outside ASCII. |
 | `unusual-name` | A file name with a control character in it. |
+| `generated-mismatch` | A generated file that is not what the gate itself makes from its source at the head (`src/generated.ts`), or one the gate could not make. Today that is the engine's `domicile_layer.js`, which the gate bundles from the SDK's `src/desktop/layer.ts` with main's copy of its generator (`platform/sdk/core/codegen/generate-engine-layer.ts`, which the gate holds) with only the packages `BUNDLED` names, at the versions `bun.lock` pins, checked against their integrity: a change to the SDK's sources, to `bun.lock` or to the file itself makes it again. |
 
 A file pinned in its package's policy `files` is pinned by the sha256 of its
 contents (of its target, for a symlink), by its path in the package, with why it
@@ -100,29 +110,50 @@ has to be that way. Changing the file changes its hash, so a new version is a
 policy change too. The tree test fails on a pin that names no file, the wrong
 hash or no reason.
 
-Generated files (`GENERATED` in `src/unreadable-code.ts`) and docs (`*.md`)
-are not read for the line rules.
+Generated files (`isGenerated` in `src/generated.ts`) are not read for the line,
+capability or endpoint rules: the gate makes each one from its source with its
+own code, never the pull request's, and refuses it unless it matches
+(`generated-mismatch`). Docs (`*.md`) are not read for the line rules.
 
 ## Approving
 
 ```sh
-nix run github:cprussin/domicile#approve -- <pull request>
+nix run github:cprussin/domicile#approve -- <pull request>...
 # or, from a checkout after `bun install`:
-tools/security-gate/scripts/approve.sh <pull request>
+tools/security-gate/scripts/approve.sh <pull request>...
 ```
 
-- Shows, in order (`src/approve-view.ts`): the pull request's title, author
-  and description; first, what fails whatever is signed, if anything, by rule
-  and file; a list of what needs approval; each package's policy
+- Given several pull requests, it goes through them in order, each exactly as
+  if approved alone (its own report, diff, prompt and signature), then lists
+  which it signed. It fails unless it signed them all.
+
+- Shows, in order (`src/approve-view.ts`): the pull request's title and
+  author, and its description, marked as the author's unverified words, each
+  line folded to 72 columns behind a gutter it can't draw, blank runs as one
+  and at most 60 rows,
+  then a rule the gate draws where its own text starts; what
+  fails whatever is signed, if anything, by rule and file; what you're
+  signing (`src/risk-summary.ts`), by kind of held file: a line on what a
+  malicious change there could do, a line on what to look for, and facts read
+  from the diff, never from the pull request's words: each file's line counts,
+  or that it changed in a way its lines don't count (moved, deleted, its mode,
+  binary, a link), to read in its diff; the removed or changed lines, tests
+  included, code before comments; and the added lines (not Markdown) naming a
+  secret, permission, trigger, Action, the network and the like, each cut to
+  one row around what it was flagged for. It never says a file is safe. Held findings of other
+  rules are listed there too, pointing at their sections. Then a list of what
+  needs approval; each package's policy
   changes, read as sentences (`src/policy-changes.ts`): what it may now do,
   no longer does, or does for a new reason, with the why, what to check and
   the lines that use it (for an entry of `env`, `programs`, `eval`, `globals`
   or `network`, every place the package's code uses it at the head, read from
   its syntax tree by `src/uses.ts`); the new dependencies, with their versions; each
   other file with a finding, refused ones first in red with how to fix them,
-  held ones with what to check (`src/rules.ts`), and its diff;
-  and last everything else, including the policy files' raw diffs, so nothing
-  the sentences leave out goes unseen. Every policy key has a describer or is
+  held ones of other rules with what to check (`src/rules.ts`), and its
+  diff; then everything else, including the policy files' raw diffs, so
+  nothing the sentences leave out goes unseen. The description is labeled as
+  unverified since it is where a prompt injection or a false "this is safe"
+  would be. Every policy key has a describer or is
   marked as no security matter, which the types require, and a key the schema
   doesn't know stops the report rather than go unshown. Text from the pull
   request is shown with its control, bidi and zero-width characters as text.

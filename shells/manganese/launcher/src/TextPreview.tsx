@@ -39,10 +39,10 @@ const codeStyles = css({
   "& [data-scope=addition]": { color: "success" },
   "& [data-scope=attr], & [data-scope=attribute], & [data-scope=property], & [data-scope=variable], & [data-scope=template-variable], & [data-scope=params], & [data-scope=table]":
     {
-      color: "color-mix(in oklab, {colors.accent} 55%, {colors.foreground})",
+      color: "syntaxVariable",
     },
   "& [data-scope=built_in], & [data-scope=type], & [data-scope=class]": {
-    color: "color-mix(in oklab, {colors.warning} 60%, {colors.danger})",
+    color: "syntaxType",
   },
   "& [data-scope=comment], & [data-scope=quote]": {
     color: "muted",
@@ -53,12 +53,12 @@ const codeStyles = css({
   "& [data-scope=emphasis]": { fontStyle: "italic" },
   "& [data-scope=heading-1]": { color: "accent", fontWeight: "semibold" },
   "& [data-scope=heading-2]": {
-    color: "color-mix(in oklab, {colors.warning} 60%, {colors.danger})",
+    color: "syntaxType",
     fontWeight: "semibold",
   },
   "& [data-scope=heading-3]": { color: "success", fontWeight: "semibold" },
   "& [data-scope=heading-4]": {
-    color: "color-mix(in oklab, {colors.accent} 55%, {colors.foreground})",
+    color: "syntaxVariable",
     fontWeight: "semibold",
   },
   "& [data-scope=heading-done], & [data-scope=punctuation], & [data-scope=tag]":

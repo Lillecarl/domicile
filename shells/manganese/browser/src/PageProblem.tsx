@@ -250,7 +250,7 @@ const titleStyles = css({
   fontSize: "xl",
   fontWeight: "semibold",
   margin: 0,
-  maxInlineSize: "32rem",
+  maxInlineSize: 128,
   overflowWrap: "anywhere",
   textWrap: "balance",
 });
@@ -259,7 +259,7 @@ const messageStyles = css({
   color: "muted",
   fontSize: "sm",
   margin: 0,
-  maxInlineSize: "28rem",
+  maxInlineSize: 112,
   textWrap: "balance",
 });
 

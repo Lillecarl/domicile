@@ -241,5 +241,20 @@ TEST_F(DrmPageFlipTimeoutTest, AFlipAtAVariableRefreshRateIsNotOnVsync) {
   EXPECT_TRUE(flags_ & gfx::PresentationFeedback::kHWCompletion);
 }
 
+// A driver without vblank interrupts (virtio-gpu, simpledrm) sends the event
+// as the flip lands, with no vblank sequence: no vsync grid to phase to. Viz
+// ticks at the mode's refresh instead of stretching each frame by the time
+// the last one took to land.
+TEST_F(DrmPageFlipTimeoutTest, AFlipWithoutAVblankIsNotOnVsync) {
+  drm_->set_has_vblank(false);
+
+  Flip();
+  drm_->RunCallbacks();
+  EXPECT_EQ(presented_, 1);
+  EXPECT_EQ(failed_, 0);
+  EXPECT_FALSE(flags_ & gfx::PresentationFeedback::kVSync);
+  EXPECT_TRUE(flags_ & gfx::PresentationFeedback::kHWCompletion);
+}
+
 }  // namespace
 }  // namespace ui

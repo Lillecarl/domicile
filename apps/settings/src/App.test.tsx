@@ -1031,6 +1031,14 @@ describe(App, () => {
       expect(host.writes).toEqual([]);
     });
 
+    it("shows a theme option as set in the config file", async () => {
+      await renderApp("Shell", {
+        options: defineOptions({ theme: option.theme("Theme") }),
+      });
+      expect(screen.getByText("Theme")).toBeVisible();
+      expect(screen.getByText("Set in the config file")).toBeVisible();
+    });
+
     it("says when the shell declares no options", async () => {
       await renderApp("Shell");
       expect(screen.getByText("This shell declares no options.")).toBeVisible();

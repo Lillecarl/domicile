@@ -31,13 +31,13 @@ const press = (x: number, y: number, button = 0) =>
 const SECONDARY = 2;
 
 const moveTo = (x: number, y: number): void => {
-  fireEvent.pointerMove(window, { clientX: x, clientY: y, pointerId: 1 });
+  fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1 });
 };
 const release = (): void => {
-  fireEvent.pointerUp(window, { pointerId: 1 });
+  fireEvent.pointerUp(document, { pointerId: 1 });
 };
 const cancel = (): void => {
-  fireEvent.pointerCancel(window, { pointerId: 1 });
+  fireEvent.pointerCancel(document, { pointerId: 1 });
 };
 
 const dragging = (resizes = false) => {

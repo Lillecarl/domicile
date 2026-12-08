@@ -150,13 +150,23 @@ const std::string* SiteForUrl(const BrowserProfiles& profiles, const GURL& url);
 const std::string& ProfileForUrl(const BrowserProfiles& profiles,
                                  const GURL& url);
 
+// What asks for a new window with no opener.
+enum class NewWindowFrom {
+  // A page: a link to a new window, a middle or Ctrl click, a noopener
+  // `window.open()`.
+  kPage,
+  // An extension's chrome.tabs.create or options page, or DevTools'.
+  kExtension,
+};
+
 // The profile a new window at `url` opens in, asked for from profile
-// `asker`: by its site (ProfileForUrl) for a web address, else `asker`'s own.
-// An extension's page, such as one chrome.tabs.create opens, must open where
-// the extension is switched on: in another profile it is off, and its page is
-// blank.
+// `asker`. A page's always opens in `asker`, its page's profile. An
+// extension's opens by its site (ProfileForUrl) for a web address, else in
+// `asker`: an extension's page must open where the extension is switched on,
+// since in another profile it is off and its page is blank.
 const std::string& ProfileForNewWindow(const BrowserProfiles& profiles,
                                        const std::string& asker,
+                                       NewWindowFrom from,
                                        const GURL& url);
 
 // The profile a page in profile `page_profile` moves to as the user takes it

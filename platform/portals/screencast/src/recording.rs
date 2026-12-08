@@ -18,7 +18,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use domicile_host::fresh_file::fresh_file;
 use domicile_host::recording::{file_name, recordings_dir, Timer};
 use domicile_protocol::{
-    Captured, CapturingKind, PortalAnswer, SystemError, SystemErrorKind, SHELL_APP_ID,
+    Captured, CapturingKind, PortalAnswer, RecordMicrophone, SystemError, SystemErrorKind,
+    SHELL_APP_ID,
 };
 
 use crate::{captured, chosen, dialog, preview, Selected};
@@ -28,10 +29,15 @@ use domicile_portal::reply::reply;
 use domicile_portal_screenshot::{now, user_dirs, Shoot};
 use tracing::debug;
 
-/// The most pixels a recorded monitor or region has: 4K's. The recorder
-/// encodes on the CPU, which keeps up with this many at full frame rate but
-/// not with a whole desk of high-density monitors.
-const MOST_PIXELS: u64 = 3840 * 2160;
+/// The most pixels a recorded monitor or region has, by what encodes it:
+/// as many as each keeps up with at full frame rate. The GPU records a 5K
+/// monitor at its own size. A bigger source is scaled down.
+fn most_pixels(encoder: Encoder) -> u64 {
+    match encoder {
+        Encoder::Gpu => 5120 * 2880,
+        Encoder::Cpu => 3840 * 2160,
+    }
+}
 
 /// What a recording needs from the rest of the compositor.
 #[derive(Clone)]
@@ -42,16 +48,27 @@ pub struct Recordings {
     /// Makes a new, empty file to record into, and returns its path.
     pub file: Arc<dyn Fn() -> Result<PathBuf, String> + Send + Sync>,
     pub start: StartRecorder,
+    /// What the recorder will encode on.
+    pub encoder: Arc<dyn Fn() -> Result<Encoder, String> + Send + Sync>,
     /// The time now, in milliseconds since the Unix epoch.
     pub clock: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
+/// What a recorder encodes the video on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Encoder {
+    Gpu,
+    Cpu,
+}
+
 /// What a recorder records: a stream's video node, the sound node that
-/// carries its sound, if it has one, and the file it records into.
+/// carries its sound, if it has one, the microphone the shell picked, if
+/// any, and the file it records into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recorded {
     pub video: u32,
     pub sound: Option<String>,
+    pub microphone: Option<RecordMicrophone>,
     pub file: PathBuf,
 }
 
@@ -95,9 +112,12 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
     let open = open.ok_or_else(|| other("the windows could not be listed".into()))?;
     let kind = dialog(&selected, &open, desk);
     let answer = zbus::block_on(ask_unbidden(queue, SHELL_APP_ID.into(), "", kind));
-    let picked = match answer {
-        PortalAnswer::ScreenCast { sources } => match chosen(&sources, &open, &selected) {
-            Some(picked) => picked,
+    let (picked, microphone) = match answer {
+        PortalAnswer::ScreenCast {
+            sources,
+            microphone,
+        } => match chosen(&sources, &open, &selected) {
+            Some(picked) => (picked, microphone),
             None => return Err(other(format!("{sources:?} cannot be recorded"))),
         },
         PortalAnswer::Canceled => return Err(canceled("the recording dialog was dismissed")),
@@ -116,8 +136,15 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
         .cloned()
         .collect();
     let source = captured(candidate, &screens);
+    let encoder = (recordings.encoder)()
+        .map_err(|why| other(format!("the recorder did not start: {why}")))?;
     let (heard, hearing) = channel();
-    let (stream, video, sound) = cast(&recordings.casting, candidate, heard.clone())?;
+    let (stream, video, sound) = cast(
+        &recordings.casting,
+        candidate,
+        most_pixels(encoder),
+        heard.clone(),
+    )?;
     let file = match (recordings.file)() {
         Ok(file) => file,
         Err(why) => {
@@ -127,7 +154,12 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
             )));
         }
     };
-    let recorded = Recorded { video, sound, file };
+    let recorded = Recorded {
+        video,
+        sound,
+        microphone,
+        file,
+    };
     let mut recorder = match (recordings.start)(&recorded, {
         let heard = heard.clone();
         Box::new(move |why| {
@@ -193,11 +225,13 @@ pub fn for_the_shell(queue: &Queue, recordings: &Recordings) -> Result<PathBuf, 
     }
 }
 
-/// Start a stream of `candidate`, with the pointer drawn in, and wait for
-/// its video node and its sound node's name. `heard` hears it end.
+/// Start a stream of `candidate`, at most `most_pixels` big, with the pointer
+/// drawn in, and wait for its video node and its sound node's name. `heard`
+/// hears it end.
 fn cast(
     casting: &Casting,
     candidate: &Candidate,
+    most_pixels: u64,
     heard: Sender<Heard>,
 ) -> Result<(StreamId, u32, Option<String>), SystemError> {
     let (ready, nodes) = reply();
@@ -205,7 +239,7 @@ fn cast(
     let stream = casting.start_at_most(
         candidate.source.clone(),
         candidate.part,
-        Some(MOST_PIXELS),
+        Some(most_pixels),
         CursorMode::Embedded,
         |_| {
             Box::new(move |event| match event {
@@ -292,7 +326,7 @@ mod tests {
     use calloop::EventLoop;
     use domicile_protocol::{
         Captured, CapturedMonitor, Capturing, CastPick, CastSource, PortalKind, PortalRequest,
-        ScreenCastDialog,
+        RecordMicrophone, ScreenCastDialog,
     };
 
     use domicile_casting::{Ended, Region, Request};
@@ -328,11 +362,17 @@ mod tests {
 
         /// Pick `pick` in the picker.
         fn pick(&self, pick: CastPick) {
+            self.pick_with(pick, None);
+        }
+
+        /// Pick `pick` and `microphone` in the picker.
+        fn pick_with(&self, pick: CastPick, microphone: Option<RecordMicrophone>) {
             let asked = self.asked();
             self.queue.answer(
                 asked.id,
                 PortalAnswer::ScreenCast {
                     sources: vec![pick],
+                    microphone,
                 },
             );
         }
@@ -380,8 +420,14 @@ mod tests {
     }
 
     /// The shell's recording, over two windows and two monitors, recorded
-    /// into a temporary folder by a recorder that starts unless `refuse`.
+    /// into a temporary folder by a recorder that encodes on the CPU and
+    /// starts unless `refuse`.
     fn recording(refuse: bool) -> Recording {
+        recording_on(Ok(Encoder::Cpu), refuse)
+    }
+
+    /// [`recording`], by a recorder that says it encodes on `encoder`.
+    fn recording_on(encoder: Result<Encoder, String>, refuse: bool) -> Recording {
         let queue = Arc::<Queue>::default();
         let (publish, published) = channel();
         queue.listen(
@@ -418,6 +464,7 @@ mod tests {
                     Ok(Box::new(FakeRecorder(did_send.clone())) as Box<dyn Recorder>)
                 })
             },
+            encoder: Arc::new(move || encoder.clone()),
             clock: {
                 let clock = Arc::clone(&clock);
                 Arc::new(move || clock.load(Ordering::SeqCst))
@@ -605,6 +652,7 @@ mod tests {
                 Recorded {
                     video: 42,
                     sound: Some("domicile-sound-desk".into()),
+                    microphone: None,
                     file: file.clone(),
                 }
             )
@@ -630,6 +678,57 @@ mod tests {
         assert_eq!(recording.did(), "stop");
         let (done, _, _folder) = recording.done();
         assert_eq!(done, Ok(file));
+    }
+
+    #[test]
+    fn a_gpu_records_a_5k_monitor_at_its_own_size() {
+        let recording = recording_on(Ok(Encoder::Gpu), false);
+        recording.pick(monitor());
+
+        assert_eq!(
+            recording.did(),
+            "start Monitor(\"drm-1\") Embedded at most Some(14745600)"
+        );
+    }
+
+    #[test]
+    fn the_microphone_picked_is_recorded_beside_the_sound() {
+        let recording = recording(false);
+        let microphone = RecordMicrophone {
+            node: Some("alsa_input.usb-mic".into()),
+            own_track: true,
+        };
+        recording.pick_with(monitor(), Some(microphone.clone()));
+
+        recording.did();
+        assert_eq!(
+            recording.did(),
+            format!(
+                "record {:?}",
+                Recorded {
+                    video: 42,
+                    sound: Some("domicile-sound-desk".into()),
+                    microphone: Some(microphone),
+                    file: recording.folder.path().join("Screen recording.webm"),
+                }
+            )
+        );
+    }
+
+    #[test]
+    fn a_recorder_that_cannot_say_its_encoder_casts_nothing() {
+        let recording = recording_on(Err("no recorder".into()), false);
+        recording.pick(monitor());
+
+        let (done, did, _folder) = recording.done();
+        assert_eq!(
+            done.map_err(|why| (why.kind, why.message)),
+            Err((
+                SystemErrorKind::Other,
+                "the recorder did not start: no recorder".into()
+            ))
+        );
+        assert!(did.try_recv().is_err(), "nothing was cast");
     }
 
     #[test]

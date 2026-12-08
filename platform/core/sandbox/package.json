@@ -25,7 +25,130 @@
   "license": "MIT",
   "name": "@domicile-desktop/sandbox",
   "policy": {
+    "env": {
+      "{}": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Hands the real process.env to the compartments' endowments, read before any package runs: they check every variable a compartment reads, sets or lists against its grants."
+      },
+      "DOMICILE_SANDBOX_REFUSE": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Whether a use a policy doesn't grant is refused (it throws, and a variable not granted reads as unset) rather than only reported. Read once, before any package runs, so none can turn refusing off."
+      },
+      "DOMICILE_SANDBOX_REPORT": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "The file report mode also appends each report to, as a JSON line, for tests and CI. Read once, before lockdown."
+      },
+      "PATH": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Read once, before any package runs: each program a compartment starts is pinned to its file on this PATH, so a PATH a package sets later can't swap it."
+      }
+    },
     "eval": {
+      "Compartment.prototype": {
+        "files": {
+          "src/run-graph.ts": 3
+        },
+        "why": "run-graph.ts reads Compartment.prototype.evaluate, then replaces it (below), before lockdown freezes it, and its globalThis getter, to read the global object of each compartment one makes whatever that compartment's prototype."
+      },
+      "Function.prototype": {
+        "files": {
+          "src/bound.ts": 3,
+          "src/endowments.ts": 5,
+          "src/membrane.ts": 4,
+          "src/run-graph.ts": 2
+        },
+        "why": "run-graph.ts reads Function.prototype.toString, then replaces it (below), before lockdown freezes it. endowments.ts reads Function.prototype's call, apply and bind, before any package runs, so a view leaves them bound to itself and a call through them still goes through its checks. bound.ts reads Function.prototype's bind, to replace it (below), and its Symbol.hasInstance, which answers instanceof for a bound function's proxy as for the bound function. Reads them; changes nothing."
+      },
+      "import \"ses\";": {
+        "files": {
+          "src/membrane.ts": 1,
+          "src/run-graph.ts": 1
+        },
+        "why": "Loads SES, whose lockdown and compartments are this package's whole job: running each package's code in a compartment of its own."
+      },
+      "new Compartment()": {
+        "files": {
+          "src/host-globals.ts": 1,
+          "src/membrane.ts": 2,
+          "src/run-graph.ts": 2
+        },
+        "why": "An empty compartment, only to read the globals a compartment starts with: host-globals.ts and run-graph.ts list them, so the host's others can be given to each package's; membrane.ts takes the language's own from it, before lockdown and after, which hold none of the host's. run-graph.ts also walks another's, after lockdown, for lockdown's own functions, which run as whoever calls them, as native code does. Runs nothing."
+      },
+      "new Compartment({ __options__: true, globals: Object.fromEntries( Object.entries(globals).map(([name, value]) => [ name, membrane.shared(value, name), ]), ), importHook: async (specifier: Specifier) => { if (this.#moduleOf(specifier) === undefined && isAbsolute(specifier)) { // Bun's own `import`, for a module the graph doesn't hold, such as // one with top-level await: it runs outside every compartment. check({ kind: \"loadsCode\", name: specifier }); return { source: esModuleSource( membrane.shared(await import(specifier), specifier) as Record< string, unknown >, ), }; } else { return this.#descriptorFor(compartment, specifier); } }, importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: key, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer, compartment), // Run on what `evaluate`, `eval` and `Function` run, not on modules. transforms: [named], })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Each compartment: a dependency's, or one file's of the tree's own packages. It runs those modules from the build graph (records compiled at build time, from files the build installed), resolving imports only through the graph, and its endowments check each use against its grants. Its transforms name the code it evaluates (eval, Function, evaluate, and a compartment it makes) as one of its files, so code can't name itself as another module."
+      },
+      "new Function(`let result; ${code}; return result;`)": {
+        "files": {
+          "src/defuse.test.ts": 1
+        },
+        "why": "Test only: runs a fixed test script, before and after defuse, to check its value is the same."
+      },
+      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: sealedAs(value.name), writable: false, })": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "Object.getOwnPropertyDescriptor(prototype, \"constructor\")": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "ownValue(prototype, \"constructor\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "promise.constructor = species": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      }
+    },
+    "exposesHost": {
+      "Reflect.get(globalThis, name)": {
+        "files": {
+          "src/host-globals.ts": 2
+        },
+        "why": "host-globals.ts reads each global run-graph.ts lists by name, whatever it is (process and Bun among them), and hands them to the compartments' endowments (endowments.ts), which check each one a policy names and hand on only those that reach nothing as they are. A compartment never gets one of these objects itself."
+      }
+    },
+    "files": {
+      "src/defuse.ts": {
+        "sha256": "3acf4bf0da863952522df4643a5414820f898ca8bfdab60f09f6a639eec972be",
+        "why": "Writes \\x escapes into the modules it compiles (\\x3C!--, \\x69mport and the like), as text, so SES's text checks don't refuse a string that only names them. It runs nothing."
+      }
+    },
+    "globals": {
+      "Object.getOwnPropertyNames(globalThis)": {
+        "files": {
+          "src/host-globals.ts": 1
+        },
+        "why": "Lists the host's globals (Bun's and Node's, such as process, Buffer and fetch), so each package's compartment gets the same ones it had before: report and refuse mode narrow these."
+      },
+      "Reflect.get(globalThis, name)": {
+        "files": {
+          "src/host-globals.ts": 2
+        },
+        "why": "host-globals.ts reads by name each global run-graph.ts lists, to hand to the compartments' endowments: those Bun adds to the language's, and after lockdown the start compartment's Date and Math, which tell the time and draw random numbers where a new compartment's throw."
+      }
+    },
+    "layer": "platform",
+    "loadsCode": {
       "Bun.plugin({ name: \"domicile-sandbox\", setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }, })": {
         "files": {
           "src/run-graph.ts": 1
@@ -42,19 +165,7 @@
         "files": {
           "src/run-graph.ts": 1
         },
-        "why": "Node's require for what a compartment loads natively: built-in modules, native addons and modules the build graph doesn't list (missing ones throw first)."
-      },
-      "Date: globalThis.Date": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Gives each compartment the real Date, since a new compartment's throws. A clock only."
-      },
-      "Function.prototype": {
-        "files": {
-          "src/run-graph.ts": 2
-        },
-        "why": "Reads Function.prototype.toString, then replaces it (below), before lockdown freezes it."
+        "why": "Node's require for what a compartment loads natively: built-in modules, native addons and modules the build graph doesn't list (missing ones throw first). Before any package runs it also loads each built-in module a policy names, to seal its classes (endowments.ts)."
       },
       "filter: filter = new RegExp(`^${RegExp.escape(entryFile)}$`)": {
         "files": {
@@ -62,23 +173,11 @@
         },
         "why": "The same plugin's filter: the entry file's own path, escaped, matched whole."
       },
-      "import \"ses\";": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Loads SES, whose lockdown and compartments are this package's whole job: running each package's code in a compartment of its own."
-      },
       "import(specifier)": {
         "files": {
           "src/run-graph.ts": 1
         },
         "why": "Bun's own import, for a module the build graph doesn't list: a built-in, or one named at run time, such as an Electron app's main."
-      },
-      "Math: globalThis.Math": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Gives each compartment the real Math, since a new compartment's Math.random throws."
       },
       "new Bun.Transpiler({ define: DEFINE, loader, target: \"bun\", trimUnusedImports: false, })": {
         "files": {
@@ -92,30 +191,6 @@
         },
         "why": "Build time only: scans a .js module's imports and exports to tell CommonJS from ES module syntax. Nothing runs."
       },
-      "new Compartment()": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "An empty compartment, only to list the globals a compartment starts with, so the host's others can be given to each package's. Runs nothing."
-      },
-      "new Compartment({ __options__: true, globals: { ...this.#hostGlobals, // The start compartment's, which tell the time and draw random // numbers; a new compartment's throw. Date: globalThis.Date, Math: globalThis.Math, }, importHook: async (specifier: Specifier) => this.#moduleOf(specifier) === undefined ? // Bun's own `import`, for a module with top-level await. { source: esModuleSource(await import(specifier)) } : this.#descriptorFor(compartment, specifier), importNowHook: (specifier: Specifier) => this.#descriptorFor(compartment, specifier), name: packageDirectory, resolveHook: (specifier: string, referrer: Specifier) => this.#resolve(specifier, referrer), })": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Each package's compartment: it runs that package's modules from the build graph (records compiled at build time, from files the build installed), resolving imports only through the graph."
-      },
-      "new Function(`let result; ${code}; return result;`)": {
-        "files": {
-          "src/defuse.test.ts": 1
-        },
-        "why": "Test only: runs a fixed test script, before and after defuse, to check its value is the same."
-      },
-      "Object.defineProperty(Function.prototype, \"toString\", { configurable: true, // A method, so it has the name and no prototype, as the original. value: { toString(this: unknown) { return Reflect.apply(original, this, []) .replaceAll(`${HIDDEN}___meta`, \"import.meta\") .replaceAll(`${HIDDEN}import(`, \"import(\"); }, }.toString, writable: true, })": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Makes a function's source text read as Bun gives it: the original toString, with SES's stand-ins for import.meta and import( written back, since Vite copies functions' text into the bundles and workers it makes. The replacement only rewrites the returned text; it runs no code and loads nothing."
-      },
       "setup: (build) => { build.onLoad({ filter }, () => ({ contents: \"\", loader: \"js\" })); }": {
         "files": {
           "src/run-graph.ts": 1
@@ -123,32 +198,822 @@
         "why": "The same plugin's setup: one onLoad hook for the entry file alone."
       }
     },
-    "files": {
-      "src/defuse.ts": {
-        "sha256": "3acf4bf0da863952522df4643a5414820f898ca8bfdab60f09f6a639eec972be",
-        "why": "Writes \\x escapes into the modules it compiles (\\x3C!--, \\x69mport and the like), as text, so SES's text checks don't refuse a string that only names them. It runs nothing."
-      }
-    },
-    "globals": {
-      "Object.getOwnPropertyNames(globalThis)": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Lists the host's globals (Bun's and Node's, such as process, Buffer and fetch), so each package's compartment gets the same ones it had before: report and refuse mode narrow these."
-      },
-      "Reflect.get(globalThis, name)": {
-        "files": {
-          "src/run-graph.ts": 1
-        },
-        "why": "Reads each of those globals, by the names just listed, to hand to the compartments."
-      }
-    },
-    "layer": "platform",
     "network": {
       "files": {
-        "src/run-graph.ts": 9
+        "src/bound.ts": 8,
+        "src/endowments.ts": 63,
+        "src/grants.ts": 1,
+        "src/host-globals.ts": 2,
+        "src/membrane.ts": 48,
+        "src/run-graph.ts": 18
       },
-      "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, and reads the host's globals by name (Reflect.get)."
+      "why": "Writes the reader can't pin, none to an element: run-graph.ts copies a module's exports by name into its compartment namespace (exports[name]), and a required ES module's members onto a fresh object, calls a CommonJS module's wrapper with its exports as this, reads the host's globals by name (Reflect.get), and puts each compartment's checked eval, Function and Compartment on its global object (Object.defineProperty), the checked Function and Compartment with the real one's prototype (checked.prototype), and the same on the global object of each compartment one makes, from options copied from its own (namingOptions). endowments.ts seals each checked class's constructor (above), copies the options of each spawn, request and shell command and sets their members it checked (env, argv0, cmd, proxy, unix, socketPath), and its views and environment write through to the real object by name (Reflect.set, Reflect.defineProperty, env[name]). bound.ts reads each member of what lockdown hardened by name (Reflect.getOwnPropertyDescriptor), to find lockdown's own functions, a bound function's own members for its proxy (Reflect.get), and instanceof on a bound function as the language answers it (Reflect.apply). grants.ts reads a URL's parts by URL's own getters, taken before any package runs."
+    },
+    "patchesShared": {
+      "(real as { prototype?: unknown }).prototype": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view of a function keeps that function's prototype, so instanceof and extends work through it. Reads it; changes nothing."
+      },
+      "[ \"__defineGetter__\", \"__defineSetter__\", \"__lookupGetter__\", \"__lookupSetter__\", \"hasOwnProperty\", \"isPrototypeOf\", \"propertyIsEnumerable\", ]": {
+        "files": {
+          "src/endowments.ts": 3
+        },
+        "why": "Names those Object.prototype methods, so a view leaves them bound to itself: called on the view, they reach its checks instead of the real object. Names only."
+      },
+      "Array.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "ArrayBuffer.prototype": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "active": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else."
+      },
+      "BINARY_PROTOTYPES.has(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts lets binary data cross as bytes only with the language's or Buffer's own prototypes (BINARY_PROTOTYPES), never one a compartment made."
+      },
+      "Buffer.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts lets binary data cross as bytes only with the language's or Buffer's own prototypes (BINARY_PROTOTYPES), never one a compartment made."
+      },
+      "chain.push(link)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "constructorFor(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A new view of binary data, of its kind and with its prototype, for the other side, so neither holds the other's typed array: a constructor that has that prototype, made once per prototype."
+      },
+      "constructorOf(prototype)": {
+        "files": {
+          "src/membrane.ts": 3
+        },
+        "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
+      },
+      "DataView.prototype": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "Date.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "Error.prepareStackTrace": {
+        "files": {
+          "src/bound.ts": 2
+        },
+        "why": "bound.ts reads the stack as the engine's call sites (framesOnStack), never its text, where a function's name can forge frames: it sets Error.prepareStackTrace and stackTraceLimit for one read, then puts them back."
+      },
+      "Error.prepareStackTrace = (_error, sites) => { frames = sites.map((site) => ({ awaits: site.isAsync() === true, file: String(site.getFileName() ?? \"\"), name: String(site.getFunctionName() ?? \"\"), })); return \"\"; }": {
+        "files": {
+          "src/bound.ts": 1
+        },
+        "why": "bound.ts reads the stack as the engine's call sites (framesOnStack), never its text, where a function's name can forge frames: it sets Error.prepareStackTrace and stackTraceLimit for one read, then puts them back."
+      },
+      "Error.prepareStackTrace = prepareStackTrace": {
+        "files": {
+          "src/bound.ts": 1
+        },
+        "why": "bound.ts reads the stack as the engine's call sites (framesOnStack), never its text, where a function's name can forge frames: it sets Error.prepareStackTrace and stackTraceLimit for one read, then puts them back."
+      },
+      "Error.stackTraceLimit = depth": {
+        "files": {
+          "src/bound.ts": 1
+        },
+        "why": "bound.ts reads the stack as the engine's call sites (framesOnStack), never its text, where a function's name can forge frames: it sets Error.prepareStackTrace and stackTraceLimit for one read, then puts them back."
+      },
+      "Error.stackTraceLimit = stackTraceLimit": {
+        "files": {
+          "src/bound.ts": 1
+        },
+        "why": "bound.ts reads the stack as the engine's call sites (framesOnStack), never its text, where a function's name can forge frames: it sets Error.prepareStackTrace and stackTraceLimit for one read, then puts them back."
+      },
+      "expect(Reflect.getPrototypeOf(given as object))": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "expect(Reflect.getPrototypeOf(given as object)).toBe(Promise.prototype)": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "expect(Reflect.getPrototypeOf(given))": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "expect(Reflect.getPrototypeOf(given)).toBe(Promise.prototype)": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "fresh().__proto__.viaProto": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "fresh().constructor.prototype.viaConstructor": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "getterOf(DataView.prototype, key)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "getterOf(TypedArray.prototype, key)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "getterOf(TypedArray.prototype, Symbol.toStringTag)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "idle": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else."
+      },
+      "isClassPrototype(link)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "isObjectLike(link)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "isObjectLike(prototype)": {
+        "files": {
+          "src/endowments.ts": 1,
+          "src/membrane.ts": 2
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "kind.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts lets binary data cross as bytes only with the language's or Buffer's own prototypes (BINARY_PROTOTYPES), never one a compartment made."
+      },
+      "link": {
+        "files": {
+          "src/membrane.ts": 3
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "Map.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "madeWith.get(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A new view of binary data, of its kind and with its prototype, for the other side, so neither holds the other's typed array: a constructor that has that prototype, made once per prototype."
+      },
+      "madeWith.set(prototype, made)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A new view of binary data, of its kind and with its prototype, for the other side, so neither holds the other's typed array: a constructor that has that prototype, made once per prototype."
+      },
+      "Object.create(Reflect.getPrototypeOf(value))": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A copy of a compartment's plain object, for native code, keeps its prototype (Object.prototype or null)."
+      },
+      "Object.defineProperty(Buffer, \"poolSize\", { configurable: true, enumerable: true, get: () => +poolSize, set: (value: unknown) => { poolSize = Number(value); }, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Before lockdown, makes Buffer.poolSize an accessor that keeps the number set, since SES freezes Buffer and VSCodium's main sets it. Bun allocates without a pool; its one reader, a streams helper, uses it only as a copy threshold. It runs no code and loads nothing."
+      },
+      "Object.defineProperty(Compartment.prototype, \"evaluate\", { configurable: true, // A method, as the original. value: { evaluate(this: Compartment, source: unknown, options: object = {}) { // Read once, so a getter can't answer SES otherwise. const { __moduleShimLexicals__: lexicals, ...rest } = options as { __moduleShimLexicals__?: unknown; }; if (lexicals === undefined) { return Reflect.apply(evaluate, this, [source, rest]); } else { throw new TypeError( \"sandbox: evaluate's __moduleShimLexicals__ would skip naming the code\", ); } }, }.evaluate, writable: true, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Before lockdown, makes Compartment.prototype.evaluate refuse __moduleShimLexicals__, with which SES skips a compartment's transforms, and otherwise call the original: those transforms name the code each compartment evaluates as its own file's, so it can't name itself as another module. It runs no code and loads nothing."
+      },
+      "Object.defineProperty(Function.prototype, \"toString\", { configurable: true, // A method, so it has the name and no prototype, as the original. value: { toString(this: unknown) { return Reflect.apply(original, this, []) .replaceAll(`${HIDDEN}___meta`, \"import.meta\") .replaceAll(`${HIDDEN}import(`, \"import(\"); }, }.toString, writable: true, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Makes a function's source text read as Bun gives it: the original toString, with SES's stand-ins for import.meta and import( written back, since Vite copies functions' text into the bundles and workers it makes. The replacement only rewrites the returned text; it runs no code and loads nothing."
+      },
+      "Object.defineProperty(prototype, \"constructor\", { configurable: false, value: sealedAs(value.name), writable: false, })": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "Object.defineProperty(prototype, \"spawn\", { configurable: false, // A method, as the original. value: { spawn(this: object, ...args: unknown[]) { if (started.has(this)) { throw new Error(\"sandbox: a child process starts once\"); } started.add(this); const made: unknown = Reflect.apply(start, this, args); // A child with a channel gets its own `send` here: Bun's builtin // `#send` method, whose source no package can write (it calls // `@`-named intrinsics). A package's own function of that name is // never one the host calls through the membrane, so it changes // nothing; a setter or a getter run while the child starts can // leave no other host function here. const send = Object.getOwnPropertyDescriptor(this, \"send\"); if ( send !== undefined && \"value\" in send && typeof send.value === \"function\" && sourceOf(send.value).startsWith(\"#send(\") ) { onSend(send.value); } return made; }, }.spawn, writable: false, })": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Makes each child process start once, before any package runs: an instance's spawn starts any program it is given, and the checked calls that make one (child_process.spawn, exec, execFile, fork) have already started it, so a second call throws. The wrapper calls the original spawn. After a start, a child with a channel's own `send` (the one function Bun gives each) is registered as cloning its argument, only when it is Bun's builtin `#send`, by its source, which no package can write, so a package's objects reach it as data."
+      },
+      "Object.defineProperty(prototype, key, { configurable: false, // Methods, as the originals. value: { bindStore(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).bindStore`, ); return Reflect.apply(original, this, args); }, subscribe(this: { name?: unknown }, ...args: unknown[]) { onSubscribe( `diagnostics_channel.channel(${String(this.name)}).subscribe`, ); return Reflect.apply(original, this, args); }, }[key], writable: false, })": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else."
+      },
+      "Object.isFrozen(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Whether every prototype of a value is frozen (an intrinsic's, a hardened Buffer's): only then do binary data and intrinsics pass the membrane as they are. Reads them; changes nothing."
+      },
+      "Object.prototype": {
+        "files": {
+          "src/endowments.ts": 1,
+          "src/membrane.ts": 1
+        },
+        "why": "Reads Object.prototype's own methods that act on whatever they're called on (__defineGetter__, __lookupGetter__ and the like), before any package runs, so a view never calls them on the real object it stands for. Reads them; changes nothing."
+      },
+      "ownValue(prototype, \"constructor\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "pending.push(Reflect.getPrototypeOf(value))": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Whether every prototype of a value is frozen (an intrinsic's, a hardened Buffer's): only then do binary data and intrinsics pass the membrane as they are. Reads them; changes nothing."
+      },
+      "prototype": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else. membrane.ts reads prototypes to name and share host classes (see above)."
+      },
+      "prototype()": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A proxy's shell function has its host function's prototype (wrapped), fixed when the host's is, so the proxy's invariants hold and a class reads as itself."
+      },
+      "Reflect.defineProperty(Function.prototype, \"bind\", { ...descriptor, // A method, as the original: no `prototype`, and not a constructor. value: { bind(this: unknown, thisArg: unknown, ...args: unknown[]): unknown { const bound = Reflect.apply(bind, this, [thisArg, ...args]) as object; if ( attribution === undefined || typeof this !== \"function\" || !isFrameless(this, attribution.isNative) ) { return bound; } const who = attribution.who(); return who === undefined ? bound : asBinder(bound, who); }, }.bind, })": {
+        "files": {
+          "src/bound.ts": 1
+        },
+        "why": "bound.ts replaces Function.prototype.bind before lockdown, so a bound function with no frame of its own (native code, a proxy's traps, lockdown's setters) runs as the code that bound it."
+      },
+      "Reflect.get(prototype, key)": {
+        "files": {
+          "src/endowments.ts": 1,
+          "src/membrane.ts": 1
+        },
+        "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else. membrane.ts reads the language's prototypes' methods that write, before any package runs."
+      },
+      "Reflect.getPrototypeOf(globals.Uint8Array as object)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "Reflect.getPrototypeOf(real)": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view's prototype is its object's, so instanceof (process instanceof EventEmitter) answers as for the object itself. Reads it; changes nothing."
+      },
+      "Reflect.getPrototypeOf(Uint8Array.prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "Reflect.ownKeys(prototype)": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "Reflect.set(constants, \"X_OK\", F_OK)": {
+        "files": {
+          "src/endowments.test.ts": 1
+        },
+        "why": "Test: sets the shared fs.constants.X_OK to F_OK, as a package could, to check that which pins the same file with it changed; put back after."
+      },
+      "Reflect.set(constants, \"X_OK\", X_OK)": {
+        "files": {
+          "src/endowments.test.ts": 1
+        },
+        "why": "Test: puts the shared fs.constants.X_OK back after the which test changes it."
+      },
+      "Reflect.setPrototypeOf": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "RegExp.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "real.prototype": {
+        "files": {
+          "src/run-graph.ts": 2
+        },
+        "why": "run-graph.ts reads a compartment's own Function's and Compartment's prototype, and that of the Compartment of each compartment one makes, for the plain functions that check or name each call of them to carry, so instanceof answers as before. Reads it; changes nothing."
+      },
+      "SEALED.get(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
+      },
+      "SEALED.has(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
+      },
+      "SEALED.set(prototype, of)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
+      },
+      "Set.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "SharedArrayBuffer.prototype": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "Stats.prototype": {
+        "files": {
+          "src/endowments.test.ts": 1
+        },
+        "why": "Test: takes fs.Stats.prototype's isFile, to put it back after the which test replaces it."
+      },
+      "Stats.prototype.isFile": {
+        "files": {
+          "src/endowments.test.ts": 2
+        },
+        "why": "Test: replaces the shared fs.Stats.prototype.isFile with one that always answers true, as a package could, to check that which pins the same file with it changed; then puts the original back."
+      },
+      "sealedPrototype(prototype, value)": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
+      },
+      "setPrototypeOf: (_shell, prototype) => { this.#write(host, \"__proto__\"); const link = this.unwrap(prototype); this.#linked(host, link); return this.#fromHost(() => Reflect.setPrototypeOf(host, link as object | null), ); }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "setPrototypeOf: (_shell, prototype) => this.#fromCompartment(() => Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null), )": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "this.#frozenChains.add(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Whether every prototype of a value is frozen (an intrinsic's, a hardened Buffer's): only then do binary data and intrinsics pass the membrane as they are. Reads them; changes nothing."
+      },
+      "this.#frozenChains.has(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Whether every prototype of a value is frozen (an intrinsic's, a hardened Buffer's): only then do binary data and intrinsics pass the membrane as they are. Reads them; changes nothing."
+      },
+      "this.#hostOf.get(link)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "this.#isBinaryPrototype(Reflect.getPrototypeOf(value))": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "membrane.ts lets binary data cross as bytes only with the language's or Buffer's own prototypes (BINARY_PROTOTYPES), never one a compartment made."
+      },
+      "this.#isFrozenChain(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts lets binary data cross as bytes only with the language's or Buffer's own prototypes (BINARY_PROTOTYPES), never one a compartment made."
+      },
+      "this.#isFrozenChain(Reflect.getPrototypeOf(prototype))": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "this.#linked(host, link)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "this.#linked(made, Reflect.getPrototypeOf(made))": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "this.#nameOfPrototype(link)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "this.#shared.get(link)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "this.#shared.get(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "this.#write(host, \"__proto__\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "this.#write(link, writer.name)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "this.shared(prototype, name)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "this.unwrap(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "this.unwrap(Reflect.getPrototypeOf(own))": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "this.wrap(prototype)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "Uint8Array.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "WeakMap.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "WeakSet.prototype": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      }
+    },
+    "reflection": {
+      "(_shell, prototype) => { this.#write(host, \"__proto__\"); const link = this.unwrap(prototype); this.#linked(host, link); return this.#fromHost(() => Reflect.setPrototypeOf(host, link as object | null), ); }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "(_shell, prototype) => this.#fromCompartment(() => Reflect.setPrototypeOf(own, this.wrap(prototype) as object | null), )": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "(prototype: object | null): boolean { if (prototype === null || this.#frozenChains.has(prototype)) { return true; } else if ( Object.isFrozen(prototype) && this.#isFrozenChain(Reflect.getPrototypeOf(prototype)) ) { this.#frozenChains.add(prototype); return true; } else { return false; } }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Whether every prototype of a value is frozen (an intrinsic's, a hardened Buffer's): only then do binary data and intrinsics pass the membrane as they are. Reads them; changes nothing."
+      },
+      "(prototype: object | null): boolean { return BINARY_PROTOTYPES.has(prototype) && this.#isFrozenChain(prototype); }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts lets binary data cross as bytes only with the language's or Buffer's own prototypes (BINARY_PROTOTYPES), never one a compartment made."
+      },
+      "(prototype: object, key: Key) => Reflect.getOwnPropertyDescriptor(prototype, key)?.get as AnyFunction": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "(prototype: object, of: unknown) => { SEALED.set(prototype, of); }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
+      },
+      "(prototype: object): AnyFunction => { let made = madeWith.get(prototype); if (made === undefined) { made = function made() { return undefined; }; made.prototype = prototype; madeWith.set(prototype, made); } return made; }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A new view of binary data, of its kind and with its prototype, for the other side, so neither holds the other's typed array: a constructor that has that prototype, made once per prototype."
+      },
+      "(prototype: object): string { const owner = constructorOf(prototype); return typeof owner === \"function\" && ownValue(owner, \"prototype\") === prototype ? `${nameOf(owner)}.prototype` : (this.#shared.get(prototype) ?? \"a host object's prototype\"); }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "(prototype: object): unknown => SEALED.has(prototype) ? SEALED.get(prototype) : ownValue(prototype, \"constructor\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "membrane.ts notes each class endowments.ts seals (SEALED: its prototype's constructor is replaced), so it still knows the prototype as that class's and names it so; it reads a prototype's own constructor otherwise. Changes nothing but its own map."
+      },
+      "(prototype) => Reflect.ownKeys(prototype) .map((key) => Reflect.getOwnPropertyDescriptor(prototype, key)?.value) .filter((value) => typeof value === \"function\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "(value: object, prototype: () => unknown): object => { if (typeof value === \"function\") { const own = Reflect.getOwnPropertyDescriptor(value, \"prototype\"); if (own === undefined) { // A bound function has no `prototype`, and can be called with `new`. return function shell() { return undefined; }.bind(undefined); } const shell = function shell() { return undefined; }; if (own.writable === false) { Reflect.defineProperty(shell, \"prototype\", { value: prototype(), writable: false, }); } return shell; } else if (Array.isArray(value)) { return []; } else if (isError(value)) { const shell = new Error(\"an error the proxy stands for\"); for (const key of [\"message\", \"name\", \"stack\"]) { try { const member: unknown = Reflect.get(value, key); if (typeof member === \"string\") { Reflect.defineProperty(shell, key, { configurable: true, value: member, writable: true, }); } } catch { // One it can't read: the shell's own. } } return shell; } else if (types.isDate(value)) { return new Date(Reflect.apply(timeOf, value, []) as number); } else { return {}; } }": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A proxy's shell function has its host function's prototype (wrapped), fixed when the host's is, so the proxy's invariants hold and a class reads as itself."
+      },
+      "[ \"__defineGetter__\", \"__defineSetter__\", \"__lookupGetter__\", \"__lookupSetter__\", \"hasOwnProperty\", \"isPrototypeOf\", \"propertyIsEnumerable\", ]": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Names those Object.prototype methods, so a view leaves them bound to itself: called on the view, they reach its checks instead of the real object. Names only."
+      },
+      "[ \"prototype\", Symbol.hasInstance, ]": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Names what instanceof reads of a class (its prototype and Symbol.hasInstance), which a checked class lets through unchecked. Names only."
+      },
+      "[prototype, names]": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own prototypes, read before any package runs: their methods that write (Map.prototype.set, a typed array's fill), the getters that read a view's bytes, and the prototypes that tell a plain object, array, pattern or promise. Reads them; changes nothing."
+      },
+      "\"prototype\" in bare": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "\"prototype\" in read": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "BigInt.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
+      },
+      "Boolean.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
+      },
+      "fresh().__proto__": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "getPrototypeOf: () => Reflect.getPrototypeOf(real)": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view's prototype is its object's, so instanceof (process instanceof EventEmitter) answers as for the object itself. Reads it; changes nothing."
+      },
+      "getPrototypeOf: () => this.#prototypeOf(host) as object | null": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "getPrototypeOf: () => this.unwrap(Reflect.getPrototypeOf(own)) as object | null": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A wrapper's and a stand-in's prototype is the wrapped or unwrapped prototype of what it stands for; a compartment setting a host object's prototype is first checked as a write (eval), and one set onto a shared object's chain is shared too, so what it inherits from it is checked."
+      },
+      "Number.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
+      },
+      "Object.getOwnPropertyDescriptor(Kind, \"prototype\")": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "Object.hasOwn(bare, \"prototype\")": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "ownValue(owner, \"prototype\")": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "ownValue(value, \"prototype\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "prepareStackTrace": {
+        "files": {
+          "src/bound.ts": 2
+        },
+        "why": "bound.ts reads the stack as the engine's call sites (framesOnStack), never its text, where a function's name can forge frames: it sets Error.prepareStackTrace and stackTraceLimit for one read, then puts them back."
+      },
+      "prototype": {
+        "files": {
+          "src/endowments.ts": 1,
+          "src/membrane.ts": 1
+        },
+        "why": "Makes subscribing to a diagnostics channel check itself, before any package runs (guardSubscriptions): reads a probe channel's prototypes (Channel's, and the one it takes once subscribed to), and replaces their subscribe and bindStore with methods that first check the compartment subscribing, then call the originals. Changes nothing else. membrane.ts reads prototypes to name and share host classes (see above)."
+      },
+      "prototype = (value as { prototype?: unknown } | undefined)?.prototype": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Seals each checked host class (Worker, ShadowRealm, WebSocket, Bun.SQL and the like) before any package runs: its prototype's constructor becomes a function that throws, so an instance can't lead back to the class unchecked. Reads each class's prototype and sets that one member."
+      },
+      "prototype = ChildProcess.prototype as { spawn: AnyFunction }": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "Reads ChildProcess.prototype before any package runs, to make each child process start once (below)."
+      },
+      "prototype = ownValue(value, \"prototype\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "prototype = Reflect.getPrototypeOf(host)": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "prototype = Reflect.getPrototypeOf(value)": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "prototype = Reflect.getPrototypeOf(view) as object": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A new view of binary data, of its kind and with its prototype, for the other side, so neither holds the other's typed array: a constructor that has that prototype, made once per prototype."
+      },
+      "prototype: (real as { prototype?: unknown }).prototype": {
+        "files": {
+          "src/endowments.ts": 1
+        },
+        "why": "A view of a function keeps that function's prototype, so instanceof and extends work through it. Reads it; changes nothing."
+      },
+      "prototype: unknown = Reflect.get(host, \"prototype\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "Reflect.defineProperty(shell, \"prototype\", { value: prototype(), writable: false, })": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A proxy's shell function has its host function's prototype (wrapped), fixed when the host's is, so the proxy's invariants hold and a class reads as itself."
+      },
+      "Reflect.get(host, \"prototype\")": {
+        "files": {
+          "src/membrane.ts": 2
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "Reflect.get(own, \"prototype\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A proxy's shell function has its host function's prototype (wrapped), fixed when the host's is, so the proxy's invariants hold and a class reads as itself."
+      },
+      "Reflect.getOwnPropertyDescriptor(value, \"prototype\")": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "Names and shares host classes and their prototypes (URL, URL.prototype), however a compartment reaches them (a constructor, __proto__, a member a prototype holds), so a write to one is checked; and answers instanceof across both sides. Reads prototypes and constructors; changes nothing."
+      },
+      "String.prototype.valueOf": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "The language's own valueOf for each boxed primitive, taken before any package runs: the membrane copies a compartment's boxed number, string, boolean or bigint for the host by its internal value, never its own members. Reads it; changes nothing."
+      },
+      "Symbol.species": {
+        "files": {
+          "src/membrane.test.ts": 1
+        },
+        "why": "Test only: the membrane's unit tests build host classes, promises with their own constructor and prototypes, and check what the membrane gives for them."
+      },
+      "this.#member(host, \"prototype\", Reflect.get(host, \"prototype\"))": {
+        "files": {
+          "src/membrane.ts": 1
+        },
+        "why": "A proxy's shell function has its host function's prototype (wrapped), fixed when the host's is, so the proxy's invariants hold and a class reads as itself."
+      }
     }
   },
   "private": true,

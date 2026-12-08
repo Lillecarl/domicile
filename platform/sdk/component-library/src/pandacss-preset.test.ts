@@ -19,6 +19,21 @@ const PER_THEME = [
   "warning",
 ] as const;
 
+/**
+ * Colors components draw from tokens so a theme can change them, each with
+ * the value the components drew before it was a token.
+ */
+const COMPONENT_COLORS = {
+  accentTint: "color-mix(in oklab, {colors.accent} 16%, transparent)",
+  fillOverPhotoOn: "color-mix(in oklab, white 24%, transparent)",
+  fillSelected: "color-mix(in oklab, currentcolor 10%, transparent)",
+  fillSubtle: "color-mix(in oklab, currentcolor 5%, transparent)",
+  glass: "color-mix(in oklab, {colors.card} 62%, transparent)",
+  glassEdge: "color-mix(in oklab, {colors.foreground} 16%, transparent)",
+  glassSheen: "color-mix(in oklab, {colors.foreground} 40%, transparent)",
+  onPhotoInverse: "black",
+} as const;
+
 /** WCAG AA contrast for normal text. These colors are used for text. */
 const READABLE = 4.5;
 
@@ -49,6 +64,28 @@ describe("the domicile preset", () => {
   it("draws muted text legibly on a tile on a card, in either theme", () => {
     expect(mutedOnTile("_light")).toBeGreaterThanOrEqual(READABLE);
     expect(mutedOnTile("base")).toBeGreaterThanOrEqual(READABLE);
+  });
+
+  it("draws the components as before until a theme changes their tokens", () => {
+    expect(
+      Object.fromEntries(
+        Object.keys(COMPONENT_COLORS).map((name) => [name, defaultColor(name)]),
+      ),
+    ).toStrictEqual(COMPONENT_COLORS);
+    expect(at(at(at(tokenColors(), "glass"), "value"), "_light")).toBe(
+      "color-mix(in oklab, {colors.white} 86%, transparent)",
+    );
+    const extend = at(at(domicilePreset, "theme"), "extend");
+    const fontSize = (name: string): unknown =>
+      at(at(at(at(extend, "tokens"), "fontSizes"), name), "value");
+    expect(fontSize("overline")).toBe("0.6875rem");
+    expect(fontSize("badge")).toBe("0.5625rem");
+    expect(
+      at(
+        at(at(at(extend, "textStyles"), "panelOverline"), "value"),
+        "fontSize",
+      ),
+    ).toBe("overline");
   });
 
   it("names an easing and a duration for each spring", () => {
@@ -305,6 +342,12 @@ const withoutPanelColors = (): readonly string[] => {
 const faintOverWhite = (theme: Theme): number => {
   const panel = over("#000000", opacityOf("panelOverPhoto", theme), "#ffffff");
   return contrast(over("#ffffff", shareOf("textFaint"), panel), panel);
+};
+
+/** Color `name`'s value with no condition: the dark theme's. */
+const defaultColor = (name: string): unknown => {
+  const value = at(at(tokenColors(), name), "value");
+  return typeof value === "object" ? at(value, "base") : value;
 };
 
 /** A token's colors. */

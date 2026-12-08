@@ -530,6 +530,8 @@ typedef uint32_t DomicilePresentedFlags;
 //   configure  xdg_toplevel.configure — the page's layout box changed
 //   released   wl_buffer.release      — viz is done sampling a buffer, so the
 //                                       client may draw into it again
+//   returned   none                   — viz gave a buffer back; `released`
+//                                       follows once its GPU reads end
 //   frame_done wl_surface.frame       — viz took a frame and will take the next
 //   presented  wp_presentation_feedback — a frame reached the screen, or never
 //                                       will
@@ -769,6 +771,13 @@ typedef struct DomicileEngineCallbacks {
                           DomicilePresentedFlags flags,
                           int64_t draw_start_ns,
                           int64_t swap_end_ns);
+  // Viz gave `buffer` back, but its GPU may still be reading it: `released`
+  // follows once those reads end, which a busy GPU can put off. Until then
+  // the buffer is no longer viz's to keep, so a compositor stops timing how
+  // long viz holds it.
+  //
+  // An older engine never calls it.
+  void (*returned)(void* user_data, DomicileSurfaceId surface, uint64_t buffer);
 } DomicileEngineCallbacks;
 
 // Returns nonzero. Exists so a compositor can tell an engine that calls

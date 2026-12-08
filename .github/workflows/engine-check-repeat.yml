@@ -37,16 +37,20 @@ permissions:
 
 jobs:
   repeat:
-    # `crux-light` is a label set in cprussin/dotfiles:
+    # `crux-pr` is a label set in cprussin/dotfiles:
     # config/machines/crux/domicile-ci.nix.
-    runs-on: [self-hosted, crux-light]
+    #
+    # Every run, main's too, on the sandbox runners, which run as a user of
+    # their own: the checks are code no signature covers, and the trusted
+    # runners run as the person beside the trees main releases from.
+    runs-on: [self-hosted, crux-pr]
     timeout-minutes: 240
 
     env:
       CARD_OWNER: engine-check-repeat.yml run ${{ github.run_id }} attempt ${{ github.run_attempt }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Public repository: nothing on crux needs git's credentials.
           persist-credentials: false

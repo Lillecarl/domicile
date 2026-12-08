@@ -7,14 +7,14 @@ describe(shellBuild, () => {
   it("names the module shell.js by default", () => {
     expect(
       shellBuild({ entry: "src/index.tsx" }).build.rollupOptions.output,
-    ).toEqual({ entryFileNames: "shell.js" });
+    ).toEqual({ charset: "ascii", entryFileNames: "shell.js" });
   });
 
   it("names the module as asked", () => {
     expect(
       shellBuild({ entry: "src/index.tsx", fileName: "settings.js" }).build
         .rollupOptions.output,
-    ).toEqual({ entryFileNames: "settings.js" });
+    ).toEqual({ charset: "ascii", entryFileNames: "settings.js" });
   });
 
   // The CSS moves into the module, where a font file's relative URL would

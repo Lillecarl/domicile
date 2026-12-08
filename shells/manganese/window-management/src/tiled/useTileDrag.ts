@@ -125,7 +125,7 @@ export const useTileDrag = ({
         }
       };
       // Idempotent: one drag can get both a release and a cancel.
-      const ended = (end: (drag: Drag) => void) => () => {
+      const ended = (end: (drag: Drag) => void) => {
         const started = running.current;
         if (started !== undefined) {
           running.current = undefined;
@@ -133,8 +133,12 @@ export const useTileDrag = ({
           end(started);
         }
       };
-      const released = ended(dropped);
-      const canceled = ended(undone);
+      const released = () => {
+        ended(dropped);
+      };
+      const canceled = () => {
+        ended(undone);
+      };
       window.addEventListener("pointermove", moved);
       window.addEventListener("pointerup", released);
       window.addEventListener("pointercancel", canceled);

@@ -26,7 +26,7 @@ cp "$ROOT/platform/core/engine/scripts/check-latency.sh" \
   "$ROOT/platform/core/engine/scripts/lib-engine-guard.sh" \
   "$ROOT/platform/core/engine/scripts/lib-annotate.sh" \
   "$REPO/platform/core/engine/scripts/"
-cp "$ROOT/.github/scripts/engine-render-node-lock.sh" "$REPO/.github/scripts/"
+cp "$ROOT/.github/scripts/engine-render-node-lock.sh" "$ROOT/.github/scripts/crux-lock-lib.sh" "$REPO/.github/scripts/"
 cat >"$REPO/platform/core/engine/scripts/under-wayland.sh" <<STUB
 #!/usr/bin/env bash
 echo "latency is waiting on a browser"
@@ -37,7 +37,7 @@ chmod +x "$REPO/platform/core/engine/scripts/under-wayland.sh"
 
 started="$(date +%s)"
 DOMICILE_CHROMIUM="$WORK/chromium" DOMICILE_ENGINE_CHECK_TIMEOUT=2 \
-  DOMICILE_RENDER_NODE_LOCK="$WORK/card" DOMICILE_RENDER_NODE_NOISE="$WORK/noise" \
+  DOMICILE_RENDER_NODE_LOCK="$WORK/card" \
   CARD_OWNER=engine-run-9 \
   timeout 60 "$REPO/platform/core/engine/scripts/check-latency.sh" >"$WORK/out" 2>&1
 status=$?
@@ -55,9 +55,10 @@ child="$(cat "$WORK/child.pid" 2>/dev/null)"
 [ -n "$child" ] && case "$(ps -o stat= -p "$child")" in (''|Z*) true ;; (*) false ;; esac &&
   ok "what it started is killed with it" ||
   fail "what it started is killed with it" "pid '$child' is alive"
-[ ! -e "$WORK/card" ] &&
+# A flock, so dropped means nobody holds it.
+flock -n "$WORK/card" true &&
   ok "and the card is dropped for the next run" ||
-  fail "and the card is dropped for the next run" "$(cat "$WORK/card/owner" 2>/dev/null)"
+  fail "and the card is dropped for the next run" "$(cat "$WORK/$(id -un)/card.holder" 2>/dev/null)"
 
 [ "$FAILED" -eq 0 ] && { echo "all ok"; exit 0; }
 echo "$FAILED failed"; exit 1

@@ -622,6 +622,9 @@ class Surface : public mojom::SurfaceObserver,
               std::move(resource.shared_image_export_result));
       switch (holds_.Returned(buffer, resource.count, read_done)) {
         case SurfaceHolds::Return::kRelease:
+          queue_->Push({.type = EngineEvent::Type::kReturned,
+                        .surface = id_,
+                        .buffer = buffer});
           ReleaseOnceRead(buffer, std::move(read_done));
           break;
         case SurfaceHolds::Return::kDestroy:
@@ -1443,6 +1446,12 @@ struct DomicileEngine {
                                       event.why.c_str());
           } else if (callbacks_.capture_ended) {
             callbacks_.capture_ended(callbacks_.user_data, event.capture);
+          }
+          break;
+        case domicile::EngineEvent::Type::kReturned:
+          if (callbacks_.returned) {
+            callbacks_.returned(callbacks_.user_data, event.surface,
+                                event.buffer);
           }
           break;
         case domicile::EngineEvent::Type::kShowing:

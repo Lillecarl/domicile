@@ -1361,6 +1361,19 @@ export type DomicileHost = {
    */
   reopenBrowserWindow(id: string, profile: string): void;
   /**
+   * Opens window `id` again, as a browser's reopen closed tab does, for one
+   * closed since the engine started: a new window, with a new id, in the
+   * profile, partition and app it was in, given its back and forward list as
+   * addresses and titles and loading the entry it was at. It appears in the
+   * next `browserwindowschanged`. Resolves its id, or "" for a window the
+   * engine kept nothing of: one never closed or reopened already, one of the
+   * oldest closed past the 25 it keeps, a private window, an extension's
+   * popup window, a DevTools window, an Electron app's or app module's
+   * window, and one that never showed a page. Throws TypeError for an empty
+   * id.
+   */
+  restoreClosedBrowserWindow(id: string): Promise<string>;
+  /**
    * The browser profile `url` opens in: the most specific of the config's
    * `browser.sites` that matches it, else the default profile. The engine
    * routes every new window and every page the user takes to another site

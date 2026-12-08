@@ -94,8 +94,7 @@ export const GroupWell = ({
  */
 const wellStyles = cva({
   base: {
-    backgroundColor:
-      "color-mix(in oklab, {colors.foreground} 14%, {colors.background})",
+    backgroundColor: "tabWell",
     // Longhands, as for `edgeStyles`.
     borderBlockEndWidth: "1px",
     borderBlockStartWidth: 0,
@@ -110,10 +109,7 @@ const wellStyles = cva({
     // As its strip's open tab draws it. See `TabStrip`.
     nested: {
       false: { borderColor: "borderStrong" },
-      true: {
-        borderColor:
-          "color-mix(in oklab, {colors.foreground} 40%, {colors.background})",
-      },
+      true: { borderColor: "tabEdgeNested" },
     },
   },
 });

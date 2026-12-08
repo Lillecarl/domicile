@@ -97,7 +97,8 @@ On a pull request that changes the series, `engine.yml`:
   Red after that is a real failure.
 - Force-pushing over the written-back commit is safe. The next run finds the
   release already published, skips the build, and writes the same file.
-- `engine-release.yml` also publishes on an `engine-v*` tag.
+- `engine-release.yml` never runs on a pushed tag: its build runs on a trusted
+  crux runner, which takes only main's own runs.
 
 ## The official repin
 

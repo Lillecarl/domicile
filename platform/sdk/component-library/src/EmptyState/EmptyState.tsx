@@ -143,7 +143,7 @@ const titleStyles = cva({
 // Narrower than a panel, and balanced, so a hint wraps to two even lines.
 const hintStyles = css({
   color: "textSoft",
-  maxInlineSize: "15rem",
+  maxInlineSize: 60,
   textStyle: "panelDetail",
   textWrap: "balance",
 });

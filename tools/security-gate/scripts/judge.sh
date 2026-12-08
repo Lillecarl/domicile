@@ -9,6 +9,9 @@
 # here: it moved while it was read, or main moved since this run started
 # (the run for main's new tip judges it).
 #
+# The line also names the newest comment read, so a post can tell a
+# signature that came after it (scripts/post.sh).
+#
 # Environment: GITHUB_REPOSITORY, GITHUB_SHA (main's tip, this checkout),
 # GITHUB_STEP_SUMMARY, GH_TOKEN (GITHUB_TOKEN), DEFAULT_BRANCH, KEY (the
 # approvers' key fingerprint).
@@ -40,6 +43,7 @@ if [ "$base_ref" = "$DEFAULT_BRANCH" ] && [ "$base" != "$GITHUB_SHA" ]; then
   exit 1
 fi
 gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments" > "$work/comments.json"
+comment="$(jq '[.[][].id] | max // 0' "$work/comments.json")"
 # The run of write-backs at the head, newest first: commits Write back
 # pushed (writeback.yml), by the stamp only the gate's app can post. It ends
 # at the first commit without one.
@@ -74,5 +78,5 @@ else
     --summary "$GITHUB_STEP_SUMMARY")"
 fi
 jq -cn --argjson number "$PR" --arg base "$base" --arg head "$head" \
-  --arg target "$base_ref" --arg verdict "$verdict" \
-  '{number: $number, base: $base, head: $head, target: $target, verdict: $verdict}'
+  --arg target "$base_ref" --arg verdict "$verdict" --argjson comment "$comment" \
+  '{number: $number, base: $base, head: $head, target: $target, verdict: $verdict, comment: $comment}'

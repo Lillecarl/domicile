@@ -188,6 +188,7 @@ every TS file you write or modify.
 
 | Doc | Load when |
 |---|---|
+| [/docs/guidelines/NIX.md](/docs/guidelines/NIX.md) | You add or change a `.nix` file. Nix only for the flake, `distro/`'s modules and package derivations; elsewhere sparingly. Test logic and embedded code go in plain files. |
 | [/docs/PACKAGE-POLICY.md](/docs/PACKAGE-POLICY.md) | You add or change an entry in a package's `package.json` `policy`, or code that needs one. Keep it as narrow as the code truly needs, and rewrite code rather than widen a policy. |
 | [/docs/guidelines/LOGGING.md](/docs/guidelines/LOGGING.md) | You add, change or remove a log line, or write to stderr or the console. Quiet by default, a level and subsystem on every line, which logger each part uses, and what may print bare. |
 | [/docs/guidelines/RUST.md](/docs/guidelines/RUST.md) | You modify any crate in the cargo workspace (the `domicile-*` crates under `platform/`, `tools/testing/chrome` and `tools/testing/client`). Workspace layout and the `default-members` split, required checks (`fmt`, `clippy -D warnings`, `test`), and the protocol crate's contract with the chrome SDK. |
@@ -294,6 +295,7 @@ How to use, configure and debug Domicile. No authority level.
 | [/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md](/shells/manganese/window-management/docs/WINDOW-MANAGEMENT.md) | Layout tree, screens and workspaces, focus, pointer warping, dragging, title bars, animations. |
 | [/shells/manganese/window-management/docs/FOCUS-INTERNALS.md](/shells/manganese/window-management/docs/FOCUS-INTERNALS.md) | How pointer warping, browser-window focus and modifier drags over clients work. |
 | [/shells/manganese/window-management/docs/KEYS.md](/shells/manganese/window-management/docs/KEYS.md) | Default bindings, resize mode, commands, keysym rules, a sample config, differences from sway. |
+| [/shells/manganese/shell/docs/TOKENS.md](/shells/manganese/shell/docs/TOKENS.md) | Every token the `theme` option can override, with its value in each condition. Generated: `bun shells/manganese/shell/tests/tokens-doc.ts`. |
 | [/shells/manganese/shell/docs/TOP-BAR.md](/shells/manganese/shell/docs/TOP-BAR.md) | The `bar` option and its items: workspaces, clock, network, Bluetooth, battery, brightness, volume, notifications, tray. |
 | [/shells/manganese/shell/docs/HOST-READOUTS.md](/shells/manganese/shell/docs/HOST-READOUTS.md) | How backlight and audio are read for the top bar. |
 | [/shells/manganese/shell/docs/CUSTOM-BAR-ITEMS.md](/shells/manganese/shell/docs/CUSTOM-BAR-ITEMS.md) | Styling custom bar items. |

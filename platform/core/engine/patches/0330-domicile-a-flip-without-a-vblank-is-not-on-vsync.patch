@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a flip without a vblank is not on vsync
+
+A driver without vblank interrupts (virtio-gpu before Linux 6.19,
+simpledrm) sends each page flip event as its flip lands: sequence 0 and
+the time it landed. PageFlipRequest still marked its feedback kVSync, so
+SkiaOutputSurfaceImpl re-phased viz's begin frame source to every flip,
+as with a variable refresh rate (0215). Each frame's interval grew by
+the time the last one took to land: an animated page ran at 68 fps on a
+75 Hz virtio-gpu output in the crux benchmark, below every other
+desktop.
+
+- PageFlipRequest::Signal drops kVSync when any of its events carries
+  sequence 0. A driver with vblank interrupts counts from 1. The
+  feedback keeps kHWClock and kHWCompletion, and viz ticks at the
+  mode's refresh interval.
+- FakeDrmDevice::RunCallbacks gives each event the next vblank
+  sequence, from 1, or 0 after set_has_vblank(false).
+- DrmPageFlipTimeoutTest covers a flip without a vblank.
+
+Verified: not built. This repository cannot build Chromium; the engine
+job builds it on `crux`.
+---
+ ui/ozone/platform/drm/gpu/fake_drm_device.cc   |  3 ++-
+ ui/ozone/platform/drm/gpu/fake_drm_device.h    | 10 ++++++++++
+ ui/ozone/platform/drm/gpu/page_flip_request.cc |  9 ++++++++-
+ ui/ozone/platform/drm/gpu/page_flip_request.h  |  6 ++++--
+ 4 files changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/ui/ozone/platform/drm/gpu/fake_drm_device.cc b/ui/ozone/platform/drm/gpu/fake_drm_device.cc
+index 247f69e..98298a0 100644
+--- a/ui/ozone/platform/drm/gpu/fake_drm_device.cc
++++ b/ui/ozone/platform/drm/gpu/fake_drm_device.cc
+@@ -1007,7 +1007,8 @@ void FakeDrmDevice::RunCallbacks() {
+   while (!callbacks_.empty()) {
+     PageFlipCallback callback = std::move(callbacks_.front());
+     callbacks_.pop();
+-    std::move(callback).Run(0, base::TimeTicks());
++    std::move(callback).Run(has_vblank_ ? ++vblank_sequence_ : 0,
++                            base::TimeTicks());
+   }
+ }
+ 
+diff --git a/ui/ozone/platform/drm/gpu/fake_drm_device.h b/ui/ozone/platform/drm/gpu/fake_drm_device.h
+index 81fb3e1..f277972 100644
+--- a/ui/ozone/platform/drm/gpu/fake_drm_device.h
++++ b/ui/ozone/platform/drm/gpu/fake_drm_device.h
+@@ -297,8 +297,15 @@ class FakeDrmDevice : public DrmDevice {
+   // current thread has an IO message pump.
+   void StartPageFlipWatcherForTesting() { StartPageFlipWatcher(); }
+ 
++  // DOMICILE: each event carries the CRTC's next vblank sequence, from 1, as
++  // a driver with vblank interrupts gives it, or 0 after
++  // `set_has_vblank(false)`, as one without them gives it.
+   void RunCallbacks();
+ 
++  // DOMICILE: whether page flip events come from vblank interrupts. A driver
++  // without them (virtio-gpu, simpledrm) sends each event as its flip lands.
++  void set_has_vblank(bool has_vblank) { has_vblank_ = has_vblank; }
++
+   // Add a `property.id` to `object_id`, and set its value to `property.value`.
+   // This can only be called before InitializeState.
+   void AddProperty(uint32_t object_id, const DrmWrapper::Property& property);
+@@ -514,6 +521,9 @@ class FakeDrmDevice : public DrmDevice {
+   std::map<uint64_t, uint64_t> capabilities_;
+ 
+   base::queue<PageFlipRequest::PageFlipCallback> callbacks_;
++  // DOMICILE: see `RunCallbacks`.
++  bool has_vblank_ = true;
++  uint32_t vblank_sequence_ = 0;
+ 
+   FakeDrmState drm_state_;
+ 
+diff --git a/ui/ozone/platform/drm/gpu/page_flip_request.cc b/ui/ozone/platform/drm/gpu/page_flip_request.cc
+index 868ba62..4e9c89d 100644
+--- a/ui/ozone/platform/drm/gpu/page_flip_request.cc
++++ b/ui/ozone/platform/drm/gpu/page_flip_request.cc
+@@ -28,13 +28,20 @@ PageFlipRequest::PageFlipCallback PageFlipRequest::AddPageFlip() {
+ }
+ 
+ void PageFlipRequest::Signal(unsigned int frame, base::TimeTicks timestamp) {
++  // DOMICILE: a driver without vblank interrupts (virtio-gpu, simpledrm) sends
++  // each event as its flip lands, with sequence 0 and the time it landed.
++  // That is no vsync either; see the constructor.
++  if (frame == 0) {
++    on_vsync_ = false;
++  }
+   if (--page_flip_count_ != 0 || callback_.is_null())
+     return;
+ 
+   // For Ozone DRM, the page flip is aligned with VSYNC, and the timestamp is
+   // provided by kernel DRM driver (kHWClock) and the buffer has been presented
+   // on the screen (kHWCompletion).
+-  // DOMICILE: not with a variable refresh rate; see the constructor.
++  // DOMICILE: not with a variable refresh rate or without vblank
++  // interrupts; see the constructor and above.
+   const uint32_t kFlags = (on_vsync_ ? gfx::PresentationFeedback::Flags::kVSync
+                                      : 0u) |
+                           gfx::PresentationFeedback::Flags::kHWClock |
+diff --git a/ui/ozone/platform/drm/gpu/page_flip_request.h b/ui/ozone/platform/drm/gpu/page_flip_request.h
+index f3dbb8e..392ffbe 100644
+--- a/ui/ozone/platform/drm/gpu/page_flip_request.h
++++ b/ui/ozone/platform/drm/gpu/page_flip_request.h
+@@ -24,7 +24,9 @@ class PageFlipRequest : public base::RefCounted<PageFlipRequest> {
+   // refresh rate, which scans out when the flip lands rather than on a fixed
+   // vsync grid. Its feedback then carries no `kVSync`, so viz keeps ticking at
+   // `refresh_interval` instead of re-phasing to each flip, which would stretch
+-  // every frame by the time it took to draw.
++  // every frame by the time it took to draw. A flip whose event carries no
++  // vblank sequence is not on vsync either: its driver has no vblank
++  // interrupts, and the event's time is when the flip landed.
+   explicit PageFlipRequest(const base::TimeDelta& refresh_interval,
+                            bool on_vsync = true);
+ 
+@@ -63,7 +65,7 @@ class PageFlipRequest : public base::RefCounted<PageFlipRequest> {
+   PresentationOnceCallback callback_;
+   int page_flip_count_ = 0;
+   const base::TimeDelta refresh_interval_;
+-  const bool on_vsync_;
++  bool on_vsync_;
+ };
+ 
+ }  // namespace ui
+-- 
+2.43.0
+

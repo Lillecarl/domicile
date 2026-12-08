@@ -37,12 +37,16 @@ export const TabEdge = ({ depth, frame, motion, rect, tab }: Props) => (
   />
 );
 
-// Timed as the contents are in `movingStyles`, in the same longhands.
+// Timed as the contents are in `movingStyles`, in the same longhands. Rounded
+// at the bottom like a window, and at the top as the open tab's bottom
+// corners above it, `tabBottom`.
 const edgeStyles = cva({
   base: {
     animationFillMode: "both",
     borderEndEndRadius: "lg",
     borderEndStartRadius: "lg",
+    borderStartEndRadius: "tabBottom",
+    borderStartStartRadius: "tabBottom",
     boxShadow:
       "var(--tab-edge, 0 0 0 1px {colors.borderStrong}, {shadows.lifted})",
     pointerEvents: "none",

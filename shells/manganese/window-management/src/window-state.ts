@@ -17,15 +17,24 @@ import type { Float } from "./floating/float";
 import { floatHolds, limitedTo, movedTo } from "./floating/float";
 import type { MediaKey } from "./keyboard/media-key";
 import type { Popup } from "./popup";
+import type { ClosedWindow, Reopening, Slot } from "./recently-closed";
+import {
+  closedWindowOf,
+  passedOver,
+  remembered,
+  reopenedIn,
+} from "./recently-closed";
 import type { Rect } from "./rect";
 import { SURFACE_TUCK, TITLE_BAR } from "./rect";
 import { readingOrder } from "./screens/reading-order";
 import type { PlacedScreen } from "./screens/screen-toward";
 import { screenToward } from "./screens/screen-toward";
 import { Beside } from "./tree/drop";
+import type { HeldTabs } from "./tree/frames";
 import type { Layout } from "./tree/node";
 import { windowsIn } from "./tree/node";
 import type { NodeRef } from "./tree/path";
+import { pathTo } from "./tree/path";
 import type { ClientWindow, ShellWindow, SizeLimit } from "./window";
 import {
   appWindowId,
@@ -160,12 +169,13 @@ export type WindowState = {
    */
   focusedId: string | undefined;
   /**
-   * Whether the compositor has named a window with the keyboard yet.
+   * Whether the replay to a newly bound page has ended.
    *
-   * The first window it names ends the replay to a newly bound page, and says
-   * where the user was typing, so the shell follows it. Later reports answer
-   * the shell's own asks. Following one that lands late would undo a newer
-   * choice, such as a window opened from the launcher.
+   * The compositor's first word about the keyboard ends it and says where the
+   * user was typing, so the shell follows it. That holds when it names the
+   * chrome too, as on a fresh session. Later reports answer the shell's own
+   * asks. Following one that lands late would undo a newer choice, such as a
+   * window opened from the launcher or a workspace switched to.
    */
   replayed: boolean;
   /**
@@ -237,6 +247,16 @@ export type WindowState = {
   /** The scratchpad windows, next to show first. */
   scratchpad: readonly string[];
   /**
+   * The windows closed lately, newest first, for `reopen`. See
+   * `recently-closed.ts`.
+   */
+  closed: readonly ClosedWindow[];
+  /**
+   * The windows `reopen` brought back that have yet to open, to put back
+   * where they closed from when they do.
+   */
+  reopening: readonly Reopening[];
+  /**
    * The windows of apps that run in the background, such as an inbox's. Each
    * opens hidden, shows when it asks to be in front, and hides when closed,
    * so its page keeps running.
@@ -252,6 +272,7 @@ export const NO_WINDOWS: WindowState = {
   agentWorkspaces: {},
   background: [],
   clipboardOpen: false,
+  closed: [],
   draggingId: undefined,
   focused: UNDESCRIBED_SCREEN,
   focusedId: undefined,
@@ -265,6 +286,7 @@ export const NO_WINDOWS: WindowState = {
   popups: [],
   pressed: 0,
   previous: undefined,
+  reopening: [],
   replayed: false,
   scratchpad: [],
   screens: [{ box: NOWHERE, current: "1", name: UNDESCRIBED_SCREEN }],
@@ -317,6 +339,43 @@ export const workspacesOn = (
   { homes }: Pick<WindowState, "homes">,
   screen: string,
 ): readonly string[] => WORKSPACES.filter((name) => homes[name] === screen);
+
+/** A window's title, as a workspace's card in the bar lists it. */
+export type ListedTitle = {
+  /** The window's id. */
+  id: string;
+  /**
+   * Whether it is a private browser window's, which an agent's screenshot
+   * blacks out.
+   */
+  isPrivate: boolean;
+  title: string;
+};
+
+/**
+ * The titles of each workspace's windows, by workspace name: the tiled ones,
+ * then the floating ones, as {@link windowsOn} orders them. A workspace's
+ * card in the bar lists them.
+ */
+export const titlesByWorkspace = (
+  state: Pick<WindowState, "windows" | "workspaces">,
+): Readonly<Partial<Record<string, readonly ListedTitle[]>>> =>
+  Object.fromEntries(
+    state.workspaces.map((workspace) => [
+      workspace.name,
+      windowsOn(workspace).flatMap((id) => {
+        const window = state.windows.find((found) => found.id === id);
+        return window === undefined ? [] : [listedTitle(window)];
+      }),
+    ]),
+  );
+
+/** `window`'s title, as a workspace's card lists it. */
+const listedTitle = (window: ShellWindow): ListedTitle => ({
+  id: window.id,
+  isPrivate: window.kind === WindowKind.Browser && window.isPrivate,
+  title: window.title,
+});
 
 /** The workspace called `name`. Throws for an unknown name. */
 export const workspaceNamed = (
@@ -488,6 +547,7 @@ export enum WindowActionKind {
   MediaKeyPressed,
   ModeSet,
   ModeSwapped,
+  NewTabRun,
   NewTabPressed,
   NightLightToggled,
   NotificationsCleared,
@@ -501,6 +561,9 @@ export enum WindowActionKind {
   PageFullscreened,
   ParentFocused,
   PopupPlaced,
+  ReopenExpired,
+  ReopenStarted,
+  ReopenTaken,
   ScratchpadBrought,
   ScratchpadDismissed,
   ScratchpadHidden,
@@ -511,6 +574,7 @@ export enum WindowActionKind {
   ShortcutsInhibitorSwitched,
   SplitToggled,
   TabDropped,
+  TabStripLeft,
   TabSubgrouped,
   TerminalOpened,
   VirtualMonitorAdded,
@@ -529,6 +593,7 @@ export enum WindowActionKind {
   WindowKilled,
   WindowMoved,
   WindowMovedToWorkspace,
+  WindowReopened,
   WindowResized,
   WindowSelected,
   WindowSentToScratchpad,
@@ -790,9 +855,12 @@ export const WindowAction = {
    * The compositor moved keyboard focus. `undefined` means the chrome has it.
    *
    * Also reports focus changes the shell did not request, such as clicks.
+   * `heard` is false for focus read at mount, which may predate the
+   * compositor's first word, so it ends the replay only by naming a window.
    */
-  FocusChanged: (appId: string | undefined) => ({
+  FocusChanged: (appId: string | undefined, heard = true) => ({
     appId,
+    heard,
     kind: WindowActionKind.FocusChanged as const,
   }),
 
@@ -823,10 +891,13 @@ export const WindowAction = {
 
   /**
    * The user closed group `group` from its tab, which closes every window in
-   * it. A request only, as {@link WindowAction.WindowClosed} is.
+   * it. A request only, as {@link WindowAction.WindowClosed} is. `held` is the
+   * tab strip the close holds the tab widths of, if any (see
+   * `heldOnGroupClose`).
    */
-  GroupClosed: (group: NodeRef) => ({
+  GroupClosed: (group: NodeRef, held: HeldTabs | undefined) => ({
     group,
+    held,
     kind: WindowActionKind.GroupClosed as const,
   }),
 
@@ -944,14 +1015,25 @@ export const WindowAction = {
   /** `focus mode_toggle`: switch focus between floating and tiled windows. */
   ModeSwapped: () => ({ kind: WindowActionKind.ModeSwapped as const }),
 
+  NewTabPressed: (id: string) => ({
+    id,
+    kind: WindowActionKind.NewTabPressed as const,
+  }),
+
   /**
    * The new-tab button at the end of the strip that holds tab `id`. Focuses
    * the strip's open tab, so the window launched opens beside it, and opens
    * the launcher.
    */
-  NewTabPressed: (id: string) => ({
+  /**
+   * A control on the strip that holds tab `id` ran `domicile <args>`, such as
+   * `open <url>`. Focuses the strip's open tab, so a window the command opens
+   * joins the strip beside it. `useWindows` runs it.
+   */
+  NewTabRun: (id: string, args: readonly string[]) => ({
+    args,
     id,
-    kind: WindowActionKind.NewTabPressed as const,
+    kind: WindowActionKind.NewTabRun as const,
   }),
 
   /** `night-light`. The shell turns the night light on or off. */
@@ -1019,6 +1101,34 @@ export const WindowAction = {
   PopupPlaced: (popup: Popup) => ({
     kind: WindowActionKind.PopupPlaced as const,
     popup,
+  }),
+
+  /**
+   * `reopening` waited longer than `REOPEN_WAIT_MS` (`recently-closed.ts`): its app opened no
+   * new window, as one that only raises the one it has, or failed to start.
+   * Stop waiting, so a window of that app opened later stays where it opens.
+   */
+  ReopenExpired: (reopening: Reopening) => ({
+    kind: WindowActionKind.ReopenExpired as const,
+    reopening,
+  }),
+
+  /**
+   * The window `reopen` took is on its way: put it back where it closed from
+   * once it opens.
+   */
+  ReopenStarted: (reopening: Reopening) => ({
+    kind: WindowActionKind.ReopenStarted as const,
+    reopening,
+  }),
+
+  /**
+   * `reopen` is bringing back `closed`, one of `WindowState.closed`, so the
+   * next takes the one after.
+   */
+  ReopenTaken: (closed: ClosedWindow) => ({
+    closed,
+    kind: WindowActionKind.ReopenTaken as const,
   }),
 
   /** `scratchpad bring`: `scratchpad show` that never hides. */
@@ -1095,6 +1205,12 @@ export const WindowAction = {
     url,
   }),
 
+  /**
+   * The pointer left the tab strip a close held the tab widths of (see
+   * `useHeldTabs`), so its tabs share it out again.
+   */
+  TabStripLeft: () => ({ kind: WindowActionKind.TabStripLeft as const }),
+
   /** `group`: turns the focused tab into a group of its own. */
   TabSubgrouped: () => ({ kind: WindowActionKind.TabSubgrouped as const }),
 
@@ -1132,8 +1248,12 @@ export const WindowAction = {
     kind: WindowActionKind.WindowBarPressed as const,
   }),
 
-  /** The user closed a window from its title bar. */
-  WindowClosed: (id: string) => ({
+  /**
+   * The user closed a window from its title bar. `held` is the tab strip the
+   * close holds the tab widths of, if any (see `heldOnClose`).
+   */
+  WindowClosed: (id: string, held: HeldTabs | undefined) => ({
+    held,
     id,
     kind: WindowActionKind.WindowClosed as const,
   }),
@@ -1248,6 +1368,13 @@ export const WindowAction = {
   }),
 
   /**
+   * `reopen`: bring back the window closed last, the first of `closed`.
+   * `useWindows` takes it (`ReopenTaken`), asks the engine or starts the app,
+   * and says `ReopenStarted`; or takes the next when that one can't come back.
+   */
+  WindowReopened: () => ({ kind: WindowActionKind.WindowReopened as const }),
+
+  /**
    * The user resized a floating window by a corner, which can also move it.
    */
   WindowResized: (id: string, box: Rect) => ({
@@ -1352,7 +1479,12 @@ export const reduceWindows = (
   isShutInOverview(state, action)
     ? state
     : aimForgotten(
-        rehomed(limited(state, regrouped(reduceAction(state, action)))),
+        rehomed(
+          limited(
+            state,
+            regrouped(placedReopened(reduceAction(state, action))),
+          ),
+        ),
       );
 
 /**
@@ -1385,6 +1517,7 @@ const SHUT_IN_OVERVIEW: ReadonlySet<WindowActionKind> = new Set([
   WindowActionKind.TabSubgrouped,
   WindowActionKind.WindowGrown,
   WindowActionKind.WindowKilled,
+  WindowActionKind.WindowReopened,
   WindowActionKind.WindowSentToScratchpad,
   WindowActionKind.WindowSentToWorkspace,
   WindowActionKind.WindowStepped,
@@ -1620,11 +1753,13 @@ const reduceAction = (
         action.appId === undefined ? undefined : appWindowId(action.appId);
       // Return the same object when unchanged so React skips re-rendering.
       // A newly connected chrome is told the current holder, usually a no-op.
-      if (focusedId === state.focusedId) {
+      if (focusedId === state.focusedId && (state.replayed || !action.heard)) {
         return state;
+      } else if (state.replayed) {
+        return { ...state, focusedId };
       } else {
-        const told = { ...state, focusedId };
-        return state.replayed ? told : followFocus(told, focusedId);
+        const followed = followFocus({ ...state, focusedId }, focusedId);
+        return action.heard ? { ...followed, replayed: true } : followed;
       }
     }
     case WindowActionKind.FocusRequested: {
@@ -1640,7 +1775,10 @@ const reduceAction = (
     }
     // A request only, but for a background app's windows; see `WindowClosed`.
     case WindowActionKind.GroupClosed: {
-      return hideBackground(state, windowsInGroup(state, action.group));
+      return hideBackground(
+        tabsHeld(state, action.group.id, action.held),
+        windowsInGroup(state, action.group),
+      );
     }
     case WindowActionKind.GroupDroppedOn: {
       return dropNode(
@@ -1706,6 +1844,12 @@ const reduceAction = (
         ...state,
         launcherOpen: false,
         newTabAt: { edge: action.edge, target: action.target },
+      };
+    }
+    case WindowActionKind.NewTabRun: {
+      return {
+        ...reachWindow(state, openTabBeside(state, action.id)),
+        launcherOpen: false,
       };
     }
     case WindowActionKind.NewTabPressed: {
@@ -1806,6 +1950,9 @@ const reduceAction = (
     case WindowActionKind.SplitToggled: {
       return onCurrent(state, splitFlipped);
     }
+    case WindowActionKind.TabStripLeft: {
+      return heldTabsLetGo(state);
+    }
     case WindowActionKind.TabSubgrouped: {
       return onCurrent(state, tabSubgrouped);
     }
@@ -1820,6 +1967,29 @@ const reduceAction = (
     case WindowActionKind.TerminalOpened: {
       // `useWindows` launches it; the host announces its window.
       return state;
+    }
+    case WindowActionKind.WindowReopened: {
+      // `useWindows` brings it back and says what it took.
+      return state;
+    }
+    case WindowActionKind.ReopenTaken: {
+      return {
+        ...state,
+        closed: state.closed.filter((kept) => kept !== action.closed),
+      };
+    }
+    case WindowActionKind.ReopenStarted: {
+      return { ...state, reopening: [...state.reopening, action.reopening] };
+    }
+    case WindowActionKind.ReopenExpired: {
+      return {
+        ...state,
+        // By its slot, which a wait keeps when another's window is added to
+        // its `open` (`passedOver`).
+        reopening: state.reopening.filter(
+          (kept) => kept.slot !== action.reopening.slot,
+        ),
+      };
     }
     case WindowActionKind.MediaKeyPressed:
     case WindowActionKind.NotificationsToggled:
@@ -1842,7 +2012,9 @@ const reduceAction = (
     // A request only: `useWindows` asks the window to close, and the host's
     // or engine's report removes it. A background app's window hides now.
     case WindowActionKind.WindowClosed: {
-      return hideBackground(state, [action.id]);
+      return hideBackground(tabsHeld(state, action.id, action.held), [
+        action.id,
+      ]);
     }
     case WindowActionKind.WindowDropped: {
       return { ...state, draggingId: undefined };
@@ -2419,6 +2591,32 @@ const showBackground = (state: WindowState, id: string): WindowState =>
     ? onCurrent(state, (workspace) => opened(workspace, id))
     : state;
 
+// Holds the tab widths of strip `held`, on the workspace holding window `id`,
+// until the pointer leaves it, in place of any older hold, since `useHeldTabs`
+// watches one strip. See `HeldTabs`.
+const tabsHeld = (
+  state: WindowState,
+  id: string,
+  held: HeldTabs | undefined,
+): WindowState =>
+  held === undefined
+    ? state
+    : onWorkspaceWith(heldTabsLetGo(state), id, (workspace) => ({
+        ...workspace,
+        heldTabs: held,
+      }));
+
+// Lets go of every held tab strip, so its tabs share it out again. See
+// `HeldTabs`.
+const heldTabsLetGo = (state: WindowState): WindowState => ({
+  ...state,
+  workspaces: state.workspaces.map((workspace) =>
+    workspace.heldTabs === undefined
+      ? workspace
+      : { ...workspace, heldTabs: undefined },
+  ),
+});
+
 // Takes each background window of `ids` off its workspace, keeping it, so its
 // page keeps running. Other windows close when the host or engine says so.
 const hideBackground = (
@@ -2443,6 +2641,7 @@ const hideBackground = (
 const closeWindow = (state: WindowState, id: string): WindowState => ({
   ...state,
   background: state.background.filter((kept) => kept !== id),
+  closed: rememberedClosing(state, id),
   draggingId: state.draggingId === id ? undefined : state.draggingId,
   scratchpad: state.scratchpad.filter((hidden) => hidden !== id),
   windows: state.windows.filter((window) => window.id !== id),
@@ -2450,6 +2649,89 @@ const closeWindow = (state: WindowState, id: string): WindowState => ({
     holds(workspace, id) ? closed(workspace, id) : workspace,
   ),
 });
+
+// The closed windows with window `id`, closing now, as the newest. A
+// background app's window only hides, so it is no closed window.
+const rememberedClosing = (
+  state: WindowState,
+  id: string,
+): readonly ClosedWindow[] => {
+  const window = windowOf(state, id);
+  const closed =
+    window === undefined || state.background.includes(id)
+      ? undefined
+      : closedWindowOf(window, workspaceHolding(state, id));
+  return closed === undefined ? state.closed : remembered(state.closed, closed);
+};
+
+// Puts each window `reopen` brought back that has opened where it closed
+// from, one wait at a time: the window one wait takes is no other's, so two
+// windows of one app reopened at once go back one each. The same object while
+// none has.
+const placedReopened = (state: WindowState): WindowState => {
+  const placed = state.reopening.flatMap((reopening) => {
+    const id = reopenedIn(reopening, state.windows);
+    return id === undefined || workspaceHolding(state, id) === undefined
+      ? []
+      : [{ id, reopening }];
+  })[0];
+  return placed === undefined
+    ? state
+    : placedReopened(
+        putBack(
+          {
+            ...state,
+            reopening: state.reopening.flatMap((kept) =>
+              kept === placed.reopening ? [] : [passedOver(kept, placed.id)],
+            ),
+          },
+          placed.id,
+          placed.reopening.slot,
+        ),
+      );
+};
+
+// Moves window `id` to the workspace of `slot`, beside its neighbor there if
+// that is still tiled there, and focuses it.
+const putBack = (
+  state: WindowState,
+  id: string,
+  { neighbor, workspace }: Slot,
+): WindowState => {
+  const shown = reachWindow(
+    workspace === undefined ? state : moveToWorkspace(state, id, workspace),
+    id,
+  );
+  return neighbor === undefined || !tiledBeside(shown, id, neighbor.target)
+    ? shown
+    : reachWindow(
+        dropNode(
+          shown,
+          { id, up: 0 },
+          neighbor.target,
+          neighbor.edge,
+          Beside.InStrip,
+        ),
+        id,
+      );
+};
+
+// Whether window `id` and the node `target` names are both tiled on `id`'s
+// workspace.
+const tiledBeside = (
+  state: WindowState,
+  id: string,
+  target: NodeRef,
+): boolean => {
+  const root = workspaceHolding(state, id)?.tiling.root;
+  const path = root === undefined ? undefined : pathTo(root, target.id);
+  return (
+    root !== undefined &&
+    pathTo(root, id) !== undefined &&
+    path !== undefined &&
+    path.length >= target.up
+  );
+};
 
 // Grants window `id`'s request for the keyboard, showing it if hidden.
 //
@@ -2467,7 +2749,8 @@ const grantFocus = (state: WindowState, id: string): WindowState => {
 // Follows compositor focus to its window and that window's workspace, so the
 // user can see where they are typing, and ends the replay (see
 // `WindowState.replayed`). Focus on the chrome or an unknown window keeps the
-// current focus, since a stale value beats `undefined`.
+// current focus, since a stale value beats `undefined`, and leaves ending the
+// replay to the caller.
 const followFocus = (
   state: WindowState,
   focusedId: string | undefined,

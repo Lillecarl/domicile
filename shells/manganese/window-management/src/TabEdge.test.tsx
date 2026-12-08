@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import { render } from "@testing-library/react";
+import { css } from "../styled-system/css";
 import { TabEdge } from "./TabEdge";
 import { movingStyles } from "./window-styles";
 
@@ -94,6 +95,14 @@ describe("TabEdge", () => {
       contents.remove();
     },
   );
+
+  // Its top corners meet the open tab's bottom ones, square by default.
+  it("rounds its top corners as the open tab's bottom ones", () => {
+    const { className } = drawn("opening-tab");
+
+    expect(className).toContain(css({ borderStartStartRadius: "tabBottom" }));
+    expect(className).toContain(css({ borderStartEndRadius: "tabBottom" }));
+  });
 
   it("takes no pointer", () => {
     expect(

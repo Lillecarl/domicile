@@ -116,6 +116,53 @@ describe("browserCommandFor", () => {
     ).toBe(BrowserCommand.Print);
     expect(browserCommandFor(press("p", { ctrlKey: true }))).toBeUndefined();
   });
+
+  // Chrome's focus-location keys. Ctrl+Shift+L is an extension's, such as
+  // Bitwarden's.
+  it("focuses the address on Ctrl+L and Alt+D, and not on Ctrl+Shift+L", () => {
+    expect(browserCommandFor(press("l", { ctrlKey: true }))).toBe(
+      BrowserCommand.FocusAddress,
+    );
+    expect(browserCommandFor(press("d", { altKey: true }))).toBe(
+      BrowserCommand.FocusAddress,
+    );
+    expect(
+      browserCommandFor(press("L", { ctrlKey: true, shiftKey: true })),
+    ).toBeUndefined();
+  });
+
+  // Caps Lock capitalizes a letter without Shift, and with Shift held it
+  // arrives lowercase. The chord is the same either way.
+  describe("with Caps Lock on", () => {
+    it("focuses the address on Ctrl+L and Alt+D", () => {
+      expect(browserCommandFor(press("L", { ctrlKey: true }))).toBe(
+        BrowserCommand.FocusAddress,
+      );
+      expect(browserCommandFor(press("D", { altKey: true }))).toBe(
+        BrowserCommand.FocusAddress,
+      );
+    });
+
+    it("does not focus the address on Ctrl+Shift+L", () => {
+      expect(
+        browserCommandFor(press("l", { ctrlKey: true, shiftKey: true })),
+      ).toBeUndefined();
+    });
+
+    it("inspects on Ctrl+Shift+I and prints on Ctrl+Shift+P", () => {
+      expect(
+        browserCommandFor(press("i", { ctrlKey: true, shiftKey: true })),
+      ).toBe(BrowserCommand.Inspect);
+      expect(
+        browserCommandFor(press("p", { ctrlKey: true, shiftKey: true })),
+      ).toBe(BrowserCommand.Print);
+    });
+
+    it("does not inspect on Ctrl+I or print on Ctrl+P", () => {
+      expect(browserCommandFor(press("I", { ctrlKey: true }))).toBeUndefined();
+      expect(browserCommandFor(press("P", { ctrlKey: true }))).toBeUndefined();
+    });
+  });
 });
 
 /** `KeyboardEvent.key` for a key as Chrome's accelerators name it. */
@@ -147,9 +194,16 @@ describe("BROWSER_KEYS", () => {
     ).toStrictEqual([]);
   });
 
-  it("keep Find, Reload and history from extensions", () => {
+  it("keep Find, Reload, history and the address from extensions", () => {
     expect(BROWSER_KEYS).toEqual(
-      expect.arrayContaining(["Ctrl+F", "Ctrl+R", "Alt+Left", "Alt+Right"]),
+      expect.arrayContaining([
+        "Ctrl+F",
+        "Ctrl+R",
+        "Alt+Left",
+        "Alt+Right",
+        "Ctrl+L",
+        "Alt+D",
+      ]),
     );
   });
 });

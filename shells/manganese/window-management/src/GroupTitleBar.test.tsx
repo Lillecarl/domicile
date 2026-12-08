@@ -109,8 +109,12 @@ describe("GroupTitleBar", () => {
       <GroupTitleBar {...props} onDropOn={onDropOn} />,
     );
     press(tab(container));
-    fireEvent.pointerMove(window, { clientX: 250, clientY: 10, pointerId: 1 });
-    fireEvent.pointerUp(window, { pointerId: 1 });
+    fireEvent.pointerMove(document, {
+      clientX: 250,
+      clientY: 10,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(document, { pointerId: 1 });
 
     expect(onDropOn.mock.calls).toEqual([
       [Aim.Strip({ id: "c", up: 0 }, Direction.Right, rectAt(1))],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { desktop } from "./desktop/desktop";
 import { FakeDomicileHost } from "./fake-host";
+import type { ThemeOverrides } from "./options";
 import {
   defineOptions,
   option,
@@ -17,6 +18,7 @@ const OPTIONS = defineOptions({
   gaps: option.number("Gap between windows", 8, { max: 64, min: 0 }),
   greeting: option.text("Greeting", "hello"),
   hidden: option.list("Hidden apps", ["a"]),
+  look: option.theme("Look"),
 });
 
 describe("defineOptions", () => {
@@ -56,6 +58,7 @@ describe("readOptions", () => {
         gaps: 8,
         greeting: "hello",
         hidden: ["a"],
+        look: {},
       },
     });
   });
@@ -77,7 +80,26 @@ describe("readOptions", () => {
       gaps: 4,
       greeting: "hi",
       hidden: ["b", "c"],
+      look: {},
     });
+  });
+
+  it("takes a theme: tokens by category, each one value or one per condition", () => {
+    const look = {
+      colors: {
+        background: "#000000",
+        foreground: {
+          _contrastHigh: "#ffffff",
+          _light: { _contrastHigh: "#000000", base: "{colors.neutral.950}" },
+          base: "#eeeeee",
+        },
+        "neutral.950": { _light: "#111111" },
+      },
+      radii: { md: "0" },
+    };
+    const { dropped, values } = readOptions(OPTIONS, { look });
+    expect(dropped).toEqual([]);
+    expect(values.look).toEqual(look);
   });
 
   it("drops an unknown key or a bad value and says where", () => {
@@ -85,6 +107,7 @@ describe("readOptions", () => {
       clock: { format: "13h", seconds: "yes" },
       gaps: 65,
       hidden: [1],
+      look: { colors: { background: { dark: "#000000" } } },
       shape: "round",
     });
     expect(values).toEqual(readOptions(OPTIONS, undefined).values);
@@ -93,6 +116,7 @@ describe("readOptions", () => {
       'clock.seconds: "yes" is not true or false',
       "gaps: 65 is above 64",
       "hidden: [1] is not a list of text",
+      'look: {"colors":{"background":{"dark":"#000000"}}} is not a theme',
       "shape: no such option",
     ]);
   });
@@ -104,6 +128,22 @@ describe("readOptions", () => {
     expect(readOptions(OPTIONS, { clock: null }).dropped).toEqual([
       "clock: null is not a group of options",
     ]);
+  });
+});
+
+describe("ThemeOverrides", () => {
+  it("type checks only the token paths it is given", () => {
+    type Path = "colors.background" | "colors.neutral.950" | "spacing.0.5";
+    const theme: ThemeOverrides<Path> = {
+      colors: { background: "#000000", "neutral.950": "#111111" },
+      spacing: { "0.5": "1px" },
+    };
+    // @ts-expect-error `backgrund` is no token.
+    const typo: ThemeOverrides<Path> = { colors: { backgrund: "#000000" } };
+    // @ts-expect-error `radii` has no token.
+    const category: ThemeOverrides<Path> = { radii: { md: "0" } };
+    const loose: ThemeOverrides = theme;
+    expect([loose, typo, category]).toHaveLength(3);
   });
 });
 

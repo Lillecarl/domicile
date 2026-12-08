@@ -156,11 +156,13 @@ void BrowserProfileRegistry::Configure(Profile& shell,
   }
   config_ = std::move(profiles);
   // Loads and installs before telling the observers, so a page they open in
-  // a new profile finds it.
+  // a new profile finds it. A private profile keeps nothing a background
+  // page could need, so it waits for its first page (WhenLoaded): loaded, a
+  // profile holds several MiB whether or not it is used.
   const BrowserProfiles before = profiles_;
   profiles_ = WithPinnedSites(config_, pinned_);
   for (const BrowserProfile& profile : profiles_.profiles) {
-    if (profile.id != profiles_.default_profile &&
+    if (profile.id != profiles_.default_profile && !profile.is_private &&
         !loaded_.contains(profile.id)) {
       StartLoading(profile.id);
     }

@@ -7,6 +7,13 @@ if (keyframes === undefined) {
   throw new Error("shell: the window management preset defines no keyframes");
 }
 
+const semanticTokens = windowManagementPreset.theme?.extend?.semanticTokens;
+if (semanticTokens === undefined) {
+  throw new Error(
+    "shell: the window management preset defines no semantic tokens",
+  );
+}
+
 describe("window keyframes", () => {
   // Chromium runs an animation on the compositor thread only when every
   // property it animates can run there. `z-index` cannot, so mixing it in
@@ -108,6 +115,77 @@ describe("window keyframes", () => {
         opacity: "0",
         transform:
           "translate(var(--travel-x, 0px), var(--travel-y, 0px)) scale(var(--travel-scale, 0.6))",
+      },
+    });
+  });
+});
+
+describe("the tab face", () => {
+  // A theme may reshape the tab. Unset, each token draws manganese's own tab.
+  it("draws manganese's own tab by default", () => {
+    expect({
+      tabBottom: semanticTokens.radii?.tabBottom,
+      tabGap: semanticTokens.spacing?.tabGap,
+      tabHiddenTitle: semanticTokens.colors?.tabHiddenTitle,
+      tabInset: semanticTokens.spacing?.tabInset,
+      tabOpen: semanticTokens.colors?.tabOpen,
+      tabTop: semanticTokens.radii?.tabTop,
+    }).toStrictEqual({
+      tabBottom: { value: "0" },
+      tabGap: { value: "{spacing.1}" },
+      tabHiddenTitle: { value: "{colors.muted}" },
+      // With a unit: the inset is used in `calc()`, where a bare `0` is not
+      // a length.
+      tabInset: { value: "0px" },
+      tabOpen: { value: "{colors.chrome}" },
+      tabTop: { value: "{radii.md}" },
+    });
+  });
+});
+
+describe("the window chrome's colors and shadows", () => {
+  // A theme may restyle each. Unset, each draws manganese's own.
+  it("draws manganese's own by default", () => {
+    expect({
+      agentPointerPaused: semanticTokens.colors?.agentPointerPaused,
+      dropTint: semanticTokens.colors?.dropTint,
+      focusGlow: semanticTokens.shadows?.focusGlow,
+      overviewTileHover: semanticTokens.colors?.overviewTileHover,
+      tabEdgeNested: semanticTokens.colors?.tabEdgeNested,
+      tabHover: semanticTokens.colors?.tabHover,
+      tabLeaf: semanticTokens.colors?.tabLeaf,
+      tabWell: semanticTokens.colors?.tabWell,
+    }).toStrictEqual({
+      agentPointerPaused: { value: "{colors.neutral.500}" },
+      dropTint: {
+        value: "color-mix(in oklab, {colors.accent} 30%, transparent)",
+      },
+      focusGlow: {
+        value: {
+          _light:
+            "0 0 0 {spacing.0.75} {colors.accent}, 0 0 0 {spacing.1.25} color-mix(in oklab, {colors.accent} 35%, {colors.background}), 0 0 {spacing.6} {spacing.1.5} color-mix(in oklab, {colors.accent} 50%, transparent), {shadows.lifted}",
+          base: "0 0 0 1px color-mix(in oklab, {colors.accent} 70%, transparent), 0 0 {spacing.9} color-mix(in oklab, {colors.accent} 45%, transparent), {shadows.lifted}",
+        },
+      },
+      overviewTileHover: {
+        value: "color-mix(in oklab, {colors.onPhoto} 40%, transparent)",
+      },
+      tabEdgeNested: {
+        value:
+          "color-mix(in oklab, {colors.foreground} 40%, {colors.background})",
+      },
+      tabHover: {
+        value: "color-mix(in oklab, {colors.tabOpen} 60%, {colors.tabRail})",
+      },
+      tabLeaf: {
+        value: "color-mix(in oklab, {colors.accent} 45%, {colors.chrome})",
+      },
+      tabWell: {
+        value: {
+          _light:
+            "color-mix(in oklab, {colors.foreground} 14%, {colors.background})",
+          base: "{colors.tabOpen}",
+        },
       },
     });
   });

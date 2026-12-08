@@ -1,5 +1,5 @@
 //! Records a screen cast to a WebM file: the cast's video node and, when it
-//! has one, its sound node, from PipeWire.
+//! has one, its sound node, from PipeWire, with a microphone when asked.
 //!
 //! The compositor starts `domicile-recorder` for each screen recording and
 //! controls it over stdin, one [`Command`] a line. A pause leaves what

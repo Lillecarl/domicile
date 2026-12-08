@@ -143,11 +143,23 @@
         },
         "why": "Passes the user's log filter on to the services it starts (spawn.rs)."
       },
+      "SHELL": {
+        "files": {
+          "src/login_variables.rs": 1
+        },
+        "why": "Gives an Electron app's host the login name and shell a login would, from the passwd entry, when the session left them unset: Bun's os.userInfo() reads them from here where Node reads the entry."
+      },
       "TERM": {
         "files": {
           "src/environment.rs": 1
         },
         "why": "Leaves color out of its output on a terminal that can't show it (paint.rs)."
+      },
+      "USER": {
+        "files": {
+          "src/login_variables.rs": 1
+        },
+        "why": "Gives an Electron app's host the login name and shell a login would, from the passwd entry, when the session left them unset: Bun's os.userInfo() reads them from here where Node reads the entry."
       },
       "WAYLAND_DISPLAY": {
         "files": {

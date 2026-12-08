@@ -48,7 +48,7 @@ use domicile_launch::commands;
 use domicile_launch::completion::{complete, Completion, Sources};
 use domicile_launch::component_log::{self, Sink};
 use domicile_launch::components::{
-    builder, components, electron_host, engine as engine_path, our_shell,
+    app_module, builder, components, electron_host, engine as engine_path, our_shell,
     perfetto as perfetto_path, version_file, Components,
 };
 use domicile_launch::compositor_socket::{
@@ -81,11 +81,14 @@ use domicile_launch::listing::{
     agents_table, bindings_table, displays_table, inputs_table, log_levels_table,
     shell_commands_table, status_table, windows_table,
 };
+use domicile_launch::login_variables;
 use domicile_launch::man;
 use domicile_launch::milestones::{reach, Milestone, Stalled};
 use domicile_launch::monitor_lending::{forward_sizes, lend};
 use domicile_launch::notification;
-use domicile_launch::open::{app_opening, claimable, opener, opening, AppOpening, Opening, Places};
+use domicile_launch::open::{
+    app_opening, check_own_app, claimable, opener, opening, AppOpening, Opening, OwnApp, Places,
+};
 use domicile_launch::paint::{Paint, Style};
 use domicile_launch::platform::platform;
 use domicile_launch::power::{confirmed, Power, Program};
@@ -256,15 +259,18 @@ fn run() -> Result<ExitCode, String> {
         } => {
             let here = typed_in()?;
             match app_opening(&target, &here).map_err(|why| why.to_string())? {
-                AppOpening::Module { .. } if id.is_some() => Err(format!(
+                AppOpening::Module { .. } | AppOpening::OwnApp(_) if id.is_some() => Err(format!(
                     "--id is for a site; {target} is an app module, which opens \
                      a window of its own each time"
                 )),
-                AppOpening::Module { .. } if profile.is_some() => Err(format!(
-                    "--profile is for a site; {target} is an app module, whose \
-                     page is its app's, in no browser profile"
-                )),
+                AppOpening::Module { .. } | AppOpening::OwnApp(_) if profile.is_some() => {
+                    Err(format!(
+                        "--profile is for a site; {target} is an app module, whose \
+                         page is its app's, in no browser profile"
+                    ))
+                }
                 AppOpening::Module { entry, fragment } => ran_app(&entry, fragment, &here),
+                AppOpening::OwnApp(app) => own_app_ran(app, &here),
                 AppOpening::Address(url) => asked(&Request::OpenApp {
                     url,
                     id,
@@ -540,21 +546,25 @@ fn versioned() -> Result<ExitCode, String> {
 /// compositor, or in a browser window of the running desktop, in browser profile `profile` when
 /// given; see `domicile_launch::open`. Only a web address takes a profile.
 /// What opens it, a browser window or a program's windows, starts held by
-/// agent session `agent`'s seat, if given.
+/// agent session `agent`'s seat, if given. Domicile's own addresses
+/// (`domicile_launch::open::own_app`) run their app, and take neither.
 fn opened(target: &str, profile: Option<String>, agent: Option<u32>) -> Result<ExitCode, String> {
     // A shell page that claims the link's scheme, such as manganese's inbox
     // picker for `mailto:`, opens it instead of an application.
     if claimable(target) && profile.is_none() && link_taken(target)? {
         return Ok(ExitCode::SUCCESS);
     }
-    match opening(target, &typed_in()?, &Places::of_this_process())
-        .map_err(|why| why.to_string())?
-    {
+    let here = typed_in()?;
+    match opening(target, &here, &Places::of_this_process()).map_err(|why| why.to_string())? {
         Opening::Browse(url) => asked(&Request::OpenUrl {
             url,
             profile,
             agent,
         }),
+        Opening::OwnApp(app) => {
+            check_own_app(target, profile.as_deref(), agent).map_err(|why| why.to_string())?;
+            own_app_ran(app, &here)
+        }
         Opening::Run(_) if profile.is_some() => Err(CliError::ProfileForAFile {
             target: target.to_string(),
         }
@@ -609,6 +619,12 @@ fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String>
     let recorder = myself()?;
     let mut run = Command::new(&host);
     run.arg(&app.resources);
+    // The host's Bun reads the login name and shell from these, where Node
+    // reads the passwd entry: see `domicile_launch::login_variables`.
+    let login = login_variables::missing_here().unwrap_or_else(|why| {
+        eprintln!("domicile: {target} runs on the engine without USER or SHELL: {why}");
+        Vec::new()
+    });
     // What the app's wrappers set (a preloaded library, programs on PATH,
     // flags) reaches it on the engine too. An app run straight from its
     // binary has none.
@@ -618,14 +634,19 @@ fn electron_opened(target: &str, command: &[String]) -> Result<ExitCode, String>
         .map(|command| through_wrappers(command, &app.resources, &recorder, WRAPPERS_WAIT))
     {
         Some(Ok(launch)) => {
-            run.args(&launch.args).env_clear().envs(launch.env);
+            // The recorded environment is this one plus what the wrappers
+            // set, so it lacks what this one does, unless a wrapper set it.
+            run.args(&launch.args)
+                .env_clear()
+                .envs(login)
+                .envs(launch.env);
         }
         Some(Err(WrapperError::NotBash { .. })) | None => {
-            run.args(&app.args);
+            run.args(&app.args).envs(login);
         }
         Some(Err(why)) => {
             eprintln!("domicile: {target} runs on the engine without what its wrappers set: {why}");
-            run.args(&app.args);
+            run.args(&app.args).envs(login);
         }
     }
     let journal = journal_name(target, &app.resources);
@@ -685,6 +706,21 @@ fn ran_app(entry: &str, fragment: Option<String>, here: &Path) -> Result<ExitCod
         root: app.root,
         module: app.module,
         fragment,
+    })
+}
+
+/// Runs Domicile's own app `app` in an app window, at `#<page>` when its
+/// address names one, as `domicile-settings <page>` does. A relative
+/// `DOMICILE_APP_MODULES` is relative to `here`, where this was typed, as it
+/// is for `domicile-settings`.
+fn own_app_ran(app: OwnApp, here: &Path) -> Result<ExitCode, String> {
+    let module = app_module(&myself()?, app.name, &process_env, &|path| path.exists())
+        .map_err(|missing| missing.to_string())?;
+    let entry = app_entry(&module, here)?;
+    asked(&Request::RunApp {
+        root: entry.root,
+        module: entry.module,
+        fragment: app.page,
     })
 }
 
@@ -3220,6 +3256,8 @@ struct SaidSession {
     is_the_session: bool,
     scope_clients: bool,
     manager: Mutex<Option<zbus::Connection>>,
+    /// The session's variables that naming this desktop replaced.
+    before: Vec<String>,
     /// This run's control socket and the session it took over, once said.
     took_over: Mutex<Option<(PathBuf, Vec<String>)>>,
 }
@@ -3229,22 +3267,28 @@ impl SaidSession {
     /// any component starts; see `graphical_session::name`.
     fn new(platform: &str) -> Self {
         let is_the_session = platform == "drm";
+        let (manager, before) = match is_the_session.then(Self::named).flatten() {
+            Some((manager, before)) => (Some(manager), before),
+            None => (None, Vec::new()),
+        };
         SaidSession {
             is_the_session,
             scope_clients: is_the_session && Self::a_user_manager_answers(),
-            manager: Mutex::new(is_the_session.then(Self::named).flatten()),
+            manager: Mutex::new(manager),
+            before,
             took_over: Mutex::new(None),
         }
     }
 
-    /// Exports the desktop's name. Says why on stderr when it cannot.
-    fn named() -> Option<zbus::Connection> {
+    /// Exports the desktop's name, and returns the variables it replaced. Says
+    /// why on stderr when it cannot.
+    fn named() -> Option<(zbus::Connection, Vec<String>)> {
         let named = notification::session_bus().and_then(|manager| {
-            graphical_session::name(&manager)?;
-            Ok(manager)
+            let before = graphical_session::name(&manager)?;
+            Ok((manager, before))
         });
         match named {
-            Ok(manager) => Some(manager),
+            Ok(named) => Some(named),
             Err(why) => {
                 launcher_log::error(&format!(
                     "the user manager was not told this desktop's name before the \
@@ -3287,7 +3331,7 @@ impl SaidSession {
     /// Registers the desktop that just came up.
     fn say(&self, places: &Runtime) {
         if self.is_the_session {
-            match Self::said(places) {
+            match Self::said(places, &self.before) {
                 Ok((manager, earlier)) => {
                     *self.manager.lock().expect("nothing panics holding it") = Some(manager);
                     self.took_over
@@ -3303,11 +3347,15 @@ impl SaidSession {
         }
     }
 
-    fn said(places: &Runtime) -> Result<(zbus::Connection, Vec<String>), String> {
+    fn said(
+        places: &Runtime,
+        before: &[String],
+    ) -> Result<(zbus::Connection, Vec<String>), String> {
         let session = published(places)?;
         let manager = notification::session_bus().map_err(|why| why.to_string())?;
-        let earlier = graphical_session::begin(&manager, &session.wayland_display, &places.control)
-            .map_err(|why| why.to_string())?;
+        let earlier =
+            graphical_session::begin(&manager, &session.wayland_display, &places.control, before)
+                .map_err(|why| why.to_string())?;
         Ok((manager, earlier))
     }
 }

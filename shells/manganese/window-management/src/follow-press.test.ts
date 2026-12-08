@@ -14,7 +14,7 @@ const following = () => {
 };
 
 const moveHeld = (): void => {
-  fireEvent.pointerMove(window, { buttons: 1, pointerId: 1 });
+  fireEvent.pointerMove(document, { buttons: 1, pointerId: 1 });
 };
 
 describe("followPress", () => {
@@ -29,11 +29,14 @@ describe("followPress", () => {
   describe("ends, once, and lets go of the pointer", () => {
     // `fireEvent` on `window` and on the element.
     const endings: [string, (element: HTMLElement) => void][] = [
-      ["at a release", () => fireEvent.pointerUp(window, { pointerId: 1 })],
-      ["at a cancel", () => fireEvent.pointerCancel(window, { pointerId: 1 })],
+      ["at a release", () => fireEvent.pointerUp(document, { pointerId: 1 })],
+      [
+        "at a cancel",
+        () => fireEvent.pointerCancel(document, { pointerId: 1 }),
+      ],
       [
         "at a move with no button held",
-        () => fireEvent.pointerMove(window, { buttons: 0, pointerId: 1 }),
+        () => fireEvent.pointerMove(document, { buttons: 0, pointerId: 1 }),
       ],
       [
         "when the element loses the pointer",
@@ -44,7 +47,7 @@ describe("followPress", () => {
       it(when, () => {
         const { calls, element } = following();
         end(element);
-        fireEvent.pointerUp(window, { pointerId: 1 });
+        fireEvent.pointerUp(document, { pointerId: 1 });
         moveHeld();
         expect(calls.onEnd).toHaveBeenCalledTimes(1);
         expect(calls.onMove).not.toHaveBeenCalled();
@@ -56,7 +59,7 @@ describe("followPress", () => {
   it("stops without ending", () => {
     const { calls, element, stop } = following();
     stop();
-    fireEvent.pointerUp(window, { pointerId: 1 });
+    fireEvent.pointerUp(document, { pointerId: 1 });
     fireEvent(element, new Event("lostpointercapture"));
     moveHeld();
     expect(calls.onEnd).not.toHaveBeenCalled();

@@ -19,6 +19,7 @@ export type SyntaxNode = {
   readonly imported?: SyntaxNode;
   readonly init?: SyntaxNode | null;
   readonly key?: SyntaxNode;
+  readonly left?: SyntaxNode;
   readonly local?: SyntaxNode;
   readonly name?: string;
   readonly object?: SyntaxNode;
@@ -26,6 +27,7 @@ export type SyntaxNode = {
   readonly property?: SyntaxNode;
   readonly quasi?: SyntaxNode;
   readonly quasis?: readonly SyntaxNode[];
+  readonly right?: SyntaxNode;
   readonly source?: SyntaxNode | null;
   readonly specifiers?: readonly SyntaxNode[];
   readonly start?: number | null | undefined;

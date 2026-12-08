@@ -124,9 +124,9 @@ put "$WORKSPACE/platform/app-runtimes/electron/src/main.test.ts" test
 # Says it ran first, as the real one runs each entry sandboxed.
 manifest platform/core/sandbox sandbox ',"files":["src/**","!src/**/*.test.ts"]'
 put "$WORKSPACE/platform/core/sandbox/src/loader.ts" 'console.log(`preloaded ${import.meta.path}`);'
-# Writes the entries it was given as the graph.
+# Writes a graph for each entry it was given, where the real one does.
 put "$WORKSPACE/platform/core/sandbox/src/compile.ts" \
-  'await Bun.write(`${process.argv[2]}/sandbox-graph.json`, JSON.stringify(process.argv.slice(3)));'
+  'for (const entry of process.argv.slice(3)) await Bun.write(`${process.argv[2]}/sandbox-graphs/${entry}.json`, "{}");'
 for shell in simple splash; do
   manifest "shells/$shell" "shell-$shell"
 done
@@ -219,9 +219,9 @@ expect "the processes they start inherit the loader" \
   "$("$LIBEXEC/electron-host" --spawn 2>&1 | sed -n 2p)"
 expect "with the caller's own bun options" true \
   "$(BUN_OPTIONS=--smol "$LIBEXEC/electron-host" --exec-argv 2>&1 | sed -n 2p)"
-expect "the graph holds each Bun process the workspace ships" \
-  '["tools/builder/src/main.ts","platform/app-runtimes/electron/src/main.ts","platform/app-runtimes/electron/src/choose-file.ts","platform/app-runtimes/electron/src/safe-storage-password.ts","platform/app-runtimes/electron/src/utility-process-child.ts"]' \
-  "$(cat "$LIBEXEC/workspace/sandbox-graph.json" 2>&1)"
+expect "a graph for each Bun process the workspace ships" \
+  "$(printf '%s\n' platform/app-runtimes/electron/src/choose-file.ts platform/app-runtimes/electron/src/main.ts platform/app-runtimes/electron/src/safe-storage-password.ts platform/app-runtimes/electron/src/utility-process-child.ts tools/builder/src/main.ts)" \
+  "$(cd "$LIBEXEC/workspace/sandbox-graphs" 2>&1 && find . -name '*.json' | sed 's|^\./||; s|\.json$||' | LC_ALL=C sort)"
 SHIPPED="$LIBEXEC/workspace"
 # The versions the shipped workspace packages carry, one per line.
 versions() { # workspace

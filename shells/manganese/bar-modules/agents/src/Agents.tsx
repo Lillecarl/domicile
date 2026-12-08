@@ -513,8 +513,7 @@ const headStyles = flex({ direction: "column", gap: 0.5 });
 
 // A rule above each session, so they read apart.
 const sessionStyles = flex({
-  borderBlockStart:
-    "1px solid color-mix(in oklab, currentcolor 15%, transparent)",
+  borderBlockStart: "1px solid {colors.divider}",
   direction: "column",
   gap: 3,
   paddingBlockStart: 3,
@@ -523,10 +522,10 @@ const sessionStyles = flex({
 // At the panel's end, sized to their labels.
 const buttonsStyles = hstack({ gap: 2, justifyContent: "flex-end" });
 
-const detailStyles = css({ fontSize: "xs", opacity: 0.75 });
+const detailStyles = css({ color: "textSoft", fontSize: "xs" });
 
 const actionsStyles = flex({
-  backgroundColor: "color-mix(in oklab, currentcolor 8%, transparent)",
+  backgroundColor: "fill",
   borderRadius: "lg",
   direction: "column",
   listStyle: "none",
@@ -554,4 +553,4 @@ const buttonStyles = css({ flexShrink: 0 });
 // A window's name over what the agent does in it.
 const useStyles = flex({ direction: "column", minInlineSize: 0 });
 
-const whenStyles = css({ flexShrink: 0, fontSize: "xs", opacity: 0.75 });
+const whenStyles = css({ color: "textSoft", flexShrink: 0, fontSize: "xs" });

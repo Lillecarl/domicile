@@ -3,14 +3,19 @@
 Uses the web session in BENCH_SLACK_COOKIE (the `d` cookie of a signed-in
 browser: a password sign-in from a new machine asks for an emailed code),
 opens the page that hands the desktop app its sign-in, and takes the
-`slack://` link it navigates to. On failure, prints the page's text and saves
-a screenshot to BENCH_SLACK_DEBUG; the page's HTML is not saved, as it holds
-the session's tokens and the artifacts are public.
+`slack://` link it navigates to. On failure, prints the address it reached
+(its query and fragment left off) and saves a screenshot to
+BENCH_SLACK_DEBUG (by default slack-debug in RUNNER_TEMP, else a fresh
+temporary directory; outside
+the uploaded results); the page's title, text and HTML are not kept, as
+they can name the workspace or hold the session's tokens, and the log is
+public.
 """
 
 import os
 import re
 import sys
+import tempfile
 from typing import NoReturn
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -18,7 +23,14 @@ from playwright.sync_api import sync_playwright
 
 WORKSPACE = os.environ["BENCH_SLACK_WORKSPACE"]
 COOKIE = os.environ["BENCH_SLACK_COOKIE"]
-DEBUG = os.environ.get("BENCH_SLACK_DEBUG", "slack-debug")
+# In a workflow the runner's temporary directory, which it empties after
+# every job: a screenshot of the signed-in page shouldn't linger on crux.
+# Run by hand, a fresh temporary directory, never inside a checkout.
+DEBUG = os.environ.get("BENCH_SLACK_DEBUG") or (
+    os.path.join(os.environ["RUNNER_TEMP"], "slack-debug")
+    if os.environ.get("RUNNER_TEMP")
+    else tempfile.mkdtemp(prefix="slack-debug-")
+)
 BASE = f"https://{WORKSPACE}.slack.com"
 LINK = re.compile(r"slack://[^\"'\s<>\\]+")
 
@@ -26,8 +38,12 @@ LINK = re.compile(r"slack://[^\"'\s<>\\]+")
 def fail(page, message) -> NoReturn:
     os.makedirs(DEBUG, exist_ok=True)
     page.screenshot(path=os.path.join(DEBUG, "page.png"), full_page=True)
-    print(page.inner_text("body")[:2000], file=sys.stderr)
-    sys.exit(f"{message} (at {page.url})")
+    print(f"screenshot: {os.path.join(DEBUG, 'page.png')}", file=sys.stderr)
+    # Neither its text nor its title, which on a signed-in page can name the
+    # workspace: the log is public. The screenshot stays on crux.
+    # Its query and fragment left off, which can hold tokens.
+    where = re.split(r"[?#]", page.url)[0]
+    sys.exit(f"{message} (at {where})")
 
 
 with sync_playwright() as playwright:
@@ -47,7 +63,9 @@ with sync_playwright() as playwright:
 
     def found():
         texts = navigations + [frame.url for frame in page.frames] + [frame.content() for frame in page.frames]
-        links = [link for text in texts for link in LINK.findall(text) if "magic" in link]
+        # Only the shape every mask in the run hides (`magic-login/…`): a
+        # link of another shape would reach the public log unmasked.
+        links = [link for text in texts for link in LINK.findall(text) if "/magic-login/" in link]
         return links[0].replace("&amp;", "&") if links else None
 
     # It never fires `load`: it navigates to the app scheme first.
@@ -65,7 +83,8 @@ with sync_playwright() as playwright:
         page.wait_for_timeout(5_000)
     link = found()
     if link is None:
-        seen = sorted({url.split("?")[0][:40] for url in navigations})
+        # Whole, not cut: run.sh's mask needs a workspace's name whole.
+        seen = sorted({re.split(r"[?#]", url)[0] for url in navigations})
         print(f"navigations seen: {seen}", file=sys.stderr)
         fail(page, "Slack gave no magic-login link")
     print(link)

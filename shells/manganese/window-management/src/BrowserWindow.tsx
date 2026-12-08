@@ -385,6 +385,9 @@ export const BrowserWindow = ({
   // Whether the find bar is open, and its input.
   const [finding, setFinding] = useState(false);
   const [findBox, setFindBox] = useState<HTMLInputElement | null>(null);
+  // The address field, which Ctrl+L and Alt+D focus. None while the window
+  // has no address bar.
+  const [addressBox, setAddressBox] = useState<HTMLInputElement | null>(null);
   // The context menu the page asked for. The engine draws none.
   const [menu, dismissMenu] = usePageMenu(view);
   // The page's site's permissions, and the request it is waiting on. The
@@ -576,6 +579,16 @@ export const BrowserWindow = ({
             }
             break;
           }
+          // As Chrome's focus-location: the field takes the keyboard with its
+          // text selected. A window with no bar, such as an app's, has no
+          // field, and the key does nothing there, as in Chrome.
+          case BrowserCommand.FocusAddress: {
+            if (addressBox !== null) {
+              focusOwn(addressBox);
+              addressBox.select();
+            }
+            break;
+          }
           case BrowserCommand.Forward: {
             view.goForward();
             break;
@@ -612,7 +625,7 @@ export const BrowserWindow = ({
         }
       }
     },
-    [findBox, focusOwn, showPopup, view],
+    [addressBox, findBox, focusOwn, showPopup, view],
   );
 
   // An Electron app's menu bar, the menu open on it, and whether Alt showed a
@@ -920,6 +933,9 @@ export const BrowserWindow = ({
             onForwardInNewWindow={drive((loaded) => {
               loaded.goForwardInNewWindow();
             })}
+            onLeave={drive((loaded) => {
+              focusOwn(loaded);
+            })}
             onNavigate={navigate}
             onOpenBlockedPopup={(id) => {
               withView((loaded) => {
@@ -1020,6 +1036,7 @@ export const BrowserWindow = ({
                     pinned,
                   }
             }
+            ref={setAddressBox}
             security={shown.security}
             sitePermissions={sitePermissions}
             visited={shown.visited}

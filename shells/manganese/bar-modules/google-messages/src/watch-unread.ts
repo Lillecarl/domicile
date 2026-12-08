@@ -13,7 +13,9 @@ const EVERY_MS = 5000;
 
 /** Calls `run` every few seconds, until the returned function is called. */
 const everyFewSeconds = (run: () => void) => {
-  const timer = setInterval(run, EVERY_MS);
+  const timer = setInterval(() => {
+    run();
+  }, EVERY_MS);
   return () => {
     clearInterval(timer);
   };

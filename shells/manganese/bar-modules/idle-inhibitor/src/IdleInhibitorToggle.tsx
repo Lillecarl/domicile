@@ -65,7 +65,7 @@ const toggleStyles = cva({
     _disabled: { cursor: "progress" },
     _hover: { backgroundColor: "fillOverPhoto" },
     "&[data-inhibiting=true]": {
-      backgroundColor: "color-mix(in oklab, white 24%, transparent)",
+      backgroundColor: "fillOverPhotoOn",
     },
     alignItems: "center",
     backgroundColor: "transparent",

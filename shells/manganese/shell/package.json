@@ -29,6 +29,7 @@
     "@domicile-desktop/manganese-lock": "workspace:*",
     "@domicile-desktop/manganese-notifications": "workspace:*",
     "@domicile-desktop/manganese-page-requests": "workspace:*",
+    "@domicile-desktop/manganese-portal-dialog": "workspace:*",
     "@domicile-desktop/manganese-portal-dialogs": "workspace:*",
     "@domicile-desktop/manganese-quick-settings": "workspace:*",
     "@domicile-desktop/manganese-wallpaper": "workspace:*",

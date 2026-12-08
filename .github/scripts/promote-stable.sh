@@ -7,7 +7,9 @@
 # `nix run github:cprussin/domicile/stable#manganese`. Main can run the checked
 # engine (DCHECKs on, no PGO) until engine-release.yml pins the nightly official
 # build of the same series. A commit qualifies when its official and checked
-# pins share a series, which is when engine-pin.nix picks the official engine.
+# pins share a series, which is when engine-pin.nix picks the official engine,
+# and its official pin is the release engine-release.yml published for that
+# series (engine-official-pinned.sh).
 #
 # Sets the step output `promoted` to the commit when it moves stable.
 #
@@ -19,16 +21,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-CHECKED=platform/core/engine/engine-release.nix
-OFFICIAL=platform/core/engine/engine-official.nix
-
-identity_of() { sed -n 's/^ *identity = "\([0-9a-f]*\)";.*/\1/p' "$1" | head -1; }
-
 head="$(git rev-parse HEAD)"
-checked="$(identity_of "$CHECKED")"
-official="$(identity_of "$OFFICIAL")"
-if [ "$checked" != "$official" ]; then
-  echo "${head:0:12} runs the checked engine of series ${checked:0:12}; the official build is of series ${official:0:12}, so stable stays"
+if ! why="$(.github/scripts/engine-official-pinned.sh 2>&1)"; then
+  echo "${head:0:12}: $why; stable stays"
   exit 0
 fi
 
@@ -55,7 +50,7 @@ if [ "$status" = 0 ]; then
 fi
 
 git push -q origin "$head:refs/heads/stable"
-echo "stable is now ${head:0:12}, official engine series ${official:0:12}"
+echo "stable is now ${head:0:12}: $why"
 # stable.yml packages what it promoted. Outside Actions there is no step
 # output.
 echo "promoted=$head" >>"${GITHUB_OUTPUT:-/dev/null}"

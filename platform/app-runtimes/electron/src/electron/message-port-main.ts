@@ -29,6 +29,18 @@ type Control = {
   readonly partner: MessagePortMain | undefined;
   /** Makes `to` the other end, or none. */
   readonly pair: (to: MessagePortMain | undefined) => void;
+  /**
+   * Hands what comes from the other end, waiting or still to come, to
+   * `to` instead, and leaves the port as one sent elsewhere: it carries
+   * nothing more. Returns the other end, if it's still open.
+   */
+  readonly redirect: (to: Receiver) => Peer | undefined;
+};
+
+/** Where what comes from a port's other end goes, once it went elsewhere. */
+type Receiver = {
+  readonly deliver: (data: unknown) => void;
+  readonly end: () => void;
 };
 
 const controls = new WeakMap<MessagePortMain, Control>();
@@ -48,16 +60,21 @@ export class MessagePortMain extends EventEmitter<{
   constructor() {
     super();
     let partner: MessagePortMain | undefined;
+    let redirected: Receiver | undefined;
     controls.set(this, {
       deliver: (data) => {
-        if (this.#started) {
+        if (redirected !== undefined) {
+          redirected.deliver(data);
+        } else if (this.#started) {
           this.emit("message", { data, ports: [] });
         } else {
           this.#waiting.push(data);
         }
       },
       end: () => {
-        if (this.#peer !== undefined) {
+        if (redirected !== undefined) {
+          redirected.end();
+        } else if (this.#peer !== undefined) {
           this.#peer = undefined;
           this.emit("close");
         }
@@ -70,6 +87,15 @@ export class MessagePortMain extends EventEmitter<{
       },
       get partner() {
         return partner;
+      },
+      redirect: (to) => {
+        const peer = this.#peer;
+        this.#peer = undefined;
+        redirected = to;
+        for (const data of this.#waiting.splice(0)) {
+          to.deliver(data);
+        }
+        return peer;
       },
     });
   }
@@ -145,16 +171,36 @@ export const createLinkedPorts = (
     },
     /**
      * Sends `given`, ends of MessageChannelMains, to the other side, and links
-     * each one's partner there instead. Returns their names.
+     * each one's partner there instead. `carry` sends the message that names
+     * them there; what waited for them goes after it, once the other side
+     * knows the names. Refuses, moving none, if any went elsewhere before.
      */
-    give: (given: readonly MessagePortMain[]) =>
-      given
-        .map((port) => transfer(port))
-        .map((partner) => {
+    give: (
+      given: readonly MessagePortMain[],
+      carry: (names: string[]) => void,
+    ) => {
+      if (given.some((port) => !controls.has(port))) {
+        throw new TypeError("only a MessagePortMain goes elsewhere");
+      } else if (
+        new Set(given).size !== given.length ||
+        given.some((port) => sent.has(port))
+      ) {
+        throw new Error(
+          "a MessagePortMain goes elsewhere once, from its MessageChannelMain",
+        );
+      }
+      const moved = given.map((port) => transfer(port));
+      carry(
+        moved.map(({ local }) => {
           const port = name();
-          attach(port, partner);
+          attach(port, local);
           return port;
         }),
+      );
+      for (const { linked } of moved) {
+        linked();
+      }
+    },
     /** The other side went, and every port it had. */
     gone: () => {
       const ended = [...linked.values()];
@@ -223,10 +269,14 @@ export const createPagePorts = (send: (request: PortRequest) => void) => {
     },
     /**
      * Sends `given`, ends of MessageChannelMains, to window `window`'s page,
-     * and links each one's partner to the page instead. Returns their names.
+     * and links each one's partner to the page instead. `carry` sends the
+     * message that names them there.
      */
-    give: (window: number, given: readonly MessagePortMain[]) =>
-      of(window).give(given),
+    give: (
+      window: number,
+      given: readonly MessagePortMain[],
+      carry: (names: string[]) => void,
+    ) => of(window).give(given, carry),
     /** Window `window`'s page went, and every port it had with it. */
     gone: (window: number) => {
       windows.get(window)?.gone();
@@ -256,22 +306,60 @@ const entangle = (from: MessagePortMain, to: MessagePortMain) => {
   });
 };
 
+/** Ports already sent elsewhere: each goes once, as in Electron. */
+const sent = new WeakSet<MessagePortMain>();
+
 /**
  * Takes `port` out of its channel, for a page or a utility process, and
- * returns its partner.
+ * returns the port here that stands for it (`local`): its partner, or, when
+ * the partner went elsewhere first (VSCodium sends one end of a channel to
+ * its window and the other to its extension host), a new port that relays to
+ * where the partner went. `linked` is called once the other side knows
+ * `local`'s name: what waited on `port` goes there then.
  */
 const transfer = (port: MessagePortMain) => {
+  sent.add(port);
   const partner = control(port).partner;
   if (partner === undefined) {
-    throw new Error(
-      "a MessagePortMain goes elsewhere once, from its MessageChannelMain",
-    );
+    return relayed(port);
   } else {
     control(port).pair(undefined);
     control(port).link({ close: () => undefined, post: () => undefined });
     control(partner).pair(undefined);
-    return partner;
+    // What the partner sent before `port` went goes with it, as in Electron.
+    const linked = () => {
+      control(port).redirect({
+        deliver: (data) => partner.postMessage(data),
+        end: () => undefined,
+      });
+    };
+    return { linked, local: partner };
   }
+};
+
+/**
+ * A new port that stands for `port` where `port`'s partner went: what comes
+ * there goes to `port`'s other end, and the other way. What waits on `port`
+ * goes once the new port is linked, so nothing is lost, and `port` itself
+ * carries nothing more, as a port sent elsewhere. When `port`'s other end
+ * already closed, the new port closes at once.
+ */
+const relayed = (port: MessagePortMain) => {
+  const relay = new MessagePortMain();
+  const linked = () => {
+    const other = control(port).redirect({
+      deliver: (data) => relay.postMessage(data),
+      end: () => relay.close(),
+    });
+    if (other === undefined) {
+      relay.close();
+    } else {
+      relay.on("message", ({ data }) => other.post(data));
+      relay.once("close", () => other.close());
+      relay.start();
+    }
+  };
+  return { linked, local: relay };
 };
 
 const control = (port: MessagePortMain) => {

@@ -59,6 +59,44 @@ To turn them off, turn off **Window effects** on Settings' Shell page, or:
 { "shell_options": { "effects": { "windows": false } } }
 ```
 
+## Your own colors
+
+Set any of the desktop's colors, corners or spacing with the manganese shell's
+`theme` option, such as a black desk with white text:
+
+```json
+{
+  "shell_options": {
+    "theme": {
+      "colors": { "background": "#000000", "foreground": "#ffffff" }
+    }
+  }
+}
+```
+
+- A color can be one value, or one for each look:
+  `{ "base": "#000000", "_light": "#ffffff" }`. `base` is the dark theme,
+  `_light` the light one, and `_contrastHigh` either with high contrast.
+- Borders, cards and muted text are mixed from `foreground` and
+  `background`, so they follow them.
+- A name it doesn't know is skipped and logged, and the rest apply.
+- The changes show as soon as you save.
+- **Accent color** above still sets the accent.
+- Every name you can set, with its built-in value:
+  [the token list](/shells/manganese/shell/docs/TOKENS.md).
+
+In a [config module](CONFIGURE.md#a-config-module):
+
+```tsx
+import { runManganese } from "@domicile-desktop/manganese";
+
+export const Shell = runManganese({
+  theme: { colors: { background: "#000000", foreground: "#ffffff" } },
+});
+```
+
+The config file's `theme` goes over the module's, color by color.
+
 ## Pointer and fonts
 
 These are in the config file only:

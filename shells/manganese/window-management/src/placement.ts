@@ -195,6 +195,7 @@ export const placementsOf = (
     workspace.tiling,
     tiledAreaOf(geometry.workspace),
     INNER_GAP,
+    workspace.heldTabs,
   );
   // Floats go above, in workspace stacking order, each tree laid out in its box.
   const floating = workspace.floats
@@ -202,7 +203,12 @@ export const placementsOf = (
     .map((float, at) => ({
       depth: FLOATING + 4 * (below + at),
       float,
-      ...framesOf(float, rectOf(float), floatingGapOf(float)),
+      ...framesOf(
+        float,
+        rectOf(float),
+        floatingGapOf(float),
+        workspace.heldTabs,
+      ),
     }));
   const laidOut = [
     ...frames.map((frame) => placed(frame, TILED)),
@@ -349,7 +355,12 @@ const fullscreenIn = (workspace: Workspace, geometry: Geometry): Tiled => {
   const full = fullscreenOn(workspace);
   return full === undefined
     ? { frames: [], tabs: [] }
-    : framesOf(full.tiling, fullscreenArea(full, geometry), INNER_GAP);
+    : framesOf(
+        full.tiling,
+        fullscreenArea(full, geometry),
+        INNER_GAP,
+        workspace.heldTabs,
+      );
 };
 
 /** The screen a fullscreen fills, or the desktop for `fullscreen global`. */

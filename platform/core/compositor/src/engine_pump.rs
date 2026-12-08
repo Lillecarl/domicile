@@ -239,6 +239,7 @@ impl DomicileCompositor {
                 }
                 // Handled by the session, with the lingering surfaces.
                 engine::Event::Released { .. }
+                | engine::Event::Returned { .. }
                 | engine::Event::Imported { .. }
                 | engine::Event::Showing { .. } => {}
                 engine::Event::FrameDone { surface, frame } => {

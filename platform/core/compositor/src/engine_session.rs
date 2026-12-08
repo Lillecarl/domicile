@@ -758,15 +758,21 @@ impl EngineSession {
                 Event::Released { surface, buffer } => {
                     if self.retired.take(*surface, *buffer) {
                         // Its client destroyed it, so it takes no release.
-                        drop(self.held.release(*surface, *buffer));
+                        drop(self.held.release_from_viz(*surface, *buffer, now));
                         self.engine.forget(*surface, *buffer);
-                    } else if let Some(buffer) = self.held.release(*surface, *buffer) {
+                    } else if let Some(buffer) = self.held.release_from_viz(*surface, *buffer, now)
+                    {
                         dispatched.releases.push(Release {
                             buffer,
                             surface: *surface,
                             why: Returned::Released,
                         });
                     }
+                }
+                // Viz let go of it, and releases it once its GPU reads end.
+                // See `engine_buffers`.
+                Event::Returned { surface, buffer } => {
+                    self.held.returned(*surface, *buffer, now);
                 }
                 // A page embedded this surface, so `submit` may now hold
                 // buffers for it. See `engine_surfaces`.

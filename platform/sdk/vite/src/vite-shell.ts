@@ -59,10 +59,21 @@ const installStyles = (css: string): string =>
   [
     "(() => {",
     `  const style = document.createElement("style");`,
-    `  style.textContent = ${JSON.stringify(css)};`,
+    `  style.textContent = ${asciiString(css)};`,
     "  document.head.append(style);",
     "})();",
   ].join("\n");
+
+/**
+ * `text` as a JavaScript string literal in ASCII, as the bundler writes the
+ * rest of the module.
+ */
+const asciiString = (text: string): string =>
+  JSON.stringify(text).replace(
+    /[\u0080-\uffff]/g,
+    (character) =>
+      `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 
 /** Options for {@link shellBuild}. */
 export type ShellBuild = {
@@ -104,9 +115,12 @@ export const shellBuild = ({
     //
     // Keep the entry's exports. Vite's app default drops them, which removes
     // `Shell` and all code only it reaches.
+    //
+    // ASCII only: one character past it makes the engine hold the whole
+    // module as two-byte text, twice its size, for as long as the shell runs.
     rollupOptions: {
       input: entry,
-      output: { entryFileNames: fileName },
+      output: { charset: "ascii" as const, entryFileNames: fileName },
       preserveEntrySignatures: "exports-only" as const,
     },
     sourcemap: true,

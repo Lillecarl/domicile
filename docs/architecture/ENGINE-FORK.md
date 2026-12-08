@@ -274,6 +274,7 @@ Callbacks (engine → compositor):
 | C ABI | Wayland equivalent |
 |---|---|
 | `released(surface, buffer)` | `wl_buffer.release` |
+| `returned(surface, buffer)` | none: viz gave the buffer back, and `released` follows once viz's GPU reads of it end. The compositor stops timing viz's hold of it here, so a busy GPU is not taken for viz keeping it. An older engine never calls it |
 | `imported(surface, request, buffer)` | none: the answer to `domicile_surface_import_async`; zero is a refusal |
 | `showing(surface, showing)` | none: whether an `<app>` in the page shows the surface. A closed window's last frame stays until none does, up to 10 s. An older engine never calls it, and the frame stays the 10 s |
 | `configure(surface, width, height)`, `configure_at(…, scale)`, `configure_box(…, box)`, `configure_zoomed(…, zoom, box)` | `xdg_toplevel.configure` |

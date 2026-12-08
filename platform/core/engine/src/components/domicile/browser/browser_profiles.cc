@@ -211,8 +211,15 @@ const std::string& ProfileForUrl(const BrowserProfiles& profiles,
 
 const std::string& ProfileForNewWindow(const BrowserProfiles& profiles,
                                        const std::string& asker,
+                                       NewWindowFrom from,
                                        const GURL& url) {
-  return url.SchemeIsHTTPOrHTTPS() ? ProfileForUrl(profiles, url) : asker;
+  switch (from) {
+    case NewWindowFrom::kPage:
+      return asker;
+    case NewWindowFrom::kExtension:
+      return url.SchemeIsHTTPOrHTTPS() ? ProfileForUrl(profiles, url) : asker;
+  }
+  NOTREACHED();
 }
 
 std::optional<std::string> RouteNavigation(const BrowserProfiles& profiles,

@@ -21,9 +21,15 @@ Installs through Nix need nothing.
 
 ### Ads and trackers blocked
 
-Browser windows now block ads and the trackers that follow you from site to site, with the same lists uBlock Origin uses, built into the browser, so pages load faster and nothing has to be installed. The empty boxes ads leave, and the ads a site serves itself that the lists name, are hidden too, and so are the pop-ups asking you to accept cookies, without accepting anything. The fixes uBlock Origin runs in a page come too, so a site that won't show itself or scroll until its ads or cookie banner ran works anyway. Ads the lists can only find by their text are hidden too. Trackers a site hides behind an address of its own are found and blocked too, and so are the tracking parameters the lists name. Links from one site to another lose the click ids that tell the next site where you came from, and sites read your graphics, audio and processor details slightly off, so they can't recognize you by them. Standard blocks what other sites put on a page; Strict also blocks a site's own, and private windows use it. Popups are blocked too: a window a site opens without your click, and the ad windows and sneaky redirects the lists name even when you clicked. "Popup blocked" beside the shield opens any of them after all, or allows a site's popups from then on. Each profile also blocks cookies from other sites, asks sites not to sell or share your data, and hides your local network address from video calls. All of it is on by default. When a site doesn't work, the shield at the end of the address field shows what was blocked and turns protections off for this window only, or always on that site, all of them or just the one in the way. Choose how much each profile blocks, and undo what you changed for a site, in Settings, under Privacy, which the shield's Privacy settings opens.
+Browser windows now block ads and the trackers that follow you from site to site, with the same lists uBlock Origin uses, built into the browser, so pages load faster and nothing has to be installed. The empty boxes ads leave, and the ads a site serves itself that the lists name, are hidden too, and so are the pop-ups asking you to accept cookies, without accepting anything, or by answering them as uBlock Origin does where hiding isn't enough. The fixes uBlock Origin runs in a page come too, so a site that won't show itself or scroll until its ads or cookie banner ran works anyway. Ads the lists can only find by their text are hidden too. Trackers a site hides behind an address of its own are found and blocked too, and so are the tracking parameters the lists name. Links from one site to another lose the click ids that tell the next site where you came from, and sites read your graphics, audio and processor details slightly off, so they can't recognize you by them. Standard blocks what other sites put on a page; Strict also blocks a site's own, and private windows use it. Popups are blocked too: a window a site opens without your click, and the ad windows and sneaky redirects the lists name even when you clicked. "Popup blocked" beside the shield opens any of them after all, or allows a site's popups from then on. Each profile also blocks cookies from other sites, asks sites not to sell or share your data, and hides your local network address from video calls. All of it is on by default. When a site doesn't work, the shield at the end of the address field shows what was blocked and turns protections off for this window only, or always on that site, all of them or just the one in the way. Choose how much each profile blocks, and undo what you changed for a site, in Settings, under Privacy, which the shield's Privacy settings opens.
 
 [Privacy](BROWSER.md#privacy)
+
+### Your own colors
+
+Set the desktop's colors, corners and spacing with the `theme` option, such as a black desk with white text: `{ "shell_options": { "theme": { "colors": { "background": "#000000", "foreground": "#ffffff" } } } }`. Changes show as soon as you save. The window chrome follows it too: the focused window's glow, the tabs' hover, edges and wells, the drop box, the overview's rings and an agent's paused pointer each have a token of their own. Selected windows and a window dragged in the overview now share one accent wash.
+
+[Your own colors](APPEARANCE.md#your-own-colors)
 
 ### Window effects and smoother motion
 
@@ -37,7 +43,7 @@ Workspace switches blur as they slide, the overview blurs your wallpaper, and wi
 
 ![Claude opening a page in its own window and searching there with its own pointer while you type in yours, then you taking its window over and giving it back](../media/release-agents.png)
 
-An agent now has its own pointer, keyboard and clipboard, so it can work in any app or browser window while you keep working in yours, without ever taking your typing. A page it opens gets its own window beside yours. A ring shows which windows it's using: click, touch or type in one to take it over, and give it back from the banner. Moving the pointer over one, scrolling it, or switching windows past it with the keyboard leaves it with the agent. An idle agent leaves after two minutes. Agents work on a workspace you aren't on unless the task is better done in front of you, and keep working there while you can't see it; a violet dot on a workspace in the bar shows an agent is working there. Every window an agent opens opens on a workspace of its own, never under where you're working, unless it's showing you something.
+An agent now has its own pointer, keyboard and clipboard, so it can work in any app or browser window while you keep working in yours, without ever taking your typing. A page it opens gets its own window beside yours. A ring shows every window it's using, from its first click or keystroke there until it leaves: click, touch or type in one to take it over, and give it back from the banner. Moving the pointer over one, scrolling it, or switching windows past it with the keyboard leaves it with the agent. An idle agent leaves after two minutes. Agents work on a workspace you aren't on unless the task is better done in front of you, and keep working there while you can't see it; a violet dot on a workspace in the bar shows an agent is working there. Every window an agent opens opens on a workspace of its own, never under where you're working, unless it's showing you something.
 
 An agent that needs a window you're using asks for it on the window, saying why: **Hand over** lets it work there until you click or type in it again, and **Not now** turns it away.
 
@@ -45,11 +51,15 @@ An agent that needs a window you're using asks for it on the window, saying why:
 
 ### Also new
 
+- Choose the buttons on tabs and tab rails in your config: `tab` and `tabRail` replace the float, maximize, close and **+** buttons with your own, and `NewTabButton`'s `run` makes **+**, or a button beside it, run a `domicile` command, such as opening a start page or a terminal, instead of opening the launcher. [Windows](WINDOWS.md#change-a-tabs-buttons)
+- Meta+Shift+T brings back the window you closed last, where it was: a browser window with its history and profile, an app's window by starting the app again. Meta+T opens the launcher. [Browsing](BROWSER.md#open-a-site) · [Keys](KEYS.md)
 - `domicile trace --category <c>` records another trace category beside the usual ones, such as `disabled-by-default-devtools.timeline.invalidationTracking` for what made styles recalculate. [The CLI](../CLI.md)
+- Screen recordings of a monitor up to 5K are recorded at its own size when your graphics card encodes video, so small text stays sharp. Recordings encoded on the processor stay at most 4K.
 - Type a profile's tag in the launcher, `!` and its id such as `!work`, to open a site or search in that profile, with a preview signed in as it is. `!private` is the same as `!p`, and private rows show the Private profile's chip. [The launcher](LAUNCHER.md)
 - A site or search in the launcher has a row for each of your profiles, not just Private, each with its chip. [The launcher](LAUNCHER.md)
 - Screenshots and screen casts of a browser window on another workspace work, as they already did for a tab behind another, and so do an agent's screenshots of a window you can't see.
 - Closing a window or a tab is a short, quiet fade, and closing one tab of a group looks the same as closing the whole group.
+- Closing tabs one after another, including a tab that holds a group of windows, keeps the rest the same width until the pointer leaves the tab strip, so the next tab's close button comes under the pointer, as in Chrome.
 - Extensions are switched on per profile, each with its own data. Installing one asks which profiles to turn it on in, the tray's menu switches it in the profile you're on, and its site and file access apply in every profile even while it's off. A config you can't write switches until the desktop restarts. [Extensions](BROWSER.md#extensions)
 - Settings changes a config file it can't write, such as home-manager's, until the desktop restarts or the file changes that setting. Each change says "Changed from your config", with Reset. [Configure](CONFIGURE.md)
 - Extensions' keyboard shortcuts work in browser windows, such as Bitwarden's Ctrl+Shift+L, including extensions you installed before. The desk's and the browser's own shortcuts come first. [Extensions](BROWSER.md#extensions)
@@ -58,10 +68,21 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - The tray's menu lists icons by where they are: in the tray, hidden, and turned off, folded away. A row's pin and ⋯ show under the pointer, ⋯ turns an extension on or off, and the profile it switches in shows at the top, in its color.
 - The browser no longer downloads parts of Chrome it doesn't use, such as its on-device AI models, asks Google for the time or about AI Mode, or connects to your search engine before you search. Left alone, it only fetches certificate, video and hyphenation updates.
 - Codex on your desktop can add it as a local server, which answers in about a tenth of a second where a ChatGPT connector takes about 4. [Agents](AGENTS.md#codex)
+- Screen Record can record your voice: pick a microphone in "Record your screen", or the default one. It's mixed into the recording's sound, or kept on its own track for editing, and the next recording starts with the same choice. A Bluetooth headset such as AirPods switches to its microphone as it would for a call. [Screenshots and recordings](SCREENSHOTS.md#recordings)
 - When memory runs low, pages you can't see, like background tabs and windows on other workspaces, unload as in Chrome, and load again where you left off when you switch to them.
+- Ctrl+L and Alt+D put the keyboard in a browser window's address field with its text selected, as in Chrome, and Escape gives it back to the page. [Keys](KEYS.md#in-a-browser-window)
+- `domicile open domicile://settings/privacy` opens Settings on its Privacy page, and `domicile open domicile://history` opens History. [The CLI](../CLI.md)
+- The bar, launcher, lock screen, notifications, clipboard history, page dialogs and browser draw every color from the desktop's theme colors, so a theme can change them. A few shades shift slightly: some hover and selected fills, the launcher's list and preview backgrounds, and the lock screen's glass pane, which is lighter in the light theme.
+- Electron apps start faster: the browser reads their pages' files itself, so VSCodium's window draws about a quarter of a second sooner.
+- Resting the pointer on a background tab shows a picture of its page or window under its name, and the card opens sooner on a narrow tab, as in Chrome. Moving to the next tab shows its card at once. A page unloaded to save memory shows its name only, and stays unloaded. **Show a picture of a hidden tab** turns the pictures off. [Windows and workspaces](WINDOWS.md)
+- Resting the pointer on a workspace's number in the bar lists the names of its windows, up to five, then four and how many more. [Windows and workspaces](WINDOWS.md)
 
 ### Fixes
 
+- Ctrl+Shift+I and Ctrl+Shift+P work in a browser window with Caps Lock on. Before, they did nothing, and Ctrl+I and Ctrl+P opened developer tools and printed instead. [Keys](KEYS.md#in-a-browser-window)
+- VSCodium and other Electron apps on the engine find your login shell, and with it your shell's environment, when your session doesn't set `SHELL`. Before, VSCodium ran without it.
+- A window a page opens, such as a link that opens in a new window, starts in the page's profile. Before, it opened in your default profile unless its site had a profile of its own.
+- Files you download from Claude and other Electron apps keep their own names. Before, Claude saved them under a random name.
 - Notifications from a site, an Electron app such as Slack, or a Gmail inbox clear when you switch to its window, as an app's always did. Before, they stayed until you cleared them yourself.
 - A program the desktop starts, an agent's command among them, can no longer freeze the desktop by asking for a password on the console, as `git` does. Before, the desktop and everything it started stopped until you rebooted; now the program fails, saying it has no terminal.
 - Meta+drag moves a window and Meta+right-drag resizes it even when you press the button together with Meta or just after it, and over a browser window that has the keyboard. Before, such a drag often went to the window instead.
@@ -82,12 +103,13 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - Agents can no longer see your private windows in their screenshots: each one is blacked out, with its title, tab icon, address, history and menus. Reading the desktop's bars, they see "hidden" in place of a private window's title.
 - Choosing a spelling suggestion from the right-click menu in Slack, Claude and other Electron apps replaces the misspelled word, and Cut, Copy and Paste in those menus and in an app's Edit menu work too.
 - Coming back to Claude, or another Electron app whose page is in a view, puts the keyboard back where you were typing, so you no longer click its prompt again.
-- Picking another tab in Claude's tab group keeps it in front. Before, Claude often took its tab back a moment later.
+- Picking another tab in Claude's tab group, or another window, keeps it in front. Before, Claude often took its tab back a moment later, because Electron apps never heard when their window had the keyboard.
 - Slack and Claude hear the computer sleep, wake and shut down again, so they reconnect after a suspend.
 - An Electron app's keyboard shortcuts, such as Claude's Ctrl+F, follow your keyboard layout. Before, on Dvorak and other layouts they went by where the key sits on a US keyboard, so Ctrl+, in Claude closed its window.
 - Claude's find bar searches, closes with its X, and shows without a black box around it, and zooming Claude from its menu or with Ctrl+Plus and Ctrl+Minus works.
 - A bar panel easing to a new height, such as when notifications arrive or are cleared, no longer fills the desktop's log with errors.
 - Electron apps that start as you log in, such as Slack and Element, find their saved data even before the desktop has finished loading.
+- Electron apps that start as you log in open their window even when the desktop is slow to come up. Before, an app that started before the desktop had loaded could quit without showing anything.
 - Claude desktop 18.19841.1 and later open again. Before, their window never appeared.
 - The desktop's log no longer shows an error each time the network drops or changes, a site probes for a video-call server that doesn't exist, or a touchpad reports a glitch it already ignored.
 - A headset's play button, such as squeezing an AirPod, now plays and pauses, as the keyboard's play/pause key does.
@@ -116,6 +138,10 @@ An agent that needs a window you're using asks for it on the window, saying why:
 - Dragging an area on the preview when sharing your screen or taking a screenshot ends when you let go, even past the preview's edge. Before, the drag kept going after you let go.
 - Google Chrome's address bar suggestions, and other app popups that change size on their own, show at their new size as you type. Before, they could stay stretched or squeezed until they next redrew.
 - Merging two tab groups side by side, such as with Meta+W, keeps their tab strip solid as the tabs slide together. Before, part of the strip went see-through until the tabs settled.
+- The lock screen's passphrase field always has focus, unless a panel such as quick settings is open. Before, it could lose focus, such as after a panel closed or when a browser window took the keyboard.
+- Switching workspaces right after you log in sticks. Before, the desktop could jump back to the first window's workspace a moment later.
+- Screen recordings keep up with the screen on a computer whose graphics card encodes video, without a hitch every second. Before, a 5K monitor recorded at about 3 frames a second.
+- Dragging an image from a browser window into another window, such as an image search, Google Messages or Claude, drops the image itself. Before, it dropped only the image's link, or nothing.
 
 ## 1.3.0
 

@@ -150,7 +150,7 @@ const Count = ({
 const itemStyles = hstack({
   _hover: { backgroundColor: "fillOverPhoto" },
   "&[data-unread=true]": {
-    backgroundColor: "color-mix(in oklab, white 24%, transparent)",
+    backgroundColor: "fillOverPhotoOn",
     // Clears the total from the badge on the end corner.
     paddingInlineEnd: 5,
   },

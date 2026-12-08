@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { WORKSPACE_CHIP } from "@domicile-desktop/manganese-window-management/travel";
-import { patchElements } from "@domicile-desktop/test-support/patch-elements";
-import { render, screen } from "@testing-library/react";
+import {
+  onElement,
+  patchElements,
+} from "@domicile-desktop/test-support/patch-elements";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { css } from "../styled-system/css";
 import type { MeasureChip } from "./Workspaces";
@@ -22,6 +27,19 @@ const fakeLayout = () => {
   return { asked, measureChip };
 };
 
+/** Six windows on workspace 1, one private, and one on workspace 3. */
+const TITLES = {
+  "1": [
+    { id: "browser:1", isPrivate: false, title: "std - Rust" },
+    { id: "browser:2", isPrivate: true, title: "Bank" },
+    { id: "app:kitty", isPrivate: false, title: "~/src" },
+    { id: "app:editor", isPrivate: false, title: "main.rs" },
+    { id: "app:mail", isPrivate: false, title: "Inbox" },
+    { id: "app:music", isPrivate: false, title: "Playlist" },
+  ],
+  "3": [{ id: "app:files", isPrivate: false, title: "Home" }],
+};
+
 /** No workspace an agent works on. */
 const NO_AGENTS: readonly string[] = [];
 
@@ -33,6 +51,7 @@ const switcher = ({
   agents = NO_AGENTS,
   current = "2",
   focused = true,
+  overviewOpen = false,
 } = {}) => {
   const { asked, measureChip } = fakeLayout();
   const props = {
@@ -40,6 +59,8 @@ const switcher = ({
     focused,
     measureChip,
     onSelect: () => undefined,
+    overviewOpen,
+    titles: TITLES,
     workspaces: ["1", "2", "3", "10"],
   };
   const { rerender } = render(<Workspaces current={current} {...props} />);
@@ -97,8 +118,8 @@ describe("Workspaces", () => {
       );
     });
 
-    it("is a white chip that shows only the numbers under it, in black", () => {
-      // A copy of the row, clipped to the chip, so a number turns black as
+    it("is an onPhoto chip that shows only the numbers under it, in onPhotoInverse", () => {
+      // A copy of the row, clipped to the chip, so a number turns dark as
       // the chip slides under it.
       const { highlight } = switcher();
 
@@ -107,7 +128,7 @@ describe("Workspaces", () => {
       expect(highlight().className).toContain(
         css({ backgroundColor: "onPhoto" }),
       );
-      expect(highlight().className).toContain(css({ color: "black" }));
+      expect(highlight().className).toContain(css({ color: "onPhotoInverse" }));
       expect(highlight().className).toContain(
         css({
           // From the start edge only, so it slides smoothly while a
@@ -143,6 +164,8 @@ describe("Workspaces", () => {
         agents: [],
         focused: true,
         onSelect: () => undefined,
+        overviewOpen: false,
+        titles: {},
         workspaces: ["1", "2"],
       };
       const { rerender } = render(<Workspaces current="1" {...props} />);
@@ -153,10 +176,10 @@ describe("Workspaces", () => {
           throw new Error("test: HTMLElement has no offsetLeft getter");
         }
         return {
-          get(this: HTMLElement) {
-            reads.push(this.tagName);
-            return get.call(this);
-          },
+          get: onElement((element) => {
+            reads.push(element.tagName);
+            return get.call(element);
+          }),
         };
       });
       try {
@@ -268,5 +291,59 @@ describe("Workspaces", () => {
     expect(
       highlight().querySelector('[data-label="2"] [data-agent]'),
     ).not.toBeNull();
+  });
+
+  describe("a chip's card", () => {
+    it("names the workspace and lists its windows' titles", async () => {
+      const { workspace } = switcher();
+
+      await restOn(workspace("3"));
+
+      const card = await screen.findByRole("tooltip");
+      expect(card).toHaveTextContent("Workspace 3");
+      expect(card).toHaveTextContent("Home");
+    });
+
+    it("sums up the titles past its last line, and marks private ones", async () => {
+      const { workspace } = switcher();
+
+      await restOn(workspace("1"));
+
+      const card = await screen.findByRole("tooltip");
+      expect(card).toHaveTextContent("main.rs");
+      expect(card).toHaveTextContent("2 more");
+      expect(card).not.toHaveTextContent("Inbox");
+      expect(within(card).getByText("Bank")).toHaveAttribute(
+        "data-domicile-private",
+      );
+    });
+
+    it("says a workspace with no windows has none", async () => {
+      const { workspace } = switcher();
+
+      await restOn(workspace("2"));
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "No windows",
+      );
+    });
+
+    it("opens the next chip's card at once while one is open", async () => {
+      const { workspace } = switcher();
+      await restOn(workspace("3"));
+
+      await userEvent.hover(workspace("1"));
+      await act(() => Promise.resolve());
+
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Workspace 1");
+    });
+
+    it("stays closed while the overview is open", async () => {
+      const { workspace } = switcher({ overviewOpen: true });
+
+      await restOn(workspace("3"));
+
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
   });
 });

@@ -210,7 +210,7 @@ describe("Tray", () => {
       });
 
       fireEvent.pointerDown(button("Syncthing"), { button: 0, pointerId: 1 });
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
       fireEvent.pointerOver(button("Counter"), { pointerId: 1 });
       fireEvent.pointerDown(button("Syncthing"), { button: 2, pointerId: 1 });
       fireEvent.pointerOver(button("Counter"), { pointerId: 1 });
@@ -233,10 +233,10 @@ describe("Tray", () => {
       renderTray({ domicile: recordingDomicile(clicked) });
 
       drag("Counter", "Syncthing");
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
       fireEvent.click(button("Counter"));
       fireEvent.pointerDown(button("Counter"), { button: 0, pointerId: 1 });
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
       fireEvent.click(button("Counter"));
 
       expect(clicked).toStrictEqual([counter.id]);
@@ -253,13 +253,13 @@ describe("Tray", () => {
       });
 
       drag("Counter", "Syncthing");
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
       fireEvent.click(button("Counter"));
       fireEvent.pointerDown(button("All tray icons"), {
         button: 0,
         pointerId: 1,
       });
-      fireEvent.pointerUp(window, { pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
       fireEvent.click(button("All tray icons"));
 
       expect(pressed).toStrictEqual(["menu"]);

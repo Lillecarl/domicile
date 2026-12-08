@@ -74,7 +74,9 @@ export const watchBrightness = async (
 
 /** Calls `tick` every `ms`, until the returned function is called. */
 const everyInterval = (ms: number, tick: () => void): (() => void) => {
-  const id = setInterval(tick, ms);
+  const id = setInterval(() => {
+    tick();
+  }, ms);
   return () => {
     clearInterval(id);
   };

@@ -108,6 +108,7 @@ import {
   screenHolding,
   screenOfApp,
   shutIdsOf,
+  titlesByWorkspace,
   WindowAction,
   WindowActionKind,
   windowNamed,
@@ -136,7 +137,7 @@ import { useSeats } from "@domicile-desktop/sdk-react/seats";
 import { useSharedWatch } from "@domicile-desktop/sdk-react/use-shared-watch";
 import { useShellOptions } from "@domicile-desktop/sdk-react/use-shell-options";
 import { opens } from "@domicile-desktop/system-apps/opens";
-import { deskSound } from "@domicile-desktop/system-audio/react";
+import { deskSound, useAudio } from "@domicile-desktop/system-audio/react";
 import {
   deskBacklight,
   useAutoBrightness,
@@ -164,12 +165,15 @@ import { pressMediaKey } from "./media-keys";
 import { options } from "./options";
 import { usePageDuplicates } from "./page-duplicates";
 import { useReadOnLook } from "./read-on-look";
+import { recordingMicrophones } from "./recording-microphones";
 import { Monitor } from "./screens/Monitor";
 import { NoScreens } from "./screens/NoScreens";
 import { SHADER_EFFECTS } from "./shader-effects/shader-effects";
 import { useDevicePixelRatio } from "./shader-effects/useDevicePixelRatio";
 import { useShaderEffects } from "./shader-effects/useShaderEffects";
 import { showsSharing } from "./shows-sharing";
+import type { ManganeseTheme } from "./theme/shell-theme";
+import { applyShellTheme } from "./theme/shell-theme";
 import { deskVirtualMonitors } from "./virtual-monitors";
 
 /** No photographs, while the config's folders are listed. */
@@ -189,6 +193,8 @@ type Props = {
   inboxes: readonly Inbox[];
   /** The keys this desktop binds, merged under the config's. */
   keybindings: ShellKeybindings;
+  /** Token overrides, under the config's `shell_options.theme`. */
+  themeOverrides: ManganeseTheme;
   /** Each theme's wallpaper photographs. */
   wallpapers: Wallpapers;
 };
@@ -213,6 +219,7 @@ export const Desktop = ({
   floating,
   inboxes,
   keybindings,
+  themeOverrides,
   wallpapers,
 }: Props) => {
   const domicile = useDomicile();
@@ -489,6 +496,8 @@ export const Desktop = ({
   } = useOpenedPopup(domicile, extensions, windows.focused);
 
   const volumeKeys = useVolumeKeys(deskSound(domicile));
+  const audio = useAudio();
+  const microphones = useMemo(() => recordingMicrophones(audio), [audio]);
   const brightnessKeys = useBrightnessKeys(deskBacklight(domicile));
   useAutoBrightness(domicile, shellOptions.brightness.automatic);
   useNightLight(domicile, shellOptions.nightLight);
@@ -497,6 +506,9 @@ export const Desktop = ({
   useLayoutEffect(() => {
     applyFont(shellOptions.font);
   }, [shellOptions.font]);
+  useLayoutEffect(() => {
+    applyShellTheme(themeOverrides, shellOptions.theme);
+  }, [themeOverrides, shellOptions.theme]);
   const { reducedMotion } = useAppearance();
   const pixelRatio = useDevicePixelRatio();
   useShaderEffects(
@@ -811,6 +823,9 @@ export const Desktop = ({
   const agentWorkspaces = useShared(
     workspacesAgentsAreOn({ workspaces: windows.workspaces }, seats),
   );
+  // Kept while no window comes, goes or is retitled, though `windows` changes
+  // with every focus and move.
+  const workspaceTitles = useShared(titlesByWorkspace(windows));
   const shownWorkspaces = useMemo(
     () => ({
       agents: agentWorkspaces,
@@ -822,6 +837,7 @@ export const Desktop = ({
       select: (workspace: string) => {
         act(WindowAction.WorkspaceSelected(workspace));
       },
+      titles: workspaceTitles,
       toggleOverview: () => {
         act(WindowAction.OverviewToggled());
       },
@@ -834,6 +850,7 @@ export const Desktop = ({
       windows.homes,
       windows.mode,
       windows.overviewOpen,
+      workspaceTitles,
     ],
   );
 
@@ -948,6 +965,7 @@ export const Desktop = ({
             scratchpad={windows.scratchpad}
             screens={screens}
             shut={shut}
+            tabPictures={shellOptions.windows.tabPictures}
             unseen={unseen}
             windows={windows.windows}
             workspaceOf={workspaceOf}
@@ -1081,6 +1099,7 @@ export const Desktop = ({
           closedBrowsers={closedBrowsers}
           domicile={domicile}
           holdKeyboard={holdKeyboard}
+          microphones={microphones}
           omitAgents={showsSharing(bar)}
           omitScreenCasts={showsSharing(bar)}
           screen={windows.focused}
@@ -1278,8 +1297,8 @@ const stageActionsOf = (
   onBarPress: (id: string) => {
     act(WindowAction.WindowBarPressed(id));
   },
-  onClose: (id: string) => {
-    act(WindowAction.WindowClosed(id));
+  onClose: (...closed: Parameters<typeof WindowAction.WindowClosed>) => {
+    act(WindowAction.WindowClosed(...closed));
   },
   onDescription: (window: string, description: string) => {
     act(WindowAction.BrowserDescribed(window, description));
@@ -1317,8 +1336,8 @@ const stageActionsOf = (
   onGrab: (id: string) => {
     act(WindowAction.WindowGrabbed(id));
   },
-  onGroupClose: (group: NodeRef) => {
-    act(WindowAction.GroupClosed(group));
+  onGroupClose: (...closed: Parameters<typeof WindowAction.GroupClosed>) => {
+    act(WindowAction.GroupClosed(...closed));
   },
   onGroupDropOn: (group: NodeRef, aim: Aim) => {
     switch (aim.kind) {
@@ -1362,6 +1381,9 @@ const stageActionsOf = (
   },
   onNewTab: (id: string) => {
     act(WindowAction.NewTabPressed(id));
+  },
+  onNewTabRun: (id: string, args: readonly string[]) => {
+    act(WindowAction.NewTabRun(id, args));
   },
   onPageFullscreen: (id: string, fullscreen: boolean) => {
     act(WindowAction.PageFullscreened(id, fullscreen));

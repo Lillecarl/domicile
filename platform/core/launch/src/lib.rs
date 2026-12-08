@@ -76,6 +76,7 @@ pub mod lending;
 pub mod listing;
 pub mod log_export;
 pub mod log_levels;
+pub mod login_variables;
 pub mod man;
 pub mod milestones;
 pub mod monitor_lending;

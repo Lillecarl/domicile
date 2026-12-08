@@ -156,6 +156,20 @@ describe("the desktop", () => {
     expect(result.current.focusedId).toBeUndefined();
   });
 
+  it("stays on a workspace switched to after the compositor's first word gave the chrome the keyboard", () => {
+    const { host, result } = desktop([LEFT, RIGHT]);
+    host.announces("kitty");
+    host.focuses(null);
+    act(() => {
+      result.current.act(WindowAction.WorkspaceSelected("2"));
+    });
+
+    // The grant of the shell's own ask for kitty, landing late.
+    host.focuses("kitty");
+
+    expect(currentHere(result.current)).toBe("2");
+  });
+
   it("leaves the user's keyboard where it is when a window an agent holds asks for it", () => {
     const { host, result } = desktop([LEFT]);
     host.announces("kitty");
@@ -306,7 +320,7 @@ describe("a client's window requests", () => {
     const { host, result } = desktop([LEFT]);
     host.announces("gedit");
     const id = listening(host);
-    fireEvent.pointerDown(window, PRESS);
+    fireEvent.pointerDown(document, PRESS);
 
     await asks(host, id, "gedit", { kind: "move" });
     expect(result.current.handed).toEqual({
@@ -316,7 +330,7 @@ describe("a client's window requests", () => {
     });
 
     act(() => {
-      fireEvent.pointerUp(window, { pointerId: 3 });
+      fireEvent.pointerUp(document, { pointerId: 3 });
     });
     expect(result.current.handed).toBeUndefined();
   });
@@ -325,7 +339,7 @@ describe("a client's window requests", () => {
     const { host, result } = desktop([LEFT]);
     host.announces("gedit");
     const id = listening(host);
-    fireEvent.pointerDown(window, PRESS);
+    fireEvent.pointerDown(document, PRESS);
 
     await asks(host, id, "gedit", { edges: "bottom_right", kind: "resize" });
 
@@ -336,8 +350,8 @@ describe("a client's window requests", () => {
     const { host, result } = desktop([LEFT]);
     host.announces("gedit");
     const id = listening(host);
-    fireEvent.pointerDown(window, PRESS);
-    fireEvent.pointerUp(window, { pointerId: 3 });
+    fireEvent.pointerDown(document, PRESS);
+    fireEvent.pointerUp(document, { pointerId: 3 });
 
     await asks(host, id, "gedit", { kind: "move" });
 
@@ -379,6 +393,22 @@ describe("the desk's browser windows", () => {
     x: 0,
     y: 0,
   };
+
+  it("runs the domicile command a tab strip's control names", () => {
+    const { host, result } = desktop([LEFT]);
+    host.lists([EXAMPLE]);
+
+    act(() => {
+      result.current.act(
+        WindowAction.NewTabRun(browserWindowId("1"), [
+          "open",
+          "file:///start.html",
+        ]),
+      );
+    });
+
+    expect(host.spawned).toEqual([["domicile", "open", "file:///start.html"]]);
+  });
 
   it("leave the user's keyboard where it is when one an agent holds asks for it", () => {
     // A page an agent drives asks to be in front when the agent focuses a
@@ -448,12 +478,104 @@ describe("the desk's browser windows", () => {
     expect(host.opened).toEqual([]);
   });
 
+  it("come back where they closed from on `reopen`", async () => {
+    const { host, result } = desktop([LEFT, RIGHT]);
+    act(() => {
+      host.fake.openBrowser(EXAMPLE.url);
+      host.fake.openBrowser(EXAMPLE.url);
+      host.fake.openBrowser(EXAMPLE.url);
+    });
+    act(() => {
+      host.fake.closeBrowser("2");
+    });
+    act(() => {
+      result.current.act(WindowAction.WorkspaceSelected("4"));
+    });
+
+    await act(async () => {
+      result.current.act(WindowAction.WindowReopened());
+      await Promise.resolve();
+    });
+
+    expect(host.fake.calls).toContainEqual(["restoreClosedBrowserWindow", "2"]);
+    expect(currentHere(result.current)).toBe("1");
+    expect(windowsOn(workspaceOn(result.current, "left"))).toEqual([
+      browserWindowId("1"),
+      browserWindowId("4"),
+      browserWindowId("3"),
+    ]);
+    expect(result.current.closed).toEqual([]);
+  });
+
+  it("pass over one the engine kept nothing of on `reopen`", async () => {
+    const { host, result } = desktop([LEFT, RIGHT]);
+    act(() => {
+      host.fake.openBrowser(EXAMPLE.url);
+      host.fake.openBrowser(EXAMPLE.url);
+    });
+    act(() => {
+      host.fake.closeBrowser("2");
+    });
+    act(() => {
+      host.fake.closeBrowser("1");
+    });
+    // Restored by another shell, so the engine keeps nothing of it now.
+    act(() => {
+      host.fake.restoreBrowser("1");
+    });
+
+    await act(async () => {
+      result.current.act(WindowAction.WindowReopened());
+      for (let tick = 0; tick < 4; tick += 1) {
+        await Promise.resolve();
+      }
+    });
+
+    expect(
+      host.fake.calls.filter(([name]) => name === "restoreClosedBrowserWindow"),
+    ).toEqual([
+      ["restoreClosedBrowserWindow", "1"],
+      ["restoreClosedBrowserWindow", "2"],
+    ]);
+    expect(result.current.closed).toEqual([]);
+  });
+
+  it("take one each on two presses before the desk redraws", async () => {
+    const { host, result } = desktop([LEFT, RIGHT]);
+    act(() => {
+      host.fake.openBrowser(EXAMPLE.url);
+      host.fake.openBrowser(EXAMPLE.url);
+    });
+    act(() => {
+      host.fake.closeBrowser("2");
+    });
+    act(() => {
+      host.fake.closeBrowser("1");
+    });
+
+    await act(async () => {
+      result.current.act(WindowAction.WindowReopened());
+      result.current.act(WindowAction.WindowReopened());
+      await Promise.resolve();
+    });
+
+    expect(
+      host.fake.calls.filter(([name]) => name === "restoreClosedBrowserWindow"),
+    ).toEqual([
+      ["restoreClosedBrowserWindow", "1"],
+      ["restoreClosedBrowserWindow", "2"],
+    ]);
+    expect(result.current.closed).toEqual([]);
+  });
+
   it("are asked to close, because the engine closes them", () => {
     const { host, result } = desktop([LEFT, RIGHT]);
     host.lists([EXAMPLE]);
 
     act(() => {
-      result.current.act(WindowAction.WindowClosed(browserWindowId("1")));
+      result.current.act(
+        WindowAction.WindowClosed(browserWindowId("1"), undefined),
+      );
     });
 
     expect(host.closed).toEqual(["1"]);
@@ -539,7 +661,7 @@ describe("a command", () => {
 
     act(() => {
       result.current.act(
-        WindowAction.GroupClosed({ id: appWindowId("foot"), up: 1 }),
+        WindowAction.GroupClosed({ id: appWindowId("foot"), up: 1 }, undefined),
       );
     });
 
@@ -719,8 +841,8 @@ describe("a command", () => {
     host.lists([window, { ...window, appId: "", id: "2", isApp: false }]);
 
     act(() => {
-      result.current.act(WindowAction.WindowClosed("browser:1"));
-      result.current.act(WindowAction.WindowClosed("browser:2"));
+      result.current.act(WindowAction.WindowClosed("browser:1", undefined));
+      result.current.act(WindowAction.WindowClosed("browser:2", undefined));
     });
 
     expect(host.closed).toEqual(["2"]);

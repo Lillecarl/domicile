@@ -6,7 +6,7 @@
 
 import { WELL_MARGIN } from "../gaps";
 import type { Rect } from "../rect";
-import { barOf, surfaceOf, TITLE_BAR, tuckedUnderBar } from "../rect";
+import { barOf, sameRect, surfaceOf, TITLE_BAR, tuckedUnderBar } from "../rect";
 import type { Container, LayoutNode } from "./node";
 import { Layout, NodeKind, showsOneChild, windowsIn } from "./node";
 import type { NodeRef, Path } from "./path";
@@ -142,6 +142,69 @@ export type Tab = {
 export const tabKeyOf = ({ id, strip }: Tab): string =>
   `${id}-${strip.group.wells.toString()}`;
 
+/**
+ * A tab strip whose tabs keep their width after a tab closes from the pointer,
+ * until the pointer leaves the strip, so the next tab's close button comes
+ * under the pointer, as in Chrome. See `useHeldTabs`.
+ */
+export type HeldTabs = {
+  /** The strip's box, which names it. See `StripPlace.box`. */
+  box: Rect;
+  /** How many tabs it held when the tab closed. */
+  tabs: number;
+  /**
+   * The width its tabs keep while it still holds `tabs` tabs, so a close the
+   * window refuses leaves the strip as it was. At most `TAB_WIDTH`.
+   */
+  width: number;
+  /**
+   * The width they keep once the closing tab goes: `width`, or, after closing
+   * the last tab, the width that brings the rest to its right edge. At most
+   * `TAB_WIDTH`.
+   */
+  widened: number;
+};
+
+/**
+ * What closing tab `frame` from the pointer holds: its strip at its own width,
+ * or, for the strip's last tab, at the width that brings the rest to its right
+ * edge once it goes. `undefined` for a plain title bar, a stack's bar or a
+ * group's only tab, which leave no tab to slide under the pointer.
+ */
+export const heldOnClose = ({
+  bar,
+  soleTab,
+  strip,
+  tabbed,
+}: Pick<Frame, "bar" | "soleTab" | "strip" | "tabbed">):
+  | HeldTabs
+  | undefined =>
+  strip === undefined || tabbed !== Layout.Tabbed || soleTab
+    ? undefined
+    : {
+        box: strip.box,
+        tabs: strip.tabs,
+        widened:
+          strip.at === strip.tabs - 1
+            ? Math.min(
+                TAB_WIDTH,
+                (bar.x + bar.width - strip.box.x) / (strip.tabs - 1),
+              )
+            : bar.width,
+        width: bar.width,
+      };
+
+/**
+ * What closing nested group `tab` from its tab holds, as {@link heldOnClose}
+ * does for a window's tab. A strip of one tab is its group's only tab.
+ */
+export const heldOnGroupClose = ({
+  rect,
+  strip,
+  tabbed,
+}: Pick<Tab, "rect" | "strip" | "tabbed">): HeldTabs | undefined =>
+  heldOnClose({ bar: rect, soleTab: strip.tabs === 1, strip, tabbed });
+
 /** The frames and tabs a workspace's tiling puts on screen. */
 export type Tiled = {
   frames: readonly Frame[];
@@ -153,13 +216,19 @@ const NOTHING: Tiled = { frames: [], tabs: [] };
 /**
  * The tiling laid out over `area`, with `gap` between neighbors.
  *
- * The caller picks the gap, since it is config policy. See `gaps.ts`.
+ * The caller picks the gap, since it is config policy. See `gaps.ts`. `held`
+ * is the tab strip a close holds the tab widths of, if any.
  */
-export const framesOf = (tiling: Tiling, area: Rect, gap: number): Tiled => {
+export const framesOf = (
+  tiling: Tiling,
+  area: Rect,
+  gap: number,
+  held?: HeldTabs,
+): Tiled => {
   const { root } = tiling;
   return root === undefined
     ? NOTHING
-    : placed(root, area, gap, focusPathOf(root, tiling.depth), false, 0);
+    : placed(root, area, gap, focusPathOf(root, tiling.depth), false, 0, held);
 };
 
 /**
@@ -235,6 +304,7 @@ export const focusBoxOf = (
  * `pointed` is the rest of the focus path below this node, or `undefined` if
  * the focus is not inside it. `selected` is whether the node is inside the
  * container `focus parent` selected. `wells` is how many wells it is inside.
+ * `held` is the tab strip a close holds the tab widths of, if any.
  */
 const placed = (
   node: LayoutNode,
@@ -243,6 +313,7 @@ const placed = (
   pointed: Path | undefined,
   selected: boolean,
   wells: number,
+  held: HeldTabs | undefined,
 ): Tiled => {
   switch (node.kind) {
     case NodeKind.Window: {
@@ -277,13 +348,23 @@ const placed = (
                 within(pointed, at),
                 inside,
                 wells,
+                held,
               ),
             ),
           );
         }
         case Layout.Stacking:
         case Layout.Tabbed: {
-          return titled(node, node.layout, area, gap, pointed, inside, wells);
+          return titled(
+            node,
+            node.layout,
+            area,
+            gap,
+            pointed,
+            inside,
+            wells,
+            held,
+          );
         }
       }
     }
@@ -380,13 +461,14 @@ const titled = (
   pointed: Path | undefined,
   selected: boolean,
   wells: number,
+  held: HeldTabs | undefined,
 ): Tiled => {
   const contents = contentsOf(container, area);
   return joined(
     container.children.map((child, at) => {
-      const bar = titleOf(container, area, at);
+      const bar = titleOf(container, area, at, held);
       const showing = at === container.focused;
-      const strip = stripPlaceOf(container, area, at, wells);
+      const strip = stripPlaceOf(container, area, at, wells, held);
       switch (child.kind) {
         case NodeKind.Window: {
           // A window's surface tucks under the bars, as in `surfaceOf`.
@@ -431,6 +513,7 @@ const titled = (
                 within(pointed, at),
                 selected,
                 wells + 1,
+                held,
               )
             : NOTHING;
           return {
@@ -444,7 +527,7 @@ const titled = (
 };
 
 /** The widest a tab grows, as in a browser. */
-const TAB_WIDTH = 240;
+export const TAB_WIDTH = 240;
 
 /**
  * The empty strip kept past the last tab, so the strip's end always shows. It
@@ -452,26 +535,54 @@ const TAB_WIDTH = 240;
  */
 const STRIP_END = 72;
 
-// Tabs share the top row, each at most `TAB_WIDTH`; a stack gives each child a
-// full-width bar. The bars meet, so together they draw one tab strip. See
-// `TitleBar`.
-const titleOf = (container: Container, area: Rect, at: number): Rect => {
+// Tabs share the top row, each at most `TAB_WIDTH`, or at most the held width
+// on a held strip; a stack gives each child a full-width bar. The bars meet,
+// so together they draw one tab strip. See `TitleBar`.
+const titleOf = (
+  container: Container,
+  area: Rect,
+  at: number,
+  held: HeldTabs | undefined,
+): Rect => {
   if (container.layout === Layout.Stacking) {
     return { ...barOf(area), y: area.y + TITLE_BAR * at };
   } else {
-    const width = tabWidthOf(container, area);
+    const width = tabWidthOf(container, area, held);
     return { ...barOf(area), width, x: area.x + width * at };
   }
 };
 
-const tabWidthOf = (container: Container, area: Rect): number =>
-  Math.min(TAB_WIDTH, (area.width - STRIP_END) / container.children.length);
+const tabWidthOf = (
+  container: Container,
+  area: Rect,
+  held: HeldTabs | undefined,
+): number =>
+  Math.min(
+    widestTabOf(container, area, held),
+    (area.width - STRIP_END) / container.children.length,
+  );
+
+// A held strip keeps its tabs' width while it still fits them, and widens them
+// only once the closing tab has gone (see `HeldTabs`). A tabbed strip's box is
+// its area's top bar.
+const widestTabOf = (
+  container: Container,
+  area: Rect,
+  held: HeldTabs | undefined,
+): number => {
+  if (held === undefined || !sameRect(held.box, barOf(area))) {
+    return TAB_WIDTH;
+  } else {
+    return container.children.length < held.tabs ? held.widened : held.width;
+  }
+};
 
 const stripPlaceOf = (
   container: Container,
   area: Rect,
   at: number,
   wells: number,
+  held: HeldTabs | undefined,
 ): StripPlace => {
   const count = container.children.length;
   return {
@@ -482,7 +593,7 @@ const stripPlaceOf = (
       at > 0 &&
       (container.layout === Layout.Stacking ||
         (at !== container.focused && at - 1 !== container.focused)),
-    end: endOf(container, area),
+    end: endOf(container, area, held),
     endDivided:
       container.layout !== Layout.Stacking && container.focused !== count - 1,
     group: {
@@ -499,11 +610,15 @@ const stripPlaceOf = (
   };
 };
 
-const endOf = (container: Container, area: Rect): Rect | undefined => {
+const endOf = (
+  container: Container,
+  area: Rect,
+  held: HeldTabs | undefined,
+): Rect | undefined => {
   if (container.layout === Layout.Stacking) {
     return undefined;
   } else {
-    const tabs = tabWidthOf(container, area) * container.children.length;
+    const tabs = tabWidthOf(container, area, held) * container.children.length;
     return { ...barOf(area), width: area.width - tabs, x: area.x + tabs };
   }
 };

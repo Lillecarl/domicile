@@ -1,0 +1,6 @@
+{
+  "theme": {
+    "cursor_hide_after_ms": 5000,
+    "cursor_hide_when_typing": true
+  }
+}

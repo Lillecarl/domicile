@@ -172,7 +172,7 @@ const triggerId = (screen: string) => `google-messages-${screen}`;
 // Lit while there are new messages.
 const itemStyles = barButton({
   "&[data-unread=true]": {
-    backgroundColor: "color-mix(in oklab, white 24%, transparent)",
+    backgroundColor: "fillOverPhotoOn",
   },
   position: "relative",
 });

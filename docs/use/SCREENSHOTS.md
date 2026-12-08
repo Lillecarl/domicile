@@ -17,6 +17,11 @@ window, or drag out an area.
 Pick **Screen Record** in the launcher, or run `domicile screen-record`. Choose
 a monitor, a window or an area, and it records, with its sound.
 
+- **Microphone**, under the list, records your voice too: the default
+  microphone or one by name. It's mixed into the sound, or, with **Keep my
+  voice on its own track**, written as a second track for editing; most
+  players play only the first. The next recording starts with the same
+  choice.
 - A small toolbar pauses, resumes, stops or discards it. The toolbar is left
   out of the recording.
 - The video is saved in `Videos/Screen recordings`.

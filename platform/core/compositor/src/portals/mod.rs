@@ -507,6 +507,7 @@ pub fn serve(
             shoot: shots.shoot.clone(),
             file: domicile_portal_screencast::recording::in_videos(),
             start: recording::beside_the_compositor(),
+            encoder: recording::encoder_beside_the_compositor(),
             clock: domicile_portal_screencast::recording::system_clock(),
         }),
     };

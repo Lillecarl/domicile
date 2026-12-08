@@ -304,7 +304,7 @@ const closeStyles = css({
     transform: "scale(1)",
   },
   alignItems: "center",
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 8%, transparent)",
+  backgroundColor: "fill",
   blockSize: 5,
   borderRadius: "full",
   borderStyle: "none",

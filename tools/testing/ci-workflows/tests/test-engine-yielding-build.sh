@@ -20,7 +20,7 @@ trap 'rm -rf "$WORK"' EXIT
 export DOMICILE_COMPILE_SLOT="$WORK/slot"
 export DOMICILE_COMPILE_SLOT_POLL=0.1 DOMICILE_COMPILE_SLOT_WAIT=10
 export DOMICILE_YIELD_POLL=0.1
-export DOMICILE_RENDER_NODE_LOCK="$WORK/node" DOMICILE_RENDER_NODE_NOISE="$WORK/noise"
+export DOMICILE_RENDER_NODE_LOCK="$WORK/node"
 export DOMICILE_RENDER_NODE_POLL=1 DOMICILE_RENDER_NODE_NOISE_BEAT=1
 # The production build and the waiter run as separate jobs on separate
 # runners. With a shared RUNNER_NAME, the waiter would clear the build's hold as

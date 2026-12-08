@@ -2807,6 +2807,35 @@ void DomicileHost::reopenBrowserWindow(ScriptState*,
   }
 }
 
+namespace {
+
+// The browser's answer to restoreClosedBrowserWindow(): empty for none.
+void SettleRestoredWindow(ScriptPromiseResolver<IDLString>* resolver,
+                          const String& window) {
+  resolver->Resolve(window.IsNull() ? g_empty_string : window);
+}
+
+}  // namespace
+
+ScriptPromise<IDLString> DomicileHost::restoreClosedBrowserWindow(
+    ScriptState* script_state,
+    const String& id,
+    ExceptionState& exception_state) {
+  if (id.empty()) {
+    exception_state.ThrowTypeError("id must be a browser window's id");
+    return EmptyPromise();
+  }
+  if (!Ready(exception_state)) {
+    return EmptyPromise();
+  }
+  auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<IDLString>>(
+      script_state, exception_state.GetContext());
+  auto promise = resolver->Promise();
+  windows_->RestoreClosed(
+      id, BindOnce(&SettleRestoredWindow, WrapPersistent(resolver)));
+  return promise;
+}
+
 ScriptPromise<IDLString> DomicileHost::browserProfileFor(
     ScriptState* script_state,
     const String& url,

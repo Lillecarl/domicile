@@ -141,9 +141,9 @@ export const App = ({ browser, now = Date.now }: Props) => {
         }
       }
     };
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey);
     };
   }, [clearSelection, selected]);
 

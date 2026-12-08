@@ -1,6 +1,9 @@
 import { onDesk } from "@domicile-desktop/manganese-portal-dialog/on-frame";
 import { usePicking } from "@domicile-desktop/manganese-portal-dialog/picking";
-import type { PortalDialogProps } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
+import type {
+  Microphone,
+  PortalDialogProps,
+} from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
 import { RegionPicker } from "@domicile-desktop/manganese-portal-dialog/RegionPicker";
 import type { Choice } from "@domicile-desktop/manganese-portal-dialog/SourcePicker";
 import { SourcePicker } from "@domicile-desktop/manganese-portal-dialog/SourcePicker";
@@ -19,6 +22,7 @@ import { CastClaimKind } from "@domicile-desktop/sdk/cast";
 import type {
   CastSource,
   PortalKind,
+  RecordMicrophone,
   ScreenCastBody,
   ShotRect,
 } from "@domicile-desktop/sdk/portal";
@@ -29,9 +33,22 @@ import {
   CastSource as Source,
 } from "@domicile-desktop/sdk/portal";
 import { Button } from "@domicile-desktop/sdk-component-library/Button";
+import { Field } from "@domicile-desktop/sdk-component-library/Field";
 import { ModalDialog } from "@domicile-desktop/sdk-component-library/ModalDialog";
+import { Select } from "@domicile-desktop/sdk-component-library/Select";
+import { Switch } from "@domicile-desktop/sdk-component-library/Switch";
+import { MicrophoneIcon } from "@phosphor-icons/react/dist/ssr/Microphone";
 import { useState } from "react";
 import { css } from "../styled-system/css";
+import { flex } from "../styled-system/patterns";
+import type { StoredMicrophone } from "./stored-microphone";
+import { storedMicrophone, storeMicrophone } from "./stored-microphone";
+
+/** The picker's value for no microphone; node names are the others. */
+const NO_MICROPHONE = "domicile:no-microphone";
+
+/** The picker's value for the default microphone. */
+const DEFAULT_MICROPHONE = "domicile:default-microphone";
 
 /** {@link ScreenCastDialog}, drawn for a {@link PortalKind.ScreenCast} request. */
 export const ScreenCastPortalDialog = ({
@@ -41,6 +58,7 @@ export const ScreenCastPortalDialog = ({
   browserWindows,
   claim,
   domicile,
+  microphones,
   pageIcon,
   presence,
   request,
@@ -54,6 +72,7 @@ export const ScreenCastPortalDialog = ({
     body={request.body}
     browserWindows={browserWindows}
     castTo={claim?.kind === CastClaimKind.Pick ? claim.to : undefined}
+    microphones={microphones}
     pageIcon={pageIcon}
     presence={presence}
     previewWindow={domicile.capture.preview}
@@ -74,6 +93,11 @@ type Props = SourceDialogProps & {
    * records rather than shares, and names nobody.
    */
   record?: boolean | undefined;
+  /**
+   * The microphones a recording offers, the one picked last first. None, it
+   * offers no microphone.
+   */
+  microphones?: readonly Microphone[] | undefined;
 };
 
 /** Something the dialog offers to share. */
@@ -88,7 +112,7 @@ type Offered = Choice & { source: CastSource };
  * over the desk shot as the screenshot picker's is, or selected on the live
  * screen. Dismissing it cancels. For a cast to a TV, it is titled for the TV
  * rather than for who asks. For the shell's own screen recording, it offers
- * to record instead.
+ * to record instead, with a microphone under the list.
  */
 export const ScreenCastDialog = ({
   answer,
@@ -97,6 +121,7 @@ export const ScreenCastDialog = ({
   body,
   browserWindows,
   castTo,
+  microphones = [],
   pageIcon,
   previewWindow,
   record = false,
@@ -132,6 +157,21 @@ export const ScreenCastDialog = ({
     { index: number; area: ShotRect } | undefined
   >(undefined);
   const { dialog, picker, setPicking } = usePicking(presence);
+  // The shell's own recording offers a microphone, the one picked last.
+  const offersMicrophone = record && microphones.length > 0;
+  // Kept as picked, and found among the microphones at each render: they
+  // can be listed after the dialog opens.
+  const [chosen, setMicrophone] = useState(storedMicrophone);
+  const microphone = pickOf(chosen, microphones);
+  /** Answer `sources`, with the microphone picked for a recording. */
+  const answerWith = (sources: readonly CastSource[]) => {
+    if (offersMicrophone) {
+      storeMicrophone(microphone);
+      answer(Answer.ScreenCast(sources, recorded(microphone)));
+    } else {
+      answer(Answer.ScreenCast(sources));
+    }
+  };
   const screens: Offered[] = body.sources.flatMap((source) =>
     source.kind === CastSourceKind.Monitor
       ? [
@@ -185,7 +225,7 @@ export const ScreenCastDialog = ({
             {
               label: action(castTo, record),
               pick: (region) => {
-                answer(Answer.ScreenCast([Source.Region(region)]));
+                answerWith([Source.Region(region)]);
               },
             },
           ]}
@@ -223,20 +263,18 @@ export const ScreenCastDialog = ({
             <Button
               disabled={picked.length === 0 && dragged === undefined}
               onClick={() => {
-                answer(
-                  Answer.ScreenCast(
-                    desk !== undefined && dragged !== undefined
-                      ? [Source.Region(onDesk(desk, dragged))]
-                      : offered.flatMap(({ source }, index) =>
-                          picked.includes(index)
-                            ? [
-                                part?.index === index
-                                  ? partOf(source, part.area)
-                                  : source,
-                              ]
-                            : [],
-                        ),
-                  ),
+                answerWith(
+                  desk !== undefined && dragged !== undefined
+                    ? [Source.Region(onDesk(desk, dragged))]
+                    : offered.flatMap(({ source }, index) =>
+                        picked.includes(index)
+                          ? [
+                              part?.index === index
+                                ? partOf(source, part.area)
+                                : source,
+                            ]
+                          : [],
+                      ),
                 );
               }}
             >
@@ -261,6 +299,15 @@ export const ScreenCastDialog = ({
           <p className={askerStyles}>{`${asker} wants to record`}</p>
         )}
         <SourcePicker
+          below={
+            offersMicrophone ? (
+              <MicrophonePicker
+                microphones={microphones}
+                onChange={setMicrophone}
+                picked={microphone}
+              />
+            ) : undefined
+          }
           caption={caption(offered, picked, dragged, part, body.region, record)}
           desk={desk}
           dragged={dragged}
@@ -299,6 +346,126 @@ export const ScreenCastDialog = ({
     </>
   );
 };
+
+/**
+ * Picks the microphone a recording records, if any, and whether it gets a
+ * track of its own.
+ */
+const MicrophonePicker = ({
+  microphones,
+  onChange,
+  picked,
+}: {
+  microphones: readonly Microphone[];
+  onChange: (picked: StoredMicrophone | undefined) => void;
+  picked: StoredMicrophone | undefined;
+}) => {
+  const fallback = microphones.find((listed) => listed.default);
+  return (
+    <div className={microphoneStyles}>
+      <Field label="Microphone">
+        <Select<string>
+          onValueChange={(value) => {
+            if (value === null) {
+              throw new Error("the microphone picker unpicked its value");
+            } else {
+              onChange(
+                value === NO_MICROPHONE
+                  ? undefined
+                  : {
+                      node: value === DEFAULT_MICROPHONE ? undefined : value,
+                      ownTrack: picked?.ownTrack ?? false,
+                    },
+              );
+            }
+          }}
+          options={[
+            { label: "No microphone", value: NO_MICROPHONE },
+            {
+              label: (
+                <span>
+                  Default microphone
+                  {fallback === undefined ? undefined : (
+                    <span className={mutedStyles}>
+                      {` · ${fallback.description}`}
+                    </span>
+                  )}
+                </span>
+              ),
+              textLabel: "Default microphone",
+              value: DEFAULT_MICROPHONE,
+            },
+            ...microphones.map((listed) => ({
+              label: listed.description,
+              value: listed.node,
+            })),
+          ]}
+          prefixIcon={<MicrophoneIcon />}
+          value={pickerValue(picked)}
+        />
+      </Field>
+      {picked === undefined ? undefined : (
+        <div>
+          <Switch
+            checked={picked.ownTrack}
+            label="Keep my voice on its own track"
+            onCheckedChange={(ownTrack) => {
+              onChange({ ...picked, ownTrack });
+            }}
+          />
+          <p className={hintStyles}>
+            For editing. Most players play only the first track.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** `picked` as the picker's value. */
+const pickerValue = (picked: StoredMicrophone | undefined): string =>
+  picked === undefined ? NO_MICROPHONE : (picked.node ?? DEFAULT_MICROPHONE);
+
+/**
+ * The microphone `stored` names, among `microphones`. One no longer listed,
+ * such as a headset since unplugged, is the default microphone.
+ */
+const pickOf = (
+  stored: StoredMicrophone | undefined,
+  microphones: readonly Microphone[],
+): StoredMicrophone | undefined => {
+  if (stored === undefined) {
+    return undefined;
+  } else {
+    return microphones.some((listed) => listed.node === stored.node)
+      ? stored
+      : { ownTrack: stored.ownTrack };
+  }
+};
+
+/** `picked` as a recording records it, or `undefined` for none. */
+const recorded = (
+  picked: StoredMicrophone | undefined,
+): RecordMicrophone | undefined =>
+  picked === undefined
+    ? undefined
+    : { node: picked.node, ownTrack: picked.ownTrack };
+
+const microphoneStyles = flex({
+  borderTop: "1px solid {colors.border}",
+  direction: "column",
+  gap: 3,
+  paddingBlockStart: 3,
+});
+
+const mutedStyles = css({ color: "muted" });
+
+const hintStyles = css({
+  color: "muted",
+  fontSize: "xs",
+  margin: 0,
+  paddingInlineStart: 11,
+});
 
 const askerStyles = css({ color: "muted", fontSize: "sm", margin: 0 });
 

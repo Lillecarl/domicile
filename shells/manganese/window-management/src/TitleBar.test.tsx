@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { Err, Ok } from "@cprussin/option-result";
+import type { DrawPreview } from "@domicile-desktop/manganese-portal-dialog/useWindowPreview";
+import { PreviewedWindow } from "@domicile-desktop/sdk/previewed-window";
+import type { SystemError } from "@domicile-desktop/sdk/system";
+import { SystemErrorKind } from "@domicile-desktop/sdk/system";
 import { loadEmittedStylesheet } from "@domicile-desktop/test-support/emitted-stylesheet";
 import {
   drawAt,
@@ -6,7 +11,14 @@ import {
   popupLeft,
   undrawPopups,
 } from "@domicile-desktop/test-support/popup-layout";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { restOn } from "@domicile-desktop/test-support/rest-on";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { css } from "../styled-system/css";
 import { CROSSING, raised } from "./placement";
@@ -14,6 +26,8 @@ import { recordedSettles } from "./recorded-settles.fixture";
 import { SettleHandoffs } from "./SettleHandoffs";
 import { SlidingScreen } from "./sliding-screen";
 import { TitleBar } from "./TitleBar";
+import { useTab } from "./tab-context";
+import { TitleControlsContext, titleControlsOf } from "./title-controls";
 import type { StripPlace } from "./tree/frames";
 import { Layout } from "./tree/node";
 
@@ -22,8 +36,17 @@ loadEmittedStylesheet(
   new URL("../styled-system/styles.css", import.meta.url),
 );
 
-/** The address bar's surface, which the bar or open tab above matches. */
+/** The address bar's surface, which a window's raised bar matches. */
 const RAISED = "chrome";
+
+/** The open tab's fill: `chrome` unless a theme sets it apart. */
+const OPEN_TAB = "tabOpen";
+
+/**
+ * The open tab's edge along the strip's bottom line: none while the tab
+ * covers the line, `1px` once `tabInset` stands it clear. See `tabStyles`.
+ */
+const CLEAR_EDGE = "min({spacing.tabInset} * 1000, 1px)";
 
 /** The heavier look of the bar or tab being worked in. */
 const FAUX_MEDIUM = css({
@@ -36,8 +59,8 @@ const ON_SCREEN = { height: 30, width: 1200, x: 0, y: 32 };
 /** The window's whole box, which the bar scales about. */
 const FRAME = { height: 830, width: 1200, x: 0, y: 32 };
 
-/** Longer than base-ui's tooltip delay, 600 ms. */
-const TOOLTIP_WAIT_MS = 800;
+/** A tab's longest wait before its card opens: a full-width tab's. */
+const TAB_CARD_REST_MS = 800;
 
 const nothingEnded = () => {
   // No case here plays an animation to its end.
@@ -131,6 +154,19 @@ const MIDDLE_TAB = {
   tabs: 3,
 };
 
+/**
+ * A tab as narrow as its icon, whose card opens soonest (`hoverCardDelay`):
+ * inside `restOn`'s rest, and well inside `findBy`'s wait.
+ */
+const NARROW_TAB = { height: 30, width: 40, x: 0, y: 0 };
+
+/** A window's picture, as a `data:` URL. */
+const PICTURE = "data:image/png;base64,AAAA";
+
+/** Draws every window as `PICTURE`. */
+const drawsPicture = () =>
+  mock<DrawPreview>(() => Promise.resolve(Ok<string, SystemError>(PICTURE)));
+
 // The bar and the contents are separate elements, so they must animate
 // identically or the window splits apart.
 // An agent's screenshot blacks out what the shell marks private.
@@ -182,6 +218,17 @@ describe("TitleBar's icon", () => {
     );
   });
 
+  it("sizes the window's icon to the title's line", () => {
+    const { container } = render(
+      <TitleBar {...barProps} icon="data:image/png;base64,AA==" />,
+    );
+
+    const className = icon(container).querySelector("img")?.className;
+
+    expect(className).toContain(css({ blockSize: 4 }));
+    expect(className).toContain(css({ inlineSize: 4 }));
+  });
+
   // A page outside the default browser profile says so on its tab.
   it("marks the icon in the color it is given", () => {
     const { container } = render(<TitleBar {...barProps} mark="#d97706" />);
@@ -190,6 +237,35 @@ describe("TitleBar's icon", () => {
       (icon(container).querySelector("[data-mark]") as HTMLElement | null)
         ?.style.backgroundColor,
     ).toBe("#d97706");
+  });
+
+  // The ring is the raised fill the dot sits on.
+  it("hangs the mark off the icon's bottom corner", () => {
+    const { container } = render(<TitleBar {...barProps} mark="#d97706" />);
+
+    const className = icon(container).querySelector("[data-mark]")?.className;
+
+    for (const style of [
+      { blockSize: 2 },
+      { inlineSize: 2 },
+      { insetBlockEnd: -0.5 },
+      { insetInlineEnd: -0.5 },
+    ]) {
+      expect(className).toContain(css(style));
+    }
+  });
+
+  it("rings the mark in the open tab's fill on a tab, and the bar's on a bar", () => {
+    const ring = (props: Partial<Parameters<typeof TitleBar>[0]>) =>
+      icon(
+        render(<TitleBar {...barProps} mark="#d97706" {...props} />).container,
+      ).querySelector("[data-mark]")?.className;
+    const onTab = css({ boxShadow: "0 0 0 {spacing.0.5} {colors.tabOpen}" });
+    const onBar = css({ boxShadow: "0 0 0 {spacing.0.5} {colors.chrome}" });
+
+    expect(ring({ strip: MIDDLE_TAB, tabbed: Layout.Tabbed })).toContain(onTab);
+    expect(ring({})).toContain(onBar);
+    expect(ring({})).not.toContain(onTab);
   });
 
   it("leaves the icon unmarked by default", () => {
@@ -562,10 +638,7 @@ describe("TitleBar", () => {
     const { container } = render(<TitleBar {...barProps} focus="leaf" />);
 
     expect(fill(container, "leaf").className).toContain(
-      css({
-        backgroundColor:
-          "color-mix(in oklab, {colors.accent} 45%, {colors.chrome})",
-      }),
+      css({ backgroundColor: "tabLeaf" }),
     );
     expect(shows(fill(container, "leaf"))).toBe(true);
     expect(
@@ -590,7 +663,8 @@ describe("TitleBar", () => {
     // tab covers it there to join its window; a stack's bars sit over each
     // other, not over the window.
     it("covers the strip's bottom edge only where it is the open tab", () => {
-      const covers = css({ marginBlockEnd: "-1px" });
+      // `-1px` at the default `tabInset`. See `stands the open tab clear`.
+      const covers = css({ marginBlockEnd: `calc(${CLEAR_EDGE} - 1px)` });
 
       expect(
         face(tab({ strip: { ...MIDDLE_TAB, open: true } }).container).className,
@@ -652,10 +726,7 @@ describe("TitleBar", () => {
     });
 
     it("edges the open tab stronger in a strip inside another group's well", () => {
-      const strong = css({
-        borderColor:
-          "color-mix(in oklab, {colors.foreground} 40%, {colors.background})",
-      });
+      const strong = css({ borderColor: "tabEdgeNested" });
 
       expect(
         fill(
@@ -669,13 +740,13 @@ describe("TitleBar", () => {
       ).not.toContain(strong);
     });
 
-    it("draws the open tab on the address bar's surface", () => {
+    it("draws the open tab on the open tab's fill", () => {
       const open = fill(
         tab({ strip: { ...MIDDLE_TAB, open: true } }).container,
         "raised",
       );
 
-      expect(open.className).toContain(css({ backgroundColor: RAISED }));
+      expect(open.className).toContain(css({ backgroundColor: OPEN_TAB }));
       expect(open.className).toContain(css({ borderColor: "borderStrong" }));
       expect(shows(open)).toBe(true);
       expect(shows(fill(tab({}).container, "raised"))).toBe(false);
@@ -711,6 +782,92 @@ describe("TitleBar", () => {
       ).not.toBe("pointer");
     });
 
+    // A theme reshapes the tab through these. See `panda-preset.ts`.
+    it("rounds a tab's corners from the tab face's tokens", () => {
+      const { className } = face(tab({}).container);
+
+      expect(className).toContain(css({ borderStartStartRadius: "tabTop" }));
+      expect(className).toContain(css({ borderStartEndRadius: "tabTop" }));
+      expect(className).toContain(css({ borderEndStartRadius: "tabBottom" }));
+      expect(className).toContain(css({ borderEndEndRadius: "tabBottom" }));
+    });
+
+    it("lifts a hidden tab toward the open tab's fill under the pointer", () => {
+      expect(fill(tab({}).container, "hover").className).toContain(
+        css({ backgroundColor: "tabHover" }),
+      );
+    });
+
+    it("titles a hidden tab in the hidden title color, and the open tab not", () => {
+      const hiddenTitle = css({ "& > *": { color: "tabHiddenTitle" } });
+      const title = (container: HTMLElement) =>
+        plainTitle(container).parentElement?.className;
+
+      expect(title(tab({}).container)).toContain(hiddenTitle);
+      expect(
+        title(tab({ strip: { ...MIDDLE_TAB, open: true } }).container),
+      ).not.toContain(hiddenTitle);
+    });
+
+    it("spaces tabs apart by the tab gap, with a divider in its middle", () => {
+      const { className } = bar(tab({}).container);
+
+      expect(className).toContain(css({ paddingInlineStart: "tabGap" }));
+      expect(className).toContain(
+        css({
+          "&[data-divided]::before": {
+            insetInlineStart: "calc({spacing.tabGap} / 2)",
+          },
+        }),
+      );
+    });
+
+    // A stack's bars span its strip, inset the same on either side.
+    it("keeps a stack's side insets whatever the tab gap", () => {
+      const { className } = bar(tab({ tabbed: Layout.Stacking }).container);
+
+      expect(className).not.toContain(css({ paddingInlineStart: "tabGap" }));
+      expect(className).toContain(css({ paddingInlineStart: 1 }));
+      expect(className).toContain(css({ paddingInlineEnd: 1 }));
+    });
+
+    // `tabInset` above zero lifts every tab off the strip's bottom line, and
+    // the open tab stops covering it and draws its own edge there.
+    it("stands the open tab clear of the strip's line by the tab inset", () => {
+      const slot = bar(tab({}).container).className;
+      const open = tab({ strip: { ...MIDDLE_TAB, open: true } }).container;
+
+      expect(slot).toContain(
+        css({ paddingBlockEnd: "calc(1px + {spacing.tabInset})" }),
+      );
+      expect(slot).toContain(
+        css({
+          "&[data-divided]::before": {
+            insetBlockEnd: "calc({spacing.1.5} + {spacing.tabInset})",
+          },
+        }),
+      );
+      expect(fill(open, "raised").className).toContain(
+        css({ borderBlockEndWidth: CLEAR_EDGE }),
+      );
+      // Room for that edge, so opening a tab moves nothing.
+      expect(face(tab({}).container).className).toContain(
+        css({ paddingBlockEnd: CLEAR_EDGE }),
+      );
+    });
+
+    it("keeps a stack's bars on the strip whatever the tab inset", () => {
+      const stacked = tab({
+        strip: { ...MIDDLE_TAB, open: true },
+        tabbed: Layout.Stacking,
+      }).container;
+
+      expect(bar(stacked).className).toContain(css({ paddingBlockEnd: "1px" }));
+      expect(fill(stacked, "raised").className).toContain(
+        css({ borderBlockEndWidth: 0 }),
+      );
+    });
+
     it("marks off a hidden tab from the hidden tab before it", () => {
       expect(
         bar(tab({ strip: { ...MIDDLE_TAB, divided: true } }).container),
@@ -729,13 +886,50 @@ describe("TitleBar", () => {
       expect(open.queryByRole("button", { name: "Float" })).not.toBeNull();
     });
 
+    it("shows the config's controls in place of manganese's", () => {
+      const { queryByRole } = render(
+        <TitleControlsContext
+          value={titleControlsOf({ always: [<Pin key="pin" />], onHover: [] })}
+        >
+          <TitleBar
+            {...barProps}
+            strip={{ ...MIDDLE_TAB, open: true }}
+            tabbed={Layout.Tabbed}
+          />
+        </TitleControlsContext>,
+      );
+
+      expect(queryByRole("button", { name: "Pin" })).not.toBeNull();
+      expect(queryByRole("button", { name: "Close" })).toBeNull();
+      expect(queryByRole("button", { name: "Float" })).toBeNull();
+    });
+
+    it("hands its controls the window they act on", async () => {
+      await new Promise<void>((resolve) => {
+        const { getByRole } = render(
+          <TitleControlsContext
+            value={titleControlsOf({ onHover: [<Pin key="pin" />] })}
+          >
+            <TitleBar
+              {...barProps}
+              onFloat={resolve}
+              strip={{ ...MIDDLE_TAB, open: true }}
+              tabbed={Layout.Tabbed}
+            />
+          </TitleControlsContext>,
+        );
+        fireEvent.click(getByRole("button", { name: "Pin" }));
+      });
+    });
+
     it("shows its whole title and its page's description while the pointer rests on it", async () => {
       const { getByText } = tab({
         description: "The Rust standard library",
+        rect: NARROW_TAB,
         title: "std - Rust",
       });
 
-      await userEvent.hover(getByText("std - Rust"));
+      await restOn(getByText("std - Rust"));
 
       const tooltip = await screen.findByRole("tooltip");
       expect(tooltip).toHaveTextContent("std - Rust");
@@ -762,13 +956,97 @@ describe("TitleBar", () => {
     });
 
     it("shows only its whole title for a page with no description", async () => {
-      const { getByText } = tab({ title: "std - Rust" });
+      const { getByText } = tab({ rect: NARROW_TAB, title: "std - Rust" });
 
-      await userEvent.hover(getByText("std - Rust"));
+      await restOn(getByText("std - Rust"));
 
       expect(await screen.findByRole("tooltip")).toHaveTextContent(
         /^std - Rust$/,
       );
+    });
+
+    // A card would ride along under the pointer, over the strip it is
+    // dropped on.
+    it("opens no card while it is dragged", async () => {
+      const draw = drawsPicture();
+      const { getByText } = tab({
+        dragging: true,
+        preview: { draw, window: PreviewedWindow.Browser("7") },
+        rect: NARROW_TAB,
+        title: "std - Rust",
+      });
+
+      await restOn(getByText("std - Rust"));
+
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(draw).not.toHaveBeenCalled();
+    });
+
+    it("shows a hidden tab's window under its title", async () => {
+      const draw = drawsPicture();
+      const { getByText } = tab({
+        preview: { draw, window: PreviewedWindow.Browser("7") },
+        rect: NARROW_TAB,
+        title: "std - Rust",
+      });
+
+      await restOn(getByText("std - Rust"));
+
+      const tooltip = await screen.findByRole("tooltip");
+      expect(
+        await within(tooltip).findByRole("img", { name: "std - Rust" }),
+      ).toHaveAttribute("src", PICTURE);
+      expect(draw).toHaveBeenCalledWith(PreviewedWindow.Browser("7"));
+    });
+
+    it("says so when a hidden tab's window cannot be drawn", async () => {
+      const draw = mock<DrawPreview>(() =>
+        Promise.resolve(
+          Err<string, SystemError>({
+            kind: SystemErrorKind.NotFound,
+            message: "gone",
+          }),
+        ),
+      );
+      const { getByText } = tab({
+        preview: { draw, window: PreviewedWindow.Browser("7") },
+        rect: NARROW_TAB,
+        title: "std - Rust",
+      });
+
+      await restOn(getByText("std - Rust"));
+
+      const tooltip = await screen.findByRole("tooltip");
+      expect(
+        await within(tooltip).findByText("No picture"),
+      ).toBeInTheDocument();
+      expect(within(tooltip).queryByRole("img")).toBeNull();
+    });
+
+    it("draws no picture for the open tab, whose window is on screen", async () => {
+      const draw = drawsPicture();
+      const { getByText } = tab({
+        preview: { draw, window: PreviewedWindow.Browser("7") },
+        rect: NARROW_TAB,
+        strip: { ...MIDDLE_TAB, open: true },
+        title: "std - Rust",
+      });
+
+      await restOn(getByText("std - Rust"));
+
+      const tooltip = await screen.findByRole("tooltip");
+      expect(within(tooltip).queryByRole("img")).toBeNull();
+      expect(draw).not.toHaveBeenCalled();
+    });
+
+    // Drawing a hidden window has the engine capture it, so a tab nobody
+    // rests on draws nothing.
+    it("draws nothing until its card opens", () => {
+      const draw = drawsPicture();
+
+      tab({ preview: { draw, window: PreviewedWindow.Browser("7") } });
+
+      expect(draw).not.toHaveBeenCalled();
     });
 
     it("shows the layout and size of a group it stands for", () => {
@@ -844,9 +1122,8 @@ describe("TitleBar", () => {
       <TitleBar {...barProps} description="A terminal" />,
     );
 
-    await userEvent.hover(getByText("kitty"));
     // Longer than a tab takes to show its tooltip.
-    await new Promise((resolve) => setTimeout(resolve, TOOLTIP_WAIT_MS));
+    await restOn(getByText("kitty"), TAB_CARD_REST_MS);
 
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
@@ -900,7 +1177,11 @@ describe("TitleBar", () => {
   it("keeps a middle press from the window around it", () => {
     const onReach = mock(() => undefined);
     const { container } = render(
-      <div onPointerDown={onReach}>
+      <div
+        onPointerDown={() => {
+          onReach();
+        }}
+      >
         <TitleBar {...barProps} strip={MIDDLE_TAB} />
       </div>,
     );
@@ -996,3 +1277,13 @@ describe("TitleBar", () => {
     });
   });
 });
+
+/** A control of the config's own, which floats the window. */
+const Pin = () => {
+  const { toggleFloating } = useTab();
+  return (
+    <button onClick={toggleFloating} type="button">
+      Pin
+    </button>
+  );
+};

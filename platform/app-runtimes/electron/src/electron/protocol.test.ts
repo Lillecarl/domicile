@@ -69,24 +69,31 @@ describe(createProtocols, () => {
     ]);
   });
 
-  it("keeps the type of a file the handler fetched", async () => {
+  it("hands the engine a file the handler fetched, with its type and the handler's headers", async () => {
     const { protocols, sent } = setUp();
     const folder = await mkdtemp(`${tmpdir()}/protocol-`);
     await Bun.write(`${folder}/main.js`, "export {};");
-    protocols
-      .forSession("")
-      .handle("app", () => fetch(`file://${folder}/main.js`));
+    protocols.forSession("").handle("app", async () => {
+      const fetched = await fetch(`file://${folder}/main.js`);
+      fetched.headers.set("cross-origin-opener-policy", "same-origin");
+      return fetched;
+    });
     sent.length = 0;
 
     await protocols.answer(get("app://localhost/main.js"));
 
-    expect(sent[0]).toEqual({
-      headers: [["content-type", "text/javascript;charset=utf-8"]],
-      request: 1,
-      status: 200,
-      stream: true,
-      type: "protocol_response",
-    });
+    expect(sent).toEqual([
+      {
+        file: `${folder}/main.js`,
+        headers: [
+          ["content-type", "text/javascript;charset=utf-8"],
+          ["cross-origin-opener-policy", "same-origin"],
+        ],
+        request: 1,
+        status: 200,
+        type: "protocol_response",
+      },
+    ]);
   });
 
   it("gives a handler the request's body and headers", async () => {

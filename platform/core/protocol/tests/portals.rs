@@ -11,8 +11,8 @@ use domicile_protocol::{
     Devices, FileChoice, FileChoiceOption, FileChooserAnswer, FileChooserDialog, FileChooserMode,
     FileFilter, FrozenDesk, HostMessage, Inhibited, Inhibition, InputCaptureDialog, LauncherDialog,
     LauncherType, PortalAnswer, PortalKind, PortalRequest, PortalWallpaper, ProposedShortcut,
-    RemoteDesktopDialog, ScreenCastDialog, ShortcutsDialog, ShotArea, ShotRect, ShotWindow,
-    TakenChord, UsbDevice, UsbDialog, WallpaperDialog, WallpaperTarget, SHELL_APP_ID,
+    RecordMicrophone, RemoteDesktopDialog, ScreenCastDialog, ShortcutsDialog, ShotArea, ShotRect,
+    ShotWindow, TakenChord, UsbDevice, UsbDialog, WallpaperDialog, WallpaperTarget, SHELL_APP_ID,
 };
 
 fn access() -> PortalRequest {
@@ -728,6 +728,36 @@ fn a_screen_cast_request_shows_the_desk_to_preview_its_sources() {
 }
 
 #[test]
+fn the_shell_answers_its_own_recording_with_a_microphone() {
+    let named = r#"{"kind":"screen_cast","sources":[{"type":"monitor","name":"drm-1"}],"microphone":{"node":"alsa_input.usb-mic","own_track":true}}"#;
+    let default = r#"{"kind":"screen_cast","sources":[{"type":"monitor","name":"drm-1"}],"microphone":{"own_track":false}}"#;
+    let sources = vec![CastPick::Monitor {
+        name: "drm-1".into(),
+    }];
+
+    assert_eq!(
+        serde_json::from_str::<PortalAnswer>(named).expect("the SDK's own wire form"),
+        PortalAnswer::ScreenCast {
+            sources: sources.clone(),
+            microphone: Some(RecordMicrophone {
+                node: Some("alsa_input.usb-mic".into()),
+                own_track: true,
+            }),
+        }
+    );
+    assert_eq!(
+        serde_json::from_str::<PortalAnswer>(default).expect("the SDK's own wire form"),
+        PortalAnswer::ScreenCast {
+            sources,
+            microphone: Some(RecordMicrophone {
+                node: None,
+                own_track: false,
+            }),
+        }
+    );
+}
+
+#[test]
 fn the_shell_answers_a_screen_cast_with_the_sources_picked() {
     let line = r#"{"type":"answer_portal_request","id":2,"answer":{"kind":"screen_cast","sources":[{"type":"window","id":"app-3"},{"type":"browser_window","id":"7","title":"Meet"},{"type":"browser_window","id":"8","title":"Docs","area":{"x":1,"y":2,"width":3,"height":4}},{"type":"monitor","name":"drm-1"},{"type":"region","position":[10,-20],"size":[300,200]}]}}"#;
     let answer = PortalAnswer::ScreenCast {
@@ -759,6 +789,7 @@ fn the_shell_answers_a_screen_cast_with_the_sources_picked() {
                 size: (300, 200),
             },
         ],
+        microphone: None,
     };
 
     assert_eq!(

@@ -1,4 +1,11 @@
-import { afterEach, beforeAll, describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,6 +40,12 @@ let sandboxed: Awaited<ReturnType<typeof sandboxedEnv>> | undefined;
 beforeAll(async () => {
   sandboxed = await sandboxedEnv(ROOT, ENTRIES);
 }, 60_000);
+
+// Each test starts the host sandboxed: about 0.6 s of CPU, most of it SES
+// evaluating the host's graph. On CI's 4-core runner, beside turbo's other
+// tasks, that took 1.5-4.6 s, so Bun's 5 s default failed hosts that had done
+// nothing wrong.
+setDefaultTimeout(30_000);
 
 const MAIN_JS = `
 const { app, nativeTheme, session } = require("electron");
@@ -124,11 +137,15 @@ const run = async (
     stderr: "pipe",
     stdout: "pipe",
   });
-  return {
+  const ran = {
     code: await child.exited,
     stderr: await new Response(child.stderr).text(),
     stdout: await new Response(child.stdout).text(),
   };
+  // No use the host's policy doesn't grant: refused once the sandbox
+  // refuses, so a report here is a host that would break.
+  expect(ran.stderr).not.toContain("domicile-sandbox:");
+  return ran;
 };
 
 let engine: FakeEngine | undefined;
@@ -253,6 +270,56 @@ app.quit();
       dependency: { from: "commonjs" },
       exists: true,
     });
+  });
+
+  it("runs a utility process as VS Code's extension host runs, over a port its main sends it", async () => {
+    const home = await mkdtemp(join(tmpdir(), "electron-host-main-"));
+    const resources = join(home, "install/resources");
+    await writeAsar(join(resources, "app.asar"), {
+      // As VS Code's extension host and shared process start.
+      "host.js": {
+        content: `
+const { net } = require("electron");
+// Its native module would crash Bun.
+require("@vscode/native-watchdog").start(process.ppid);
+const cls = function () {};
+Object.assign(cls, { apply: Function.prototype.apply, call: Function.prototype.call });
+process.parentPort.on("message", (o) => {
+  const port = o.ports[0];
+  port.on("message", () => {});
+  port.start();
+  const bytes = Buffer.from([typeof net.fetch === "function" ? 1 : 0, 2, 3]);
+  // A VSBuffer's bytes.
+  port.postMessage(bytes);
+});
+`,
+      },
+      // As VS Code's main starts its extension host.
+      "main.js": {
+        content: `
+const { app, MessageChannelMain, utilityProcess } = require("electron");
+const child = utilityProcess.fork(require("node:path").join(__dirname, "host.js"));
+const { port1, port2 } = new MessageChannelMain();
+port1.on("message", (event) => {
+  console.log(JSON.stringify(Array.from(new Uint8Array(event.data))));
+  child.kill();
+  app.quit();
+});
+port1.start();
+child.postMessage({}, [port2]);
+`,
+      },
+      "package.json": {
+        content: `{"main":"main.js","name":"editor","version":"1.0.0"}`,
+      },
+    });
+    engine = await startFakeEngine();
+    desktopBus = await startFakeDesktopBus({ colorScheme: 1, contrast: 0 });
+
+    const { code, stderr, stdout } = await run(resources, home, [], engine);
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual([1, 2, 3]);
   });
 
   it("says why when the app can't be read", async () => {

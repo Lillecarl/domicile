@@ -4,6 +4,7 @@
  * list.
  */
 import type { Finding } from "./finding";
+import { HOST_EXPOSERS } from "./host-exposers";
 import { inPackage, packageOf } from "./package-of";
 import type { ListEntry, PackagePolicy, Policy } from "./policy";
 import type { List } from "./use";
@@ -11,7 +12,17 @@ import { COMPUTED } from "./use";
 import type { PlacedUse } from "./uses";
 
 /** The lists, in the order a policy holds them. */
-export const LISTS: readonly List[] = ["env", "eval", "globals", "programs"];
+export const LISTS: readonly List[] = [
+  "env",
+  "eval",
+  "exposesHost",
+  "globals",
+  "loadsCode",
+  "native",
+  "patchesShared",
+  "programs",
+  "reflection",
+];
 
 /** One package's uses, as its policy holds them. */
 export type PackageUses = {
@@ -88,22 +99,48 @@ const RULES: Readonly<
 > = {
   env: { rule: "new-env", thing: "environment variable" },
   eval: { rule: "new-eval", thing: "call that runs code from a string" },
+  exposesHost: {
+    rule: "new-host-exposure",
+    thing: "host object given to code it runs",
+  },
   globals: { rule: "new-global", thing: "global reached by a computed name" },
+  loadsCode: {
+    rule: "new-code-load",
+    thing: "load of code from a place the gate can't follow",
+  },
+  native: {
+    rule: "new-native",
+    thing: "use of native code or the raw process",
+  },
   network: { rule: "new-network", thing: "use of the network" },
+  patchesShared: {
+    rule: "new-shared-patch",
+    thing: "change to what every file shares",
+  },
   programs: { rule: "new-program", thing: "program" },
+  reflection: {
+    rule: "new-reflection",
+    thing: "read of a prototype, constructor or stack frame",
+  },
 };
+
+/** Whether a policy may list `exposesHost` for the file at `path`. */
+const mayExposeHost = (path: string): boolean => HOST_EXPOSERS.has(path);
 
 /**
  * How many uses of `use`'s entry `policy` allows in the file at `file`:
- * `undefined` for an entry it doesn't list, or doesn't list for that file.
+ * `undefined` for an entry it doesn't list, or doesn't list for that file,
+ * and for host power handed on outside the Electron host.
  */
 const allowed = (
   policy: PackagePolicy | undefined,
   use: PlacedUse,
   file: string,
 ): number | undefined =>
-  (use.key === "network" ? policy?.network : policy?.[use.key]?.[use.entry])
-    ?.files[file];
+  use.key === "exposesHost" && !mayExposeHost(use.path)
+    ? undefined
+    : (use.key === "network" ? policy?.network : policy?.[use.key]?.[use.entry])
+        ?.files[file];
 
 /**
  * Flags each use among `uses` (every use in the changed files, at the head)
@@ -147,11 +184,31 @@ export const useFindings = (
         path: use.path,
         rule,
         subject: `${root} ${use.key} ${entry}`,
-        why:
-          limit === undefined
-            ? `${use.path}:${use.line} ${what}, which ${root}'s policy does not list for this file.`
-            : `${use.path} ${what} ${count} times, and ${root}'s policy counts ${limit} for this file.`,
+        why: whyRefused({ count, limit, root, use, what }),
       },
     ];
   });
+};
+
+/** Why the gate refuses `use`, which `what` describes. */
+const whyRefused = ({
+  count,
+  limit,
+  root,
+  use,
+  what,
+}: {
+  readonly count: number;
+  readonly limit: number | undefined;
+  readonly root: string;
+  readonly use: PlacedUse;
+  readonly what: string;
+}): string => {
+  if (use.key === "exposesHost" && !mayExposeHost(use.path)) {
+    return `${use.path}:${use.line} ${what}, which no policy may allow outside the Electron host's host-hand-offs.ts and the sandbox's host-globals.ts.`;
+  } else if (limit === undefined) {
+    return `${use.path}:${use.line} ${what}, which ${root}'s policy does not list for this file.`;
+  } else {
+    return `${use.path} ${what} ${count} times, and ${root}'s policy counts ${limit} for this file.`;
+  }
 };

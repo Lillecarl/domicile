@@ -20,12 +20,13 @@ expect() {
 }
 
 mkdir "$WORK/bin"
-# `gh`: the pull request from $WORK/pr.json, no comments, no stamps.
+# `gh`: the pull request from $WORK/pr.json, the comments from
+# $WORK/comments.json (pages, as --slurp reads them), no stamps.
 cat >"$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
 *"/pulls/"*) cat "$WORK/pr.json" ;;
-*"/comments"*) echo '[[]]' ;;
+*"/comments"*) cat "$WORK/comments.json" ;;
 *"/statuses"*) echo false ;;
 *) echo "stub gh: unexpected: $*" >&2; exit 1 ;;
 esac
@@ -45,6 +46,7 @@ head_with() { # message
   git -C "$WORK/github" -c user.name=t -c user.email=t@t commit-tree -p "$TIP" -m "$1" \
     "$(git -C "$WORK/github" rev-parse "HEAD^{tree}")"
 }
+echo '[[]]' >"$WORK/comments.json"
 # The checkout judging it.
 git clone -q "$WORK/github" "$WORK/checkout"
 
@@ -65,6 +67,11 @@ line="$(judge "$plain" "A change" "")"
 expect "is judged" success "$(state <<<"$line")"
 expect "naming its number, base, head and target" \
   "7 $TIP $plain main" "$(jq -r '"\(.number) \(.base) \(.head) \(.target)"' <<<"$line")"
+
+expect "with no comments, naming comment 0 as the newest read" 0 "$(jq .comment <<<"$line")"
+echo '[[{"id":4,"body":"a"},{"id":31,"body":"b"}],[{"id":17,"body":"c"}]]' >"$WORK/comments.json"
+expect "naming the newest comment read, across pages" 31 "$(judge "$plain" "A change" "" | jq .comment)"
+echo '[[]]' >"$WORK/comments.json"
 
 echo "a pull request that skips CI"
 expect "by its title fails" failure "$(judge "$plain" "A change [skip ci]" "" | state)"

@@ -131,6 +131,15 @@ impl Windows {
         self.browser_windows.iter().any(|window| window.id == id)
     }
 
+    /// Whether the browser window with engine id `id` is private, or `None`
+    /// when the engine listed none.
+    pub fn browser_window_private(&self, id: &str) -> Option<bool> {
+        self.browser_windows
+            .iter()
+            .find(|window| window.id == id)
+            .map(|window| window.private)
+    }
+
     /// The native window whose `ext-foreign-toplevel-list-v1` identifier is
     /// `id`: its app id and its client's process. Errs saying why there is
     /// none, as `domicile focus-window` and the like print it.

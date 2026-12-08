@@ -985,6 +985,23 @@ pub const COMMANDS: &[Command] = &[
         see_also: &["list-windows", "focus-window"],
     },
     Command {
+        name: "hold-window",
+        group: Group::Agents,
+        takes: "<id>",
+        summary: "Mark a window as an agent's",
+        forms: &["hold-window --agent <session> <id>"],
+        about: &[
+            "Marks window `<id>`, as `list-windows` prints it, as one agent \
+             `<session>` uses, before it acts there by ref: the shell shows it \
+             as the agent's until the agent leaves or the window closes. Neither \
+             the agent's keyboard nor its pointer goes there, and the user's \
+             stay where they are.",
+        ],
+        sections: &[],
+        examples: &["domicile hold-window --agent 12 n3"],
+        see_also: &["list-windows", "focus-window"],
+    },
+    Command {
         name: "forget-agent",
         group: Group::Agents,
         takes: "<name>",

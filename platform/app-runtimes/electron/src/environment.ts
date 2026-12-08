@@ -5,6 +5,8 @@ import { z } from "zod";
 const schema = z.object({
   /** The session bus, where the desktop serves its portals. */
   DBUS_SESSION_BUS_ADDRESS: z.string().optional(),
+  /** The system bus, where logind is, when it isn't D-Bus's usual one. */
+  DBUS_SYSTEM_BUS_ADDRESS: z.string().optional(),
   /** A utility process's: the app's scripts that import `registerHooks`. */
   DOMICILE_ELECTRON_MODULE_HOOKS: z.string().optional(),
   /** The engine's Electron socket, which the desktop names to its apps. */
@@ -31,6 +33,7 @@ export type Environment = z.infer<typeof schema>;
 const processEnvironment = () => {
   const {
     DBUS_SESSION_BUS_ADDRESS,
+    DBUS_SYSTEM_BUS_ADDRESS,
     DOMICILE_ELECTRON_MODULE_HOOKS,
     DOMICILE_ELECTRON_SOCK,
     JOURNAL_STREAM,
@@ -45,6 +48,7 @@ const processEnvironment = () => {
   } = process.env;
   return {
     DBUS_SESSION_BUS_ADDRESS,
+    DBUS_SYSTEM_BUS_ADDRESS,
     DOMICILE_ELECTRON_MODULE_HOOKS,
     DOMICILE_ELECTRON_SOCK,
     JOURNAL_STREAM,

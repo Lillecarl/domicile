@@ -94,7 +94,7 @@ const tabStyles = cva({
     // A fill instead of the global square outline, which looks wrong on a
     // tab. A transparent outline color hides the outline.
     _focusVisible: {
-      backgroundColor: "color-mix(in oklab, {colors.accent} 16%, transparent)",
+      backgroundColor: "accentTint",
       outlineColor: "transparent",
     },
     // Hover only lifts inactive, enabled tabs; the active tab keeps its accent.
@@ -129,7 +129,7 @@ const indicatorStyles = css({
     transition: "none",
   },
   backgroundColor: "accent",
-  blockSize: "2px",
+  blockSize: 0.5,
   inlineSize: "var(--active-tab-width)",
   // Over the list's bottom line.
   insetBlockEnd: 0,

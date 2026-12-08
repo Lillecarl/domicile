@@ -7,7 +7,6 @@
 // Do not edit; change those and run it.
 (() => {
   // procedural_filters.ts
-  var W = window;
   var _asHTMLElement = (node) => {
     return node instanceof HTMLElement ? node : null;
   };
@@ -15,7 +14,7 @@
     const regexParts = regexText.split("/");
     const regexPattern = regexParts[1];
     const regexArgs = regexParts[2];
-    const regex = new W.RegExp(regexPattern, regexArgs);
+    const regex = new window.RegExp(regexPattern, regexArgs);
     return regex;
   };
   var _testMatches = (test, value, exact = false) => {
@@ -111,7 +110,7 @@
     if (!element.parentNode) {
       return null;
     }
-    const siblings = W.Array.from(element.parentNode.children);
+    const siblings = window.Array.from(element.parentNode.children);
     const indexOfElm = siblings.indexOf(element);
     const nextSibling = siblings[indexOfElm + 1];
     if (nextSibling === undefined) {
@@ -120,10 +119,10 @@
     return _asHTMLElement(nextSibling);
   };
   var _allChildren = (element) => {
-    return W.Array.from(element.children).map((e) => _asHTMLElement(e)).filter((e) => e !== null);
+    return window.Array.from(element.children).map((e) => _asHTMLElement(e)).filter((e) => e !== null);
   };
   var _allChildrenRecursive = (element) => {
-    return W.Array.from(element.querySelectorAll(":scope *")).map((e) => _asHTMLElement(e)).filter((e) => e !== null);
+    return window.Array.from(element.querySelectorAll(":scope *")).map((e) => _asHTMLElement(e)).filter((e) => e !== null);
   };
   var _stripCssOperator = (operator, selector) => {
     if (selector[0] !== operator) {
@@ -175,7 +174,7 @@
     return matches.length === 0 ? [] : [element];
   };
   var operatorHas = (instruction, element) => {
-    if (W.Array.isArray(instruction)) {
+    if (window.Array.isArray(instruction)) {
       return _hasProceduralSelectorCase(instruction, element);
     } else {
       return _hasPlainSelectorCase(instruction, element);
@@ -215,7 +214,7 @@
   };
   var operatorMinTextLength = (instruction, element) => {
     const minLength = +instruction;
-    if (minLength === W.NaN) {
+    if (minLength === window.NaN) {
       throw new Error(`min-text-length: Invalid arg, ${instruction}`);
     }
     return element.innerText.trim().length >= minLength ? [element] : [];
@@ -236,7 +235,7 @@
   };
   var operatorMatchesCSS = (beforeOrAfter, cssInstruction, element) => {
     const [cssKey, expectedVal] = _parseCSSInstruction(cssInstruction);
-    const elmStyle = W.getComputedStyle(element, beforeOrAfter);
+    const elmStyle = window.getComputedStyle(element, beforeOrAfter);
     const styleValue = elmStyle.getPropertyValue(cssKey);
     if (styleValue === undefined) {
       return [];
@@ -250,10 +249,10 @@
     return matched ? [element] : [];
   };
   var operatorMatchesMedia = (instruction, element) => {
-    return W.matchMedia(instruction).matches ? [element] : [];
+    return window.matchMedia(instruction).matches ? [element] : [];
   };
   var operatorMatchesPath = (instruction, element) => {
-    const pathAndQuery = W.location.pathname + W.location.search;
+    const pathAndQuery = window.location.pathname + window.location.search;
     const matchRule = _extractValueMatchRuleFromStr(instruction, true);
     return matchRule(pathAndQuery) ? [element] : [];
   };
@@ -304,16 +303,16 @@
     return [];
   };
   var operatorUpward = (instruction, element) => {
-    if (W.Number.isInteger(+instruction)) {
+    if (window.Number.isInteger(+instruction)) {
       return _upwardIntCase(+instruction, element);
-    } else if (W.Array.isArray(instruction)) {
+    } else if (window.Array.isArray(instruction)) {
       return _upwardProceduralSelectorCase(instruction, element);
     } else {
       return _upwardPlainSelectorCase(instruction, element);
     }
   };
   var operatorXPath = (instruction, element) => {
-    const result = W.document.evaluate(instruction, element, null, W.XPathResult.UNORDERED_NODE_ITERATOR_TYPE, null);
+    const result = window.document.evaluate(instruction, element, null, window.XPathResult.UNORDERED_NODE_ITERATOR_TYPE, null);
     const matches = [];
     let currentNode;
     while (currentNode = result.iterateNext()) {
@@ -365,17 +364,17 @@
     const firstOperatorType = firstOperator.type;
     const firstArg = firstOperator.args[0];
     if (initNodes !== undefined) {
-      nodesToConsider = W.Array.from(initNodes);
+      nodesToConsider = window.Array.from(initNodes);
     } else if (firstOperatorType === "css-selector") {
       const selector = firstArg;
-      nodesToConsider = W.Array.from(W.document.querySelectorAll(selector));
+      nodesToConsider = window.Array.from(window.document.querySelectorAll(selector));
       index += 1;
     } else if (firstOperatorType === "xpath") {
       const xpath = firstArg;
-      nodesToConsider = operatorXPath(xpath, W.document.documentElement);
+      nodesToConsider = operatorXPath(xpath, window.document.documentElement);
       index += 1;
     } else {
-      const allNodes = W.Array.from(W.document.all);
+      const allNodes = window.Array.from(window.document.all);
       nodesToConsider = allNodes.filter(_asHTMLElement);
     }
     return [index, nodesToConsider];

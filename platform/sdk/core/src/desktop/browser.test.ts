@@ -140,6 +140,29 @@ describe("browser", () => {
     expect(fake.calls).toStrictEqual([["discardBrowserWindow", "1"]]);
   });
 
+  it("reopens a closed window as a new one, in its profile", async () => {
+    const fake = new FakeDomicileHost();
+    const { browser } = desktop(fake.host);
+    browser.open("https://a.example/", { profile: "work" });
+    browser.close("1");
+
+    expect(await browser.restoreClosed("1")).toBe("2");
+    expect(
+      browser.windows?.map(({ id, profile, url }) => [id, profile, url]),
+    ).toEqual([["2", "work", "https://a.example/"]]);
+    // Once only, as the engine keeps it once.
+    expect(await browser.restoreClosed("1")).toBeUndefined();
+  });
+
+  it("reopens no private window, which leaves nothing behind", async () => {
+    const fake = new FakeDomicileHost();
+    const { browser } = desktop(fake.host);
+    browser.openPrivate("https://a.example/");
+    browser.close("1");
+
+    expect(await browser.restoreClosed("1")).toBeUndefined();
+  });
+
   it("opens a window in a profile and moves one to another", () => {
     const fake = new FakeDomicileHost();
     const { browser } = desktop(fake.host);

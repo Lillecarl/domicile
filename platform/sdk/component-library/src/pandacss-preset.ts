@@ -399,6 +399,10 @@ export const domicilePreset = definePreset({
             // background. `pandacss-preset.test.ts` checks this.
             value: { _light: "{colors.cyan.700}", base: "{colors.cyan.500}" },
           },
+          // A selected or focused item's wash, such as a focused tab.
+          accentTint: {
+            value: "color-mix(in oklab, {colors.accent} 16%, transparent)",
+          },
           // An agent driving the desktop beside the user: the bar's agent
           // pill, the ring and name on a window it uses, its pointer. One
           // violet in both themes, so it reads as the same agent everywhere,
@@ -465,6 +469,18 @@ export const domicilePreset = definePreset({
           fillOverPhoto: {
             value: "color-mix(in oklab, white 16%, transparent)",
           },
+          // A bar button that is on, such as one with unread mail.
+          fillOverPhotoOn: {
+            value: "color-mix(in oklab, white 24%, transparent)",
+          },
+          // A highlighted or pressed row, or the current place in a list.
+          fillSelected: {
+            value: "color-mix(in oklab, currentcolor 10%, transparent)",
+          },
+          // A row under the pointer that is lighter than `fillHover`.
+          fillSubtle: {
+            value: "color-mix(in oklab, currentcolor 5%, transparent)",
+          },
           foreground: {
             value: {
               _contrastHigh: "{colors.neutral.50}",
@@ -474,6 +490,22 @@ export const domicilePreset = definePreset({
               },
               base: "{colors.neutral.200}",
             },
+          },
+          // A frosted dialog's panel. Near white in light mode: the light
+          // card through blur reads as gray.
+          glass: {
+            value: {
+              _light: "color-mix(in oklab, {colors.white} 86%, transparent)",
+              base: "color-mix(in oklab, {colors.card} 62%, transparent)",
+            },
+          },
+          // The border of a frosted dialog.
+          glassEdge: {
+            value: "color-mix(in oklab, {colors.foreground} 16%, transparent)",
+          },
+          // The bright line along a frosted dialog's top edge.
+          glassSheen: {
+            value: "color-mix(in oklab, {colors.foreground} 40%, transparent)",
           },
           muted: {
             value: {
@@ -497,6 +529,10 @@ export const domicilePreset = definePreset({
           // because the wallpaper doesn't change with the theme.
           onPhoto: {
             value: "white",
+          },
+          // Text on an `onPhoto` fill, such as the bar's current workspace.
+          onPhotoInverse: {
+            value: "black",
           },
           // Dark enough that `textFaint` stays readable over white, which a
           // bright wallpaper or website can put behind it in either theme;
@@ -563,7 +599,7 @@ export const domicilePreset = definePreset({
         },
         panelOverline: {
           value: {
-            fontSize: "0.6875rem",
+            fontSize: "overline",
             fontWeight: "semibold",
             letterSpacing: "wide",
             lineHeight: "tight",
@@ -616,6 +652,10 @@ export const domicilePreset = definePreset({
           springs: springEasings,
         },
         fontSizes: {
+          // 9px: the count on a badge pinned to an icon's corner.
+          badge: { value: "0.5625rem" },
+          // 11px: a panel's section labels and a list's column headers.
+          overline: { value: "0.6875rem" },
           // The desktop's one text size, 13px: bar items, tab and window
           // titles, the address bar. Between `xs` and `sm`.
           ui: { value: "0.8125rem" },

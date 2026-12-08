@@ -265,7 +265,7 @@ const itemStyles = css({
     opacity: "disabled",
   },
   "&[data-highlighted]": {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 8%, transparent)",
+    backgroundColor: "fill",
   },
   alignItems: "center",
   color: "foreground",

@@ -2,6 +2,7 @@ import type {
   AskedKind,
   AskedRequest,
   DialogDesktop,
+  Microphone,
   PortalDialogComponents,
   PortalDialogProps,
 } from "@domicile-desktop/manganese-portal-dialog/portal-dialog-props";
@@ -70,6 +71,9 @@ export type PortalDialogsDesktop = DialogDesktop &
 /** No chords or windows; one array, so the default is stable across renders. */
 const NONE: readonly string[] = [];
 
+/** No microphones, as {@link NONE}. */
+const NO_MICROPHONES: readonly Microphone[] = [];
+
 /** No dialogs of the shell's own. */
 const NO_DIALOGS: PortalDialogComponents = {};
 
@@ -133,6 +137,11 @@ type Props = {
   /** The shell's own chords, which a global shortcuts review flags. */
   shellChords?: readonly string[] | undefined;
   /**
+   * The microphones the shell's own screen recording offers. Without them,
+   * it records none.
+   */
+  microphones?: readonly Microphone[] | undefined;
+  /**
    * Takes the keyboard off the windows while a dialog is up, until the
    * returned function is called. Without it, the window that had the keyboard
    * keeps it, and the engine sends it every key a dialog does not take.
@@ -157,6 +166,7 @@ export const PortalDialogs = memo(
     dialogs = NO_DIALOGS,
     domicile,
     holdKeyboard,
+    microphones = NO_MICROPHONES,
     omitScreenCasts = false,
     omitAgents = false,
     screen,
@@ -279,6 +289,7 @@ export const PortalDialogs = memo(
                 claim: claims.get(shown.id),
                 domicile,
                 folders,
+                microphones,
                 pageIcon: pageIconOnPage,
                 presence: {
                   onOpenChangeComplete: (open) => {

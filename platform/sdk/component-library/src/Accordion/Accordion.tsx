@@ -106,11 +106,11 @@ const triggerStyles = cva({
       opacity: "disabled",
     },
     _focusVisible: {
-      backgroundColor: "color-mix(in oklab, currentcolor 12%, transparent)",
+      backgroundColor: "fillHover",
       outlineColor: "transparent",
     },
     _hoverEnabled: {
-      backgroundColor: "color-mix(in oklab, currentcolor 8%, transparent)",
+      backgroundColor: "fill",
     },
     backgroundColor: "transparent",
     borderRadius: "sm",
@@ -128,7 +128,7 @@ const triggerStyles = cva({
   variants: {
     size: {
       md: { paddingBlock: 1.5 },
-      sm: { fontSize: "xs", opacity: 0.75, paddingBlock: 1 },
+      sm: { color: "textSoft", fontSize: "xs", paddingBlock: 1 },
     },
     surface: {
       filled: {

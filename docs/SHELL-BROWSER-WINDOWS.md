@@ -76,6 +76,14 @@ plus.addEventListener("click", () => {
   UI. The result arrives in the next list. Other windows open without you
   ([New windows](#new-windows)). A page may ask to stay before it closes
   ([Close requests](#close-requests)).
+- **`browser.restoreClosed(id)`** opens closed window `id` again, as a
+  browser's reopen closed tab does: a new window, with a new id, in the
+  profile, partition and app it was in, with its back and forward history.
+  It resolves the new id, listed next, or `undefined` for a window the engine
+  kept nothing of: one never closed or restored already, past the 25 newest,
+  private, an extension's popup window, DevTools, an Electron app's or app
+  module's window, or one that never showed a page. Manganese's `reopen`
+  uses it.
 - **`browser.openApp(url, { id, reuse })`** opens an app window, as `domicile
   open --app` does, for your own launcher. It is listed with `isApp: true` and
   `appId: id` ([New windows](#new-windows)). With an `id`, `AppReuse.Focus`
@@ -196,9 +204,8 @@ config's `browser.profiles`. See
   on its own, and the next list shows its new `profile`. The back and forward
   list comes along as addresses. Form input does not, and anything the old
   page was asking, such as a permission, is withdrawn.
-- A page's new window with no opener opens where its site goes, as above. A
-  private page's new windows stay in its profile, and a private page never
-  moves on its own.
+- A page's new windows, with an opener or not, open in the page's profile. A
+  private page never moves on its own.
 - A profile the desk no longer has opens in the default one, or the default
   private one for a private page.
 

@@ -43,7 +43,14 @@ export const options = defineOptions({
     to: option.choice("Custom end", HALF_HOURS, "07:00"),
     warmth: option.number("Warmth (0 to 100)", 50, { max: 100, min: 0 }),
   },
+  // Overrides of the design tokens, over `runManganese`'s `theme`. See
+  // "Theming" in docs/guidelines/STYLING.md.
+  theme: option.theme("Theme"),
   wallpaper: {
     rotate: option.toggle("Change the wallpaper every minute", true),
+  },
+  windows: {
+    // In a hidden tab's card, under its title.
+    tabPictures: option.toggle("Show a picture of a hidden tab", true),
   },
 });

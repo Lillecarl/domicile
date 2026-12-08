@@ -92,6 +92,11 @@ describe("filesImportingHooks", () => {
       join(install, "out/main.js"),
       `import{createRequire as a,registerHooks as b}from"node:module";b({});`,
     );
+    // As VS Code's extension host imports it.
+    await writeFile(
+      join(install, "out/host.js"),
+      `import m from"node:module";m.registerHooks({});`,
+    );
     await writeFile(
       join(install, "out/other.js"),
       `// mentions registerHooks only\nmodule.exports = require("node:module");`,
@@ -108,6 +113,7 @@ describe("filesImportingHooks", () => {
     const found = await filesImportingHooks(mirror);
 
     expect(found.toSorted()).toEqual([
+      join(install, "out/host.js"),
       join(install, "out/main.js"),
       join(mirror, "app.asar/index.mjs"),
     ]);

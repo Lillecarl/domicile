@@ -29,8 +29,18 @@ jobs:
     # The Fly token is only in `publish`, which only main may use.
     environment: publish
     steps:
-      - uses: actions/checkout@v7
-      - uses: superfly/flyctl-actions/setup-flyctl@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # One flyctl release, a week old or more as Renovate waits for, checked
+      # against the sha256 its release's checksums file gives, rather than
+      # whatever fly's API answers for a version: this job holds
+      # FLY_API_TOKEN. Bumped by hand (Renovate can't see it).
+      - run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/flyctl.tar.gz" \
+            https://github.com/superfly/flyctl/releases/download/v0.5.26/flyctl_0.5.26_Linux_x86_64.tar.gz
+          echo "71d9243d5bc339c53c4333a3c1d81feab75cb36a33ee9882468585fa7b2dd068  $RUNNER_TEMP/flyctl.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/flyctl"
+          tar --extract --gzip --file "$RUNNER_TEMP/flyctl.tar.gz" --directory "$RUNNER_TEMP/flyctl" flyctl
+          echo "$RUNNER_TEMP/flyctl" >> "$GITHUB_PATH"
       # Built on fly's builder from the repository's root, which holds the
       # Cargo workspace. Exactly one machine: a desk's connection lives on the
       # machine it dialed, so a second machine would answer half the clients

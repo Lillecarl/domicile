@@ -70,21 +70,21 @@ pub struct CopyFrame {
 pub struct Frame(ZwlrScreencopyFrameV1);
 
 impl Frame {
-    /// Tells the frame the buffers it may copy into.
+    /// Tells the frame the buffers it may copy into: the first shm format
+    /// and, from version 3, the first dmabuf format. The protocol sends each
+    /// event once, and clients copy on it: `wf-recorder` 0.6 copies on every
+    /// `buffer`, so a second one makes its second copy a protocol error.
     fn describe(&self, constraints: &Constraints) {
         let frame = &self.0;
         let (width, height) = constraints.size;
         let stride = buffer::stride(width);
-        if frame.version() < 3 {
-            if let Some(&pixel) = constraints.shm.first() {
-                frame.buffer(buffer::shm_format(pixel), width, height, stride);
-            }
-            return;
-        }
-        for &pixel in &constraints.shm {
+        if let Some(&pixel) = constraints.shm.first() {
             frame.buffer(buffer::shm_format(pixel), width, height, stride);
         }
-        for (pixel, _) in &constraints.dmabufs {
+        if frame.version() < 3 {
+            return;
+        }
+        if let Some((pixel, _)) = constraints.dmabufs.first() {
             frame.linux_dmabuf(fourcc(*pixel), width, height);
         }
         frame.buffer_done();

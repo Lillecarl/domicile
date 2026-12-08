@@ -48,10 +48,14 @@ let
     version = "0.0.0";
     src = pkgs.lib.fileset.toSource {
       inherit root;
-      # The policy schema lives in the SDK; the checks import it by path.
+      # The policy schema lives in the SDK, the engine layer's generator in
+      # its codegen, and the lists of built-in modules in the sandbox; the
+      # checks import them by path.
       fileset = pkgs.lib.fileset.unions [
         ./src
         ../../platform/sdk/core/src/policy-schema.ts
+        ../../platform/sdk/core/codegen/generate-engine-layer.ts
+        ../../platform/core/sandbox/src/builtin-modules.ts
       ];
     };
     nativeBuildInputs = [ pkgs.makeWrapper ];

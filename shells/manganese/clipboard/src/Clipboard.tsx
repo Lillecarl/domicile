@@ -350,8 +350,7 @@ const panelStyles = vstack({
 // The search box is the panel's header, set off by a line under it, as in
 // the launcher.
 const searchStyles = css({
-  borderBlockEnd:
-    "1px solid color-mix(in oklab, {colors.foreground} 10%, transparent)",
+  borderBlockEnd: "1px solid {colors.fillSelected}",
   // Up into the popup's top padding, which is sized for a title.
   marginBlockStart: -3,
   marginInline: -5,
@@ -369,7 +368,7 @@ const countStyles = css({
 
 // The launcher's results well, behind each group.
 const wellStyles = css({
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 4%, transparent)",
+  backgroundColor: "fillSubtle",
   borderRadius: "md",
   padding: 1,
 });
@@ -400,7 +399,7 @@ const copyStyles = css({
 // room for its size beside it.
 const pictureStyles = css({
   blockSize: 20,
-  border: "1px solid color-mix(in oklab, {colors.foreground} 8%, transparent)",
+  border: "1px solid {colors.fill}",
   borderRadius: "sm",
   flexShrink: 0,
   maxInlineSize: "60%",

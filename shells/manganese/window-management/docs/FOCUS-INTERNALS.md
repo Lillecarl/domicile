@@ -20,9 +20,11 @@ How manganese implements the focus behavior in
 - The shell decides focus for both window kinds. For clients, the engine sends a
   cancelable `domicile-focus-requested` and the shell handles it.
   `focusedwindowchanged` reports where the keyboard went.
-- The shell follows only the first window `focusedwindowchanged` names, which
-  ends the replay to a new page. Later reports answer the shell's own asks, and
-  a late one would undo a newer choice (`WindowState.replayed`).
+- The shell follows only the first `focusedwindowchanged`, which ends the
+  replay to a new page even when it names the chrome, as on a fresh session.
+  Later reports answer the shell's own asks, and a late one would undo a newer
+  choice, such as a workspace switch (`WindowState.replayed`). A read at mount
+  ends the replay only when it names a window.
 - A click in a `<webview>` sends no pointer or focus events to the shell. The
   element dispatches its own event, which the window listens for.
   `platform/core/engine/scripts/guard-webview-click.sh` tests this.

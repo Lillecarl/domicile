@@ -194,6 +194,14 @@ const OptionRow = ({ editor, option, path }: OptionRowProps) => {
           />
         </SettingRow>
       );
+    case "theme":
+      // Token overrides have no form; see "Theming" in
+      // docs/guidelines/STYLING.md.
+      return (
+        <SettingRow title={option.label}>
+          <span className={hintStyles}>Set in the config file</span>
+        </SettingRow>
+      );
   }
 };
 

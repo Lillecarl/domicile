@@ -3,6 +3,7 @@
 
 #include "ui/ozone/platform/drm/domicile/drm_canvas.h"
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/test/task_environment.h"
+#include "base/time/time.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -26,6 +28,7 @@
 #include "ui/gfx/linux/test/mock_gbm_device.h"
 #include "ui/gfx/presentation_feedback.h"
 #include "ui/gfx/swap_result.h"
+#include "ui/gfx/vsync_provider.h"
 #include "ui/ozone/platform/drm/gpu/drm_dumb_buffer.h"
 #include "ui/ozone/platform/drm/gpu/drm_framebuffer.h"
 #include "ui/ozone/platform/drm/gpu/fake_drm_device.h"
@@ -34,6 +37,13 @@ namespace ui {
 namespace {
 
 constexpr gfx::Size kSize(8, 4);
+// A 75 Hz mode's.
+constexpr base::TimeDelta kInterval = base::Hertz(75);
+const uint32_t kOnVsync = gfx::PresentationFeedback::kVSync |
+                          gfx::PresentationFeedback::kHWClock |
+                          gfx::PresentationFeedback::kHWCompletion;
+const uint32_t kOffVsync = gfx::PresentationFeedback::kHWClock |
+                           gfx::PresentationFeedback::kHWCompletion;
 
 // One flip the canvas asked for.
 struct AskedFlip {
@@ -95,11 +105,21 @@ class DrmCanvasTest : public testing::Test {
     canvas_.PresentCanvas(rect);
   }
 
-  // Lands flip `index` as `result`.
-  void Land(size_t index, gfx::SwapResult result = gfx::SwapResult::SWAP_ACK) {
+  // Lands flip `index` as `result`, presented as `feedback` says.
+  void Land(size_t index,
+            gfx::SwapResult result = gfx::SwapResult::SWAP_ACK,
+            const gfx::PresentationFeedback& feedback =
+                gfx::PresentationFeedback()) {
     AskedFlip& flip = seen_.flips[index];
     std::move(flip.submitted).Run(result, gfx::GpuFenceHandle());
-    std::move(flip.presented).Run(gfx::PresentationFeedback());
+    std::move(flip.presented).Run(feedback);
+  }
+
+  // Presents a frame and lands its flip at `timestamp`.
+  void PresentAndLand(base::TimeTicks timestamp, uint32_t flags) {
+    Present(gfx::Rect(kSize), SK_ColorRED);
+    Land(seen_.flips.size() - 1, gfx::SwapResult::SWAP_ACK,
+         gfx::PresentationFeedback(timestamp, kInterval, flags));
   }
 
   SkColor PixelOf(size_t buffer, int x, int y) {
@@ -200,6 +220,60 @@ TEST_F(DrmCanvasTest, AResizeAllocatesAtTheNewSize) {
   ASSERT_EQ(seen_.buffers.size(), 4u);
   EXPECT_EQ(seen_.framebuffers[2]->size(), gfx::Size(16, 8));
   EXPECT_EQ(seen_.flips[0].framebuffer, seen_.framebuffers[2]);
+}
+
+// Viz paces painting at the mode's refresh, not 60 Hz, and phases it to the
+// vsyncs the flips land on.
+TEST_F(DrmCanvasTest, VizTicksAtTheModesRefreshOnTheFlipsVsyncs) {
+  std::unique_ptr<gfx::VSyncProvider> provider = canvas_.CreateVSyncProvider();
+  base::TimeTicks timebase;
+  base::TimeDelta interval;
+  EXPECT_FALSE(provider->GetVSyncParametersIfAvailable(&timebase, &interval));
+
+  const base::TimeTicks first = base::TimeTicks() + base::Seconds(1);
+  PresentAndLand(first, kOnVsync);
+  ASSERT_TRUE(provider->GetVSyncParametersIfAvailable(&timebase, &interval));
+  EXPECT_EQ(timebase, first);
+  EXPECT_EQ(interval, kInterval);
+
+  const base::TimeTicks second = first + kInterval;
+  PresentAndLand(second, kOnVsync);
+  std::optional<base::TimeTicks> asked;
+  provider->GetVSyncParameters(base::BindOnce(
+      [](std::optional<base::TimeTicks>* asked, base::TimeTicks timebase,
+         base::TimeDelta) { *asked = timebase; },
+      &asked));
+  EXPECT_EQ(asked, second);
+}
+
+// A flip off the vsync grid lands when it is done, so phasing to it would add
+// each frame's drawing time to the next one's interval. The first flip's
+// timebase stays.
+TEST_F(DrmCanvasTest, AFlipOffTheVsyncGridKeepsTheTimebase) {
+  std::unique_ptr<gfx::VSyncProvider> provider = canvas_.CreateVSyncProvider();
+  const base::TimeTicks first = base::TimeTicks() + base::Seconds(1);
+  PresentAndLand(first, kOffVsync);
+  PresentAndLand(first + kInterval + base::Milliseconds(2), kOffVsync);
+
+  base::TimeTicks timebase;
+  base::TimeDelta interval;
+  ASSERT_TRUE(provider->GetVSyncParametersIfAvailable(&timebase, &interval));
+  EXPECT_EQ(timebase, first);
+  EXPECT_EQ(interval, kInterval);
+}
+
+// A flip given up on says nothing about the display's refresh.
+TEST_F(DrmCanvasTest, AFailedFlipSaysNothingOfTheRefresh) {
+  std::unique_ptr<gfx::VSyncProvider> provider = canvas_.CreateVSyncProvider();
+  Present(gfx::Rect(kSize), SK_ColorRED);
+  Land(0, gfx::SwapResult::SWAP_ACK,
+       gfx::PresentationFeedback(base::TimeTicks() + base::Seconds(1),
+                                 kInterval,
+                                 gfx::PresentationFeedback::kFailure));
+
+  base::TimeTicks timebase;
+  base::TimeDelta interval;
+  EXPECT_FALSE(provider->GetVSyncParametersIfAvailable(&timebase, &interval));
 }
 
 }  // namespace

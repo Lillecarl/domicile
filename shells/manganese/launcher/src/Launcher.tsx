@@ -1236,8 +1236,7 @@ const tagUseOf = (engine: Engine | undefined): string => {
 
 // The search box is the panel's header, set off by a line under it.
 const searchStyles = css({
-  borderBlockEnd:
-    "1px solid color-mix(in oklab, {colors.foreground} 10%, transparent)",
+  borderBlockEnd: "1px solid {colors.fillSelected}",
   // Up into the popup's top padding, which is sized for a title.
   marginBlockStart: -3,
   marginInline: -5,
@@ -1262,7 +1261,7 @@ const splitStyles = css({
 const resultsStyles = css({
   // A slightly different background marks the empty space as part of the
   // list.
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 4%, transparent)",
+  backgroundColor: "fillSubtle",
   // Relative to the dialog's screen, not the page, which spans every monitor.
   // Leaves room for the box and top offset on any monitor.
   blockSize: "60cqh",
@@ -1279,7 +1278,7 @@ const resultsStyles = css({
 // Matches the results list's background and height. Sets `color` explicitly,
 // since the document default is unreadable on the glass surface.
 const previewStyles = css({
-  backgroundColor: "color-mix(in oklab, {colors.foreground} 4%, transparent)",
+  backgroundColor: "fillSubtle",
   blockSize: "60cqh",
   borderRadius: "md",
   color: "foreground",

@@ -1,59 +1,193 @@
+import { posix } from "node:path";
 import type { ChangedContent } from "./changed-content";
 import type { ChangedFile } from "./changed-file";
 import type { Finding } from "./finding";
+import { HOST_EXPOSERS } from "./host-exposers";
 import { hasDuplicateKey } from "./json-keys";
+import { isUncounted } from "./package-of";
 import { readPolicyChange, rootOfManifest } from "./policy-changes";
-import { GENERATED } from "./unreadable-code";
 
-const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
-  [
-    {
-      glob: new Bun.Glob(".github/**"),
-      why: "CI runs it with this repository's secrets and on crux.",
-    },
-    {
-      glob: new Bun.Glob(
-        "{platform/core/engine/{scripts,tests}/**,{test,tools/testing}/runner/**/*.sh}",
+/**
+ * What kind of risk a held path carries, for `approve`'s summary: what a
+ * malicious change there could do, and what to look for. Display only; what
+ * is held is decided by `SENSITIVE` alone.
+ */
+export type SensitiveKind =
+  | "build-config"
+  | "ci"
+  | "crux"
+  | "enforcement"
+  | "host-power"
+  | "package"
+  | "signing-tools";
+
+export const KINDS: Readonly<
+  Record<
+    SensitiveKind,
+    { readonly title: string; readonly risk: string; readonly check: string }
+  >
+> = {
+  "build-config": {
+    check:
+      "new registries, scripts, wrappers, file filters, import aliases or environment variables, and what each runs or fetches.",
+    risk: "It changes what CI builds, installs or runs, or where an import resolves.",
+    title: "Build configuration",
+  },
+  ci: {
+    check:
+      "a check or step taken out; new secrets, triggers, or new or wider permissions; Actions not pinned by SHA; new runners; network calls; writes to GITHUB_ENV or GITHUB_PATH.",
+    risk: "It runs in CI, which holds secrets and can push and publish.",
+    title: "CI",
+  },
+  crux: {
+    check:
+      "an engine guard or release check taken out or loosened; network calls; programs started; files written outside its own temporary directory; anything left running.",
+    risk: "It runs on crux, whose tree, build cache and later jobs persist, and it holds the engine's guards and release checks: a weaker one lets a bad engine through.",
+    title: "Runs on crux",
+  },
+  enforcement: {
+    check:
+      "a check taken out or loosened (an early return, an ignored error, a wider match), tests included; network calls or programs started; anything touching your key, your gh login or what gets signed.",
+    risk: "A weaker gate lets later malicious code in unsigned, and `approve` runs this code beside your GPG key.",
+    title: "Security gate code",
+  },
+  "host-power": {
+    check:
+      "where process, fs, Module or the host's globals go: any new place they reach, or a check around them taken out.",
+    risk: "It holds the host's raw power, which the gate can't trace through it.",
+    title: "Host power",
+  },
+  package: {
+    check:
+      "the policy's sentences in its own section below (or, for a policy that doesn't read, the whole diff), and any changed script, program or import alias.",
+    risk: "It changes what a package may use, what CI runs, or where an import resolves.",
+    title: "Package manifest",
+  },
+  "signing-tools": {
+    check:
+      "anything at all, since every line of it counts: network calls, new binary caches or keys, and anything touching your login or key.",
+    risk: "It runs beside your GPG key or npm login, or decides what `nix run` trusts.",
+    title: "Your signing tools",
+  },
+};
+
+/** Kinds from the most serious, which a path matching several is shown as. */
+const SEVERITY: readonly SensitiveKind[] = [
+  "signing-tools",
+  "enforcement",
+  "host-power",
+  "ci",
+  "crux",
+  "build-config",
+  "package",
+];
+
+/**
+ * The most serious kind of risk any of `paths` (a file's old and new path)
+ * carries, by every sensitive glob it matches, if any does.
+ */
+export const sensitiveKindOf = (
+  ...paths: readonly string[]
+): SensitiveKind | undefined => {
+  const kinds = new Set(
+    paths.flatMap((path) => [
+      ...SENSITIVE.filter(({ glob }) => glob.match(path)).map(
+        ({ kind }) => kind,
       ),
-      why: "The engine's CI job runs it on crux (applying the patch series, the guards and the release checks, and the test runner's shell its checks source), where the tree, its build cache and later jobs' secrets persist.",
-    },
-    {
-      glob: new Bun.Glob("{test/security,tools/security-gate}/**"),
-      why: "It is the security gate.",
-    },
-    {
-      glob: new Bun.Glob("platform/core/engine/src/**/*.py"),
-      why: "A Python file in the engine's tree, which an action runs (or imports beside the script it runs: Python looks in the script's own directory first) on crux at build time, and whose output is compiled into the engine.",
-    },
-    {
-      glob: new Bun.Glob("platform/sdk/core/src/policy-schema.ts"),
-      why: "It is the policy schema the security gate parses every package's policy with.",
-    },
-    {
-      glob: new Bun.Glob("tools/auth/**"),
-      why: "approve runs it beside your GPG key, and the npm tools with your npm login.",
-    },
-    {
-      glob: new Bun.Glob(
-        "{turbo.json,**/turbo.json,turbo.jsonc,**/turbo.jsonc,bunfig.toml,**/bunfig.toml,renovate.json,.gitattributes,**/.gitattributes,.gitmodules,**/.npmrc,.env*,**/.env*}",
-      ),
-      why: "It configures what CI runs, installs or updates. An .env file can point bun install at another registry.",
-    },
-    {
-      // The flake also names the binary caches and their keys, and its
-      // nixpkgs overlay builds the bun `approve` runs.
-      glob: new Bun.Glob("{flake.nix,distro/nix/bun.nix,tools/npm-claim/**}"),
-      why: "It builds or is a tool you run with your GPG key or npm login (`approve`, `npm-claim`, `npm-trust-env`), or names whose binaries `nix run` trusts.",
-    },
-    {
-      glob: new Bun.Glob("{.cargo/**,**/.cargo/**}"),
-      why: "Cargo reads it when CI builds on crux: a rustc-wrapper, linker, runner or [env] there runs or steers any program.",
-    },
-    ...GENERATED.map(({ check }) => ({
-      glob: new Bun.Glob(check),
-      why: "It proves a generated file, which the gate does not read, is what its source generates.",
-    })),
-  ];
+      ...(isPolicyFile(path) ? (["package"] as const) : []),
+    ]),
+  );
+  return SEVERITY.find((kind) => kinds.has(kind));
+};
+
+const SENSITIVE: readonly {
+  readonly glob: Bun.Glob;
+  readonly kind: SensitiveKind;
+  readonly why: string;
+}[] = [
+  {
+    glob: new Bun.Glob(".github/**"),
+    kind: "ci",
+    why: "CI runs it with this repository's secrets and on crux.",
+  },
+  {
+    glob: new Bun.Glob(
+      "{platform/core/engine/{scripts,tests}/**,{test,tools/testing}/runner/**/*.sh}",
+    ),
+    kind: "crux",
+    why: "The engine's CI job runs it on crux (applying the patch series, the guards and the release checks, and the test runner's shell its checks source), where the tree, its build cache and later jobs' secrets persist.",
+  },
+  {
+    glob: new Bun.Glob("{test/security,tools/security-gate}/**"),
+    kind: "enforcement",
+    why: "It is the security gate.",
+  },
+  {
+    glob: new Bun.Glob("platform/core/engine/src/**/*.py"),
+    kind: "crux",
+    why: "A Python file in the engine's tree, which an action runs (or imports beside the script it runs: Python looks in the script's own directory first) on crux at build time, and whose output is compiled into the engine.",
+  },
+  {
+    glob: new Bun.Glob("platform/sdk/core/codegen/generate-engine-layer.ts"),
+    kind: "enforcement",
+    why: "The gate runs main's copy of it to make the engine's domicile_layer.js and refuses a pull request whose copy differs: a change here decides what the engine runs on every page.",
+  },
+  {
+    glob: new Bun.Glob("platform/sdk/core/src/policy-schema.ts"),
+    kind: "enforcement",
+    why: "It is the policy schema the security gate parses every package's policy with.",
+  },
+  {
+    glob: new Bun.Glob("platform/core/sandbox/src/builtin-modules.ts"),
+    kind: "enforcement",
+    why: "It lists which built-in modules the security gate reads as reaching nothing, or the network.",
+  },
+  {
+    glob: new Bun.Glob(
+      "platform/{app-runtimes/electron/src/{host-hand-offs,main,utility-process-child,uncaught-errors,module-hooks,electron/process},core/sandbox/src/{host-globals,run-graph,endowments}}.ts",
+    ),
+    kind: "host-power",
+    why: "The only files the gate lets hand host power on (the Electron host's host-hand-offs.ts, the sandbox's host-globals.ts), the only ones it lets import them (main.ts, utility-process-child.ts, run-graph.ts), or one they hand that power to: uncaught-errors.ts gets process, module-hooks.ts node:module, electron/process.ts the members written onto process (its methods run with process as this), run-graph.ts and endowments.ts the host's globals for the compartments. A change here can pass that power on with no policy entry the gate reads.",
+  },
+  {
+    glob: new Bun.Glob(
+      "{tsconfig*.json,**/tsconfig*.json,jsconfig*.json,**/jsconfig*.json}",
+    ),
+    kind: "build-config",
+    why: "Bun resolves imports by its `paths` and `baseUrl`, and by those of the file it `extends`: an alias there can name a hand-off of host power (HOST_EXPOSERS) by a name the gate's import rule doesn't know.",
+  },
+  {
+    glob: new Bun.Glob("tools/auth/**"),
+    kind: "signing-tools",
+    why: "approve runs it beside your GPG key, and the npm tools with your npm login.",
+  },
+  {
+    glob: new Bun.Glob(
+      "{turbo.json,**/turbo.json,turbo.jsonc,**/turbo.jsonc,bunfig.toml,**/bunfig.toml,renovate.json,.gitattributes,**/.gitattributes,.gitmodules,**/.npmrc,.env*,**/.env*}",
+    ),
+    kind: "build-config",
+    why: "It configures what CI runs, installs or updates. An .env file can point bun install at another registry.",
+  },
+  {
+    // The flake also names the binary caches and their keys, and its
+    // nixpkgs overlay builds the bun `approve` runs.
+    glob: new Bun.Glob("{flake.nix,distro/nix/bun.nix,tools/npm-claim/**}"),
+    kind: "signing-tools",
+    why: "It builds or is a tool you run with your GPG key or npm login (`approve`, `npm-claim`, `npm-trust-env`), or names whose binaries `nix run` trusts.",
+  },
+  {
+    glob: new Bun.Glob(
+      "{distro/nix/engine.nix,platform/core/engine/engine-pin.nix}",
+    ),
+    kind: "build-config",
+    why: "It picks and unpacks the engine `stable` and the packages ship. They check only that engine-official.nix names engine-release.yml's release of this tree's series (engine-official-pinned.sh), so a change here could ship another tarball, such as a checked engine built beside unsigned code.",
+  },
+  {
+    glob: new Bun.Glob("{.cargo/**,**/.cargo/**}"),
+    kind: "build-config",
+    why: "Cargo reads it when CI builds on crux: a rustc-wrapper, linker, runner or [env] there runs or steers any program.",
+  },
+];
 
 // A package's policy is the `policy` key of its package.json.
 const POLICY = new Bun.Glob("{package.json,**/package.json}");
@@ -109,6 +243,115 @@ const heldOf = (text: string | undefined, keys: readonly string[]): string => {
 };
 
 /**
+ * Keys of any package.json that alias an import: `imports` (`#h`, which may
+ * name any package's file), and the entry points and `exports`, which may
+ * name a hand-off of host power (HOST_EXPOSERS) under another path, also
+ * from a package.json in a folder no workspace lists (`import "./h"`). The
+ * gate's import rule knows a hand-off only by its own file name.
+ */
+const ALIAS_KEYS = ["browser", "exports", "imports", "main", "module"] as const;
+
+/** The hand-offs' file names, without extensions, in lower case. */
+const HAND_OFF_NAMES: ReadonlySet<string> = new Set(
+  [...HOST_EXPOSERS].map(
+    (path) => (path.split("/").at(-1) ?? "").split(".")[0]?.toLowerCase() ?? "",
+  ),
+);
+
+/**
+ * A plain file in the package.json's own folder or below: `./`, then
+ * segments of letters, digits, `_`, `-` and `.` that don't start with `.`
+ * (so no `..`), and a code, JSON or CSS extension. No `*`, `%`, `?`, `#`,
+ * `\\` or folder.
+ */
+const PLAIN_TARGET =
+  /^\.\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:[cm]?[jt]sx?|json|css)$/u;
+
+/**
+ * A target, of the package.json in `folder`, that can't name a hand-off or
+ * hide host power: a plain file not named as one, in any case, not under a
+ * `node_modules` (another package, by bun's links), and not a file whose
+ * uses the gate doesn't count (`isUncounted`: tests, fixtures, examples, the
+ * website), which shipped code would then reach by the export's name.
+ */
+const isPlainTarget = (folder: string, target: unknown): boolean =>
+  typeof target === "string" &&
+  PLAIN_TARGET.test(target) &&
+  !target
+    .split("/")
+    .some((segment) => segment.toLowerCase() === "node_modules") &&
+  !isUncounted(posix.join(folder, target)) &&
+  !HAND_OFF_NAMES.has(
+    (target.split("/").at(-1) ?? "").split(".")[0]?.toLowerCase() ?? "",
+  );
+
+/**
+ * Whether every target in an `exports` value is plain: a string, or arrays
+ * and condition objects of them, or `null` (which only blocks a path).
+ */
+const plainTargets = (folder: string, value: unknown): boolean =>
+  value === null ||
+  isPlainTarget(folder, value) ||
+  (Array.isArray(value) && value.every((item) => plainTargets(folder, item))) ||
+  (typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.values(value as object).every((item) => plainTargets(folder, item)));
+
+/**
+ * Whether a change to the alias keys leaves `exports`, `main` and `module`
+ * pointing only at plain files of the package.json at `path` (see
+ * `isPlainTarget`): every target after the change, not only the changed
+ * ones, since a removal can make an old target the one used (`main` once
+ * `exports` goes). None of those can name a hand-off by another path. Any
+ * change to `browser` or `imports`, which may name another package, is not
+ * plain.
+ */
+const plainAliasChange = (
+  path: string,
+  before: string,
+  after: string,
+): boolean => {
+  const folder = posix.dirname(path);
+  const was = JSON.parse(before) ?? {};
+  const now = JSON.parse(after) ?? {};
+  const same = (key: string) =>
+    JSON.stringify(was[key] ?? null) === JSON.stringify(now[key] ?? null);
+  return (
+    same("browser") &&
+    same("imports") &&
+    ["exports", "main", "module"].every(
+      (key) => now[key] === undefined || plainTargets(folder, now[key]),
+    )
+  );
+};
+
+/**
+ * Flags a change to how a package.json aliases an import: its `ALIAS_KEYS`,
+ * unless it only points exports or entry points at plain files of its own
+ * (`plainAliasChange`). One that doesn't read is held already, for what it
+ * runs.
+ */
+const aliasFindings = (contents: readonly ChangedContent[]): Finding[] =>
+  contents
+    .filter(({ path }) => isPolicyFile(path))
+    .flatMap(({ after, before, path }) => {
+      const reads = (text: string | undefined) => heldOf(text, []) === "[]";
+      return !reads(before) ||
+        !reads(after) ||
+        heldOf(before, ALIAS_KEYS) === heldOf(after, ALIAS_KEYS) ||
+        plainAliasChange(path, before ?? "{}", after ?? "{}")
+        ? []
+        : [
+            {
+              path,
+              rule: "sensitive-path",
+              subject: JSON.stringify(ALIAS_KEYS),
+              why: "It changes what an import resolves to, which can name a hand-off of host power by a path the gate's import rule doesn't know.",
+            },
+          ];
+    });
+
+/**
  * Flags a change to what a package.json runs: its `HELD_KEYS`, and for the
  * engine's, its scripts and dependencies. A package.json that doesn't read as
  * strict JSON with each key once is held on any change.
@@ -131,15 +374,20 @@ const scriptsFindings = (contents: readonly ChangedContent[]): Finding[] =>
     });
 
 /**
- * Flags each changed package.json whose policy grants something new: an entry
- * added, or one whose terms or why changed. An entry only removed narrows
- * what the package may do, so it goes through. Its other keys are left to the
- * other rules, and its layout keys are no security matter. One whose policy
- * doesn't read is held whole.
+ * Flags each changed package.json that changes what it runs or how an import
+ * resolves, or whose policy grants something new: an entry added, or one
+ * whose terms or why changed. An entry only removed narrows what the package
+ * may do, so it goes through. Its other keys are left to the other rules, and
+ * its layout keys are no security matter. One whose policy doesn't read is
+ * held whole.
  */
 export const policyFindings = (
   contents: readonly ChangedContent[],
-): Finding[] => [...scriptsFindings(contents), ...grantFindings(contents)];
+): Finding[] => [
+  ...scriptsFindings(contents),
+  ...aliasFindings(contents),
+  ...grantFindings(contents),
+];
 
 /** Flags each changed package.json whose policy grants something new. */
 const grantFindings = (contents: readonly ChangedContent[]): Finding[] =>

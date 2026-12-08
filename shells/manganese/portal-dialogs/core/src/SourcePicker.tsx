@@ -66,6 +66,8 @@ type Props = {
   /** Draws a window the desk does not show. */
   previewWindow: DrawPreview;
   sections: readonly ChoiceSection[];
+  /** Under the list, such as more of what to record. */
+  below?: ReactNode | undefined;
 };
 
 /**
@@ -76,6 +78,7 @@ type Props = {
  * cast pickers share it.
  */
 export const SourcePicker = ({
+  below,
   caption,
   desk,
   dragged,
@@ -103,34 +106,37 @@ export const SourcePicker = ({
       : [{ area: dragged, key: "dragged" }];
   return (
     <div className={layoutStyles}>
-      {multiple ? (
-        <CheckboxGroup
-          aria-label={label}
-          className={listStyles}
-          onValueChange={(value) => {
-            onPick(value.map(Number));
-          }}
-          value={picked.map(String)}
-        >
-          {rows}
-        </CheckboxGroup>
-      ) : (
-        // `null` is Base UI's "no radio checked".
-        <RadioGroup<number | null>
-          aria-label={label}
-          className={listStyles}
-          onValueChange={(value) => {
-            if (value === null) {
-              throw new Error("a radio unchecked the picker's choices");
-            } else {
-              onPick([value]);
-            }
-          }}
-          value={picked[0] ?? null}
-        >
-          {rows}
-        </RadioGroup>
-      )}
+      <div className={columnStyles}>
+        {multiple ? (
+          <CheckboxGroup
+            aria-label={label}
+            className={listStyles}
+            onValueChange={(value) => {
+              onPick(value.map(Number));
+            }}
+            value={picked.map(String)}
+          >
+            {rows}
+          </CheckboxGroup>
+        ) : (
+          // `null` is Base UI's "no radio checked".
+          <RadioGroup<number | null>
+            aria-label={label}
+            className={listStyles}
+            onValueChange={(value) => {
+              if (value === null) {
+                throw new Error("a radio unchecked the picker's choices");
+              } else {
+                onPick([value]);
+              }
+            }}
+            value={picked[0] ?? null}
+          >
+            {rows}
+          </RadioGroup>
+        )}
+        {below}
+      </div>
       <figure className={stageStyles}>
         <Stage
           desk={desk}
@@ -447,13 +453,21 @@ const layoutStyles = css({
   gridTemplateColumns: "{spacing.64} minmax(0, 1fr)",
 });
 
-// As tall as the desk beside it, scrolling when the rows run longer: a zero
-// height keeps the rows out of the grid row's height.
-const listStyles = flex({
+// As tall as the desk beside it: a zero height keeps the column out of the
+// grid row's height.
+const columnStyles = flex({
   blockSize: 0,
   direction: "column",
   gap: 3,
   minBlockSize: "full",
+});
+
+// The rest of the column, scrolling when the rows run longer.
+const listStyles = flex({
+  direction: "column",
+  flex: 1,
+  gap: 3,
+  minBlockSize: 0,
   overflowY: "auto",
   // Room for the focus ring, which the scrolling would clip.
   padding: 1,
@@ -525,7 +539,7 @@ const frameStyles = css({
 
 const pickedStyles = css({
   "&[data-shaded]": { boxShadow: "0 0 0 100vmax {colors.backdrop}" },
-  border: "2px solid {colors.accent}",
+  border: "{spacing.0.5} solid {colors.accent}",
   pointerEvents: "none",
   position: "absolute",
 });

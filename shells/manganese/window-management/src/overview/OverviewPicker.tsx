@@ -408,16 +408,16 @@ const pickerStyles = css({
 const tileStyles = cva({
   base: {
     _hover: {
-      outlineColor: "color-mix(in oklab, {colors.onPhoto} 40%, transparent)",
+      outlineColor: "overviewTileHover",
     },
     backgroundColor: "transparent",
     borderRadius: "md",
     borderStyle: "none",
     cursor: "pointer",
     outlineColor: "transparent",
-    outlineOffset: "3px",
+    outlineOffset: "{spacing.0.75}",
     outlineStyle: "solid",
-    outlineWidth: "2px",
+    outlineWidth: "{spacing.0.5}",
     padding: 0,
     transition: "outline-color {durations.fast} {easings.out}",
   },
@@ -428,11 +428,11 @@ const tileStyles = cva({
 
 // The dragged window, as an outline that follows the pointer.
 const ghostStyles = css({
-  backgroundColor: "color-mix(in oklab, {colors.accent} 20%, transparent)",
+  backgroundColor: "accentTint",
   borderColor: "accent",
   borderRadius: "sm",
   borderStyle: "solid",
-  borderWidth: "2px",
+  borderWidth: "{spacing.0.5}",
   pointerEvents: "none",
 });
 
@@ -457,9 +457,9 @@ const ringStyles = cva({
     insetBlockStart: 0,
     insetInlineStart: 0,
     outlineColor: "accent",
-    outlineOffset: "calc(3px / var(--ring-scale))",
+    outlineOffset: "calc({spacing.0.75} / var(--ring-scale))",
     outlineStyle: "solid",
-    outlineWidth: "calc(2px / var(--ring-scale))",
+    outlineWidth: "calc({spacing.0.5} / var(--ring-scale))",
     position: "absolute",
     transformOrigin: "0 0",
     transition: "transform {durations.springs.smooth} {easings.springs.smooth}",
@@ -468,7 +468,7 @@ const ringStyles = cva({
     kind: {
       aim: {
         outlineColor: "onPhoto",
-        outlineWidth: "calc(3px / var(--ring-scale))",
+        outlineWidth: "calc({spacing.0.75} / var(--ring-scale))",
       },
       shown: {},
     },

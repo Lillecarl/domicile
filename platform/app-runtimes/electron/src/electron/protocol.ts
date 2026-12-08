@@ -295,10 +295,21 @@ const respond = async (
   // read. VS Code answers its pages' scripts so, and a module script with no
   // Content-Type fails strict MIME checking.
   const headers = headerPairs(response.headers);
+  const file = fetchedFile(response);
   if (response.type === "error") {
     send({
       error: `the ${scheme}: handler answered with a network error`,
       request,
+      type: "protocol_response",
+    });
+  } else if (file !== undefined) {
+    // A file the handler fetched, as VS Code answers its scripts: the engine
+    // reads it, ranges and all, rather than this process streaming it.
+    send({
+      file,
+      headers,
+      request,
+      status: response.status,
       type: "protocol_response",
     });
   } else if (response.body === null) {
@@ -331,6 +342,15 @@ const respond = async (
     }
   }
 };
+
+/**
+ * The file a handler's response is, unchanged, when it is `fetch`'s whole
+ * answer for a `file:` URL: only `fetch` gives a response its URL.
+ */
+const fetchedFile = (response: Response) =>
+  response.status === 200 && response.url.startsWith("file:")
+    ? fileURLToPath(response.url)
+    : undefined;
 
 /** A response's headers as pairs, each Set-Cookie its own. */
 const headerPairs = (headers: Headers): [string, string][] => [

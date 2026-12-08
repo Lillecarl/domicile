@@ -9,7 +9,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import Module, { isBuiltin } from "node:module";
+import { isBuiltin } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -17,9 +17,16 @@ import { z } from "zod";
 /** What `require` resolves under, as Node gives a resolve hook. */
 const REQUIRE_CONDITIONS = ["require", "node", "module-sync", "node-addons"];
 
-/** An ES import of `registerHooks` from `node:module`. */
-const IMPORTS_HOOKS =
-  /import\s*\{[^}]*\bregisterHooks\b[^}]*\}\s*from\s*["'](?:node:)?module["']/;
+/** An ES import from `node:module`, by name, default or namespace. */
+const IMPORTS_MODULE = /\bfrom\s*["'](?:node:)?module["']/;
+
+/**
+ * Whether `text` imports `node:module` and names `registerHooks`: as
+ * `import { registerHooks } from "node:module"`, or as VS Code's extension
+ * host does, `import m from "node:module"` then `m.registerHooks(…)`.
+ */
+const importsHooks = (text: string) =>
+  IMPORTS_MODULE.test(text) && /\bregisterHooks\b/.test(text);
 
 /** Where those scripts import `node:module` from instead. */
 const WITH_HOOKS = "domicile:node-module";
@@ -125,8 +132,10 @@ export const filesImportingHooks = async (
 };
 
 /**
- * Gives `files` a `node:module` with `registerHooks`. Bun won't let a plugin
- * replace a builtin, so they import a copy of it that has one. Only these
+ * Gives `files` `withHooks`, a copy of `node:module` with `registerHooks`,
+ * which the caller (main.ts, utility-process-child.ts) makes: the host's
+ * loader is handed on only there. Bun won't let a plugin replace a builtin,
+ * so they import the copy instead. Only these
  * files are loaded through the plugin: Bun takes a script a plugin loads as
  * an ES module, which would empty a CommonJS one's exports. The plugin is
  * written out in the `Bun.plugin` call, so the gate's entry for it pins
@@ -134,12 +143,13 @@ export const filesImportingHooks = async (
  */
 export const registerModuleHooks = (
   files: readonly string[],
-  registerHooks: ReturnType<typeof createRegisterHooks>,
+  withHooks: {
+    readonly registerHooks: ReturnType<typeof createRegisterHooks>;
+  },
 ): void => {
   Bun.plugin({
     name: "node-module-hooks",
     setup: (build) => {
-      const withHooks = { ...Module, registerHooks };
       build.module(WITH_HOOKS, () => ({
         exports: { ...withHooks, default: withHooks },
         loader: "object",
@@ -214,7 +224,7 @@ const scanDirectory = async (root: string): Promise<string[]> => {
       .map((entry) => join(entry.parentPath, entry.name));
     const importing = await Promise.all(
       scripts.map(async (path) =>
-        IMPORTS_HOOKS.test(await readFile(path, "latin1")) ? [path] : [],
+        importsHooks(await readFile(path, "latin1")) ? [path] : [],
       ),
     );
     return importing.flat();

@@ -218,8 +218,14 @@ describe("Wallpaper", () => {
 
     rerender(<Wallpaper files={NO_FILES} order={inOrder} theme="light" />);
     expect(layer(container, "light", "current")).toEqual([photo("light", 0)]);
-    expect(layer(container, "light", "waiting")).toEqual([photo("light", 1)]);
-    expect(layer(container, "dark", "waiting")).toEqual([]);
+    // The photographs from the repository wait under them: these loaded in time.
+    expect(layer(container, "light", "waiting")).toEqual([
+      WALLPAPER_FALLBACKS.light,
+      photo("light", 1),
+    ]);
+    expect(layer(container, "dark", "waiting")).toEqual([
+      WALLPAPER_FALLBACKS.dark,
+    ]);
     loadPhotos(container);
 
     act(() => {
@@ -378,6 +384,20 @@ describe("Wallpaper", () => {
     jest.useRealTimers();
   });
 
+  it("loads no next photograph when still", () => {
+    // It would never show, and the page would hold it for nothing.
+    const { container } = render(
+      <Wallpaper files={NO_FILES} order={inOrder} still theme="dark" />,
+      {
+        wrapper: OnOneScreen,
+      },
+    );
+
+    expect(
+      container.querySelector(`img[src="${photo("dark", 1)}"]`),
+    ).toBeNull();
+  });
+
   it("holds the next photograph until the theme wipe is over", () => {
     // A crossfade under the wipe would show through the new theme's frame.
     jest.useFakeTimers();
@@ -470,6 +490,7 @@ describe("Wallpaper", () => {
       expect(layer(container, theme, "current")).toEqual([photo(theme, 1)]);
       expect(layer(container, theme, "previous")).toEqual([]);
       expect(layer(container, theme, "waiting")).toEqual([
+        WALLPAPER_FALLBACKS[theme],
         photo(theme, 2 % DEFAULT_WALLPAPERS[theme].length),
       ]);
       unmount();
@@ -538,6 +559,28 @@ describe("Wallpaper", () => {
         expect(layer(container, theme, "fallback")).toEqual([
           WALLPAPER_FALLBACKS[theme],
         ]);
+      }
+      jest.useRealTimers();
+    });
+
+    it("stays hidden when the photographs load in time", () => {
+      // Under the photograph on screen it would never be seen, and the page
+      // would hold it decoded for nothing.
+      jest.useFakeTimers();
+      const { container } = render(
+        <Wallpaper files={NO_FILES} order={inOrder} theme="dark" />,
+        {
+          wrapper: OnOneScreen,
+        },
+      );
+      loadPhotos(container);
+
+      act(() => {
+        jest.advanceTimersByTime(FALLBACK_DELAY_MS);
+      });
+
+      for (const theme of THEMES) {
+        expect(layer(container, theme, "fallback")).toEqual([]);
       }
       jest.useRealTimers();
     });

@@ -297,11 +297,10 @@ const listStyles = flex({
 // for the main action.
 const optionStyles = hstack({
   _hover: {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 5%, transparent)",
+    backgroundColor: "fillSubtle",
   },
   "&[data-highlighted]": {
-    backgroundColor:
-      "color-mix(in oklab, {colors.foreground} 10%, transparent)",
+    backgroundColor: "fillSelected",
   },
   borderRadius: "md",
   color: "foreground",

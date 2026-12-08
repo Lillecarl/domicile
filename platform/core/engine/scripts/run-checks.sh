@@ -113,6 +113,7 @@ TOGETHER=(
   guard-webview-external-app
   guard-webview-active-tab
   guard-profile-routing
+  guard-reopen-closed
   guard-app-module
   guard-extension-installer
   guard-extension-in-private
@@ -154,6 +155,7 @@ TOGETHER=(
   guard-webview-video-picture-in-picture
   guard-shortcut-chords
   guard-electron-window-state
+  guard-electron-focus
   guard-webview-app-window
   guard-windows-state
   guard-asks-promise
@@ -191,7 +193,9 @@ TOGETHER=(
   guard-domicile-fetch
   guard-shell-workers
   guard-video-codecs
+  guard-widevine
   guard-browser-brand
+  guard-mobile-user-agent
 )
 
 # Run one at a time, after the rest. Latency measures time, so it runs alone.
@@ -219,6 +223,7 @@ ONCE=(
   guard-electron-menu-bar
   guard-electron-spellcheck
   guard-electron-window-state
+  guard-electron-focus
   guard-electron-message-box
   guard-electron-node
   guard-electron-preload
@@ -232,6 +237,7 @@ ONCE=(
   guard-electron-web-request
   guard-electron-window-open
   guard-held-moments
+  guard-mobile-user-agent
   guard-pdf-scaled-text
   guard-pdf-after-hiding
   guard-pdf-zoom
@@ -243,6 +249,7 @@ ONCE=(
   guard-shell-workers
   guard-shortcut-chords
   guard-video-codecs
+  guard-widevine
   guard-windows-state
 )
 

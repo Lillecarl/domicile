@@ -175,6 +175,9 @@ struct EngineEvent {
     // Whether an <app> element shows a window's surface, so its last frame
     // stays after it closes.
     kShowing,
+    // Viz gave a buffer back. Its GPU may still be reading it: kReleased
+    // follows once those reads end.
+    kReturned,
   };
 
   Type type = Type::kConfigure;
@@ -188,7 +191,7 @@ struct EngineEvent {
   double zoom = 1.0;
   // kConfigure: the box's number, which a submit names to be shown at it.
   uint64_t box = 0;
-  // kReleased, and kImported, where zero is a refusal.
+  // kReleased, kReturned, and kImported, where zero is a refusal.
   uint64_t buffer = 0;
   // kImported: the compositor's number for the import.
   uint64_t request = 0;

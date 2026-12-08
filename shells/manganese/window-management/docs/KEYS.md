@@ -21,7 +21,8 @@ replaces them.
 | Meta+Shift+Tab | `floating toggle`. |
 | Meta+Minus / Meta+Shift+Minus | `scratchpad show` / `move scratchpad`. |
 | Meta+Shift+Q | Close the window. |
-| Meta+Space, Meta+D | Toggle the launcher, closing the overview. |
+| Meta+Space, Meta+D, Meta+T | Toggle the launcher, closing the overview. |
+| Meta+Shift+T | `reopen`: bring back the window closed last, where it was. |
 | Meta+O, Super tapped alone | Toggle the overview. Super held for a chord, a drag, a scroll or over 300 ms is no tap. |
 | `pinch:4:inward` / `pinch:4:outward` | `overview show` / `overview hide`: open and close the overview. |
 | `swipe:4:up` / `swipe:4:down` | `layer up` / `layer down`: put the scratchpad away or else open the overview / close the overview or else pull the scratchpad down. |
@@ -44,7 +45,7 @@ that names none: there is no default terminal.
 Build commands with the exported helpers (`focus`, `move`, `workspace`,
 `moveToWorkspace`, `grow`, `mode`, `exec`, `searchClipboard`, `volume`,
 `micMute`, `brightness`, `keymap`, `notifications`, `clearNotifications`,
-`idleInhibitor`, `nightLight`, `virtualMonitor`, …). `exec(...argv)` is
+`idleInhibitor`, `nightLight`, `virtualMonitor`, `reopen`, …). `exec(...argv)` is
 Domicile's `KeyAction.Exec`, not a manganese command: Domicile starts the
 program, found on the desktop's `PATH`, and says so in a notification when it
 can't. The rest use sway's names:
@@ -72,6 +73,7 @@ Manganese-only commands:
 | `lock` | Lock the desktop. |
 | `group` | Turn the focused tab into a group of its own, nested in its slot, so new windows open in it. Does nothing for a window alone in its group. |
 | `launcher` | Toggle the launcher. Closes the overview. |
+| `reopen` | Bring back the window closed last, on its workspace beside the window it was next to. A browser window comes back with its page, back and forward history and profile; an app's window relaunches the app, which restores its own state. Private windows, dialogs, popups and windows of apps that can't be relaunched are skipped. Remembers 25, and forgets them when the desktop restarts. |
 | `overview` | Toggle the overview: each screen's workspaces with windows, and the shown one, at once. Closes the launcher and clipboard. While it is open, `focus <way>` moves between its workspaces and `move <way>` swaps them; no other key's command runs but `lock`, `screenshot`, the volume and brightness commands, `launcher`, `clipboard`, `layer` and `overview` itself. |
 | `layer up` / `layer down` | Step from the scratchpad to the desk to the overview: up runs `scratchpad hide` while a scratchpad window is out, else `overview show`; down runs `overview hide` while the overview is open, else `scratchpad bring`. Both run while the overview is open. |
 | `clipboard` | Toggle the clipboard history. |

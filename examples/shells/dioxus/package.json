@@ -5,7 +5,7 @@
   "license": "MIT",
   "name": "domicile-dioxus-shell",
   "policy": {
-    "eval": {
+    "native": {
       "#[wasm_bindgen] extern \"C\" { #[derive(Clone)], #[wasm_bindgen(method, getter)], fn windows, #[wasm_bindgen(method, getter)], fn processes, #[wasm_bindgen(method, getter)], fn keyboard, #[derive(Clone)], #[wasm_bindgen(method, getter)], fn list, #[wasm_bindgen(method, getter)], fn focused, #[wasm_bindgen(method)], fn on, #[wasm_bindgen(method, getter, js_name = appId)], fn app_id, #[wasm_bindgen(method, getter)], fn parent, #[wasm_bindgen(method)], fn launch, #[wasm_bindgen(method)], fn grab, #[wasm_bindgen(method)], fn on, #[wasm_bindgen(method, getter)], fn chord }": {
         "files": {
           "src/domicile.rs": 1

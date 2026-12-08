@@ -83,7 +83,7 @@ jobs:
     outputs:
       run: ${{ steps.find.outputs.run }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: find
         run: |
           run="$(.github/scripts/release-in-flight.sh)"
@@ -104,14 +104,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         # Not from the Actions cache: any job on main can write it, and the
         # scriptlets build runs uBlock Origin's code (scriptlets.yml).
         with:
           no-cache: true
       # npm 11.5.1 is the first that publishes with an OIDC token.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
@@ -130,7 +130,7 @@ jobs:
       # The branch's scripts run with the publishing keys, so its commit is
       # checked first, with this workflow's own scripts (release-gated.sh), and
       # built by SHA.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: gated
         # Assigned first: a failing substitution inside `echo` doesn't stop
         # the step, and an empty ref would check out main's tip.
@@ -142,7 +142,7 @@ jobs:
           BRANCH: ${{ inputs.branch }}
           GH_TOKEN: ${{ github.token }}
       # The whole history, so release can be checked as an ancestor.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.gated.outputs.commit }}
           fetch-depth: 0
@@ -172,7 +172,7 @@ jobs:
     outputs:
       run: ${{ steps.find.outputs.run }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: find
         run: echo "run=$(.github/scripts/release-dry-run.sh find "$COMMIT")" >>"$GITHUB_OUTPUT"
         env:
@@ -223,17 +223,17 @@ jobs:
           permission-contents: write
           permission-workflows: write
       # The tags, so `release-tag.sh` tags only versions not tagged yet.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-check.outputs.commit }}
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         # Not from the Actions cache: any job on main can write it, and the
         # scriptlets build runs uBlock Origin's code (scriptlets.yml).
         with:
           no-cache: true
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
@@ -241,11 +241,11 @@ jobs:
           package-manager-cache: false
       - run: npm install -g npm@latest
       - run: bun install --frozen-lockfile
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: distro-out/
@@ -298,7 +298,7 @@ jobs:
         env:
           COMMIT: ${{ needs.release-check.outputs.commit }}
       - if: steps.marker.outputs.name != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.marker.outputs.name }}
           path: dry-run/

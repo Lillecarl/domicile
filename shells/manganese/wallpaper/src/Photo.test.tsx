@@ -43,6 +43,7 @@ describe("Photo", () => {
       <Photo
         layer={Layer.Current}
         onError={ignore}
+        onShown={ignore}
         sizes="1920px"
         src={commonsPhoto("Sky.jpg")}
       />,
@@ -58,7 +59,13 @@ describe("Photo", () => {
     // A photograph that has not loaded would draw nothing over the one from
     // the repository.
     const { container } = render(
-      <Photo layer={Layer.Current} onError={ignore} sizes="100vw" src={SRC} />,
+      <Photo
+        layer={Layer.Current}
+        onError={ignore}
+        onShown={ignore}
+        sizes="100vw"
+        src={SRC}
+      />,
     );
 
     expect(image(container).getAttribute("data-wallpaper")).toBe(Layer.Waiting);
@@ -75,6 +82,7 @@ describe("Photo", () => {
         <Photo
           layer={Layer.Current}
           onError={resolve}
+          onShown={ignore}
           sizes="100vw"
           src={SRC}
         />,
@@ -93,6 +101,7 @@ describe("Photo", () => {
         <Photo
           layer={Layer.Current}
           onError={ignore}
+          onShown={ignore}
           sizes="100vw"
           src={SRC}
         />,
@@ -118,6 +127,7 @@ describe("Photo", () => {
         <Photo
           layer={Layer.Current}
           onError={ignore}
+          onShown={ignore}
           sizes="100vw"
           src={SRC}
         />,
@@ -140,6 +150,7 @@ describe("Photo", () => {
         <Photo
           layer={Layer.Current}
           onError={ignore}
+          onShown={ignore}
           sizes="100vw"
           src={SRC}
         />,

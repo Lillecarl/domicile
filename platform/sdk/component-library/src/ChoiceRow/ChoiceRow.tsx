@@ -75,16 +75,16 @@ const listStyles = flex({ direction: "column", gap: 1 });
 // text, since `foreground` and `muted` follow the theme and the panel does not.
 const rowRaw = css.raw({
   _checked: {
-    backgroundColor: "color-mix(in oklab, {colors.accent} 20%, transparent)",
+    backgroundColor: "accentTint",
     borderColor: "accent",
   },
   _hoverEnabled: {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 6%, transparent)",
+    backgroundColor: "fillSubtle",
   },
   "[data-tone=overPhoto] &": {
     "& > :is(svg, img)": { color: "inherit", opacity: 0.75 },
     "&:hover:not([data-checked])": {
-      backgroundColor: "color-mix(in oklab, currentcolor 12%, transparent)",
+      backgroundColor: "fillHover",
     },
     color: "inherit",
   },
@@ -124,7 +124,7 @@ const checkboxRowStyles = css(rowRaw, {
     borderColor: "accent",
   },
   "&[data-checked]:hover": {
-    backgroundColor: "color-mix(in oklab, {colors.foreground} 6%, transparent)",
+    backgroundColor: "fillSubtle",
   },
 });
 
@@ -160,7 +160,7 @@ const nameStyles = css({
 });
 
 const detailStyles = css({
-  "[data-tone=overPhoto] &": { color: "inherit", opacity: 0.75 },
+  "[data-tone=overPhoto] &": { color: "textSoft" },
   color: "muted",
   fontSize: "xs",
   overflow: "hidden",

@@ -247,6 +247,12 @@ vkms) gives the GPU process no GL. The desktop is composited on the CPU instead.
   - A buffer misses the frames shown while the other was up, so each keeps the
     region it is stale by.
   - A swap is acknowledged when its flip lands (`MaxFramesPending` 1).
+  - Its vsync provider gives viz the mode's refresh interval from the flips,
+    and the time of the last flip that landed on a vsync. Without one viz
+    ticks at 60 Hz whatever the mode. A flip off the vsync grid, from a
+    driver without vblank interrupts (patch `0330`), keeps the first flip's
+    timebase: phasing to each would stretch every frame by the time the last
+    one took to land.
   - `SWAP_NAK_RECREATE_BUFFERS` reallocates both buffers.
   - A card with no GBM still gets a DRM device: mesa has no driver for
     simpledrm, and 2D virtio-gpu failed `gbm_create_device` in the GPU

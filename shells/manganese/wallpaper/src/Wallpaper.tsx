@@ -109,6 +109,11 @@ export const Wallpaper = ({
   const showFallback = () => {
     setFallback(true);
   };
+  // Whether a photograph has loaded, so none is late.
+  const [anyLoaded, setAnyLoaded] = useState(false);
+  const photoLoaded = () => {
+    setAnyLoaded(true);
+  };
   // An effect event, so a theme switch does not advance the hidden rotation.
   const advance = useEffectEvent(() => {
     setSteps((previous) => ({ ...previous, [theme]: previous[theme] + 1 }));
@@ -129,13 +134,16 @@ export const Wallpaper = ({
   }, [still]);
 
   useEffect(() => {
+    if (anyLoaded) {
+      return;
+    }
     const timer = setTimeout(() => {
       setFallback(true);
     }, FALLBACK_DELAY_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, []);
+  }, [anyLoaded]);
 
   useEffect(() => {
     if (due && !held) {
@@ -164,6 +172,7 @@ export const Wallpaper = ({
           fallback={fallback}
           files={files}
           onPhotoError={showFallback}
+          onPhotoShown={photoLoaded}
           order={order}
           photos={photos}
           picture={picture}
@@ -172,6 +181,7 @@ export const Wallpaper = ({
           shown={theme}
           sizes={photoSizes(undefined)}
           steps={steps}
+          still={still}
         />
       ) : (
         displays.map(({ name, size }) => (
@@ -180,6 +190,7 @@ export const Wallpaper = ({
             files={files}
             key={name}
             onPhotoError={showFallback}
+            onPhotoShown={photoLoaded}
             order={order}
             photos={photos}
             picture={picture}
@@ -188,6 +199,7 @@ export const Wallpaper = ({
             shown={theme}
             sizes={photoSizes(size)}
             steps={steps}
+            still={still}
           />
         ))
       )}
@@ -202,6 +214,8 @@ type RotationProps = {
   files: FileCalls;
   /** Called when a photograph fails to load. */
   onPhotoError: () => void;
+  /** Called when a photograph has loaded. */
+  onPhotoShown: () => void;
   /** The order each pass shows the photographs in. */
   order: Order;
   /** Each theme's photographs. */
@@ -214,6 +228,8 @@ type RotationProps = {
   shown: Theme;
   /** Each theme's step. */
   steps: Readonly<Record<Theme, number>>;
+  /** Whether the rotation stays on its photograph. */
+  still: boolean;
 };
 
 /**
@@ -251,12 +267,14 @@ const Rotation = ({
   fallback,
   files,
   onPhotoError,
+  onPhotoShown,
   order,
   photos,
   settled,
   shown,
   sizes,
   steps,
+  still,
 }: RotationProps) => (
   <>
     {THEMES.map((theme) => (
@@ -279,12 +297,14 @@ const Rotation = ({
           photos[theme].length,
           settled,
           theme === shown,
+          still,
         ).map((step) => (
           <ConfiguredPhoto
             files={files}
             key={step}
             layer={layerOf(step, steps[theme], settled || theme !== shown)}
             onError={onPhotoError}
+            onShown={onPhotoShown}
             photo={photoAt(order, photos[theme], step)}
             sizes={sizes}
           />
@@ -302,22 +322,31 @@ const ConfiguredPhoto = ({
   files,
   layer,
   onError,
+  onShown,
   photo,
   sizes,
 }: {
   files: FileCalls;
   layer: Layer;
   onError: () => void;
+  onShown: () => void;
   photo: string;
   sizes: string;
 }) =>
   isWebAddress(photo) ? (
-    <Photo layer={layer} onError={onError} sizes={sizes} src={photo} />
+    <Photo
+      layer={layer}
+      onError={onError}
+      onShown={onShown}
+      sizes={sizes}
+      src={photo}
+    />
   ) : (
     <PathPhoto
       files={files}
       layer={layer}
       onError={onError}
+      onShown={onShown}
       path={photo}
       sizes={sizes}
     />
@@ -328,18 +357,26 @@ const PathPhoto = ({
   files,
   layer,
   onError,
+  onShown,
   path,
   sizes,
 }: {
   files: FileCalls;
   layer: Layer;
   onError: () => void;
+  onShown: () => void;
   path: string;
   sizes: string;
 }) => {
   const url = usePictureUrl(files, path);
   return url === undefined ? undefined : (
-    <Photo layer={layer} onError={onError} sizes={sizes} src={url} />
+    <Photo
+      layer={layer}
+      onError={onError}
+      onShown={onShown}
+      sizes={sizes}
+      src={url}
+    />
   );
 };
 
@@ -348,18 +385,19 @@ const PathPhoto = ({
  * or next in the `shown` rotation. Keyed by step, so the next photograph
  * stays mounted as it becomes current. It mounts a whole step early so it has
  * loaded before it fades in. The rest stay unmounted, so the page does not
- * hold every 4K photograph at once. A hidden rotation mounts only its
- * photograph on screen, which does not change.
+ * hold every 4K photograph at once. A hidden or `still` rotation mounts only
+ * its photograph on screen, which does not change.
  */
 const mountedSteps = (
   step: number,
   length: number,
   settled: boolean,
   shown: boolean,
+  still: boolean,
 ): number[] => {
   if (length === 0) {
     return [];
-  } else if (!shown) {
+  } else if (!shown || still) {
     return [step];
   } else if (settled || step === 0) {
     return [step, step + 1];

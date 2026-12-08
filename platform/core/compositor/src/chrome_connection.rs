@@ -374,26 +374,15 @@ fn read_chrome_messages(
                     });
                     Ok(())
                 }
-                Typed::Key { key } => emulate(
-                    &hub,
-                    &[
-                        EmulatedInput::Key {
-                            key: key.clone(),
-                            pressed: true,
+                Typed::Key { key } => {
+                    emulate(&hub, &screen_key_taps(key)).map_err(|message| SystemError {
+                        kind: match hub.the_desk_is_locked() {
+                            true => SystemErrorKind::Locked,
+                            false => SystemErrorKind::InvalidInput,
                         },
-                        EmulatedInput::Key {
-                            key,
-                            pressed: false,
-                        },
-                    ],
-                )
-                .map_err(|message| SystemError {
-                    kind: match hub.the_desk_is_locked() {
-                        true => SystemErrorKind::Locked,
-                        false => SystemErrorKind::InvalidInput,
-                    },
-                    message,
-                }),
+                        message,
+                    })
+                }
             }
         },
     )
@@ -1166,6 +1155,27 @@ fn desk_keyboard(hub: &ChromeHub) -> Result<Keyboard, String> {
         .expect("the compositor wrote this keymap, so xkb reads it back"))
 }
 
+/// The input an on-screen keyboard's key tap sends. A single character is
+/// typed as text, with the Shift or AltGr it needs: an editor without an
+/// input method, such as an Android app under Waydroid, takes only keys, and
+/// a keysym alone types `A` as `a`. Anything longer names a keysym, such as
+/// `Return`.
+fn screen_key_taps(key: String) -> Vec<EmulatedInput> {
+    if key.chars().count() == 1 {
+        return vec![EmulatedInput::Text { text: key }];
+    }
+    vec![
+        EmulatedInput::Key {
+            key: key.clone(),
+            pressed: true,
+        },
+        EmulatedInput::Key {
+            key,
+            pressed: false,
+        },
+    ]
+}
+
 /// Send `input` to the desk for `domicile pointer`, `key` and `type`, or say
 /// why not. Nothing is sent when any of it cannot be. Refused while locked,
 /// as [`domicile_eis`] refuses every emulated event then.
@@ -1592,7 +1602,8 @@ mod tests {
     use smithay::reexports::calloop::channel::channel;
 
     use super::{
-        answer_on_the_connection, chrome_connection, freshened, write_responses, ConnectionRequest,
+        answer_on_the_connection, chrome_connection, freshened, screen_key_taps, write_responses,
+        ConnectionRequest,
     };
     use crate::chrome_hub::fixture::{hub_with_an_app, queued};
     use crate::chrome_hub::{Chrome, ChromeHub};
@@ -1600,6 +1611,30 @@ mod tests {
     use crate::file_indexing::Offered;
     use crate::lock::{Lock, Offer, Unlocking, Verdict, Verifier};
     use crate::portals::Portals;
+
+    #[test]
+    fn a_screen_key_types_a_character_as_text_and_names_a_keysym() {
+        use domicile_protocol::EmulatedInput;
+        assert_eq!(
+            screen_key_taps("A".to_string()),
+            vec![EmulatedInput::Text {
+                text: "A".to_string()
+            }]
+        );
+        assert_eq!(
+            screen_key_taps("Return".to_string()),
+            vec![
+                EmulatedInput::Key {
+                    key: "Return".to_string(),
+                    pressed: true
+                },
+                EmulatedInput::Key {
+                    key: "Return".to_string(),
+                    pressed: false
+                },
+            ]
+        );
+    }
 
     #[test]
     fn a_chrome_that_goes_away_is_forgotten() {

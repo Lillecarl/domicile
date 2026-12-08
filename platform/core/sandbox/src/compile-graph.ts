@@ -3,9 +3,12 @@
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
+import { z } from "zod";
 import type { PackageType } from "./compile-module";
 import { compileModule, WHOLE_NAMESPACE } from "./compile-module";
-import type { Graph, GraphModule } from "./graph";
+
+import type { Graph, GraphModule, GraphPackage } from "./graph";
+import { dependencyGrantsSchema, grantsSchema } from "./graph";
 
 /**
  * The graph of `entries`, paths relative to `tree`. Throws for a module
@@ -34,8 +37,143 @@ export const compileGraph = (
         withImportedNames(graphModule, path, modules),
       ]),
     ),
+    packages: packagesOf(
+      root,
+      [...new Set([...modules.values()].map(({ package: p }) => p))],
+      grantorsOf(entries, modules),
+    ),
   };
 };
+
+/** Whether the package at `directory` is a dependency: under a `node_modules`. */
+const isDependency = (directory: string) =>
+  directory.split("/").includes("node_modules");
+
+/**
+ * The tree's own packages `entries` reach through the tree's own modules
+ * alone: the ones whose `dependencies` grants count. A package a dependency
+ * alone imports (even by an `import()` that never runs) grants nothing, so a
+ * dependency can't pull in a package that grants it more.
+ */
+const grantorsOf = (
+  entries: readonly string[],
+  modules: ReadonlyMap<string, GraphModule>,
+): ReadonlySet<string> => {
+  const grantors = new Set<string>();
+  const seen = new Set<string>();
+  const pending = [...entries];
+  for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+    const graphModule = modules.get(path);
+    if (
+      !seen.has(path) &&
+      graphModule !== undefined &&
+      !isDependency(graphModule.package)
+    ) {
+      seen.add(path);
+      grantors.add(graphModule.package);
+      pending.push(...Object.values(graphModule.resolved));
+    }
+  }
+  return grantors;
+};
+
+/**
+ * Each of `directories`' packages. One of the tree's own has its policy's
+ * grants. A dependency, anywhere under a `node_modules` folder, has what
+ * `grantors`, tree packages among them, grant it by its name
+ * (`dependencyName`), in their policies' `dependencies`, and nothing it says
+ * itself, so it can't grant itself what no review read.
+ */
+const packagesOf = (
+  root: string,
+  directories: readonly string[],
+  grantors: ReadonlySet<string>,
+): Record<string, GraphPackage> => {
+  const policies = directories
+    .filter((directory) => !isDependency(directory))
+    .map((directory) => {
+      const manifest = JSON.parse(
+        readFileSync(join(root, directory, "package.json"), "utf8"),
+      ) as { readonly policy?: unknown };
+      return [directory, manifest.policy ?? {}] as const;
+    });
+  const dependencyGrants = policies.flatMap(([directory, policy]) =>
+    grantors.has(directory)
+      ? Object.entries(DEPENDENCIES.parse(policy).dependencies ?? {})
+      : [],
+  );
+  const grantsOf = (name: string) => {
+    const grants = dependencyGrants.flatMap(([granted, grants]) =>
+      granted === name ? [grants] : [],
+    );
+    const names = (key: "env" | "programs") =>
+      [
+        ...new Set(grants.flatMap((each) => Object.keys(each[key] ?? {}))),
+      ].sort();
+    return {
+      env: names("env"),
+      eval: grants.some((each) => each.eval !== undefined),
+      network: grants.some((each) => each.network !== undefined),
+      programs: names("programs"),
+    };
+  };
+  return Object.fromEntries(
+    [
+      ...policies.map(([directory, policy]): [string, GraphPackage] => [
+        directory,
+        { dependency: false, grants: grantsSchema.parse(policy) },
+      ]),
+      ...directories
+        .filter(isDependency)
+        .map((directory): [string, GraphPackage] => {
+          const name = dependencyName(directory);
+          return [
+            directory,
+            name === undefined
+              ? { dependency: true, grants: NO_GRANTS, name: directory }
+              : { dependency: true, grants: grantsOf(name), name },
+          ];
+        }),
+    ].sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+};
+
+/** A dependency's grants when it has none. */
+const NO_GRANTS = { env: [], eval: false, network: false, programs: [] };
+
+/** What a policy grants its dependencies, by name. */
+const DEPENDENCIES = z.object({
+  dependencies: z.record(z.string(), dependencyGrantsSchema).optional(),
+});
+
+/**
+ * The name of the dependency at `directory`, from where Bun's install put it:
+ * `node_modules/.bun/<name>@<version>/node_modules/<name>`, the store folder
+ * Bun names a registry package (a version, and a hash of its peers), then
+ * any folder of it. A tarball's, a git or a file dependency's store folder
+ * takes its name from the package's own `package.json`, so it has none. `undefined` for any
+ * other place, such as a package a dependency carries in a `node_modules` of
+ * its own, or one an npm alias installed under another package's name, so
+ * neither can take that package's grants.
+ */
+export const dependencyName = (directory: string): string | undefined => {
+  const [, above = "", store = "", name = "", below = ""] =
+    /^(.*?)node_modules\/\.bun\/([^/]+)\/node_modules\/(@[^/]+\/[^/]+|[^@/][^/]*)(\/.*)?$/u.exec(
+      directory,
+    ) ?? [];
+  const nested = (path: string) => `/${path}/`.includes("/node_modules/");
+  return name !== "" &&
+    !nested(above) &&
+    !nested(below) &&
+    store.startsWith(`${name.replace("/", "+")}@`) &&
+    REGISTRY_VERSION.test(store.slice(name.length + 1))
+    ? name
+    : undefined;
+};
+
+/** A registry package's version in Bun's store, and the hash of its peers. */
+const REGISTRY_VERSION =
+  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9a-f]{16})?$/u;
 
 const compileGraphModule = (root: string, path: string): GraphModule => {
   const file = join(root, path);

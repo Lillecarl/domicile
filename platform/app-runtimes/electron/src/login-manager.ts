@@ -4,7 +4,7 @@
 // process, so it ends when the host does, however the host ends.
 
 import type { MessageBus } from "dbus-next";
-import { Message, systemBus } from "dbus-next";
+import { Message } from "dbus-next";
 import { z } from "zod";
 
 import type { LogindSignals, LoginManager } from "./electron/power";
@@ -33,7 +33,7 @@ type ManagerProxy = {
  */
 export const connectLoginManager = (
   who: string,
-  connect: () => MessageBus = systemBus,
+  connect: () => MessageBus,
 ): LoginManager => ({
   delay: (what) => {
     const child = Bun.spawn(

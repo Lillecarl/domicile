@@ -4,13 +4,15 @@
 // Service): how `safeStoragePasswordSync` blocks the host until it has it.
 // `safe-storage-password.ts <bus address> <application>`.
 
-import { sessionBus } from "dbus-next";
+// First: before any module makes a schema.
+import "./zod-without-eval";
 
+import { connectBus } from "./bus";
 import { readSafeStoragePassword } from "./secret-service";
 
 const [address = "", application = ""] = process.argv.slice(2);
 const read = async () => {
-  const bus = sessionBus({ busAddress: address });
+  const bus = connectBus(address);
   try {
     const password = await readSafeStoragePassword(bus, application);
     process.stdout.write(JSON.stringify({ password: password ?? null }));

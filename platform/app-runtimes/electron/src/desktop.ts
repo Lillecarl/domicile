@@ -8,9 +8,9 @@ import { join } from "node:path";
 
 import type { BunFile } from "bun";
 import type { MessageBus } from "dbus-next";
-import { Message, MessageType, sessionBus, Variant } from "dbus-next";
-
+import { Message, MessageType, Variant } from "dbus-next";
 import type { PortalSettings } from "./appearance";
+import { connectBus } from "./bus";
 import type { Ran, RunOptions } from "./electron/clipboard";
 import type {
   ChooserAnswer,
@@ -69,7 +69,7 @@ type NotificationsProxy = {
  * portal and the notification server, and new connections for tray icons.
  */
 export const connectDesktop = async (address: string) => {
-  const bus = sessionBus({ busAddress: address });
+  const bus = connectBus(address);
   const [portal, server] = await Promise.all([
     bus.getProxyObject(
       "org.freedesktop.portal.Desktop",
@@ -97,7 +97,7 @@ export const connectDesktop = async (address: string) => {
       options: ChooserOptions,
     ) => chooseFileSync(address, method, title, options),
     /** A connection of its own, as each tray icon needs. */
-    connect: () => sessionBus({ busAddress: address }),
+    connect: () => connectBus(address),
     notifications: {
       close: (id) => notifications.CloseNotification(id),
       notify: (call) =>

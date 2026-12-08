@@ -43,10 +43,64 @@ const graphModule = z.object({
   resolved: z.record(z.string(), z.string()),
 });
 
+/** How many uses of an entry each file of the package has. */
+const files = z.record(z.string(), z.number());
+
+/** One entry of a policy list: each file using it. */
+const entry = z.object({ files });
+
+/**
+ * What a package's policy lets its code use, as the loader reads it: each
+ * entry's files, and each endpoint's kind. See docs/PACKAGE-POLICY.md.
+ */
+export const grantsSchema = z.object({
+  endpoints: z
+    .record(z.string(), z.object({ files: files.optional(), kind: z.string() }))
+    .optional(),
+  env: z.record(z.string(), entry).optional(),
+  eval: z.record(z.string(), entry).optional(),
+  network: entry.optional(),
+  programs: z.record(z.string(), entry).optional(),
+});
+
+/** Why a dependency may use something, as a policy's `dependencies` lists it. */
+const why = z.object({ why: z.string() });
+
+/** What one dependency may use, as a policy's `dependencies` lists it. */
+export const dependencyGrantsSchema = z.object({
+  env: z.record(z.string(), why).optional(),
+  eval: why.optional(),
+  network: why.optional(),
+  programs: z.record(z.string(), why).optional(),
+});
+
+/** A package of the graph. */
+const graphPackage = z.discriminatedUnion("dependency", [
+  /** One of the tree's own, with its policy's grants for each file. */
+  z.object({ dependency: z.literal(false), grants: grantsSchema }),
+  /**
+   * A dependency, anywhere under a `node_modules` folder, whose code no
+   * review read: whatever its own policy says, it gets only what the tree's
+   * packages in the graph grant it by name.
+   */
+  z.object({
+    dependency: z.literal(true),
+    grants: z.object({
+      env: z.array(z.string()),
+      eval: z.boolean(),
+      network: z.boolean(),
+      programs: z.array(z.string()),
+    }),
+    name: z.string(),
+  }),
+]);
+
 /** A compiled module graph. */
 export const graphSchema = z.object({
   entries: z.array(z.string()),
   modules: z.record(z.string(), graphModule),
+  /** Each module's package, by its directory. */
+  packages: z.record(z.string(), graphPackage),
 });
 
 export type Graph = z.infer<typeof graphSchema>;
@@ -55,6 +109,12 @@ export type Graph = z.infer<typeof graphSchema>;
 export type CompiledModule = z.infer<typeof compiledModule>;
 
 export type GraphModule = z.infer<typeof graphModule>;
+
+export type Grants = z.infer<typeof grantsSchema>;
+
+export type DependencyGrants = z.infer<typeof dependencyGrantsSchema>;
+
+export type GraphPackage = z.infer<typeof graphPackage>;
 
 /** The graph's file, at the root of the tree it was compiled from. */
 export const GRAPH_FILE = "sandbox-graph.json";

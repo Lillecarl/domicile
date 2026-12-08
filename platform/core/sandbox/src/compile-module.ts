@@ -8,6 +8,7 @@ import { basename, dirname } from "node:path";
 import { parse } from "@babel/parser";
 import { CjsModuleSource, ModuleSource } from "@endo/module-source";
 
+import { DATA_EXTENSIONS, parseData } from "./data";
 import { defuse, refusedBySes } from "./defuse";
 import type { CompiledModule } from "./graph";
 import { esmRecord } from "./graph";
@@ -30,8 +31,8 @@ export const compileModule = (
   const extension = path.slice(path.lastIndexOf("."));
   if (extension === ".node") {
     return { kind: "addon" };
-  } else if (Object.hasOwn(DATA, extension)) {
-    return { kind: "json", value: DATA[extension]?.(text) };
+  } else if (DATA_EXTENSIONS.has(extension)) {
+    return { kind: "json", value: parseData(extension, text) };
   } else if (SCRIPTS.has(extension)) {
     refuseImportAttributes(path, extension, text);
     return compileScript(
@@ -45,19 +46,6 @@ export const compileModule = (
       `${path}: a ${extension} file is neither code the sandbox runs (no JSX yet) nor data it knows`,
     );
   }
-};
-
-/**
- * What Bun makes of each data file it imports: never code, as the security
- * gate, which doesn't read these files, counts on.
- */
-const DATA: Record<string, (text: string) => unknown> = {
-  ".json": (text) => JSON.parse(text),
-  ".jsonc": (text) => Bun.JSONC.parse(text),
-  ".toml": (text) => Bun.TOML.parse(text),
-  ".txt": (text) => text,
-  ".yaml": (text) => Bun.YAML.parse(text),
-  ".yml": (text) => Bun.YAML.parse(text),
 };
 
 /** The extensions Bun runs as code. */
@@ -495,17 +483,53 @@ const hasImportAttributes = (program: SyntaxNode) =>
         (node.arguments?.length ?? 0) > 1),
   );
 
-/** The specifiers of each `import("…")` written as a string. */
-const dynamicImports = (program: SyntaxNode): string[] =>
-  nodesUnder(program).flatMap((node) => {
+/**
+ * The specifiers each module loads when it runs, written as a string: by
+ * `import("…")`, or by a `require` that `createRequire` made, as a bundle's
+ * shim for one does (`const require = createRequire(import.meta.url)`), so
+ * what it loads is in the graph, in its compartment.
+ */
+const dynamicImports = (program: SyntaxNode): string[] => {
+  const nodes = nodesUnder(program);
+  const isCreateRequire = (node: SyntaxNode | null | undefined) =>
+    node?.type === "CallExpression" &&
+    ((node.callee?.type === "Identifier" &&
+      node.callee.name === "createRequire") ||
+      (node.callee?.type === "MemberExpression" &&
+        node.callee.computed !== true &&
+        node.callee.property?.type === "Identifier" &&
+        node.callee.property.name === "createRequire"));
+  const requires = new Set(
+    nodes.flatMap((node) => {
+      if (
+        node.type === "VariableDeclarator" &&
+        node.id?.type === "Identifier" &&
+        isCreateRequire(node.init)
+      ) {
+        return [node.id.name];
+      } else if (
+        node.type === "AssignmentExpression" &&
+        node.left?.type === "Identifier" &&
+        isCreateRequire(node.right)
+      ) {
+        return [node.left.name];
+      } else {
+        return [];
+      }
+    }),
+  );
+  return nodes.flatMap((node) => {
     const specifier = node.arguments?.[0];
     return node.type === "CallExpression" &&
-      node.callee?.type === "Import" &&
+      (node.callee?.type === "Import" ||
+        (node.callee?.type === "Identifier" &&
+          requires.has(node.callee.name ?? ""))) &&
       specifier?.type === "StringLiteral" &&
       typeof specifier.value === "string"
       ? [specifier.value]
       : [];
   });
+};
 
 /** The names a module imports from each specifier, by `import { … }`, `export { … } from` and a namespace's members. */
 const namedImports = (program: SyntaxNode): Record<string, string[]> => {

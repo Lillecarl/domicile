@@ -2,6 +2,9 @@
 // Runs an installed Electron app's main process on Domicile:
 // `electron-host <install>/resources [app arguments…]`.
 
+// First: before any module makes a schema.
+import "./zod-without-eval";
+
 import * as fs from "node:fs";
 import { statSync } from "node:fs";
 import { access, mkdir, readFile } from "node:fs/promises";
@@ -11,6 +14,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readAppPackage } from "./app-package";
 import { watchAccentColor, watchAppearance } from "./appearance";
+import { connectSystemBus } from "./bus";
 import { connectDesktop, runCommand, runCommandSync } from "./desktop";
 import { createApp } from "./electron/app";
 import { createAutoUpdater } from "./electron/auto-updater";
@@ -389,7 +393,9 @@ const main = async ([resources, ...args]: string[]) => {
       powerMonitor: createPowerMonitor(
         desktopState.statuses,
         idleSeconds,
-        connectLoginManager(pkg.productName),
+        connectLoginManager(pkg.productName, () =>
+          connectSystemBus(env.DBUS_SYSTEM_BUS_ADDRESS),
+        ),
       ),
       powerSaveBlocker: createPowerSaveBlocker(() => {
         const inhibitor = Bun.spawn(

@@ -1914,6 +1914,7 @@
       "devDependencies": {
         "@cprussin/tsconfig": "catalog:",
         "@domicile-desktop/manganese": "workspace:*",
+        "@domicile-desktop/sandbox": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@types/bun": "catalog:",
         "@vitejs/plugin-react": "catalog:",

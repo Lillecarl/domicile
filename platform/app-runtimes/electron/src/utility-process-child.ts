@@ -3,6 +3,9 @@
 // [arguments…]`. Gives the module Electron's `process.parentPort`, over the
 // channel to the host, then runs it. See src/electron/utility-process.ts.
 
+// First: before any module makes a schema.
+import "./zod-without-eval";
+
 import { EventEmitter } from "node:events";
 import Module from "node:module";
 import { z } from "zod";

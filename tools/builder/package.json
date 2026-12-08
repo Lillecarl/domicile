@@ -11,6 +11,7 @@
   "devDependencies": {
     "@cprussin/tsconfig": "catalog:",
     "@domicile-desktop/manganese": "workspace:*",
+    "@domicile-desktop/sandbox": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@types/bun": "catalog:",
     "@vitejs/plugin-react": "catalog:",
@@ -26,6 +27,13 @@
   "license": "MIT",
   "name": "@domicile-desktop/builder",
   "policy": {
+    "dependencies": {
+      "rolldown": {
+        "eval": {
+          "why": "Loads its native binding (@rolldown/binding-<platform>), the Rust bundler Vite 8 builds with, at the version the lockfile pins."
+        }
+      }
+    },
     "endpoints": {
       "http://shell": {
         "kind": "not-fetched",

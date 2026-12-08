@@ -27,6 +27,13 @@
   "license": "MIT",
   "name": "@domicile-desktop/app-host-electron",
   "policy": {
+    "dependencies": {
+      "dbus-next": {
+        "network": {
+          "why": "Connects to the session and system buses over their Unix sockets (node:net), each at the address the host hands it: the desktop's portals and notifications, the Secret Service, logind."
+        }
+      }
+    },
     "endpoints": {
       "https://registry.npmjs.org/electron": {
         "kind": "build-only",
@@ -52,6 +59,12 @@
           "src/environment.ts": 1
         },
         "why": "The session bus, where the desktop serves the portals an app's file dialogs and secrets use."
+      },
+      "DBUS_SYSTEM_BUS_ADDRESS": {
+        "files": {
+          "src/environment.ts": 1
+        },
+        "why": "The system bus, where logind is, when it isn't D-Bus's usual one."
       },
       "DOMICILE_ELECTRON_MODULE_HOOKS": {
         "files": {
@@ -175,7 +188,7 @@
         },
         "why": "The electron plugin exports Node's own fs as the virtual original-fs module (loader object), as Electron gives its apps an fs without asar reading. The app's main already runs in this process with Node's modules."
       },
-      "electron: electron: Record<string, unknown> = { app, autoUpdater: createAutoUpdater(), BaseWindow, BrowserView, BrowserWindow, ClipboardItem, clipboard: createClipboard({ run: runCommandSync }), contentTracing: createContentTracing(tmpdir), crashReporter: createCrashReporter(), desktopCapturer, dialog: createDialog({ askMessageBox: async (window, options) => { const over = boxWindow(window, BaseWindow); if (over === undefined) { // Electron shows it on its own; the engine shows boxes only // over a page. return unsupported( `${app.getName()} shows a message box before any of its windows has a page, which Domicile's engine can't show yet`, ); } return await messageBoxes.ask(over, options); }, choose: desktop.choose, chooseSync: desktop.chooseSync, isDirectory: (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false, printError: (text) => { // Electron's error box on a desktop with no dialog for it. say(Priority.Error, text); }, }), globalShortcut: createGlobalShortcut(warn), ImageView, ipcMain, Menu, MenuItem, MessageChannelMain, MessagePortMain, Notification: createNotification(desktop.notifications, { appId: pkg.appId, name: app.getName(), }), nativeImage, nativeTheme, net: createNet(WebSocket), netLog: createNetLog(), powerMonitor: createPowerMonitor( desktopState.statuses, idleSeconds, connectLoginManager(pkg.productName), ), powerSaveBlocker: createPowerSaveBlocker(() => { const inhibitor = Bun.spawn( [\"domicile\", \"inhibit-idle\", \"--\", \"sleep\", \"infinity\"], { stdio: [\"ignore\", \"ignore\", \"inherit\"] }, ); return { stop: () => inhibitor.kill() }; }), protocol: { ...session.defaultSession.protocol, registerSchemesAsPrivileged: createSchemeRegistration({ app: pkg.name, recordPath: join( env.XDG_STATE_HOME ?? join(home, \".local/state\"), \"domicile/electron-schemes.json\", ), refuse: unsupported, registered: engine.schemes, }), }, safeStorage: createSafeStorage({ backend: () => selectBackend( app.commandLine.getSwitchValue(\"password-store\"), env.XDG_CURRENT_DESKTOP, (why) => unsupported(`${pkg.productName} ${why}`), ), password: () => desktop.safeStoragePassword(app.getName()), }), screen: createScreen(listDisplays, desktopState.displays), session, shell: createShell(runCommand, { ringBell: () => ringBell(waylandSocket(env)), trash: createTrash({ homeTrash: join( env.XDG_DATA_HOME ?? join(home, \".local/share\"), \"Trash\", ), now: () => new Date(), uid: userInfo().uid, }), }), systemPreferences, TouchBar, Tray: createTray({ connect: desktop.connect, menus: { click, model }, name: app.getName, }), utilityProcess: createUtilityProcess( appEvents.childProcessGone, moduleHooks, ), View, WebContentsView, WebSocket, webContents, webFrameMain, }": {
+      "electron: electron: Record<string, unknown> = { app, autoUpdater: createAutoUpdater(), BaseWindow, BrowserView, BrowserWindow, ClipboardItem, clipboard: createClipboard({ run: runCommandSync }), contentTracing: createContentTracing(tmpdir), crashReporter: createCrashReporter(), desktopCapturer, dialog: createDialog({ askMessageBox: async (window, options) => { const over = boxWindow(window, BaseWindow); if (over === undefined) { // Electron shows it on its own; the engine shows boxes only // over a page. return unsupported( `${app.getName()} shows a message box before any of its windows has a page, which Domicile's engine can't show yet`, ); } return await messageBoxes.ask(over, options); }, choose: desktop.choose, chooseSync: desktop.chooseSync, isDirectory: (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false, printError: (text) => { // Electron's error box on a desktop with no dialog for it. say(Priority.Error, text); }, }), globalShortcut: createGlobalShortcut(warn), ImageView, ipcMain, Menu, MenuItem, MessageChannelMain, MessagePortMain, Notification: createNotification(desktop.notifications, { appId: pkg.appId, name: app.getName(), }), nativeImage, nativeTheme, net: createNet(WebSocket), netLog: createNetLog(), powerMonitor: createPowerMonitor( desktopState.statuses, idleSeconds, connectLoginManager(pkg.productName, () => connectSystemBus(env.DBUS_SYSTEM_BUS_ADDRESS), ), ), powerSaveBlocker: createPowerSaveBlocker(() => { const inhibitor = Bun.spawn( [\"domicile\", \"inhibit-idle\", \"--\", \"sleep\", \"infinity\"], { stdio: [\"ignore\", \"ignore\", \"inherit\"] }, ); return { stop: () => inhibitor.kill() }; }), protocol: { ...session.defaultSession.protocol, registerSchemesAsPrivileged: createSchemeRegistration({ app: pkg.name, recordPath: join( env.XDG_STATE_HOME ?? join(home, \".local/state\"), \"domicile/electron-schemes.json\", ), refuse: unsupported, registered: engine.schemes, }), }, safeStorage: createSafeStorage({ backend: () => selectBackend( app.commandLine.getSwitchValue(\"password-store\"), env.XDG_CURRENT_DESKTOP, (why) => unsupported(`${pkg.productName} ${why}`), ), password: () => desktop.safeStoragePassword(app.getName()), }), screen: createScreen(listDisplays, desktopState.displays), session, shell: createShell(runCommand, { ringBell: () => ringBell(waylandSocket(env)), trash: createTrash({ homeTrash: join( env.XDG_DATA_HOME ?? join(home, \".local/share\"), \"Trash\", ), now: () => new Date(), uid: userInfo().uid, }), }), systemPreferences, TouchBar, Tray: createTray({ connect: desktop.connect, menus: { click, model }, name: app.getName, }), utilityProcess: createUtilityProcess( appEvents.childProcessGone, moduleHooks, ), View, WebContentsView, WebSocket, webContents, webFrameMain, }": {
         "files": {
           "src/main.ts": 1
         },

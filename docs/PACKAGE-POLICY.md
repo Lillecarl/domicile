@@ -34,7 +34,7 @@ can read what a package may do. The policy in
 The security gate checks a pull request's code against the policy at its head.
 Code that does what its package's policy does not allow fails the gate, and no
 signature passes it. An entry added to a policy's `endpoints`, `files`,
- or any of the lists below (`env`, `programs`, `eval`, `globals`,
+`dependencies` or any of the lists below (`env`, `programs`, `eval`, `globals`,
 `network`), or one whose terms or why changed, is a `sensitive-path` finding,
 so it merges only with a signed approval of its short diff: those say what a
 package may use, name and hold unreadable. An entry only removed narrows what
@@ -210,6 +210,36 @@ and `why`, and
 `tools/security-gate/tests/test-capabilities-match-the-tree.sh` fails until they are
 filled in.
 
+## Dependencies
+
+No review reads a dependency's code, so at run time it gets only what the
+packages whose processes load it grant it, by its name, in `dependencies`,
+written by hand. The sandbox unions what every package of a process grants
+one dependency. Its own policy counts for nothing.
+
+```json
+{
+  "policy": {
+    "dependencies": {
+      "dbus-next": {
+        "network": { "why": "Connects to the session bus over its Unix socket." }
+      }
+    }
+  }
+}
+```
+
+Each may hold `env` and `programs` (names, `{}` for any, each with why), and
+`network` and `eval` (each a why). Before granting one, change the code so the
+dependency needs less: hand it what it reads, or set its options so it does
+without, as `zod-without-eval.ts` turns off zod's compiled parsers. A
+dependency's name is its folder in Bun's store,
+`node_modules/.bun/<name>@<version>/node_modules/<name>`, which Bun names from
+the lockfile. A package anywhere else (carried in another's `node_modules`, an
+npm alias, a hoisted install) gets nothing, so it can't take another's grants.
+`eval` grants the whole process's authority: grant it only for a native
+addon or code run by design.
+
 ## Unreadable files
 
 Written by hand. The gate refuses a file nobody can read in review: a binary
@@ -277,5 +307,9 @@ shell or app module, for the runtime loader:
   dependency bun's symlink backend links in from its cache, fails the build.
 - The build fails on a module no package owns.
 - `generated` lists the bundler's own modules. They get nothing.
-- Nothing reads it yet. The runtime loader will give each package only these
+- Nothing reads it yet. The page loader will give each package only these
   grants.
+
+The Bun processes a Domicile install starts already run each file of its own
+packages, and each dependency, with only its grants: see
+[RUNTIME-SANDBOX.md](architecture/RUNTIME-SANDBOX.md).

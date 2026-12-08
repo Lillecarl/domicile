@@ -192,6 +192,7 @@ TOGETHER=(
   guard-shell-workers
   guard-video-codecs
   guard-browser-brand
+  guard-mobile-user-agent
 )
 
 # Run one at a time, after the rest. Latency measures time, so it runs alone.
@@ -232,6 +233,7 @@ ONCE=(
   guard-electron-web-request
   guard-electron-window-open
   guard-held-moments
+  guard-mobile-user-agent
   guard-pdf-scaled-text
   guard-pdf-after-hiding
   guard-pdf-zoom

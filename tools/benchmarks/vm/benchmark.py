@@ -6,7 +6,6 @@ import datetime as dt
 import json
 import os
 import shlex
-import shutil
 import statistics
 import subprocess
 import time
@@ -228,28 +227,44 @@ def qemu_pid():
     raise RuntimeError("no QEMU under the driver")
 
 
-# The CI runner's PATH leaves out the system's programs, where NixOS puts it.
-NVIDIA_SMI = shutil.which("nvidia-smi") or "/run/current-system/sw/bin/nvidia-smi"
+# The runner's share of the NVIDIA card, from a service on crux
+# (cprussin/dotfiles: config/machines/crux/gpu-usage.nix). The runner's own
+# PID namespace hides every process from `nvidia-smi pmon` here, so it reads
+# them in the host's and sums them by systemd unit. QEMU is the only process
+# on the card in this runner's unit.
+GPU_USAGE = "/run/gpu-usage/units.json"
+
+
+def own_unit():
+    with open("/proc/self/cgroup") as file:
+        for line in file:
+            if line.startswith("0::/system.slice/"):
+                return line[len("0::/system.slice/"):].split("/")[0].strip()
+    raise RuntimeError("this runner is in no system service")
+
+
+def gpu_usage():
+    """The usage file and this runner's entry in it, None before QEMU's
+    first context on the card."""
+    try:
+        with open(GPU_USAGE) as file:
+            usage = json.load(file)
+    except FileNotFoundError:
+        raise RuntimeError(f"no {GPU_USAGE}: is crux's gpu-usage service running?") from None
+    # It writes about once a second; older means it stopped or hangs.
+    if time.time() - usage["time"] > 30:
+        raise RuntimeError(f"{GPU_USAGE} is {time.time() - usage['time']:.0f} s old: is crux's gpu-usage service running?")
+    return usage, usage["units"].get(own_unit())
 
 
 def host_sample(pid):
     """QEMU's CPU ticks and its share of the host's NVIDIA card."""
     with open(f"/proc/{pid}/stat") as file:
         fields = file.read().rsplit(")", 1)[1].split()
-    # pmon's columns vary by driver, so they're found by the header's names.
-    lines = subprocess.run(
-        [NVIDIA_SMI, "pmon", "-c", "1", "-s", "um"], check=True, capture_output=True, text=True
-    ).stdout.splitlines()
-    header = lines[0].lstrip("#").split()
-    rows = [dict(zip(header, line.split())) for line in lines if not line.startswith("#")]
-    mine = [row for row in rows if row.get("pid") == str(pid)]
-
-    def total(column):
-        return sum(int(row[column]) for row in mine if row.get(column, "-").isdigit())
-
+    _, mine = gpu_usage()
     return {
-        "gpuMib": total("fb"),
-        "gpuPercent": total("sm"),
+        "gpuMib": mine["fbMib"] if mine else 0,
+        "gpuPercent": mine["sm"] if mine else 0,
         # utime and stime, every thread's.
         "qemuTicks": int(fields[11]) + int(fields[12]),
         "seconds": time.monotonic(),
@@ -354,39 +369,35 @@ def smoothness():
     MEASURED["inputLagP95Ms"] = round(statistics.quantiles(lags, n=20)[-1], 1)
 
 
-def gpu_busy(seconds):
-    """Reads QEMU's share of the card each second for `seconds`, in the
-    background: `measure()` collects the average."""
-    return subprocess.Popen(
-        [NVIDIA_SMI, "pmon", "-d", "1", "-c", str(seconds), "-s", "u"],
-        stdout=subprocess.PIPE,
-        text=True,
-    )
+def gpu_busy():
+    """Where the usage file's totals stand: `gpu_busy_average()` takes the
+    average from here."""
+    return gpu_usage()
 
 
-def gpu_busy_average(pmon, pid):
-    output, _ = pmon.communicate(timeout=60)
-    if pmon.returncode != 0:
-        raise RuntimeError(f"nvidia-smi pmon failed: {pmon.returncode}")
-    lines = output.splitlines()
-    header = lines[0].lstrip("#").split()
-    rows = [dict(zip(header, line.split())) for line in lines if not line.startswith("#")]
-    # A second in which QEMU drew nothing shows "-".
-    busy = [int(row["sm"]) if row["sm"].isdigit() else 0 for row in rows if row.get("pid") == str(pid)]
-    if not busy:
-        # Why: pmon lists only processes with a context on the card, so QEMU
-        # missing from it most likely means virgl drew on something else.
-        # The GL libraries QEMU loaded say what.
+def gpu_busy_average(start, pid):
+    (before, mine_before), (after, mine_after) = start, gpu_usage()
+    if before["epoch"] != after["epoch"]:
+        raise RuntimeError("crux's gpu-usage service restarted during the window")
+    if mine_after is None:
+        # Why: the service lists a unit once it has a process with a
+        # context on the card, so QEMU missing from it most likely means
+        # virgl drew on something else. The GL libraries QEMU loaded say
+        # what.
         with open(f"/proc/{pid}/maps") as file:
             libraries = sorted(
                 {
-                    line.rsplit("/", 1)[-1]
+                    line.rsplit("/", 1)[-1].strip()
                     for line in file
                     if any(name in line for name in ("nvidia", "EGL", "GLX", "gbm", "mesa", "swrast", "dri"))
                 }
             )
-        raise RuntimeError(f"pmon never listed QEMU (pid {pid}); its GL libraries: {libraries}; pmon:\n{output}")
-    return round(statistics.mean(busy), 1)
+        raise RuntimeError(f"QEMU (pid {pid}) never had a context on the card; its GL libraries: {libraries}; usage: {after}")
+    samples = after["samples"] - before["samples"]
+    if samples <= 0:
+        raise RuntimeError(f"crux's gpu-usage service took no sample in the window: {after}")
+    busy = mine_after["smPercentSum"] - (mine_before["smPercentSum"] if mine_before else 0)
+    return round(busy / samples, 1)
 
 
 def sample():
@@ -421,15 +432,15 @@ def busiest(before, after, seconds):
 
 
 def measure():
-    pmon = gpu_busy(WINDOW_SECONDS) if DESKTOP["gpu"] else None
+    gpu_start = gpu_busy() if DESKTOP["gpu"] else None
     start, before = time.monotonic(), thread_ticks()
     samples = [sample()]
     for _ in range(WINDOW_SECONDS // INTERVAL_SECONDS):
         machine.sleep(INTERVAL_SECONDS)
         samples.append(sample())
     threads = busiest(before, thread_ticks(), time.monotonic() - start)
-    if pmon is not None:
-        MEASURED["gpuBusyPercent"] = gpu_busy_average(pmon, qemu_pid())
+    if gpu_start is not None:
+        MEASURED["gpuBusyPercent"] = gpu_busy_average(gpu_start, qemu_pid())
     return samples, threads
 
 

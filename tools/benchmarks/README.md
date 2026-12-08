@@ -85,7 +85,7 @@ Each run also takes measures once (`measures`, titled in `src/summary.ts`):
 - **Installed size** (rest): `du` of the VM's Nix store, which holds the
   desktop and the same apps on every desktop.
 - **GPU busy** (on a GPU): QEMU's share of the card each second over the
-  window, averaged, from `nvidia-smi pmon`.
+  window, averaged, from crux's `gpu-usage` service (see below).
 
 `src/main.ts` reports the median run of each and its range. Power needs real
 hardware, not a VM.
@@ -96,9 +96,16 @@ hardware, not a VM.
 draws on the host's GPU, so the desktops and apps render as they would on real
 hardware, give or take virgl's translation of their GL calls. `bin/run.sh`
 takes the host card's render node in `BENCH_RENDER_NODE`. Beside each sample
-the host also reads QEMU's CPU ticks and, from `nvidia-smi pmon`, its share of
-an NVIDIA card's time and memory, and each run logs the guest's GL renderer
+the host also reads QEMU's CPU ticks and its share of an NVIDIA card's time and
+memory, and each run logs the guest's GL renderer
 and the engines' GPU flags as proof of what drew.
+
+The card's share comes from `/run/gpu-usage/units.json`, which a service on
+crux writes (cprussin/dotfiles: `config/machines/crux/gpu-usage.nix`): crux's
+runners have a PID namespace of their own, so `nvidia-smi pmon` inside a job
+lists no process. The service samples pmon in the host's namespace and keeps
+running totals per runner unit, and the job reads its own unit's at each end
+of the window.
 
 ## Slack
 

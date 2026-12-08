@@ -43,8 +43,9 @@ pkgs.testers.runNixOSTest {
         fi
       '';
     # A multitouch screen the engine takes for a touchscreen. The test
-    # writes `tap X Y` or `drag X Y DX DY`, in the display's pixels, a
-    # command per line to `/run/input`.
+    # writes `tap X Y` or `drag X Y DX DY [STEPS]`, in the display's
+    # pixels, a command per line to `/run/input`. Each drag's timing goes
+    # to `/tmp/input.log`.
     hardware.uinput.enable = true;
     systemd.services.test-input = {
       wantedBy = [ "multi-user.target" ];
@@ -52,6 +53,7 @@ pkgs.testers.runNixOSTest {
       serviceConfig.ExecStart = pkgs.writers.writePython3 "test-input"
         { libraries = [ pkgs.python3Packages.evdev ]; } ''
         import os
+        import struct
         import time
 
         from evdev import AbsInfo, UInput, ecodes as e
@@ -74,6 +76,55 @@ pkgs.testers.runNixOSTest {
             input_props=[e.INPUT_PROP_DIRECT],
         )
         tracking = 0
+        # When each write of the current drag went out.
+        sent = []
+
+
+        def drag(x, y, dx, dy, steps):
+            """One finger down at `x`, `y`, through `dx`, `dy` in `steps`,
+            then up.
+
+            The finger lands and takes its first step in one write. The
+            engine gives a finger at an edge 250 ms to come 6% of the
+            display in before it is the page's, and the VM can stall for
+            longer, as in `touchpad-gestures-on-a-tty.nix`. Across a
+            stall between two writes the finger sits still at the edge,
+            so a swipe in from the edge takes its first step past 6%:
+            then it is the shell's however late the rest of it comes."""
+            global tracking
+            tracking += 1
+            path = [
+                frame(x + dx * step / steps, y + dy * step / steps)
+                for step in range(1, steps + 1)
+            ]
+            send([
+                (e.EV_ABS, e.ABS_MT_SLOT, 0),
+                (e.EV_ABS, e.ABS_MT_TRACKING_ID, tracking),
+                (e.EV_KEY, e.BTN_TOUCH, 1),
+                *frame(x, y),
+            ], *path[:1])
+            for events in path[1:]:
+                send(events)
+            send([
+                (e.EV_ABS, e.ABS_MT_TRACKING_ID, -1),
+                (e.EV_KEY, e.BTN_TOUCH, 0),
+                (e.EV_SYN, e.SYN_REPORT, 0),
+            ])
+            log(f"drag {x} {y} {dx} {dy} {steps}")
+            time.sleep(0.2)
+
+
+        def frame(x, y):
+            """The finger at the display's pixel `x`, `y`, as one frame's
+            events."""
+            x, y = at(x, y)
+            return [
+                (e.EV_ABS, e.ABS_MT_POSITION_X, x),
+                (e.EV_ABS, e.ABS_MT_POSITION_Y, y),
+                (e.EV_ABS, e.ABS_X, x),
+                (e.EV_ABS, e.ABS_Y, y),
+                (e.EV_SYN, e.SYN_REPORT, 0),
+            ]
 
 
         def at(x, y):
@@ -81,30 +132,26 @@ pkgs.testers.runNixOSTest {
             return round(x * RANGE / WIDTH), round(y * RANGE / HEIGHT)
 
 
-        def report(x, y):
-            x, y = at(x, y)
-            screen.write(e.EV_ABS, e.ABS_MT_POSITION_X, x)
-            screen.write(e.EV_ABS, e.ABS_MT_POSITION_Y, y)
-            screen.write(e.EV_ABS, e.ABS_X, x)
-            screen.write(e.EV_ABS, e.ABS_Y, y)
-            screen.syn()
+        def send(*frames):
+            """`frames` in one write, so the test's own sleeps and
+            scheduling never come between them."""
+            os.write(screen.fd, b"".join(
+                struct.pack("llHHi", 0, 0, *event)
+                for events in frames for event in events))
+            sent.append(time.monotonic())
             time.sleep(0.012)
 
 
-        def drag(x, y, dx, dy, steps):
-            """One finger down at `x`, `y`, through `dx`, `dy`, then up."""
-            global tracking
-            tracking += 1
-            screen.write(e.EV_ABS, e.ABS_MT_SLOT, 0)
-            screen.write(e.EV_ABS, e.ABS_MT_TRACKING_ID, tracking)
-            screen.write(e.EV_KEY, e.BTN_TOUCH, 1)
-            report(x, y)
-            for step in range(1, steps + 1):
-                report(x + dx * step / steps, y + dy * step / steps)
-            screen.write(e.EV_ABS, e.ABS_MT_TRACKING_ID, -1)
-            screen.write(e.EV_KEY, e.BTN_TOUCH, 0)
-            screen.syn()
-            time.sleep(0.2)
+        def log(name):
+            """How long a drag's writes took, and the longest wait between
+            two: a stalled VM shows as one gap far over 12 ms."""
+            longest = max(b - a for a, b in zip(sent, sent[1:]))
+            with open("/tmp/input.log", "a") as out:
+                out.write(
+                    f"{name}: {len(sent)} writes over"
+                    f" {(sent[-1] - sent[0]) * 1000:.0f} ms, longest gap"
+                    f" {longest * 1000:.0f} ms\n")
+            sent.clear()
 
 
         os.mkfifo("/run/input")
@@ -122,6 +169,8 @@ pkgs.testers.runNixOSTest {
                             drag(int(x), int(y), 0, 0, 0)
                         case ["drag", x, y, dx, dy]:
                             drag(int(x), int(y), int(dx), int(dy), 20)
+                        case ["drag", x, y, dx, dy, steps]:
+                            drag(int(x), int(y), int(dx), int(dy), int(steps))
       '';
     };
     fonts.enableDefaultPackages = true;
@@ -192,11 +241,13 @@ pkgs.testers.runNixOSTest {
         # An empty workspace 2 hides the window. In from the left edge
         # is the workspace before, which shows it again, and the
         # window never has the finger: `workspace prev_on_output`
-        # needs a workspace to step to, as sway's does.
+        # needs a workspace to step to, as sway's does. Its first step
+        # is 100 pixels, past the 6% of the display that makes it a
+        # swipe, so a stall in the VM cannot hold it at the edge.
         machine.send_key("meta_l-2")
         retry(lambda _: traced(r"\.suspended\(true\)"), timeout=dt.timedelta(seconds=30))
         before, shown = downs(), resumed()
-        say("drag 4 400 300 0")
+        say("drag 4 400 300 0 3")
         try:
             retry(lambda _: resumed() > shown, timeout=dt.timedelta(seconds=10))
         except Exception:
@@ -222,6 +273,8 @@ pkgs.testers.runNixOSTest {
             "grep -E 'suspended' /tmp/client.log | tail -4 | cut -c1-160 || true",
             "grep -iE 'gesture|workspace' /tmp/domicile.log | tail -6 | cut -c1-200 || true",
             "grep -E '^\\[' /tmp/domicile.log | grep -iE 'touch|finger|evdev' | tail -12 | cut -c1-200 || true",
+            # When the test sent each drag: a stall shows as a long gap.
+            "cat /tmp/input.log || true",
             # Whole, last: a page whose resize is never acked, and
             # what holds it. The cut lines above lose the reason.
             "grep -E 'domicile: (widget|compositor) ' /tmp/domicile.log | tail -8 || true",

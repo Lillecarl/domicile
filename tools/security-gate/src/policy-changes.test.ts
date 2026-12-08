@@ -88,6 +88,57 @@ describe("describePolicyChange", () => {
     ]);
   });
 
+  it("reads each code list's entry by its code", () => {
+    expect(
+      describePolicyChange(
+        "pkg",
+        {
+          after: manifest({
+            exposesHost: { "f(process)": { files: { "a.ts": 1 }, why: "w" } },
+            loadsCode: { "import(p)": { files: { "a.ts": 1 }, why: "w" } },
+            native: { "dlopen(p)": { files: { "a.ts": 1 }, why: "w" } },
+            patchesShared: {
+              "JSON.parse = f": { files: { "a.ts": 1 }, why: "w" },
+            },
+            reflection: {
+              "Object.prototype": { files: { "a.ts": 1 }, why: "w" },
+            },
+          }),
+          before: manifest({}),
+          path: "pkg/package.json",
+        },
+        [],
+        [],
+      ).map(({ entry, key, title }) => ({ entry, key, title })),
+    ).toEqual([
+      {
+        entry: "f(process)",
+        key: "exposesHost",
+        title: "May give process, fs or Module to code it runs, in a.ts (1)",
+      },
+      {
+        entry: "import(p)",
+        key: "loadsCode",
+        title: "May load code from a place the gate can't follow, in a.ts (1)",
+      },
+      {
+        entry: "dlopen(p)",
+        key: "native",
+        title: "May use native code or the raw process, in a.ts (1)",
+      },
+      {
+        entry: "JSON.parse = f",
+        key: "patchesShared",
+        title: "May change what every file shares, in a.ts (1)",
+      },
+      {
+        entry: "Object.prototype",
+        key: "reflection",
+        title: "May read a prototype, constructor or stack frame, in a.ts (1)",
+      },
+    ]);
+  });
+
   it("reads an eval entry by its code, a list's new files, and the network", () => {
     expect(
       describePolicyChange(

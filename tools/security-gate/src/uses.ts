@@ -12,7 +12,7 @@
 import { isUncounted } from "./package-of";
 import { isGenerated } from "./unreadable-code";
 import type { Use } from "./use";
-import { CPP, GN, RUST, SCRIPT } from "./use";
+import { CPP, GN, isCodeList, RUST, SCRIPT } from "./use";
 import { cppUses, gnUses } from "./uses-cpp";
 import { rustUses } from "./uses-rust";
 import { scriptUses } from "./uses-script";
@@ -222,12 +222,12 @@ export const readsUses = (path: string): boolean =>
   readerOf(path) !== undefined && !isGenerated(path);
 
 /**
- * Whether a use of `key` in `path` counts. Code that runs from a string counts
- * in every script, tests and the website too, since CI runs them; the rest
- * counts only in code a desktop ships.
+ * Whether a use of `key` in `path` counts. A code list's use counts in every
+ * script, tests and the website too, since CI runs them; the rest counts only
+ * in code a desktop ships.
  */
 const counts = (key: Use["key"], path: string): boolean =>
-  key === "eval" || !isUncounted(path);
+  isCodeList(key) || !isUncounted(path);
 
 /**
  * Each use in `text`, the whole of the file at `path`, in order, with its line.

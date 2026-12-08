@@ -59,8 +59,13 @@ export const grantsSchema = z.object({
     .optional(),
   env: z.record(z.string(), entry).optional(),
   eval: z.record(z.string(), entry).optional(),
+  exposesHost: z.record(z.string(), entry).optional(),
+  loadsCode: z.record(z.string(), entry).optional(),
+  native: z.record(z.string(), entry).optional(),
   network: entry.optional(),
+  patchesShared: z.record(z.string(), entry).optional(),
   programs: z.record(z.string(), entry).optional(),
+  reflection: z.record(z.string(), entry).optional(),
 });
 
 /** Why a dependency may use something, as a policy's `dependencies` lists it. */

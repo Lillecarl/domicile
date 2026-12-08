@@ -31,6 +31,26 @@ describe("allowsOf", () => {
     expect(own({ kind: "eval", name: "Function" })).toBe(false);
   });
 
+  it("lets any code list's file do what `eval` does, until refuse mode", () => {
+    for (const key of [
+      "eval",
+      "exposesHost",
+      "loadsCode",
+      "native",
+      "patchesShared",
+      "reflection",
+    ] as const) {
+      const allows = allowsOf(
+        {
+          dependency: false,
+          grants: { [key]: { x: { files: { "src/c.ts": 1 } } } },
+        },
+        "src/c.ts",
+      );
+      expect(allows({ kind: "eval", name: "Function" })).toBe(true);
+    }
+  });
+
   it("allows a `{}` entry's file any name", () => {
     const other = allowsOf(
       {

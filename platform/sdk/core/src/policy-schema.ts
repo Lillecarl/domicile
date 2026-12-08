@@ -26,9 +26,10 @@ export const policySchema = (z: typeof Zod) => {
   const ENTRY = z.strictObject({ files: FILES, why: z.string() });
 
   /**
-   * One of the lists of what a package's code uses (`env`, `programs`, `eval`,
-   * `globals`; see ./uses): each entry with why and each file using it. A name
-   * built at run time is `{}`.
+   * One of the lists of what a package's code uses (`env`, `programs`,
+   * `globals`, and the code lists `eval`, `exposesHost`, `loadsCode`, `native`,
+   * `patchesShared` and `reflection`; see docs/PACKAGE-POLICY.md): each entry
+   * with why and each file using it. A name built at run time is `{}`.
    */
   const LIST = z.record(z.string(), ENTRY).optional();
 
@@ -70,6 +71,7 @@ export const policySchema = (z: typeof Zod) => {
       .optional(),
     env: LIST,
     eval: LIST,
+    exposesHost: LIST,
     // A file the gate would refuse to read (a binary, an encoded blob, a
     // minified or escaped line, a symlink), by its path in the package, pinned
     // to its contents, with why it has to be that way.
@@ -85,10 +87,14 @@ export const policySchema = (z: typeof Zod) => {
     globals: LIST,
     layer: z.string().optional(),
     layerExceptions: z.record(z.string(), z.string()).optional(),
+    loadsCode: LIST,
+    native: LIST,
     // Why the package uses the network, and each file using it; where to is
     // `endpoints`.
     network: ENTRY.optional(),
+    patchesShared: LIST,
     programs: LIST,
+    reflection: LIST,
     typeClusterReasons: z.record(z.string(), z.string()).optional(),
   });
   return PACKAGE_POLICY;
@@ -104,10 +110,15 @@ export type Grants = Pick<
   | "endpoints"
   | "env"
   | "eval"
+  | "exposesHost"
   | "files"
   | "globals"
+  | "loadsCode"
+  | "native"
   | "network"
+  | "patchesShared"
   | "programs"
+  | "reflection"
 >;
 
 /** `policy`'s grants: what its package's code may use. */

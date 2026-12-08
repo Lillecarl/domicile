@@ -11,15 +11,36 @@ export const GN = /\.gni?$|(?:^|\/)build\/args\//u;
 export const parsed = (path: string): boolean =>
   [SCRIPT, RUST, CPP, GN].some((pattern) => pattern.test(path));
 
+/**
+ * The policy lists whose entries are code, each use's source: what runs a
+ * string as code (`eval`), and the uses the gate can't follow far enough to
+ * bound, by what they do.
+ */
+export const CODE_LISTS = [
+  "eval",
+  "exposesHost",
+  "loadsCode",
+  "native",
+  "patchesShared",
+  "reflection",
+] as const;
+
+/** A policy list whose entries are code. */
+export type CodeList = (typeof CODE_LISTS)[number];
+
+/** Whether `list` is one whose entries are code. */
+export const isCodeList = (list: string): list is CodeList =>
+  (CODE_LISTS as readonly string[]).includes(list);
+
 /** The policy lists that name what a package uses. */
-export type List = "env" | "programs" | "eval" | "globals";
+export type List = "env" | "programs" | "globals" | CodeList;
 
 /** The entry for a name built at run time. */
 export const COMPUTED = "{}";
 
 /**
  * One use, at the offset in its file where it starts. A list's `entry` is the
- * name (or `{}`); an `eval` or `globals` entry is the call or access itself,
+ * name (or `{}`); a code list's or `globals` entry is the call or access itself,
  * its whitespace collapsed, so a formatter can't change it.
  */
 export type Use =

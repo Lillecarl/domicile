@@ -48,6 +48,8 @@ export const FIX: Readonly<Record<string, string>> = {
     "Write the host in ASCII (its punycode form if it really is an international domain). Nothing may allow one.",
   minified:
     "Break the line up, or generate the file from source with a check that proves it (GENERATED), or pin it in its package's policy `files` with its sha256 and why.",
+  "new-code-load":
+    "Remove it, or list it in its package's policy `loadsCode`, by its exact text and file, with why and where the code comes from. That policy change is what gets signed.",
   "new-endpoint":
     "Remove the address, or add it to its package's policy `endpoints` with its kind and why. That policy change is what gets signed.",
   "new-env":
@@ -56,10 +58,18 @@ export const FIX: Readonly<Record<string, string>> = {
     "Remove the call, or list it in its package's policy `eval`, by its exact text and file, with where its string comes from and why. That policy change is what gets signed.",
   "new-global":
     "Name the global plainly, or list the access in its package's policy `globals`, by its exact text and file, with why. That policy change is what gets signed.",
+  "new-host-exposure":
+    "Remove it, or list it in its package's policy `exposesHost`, by its exact text and file, with why and what code gets it. That policy change is what gets signed.",
+  "new-native":
+    "Remove it, or list it in its package's policy `native`, by its exact text and file, with why and why nothing else does. That policy change is what gets signed.",
   "new-network":
     "Remove the call, or list the file in its package's policy `network`, with why it uses the network (the generator lists it); each address goes in `endpoints`. That policy change is what gets signed.",
   "new-program":
     "Remove the call, or list the program in its package's policy `programs` with why (the generator lists it, by file). A program named at run time is `{}`. That policy change is what gets signed.",
+  "new-reflection":
+    "Remove it, or list it in its package's policy `reflection`, by its exact text and file, with why and where what it reads goes. That policy change is what gets signed.",
+  "new-shared-patch":
+    "Remove it, or list it in its package's policy `patchesShared`, by its exact text and file, with why and what it changes. That policy change is what gets signed.",
   submodule:
     "Vendor the code, or depend on it through a lockfile or a flake input, which the supply-chain rules read. Nothing may allow a submodule.",
   symlink:

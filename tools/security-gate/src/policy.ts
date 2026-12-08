@@ -29,7 +29,12 @@ export type PackagePolicy = {
   readonly env?: Readonly<Record<string, ListEntry>> | undefined;
   readonly programs?: Readonly<Record<string, ListEntry>> | undefined;
   readonly eval?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly exposesHost?: Readonly<Record<string, ListEntry>> | undefined;
   readonly globals?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly loadsCode?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly native?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly patchesShared?: Readonly<Record<string, ListEntry>> | undefined;
+  readonly reflection?: Readonly<Record<string, ListEntry>> | undefined;
   /**
    * Why the package uses the network, and how many uses each file has; where
    * to is `endpoints`.
@@ -102,9 +107,14 @@ export const policyMap = (
           endpoints: _endpoints,
           env: _env,
           eval: _eval,
+          exposesHost: _exposesHost,
           globals: _globals,
+          loadsCode: _loadsCode,
+          native: _native,
           network: _network,
+          patchesShared: _patchesShared,
           programs: _programs,
+          reflection: _reflection,
           ...kept
         } = listed[root] ?? {};
         const policy: PackagePolicy = {

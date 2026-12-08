@@ -81,7 +81,16 @@ const ownUses = (grants: Grants, file: string) => {
           : [],
     ),
     env: names(grants.env),
-    evaluates: names(grants.eval).size > 0,
+    // Any code list: until refuse mode tells them apart, each holds what
+    // `eval` holds, the whole process.
+    evaluates: [
+      grants.eval,
+      grants.exposesHost,
+      grants.loadsCode,
+      grants.native,
+      grants.patchesShared,
+      grants.reflection,
+    ].some((list) => names(list).size > 0),
     network: grants.network !== undefined && lists(grants.network),
     programs: names(grants.programs),
   };

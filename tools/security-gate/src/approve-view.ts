@@ -87,10 +87,15 @@ const LABELS: Readonly<Record<string, string>> = {
   endpoints: "endpoint",
   env: "environment variable",
   eval: "code run from a string",
+  exposesHost: "host object given to code it runs",
   files: "pinned file",
   globals: "global by a computed name",
+  loadsCode: "code loaded from elsewhere",
+  native: "native code or the raw process",
   network: "network",
+  patchesShared: "change to what every file shares",
   programs: "program",
+  reflection: "prototype, constructor or stack read",
 };
 
 const describeChange = (change: PolicyChange): string => {

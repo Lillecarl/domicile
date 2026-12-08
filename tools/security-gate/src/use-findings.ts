@@ -11,7 +11,17 @@ import { COMPUTED } from "./use";
 import type { PlacedUse } from "./uses";
 
 /** The lists, in the order a policy holds them. */
-export const LISTS: readonly List[] = ["env", "eval", "globals", "programs"];
+export const LISTS: readonly List[] = [
+  "env",
+  "eval",
+  "exposesHost",
+  "globals",
+  "loadsCode",
+  "native",
+  "patchesShared",
+  "programs",
+  "reflection",
+];
 
 /** One package's uses, as its policy holds them. */
 export type PackageUses = {
@@ -88,9 +98,29 @@ const RULES: Readonly<
 > = {
   env: { rule: "new-env", thing: "environment variable" },
   eval: { rule: "new-eval", thing: "call that runs code from a string" },
+  exposesHost: {
+    rule: "new-host-exposure",
+    thing: "host object given to code it runs",
+  },
   globals: { rule: "new-global", thing: "global reached by a computed name" },
+  loadsCode: {
+    rule: "new-code-load",
+    thing: "load of code from a place the gate can't follow",
+  },
+  native: {
+    rule: "new-native",
+    thing: "use of native code or the raw process",
+  },
   network: { rule: "new-network", thing: "use of the network" },
+  patchesShared: {
+    rule: "new-shared-patch",
+    thing: "change to what every file shares",
+  },
   programs: { rule: "new-program", thing: "program" },
+  reflection: {
+    rule: "new-reflection",
+    thing: "read of a prototype, constructor or stack frame",
+  },
 };
 
 /**

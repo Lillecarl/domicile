@@ -13,7 +13,7 @@ import { endpointsIn as endpointsOnLine } from "./endpoints";
 import { inPackage, packageOf } from "./package-of";
 import { PACKAGE_POLICY } from "./package-policy";
 import type { List } from "./use";
-import { COMPUTED } from "./use";
+import { COMPUTED, isCodeList } from "./use";
 import type { PlacedUse } from "./uses";
 
 type PackagePolicy = z.infer<typeof PACKAGE_POLICY>;
@@ -164,11 +164,35 @@ const LIST_TITLES: Readonly<
     may: () => "May run code from a string",
     not: () => "No longer runs this code from a string",
   },
+  exposesHost: {
+    check:
+      "Whatever code it runs gets the whole process through this. Is that code the package's job to run, as an app is the Electron host's? Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May give process, fs or Module to code it runs",
+    not: () => "No longer gives this to code it runs",
+  },
   globals: {
     check:
       "Which globals can the computed name be? None of them may reach the network, programs or the environment.",
     may: () => "May reach a global by a computed name",
     not: () => "No longer reaches this global by a computed name",
+  },
+  loadsCode: {
+    check:
+      "Find what code it loads and where that comes from. It must never come from the network, a page, a file anyone else can write or user input. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May load code from a place the gate can't follow",
+    not: () => "No longer loads this code",
+  },
+  native: {
+    check:
+      "Native code and the raw process can do anything, beyond every other check. Is there no way to do this without it? Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May use native code or the raw process",
+    not: () => "No longer uses this native code or raw process",
+  },
+  patchesShared: {
+    check:
+      "What does it change, and could another file's code now run differently? It must change nothing a check depends on. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May change what every file shares",
+    not: () => "No longer changes this",
   },
   programs: {
     check:
@@ -181,6 +205,12 @@ const LIST_TITLES: Readonly<
       entry === COMPUTED
         ? "No longer starts programs it names at run time"
         : `No longer starts the program ${entry}`,
+  },
+  reflection: {
+    check:
+      "What does it read, and what does it do with it? A prototype or constructor must reach no code runner, and a stack frame no loader. Until refuse mode, the sandbox gives this file all the authority `eval` gives: the whole process.",
+    may: () => "May read a prototype, constructor or stack frame",
+    not: () => "No longer reads this",
   },
 };
 
@@ -282,8 +312,8 @@ const list =
       const titles = LIST_TITLES[key];
       return entryChanges(
         key,
-        // An eval or globals entry is its code, which the title can't hold.
-        key === "eval" || key === "globals" ? { entry } : {},
+        // A code list's or globals entry is its code, which the title can't hold.
+        isCodeList(key) || key === "globals" ? { entry } : {},
         {
           check: `${titles.check}${entry === COMPUTED ? COMPUTED_CHECK : ""}`,
           may: titles.may(entry),
@@ -550,12 +580,17 @@ const DESCRIBERS: {
   endpoints,
   env: list("env"),
   eval: list("eval"),
+  exposesHost: list("exposesHost"),
   files,
   globals: list("globals"),
   layer: undefined,
   layerExceptions: undefined,
+  loadsCode: list("loadsCode"),
+  native: list("native"),
   network,
+  patchesShared: list("patchesShared"),
   programs: list("programs"),
+  reflection: list("reflection"),
   typeClusterReasons: undefined,
 };
 

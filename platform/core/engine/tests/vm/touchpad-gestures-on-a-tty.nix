@@ -40,7 +40,7 @@ pkgs.testers.runNixOSTest {
         if [ "$(tty)" = /dev/tty1 ]; then
           mkdir -p ~/.config/domicile
           cp ${config} ~/.config/domicile/domicile.json
-          export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*evdev*=1,*domicile*=1"
+          export DOMICILE_ENGINE_ARGS="--log-level=0 --vmodule=*evdev*=1,*domicile*=1,libinput_seat=4"
           export RUST_LOG=domicile_compositor=debug,domicile_compositor::client_requests=trace
           exec ${self.packages.${system}.simple}/bin/simple >/tmp/domicile.log 2>&1
         fi
@@ -96,6 +96,9 @@ pkgs.testers.runNixOSTest {
             input_props=[e.INPUT_PROP_POINTER, e.INPUT_PROP_BUTTONPAD],
         )
         tracking = 0
+        # When each frame of the current gesture went out, for the
+        # gesture's line in `/tmp/input.log`.
+        sent = []
 
 
         def frame(fingers):
@@ -107,7 +110,22 @@ pkgs.testers.runNixOSTest {
             pad.write(e.EV_ABS, e.ABS_X, fingers[0][0])
             pad.write(e.EV_ABS, e.ABS_Y, fingers[0][1])
             pad.syn()
+            sent.append(time.monotonic())
             time.sleep(0.012)
+
+
+        def log_gesture(name):
+            """How long the gesture's frames took to go out, and the
+            longest wait between two of them: a stalled VM shows as one
+            gap far over the 12 ms between frames."""
+            gaps = [b - a for a, b in zip(sent, sent[1:])]
+            longest = max(range(len(gaps)), key=gaps.__getitem__)
+            with open("/tmp/input.log", "a") as log:
+                log.write(
+                    f"{name}: {len(sent)} frames over"
+                    f" {(sent[-1] - sent[0]) * 1000:.0f} ms, longest gap"
+                    f" {gaps[longest] * 1000:.0f} ms after frame {longest}\n")
+            sent.clear()
 
 
         def two_fingers(path):
@@ -140,9 +158,18 @@ pkgs.testers.runNixOSTest {
 
 
         def pinch():
-            """25 mm apart, spreading to 85 mm."""
+            """25 mm apart across and 10 mm down, spreading to 85 mm
+            across.
+
+            libinput takes two fingers less than 7 mm apart down the pad
+            and 40 mm across for a scroll when 150 ms of event time pass
+            before both move, and stops correcting it to a pinch at 300
+            ms. Side by side, a pinch whose frames the VM stalled after
+            the touch became a scroll whose fingers cancel out, so the
+            window got nothing. 10 mm apart down the pad, only the
+            fingers' directions decide, however late they move."""
             two_fingers([
-                [(1500 - 30 * step, 1300), (2500 + 30 * step, 1300)]
+                [(1500 - 30 * step, 1100), (2500 + 30 * step, 1500)]
                 for step in range(40)
             ])
 
@@ -188,12 +215,16 @@ pkgs.testers.runNixOSTest {
                             keyboard.syn()
                         case ["swipe"]:
                             swipe()
+                            log_gesture("swipe")
                         case ["pinch"]:
                             pinch()
+                            log_gesture("pinch")
                         case ["meta", "pinch"]:
                             with_meta(pinch)
+                            log_gesture("meta pinch")
                         case ["meta", "scroll"]:
                             with_meta(scroll)
+                            log_gesture("meta scroll")
       '';
     };
     fonts.enableDefaultPackages = true;
@@ -376,6 +407,9 @@ pkgs.testers.runNixOSTest {
             " | grep -iE 'pointer|focus|toplevel|seat|window' | tail -15 | cut -c1-200 || true",
             "grep -E '^\\[' /tmp/domicile.log | grep -iE 'pointer|cursor|test mouse|touchpad' | tail -12 | cut -c1-200 || true",
             "grep -E 'hides the pointer' /tmp/domicile.log | tail -3 | cut -c1-200 || true",
+            # What libinput made of each gesture, and when the test sent it.
+            "cat /tmp/input.log || true",
+            "grep -E 'libinput: .*gesture: ' /tmp/domicile.log | tail -12 | cut -c1-200 || true",
         ]:
             print(f"$ {command}")
             print(machine.execute(f"{command} 2>&1")[1])

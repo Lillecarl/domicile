@@ -284,6 +284,12 @@
         },
         "why": "The node-module-hooks plugin's setup, written out in its Bun.plugin call: a virtual domicile:node-module whose exports are node:module plus registerHooks (an object, not code), and an onLoad hook for each listed script, kept only if it is a .js or .mjs path (copied to plain strings first), whose contents are the file's own text with only its node:module specifier changed."
       },
+      "v8Heap()": {
+        "files": {
+          "src/electron/process.ts": 1
+        },
+        "why": "Electron's process.getHeapStatistics for the app: V8's heap sizes, numbers only."
+      },
       "WITH_HOOKS: WITH_HOOKS = \"domicile:node-module\"": {
         "files": {
           "src/module-hooks.ts": 1
@@ -313,6 +319,12 @@
           "src/electron/browser-window.test.ts": 1
         },
         "why": "Test only: checks executeJavaScript rejects on a throw, with a fixed string."
+      },
+      "writeHeapSnapshot(path)": {
+        "files": {
+          "src/electron/process.ts": 1
+        },
+        "why": "Electron's process.takeHeapSnapshot for the app: writes a heap snapshot, which holds all of the process's memory (its environment among it), to the file the app names."
       }
     },
     "layer": "platform",

@@ -12,8 +12,11 @@
  */
 import { isBuiltin } from "node:module";
 import { posix } from "node:path";
-
 import { parseSync } from "oxc-parser";
+import {
+  HARMLESS_BUILTINS,
+  NETWORK_BUILTINS,
+} from "../../../platform/core/sandbox/src/builtin-modules.ts";
 
 import { isUncounted } from "./package-of";
 import type { Use } from "./use";
@@ -300,6 +303,8 @@ const NATIVE = new Set([
     "module",
     "repl",
     "sqlite",
+    // Heap snapshots, which hold all the process's memory.
+    "v8",
     "vm",
     "wasi",
   ].flatMap((name) => [name, `node:${name}`]),
@@ -485,26 +490,7 @@ const reachesUncounted = (
 const PROCESS = new Set(["process", "node:process"]);
 /** Modules whose import reaches the network. */
 const NETWORK_MODULES = new Set(
-  [
-    "_http_agent",
-    "_http_client",
-    "_http_common",
-    "_http_incoming",
-    "_http_outgoing",
-    "_http_server",
-    "_tls_common",
-    "_tls_wrap",
-    "dgram",
-    "dns",
-    "dns/promises",
-    "http",
-    "http2",
-    "https",
-    "net",
-    "tls",
-    "undici",
-    "ws",
-  ].flatMap((name) => [name, `node:${name}`]),
+  NETWORK_BUILTINS.flatMap((name) => [name, `node:${name}`]),
 );
 /**
  * Package names Bun answers with its own network modules even when no
@@ -531,50 +517,7 @@ const isNetworkModule = (module: string): boolean =>
  */
 const HARMLESS_MODULES = new Set([
   "bun:test",
-  ...[
-    "_stream_duplex",
-    "_stream_passthrough",
-    "_stream_readable",
-    "_stream_transform",
-    "_stream_wrap",
-    "_stream_writable",
-    "assert",
-    "assert/strict",
-    "async_hooks",
-    "buffer",
-    "console",
-    "constants",
-    "crypto",
-    "diagnostics_channel",
-    "domain",
-    "events",
-    "fs",
-    "fs/promises",
-    "os",
-    "path",
-    "path/posix",
-    "path/win32",
-    "perf_hooks",
-    "punycode",
-    "querystring",
-    "readline",
-    "readline/promises",
-    "stream",
-    "stream/consumers",
-    "stream/promises",
-    "stream/web",
-    "string_decoder",
-    "sys",
-    "timers",
-    "timers/promises",
-    "trace_events",
-    "tty",
-    "url",
-    "util",
-    "util/types",
-    "v8",
-    "zlib",
-  ].flatMap((name) => [name, `node:${name}`]),
+  ...HARMLESS_BUILTINS.flatMap((name) => [name, `node:${name}`]),
 ]);
 
 /** Whether a built-in module is on one of the reader's lists. */

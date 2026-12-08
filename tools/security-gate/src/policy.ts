@@ -19,6 +19,10 @@ export type PackagePolicy = {
   readonly layer?: string | undefined;
   readonly layerExceptions?: Readonly<Record<string, string>> | undefined;
   readonly typeClusterReasons?: Readonly<Record<string, string>> | undefined;
+  // What its dependencies may use at run time, written by hand.
+  readonly dependencies?:
+    | Readonly<Record<string, DependencyGrants>>
+    | undefined;
   readonly endpoints?: Readonly<Record<string, Endpoint>> | undefined;
   readonly files?: Readonly<Record<string, PinnedFile>> | undefined;
   // What its code uses, by name (./uses).
@@ -41,6 +45,16 @@ export type PackagePolicy = {
 export type ListEntry = {
   readonly why: string;
   readonly files: Readonly<Record<string, number>>;
+};
+
+/** What one dependency may use at run time: each with why. */
+export type DependencyGrants = {
+  readonly env?: Readonly<Record<string, { readonly why: string }>> | undefined;
+  readonly eval?: { readonly why: string } | undefined;
+  readonly network?: { readonly why: string } | undefined;
+  readonly programs?:
+    | Readonly<Record<string, { readonly why: string }>>
+    | undefined;
 };
 
 /** A file the gate reads only by its hash, with why it has to be that way. */

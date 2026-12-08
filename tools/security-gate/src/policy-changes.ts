@@ -449,6 +449,94 @@ const files: Describer = (before, after) =>
     },
   );
 
+/** How what a dependency may use reads: what it may now do, and the check. */
+const DEPENDENCY_USES = {
+  env: {
+    check:
+      "Read where the dependency reads it: does it need the variable, and does what it holds go nowhere it shouldn't?",
+    may: (name: string) =>
+      name === COMPUTED
+        ? "read any environment variable"
+        : `read the environment variable ${name}`,
+  },
+  eval: {
+    check:
+      "Read where the dependency runs code from a string or loads native code: what runs, and where does it come from? Nothing from the network, a page, a file or user input.",
+    may: () => "run code from a string or load native code",
+  },
+  network: {
+    check:
+      "Read where the dependency uses the network: whom does it reach, and what does it send?",
+    may: () => "use the network",
+  },
+  programs: {
+    check:
+      "Read where the dependency starts it: is it the program the why says, with arguments nothing a page or the network controls?",
+    may: (name: string) =>
+      name === COMPUTED ? "start any program" : `start the program ${name}`,
+  },
+} as const;
+
+const dependencies: Describer = (before, after) =>
+  keyed(before.dependencies, after.dependencies).flatMap(
+    ({ is, key: name, was }) => {
+      const uses = (
+        grants: NonNullable<PackagePolicy["dependencies"]>[string] | undefined,
+      ) =>
+        Object.fromEntries([
+          ...(["env", "programs"] as const).flatMap((key) =>
+            Object.entries(grants?.[key] ?? {}).map(
+              ([entry, { why }]) =>
+                [JSON.stringify([key, entry]), why] as const,
+            ),
+          ),
+          ...(["eval", "network"] as const).flatMap((key) => {
+            const why = grants?.[key]?.why;
+            return why === undefined
+              ? []
+              : [[JSON.stringify([key, ""]), why] as const];
+          }),
+        ]) as Record<string, string>;
+      return keyed(uses(was), uses(is)).map(
+        ({ is: why, key: use, was: wasWhy }): PolicyChange => {
+          // Packed as JSON, which keeps any name whole, a NUL in it too.
+          const [key, entry] = JSON.parse(use) as [
+            keyof typeof DEPENDENCY_USES,
+            string,
+          ];
+          const titles = DEPENDENCY_USES[key];
+          const may = `Lets its dependency ${name} ${titles.may(entry)}`;
+          const base = { entry: name, key: "dependencies" };
+          if (why === undefined) {
+            return {
+              ...base,
+              op: "removed",
+              title: `No longer lets its dependency ${name} ${titles.may(entry)}`,
+              ...(wasWhy === undefined ? {} : { was: wasWhy }),
+            };
+          } else if (wasWhy === undefined) {
+            return {
+              ...base,
+              check: titles.check,
+              op: "added",
+              title: may,
+              why,
+            };
+          } else {
+            return {
+              ...base,
+              check: "Is the new why true?",
+              op: "changed",
+              title: `${may}, for a new reason`,
+              was: wasWhy,
+              why,
+            };
+          }
+        },
+      );
+    },
+  );
+
 /**
  * How each policy key reads, or `undefined` for one that only explains code
  * layout and is no security matter. The type requires every key, so adding one
@@ -458,6 +546,7 @@ const DESCRIBERS: {
   readonly [K in keyof Required<PackagePolicy>]: Describer | undefined;
 } = {
   clusterReason: undefined,
+  dependencies,
   endpoints,
   env: list("env"),
   eval: list("eval"),

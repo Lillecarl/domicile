@@ -30,6 +30,10 @@ const SENSITIVE: readonly { readonly glob: Bun.Glob; readonly why: string }[] =
       why: "It is the policy schema the security gate parses every package's policy with.",
     },
     {
+      glob: new Bun.Glob("platform/core/sandbox/src/builtin-modules.ts"),
+      why: "It lists which built-in modules the security gate reads as reaching nothing, or the network.",
+    },
+    {
       glob: new Bun.Glob("tools/auth/**"),
       why: "approve runs it beside your GPG key, and the npm tools with your npm login.",
     },

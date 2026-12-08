@@ -2513,6 +2513,10 @@ fn a_browser_snapshot_of_a_ref_reads_only_that_element_and_what_it_holds() {
         &[
             call("browser_snapshot", json!({"window": "w1", "ref": "10"})),
             call("browser_snapshot", json!({"window": "w1", "ref": "99"})),
+            call(
+                "browser_snapshot",
+                json!({"window": "w1", "ref": "10", "from": 5}),
+            ),
         ],
         page(&[("Accessibility.getFullAXTree", tree)], &mut Vec::new()),
     );
@@ -2524,6 +2528,34 @@ fn a_browser_snapshot_of_a_ref_reads_only_that_element_and_what_it_holds() {
     assert_eq!(
         replies[1]["result"]["content"][0]["text"],
         "there is no element 99 now: read it again with browser_snapshot"
+    );
+    // Read on past its end, it says how many it holds.
+    assert_eq!(
+        replies[2]["result"]["content"][0]["text"],
+        "… it holds 2 elements, so none from 5\n"
+    );
+}
+
+#[test]
+fn a_browser_snapshot_of_a_ref_that_lists_nothing_says_so() {
+    // An element the engine leaves out of its tree, holding only text it
+    // leaves out too, as Wikipedia's wrappers do.
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "Inbox"}, "childIds": ["2"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": true, "role": {"value": "none"}, "childIds": ["3"], "backendDOMNodeId": 88},
+        {"nodeId": "3", "ignored": true, "role": {"value": "StaticText"}, "name": {"value": "hidden"}, "childIds": [], "backendDOMNodeId": 89}
+    ]});
+    let replies = served(
+        &[call(
+            "browser_snapshot",
+            json!({"window": "w1", "ref": "88"}),
+        )],
+        page(&[("Accessibility.getFullAXTree", tree)], &mut Vec::new()),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false);
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "… element 88 lists nothing: it holds no text or element a snapshot shows\n"
     );
 }
 
@@ -2814,6 +2846,36 @@ fn a_snapshot_of_the_shell_hides_what_it_shows_of_a_private_window() {
          - tab \"(hidden: private window)\" [ref=4]\n    \
          - (hidden: private window)\n  \
          - (hidden: private window)\n"
+    );
+}
+
+#[test]
+fn a_snapshot_of_a_ref_of_the_shell_marked_private_says_only_that_it_is_hidden() {
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "name": {"value": "Domicile"}, "childIds": ["6"], "backendDOMNodeId": 1},
+        // The address bar of a private window, marked whole.
+        {"nodeId": "6", "ignored": false, "role": {"value": "form"}, "name": {"value": ""}, "childIds": ["7"], "backendDOMNodeId": 6},
+        {"nodeId": "7", "ignored": false, "role": {"value": "textbox"}, "name": {"value": "Address"}, "value": {"value": "google.com/search?q=my+search"}, "childIds": [], "backendDOMNodeId": 8}
+    ]});
+    let snapshot = json!({
+        "documents": [{"nodes": {
+            "parentIndex": [-1, 0, 1],
+            "backendNodeId": [1, 6, 8],
+            "attributes": [[], [0, 1], []]
+        }}],
+        "strings": ["data-domicile-private", ""]
+    });
+    let replies = served(
+        &[call(
+            "browser_snapshot",
+            json!({"window": "shell", "ref": "6"}),
+        )],
+        shell_page(tree, snapshot, NO_PRIVATE_WINDOWS, &mut Vec::new()),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "- (hidden: private window)\n"
     );
 }
 
@@ -3205,6 +3267,151 @@ fn browser_text_runs_inline_elements_on_within_their_line_whatever_their_role() 
          one\n\
          two\n\
          three four\n"
+    );
+}
+
+#[test]
+fn browser_text_marks_a_heading_laid_out_inline_on_a_line_of_its_own() {
+    // As Wikipedia lays out a section's heading: inline, beside its "edit"
+    // link, in a block of its own.
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2", "8"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "generic"}, "childIds": ["3", "5"], "backendDOMNodeId": 2},
+        {"nodeId": "3", "ignored": false, "role": {"value": "heading"}, "name": {"value": "History"},
+         "properties": [{"name": "level", "value": {"type": "integer", "value": 2}}], "childIds": ["4"], "backendDOMNodeId": 3},
+        {"nodeId": "4", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "History"}, "childIds": [], "backendDOMNodeId": 4},
+        {"nodeId": "5", "ignored": false, "role": {"value": "link"}, "childIds": ["6"], "backendDOMNodeId": 5},
+        {"nodeId": "6", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "edit"}, "childIds": [], "backendDOMNodeId": 6},
+        {"nodeId": "8", "ignored": false, "role": {"value": "paragraph"}, "childIds": ["9"], "backendDOMNodeId": 8},
+        {"nodeId": "9", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "It began in 2006."}, "childIds": [], "backendDOMNodeId": 9}
+    ]});
+    let snapshot = laid_out(&[
+        (1, "block"),
+        (2, "block"),
+        (3, "inline"),
+        (5, "inline"),
+        (8, "block"),
+    ]);
+    let replies = served(
+        &[call("browser_text", json!({"window": "w1"}))],
+        page(
+            &[
+                ("Accessibility.getFullAXTree", tree),
+                ("DOMSnapshot.captureSnapshot", snapshot),
+            ],
+            &mut Vec::new(),
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "## History\n\
+         edit\n\
+         It began in 2006.\n"
+    );
+}
+
+#[test]
+fn browser_text_leaves_the_mark_of_a_heading_with_no_text_off_the_next_line() {
+    // A logo as the page's heading: an image, which gives no text.
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2", "4"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "heading"}, "name": {"value": "Logo"},
+         "properties": [{"name": "level", "value": {"type": "integer", "value": 1}}], "childIds": ["3"], "backendDOMNodeId": 2},
+        {"nodeId": "3", "ignored": false, "role": {"value": "image"}, "name": {"value": "Logo"}, "childIds": [], "backendDOMNodeId": 3},
+        {"nodeId": "4", "ignored": false, "role": {"value": "paragraph"}, "childIds": ["5"], "backendDOMNodeId": 4},
+        {"nodeId": "5", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "It began in 2006."}, "childIds": [], "backendDOMNodeId": 5}
+    ]});
+    let snapshot = laid_out(&[(1, "block"), (2, "inline"), (3, "inline"), (4, "block")]);
+    let replies = served(
+        &[call("browser_text", json!({"window": "w1"}))],
+        page(
+            &[
+                ("Accessibility.getFullAXTree", tree),
+                ("DOMSnapshot.captureSnapshot", snapshot),
+            ],
+            &mut Vec::new(),
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "It began in 2006.\n"
+    );
+}
+
+#[test]
+fn browser_text_marks_a_list_items_text_after_a_heading_in_it_with_no_text() {
+    // A card list, each card's heading a logo.
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "list"}, "childIds": ["3"], "backendDOMNodeId": 2},
+        {"nodeId": "3", "ignored": false, "role": {"value": "listitem"}, "childIds": ["4", "6"], "backendDOMNodeId": 3},
+        {"nodeId": "4", "ignored": false, "role": {"value": "heading"}, "name": {"value": "Acme"},
+         "properties": [{"name": "level", "value": {"type": "integer", "value": 3}}], "childIds": ["5"], "backendDOMNodeId": 4},
+        {"nodeId": "5", "ignored": false, "role": {"value": "image"}, "name": {"value": "Acme"}, "childIds": [], "backendDOMNodeId": 5},
+        {"nodeId": "6", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Acme makes rockets."}, "childIds": [], "backendDOMNodeId": 6}
+    ]});
+    let snapshot = laid_out(&[
+        (1, "block"),
+        (2, "block"),
+        (3, "list-item"),
+        (4, "block"),
+        (5, "inline"),
+    ]);
+    let replies = served(
+        &[call("browser_text", json!({"window": "w1"}))],
+        page(
+            &[
+                ("Accessibility.getFullAXTree", tree),
+                ("DOMSnapshot.captureSnapshot", snapshot),
+            ],
+            &mut Vec::new(),
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "- Acme makes rockets.\n"
+    );
+}
+
+#[test]
+fn browser_text_keeps_a_heading_laid_out_inline_in_a_cell_on_its_rows_line() {
+    let tree = json!({"nodes": [
+        {"nodeId": "1", "ignored": false, "role": {"value": "RootWebArea"}, "childIds": ["2"], "backendDOMNodeId": 1},
+        {"nodeId": "2", "ignored": false, "role": {"value": "row"}, "childIds": ["3", "5", "8"], "backendDOMNodeId": 2},
+        {"nodeId": "3", "ignored": false, "role": {"value": "cell"}, "childIds": ["4"], "backendDOMNodeId": 3},
+        {"nodeId": "4", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Name"}, "childIds": [], "backendDOMNodeId": 4},
+        {"nodeId": "5", "ignored": false, "role": {"value": "cell"}, "childIds": ["6"], "backendDOMNodeId": 5},
+        {"nodeId": "6", "ignored": false, "role": {"value": "heading"}, "name": {"value": "Acme"},
+         "properties": [{"name": "level", "value": {"type": "integer", "value": 3}}], "childIds": ["7"], "backendDOMNodeId": 6},
+        {"nodeId": "7", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "Acme"}, "childIds": [], "backendDOMNodeId": 7},
+        {"nodeId": "8", "ignored": false, "role": {"value": "cell"}, "childIds": ["9"], "backendDOMNodeId": 8},
+        {"nodeId": "9", "ignored": false, "role": {"value": "StaticText"}, "name": {"value": "3"}, "childIds": [], "backendDOMNodeId": 9}
+    ]});
+    let snapshot = laid_out(&[
+        (1, "block"),
+        (2, "table-row"),
+        (3, "table-cell"),
+        (5, "table-cell"),
+        (6, "inline"),
+        (8, "table-cell"),
+    ]);
+    let replies = served(
+        &[call("browser_text", json!({"window": "w1"}))],
+        page(
+            &[
+                ("Accessibility.getFullAXTree", tree),
+                ("DOMSnapshot.captureSnapshot", snapshot),
+            ],
+            &mut Vec::new(),
+        ),
+    );
+    assert_eq!(replies[0]["result"]["isError"], false, "{replies:?}");
+    assert_eq!(
+        replies[0]["result"]["content"][0]["text"],
+        "Name | Acme | 3\n"
     );
 }
 

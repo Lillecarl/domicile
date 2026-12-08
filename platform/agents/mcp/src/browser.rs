@@ -1145,6 +1145,14 @@ fn outline_from(
     if let Some(root) = root {
         write_node(root, &by_id, depth, "", prefix, marks, &mut outline);
     }
+    // A ref that lists nothing says so, unless what it holds is hidden as
+    // private.
+    if let Some(start) = start.filter(|_| outline.listed == 0 && outline.lines.is_empty()) {
+        outline.lines.push_str(&format!(
+            "… element {prefix}{start} lists nothing: it holds no text or element a snapshot shows\n"
+        ));
+        return Some(outline.lines);
+    }
     if outline.cut {
         let view = match prefix.strip_suffix(':') {
             Some(view) => format!(" and view {view}"),
@@ -1511,7 +1519,8 @@ fn paged(lines: &[String], from: usize) -> String {
 /// spaces run together. A heading starts with a # for each level, a list item
 /// with "- ", and a table's cells share their row's line, split by " | ".
 /// An element whose display in `displays` is inline, such as a span, runs on
-/// within its line whatever its role.
+/// within its line whatever its role, except a heading, which starts its own
+/// unless it is in a table's cell.
 fn lines_of(tree: &Value, displays: &HashMap<u64, String>) -> Vec<String> {
     let nodes: Vec<&Value> = tree["nodes"]
         .as_array()
@@ -1536,6 +1545,8 @@ struct Text {
     line: String,
     /// What the line starts with once it holds text, such as a heading's #.
     mark: String,
+    /// How many of a table's cells the text being written is in.
+    cells: usize,
 }
 
 impl Text {
@@ -1596,11 +1607,17 @@ fn write_text(
         if !text.line.trim().is_empty() {
             text.line.push_str(" | ");
         }
+        text.cells += 1;
         write_children(node, by_id, displays, text);
+        text.cells -= 1;
         return;
     }
-    // A line break is laid out inline, but ends its line.
+    // A line break is laid out inline, but ends its line. A heading starts
+    // one of its own, marked, however it is laid out, unless it is in a
+    // table's cell, which shares its row's line: Wikipedia lays out its
+    // section headings inline beside their "edit" links.
     let inline = role != "LineBreak"
+        && (role != "heading" || text.cells > 0)
         && match display {
             Some(display) => runs_inline(display),
             None => INLINE.contains(&role),
@@ -1610,22 +1627,30 @@ fn write_text(
         return;
     }
     text.end_line();
-    match role {
-        "heading" => {
-            let level = node["properties"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|property| property["name"] == "level")
-                .and_then(|property| property["value"]["value"].as_u64())
-                .unwrap_or(1);
-            text.mark = format!("{} ", "#".repeat(level as usize));
-        }
-        "listitem" => text.mark = "- ".to_string(),
-        _ => {}
-    }
+    let level = node["properties"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|property| property["name"] == "level")
+        .and_then(|property| property["value"]["value"].as_u64())
+        .unwrap_or(1);
+    // The mark it replaces, unused so far: a list item's or a heading's it is
+    // in, or none.
+    let outer = match role {
+        "heading" => Some(std::mem::replace(
+            &mut text.mark,
+            format!("{} ", "#".repeat(level as usize)),
+        )),
+        "listitem" => Some(std::mem::replace(&mut text.mark, "- ".to_string())),
+        _ => None,
+    };
     write_children(node, by_id, displays, text);
     text.end_line();
+    // A heading or list item that wrote no text leaves its mark unused: the
+    // text after it takes the mark it replaced, as the item it is in.
+    if let Some(outer) = outer.filter(|_| !text.mark.is_empty()) {
+        text.mark = outer;
+    }
 }
 
 fn write_children(

@@ -273,6 +273,11 @@ const SHARED = new Set([
   "decodeURI",
 ]);
 
+/**
+ * The globals that run a string as code: `ses`'s `Compartment` too, whose
+ * `evaluate` and module sources do, and which `ses` puts on every global object.
+ */
+const EVALUATORS = new Set(["Compartment", "Function", "eval"]);
 /** Modules whose import starts programs. */
 const CHILD_PROCESS = new Set(["child_process", "node:child_process"]);
 /** Modules whose import runs code on another thread or process. */
@@ -287,6 +292,8 @@ const WORKER_THREADS = new Set(
 const NATIVE = new Set([
   "bun:ffi",
   "bun:sqlite",
+  // Puts `Compartment` on the global object, which runs strings as code.
+  "ses",
   ...[
     "inspector",
     "inspector/promises",
@@ -607,6 +614,7 @@ const GLOBAL_OBJECTS = new Set(["global", "globalThis", "self", "window"]);
  */
 const isNative = (module: string): boolean =>
   NATIVE.has(module) ||
+  module.startsWith("ses/") ||
   module.endsWith(".node") ||
   (module.startsWith("bun:") && module !== "bun:test");
 /** The SDK's `processes` methods that start a program. */
@@ -1868,7 +1876,7 @@ export const scriptUses = (
     ) {
       file.started.add(unwrap(child(callee, "object")));
       uses.push({ at: node.start, entry: programOf(first), key: "programs" });
-    } else if ((named === "eval" || named === "Function") && global(named)) {
+    } else if (EVALUATORS.has(named ?? "") && global(named ?? "")) {
       uses.push({ at: node.start, entry: source(node), key: "eval" });
       file.counted.add(callee);
     } else if (
@@ -2110,7 +2118,7 @@ export const scriptUses = (
     } else if (NETWORK_GLOBALS.has(name) && global(name)) {
       uses.push({ at: node.start, key: "network" });
     } else if (
-      ((name === "eval" || name === "Function") && global(name)) ||
+      (EVALUATORS.has(name) && global(name)) ||
       name === "importScripts"
     ) {
       uses.push({
@@ -3952,9 +3960,7 @@ export const scriptUses = (
         });
       }
     } else if (
-      (property === "eval" ||
-        property === "Function" ||
-        property === "importScripts") &&
+      (EVALUATORS.has(property ?? "") || property === "importScripts") &&
       GLOBAL_OBJECTS.has(root) &&
       global(root) &&
       !(place.parent?.type === "CallExpression" && place.key === "callee")

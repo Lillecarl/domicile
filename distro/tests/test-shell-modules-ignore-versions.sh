@@ -25,6 +25,7 @@ fail() {
 manifests() { # out
   mkdir -p "$1"
   cp "$ROOT/package.json" "$ROOT/bun.lock" "$ROOT/bunfig.toml" "$1/"
+  cp -r "$ROOT/patches" "$1/"
   "$ROOT/distro/workspace-manifests.sh" "$BUN" "$ROOT" | while IFS= read -r manifest; do
     mkdir -p "$1/$(dirname "$manifest")"
     cp "$ROOT/$manifest" "$1/$manifest"

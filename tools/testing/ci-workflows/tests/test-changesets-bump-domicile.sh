@@ -35,6 +35,7 @@ reset() { # package
   rm -rf "$WORK/repo"
   mkdir -p "$WORK/repo/.changeset"
   cp "$ROOT/package.json" "$ROOT/bun.lock" "$WORK/repo/"
+  cp -r "$ROOT/patches" "$WORK/repo/"
   cp "$ROOT/.changeset/config.json" "$WORK/repo/.changeset/"
   for manifest in $("$ROOT/distro/workspace-manifests.sh" bun "$ROOT"); do
     mkdir -p "$WORK/repo/$(dirname "$manifest")"

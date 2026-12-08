@@ -89,6 +89,8 @@ vendor() { # name
 }
 put "$WORKSPACE/package.json" '{"name":"stand-in","private":true,"workspaces":["apps/*","platform/*/*","shells/manganese/*","shells/simple","shells/splash","tools/*","tools/testing/*"]}'
 put "$WORKSPACE/bunfig.toml" '[install]'
+# The patches the install checks: none.
+mkdir -p "$WORKSPACE/patches"
 put "$VENDOR/vite/package/index.js.map" '{}'
 put "$VENDOR/vite/package/README.md" vite
 put "$VENDOR/vite/package/LICENSE" MIT
@@ -111,8 +113,20 @@ put "$WORKSPACE/tools/testing/support/src/preload.ts" test-support
 manifest shells/manganese/shell manganese ',"files":["src/**"],"dependencies":{"@domicile-desktop/sdk":"workspace:*"}'
 put "$WORKSPACE/shells/manganese/shell/src/index.tsx" manganese
 manifest platform/app-runtimes/electron app-host-electron ',"files":["src/**","!src/**/*.test.ts"]'
-put "$WORKSPACE/platform/app-runtimes/electron/src/main.ts" 'console.log(process.argv.slice(1).join(" "));'
+# Prints its arguments; `--spawn` starts bun instead, and `--exec-argv` prints
+# the options bun was started with.
+put "$WORKSPACE/platform/app-runtimes/electron/src/main.ts" 'switch (process.argv[2]) {
+  case "--spawn": Bun.spawnSync([process.execPath, "-e", "0"], { stdout: "inherit" }); break;
+  case "--exec-argv": console.log(process.execArgv.includes("--smol")); break;
+  default: console.log(process.argv.slice(1).join(" "));
+}'
 put "$WORKSPACE/platform/app-runtimes/electron/src/main.test.ts" test
+# Says it ran first, as the real one runs each entry sandboxed.
+manifest platform/core/sandbox sandbox ',"files":["src/**","!src/**/*.test.ts"]'
+put "$WORKSPACE/platform/core/sandbox/src/loader.ts" 'console.log(`preloaded ${import.meta.path}`);'
+# Writes the entries it was given as the graph.
+put "$WORKSPACE/platform/core/sandbox/src/compile.ts" \
+  'await Bun.write(`${process.argv[2]}/sandbox-graph.json`, JSON.stringify(process.argv.slice(3)));'
 for shell in simple splash; do
   manifest "shells/$shell" "shell-$shell"
 done
@@ -191,14 +205,23 @@ for module in settings history; do
     fail "the $module app is not installed as an extension" "$LIBEXEC/apps/$module exists"
 done
 
-echo "the builder runs the bundled bun against the bundled workspace"
+PRELOADED="preloaded $LIBEXEC/workspace/platform/core/sandbox/src/loader.ts"
+echo "the builder runs the bundled bun against the bundled workspace, sandboxed"
 expect "the builder's command line" \
-  "$LIBEXEC/workspace/tools/builder/src/main.ts --domicile $LIBEXEC/workspace --entry desk.tsx" \
+  "$(printf '%s\n%s' "$PRELOADED" "$LIBEXEC/workspace/tools/builder/src/main.ts --domicile $LIBEXEC/workspace --entry desk.tsx")" \
   "$("$LIBEXEC/builder" --entry desk.tsx 2>&1)"
-echo "electron-host runs the bundled bun against the bundled workspace"
+echo "electron-host runs the bundled bun against the bundled workspace, sandboxed"
 expect "electron-host's command line" \
-  "$LIBEXEC/workspace/platform/app-runtimes/electron/src/main.ts /opt/Slack/resources -u" \
+  "$(printf '%s\n%s' "$PRELOADED" "$LIBEXEC/workspace/platform/app-runtimes/electron/src/main.ts /opt/Slack/resources -u")" \
   "$("$LIBEXEC/electron-host" /opt/Slack/resources -u 2>&1)"
+expect "the processes they start inherit the loader" \
+  "$PRELOADED" \
+  "$("$LIBEXEC/electron-host" --spawn 2>&1 | sed -n 2p)"
+expect "with the caller's own bun options" true \
+  "$(BUN_OPTIONS=--smol "$LIBEXEC/electron-host" --exec-argv 2>&1 | sed -n 2p)"
+expect "the graph holds each Bun process the workspace ships" \
+  '["tools/builder/src/main.ts","platform/app-runtimes/electron/src/main.ts","platform/app-runtimes/electron/src/choose-file.ts","platform/app-runtimes/electron/src/safe-storage-password.ts","platform/app-runtimes/electron/src/utility-process-child.ts"]' \
+  "$(cat "$LIBEXEC/workspace/sandbox-graph.json" 2>&1)"
 SHIPPED="$LIBEXEC/workspace"
 # The versions the shipped workspace packages carry, one per line.
 versions() { # workspace

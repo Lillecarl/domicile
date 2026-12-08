@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { sandboxedEnv } from "@domicile-desktop/sandbox/sandboxed-env";
 
 import { writeAsar } from "../asar-fixture";
 import { startFakeDesktopBus } from "../desktop-bus.fixture";
@@ -12,6 +14,25 @@ import type { FakeEngine } from "../engine.fixture";
 import { answerAsDefault, startFakeEngine } from "../engine.fixture";
 
 const MAIN = join(import.meta.dir, "../main.ts");
+
+/** The repository, the root of the graph the host runs sandboxed from. */
+const ROOT = join(import.meta.dir, "../../../../..");
+
+/** Each Bun process of the host, as `distro/stage.sh` compiles them. */
+const ENTRIES = [
+  "main.ts",
+  "choose-file.ts",
+  "safe-storage-password.ts",
+  "utility-process-child.ts",
+].map((file) => `platform/app-runtimes/electron/src/${file}`);
+
+/** Runs the host sandboxed, as a Domicile install does. */
+let sandboxed: Awaited<ReturnType<typeof sandboxedEnv>> | undefined;
+
+// Compiling the host's graph takes a few seconds, more on a busy runner.
+beforeAll(async () => {
+  sandboxed = await sandboxedEnv(ROOT, ENTRIES);
+}, 60_000);
 
 const MAIN_JS = `
 const { app, nativeTheme, session } = require("electron");
@@ -91,6 +112,7 @@ const run = async (
   const child = Bun.spawn(["bun", MAIN, resources, ...args], {
     env: {
       ...inherited,
+      ...sandboxed,
       ...(engine === undefined ? {} : { DOMICILE_ELECTRON_SOCK: engine.path }),
       ...(desktopBus === undefined
         ? {}

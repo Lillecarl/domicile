@@ -1459,6 +1459,25 @@ describe(scriptUses, () => {
     ]);
   });
 
+  it("reads ses and its Compartment, which run strings as code, as eval", () => {
+    expect(
+      read(
+        [
+          'import "ses";',
+          'import "ses/lockdown";',
+          "new Compartment().evaluate(s);",
+          "const C = globalThis.Compartment;",
+          "harden(x);",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'eval import "ses";',
+      'eval import "ses/lockdown";',
+      "eval new Compartment()",
+      "eval globalThis.Compartment",
+    ]);
+  });
+
   it("reads the global object, import.meta, bun and process handed on, and Function by any function's constructor", () => {
     expect(
       read(

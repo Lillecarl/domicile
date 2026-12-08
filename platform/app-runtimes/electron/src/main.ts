@@ -690,4 +690,7 @@ const fail = (why: string): never => {
   process.exit(1);
 };
 
-await main(process.argv.slice(2));
+// Not awaited at the top level, which the sandbox's compartments can't run.
+main(process.argv.slice(2)).catch((error: unknown) => {
+  fail(error instanceof Error ? (error.stack ?? error.message) : String(error));
+});

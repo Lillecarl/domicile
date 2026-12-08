@@ -1,6 +1,9 @@
 #!/bin/sh
 # Runs an installed Electron app's main process on the desktop's engine:
 # with the bun and workspace this package installs beside it. `domicile open
-# --electron` runs it; the flake's `.#domicile` wraps it with its tools.
+# --electron` runs it; the flake's `.#domicile` wraps it with its tools. Each
+# package runs in its own compartment (platform/core/sandbox), and the
+# processes it starts inherit the loader.
 here="$(dirname "$(readlink -f "$0")")"
-exec "$here/bun" "$here/workspace/platform/app-runtimes/electron/src/main.ts" "$@"
+BUN_OPTIONS="--preload=$here/workspace/platform/core/sandbox/src/loader.ts${BUN_OPTIONS:+ $BUN_OPTIONS}" \
+  exec "$here/bun" "$here/workspace/platform/app-runtimes/electron/src/main.ts" "$@"

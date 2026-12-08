@@ -283,7 +283,8 @@ if (building === undefined) {
   );
   process.exit(2);
 }
-await building.catch((failure: unknown) => {
+// Not awaited at the top level, which the sandbox's compartments can't run.
+building.catch((failure: unknown) => {
   say(
     Step.Failed(failure instanceof Error ? failure.message : String(failure)),
   );

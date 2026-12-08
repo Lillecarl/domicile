@@ -28,12 +28,12 @@ let
       (pkgs.lib.concatMap (glob: expand root (pkgs.lib.splitString "/" glob))
         (builtins.fromJSON (builtins.readFile (root + "/package.json"))).workspaces);
 
-  # The workspace's manifests and lockfile: all `bun install` reads, so
+  # The workspace's manifests, lockfile and patches: all `bun install` reads, so
   # editing source does not refetch the modules.
   manifests = pkgs.lib.fileset.toSource {
     inherit root;
     fileset = pkgs.lib.fileset.unions
-      ([ (root + "/package.json") (root + "/bun.lock") (root + "/bunfig.toml") ]
+      ([ (root + "/package.json") (root + "/bun.lock") (root + "/bunfig.toml") (root + "/patches") ]
         ++ map (dir: dir + "/package.json") workspaceDirs);
   };
 
@@ -96,7 +96,7 @@ rec {
     dontFixup = true;
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-xzZByF3ingcb9JxUOTWIRo87KTdOCXa2kP0jXE41LtQ=";
+    outputHash = "sha256-jaMUkPa8CBLRHdmGPaqxjlJesK+iAVYbn1kuy58phSk=";
   };
 
   # The production modules the shell builder runs with, from
@@ -122,7 +122,7 @@ rec {
     dontFixup = true;
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-em03otjvTlffYmJBOiSa5Bgfczqp1CIp90D/ZOovPTw=";
+    outputHash = "sha256-yp9o7jRJwvP7GLWHL8AgfNip+qXFA8v5s6FfiCaDmS8=";
   };
 
   # Puts `nodeModules` in place in a checkout, as `bun install` would, so

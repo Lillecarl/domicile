@@ -64,11 +64,9 @@ type Props = {
  * It stays mounted and is `inert` while unlocked so it can fade in and out;
  * once faded it is `display: none`, so it never catches clicks on the desktop.
  *
- * While locked, focus stays in the field, since nothing else takes keys. It is
- * taken back from anything else on the page, and a key pressed with focus on
- * nothing goes to it. A control in `bar` works by pointer and gives the focus
- * back. A panel it opens draws over the sheet and keeps the focus until it
- * closes.
+ * While locked, the field always has focus, since nothing else takes keys,
+ * except while a panel `bar` opened is open. One guard enforces it; see
+ * `holdKeyboard`.
  *
  * Nothing dismisses it except unlocking: not Escape, an outside click or
  * submit. That is why it does not use `ModalDialog`.
@@ -92,21 +90,15 @@ export const Lock = memo(
     // `null` is React's value for a ref with no element.
     const [panels, setPanels] = useState<HTMLDivElement | null>(null);
 
-    // Focus the field when the desktop locks, so the first keys typed are not
-    // lost. Done on the transition because the sheet is always mounted.
-    //
     // Clear the field on unlock: the sheet stays mounted to fade out.
     useEffect(() => {
-      if (locked) {
-        field.current?.focus();
-      } else {
+      if (!locked) {
         setTyped("");
         setWrong(false);
       }
     }, [locked]);
 
-    // While locked, keep the keyboard in the field against the rest of the
-    // page too, which lies under the sheet.
+    // While locked, keep the keyboard in the field.
     useEffect(
       () => (locked ? holdKeyboard(field, panels) : undefined),
       [locked, panels],
@@ -467,40 +459,77 @@ const refusalStyles = css({
 });
 
 /**
- * Puts focus back in `field` whenever it lands anywhere else on the page, and
- * before each key pressed with focus on nothing, so the key types into it.
- * Returns a function that stops.
+ * Holds focus in `field` until the returned function is called. The one place
+ * the lock screen's focus is kept.
  *
- * Focus that lands elsewhere is taken back once that focus change has
- * finished, not from inside it. Focusing the field from `focusin` re-enters
- * the change: when it was a `<webview>` taking focus, the engine then hands
- * its page the focus after the field took it, and the field holds the keys
- * without being drawn focused.
+ * The rule: `field` has focus unless a panel is open in `panels`. It is
+ * checked now, so the first key typed is not lost, and again after anything
+ * that can move focus:
+ *
+ * - focus landing elsewhere (`focusin`),
+ * - focus leaving the field, including to nothing or to a `<webview>`'s page,
+ *   which moves no focus in this document (`focusout`),
+ * - the page regaining the keyboard (window `focus`),
+ * - a panel closing, which drops its focus to nothing (`panels` changing),
+ * - a key, checked before it lands so it types into the field (`keydown`).
+ *
+ * Focus is taken back once a focus change has finished, not from inside it.
+ * Focusing the field from inside the change re-enters it: when it was a
+ * `<webview>` taking focus, the engine then hands its page the focus after the
+ * field took it, and the field holds the keys without being drawn focused.
  */
 const holdKeyboard = (
   field: RefObject<HTMLInputElement | null>,
   panels: HTMLDivElement | null,
 ): (() => void) => {
-  const reclaim = () => {
-    if (!keepsFocus(document.activeElement, field.current, panels)) {
-      field.current?.focus();
+  const hold = () => {
+    if (
+      field.current !== null &&
+      !panelOpen(panels) &&
+      !hasFocus(field.current)
+    ) {
+      field.current.focus();
     }
   };
   let pending: ReturnType<typeof setTimeout> | undefined;
-  const onFocusIn = () => {
+  const holdLater = () => {
     clearTimeout(pending);
-    pending = setTimeout(reclaim);
+    pending = setTimeout(hold);
   };
-  document.addEventListener("focusin", onFocusIn, true);
-  window.addEventListener("keydown", reclaim, true);
+  const panelsChanged = new MutationObserver(holdLater);
+  if (panels !== null) {
+    panelsChanged.observe(panels, { childList: true });
+  }
+  hold();
+  document.addEventListener("focusin", holdLater, true);
+  document.addEventListener("focusout", holdLater, true);
+  window.addEventListener("focus", holdLater);
+  window.addEventListener("keydown", hold, true);
   return () => {
     clearTimeout(pending);
-    document.removeEventListener("focusin", onFocusIn, true);
-    window.removeEventListener("keydown", reclaim, true);
+    panelsChanged.disconnect();
+    document.removeEventListener("focusin", holdLater, true);
+    document.removeEventListener("focusout", holdLater, true);
+    window.removeEventListener("focus", holdLater);
+    window.removeEventListener("keydown", hold, true);
   };
 };
 
-/** Whether focus may stay on `target`: the field, or a panel the bar opened. */
+/**
+ * Whether `field` has focus and is drawn focused. A `<webview>`'s page can
+ * hold the keyboard while `field` is still the document's active element.
+ */
+const hasFocus = (field: HTMLInputElement): boolean =>
+  document.activeElement === field && field.matches(":focus");
+
+/** Whether a panel the bar opened is open, or still closing. */
+const panelOpen = (panels: HTMLDivElement | null): boolean =>
+  panels !== null && panels.childElementCount > 0;
+
+/**
+ * Whether a press on `target` may move focus: onto the field, or in a panel
+ * the bar opened.
+ */
 const keepsFocus = (
   target: EventTarget | null,
   field: HTMLInputElement | null,

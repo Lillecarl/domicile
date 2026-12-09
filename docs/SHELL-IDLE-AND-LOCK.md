@@ -203,10 +203,13 @@ the page in devtools does not unlock the desktop.
 ### Drawing the lock screen
 
 - Your page still receives keys, so it can take a passphrase in a field.
-- To keep focus in the field, take it back after a `focusin` elsewhere has
-  finished (`setTimeout`), not inside the handler. Focused from inside it, the
-  field takes keys but does not match `:focus` when a `<webview>` was taking
-  focus.
+- To keep focus in the field, check it in one place, after every `focusin`,
+  every `focusout` (focus can go to nothing, or to a `<webview>`'s page with
+  no `focusin`), window `focus`, and any panel over the lock closing. Take it
+  back once the focus change has finished (`setTimeout`), not inside the
+  handler. Focused from inside it, the field takes keys but does not match
+  `:focus` when a `<webview>` was taking focus. Check `:focus`, not just
+  `document.activeElement`, for the same reason.
 - `unlock` sends it to the compositor. On success, `locked` becomes `false` on
   every shell. Clear the lock screen then, not on your own submit.
 - A passphrase that did not unlock fires `lockchange` with `locked` still

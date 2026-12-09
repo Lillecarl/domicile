@@ -50,7 +50,12 @@ jobs:
     # the Chromium checkout and is busy with engine.yml for ~29 minutes at a
     # time. This job uses none of the checkout, and sharing that slot queued
     # it for hours.
-    runs-on: [self-hosted, crux-light]
+    #
+    # Main's own runs on `crux-light`; everything else, every pull request
+    # above all, on the sandbox runners, `crux-pr`, which run as a user of
+    # their own. The trusted runners run as the person and take only main's
+    # runs (engine.yml's `CRUX_SANDBOX`).
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux-light"]') || fromJSON('["self-hosted", "crux-pr"]') }}
 
     # A warm run takes about two minutes, so a run at half an hour is stuck.
     # The two legitimate waits fit inside it and report what they waited for:

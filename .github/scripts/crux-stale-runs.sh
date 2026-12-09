@@ -23,7 +23,9 @@
 #
 # Scoped by the `self-hosted, crux` runner label, not by workflow name: the cost
 # is the single `crux` job slot, so any workflow that asks for that runner is in
-# scope. `test-engine-concurrency.sh` decides the same way.
+# scope. `test-engine-concurrency.sh` decides the same way. A label list or a
+# trusted-or-sandbox route (`"self-hosted", "crux…"`, engine.yml's
+# CRUX_SANDBOX): both are crux.
 set -euo pipefail
 
 BRANCH="${1:?usage: crux-stale-runs.sh <head branch> [<keep sha>] < runs.json}"
@@ -35,7 +37,7 @@ WORKFLOWS="${DOMICILE_WORKFLOWS:-$ROOT/.github/workflows}"
 crux_workflows="$(
   for workflow in "$WORKFLOWS"/*.yml; do
     [ -e "$workflow" ] || continue
-    grep -q 'self-hosted, *crux' "$workflow" || continue
+    grep -qE 'self-hosted"?, *"?crux' "$workflow" || continue
     printf '.github/workflows/%s\n' "$(basename "$workflow")"
   done
 )"

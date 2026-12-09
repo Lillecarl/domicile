@@ -47,6 +47,22 @@ slot() { # subcommand, owner
   fi
 }
 status() { printf '%s\n' "$1" | head -1; }
+# This user's notes (crux-lock-lib.sh), and the holder note in them.
+ME_DIR="$WORK/$(id -un)"
+HOLDER="$ME_DIR/slot.holder"
+holder_line() { sed -i "${1}s/.*/${2}/" "$HOLDER"; }
+# Ends every hold this test left, as a job's end would.
+reset() {
+  local held pid
+  for held in "$ME_DIR"/slot.held.*; do
+    [ -e "$held" ] || continue
+    pid="$(cat "$held")"
+    kill "$pid" 2>/dev/null
+    while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
+  done
+  rm -rf "$ME_DIR"
+}
+trap 'reset; rm -rf "$WORK"' EXIT
 # A background waiter may start slowly on a busy runner, so poll until it is
 # waiting, bounded by the waiter's own timeout.
 until_wanted() { # holder; says what the last `wanted` said
@@ -66,8 +82,7 @@ contains "the refusal names who holds it" "'alice'" "$held"
 contains "the refusal reports an age" "held for 0m" "$held"
 
 contains "the refusal says to re-run" "re-run" "$held"
-contains "the refusal prints the command that clears a stale slot" \
-  "rm -rf $WORK/slot" "$held"
+contains "the refusal says the slot frees itself" "frees itself" "$held"
 
 # The drop step runs under `if: always()`, including when taking the slot
 # failed. A plain `rm` there would let a third run compile beside the holder.
@@ -88,27 +103,28 @@ expect "dropping a free slot is a no-op, not an error" ok \
 # Age is shown in hours and minutes so a person can tell a build (4h) from a
 # dead run (14h).
 slot take dave >/dev/null
-echo "$(( $(date +%s) - 40200 ))" >"$WORK/slot/since"
+holder_line 2 "$(( $(date +%s) - 40200 ))"
 contains "an old slot reads in hours and minutes" "held for 11h 10m" "$(slot who)"
 
 # A wrong age invites clearing a slot whose holder is still linking, so an
 # unreadable timestamp reports "unknown age".
-echo "not a number" >"$WORK/slot/since"
+holder_line 2 "not a number"
 contains "a corrupt timestamp is unknown, not nonsense" "unknown age" "$(slot who)"
-rm -f "$WORK/slot/since"
+holder_line 2 ""
 contains "a missing timestamp is unknown" "unknown age" "$(slot who)"
-echo "$(( $(date +%s) + 9000 ))" >"$WORK/slot/since"
+holder_line 2 "$(( $(date +%s) + 9000 ))"
 contains "a clock that moved backward is unknown, not negative" \
   "unknown age" "$(slot who)"
 
-rm -f "$WORK/slot/owner"
+holder_line 2 "$(date +%s)"
+holder_line 1 ""
 contains "a slot with no name in it still refuses a taker" \
   "did not write their name" "$(slot take erin)"
 slot drop "" >/dev/null 2>&1
 contains "and an empty owner cannot claim it" "is being compiled here by" "$(slot who)"
 
 # A taker waits for the holder to finish, since a cached compile takes minutes.
-rm -rf "$WORK/slot"
+reset
 slot take frank >/dev/null
 ( sleep 0.5; slot drop frank >/dev/null ) &
 expect "a taker waits for a holder that drops" ok \
@@ -122,13 +138,12 @@ contains "saying how long it waited" "waited 1s" "$waited"
 slot drop heidi >/dev/null
 
 # A wait can last hours, so it logs each change of holder.
-rm -rf "$WORK/slot"
+reset
 slot take judy >/dev/null
 # Hand the slot directly to mallory: a drop then take leaves a gap that niaj
 # could fill.
-( sleep 0.5; echo mallory >"$WORK/slot/owner.new"
-  mv "$WORK/slot/owner.new" "$WORK/slot/owner"
-  sleep 0.5; slot drop mallory >/dev/null ) &
+( sleep 0.5; holder_line 1 mallory
+  sleep 0.5; slot drop judy >/dev/null ) &
 waited="$(DOMICILE_COMPILE_SLOT_WAIT=5 slot take niaj)"
 wait
 expect "a taker outwaits a second holder" ok "$(status "$waited")"
@@ -139,7 +154,7 @@ slot drop niaj >/dev/null
 # A waiter whose commit was replaced stops waiting, so it does not hold a
 # `crux` runner for nothing. The workflow defines "still wanted"; this only
 # asks.
-rm -rf "$WORK/slot"
+reset
 slot take oscar >/dev/null
 : >"$WORK/output"
 gone="$(GITHUB_OUTPUT="$WORK/output" DOMICILE_COMPILE_SLOT_WAIT=30 \
@@ -165,11 +180,11 @@ gone="$(DOMICILE_COMPILE_SLOT="$free" GITHUB_OUTPUT="$WORK/output" \
   DOMICILE_COMPILE_SLOT_STILL_WANTED='echo "replaced by def"; exit 1' slot take trent)"
 expect "a run no longer wanted does not take a free slot" refused "$(status "$gone")"
 expect "and tells the workflow it was superseded" "superseded=true" "$(cat "$WORK/output")"
-expect "and leaves the slot free" free "$([ -d "$free" ] && echo held || echo free)"
+expect "and leaves the slot free" free "$(flock -n "$free" true && echo free || echo held)"
 expect "a check that cannot answer still takes a free slot" ok \
   "$(status "$(DOMICILE_COMPILE_SLOT="$free" \
     DOMICILE_COMPILE_SLOT_STILL_WANTED='exit 3' slot take ursula)")"
-rm -rf "$free"
+slot drop ursula >/dev/null
 
 ( sleep 0.5; slot drop oscar >/dev/null ) &
 expect "a waiter that is still wanted takes the slot when it frees" ok \
@@ -177,31 +192,18 @@ expect "a waiter that is still wanted takes the slot when it frees" ok \
 wait
 slot drop rupert >/dev/null
 
-# A runner shut down mid-build never runs its drop. A waiter clears the slot
-# when the workflow's check (given HOLDER) says the holder's run is over.
-rm -rf "$WORK/slot" "$WORK/slot.waiting"
+# A runner shut down mid-build never runs its drop, and a job's processes
+# end with it. The slot is a flock, so the holder's death frees it.
+reset
 slot take 'engine.yml run 111 attempt 1' >/dev/null
-took="$(DOMICILE_COMPILE_SLOT_WAIT=30 \
-  DOMICILE_COMPILE_SLOT_HOLDER_DONE='[ "$HOLDER" = "engine.yml run 111 attempt 1" ] && echo "run 111 is completed"' \
-  slot take 'engine.yml run 222 attempt 1')"
-expect "a waiter takes the slot from a holder whose run is over" ok "$(status "$took")"
-contains "saying whose and why" "run 111 is completed" "$took"
+kill "$(cat "$ME_DIR"/slot.held.*)"
+expect "a holder whose job died frees the slot" ok \
+  "$(status "$(DOMICILE_COMPILE_SLOT_WAIT=5 slot take 'engine.yml run 222 attempt 1')")"
 slot drop 'engine.yml run 222 attempt 1' >/dev/null
 
-# Only on a yes: a running holder may be linking. Any other answer leaves the
-# holder alone.
-slot take 'engine.yml run 333 attempt 1' >/dev/null
-for verdict in 'exit 1' 'echo "no route"; exit 3'; do
-  out="$(DOMICILE_COMPILE_SLOT_WAIT=1 DOMICILE_COMPILE_SLOT_HOLDER_DONE="$verdict" \
-    slot take 'engine.yml run 444 attempt 1')"
-  expect "a holder not known to be over keeps the slot ($verdict)" refused "$(status "$out")"
-done
-contains "and still holds it" "run 333" "$(slot who)"
-slot drop 'engine.yml run 333 attempt 1' >/dev/null
-
 # A waiter announces itself, and a holder willing to be interrupted can yield.
-# A pull request's short compile then need not wait behind a production build.
-rm -rf "$WORK/slot" "$WORK/slot.waiting"
+# A warm compile then need not wait behind a cold one.
+reset
 slot take victor >/dev/null
 expect "nobody waiting is not wanted" refused "$(status "$(slot wanted victor)")"
 ( DOMICILE_COMPILE_SLOT_WAIT=2 slot take walter >/dev/null ) &
@@ -213,9 +215,9 @@ expect "a waiter that gave up no longer wants it" refused \
   "$(status "$(slot wanted victor)")"
 
 # A dead waiter leaves its note behind. Only a recently refreshed note counts.
-mkdir -p "$WORK/slot.waiting"
-echo "a run that was killed" >"$WORK/slot.waiting/ghost"
-touch -d '10 minutes ago' "$WORK/slot.waiting/ghost"
+mkdir -p "$ME_DIR"
+echo "a run that was killed" >"$ME_DIR/slot.waiting.ghost"
+touch -d '10 minutes ago' "$ME_DIR/slot.waiting.ghost"
 expect "a waiter that stopped refreshing is not wanted" refused \
   "$(status "$(slot wanted victor)")"
 
@@ -224,7 +226,7 @@ expect "a waiter that stopped refreshing is not wanted" refused \
 # rewritten as fast as possible, then free the slot to end the wait.
 ( DOMICILE_COMPILE_SLOT_RANK=1 DOMICILE_COMPILE_SLOT_WAIT=5 DOMICILE_COMPILE_SLOT_POLL=0 \
     slot take tom >/dev/null ) &
-tom="$WORK/slot.waiting/$(printf tom | sha256sum | cut -d' ' -f1)"
+tom="$ME_DIR/slot.waiting.$(printf tom | sha256sum | cut -d' ' -f1)"
 tries=0
 until [ -s "$tom" ] || [ "$tries" -ge 50 ]; do sleep 0.1; tries=$((tries + 1)); done
 torn=0
@@ -259,7 +261,7 @@ expect "only the holder can yield" refused "$(status "$(slot yield xavier)")"
 # A ranked holder yields only to a higher rank, or two holders would hand the
 # slot back and forth. engine.yml's cold build yields to a warm compile, and
 # engine-release.yml yields to both. Unranked is highest.
-rm -rf "$WORK/slot" "$WORK/slot.waiting"
+reset
 slot take victor >/dev/null
 # Long enough for all three checks below on a busy runner.
 ( DOMICILE_COMPILE_SLOT_RANK=1 DOMICILE_COMPILE_SLOT_WAIT=5 slot take walter >/dev/null ) &
@@ -278,22 +280,94 @@ expect "a rank-1 holder yields to an unranked waiter" ok \
 wait
 slot drop victor >/dev/null
 
-# A runner runs one job at a time and kills leftovers, so a hold left on the
-# same runner belongs to a finished job (a runner restart can skip the
-# `always()` drop). Any other holder is still refused.
-rm -rf "$WORK/slot" "$WORK/slot.waiting"
+# A trusted build yields only to its own user's waiters: a pull request could
+# keep a note fresh forever and never take the slot. A sandbox job yields to
+# everyone's. DOMICILE_LOCK_UID makes the other dir another user's here.
+reset
+slot take victor >/dev/null
+mkdir -p "$WORK/crux-pr"
+printf 'a pull request\n' >"$WORK/crux-pr/slot.waiting.pr"
+expect "a trusted holder does not yield to another user's waiter" refused \
+  "$(status "$(DOMICILE_LOCK_UID=999999 slot wanted victor)")"
+expect "and its yield does not wait for it" ok \
+  "$(status "$(DOMICILE_LOCK_UID=999999 timeout 5 "$SLOT_SH" yield victor >/dev/null 2>&1 && echo ok)")"
+slot take victor >/dev/null
+expect "a sandbox holder yields to it" ok \
+  "$(status "$(CRUX_SANDBOX=true DOMICILE_LOCK_UID=999999 slot wanted victor)")"
+printf 'a cold main build\n1\n' >"$WORK/crux-pr/slot.waiting.pr"
+expect "even to a main waiter of its own rank" ok \
+  "$(status "$(CRUX_SANDBOX=true DOMICILE_COMPILE_SLOT_RANK=1 DOMICILE_LOCK_UID=999999 slot wanted victor)")"
+expect "but not to a pull request's waiter of its own rank" refused \
+  "$(status "$(CRUX_SANDBOX=true DOMICILE_COMPILE_SLOT_RANK=1 slot wanted victor)")"
+slot drop victor >/dev/null
+expect "a sandbox job leaves a free slot to a waiting main" refused \
+  "$(status "$(CRUX_SANDBOX=true DOMICILE_LOCK_UID=999999 slot take pat)")"
+expect "but takes it when only pull requests wait" ok \
+  "$(status "$(CRUX_SANDBOX=true slot take pat)")"
+slot drop pat >/dev/null
+slot take victor >/dev/null
+rm -rf "$WORK/crux-pr"
+slot drop victor >/dev/null
+
+# Whoever holds the slot, on whichever runner, keeps it until it drops it or
+# dies: nothing is cleared by guessing.
+reset
 RUNNER_NAME=crux-two slot take yvonne >/dev/null
 expect "a holder on another runner is refused" refused \
   "$(status "$(RUNNER_NAME=crux slot take zelda)")"
+expect "a holder on the same runner is refused too" refused \
+  "$(status "$(RUNNER_NAME=crux-two slot take bea)")"
 expect "a person's build is refused" refused "$(status "$(slot take abe)")"
-cleared="$(RUNNER_NAME=crux-two slot take bea)"
-expect "a holder on this runner is cleared" ok "$(status "$cleared")"
-contains "naming whose hold it cleared" "'yvonne' left on this runner" "$cleared"
-slot drop bea >/dev/null
-slot take cyd >/dev/null
-expect "a runner never clears a person's build" refused \
-  "$(status "$(RUNNER_NAME=crux-two slot take dot)")"
-slot drop cyd >/dev/null
+slot drop yvonne >/dev/null
+
+# THE OTHER CI USER'S NOTES are read, never written, and read as untrusted
+# text: crux's pull request runners run as a user of their own, and the
+# trusted job's log is public.
+reset
+other="$WORK/domicile-sandbox"
+mkdir -p "$other"
+echo "a secret the trusted user can read" >"$WORK/secret"
+slot take victor >/dev/null
+printf 'pr 12 build\n' >"$other/slot.waiting.one"
+wanted="$(slot wanted victor)"
+expect "another user's waiter makes the slot wanted" ok "$(status "$wanted")"
+contains "and is named" "'pr 12 build'" "$wanted"
+rm -f "$other/slot.waiting.one"
+ln -s "$WORK/secret" "$other/slot.waiting.link"
+wanted="$(slot wanted victor)"
+case "$wanted" in (*secret*) r=printed ;; (*) r=not ;; esac
+expect "a note that is a link is never read" not "$r"
+rm -f "$other/slot.waiting.link"
+printf 'pr \033]8;;evil\033\\ 13\n' >"$other/slot.waiting.esc"
+wanted="$(slot wanted victor)"
+case "$wanted" in (*$'\033'*) r=escape ;; (*) r=clean ;; esac
+expect "control characters in another user's note are dropped" clean "$r"
+rm -f "$other/slot.waiting.esc"
+mkfifo "$other/slot.waiting.fifo"
+if timeout 10 "$SLOT_SH" wanted victor >/dev/null 2>&1 || [ $? -ne 124 ]; then r=returned; else r=hung; fi
+expect "a note that is a FIFO never blocks the reader" returned "$r"
+rm -f "$other/slot.waiting.fifo"
+printf 'pr 18 build\n' >"$other/slot.waiting.future"
+touch -d '+10 years' "$other/slot.waiting.future"
+expect "a waiter's note from the future is not a waiter" refused "$(status "$(slot wanted victor)")"
+rm -f "$other/slot.waiting.future"
+printf '%s\n' '##[set-output name=superseded;]true ::error::x' >"$other/slot.waiting.cmd"
+wanted="$(slot wanted victor)"
+case "$wanted" in (*'#'* | *'['* | *']'* | *::*) r=command ;; (*) r=plain ;; esac
+expect "a note can't carry a workflow command into the log" plain "$r"
+rm -f "$other/slot.waiting.cmd"
+echo "SECRET-IN-CWD" >"$WORK/secretfile"
+printf 'pr 21 build\n' >"$other/slot.waiting.a
+secretfile"
+wanted="$(cd "$WORK" && slot wanted victor)"
+case "$wanted" in (*SECRET*) r=read ;; (*) r=not ;; esac
+expect "a note's name with a newline never names a file outside" not "$r"
+rm -f "$other"/slot.waiting.a*
+printf 'impostor\n9999999999\n' >"$other/slot.holder"
+contains "a holder note from the future never names itself the holder" "victor" "$(slot who)"
+rm -f "$other/slot.holder"
+rm -rf "$other"
+slot drop victor >/dev/null
 
 # A tree can carry the series with a cold out/Release, and a cold build without
 # the slot runs out of memory. Only a build of these exact inputs is warm.

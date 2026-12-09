@@ -44,9 +44,9 @@ contains() {
 # workflow asks for `crux`.
 CRUX_WORKFLOW=".github/workflows/engine.yml"
 HOSTED_WORKFLOW=".github/workflows/cargo-test.yml"
-grep -q 'self-hosted, *crux' "$ROOT/$CRUX_WORKFLOW" ||
+grep -qE 'self-hosted"?, *"?crux' "$ROOT/$CRUX_WORKFLOW" ||
   { echo "fixture is stale: $CRUX_WORKFLOW no longer runs on crux" >&2; exit 1; }
-! grep -q 'self-hosted, *crux' "$ROOT/$HOSTED_WORKFLOW" ||
+! grep -qE 'self-hosted"?, *"?crux' "$ROOT/$HOSTED_WORKFLOW" ||
   { echo "fixture is stale: $HOSTED_WORKFLOW now runs on crux" >&2; exit 1; }
 
 REPO="cprussin/domicile"

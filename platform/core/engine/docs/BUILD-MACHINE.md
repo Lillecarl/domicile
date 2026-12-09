@@ -47,8 +47,42 @@ the scripts. So no job there holds a secret or a token that writes.
   `GITHUB_TOKEN` reads, except the build job's: it cancels its own run and
   posts its progress as a commit status.
 
-This is the first step of isolating crux; the rest runs each pull request in
-its own clone of a tree, as a user that can reach nothing else.
+## Pull requests run in a sandbox
+
+The trusted runners, `crux`, `crux-two` and `crux-light`, run as the person
+and build the trees main releases from. They take only main's own runs. Every
+other run, every pull request above all, goes to `crux-pr`: two ephemeral
+runners that run as `domicile-sandbox`, a user that can write nothing under
+`/build` but its own directories (cprussin/dotfiles:
+`config/machines/crux/domicile-ci.nix` and `domicile-sandbox.nix`).
+
+- Each crux job's `runs-on:` and `engine.yml`'s `CRUX_SANDBOX` make the same
+  test: a run on `main` that is not a pull request is trusted.
+  `tools/testing/ci-workflows/tests/expressions-stay-out-of-code.ts` allows
+  `runs-on:` only that test.
+- A sandboxed engine build takes no tree and no tree lock. It asks
+  `domicile-sandbox clone <pin>` for its pull request's own ZFS clone of main's
+  newest build at that pin, which the helper mounts over the tree's path inside
+  that runner alone. Later pushes build on the same clone.
+- A trusted main build calls `domicile-sandbox snapshot <tree>` once it has
+  built, so clones start from main.
+- The sandbox reads main's compiler cache and never writes it.
+- The compile slot and the render node lock are `flock` on root-made files in
+  `/build/locks`, shared by both users. Each user keeps its notes (who holds a
+  lock, who waits) in `/build/locks/<user>`, and reads the other's as
+  untrusted text. See `.github/scripts/crux-lock-lib.sh`.
+- Pull requests wait for main: main never steps aside for a pull request's
+  waiting note, and a sandboxed compile steps aside for any of main's. Pull
+  requests queue in their own concurrency group, so main never waits in line
+  behind them.
+- Clones start from a snapshot main's engine build takes after compiling. A
+  fresh crux has none until main's first build. Root can take one by hand of
+  a built tree no job holds (the helper only counts names of exactly this
+  form):
+
+  ```sh
+  zfs snapshot -o domicile:pin="$(cat /build/trees/tree-0/.domicile-synced-pin)" "tank-fast/chromium/tree-0@ci-$(date -u +%Y%m%dT%H%M%SZ)"
+  ```
 
 ## Toolchain shell
 

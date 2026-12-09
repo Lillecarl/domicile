@@ -32,11 +32,11 @@ TOGETHER="webview-framing shell-local-network webview-content-script extension-i
 # records its start and end.
 . "$ROOT/platform/core/engine/tests/stand-ins/engine-checks.sh"
 stand_in_engine_checks "$WORK/repo"
-export DOMICILE_RENDER_NODE_LOCK="$WORK/card" DOMICILE_RENDER_NODE_NOISE="$WORK/noise"
+export DOMICILE_RENDER_NODE_LOCK="$WORK/card"
 cat >"$WORK/repo/stand-in.sh" <<STUB
 #!/usr/bin/env bash
 date +%s.%N >"$WORK/\$1.start"
-cat "$WORK"/noise/*/owner >"$WORK/\$1.noise" 2>/dev/null
+cat "$WORK"/*/card.noise.* >"$WORK/\$1.noise" 2>/dev/null
 case "\$1" in (guard-webview-*|guard-windows-state|guard-shell-local-network|guard-extension-installer|guard-extension-in-private|guard-extension-tray|guard-extension-menu|guard-extension-commands|guard-extension-page|guard-extension-open-popup|guard-extension-side-panel) sleep 1 ;; esac
 [ "\${FAIL:-}" = "\$1" ] && { echo "\$1 broke"; exit 1; }
 date +%s.%N >"$WORK/\$1.end"

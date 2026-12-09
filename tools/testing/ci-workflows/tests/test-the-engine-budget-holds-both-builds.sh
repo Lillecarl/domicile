@@ -66,7 +66,7 @@ crux=0
 for workflow in "$WORKFLOWS"/*.yml; do
   name="$(basename "$workflow")"
 # Selected by runner, not filename, as test-engine-concurrency.sh does.
-  grep -q 'self-hosted, *crux' "$workflow" || continue
+  grep -qE 'self-hosted"?, *"?crux' "$workflow" || continue
   crux=$((crux + 1))
 
   if [ -n "$(declared "$workflow")" ]; then
@@ -77,7 +77,7 @@ for workflow in "$WORKFLOWS"/*.yml; do
   fi
 done
 
-if [ "$crux" -ge 2 ]; then
+if [ "$crux" -ge 7 ]; then
   ok "the crux workflows were found at all ($crux of them)"
 else
   fail "the crux workflows were found at all" \

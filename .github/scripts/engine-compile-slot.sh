@@ -20,9 +20,12 @@
 # - `take` waits up to DOMICILE_COMPILE_SLOT_WAIT seconds (default 30 minutes),
 #   then fails. engine.yml waits longer to outlast a cold repin
 #   (tools/testing/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh).
-# - Age never frees the slot: a cold build can take five hours.
-# - A runner clears a slot left by an earlier job on itself, since it runs one
-#   job at a time. A person's build records no runner and is never cleared.
+# - Age never frees the slot: a cold build can take five hours. Death does: the
+#   slot is a flock (crux-lock-lib.sh), so a job that dies, or a runner unit
+#   that stops, lets go of it without anybody clearing anything.
+# - The pull request runners run as a user of their own, and share the slot
+#   with the trusted ones through crux-lock-lib.sh: each user writes notes
+#   only in its own directory and reads the other's as untrusted text.
 # - Waiters refresh a note beside the slot each poll. `wanted` reports fresh
 #   notes from others, and `yield` drops the slot and waits until a waiter
 #   takes it. The long production build uses this to let PR builds through.
@@ -44,13 +47,13 @@ action="${1:-}"
 owner="${2:-}"
 [ -n "$action" ] || usage
 
-# Under /build, because `PrivateTmp` gives each runner unit its own /tmp.
-# Override for tests.
-LOCK="${DOMICILE_COMPILE_SLOT:-/build/.domicile-compile-slot}"
-# Beside the slot, because a drop removes the slot and the notes must survive.
-WAITING="$LOCK.waiting"
-
+# A file root made, shared by both CI users (see crux-lock-lib.sh). Override
+# for tests.
+LOCK="${DOMICILE_COMPILE_SLOT:-/build/locks/compile-slot}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=crux-lock-lib.sh
+. "$HERE/crux-lock-lib.sh"
+
 built_stamp() { echo "${DOMICILE_BUILT_STAMP:-$(dirname "$owner")/.domicile-built}"; }
 # The series stamp names the commit the apply made, so a re-apply whose build
 # died is not warm.
@@ -62,9 +65,9 @@ build_identity() {
 
 age() {
   local since now secs
-  since="$(cat "$LOCK/since" 2>/dev/null || true)"
+  since="$(lock_since)"
   case "$since" in
-    (*[!0-9]*|'') echo "unknown age (no readable timestamp in it)"; return ;;
+    (*[!0-9]*|'') echo "unknown age (no readable timestamp)"; return ;;
   esac
   now="$(date +%s)"
   secs=$((now - since))
@@ -76,44 +79,57 @@ age() {
   fi
 }
 
-holder() {
-  cat "$LOCK/owner" 2>/dev/null || echo "someone who did not write their name in it"
-}
-
 # A waiter's note, named by a hash because an owner name is free text.
-note() { echo "$WAITING/$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"; }
+note() { echo "$MINE/$LOCK_NAME.waiting.$(key "$1")"; }
 
 # Print the owner of each fresh note, other than <owner>'s, that outranks this
-# holder. A note's second line is its rank. A note with no rank outranks every
-# holder, and a holder with no rank counts every note.
+# holder -- every user's notes, read as untrusted text. A note's second line is
+# its rank. A note with no rank outranks every holder, and a holder with no
+# rank counts every note. On the sandbox, any note of main's (another user's)
+# outranks every holder whatever its rank: pull requests wait for main.
 waiters() {
-  [ -d "$WAITING" ] || return 0
-  find "$WAITING" -type f ! -name '*.tmp' -newermt "-${DOMICILE_COMPILE_SLOT_FRESH:-60} seconds" |
-    while IFS= read -r waiter; do
-      [ "$waiter" != "$(note "$1")" ] || continue
-      rank="$(sed -n 2p "$waiter")"
-      [ -z "${DOMICILE_COMPILE_SLOT_RANK:-}" ] || [ -z "$rank" ] ||
-        [ "$rank" -gt "$DOMICILE_COMPILE_SLOT_RANK" ] || continue
-      sed -n 1p "$waiter"
-    done
+  local dir waiter rank who main
+  while IFS= read -r dir; do
+    # On the sandbox, main's waiters outrank every pull request's.
+    main=""
+    [ "$(stat -c %u "$dir")" = "${DOMICILE_LOCK_UID:-$(id -u)}" ] || main=1
+    fresh_notes "$dir" "$LOCK_NAME.waiting" "${DOMICILE_COMPILE_SLOT_FRESH:-60}" |
+      while IFS= read -r waiter; do
+        [ "$waiter" != "$(note "$1")" ] || continue
+        who="$(note_read "$waiter" 2)"
+        rank="$(printf '%s\n' "$who" | sed -n 2p)"
+        case "$rank" in (*[!0-9]*) rank="" ;; esac
+        [ -n "$main" ] || [ -z "${DOMICILE_COMPILE_SLOT_RANK:-}" ] || [ -z "$rank" ] ||
+          [ "$rank" -gt "$DOMICILE_COMPILE_SLOT_RANK" ] || continue
+        printf '%s\n' "$who" | sed -n 1p
+      done
+  done < <(yield_dirs)
+}
+
+# Whether main (another user's notes, so only ever seen on the sandbox) is
+# waiting: a pull request then leaves a free slot to it.
+main_waiting() {
+  local dir
+  while IFS= read -r dir; do
+    [ "$(stat -c %u "$dir")" != "${DOMICILE_LOCK_UID:-$(id -u)}" ] || continue
+    [ -z "$(fresh_notes "$dir" "$LOCK_NAME.waiting" "${DOMICILE_COMPILE_SLOT_FRESH:-60}")" ] || return 0
+  done < <(yield_dirs)
+  return 1
 }
 
 case "$action" in
   take)
     [ -n "$owner" ] || usage
+    lock_ready || exit 1
     wait_for="${DOMICILE_COMPILE_SLOT_WAIT:-1800}"
     started="$(date +%s)"
     took=""
     asked=0
-    holder_asked=0
-    mkdir -p "$WAITING"
     waiting="$(note "$owner")"
     trap 'rm -f "$waiting" "$waiting.tmp"' EXIT
     while :; do
-      # Stop waiting if the run is superseded. The check exits 0 for wanted,
-      # 1 for not wanted, and anything else for unknown, which keeps waiting.
-      # Checked before the first take too, since engine.yml may have queued
-      # this run for a long time already.
+      # A run whose commit was replaced stops waiting. Exit 1 means no longer
+      # wanted; anything else is a failed check, and the run carries on.
       if [ -n "${DOMICILE_COMPILE_SLOT_STILL_WANTED:-}" ] &&
          [ $(($(date +%s) - asked)) -ge "${DOMICILE_COMPILE_SLOT_RECHECK:-60}" ]; then
         asked="$(date +%s)"
@@ -128,33 +144,11 @@ case "$action" in
           *) echo "could not ask whether this run is still wanted, so it carries on: $why" ;;
         esac
       fi
-      mkdir "$LOCK" 2>/dev/null && { took=1; break; }
-      if [ -n "${RUNNER_NAME:-}" ] &&
-         [ "$(cat "$LOCK/runner" 2>/dev/null)" = "$RUNNER_NAME" ]; then
-        echo "cleared the compile slot '$(holder)' left on this runner ($RUNNER_NAME), which runs one job at a time"
-        rm -rf "$LOCK"
-        continue
-      fi
-      # Clear the slot if the holder's run is over on any runner, since a
-      # runner shut down mid-build never drops it. Only a definite yes clears
-      # it, so a run still in progress keeps it.
-      if [ -n "${DOMICILE_COMPILE_SLOT_HOLDER_DONE:-}" ] &&
-         [ $(($(date +%s) - holder_asked)) -ge "${DOMICILE_COMPILE_SLOT_RECHECK:-60}" ]; then
-        holder_asked="$(date +%s)"
-        gone_holder="$(holder)"
-        if why="$(HOLDER="$gone_holder" sh -c "$DOMICILE_COMPILE_SLOT_HOLDER_DONE" 2>&1)"; then
-          echo "::warning::cleared the compile slot '$gone_holder' held, because its run is over: $why"
-          rm -rf "$LOCK"
-          continue
-        fi
-      fi
+      if ! main_waiting && lock_try "$owner"; then took=1; break; fi
       [ $(($(date +%s) - started)) -lt "$wait_for" ] || break
-      # Write and rename, so a holder never reads a partial note. A note
-      # missing its rank would outrank everyone.
       printf '%s\n' "$owner" ${DOMICILE_COMPILE_SLOT_RANK:+"$DOMICILE_COMPILE_SLOT_RANK"} >"$waiting.tmp"
       mv "$waiting.tmp" "$waiting"
-      # Announce each new holder, so the log shows when the slot changes hands.
-      now_held="$(holder)"
+      now_held="$(lock_holder)"
       [ "$now_held" = "${announced:-}" ] || {
         echo "waiting up to ${wait_for}s for '$now_held' to finish compiling"
         announced="$now_held"
@@ -162,75 +156,58 @@ case "$action" in
       sleep "${DOMICILE_COMPILE_SLOT_POLL:-10}"
     done
     if [ -n "$took" ]; then
-      echo "$owner" >"$LOCK/owner"
-      echo "${RUNNER_NAME:-}" >"$LOCK/runner"
-      date +%s >"$LOCK/since"
-      date -Is >"$LOCK/since-human"
       echo "took the compile slot as '$owner'"
       exit 0
     fi
     {
-      echo "::error::'$(holder)' is still compiling Chromium here ($(age)); waited ${wait_for}s, so this run will not start a second one"
-      echo "The slot is at $LOCK, taken $(cat "$LOCK/since-human" 2>/dev/null || echo 'at an unrecorded time')."
+      echo "::error::'$(lock_holder)' is still compiling Chromium here ($(age)); waited ${wait_for}s, so this run will not start a second one"
       echo
       echo "This machine has 62G and no swap. Two cold Chromium builds in it is"
       echo "an OOM kill, and this machine is also the house's DNS."
       echo
-      echo "Once that build is done, re-run this job."
-      echo
-      echo "If the holder is a run that died, its runner clears this the next"
-      echo "time it takes the slot. Anything else only a person can clear:"
-      echo
-      echo "  rm -rf $LOCK"
+      echo "Once that build is done, re-run this job. The slot frees itself when"
+      echo "its holder's job ends, however it ends."
     } >&2
     exit 1
     ;;
-
   drop)
     [ -n "$owner" ] || usage
-    # Idempotent: the `if: always()` step also runs when the slot was never
-    # taken.
-    [ -d "$LOCK" ] || { echo "no compile slot to drop"; exit 0; }
-    held="$(holder)"
-    if [ "$held" != "$owner" ]; then
-      # Removing another owner's slot would let a second compile start.
-      echo "left the compile slot alone: it belongs to '$held', not to '$owner'"
-      exit 0
+    if lock_release "$owner"; then
+      echo "dropped the compile slot"
+    else
+      if [ -e "$LOCK" ] && lock_held; then
+        echo "left the compile slot alone: it belongs to '$(lock_holder)', not to '$owner'"
+      else
+        echo "no compile slot to drop"
+      fi
     fi
-    rm -rf "$LOCK"
-    echo "dropped the compile slot"
     ;;
-
   wanted)
     [ -n "$owner" ] || usage
     others="$(waiters "$owner")"
     [ -n "$others" ] || { echo "nobody is waiting for the compile slot"; exit 1; }
     printf '%s\n' "$others" | sed "s/.*/waiting for the compile slot: '&'/"
     ;;
-
   yield)
     [ -n "$owner" ] || usage
-    if [ ! -d "$LOCK" ] || [ "$(holder)" != "$owner" ]; then
+    if ! lock_mine "$owner"; then
       echo "::error::'$owner' cannot yield a compile slot it does not hold" >&2
       exit 1
     fi
-    rm -rf "$LOCK"
-    # Wait until a waiter takes it, so the caller's next `take` does not win
-    # it straight back. If the waiters leave, the slot stays free.
-    while [ ! -d "$LOCK" ] && [ -n "$(waiters "$owner")" ]; do
+    lock_release "$owner"
+    # Wait until a waiter takes it, or nobody wants it any more.
+    while ! lock_held && [ -n "$(waiters "$owner")" ]; do
       sleep "${DOMICILE_COMPILE_SLOT_POLL:-10}"
     done
     echo "yielded the compile slot"
     ;;
-
   who)
-    if [ -d "$LOCK" ]; then
-      echo "Chromium is being compiled here by '$(holder)' ($(age))"
+    if [ -e "$LOCK" ] && lock_held; then
+      echo "Chromium is being compiled here by '$(lock_holder)' ($(age))"
     else
       echo "nobody is compiling here"
     fi
     ;;
-
   warm)
     [ -n "$owner" ] || usage
     warm=false
@@ -238,11 +215,9 @@ case "$action" in
       [ "$(cat "$(built_stamp)" 2>/dev/null)" = "$(build_identity)" ] && warm=true
     echo "warm=$warm" >>"${GITHUB_OUTPUT:-/dev/stdout}"
     ;;
-
   built)
     [ -n "$owner" ] || usage
     build_identity >"$(built_stamp)"
     ;;
-
   *) usage ;;
 esac

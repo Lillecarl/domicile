@@ -54,10 +54,10 @@ concurrency_of() { # job lines
 echo "the plan"
 plan="$(job plan)"
 has "engine.yml has a plan job" '^  plan:' "$plan"
-has "on crux, where the trees are" 'runs-on: \[self-hosted, crux\]' "$plan"
+has "on crux where the trees are, or off it for the sandbox" 'runs-on: \$\{\{ \(github\.ref == '"'"'refs/heads/main'"'"' && contains\(fromJSON\('"'"'\["push", "schedule", "workflow_dispatch"\]'"'"'\), github\.event_name\)\) && fromJSON\('"'"'\["self-hosted", "crux"\]'"'"'\) \|\| '"'"'ubuntu-latest'"'"' \}\}' "$plan"
 has "that asks the pool whether this run compiles" 'engine-tree-pool\.sh compiles ' "$plan"
-has "and hands the answer on" 'compile: \$\{\{ steps\.[a-z]+\.outputs\.compile \}\}' "$plan"
-has "with whether that compile is cold" 'cold: \$\{\{ steps\.[a-z]+\.outputs\.cold \}\}' "$plan"
+has "and hands the answer on" 'compile: \$\{\{ steps\.pool\.outputs\.compile \|\| steps\.sandbox\.outputs\.compile \}\}' "$plan"
+has "with whether that compile is cold" 'cold: \$\{\{ steps\.pool\.outputs\.cold \|\| steps\.sandbox\.outputs\.cold \}\}' "$plan"
 lacks "without taking a tree" 'engine-tree-pool\.sh pick|engine-tree-lock\.sh take' "$plan"
 
 echo "the build job"

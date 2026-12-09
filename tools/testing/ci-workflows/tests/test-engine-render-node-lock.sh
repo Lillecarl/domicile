@@ -9,9 +9,8 @@
 #   every overlap into a red check.
 # - **Give up after a bound**, so a wait cannot hold a runner until GitHub's
 #   timeout.
-# - **Clear a stale lock.** `pinned-engine.yml` cancels superseded runs, which
-#   leaks locks. The tree lock does not do this because a wrong guess there
-#   resets a tree mid-build; here it only costs a re-run.
+# - **Not leak.** `pinned-engine.yml` cancels superseded runs. The lock is a
+#   flock (crux-lock-lib.sh), so a holder that dies lets go of it.
 # - **Drop only its own lock.** The drop runs in an `if: always()` step, also
 #   reached by runs that never took the lock.
 set -u
@@ -21,10 +20,15 @@ LOCK_SH="$ROOT/.github/scripts/engine-render-node-lock.sh"
 [ -x "$LOCK_SH" ] || { echo "no $LOCK_SH" >&2; exit 1; }
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-
 export DOMICILE_RENDER_NODE_LOCK="$WORK/lock"
-export DOMICILE_RENDER_NODE_NOISE="$WORK/noise"
+# This user's notes (crux-lock-lib.sh): the holder note and the noise.
+ME_DIR="$WORK/$(id -un)"
+# Each registration is a file, $ME_DIR/lock.noise.<id>, holding its owner.
+export NOISE_GLOB="$ME_DIR/lock.noise."
+owner_now() { sed -n 1p "$ME_DIR/lock.holder" 2>/dev/null; }
+held() { flock -n "$WORK/lock" true 2>/dev/null && echo free || echo held; }
+# Ends every hold this test left, as a job's end would.
+trap 'for h in "$ME_DIR"/lock.held.*; do [ -e "$h" ] && kill "$(cat "$h")" 2>/dev/null; done; rm -rf "$WORK"' EXIT
 export DOMICILE_RENDER_NODE_POLL=1
 
 FAILED=0
@@ -64,7 +68,7 @@ r="$(run take engine-run-1)"
 expect "taking a free render node succeeds" 0 "$(status_of "$r")"
 contains "and says who took it" "engine-run-1" "$(output_of "$r")"
 expect "and the lock records its owner" "engine-run-1" \
-  "$(cat "$WORK/lock/owner" 2>/dev/null)"
+  "$(owner_now)"
 
 r="$(run who)"
 contains "who names the holder" "engine-run-1" "$(output_of "$r")"
@@ -76,9 +80,9 @@ contains "who names the holder" "engine-run-1" "$(output_of "$r")"
 r="$(DOMICILE_RENDER_NODE_MAX_WAIT=0 run take engine-run-2)"
 expect "a held render node is not taken from under its owner" 1 "$(status_of "$r")"
 contains "and the failure names who has it" "engine-run-1" "$(output_of "$r")"
-contains "and says how to clear it by hand" "rm -rf" "$(output_of "$r")"
+contains "and says it frees itself when its holder ends" "frees itself" "$(output_of "$r")"
 expect "and the owner is unchanged" "engine-run-1" \
-  "$(cat "$WORK/lock/owner" 2>/dev/null)"
+  "$(owner_now)"
 
 # --- a drop that is not the holder's -----------------------------------------
 
@@ -88,17 +92,13 @@ r="$(run drop engine-run-2)"
 expect "a non-owner's drop is not an error" 0 "$(status_of "$r")"
 contains "and it says whose the lock is" "engine-run-1" "$(output_of "$r")"
 expect "and it leaves the lock alone" "engine-run-1" \
-  "$(cat "$WORK/lock/owner" 2>/dev/null)"
+  "$(owner_now)"
 
 # --- the owner's drop --------------------------------------------------------
 
 r="$(run drop engine-run-1)"
 expect "the owner's drop succeeds" 0 "$(status_of "$r")"
-if [ -d "$WORK/lock" ]; then
-  fail "the owner's drop clears the lock" "$WORK/lock is still there"
-else
-  ok "the owner's drop clears the lock"
-fi
+expect "the owner's drop clears the lock" free "$(held)"
 
 r="$(run drop engine-run-1)"
 expect "dropping a lock nobody holds is not an error" 0 "$(status_of "$r")"
@@ -108,39 +108,13 @@ contains "who says so when the card is free" "nobody" "$(output_of "$r")"
 
 # --- a lock nothing is coming back for ---------------------------------------
 
-# A canceled run leaves its lock behind. Clearing it wrongly costs a re-run,
-# not a build from two trees, so this lock clears stale entries.
+# A canceled run's processes end with its job, and so does its hold.
 "$LOCK_SH" take engine-that-was-canceled >/dev/null 2>&1
-r="$(DOMICILE_RENDER_NODE_STALE_AFTER=0 run take engine-run-3)"
-expect "a lock older than any guard could hold it is taken" 0 "$(status_of "$r")"
-contains "and taking it is said out loud" "::warning::" "$(output_of "$r")"
-contains "and the warning names who left it" "engine-that-was-canceled" \
-  "$(output_of "$r")"
-expect "and the new owner has it" "engine-run-3" \
-  "$(cat "$WORK/lock/owner" 2>/dev/null)"
-
-# A take steals at most once. A refusal after a steal is a real holder, and
-# retrying in a loop would favor whoever asks most often.
+kill "$(cat "$ME_DIR"/lock.held.*)"
+r="$(DOMICILE_RENDER_NODE_MAX_WAIT=10 run take engine-run-3)"
+expect "a lock whose holder died is taken" 0 "$(status_of "$r")"
+expect "and the new owner has it" "engine-run-3" "$(owner_now)"
 "$LOCK_SH" drop engine-run-3 >/dev/null 2>&1
-
-# --- a timestamp that cannot be read -----------------------------------------
-
-# A future timestamp means the clock moved, and a missing one means another
-# writer. Neither proves abandonment, so neither is stolen.
-"$LOCK_SH" take engine-run-4 >/dev/null 2>&1
-echo "not-a-number" >"$WORK/lock/since"
-r="$(DOMICILE_RENDER_NODE_STALE_AFTER=0 DOMICILE_RENDER_NODE_MAX_WAIT=0 run take engine-run-5)"
-expect "a lock with an unreadable age is not stolen" 1 "$(status_of "$r")"
-expect "and its owner keeps it" "engine-run-4" \
-  "$(cat "$WORK/lock/owner" 2>/dev/null)"
-
-date -d '+1 hour' +%s >"$WORK/lock/since" 2>/dev/null ||
-  echo $(($(date +%s) + 3600)) >"$WORK/lock/since"
-r="$(DOMICILE_RENDER_NODE_STALE_AFTER=0 DOMICILE_RENDER_NODE_MAX_WAIT=0 run take engine-run-6)"
-expect "a lock timestamped in the future is not stolen" 1 "$(status_of "$r")"
-expect "and its owner keeps it too" "engine-run-4" \
-  "$(cat "$WORK/lock/owner" 2>/dev/null)"
-rm -rf "$WORK/lock"
 
 # --- a quiet machine ---------------------------------------------------------
 
@@ -148,7 +122,7 @@ rm -rf "$WORK/lock"
 # roughly doubled measured latency. Compiles and guards register as noise with
 # `noisy`, and `quiet` takes the card only when there is no noise.
 noise_count() {
-  find "$WORK/noise" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' '
+  find "$ME_DIR" -mindepth 1 -maxdepth 1 -name 'lock.noise.*' 2>/dev/null | wc -l | tr -d ' '
 }
 until_noise() { # up to 5s for a registration to appear
   local n=0
@@ -157,7 +131,7 @@ until_noise() { # up to 5s for a registration to appear
   done
 }
 
-r="$(run noisy build-1 -- sh -c 'cat "$DOMICILE_RENDER_NODE_NOISE"/*/owner; exit 3')"
+r="$(run noisy build-1 -- sh -c 'cat "$NOISE_GLOB"*; exit 3')"
 expect "noise runs its command and hands back its status" 3 "$(status_of "$r")"
 contains "and the command runs registered under its owner" "build-1" "$(output_of "$r")"
 expect "and the registration goes when the command does" 0 "$(noise_count)"
@@ -165,7 +139,7 @@ expect "and the registration goes when the command does" 0 "$(noise_count)"
 r="$(run quiet latency-1)"
 expect "a quiet machine's card is taken" 0 "$(status_of "$r")"
 expect "and held by the measurement" "latency-1" \
-  "$(cat "$WORK/lock/owner" 2>/dev/null)"
+  "$(owner_now)"
 
 # Noise does not start during a measurement.
 r="$(DOMICILE_RENDER_NODE_MAX_WAIT=0 run noisy build-2 -- touch "$WORK/build-2-ran")"
@@ -209,11 +183,7 @@ r="$(DOMICILE_RENDER_NODE_NOISE_STALE=2 DOMICILE_RENDER_NODE_QUIET_WAIT=0 \
 expect "no measurement is taken beside noise" 77 "$(status_of "$r")"
 contains "and it says it did not run" "SKIP:" "$(output_of "$r")"
 contains "and names the noise" "build-4" "$(output_of "$r")"
-if [ -d "$WORK/lock" ]; then
-  fail "and it leaves the card free" "held by $(cat "$WORK/lock/owner" 2>/dev/null)"
-else
-  ok "and it leaves the card free"
-fi
+expect "and it leaves the card free" free "$(held)"
 
 r="$(DOMICILE_RENDER_NODE_NOISE_STALE=2 DOMICILE_RENDER_NODE_QUIET_WAIT=30 \
   run quiet latency-3)"
@@ -261,9 +231,9 @@ wait "$noisy_pid"
 
 # A registration whose heartbeat stopped belongs to a killed run. Waiting on
 # it would turn every later measurement into a skip.
-mkdir -p "$WORK/noise/abandoned"
-echo "engine-run-that-was-killed" >"$WORK/noise/abandoned/owner"
-echo $(($(date +%s) - 3600)) >"$WORK/noise/abandoned/since"
+mkdir -p "$ME_DIR"
+echo "engine-run-that-was-killed" >"${NOISE_GLOB}abandoned"
+touch -d '1 hour ago' "${NOISE_GLOB}abandoned"
 r="$(DOMICILE_RENDER_NODE_QUIET_WAIT=0 run quiet latency-5)"
 expect "noise with no heartbeat does not hold off a measurement" 0 "$(status_of "$r")"
 contains "and clearing it is said out loud" "::warning::" "$(output_of "$r")"
@@ -284,6 +254,71 @@ while [ "$(noise_count)" -gt 0 ] && [ "$n" -lt 50 ]; do
 done
 expect "a killed wrapper's registration goes with it" 0 "$(noise_count)"
 kill "$(cat "$WORK/build-5-pid")" 2>/dev/null
+
+# --- the other CI user's notes ------------------------------------------------
+
+# crux's pull request runners run as a user of their own. Their noise counts,
+# their dead noise is left to them, and nothing of theirs is followed or
+# printed raw: the trusted job's log is public.
+other="$WORK/domicile-sandbox"
+mkdir -p "$other"
+echo "pr-12 build" >"$other/lock.noise.live"
+r="$(DOMICILE_RENDER_NODE_QUIET_WAIT=0 run quiet latency-7)"
+expect "another user's live noise holds off a measurement" 77 "$(status_of "$r")"
+contains "and is named" "pr-12 build" "$(output_of "$r")"
+rm -f "$other/lock.noise.live"
+echo "pr-13 build" >"$other/lock.noise.dead"
+touch -d '1 hour ago' "$other/lock.noise.dead"
+echo "a secret" >"$WORK/secret"
+ln -s "$WORK/secret" "$other/lock.noise.link"
+r="$(DOMICILE_RENDER_NODE_QUIET_WAIT=0 run quiet latency-8)"
+case "$(output_of "$r")" in (*secret*) v=printed ;; (*) v=not ;; esac
+expect "another user's noise that is a link is never read" not "$v"
+rm -f "$other/lock.noise.link"
+"$LOCK_SH" drop latency-8 >/dev/null 2>&1
+r="$(DOMICILE_RENDER_NODE_QUIET_WAIT=0 run quiet latency-9)"
+expect "another user's dead noise does not hold off a measurement" 0 "$(status_of "$r")"
+expect "and is left for that user to clear" yes "$([ -f "$other/lock.noise.dead" ] && echo yes || echo no)"
+"$LOCK_SH" drop latency-9 >/dev/null 2>&1
+rm -f "$other/lock.noise.dead"
+
+# A note another user dates in the future is dead: it must not hold every
+# measurement off for good.
+echo "pr-14 build" >"$other/lock.noise.future"
+touch -d '+10 years' "$other/lock.noise.future"
+r="$(DOMICILE_RENDER_NODE_QUIET_WAIT=0 run quiet latency-10)"
+expect "another user's noise from the future does not count" 0 "$(status_of "$r")"
+"$LOCK_SH" drop latency-10 >/dev/null 2>&1
+rm -f "$other/lock.noise.future"
+echo "pr-17 latency" >"$other/lock.waiting.x"
+touch -d '+10 years' "$other/lock.waiting.x"
+"$LOCK_SH" take holder-12 >/dev/null 2>&1
+r="$("$LOCK_SH" wanted holder-12 2>&1)" && v=wanted || v=not
+expect "a waiter's note from the future is not a waiter" not "$v"
+"$LOCK_SH" drop holder-12 >/dev/null 2>&1
+rm -f "$other/lock.waiting.x"
+
+# Notes are files directly in a writer's directory. A directory inside it
+# could be swapped for a link between the listing and the read, so nothing
+# in one is read at all.
+mkdir -p "$other/lock.waiting" "$other/lock.noise"
+echo "pr-19 latency" >"$other/lock.waiting/x"
+echo "pr-20 build" >"$other/lock.noise/x"
+"$LOCK_SH" take holder-15 >/dev/null 2>&1
+r="$("$LOCK_SH" wanted holder-15 2>&1)" && v=wanted || v=not
+expect "a note inside a directory is not a waiter" not "$v"
+"$LOCK_SH" drop holder-15 >/dev/null 2>&1
+r="$(DOMICILE_RENDER_NODE_QUIET_WAIT=0 run quiet latency-16)"
+expect "nor noise" 0 "$(status_of "$r")"
+"$LOCK_SH" drop latency-16 >/dev/null 2>&1
+rm -rf "$other"
+
+# A sandbox runner keeps its notes where crux says, beside the lock.
+r="$(DOMICILE_LOCK_NOTES="$WORK/crux-pr" "$LOCK_SH" take holder-13 2>&1)"
+expect "DOMICILE_LOCK_NOTES is where this runner's notes go" yes "$([ -f "$WORK/crux-pr/lock.holder" ] && echo yes || echo no)"
+DOMICILE_LOCK_NOTES="$WORK/crux-pr" "$LOCK_SH" drop holder-13 >/dev/null 2>&1
+r="$(DOMICILE_LOCK_NOTES="$WORK/crux-pr/deeper" "$LOCK_SH" take holder-14 2>&1)" && v=took || v=refused
+expect "and only directly beside the lock, where the others look" refused "$v"
 
 if [ "$FAILED" -gt 0 ]; then
   echo "$FAILED failed"

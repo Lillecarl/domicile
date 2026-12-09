@@ -17,9 +17,12 @@
 # `pinned-engine.yml`'s guard; pixel comparisons do not need it.
 #
 # Unlike engine-tree-lock.sh, this waits instead of failing: the holder runs on
-# the other runner, so it can always finish. It also steals a lock older than
-# STALE_AFTER, because canceled runs leak it and a wrong steal costs only a
-# re-run.
+# another runner, so it can always finish. A canceled run does not leak it: the
+# lock is a flock (crux-lock-lib.sh), freed when its holder's job ends.
+#
+# The pull request runners run as a user of their own, and share the lock and
+# its notes with the trusted ones through crux-lock-lib.sh: each user writes
+# only in its own directory and reads the other's as untrusted text.
 set -u
 
 usage() {
@@ -32,124 +35,75 @@ action="${1:-}"
 owner="${2:-}"
 [ -n "$action" ] || usage
 
-# Under /build, because `PrivateTmp` gives each runner unit its own /tmp.
-# Override for tests.
-LOCK="${DOMICILE_RENDER_NODE_LOCK:-/build/.domicile-render-node-lock}"
+# A file root made, shared by both CI users (see crux-lock-lib.sh). Override
+# for tests.
+LOCK="${DOMICILE_RENDER_NODE_LOCK:-/build/locks/render-node}"
+# shellcheck source=crux-lock-lib.sh
+. "$(cd "$(dirname "$0")" && pwd)/crux-lock-lib.sh"
 
-# How long to wait for the lock, and the age at which it counts as abandoned.
-# The longest guarded step takes about 65s.
+# How long to wait for the lock. The longest guarded step takes about 65s.
 MAX_WAIT="${DOMICILE_RENDER_NODE_MAX_WAIT:-1200}"
-STALE_AFTER="${DOMICILE_RENDER_NODE_STALE_AFTER:-600}"
 
-# `noisy` registers a directory here and `quiet` waits until none are live.
-# Each registration refreshes a timestamp every NOISE_BEAT seconds and is dead
-# after NOISE_STALE without one. Not a pid, because the runner units may not
-# see each other's processes.
-NOISE="${DOMICILE_RENDER_NODE_NOISE:-/build/.domicile-noise}"
+# `noisy` registers a file in its writer's notes and `quiet` waits until no
+# writer has a live one. Each registration refreshes its mtime every
+# NOISE_BEAT seconds and is dead after NOISE_STALE without one. Not a pid,
+# because the runner units do not see each other's processes. A user clears
+# only its own dead registrations; another user's are just not counted.
 NOISE_BEAT="${DOMICILE_RENDER_NODE_NOISE_BEAT:-10}"
 NOISE_STALE="${DOMICILE_RENDER_NODE_NOISE_STALE:-120}"
+
 # How long a measurement waits for quiet before skipping.
 QUIET_WAIT="${DOMICILE_RENDER_NODE_QUIET_WAIT:-1800}"
 POLL="${DOMICILE_RENDER_NODE_POLL:-5}"
+
 # Each waiting measurement refreshes a note every poll, so a pausable build
 # (engine-yielding-build.sh) can check `wanted`. Notes older than FRESH seconds
 # are ignored, since a killed waiter cannot remove its note.
-WAITING="$LOCK.waiting"
 FRESH="${DOMICILE_RENDER_NODE_FRESH:-60}"
 
 now() { date +%s; }
 
 # A waiter's note, named by a hash because an owner name is free text.
-note() { echo "$WAITING/$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"; }
+note() { echo "$MINE/$LOCK_NAME.waiting.$(key "$1")"; }
 
-# Print the owner of each fresh note other than <owner>'s.
+# Print the owner of each fresh note other than <owner>'s, in yield_dirs.
 waiters() {
-  [ -d "$WAITING" ] || return 0
-  find "$WAITING" -type f -newermt "-$FRESH seconds" |
-    while IFS= read -r waiter; do
-      [ "$waiter" = "$(note "$1")" ] || cat "$waiter"
-    done
+  local dir waiter
+  while IFS= read -r dir; do
+    fresh_notes "$dir" "$LOCK_NAME.waiting" "$FRESH" |
+      while IFS= read -r waiter; do
+        [ "$waiter" = "$(note "$1")" ] || note_read "$waiter" 1
+      done
+  done < <(yield_dirs)
 }
 
-held_since() {
-  local since
-  since="$(cat "$LOCK/since" 2>/dev/null || true)"
-  case "$since" in
-    (''|*[!0-9]*) return 1 ;;
-  esac
-  printf '%s\n' "$since"
-}
-
-holder() {
-  cat "$LOCK/owner" 2>/dev/null || echo "someone who did not write their name in it"
-}
-
-# Seconds the lock has been held. Fails if unreadable or in the future, so a
-# clock change cannot trigger a steal.
-age_secs() {
-  local since secs
-  since="$(held_since)" || return 1
-  secs=$(($(now) - since))
-  [ "$secs" -ge 0 ] || return 1
-  printf '%s\n' "$secs"
-}
-
-claim() {
-  mkdir "$LOCK" 2>/dev/null || return 1
-  printf '%s\n' "$owner" >"$LOCK/owner"
-  now >"$LOCK/since"
-  date -Is >"$LOCK/since-human"
-}
-
-# Steal a lock older than any guard holds it, with a warning in case a guard
-# was still running. At most once per caller.
-steal_if_stale() {
-  local secs
-  [ "$stole" -eq 0 ] || return 1
-  secs="$(age_secs)" && [ "$secs" -ge "$STALE_AFTER" ] || return 1
-  echo "::warning::the render node lock has been held by '$(holder)' for ${secs}s, which is longer than any guard holds it; taking it"
-  echo "If a guard really was still running, its timings are now worth nothing and it should be re-run." >&2
-  rm -rf "$LOCK"
-  stole=1
-}
-
-# Whether the lock is held and not stale. An unreadable age counts as held.
-card_in_use() {
-  local secs
-  [ -d "$LOCK" ] || return 1
-  secs="$(age_secs)" || return 0
-  [ "$secs" -lt "$STALE_AFTER" ]
-}
-
-# Print the owner of each live noise registration. Removes stale ones, which
-# belong to killed runs.
+# Print who is registered as noisy, one per line, every user's. A
+# registration is a file, <lock>.noise.<id>, holding its owner, and is alive
+# while its heartbeat keeps its mtime within NOISE_STALE. Dead ones of this
+# writer's are cleared; another's, dead or dated in the future, are only left
+# out.
 live_noise() {
-  local reg since who
-  for reg in "$NOISE"/*; do
-    [ -d "$reg" ] || continue
-    who="$(cat "$reg/owner" 2>/dev/null || echo "someone who did not write their name in it")"
-    since="$(cat "$reg/since" 2>/dev/null || true)"
-    case "$since" in
-      (''|*[!0-9]*) ;;
-      (*)
-        if [ $(($(now) - since)) -ge "$NOISE_STALE" ]; then
-          echo "::warning::'$who' registered noise and has not said it is alive for $(($(now) - since))s; clearing $reg" >&2
-          rm -rf "$reg"
-          continue
-        fi
-        ;;
-    esac
-    printf '%s\n' "$who"
-  done
+  local dir reg who
+  while IFS= read -r reg; do
+    who="$(note_read "$reg" 1)"
+    echo "::warning::'${who:-someone}' registered noise and has not said it is alive for ${NOISE_STALE}s or more; clearing $reg" >&2
+    rm -f "$reg"
+  done < <(find "$MINE" -maxdepth 1 -type f -name "$LOCK_NAME.noise.*" ! -newermt "-$NOISE_STALE seconds" 2>/dev/null)
+  while IFS= read -r dir; do
+    while IFS= read -r reg; do
+      who="$(note_read "$reg" 1)"
+      printf '%s\n' "${who:-someone who did not write their name down}"
+    done < <(fresh_notes "$dir" "$LOCK_NAME.noise" "$NOISE_STALE")
+  done < <(note_dirs)
 }
 
 case "$action" in
   take)
     [ -n "$owner" ] || usage
+    lock_ready || exit 1
     waited=0
-    stole=0
     while :; do
-      if claim; then
+      if lock_try "$owner"; then
         if [ "$waited" -gt 0 ]; then
           echo "took the render node as '$owner' after ${waited}s"
         else
@@ -157,60 +111,43 @@ case "$action" in
         fi
         exit 0
       fi
-
-      steal_if_stale && continue
-
       if [ "$waited" -ge "$MAX_WAIT" ]; then
         {
-          echo "::error::the render node is still held by '$(holder)' after ${waited}s, so this step will not run beside it"
-          echo "The lock is at $LOCK, taken $(cat "$LOCK/since-human" 2>/dev/null || echo 'at an unrecorded time')."
+          echo "::error::the render node is still held by '$(lock_holder)' after ${waited}s, so this step will not run beside it"
           echo
-          echo "It exists because this machine now runs two jobs at once and one"
+          echo "It exists because this machine runs several jobs at once and one"
           echo "of the guards times what a keystroke costs to reach a pixel. A"
           echo "second job on the card is indistinguishable from the regression"
           echo "that guard is there to catch."
           echo
-          echo "Waiting this long means neither the holder finished nor the lock"
-          echo "aged past ${STALE_AFTER}s, which should not both be true. If nothing"
-          echo "is running on the machine, this clears it:"
-          echo
-          echo "  rm -rf $LOCK"
+          echo "The lock frees itself when its holder's job ends, so its holder"
+          echo "is still running."
         } >&2
         exit 1
       fi
-
       sleep 5
       waited=$((waited + 5))
     done
     ;;
-
-  # Take the lock once no noise is registered. Check, claim, then check again;
-  # `noisy` registers and then checks the lock, so whichever moves second sees
-  # the other. The lock is not held while waiting, or it could be held for a
-  # whole compile.
   quiet)
     [ -n "$owner" ] || usage
+    lock_ready || exit 1
     waited=0
-    stole=0
     said=""
-    mkdir -p "$WAITING"
     waiting="$(note "$owner")"
     trap 'rm -f "$waiting"' EXIT
     while :; do
       noise="$(live_noise)"
-      if [ -z "$noise" ]; then
-        if claim; then
-          noise="$(live_noise)"
-          if [ -z "$noise" ]; then
-            echo "took the render node as '$owner' after ${waited}s, with nothing else compiling or running guards here"
-            exit 0
-          fi
-          rm -rf "$LOCK"
-        else
-          steal_if_stale && continue
+      if [ -z "$noise" ] && lock_try "$owner"; then
+        # A compile may have registered between the look and the claim.
+        noise="$(live_noise)"
+        if [ -z "$noise" ]; then
+          echo "took the render node as '$owner' after ${waited}s, with nothing else compiling or running guards here"
+          exit 0
         fi
+        lock_release "$owner"
       fi
-      what="${noise:-the render node, held by '$(holder)'}"
+      what="${noise:-the render node, held by '$(lock_holder)'}"
       echo "$owner" >"$waiting"
       what="$(printf '%s\n' "$what" | paste -sd, - | sed 's/,/, /g')"
       [ "$what" = "$said" ] || {
@@ -230,83 +167,74 @@ case "$action" in
       waited=$((waited + POLL))
     done
     ;;
-
-  # Run the command registered as noise, once no measurement holds the lock.
-  # A heartbeat keeps the registration live and stops when this wrapper dies.
   noisy)
     [ -n "$owner" ] && [ "${3:-}" = "--" ] && [ "$#" -ge 4 ] || usage
     shift 3
-    mkdir -p "$NOISE" || exit 1
+    lock_ready || exit 1
     waited=0
     said=""
     while :; do
-      # Check before registering too, to avoid registering just to back off.
-      if ! card_in_use; then
-        staged="$(mktemp -d "$NOISE/.new.XXXXXX")" || exit 1
-        printf '%s\n' "$owner" >"$staged/owner"
-        now >"$staged/since"
-        reg="$NOISE/${staged##*/.new.}"
+      if ! lock_held; then
+        staged="$(mktemp "$MINE/.new.$LOCK_NAME.noise.XXXXXX")" || exit 1
+        printf '%s\n' "$owner" >"$staged"
+        reg="$MINE/$LOCK_NAME.noise.${staged##*/.new."$LOCK_NAME".noise.}"
         mv "$staged" "$reg" || exit 1
-        card_in_use || break
-        rm -rf "$reg"
+        # Registered first and looked again, so a measurement that took the
+        # card in between is seen.
+        lock_held || break
+        rm -f "$reg"
       fi
-      [ "$(holder)" = "$said" ] || {
-        said="$(holder)"
+      [ "$(lock_holder)" = "$said" ] || {
+        said="$(lock_holder)"
         echo "waiting up to ${MAX_WAIT}s for '$said' to finish with the render node before '$owner' starts"
       }
       if [ "$waited" -ge "$MAX_WAIT" ]; then
-        echo "::error::'$owner' will not start beside '$(holder)', which has held the render node for ${waited}s; the lock is at $LOCK" >&2
+        echo "::error::'$owner' will not start beside '$(lock_holder)', which has held the render node for ${waited}s" >&2
         exit 1
       fi
       sleep "$POLL"
       waited=$((waited + POLL))
     done
     me=$$
-    ( while kill -0 "$me" 2>/dev/null && [ -d "$reg" ]; do
-        now >"$reg/since"
+    ( while kill -0 "$me" 2>/dev/null && [ -f "$reg" ]; do
+        touch "$reg"
         sleep "$NOISE_BEAT"
       done
-      rm -rf "$reg"
+      rm -f "$reg"
     ) </dev/null >/dev/null 2>&1 &
     beat=$!
-    trap 'kill "$beat" 2>/dev/null; rm -rf "$reg"' EXIT
+    trap 'kill "$beat" 2>/dev/null; rm -f "$reg"' EXIT
     trap 'exit 143' TERM
     trap 'exit 130' INT
     "$@"
     exit
     ;;
-
   wanted)
     [ -n "$owner" ] || usage
     others="$(waiters "$owner")"
     [ -n "$others" ] || { echo "nobody is waiting for a quiet machine"; exit 1; }
     printf '%s\n' "$others" | sed "s/.*/waiting for a quiet machine: '&'/"
     ;;
-
   drop)
     [ -n "$owner" ] || usage
-    # Only drop our own lock. The `if: always()` step also runs when the take
-    # failed.
-    if [ ! -d "$LOCK" ]; then
-      echo "the render node was not locked"
-      exit 0
+    if lock_release "$owner"; then
+      echo "dropped the render node"
+    else
+      if [ -e "$LOCK" ] && lock_held; then
+        echo "the render node is '$(lock_holder)'s, not '$owner's; leaving it alone"
+      else
+        echo "the render node was not locked"
+      fi
     fi
-    mine="$(holder)"
-    if [ "$mine" != "$owner" ]; then
-      echo "the render node is '$mine's, not '$owner's; leaving it alone"
-      exit 0
-    fi
-    rm -rf "$LOCK"
-    echo "dropped the render node"
     ;;
-
   who)
-    if [ -d "$LOCK" ]; then
-      echo "$(holder) ($(age_secs || echo unknown)s)"
+    if [ -e "$LOCK" ] && lock_held; then
+      since="$(lock_since)"
+      case "$since" in ('' | *[!0-9]*) age=unknown ;; (*) age=$(($(now) - since)) ;; esac
+      echo "$(lock_holder) (${age}s)"
     else
       echo "nobody"
     fi
     ;;
-
   *) usage ;;
 esac

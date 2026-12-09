@@ -21,7 +21,7 @@ fail() { printf '  FAIL  %s\n    %s\n' "$1" "$2"; FAILED=$((FAILED + 1)); }
 # named in HANG starts a child and sleeps past the budget.
 . "$ROOT/platform/core/engine/tests/stand-ins/engine-checks.sh"
 stand_in_engine_checks "$WORK/repo"
-export DOMICILE_RENDER_NODE_LOCK="$WORK/card" DOMICILE_RENDER_NODE_NOISE="$WORK/noise"
+export DOMICILE_RENDER_NODE_LOCK="$WORK/card"
 cat >"$WORK/repo/stand-in.sh" <<STUB
 #!/usr/bin/env bash
 if [ "\${HANG:-}" = "\$1" ]; then
@@ -61,10 +61,11 @@ child="$(cat "$WORK/child.pid" 2>/dev/null)"
   ok "what it started is killed with it" ||
   fail "what it started is killed with it" "pid '$child' is alive"
 sleep 1
-[ -z "$(ls -A "$WORK/noise" 2>/dev/null)" ] &&
+# The render node lock's notes for this user, beside the lock.
+[ -z "$(ls -A "$WORK/$(id -un)" 2>/dev/null | grep '^card\.noise\.')" ] &&
   ok "and it is no longer noise another run's latency guard waits on" ||
   fail "and it is no longer noise another run's latency guard waits on" \
-    "$(cat "$WORK"/noise/*/owner 2>/dev/null)"
+    "$(cat "$WORK/$(id -un)"/card.noise.* 2>/dev/null)"
 
 # Serial, outside the batch, with no job name: how a person runs it.
 rm -f "$WORK/child.pid"

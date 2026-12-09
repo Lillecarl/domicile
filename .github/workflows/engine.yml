@@ -88,6 +88,16 @@ env:
   # clean build takes hours.
   OUT_RELEASE: out/Release
 
+  # Whether this run is on the sandbox runners, `crux-pr`, rather than the
+  # trusted ones, `crux` and `crux-two`. Those run as the person and build the
+  # trees main releases from, so they take only main's own runs; everything
+  # else, every pull request above all, runs as a user of its own in a clone
+  # of a tree. The `runs-on:` of each crux job below is the same test.
+  # cprussin/dotfiles: config/machines/crux/domicile-ci.nix and
+  # domicile-sandbox.nix. tools/testing/ci-workflows/tests/expressions-stay-out-of-code.ts
+  # holds `runs-on:` to exactly that test.
+  CRUX_SANDBOX: ${{ !(github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) }}
+
 jobs:
   # Skips a tree that already passed, such as the write-back push, and a
   # commit that only bumps the engine's version. Runs off
@@ -114,22 +124,40 @@ jobs:
   # `cold=false` means ccache covers the compile. Warm and cold compiles queue
   # separately so a warm one is not stuck behind a cold build. A wrong guess
   # only picks the wrong queue. See `engine-tree-pool.sh compiles`.
+  #
+  # A sandboxed run cannot read the trusted trees' stamps, and its clone is
+  # made only once the build job asks for it, so it guesses: it compiles, and
+  # warm, since its clone starts from main's newest build at its pin. It plans
+  # off crux, where the guess costs no runner.
   plan:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.proved != 'true' }}
-    runs-on: [self-hosted, crux]
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux"]') || 'ubuntu-latest' }}
     # A checkout and a few stamp reads.
     timeout-minutes: 10
     outputs:
-      compile: ${{ steps.pool.outputs.compile }}
-      cold: ${{ steps.pool.outputs.cold }}
+      compile: ${{ steps.pool.outputs.compile || steps.sandbox.outputs.compile }}
+      cold: ${{ steps.pool.outputs.cold || steps.sandbox.outputs.cold }}
+      sandbox: ${{ steps.sandbox.outputs.sandbox }}
     steps:
+      - name: Would this sandboxed run compile?
+        id: sandbox
+        if: ${{ env.CRUX_SANDBOX == 'true' }}
+        # The sandbox can't read the trees to tell, so it plans as cold: in
+        # the cold queue, ranked, and stepping aside for main, which never
+        # yields to it. Pull requests wait for main.
+        run: |
+          echo "compile=true" >>"$GITHUB_OUTPUT"
+          echo "cold=true" >>"$GITHUB_OUTPUT"
+          echo "sandbox=true" >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        if: ${{ env.CRUX_SANDBOX != 'true' }}
         with:
           # Public repository: nothing on crux needs git's credentials.
           persist-credentials: false
       - name: Would this run compile?
         id: pool
+        if: ${{ env.CRUX_SANDBOX != 'true' }}
         run: |
           .github/scripts/engine-tree-pool.sh compiles \
             "$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
@@ -150,11 +178,12 @@ jobs:
       write: ${{ steps.release.outputs.write }}
       tag: ${{ steps.release.outputs.tag }}
     # A per-run group (no queue) only when the plan said this run compiles
-    # nothing; the warm queue only when it said warm. A failed plan queues as
+    # nothing; pull requests' own queue on the sandbox, so main's builds never
+    # wait in line behind them; the warm queue only when it said warm. A failed plan queues as
     # cold. Released when this job ends. `queue: max` keeps every pending run
     # (up to 100) in order; the default keeps one and cancels the rest.
     concurrency:
-      group: ${{ needs.plan.outputs.compile == 'false' && format('crux-warm-{0}-{1}', github.run_id, github.run_attempt) || needs.plan.outputs.cold == 'false' && 'crux-compile' || 'crux-compile-cold' }}
+      group: ${{ needs.plan.outputs.compile == 'false' && format('crux-warm-{0}-{1}', github.run_id, github.run_attempt) || needs.plan.outputs.sandbox == 'true' && 'crux-compile-pr' || needs.plan.outputs.cold == 'false' && 'crux-compile' || 'crux-compile-cold' }}
       queue: max
       cancel-in-progress: false
     # `crux` is a label, set in cprussin/dotfiles:
@@ -166,8 +195,9 @@ jobs:
     # contributors"). Forks get a read-only token, and the write-back refuses
     # other repositories.
     #
-    # It runs on `pull_request` so an engine change is checked before it merges.
-    runs-on: [self-hosted, crux]
+    # It runs on `pull_request` so an engine change is checked before it merges,
+    # on `crux-pr`: see `CRUX_SANDBOX` above.
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux"]') || fromJSON('["self-hosted", "crux-pr"]') }}
     permissions:
       contents: read
       # Cancels its own run when its commit was replaced.
@@ -219,6 +249,12 @@ jobs:
       #
       # The tree stays locked when this job ends, for the engine job. See
       # .github/scripts/engine-tree-pool.sh.
+      #
+      # A sandboxed run takes no tree and no tree lock. The clone helper
+      # mounts this pull request's own clone of main's newest build at the pin
+      # over that tree's path, inside this runner alone; a second push builds
+      # on the first one's clone. Its stage is in its own /tmp, since nothing
+      # else under /build is writable to it.
       - name: Take a tree
         id: tree
         env:
@@ -236,10 +272,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tree="$(.github/scripts/engine-tree-pool.sh pick \
-            "$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')" \
-            "$LOCK_OWNER")"
-          stage="$(dirname "$tree")/engine-release"
+          pin="$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
+          if [ "$CRUX_SANDBOX" = true ]; then
+            # The helper answers with the tree's slot; the checkout is its src,
+            # as the pool's trees are.
+            tree="$(domicile-sandbox clone "$pin")/src"
+            stage=/tmp/engine-release
+            # Which run built in this clone last, for the engine job: a clone
+            # the helper made afresh in between has none of this run's.
+            echo "$GITHUB_RUN_ID" >"$(dirname "$tree")/.domicile-sandbox-run"
+          else
+            tree="$(.github/scripts/engine-tree-pool.sh pick "$pin" "$LOCK_OWNER")"
+            stage="$(dirname "$tree")/engine-release"
+          fi
           echo "this run builds in $tree"
           echo "CHROMIUM=$tree" >>"$GITHUB_ENV"
           echo "STAGE=$stage" >>"$GITHUB_ENV"
@@ -342,8 +387,12 @@ jobs:
       # A build needs 15G. Frees space on the shared /build disk, cheapest
       # first, and never this run's own build. Refuses if it is still short.
       # Runs after the tree is taken so it knows which build to keep.
+      #
+      # Not on the sandbox, which may delete nothing there. Its clones have a
+      # quota of their own, and the helper refuses a clone with too little
+      # room left for a build.
       - name: Room to build in
-        if: ${{ steps.release.outputs.build == 'true' }}
+        if: ${{ steps.release.outputs.build == 'true' && env.CRUX_SANDBOX != 'true' }}
         run: .github/scripts/engine-release-room.sh "$CHROMIUM" "$OUT_RELEASE" "$STAGE" "$LOCK_OWNER"
 
       # Builds out/Release and everything the checks load. Always runs; with
@@ -384,6 +433,17 @@ jobs:
       - name: Drop the compile slot, the compile is done
         run: .github/scripts/engine-compile-slot.sh drop "$LOCK_OWNER"
 
+      # What the sandbox's clones start from: this tree, as main just built
+      # it. Taken by the helper as root, since neither CI user can snapshot.
+      # Trusted runs only; the helper refuses a sandbox runner anyway.
+      - name: Let pull requests start from this build
+        if: ${{ env.CRUX_SANDBOX != 'true' }}
+        # Only pull requests need it, so a failure shows on the step without
+        # holding back main's engine; their clones start from an older build.
+        continue-on-error: true
+        # The helper names a tree by its slot, tree-N; $CHROMIUM is its src.
+        run: domicile-sandbox snapshot "$(basename "$(dirname "$CHROMIUM")")"
+
       - name: Drop this job's temp directory
         # `env.DOMICILE_JOB_TMP != ''` because a job that failed before
         # making one has none to drop.
@@ -394,8 +454,8 @@ jobs:
       # checks the owner, so a tree another run holds is left alone.
       - name: Drop the tree, the build did not finish
         # `env.CHROMIUM != ''` because a run that never got a tree has none
-        # to drop.
-        if: ${{ (failure() || cancelled()) && env.CHROMIUM != '' }}
+        # to drop. A sandboxed run holds no tree lock.
+        if: ${{ (failure() || cancelled()) && env.CHROMIUM != '' && env.CRUX_SANDBOX != 'true' }}
         run: .github/scripts/engine-tree-lock.sh drop "$CHROMIUM" "$LOCK_OWNER"
 
       - name: Drop the compile slot
@@ -411,7 +471,7 @@ jobs:
     needs: [gate, build]
     # Runs when the build failed, so the check is red rather than skipped.
     if: ${{ !cancelled() && needs.build.result != 'skipped' }}
-    runs-on: [self-hosted, crux]
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux"]') || fromJSON('["self-hosted", "crux-pr"]') }}
     # Read only: crux runs pull requests' code, so its jobs hold no token
     # that writes. The release job below does the writing.
     permissions:
@@ -467,7 +527,33 @@ jobs:
       # A tree someone took since the build may have been reset, and checking
       # it would prove nothing.
       - name: This run still holds its tree
+        if: ${{ env.CRUX_SANDBOX != 'true' }}
         run: .github/scripts/engine-tree-lock.sh holds "$CHROMIUM" "$LOCK_OWNER"
+
+      # This is a new start of a sandbox runner, so the clone has to be
+      # mounted again. It is the build job's clone only if it lands where the
+      # build job's did; one made fresh in between would sit over another
+      # tree, or over this one unbuilt, and checking it would prove nothing.
+      - name: This run's clone, as the build left it
+        if: ${{ env.CRUX_SANDBOX == 'true' }}
+        run: |
+          set -euo pipefail
+          pin="$(grep -v '^#' platform/core/engine/CHROMIUM_PIN | tr -d '[:space:]')"
+          tree="$(domicile-sandbox clone "$pin")/src"
+          if [ "$tree" != "$CHROMIUM" ]; then
+            echo "::error::the build job built in $CHROMIUM, but this job's clone is over $tree" >&2
+            exit 1
+          fi
+          # The same path is not the same clone: one made afresh from main's
+          # newest build lands there too, and would pass the check below.
+          if [ "$(cat "$(dirname "$CHROMIUM")/.domicile-sandbox-run" 2>/dev/null)" != "$GITHUB_RUN_ID" ]; then
+            echo "::error::this run's clone is gone; the one over $CHROMIUM was not built by run $GITHUB_RUN_ID. Re-run the whole run." >&2
+            exit 1
+          fi
+          GITHUB_OUTPUT=/dev/stdout .github/scripts/engine-compile-slot.sh warm "$CHROMIUM" | grep -qx 'warm=true' || {
+            echo "::error::out/Release in this run's clone is not what the build job built" >&2
+            exit 1
+          }
 
       # All of this job's checks, the engine package's `test:engine`, so a
       # person on `crux` can run the same suite. Stops at the first failure.
@@ -483,7 +569,8 @@ jobs:
           DOMICILE_CHROMIUM: ${{ env.CHROMIUM }}
           DOMICILE_ENGINE_OUT: ${{ env.OUT_RELEASE }}
           # Per runner: kept across runs, and never rebuilt under another run.
-          DOMICILE_CARGO_TARGET: /build/cargo-target/${{ runner.name }}
+          # A sandbox runner's /tmp is emptied each job, so it builds cold.
+          DOMICILE_CARGO_TARGET: ${{ env.CRUX_SANDBOX == 'true' && '/tmp/cargo-target' || format('/build/cargo-target/{0}', runner.name) }}
           DOMICILE_CHECK_STRICT: "1"
           # The compile slot's wait, since the compile it waits out can be a
           # cold build. See tools/testing/ci-workflows/tests/test-the-engine-budget-holds-both-builds.sh.
@@ -553,8 +640,9 @@ jobs:
       # another run took is left alone.
       - name: Drop the tree
         # `env.CHROMIUM != ''` because a build job that never got a tree
-        # handed none over, and `drop` with no path is a usage error.
-        if: ${{ always() && env.CHROMIUM != '' }}
+        # handed none over, and `drop` with no path is a usage error. A
+        # sandboxed run holds no tree lock.
+        if: ${{ always() && env.CHROMIUM != '' && env.CRUX_SANDBOX != 'true' }}
         run: .github/scripts/engine-tree-lock.sh drop "$CHROMIUM" "$LOCK_OWNER"
 
   # Publishes what the engine job built and checked, writes it back onto the
@@ -642,10 +730,12 @@ jobs:
   # Drops the tree when the engine job did not, for example when the run was
   # canceled between jobs. `always()` makes it run on a canceled run, and
   # `drop` checks the owner.
+  #
+  # Trusted runs only: a sandboxed run holds no tree lock.
   drop-tree:
     needs: [build, engine]
-    if: ${{ always() && needs.build.outputs.chromium != '' && needs.engine.result != 'success' }}
-    runs-on: [self-hosted, crux]
+    if: ${{ always() && needs.build.outputs.chromium != '' && needs.engine.result != 'success' && github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name) }}
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux"]') || fromJSON('["self-hosted", "crux-pr"]') }}
     # A checkout and an `rm`.
     timeout-minutes: 10
     env:

@@ -267,6 +267,143 @@ w.yml test.steps.7.uses
 w.yml test.steps.8.uses
 w.yml test.steps.9.uses
 exit 0" "$(check "$WORK/wf")"
+
+  # A runner chosen by expression could put a pull request on a runner that
+  # runs as the person, so only the exact routes in RUNS_ON pass.
+  fixture <<'YML'
+on: pull_request
+jobs:
+  trusted-or-sandbox:
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux"]') || fromJSON('["self-hosted", "crux-pr"]') }}
+    steps:
+      - run: echo hi
+  swapped:
+    runs-on: ${{ (github.ref == 'refs/heads/main' && contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name)) && fromJSON('["self-hosted", "crux-pr"]') || fromJSON('["self-hosted", "crux"]') }}
+    steps:
+      - run: echo hi
+  by-branch:
+    runs-on: ${{ (github.head_ref == 'main') && fromJSON('["self-hosted", "crux"]') || fromJSON('["self-hosted", "crux-pr"]') }}
+    steps:
+      - run: echo hi
+YML
+  expect "runs-on takes only the routes it lists" \
+    "w.yml by-branch.runs-on
+w.yml swapped.runs-on
+exit 0" "$(check "$WORK/wf")"
+
+  # A plain self-hosted runner is fine only where every event is main's own:
+  # anything but the sandbox's label may be a runner that runs as the person.
+  fixture <<'YML'
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  plain:
+    runs-on: [self-hosted, crux]
+    steps:
+      - run: echo hi
+  light:
+    runs-on: [self-hosted, crux-light]
+    steps:
+      - run: echo hi
+  gpu:
+    runs-on: [self-hosted, gpu]
+    steps:
+      - run: echo hi
+  bare:
+    runs-on: self-hosted
+    steps:
+      - run: echo hi
+  labels:
+    runs-on:
+      labels: [self-hosted, crux]
+    steps:
+      - run: echo hi
+  group:
+    runs-on:
+      group: anything
+    steps:
+      - run: echo hi
+  sandbox:
+    runs-on: [self-hosted, crux-pr]
+    steps:
+      - run: echo hi
+  sandbox-labels:
+    runs-on:
+      labels: [self-hosted, crux-pr]
+    steps:
+      - run: echo hi
+  hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+  called:
+    uses: ./.github/workflows/other.yml
+YML
+  expect "a pull request's workflow takes no runner that may run as the person" \
+    "w.yml bare.runs-on may take a trusted runner
+w.yml gpu.runs-on may take a trusted runner
+w.yml group.runs-on may take a trusted runner
+w.yml labels.runs-on may take a trusted runner
+w.yml light.runs-on may take a trusted runner
+w.yml plain.runs-on may take a trusted runner
+exit 0" "$(check "$WORK/wf")"
+
+  fixture <<'YML'
+on:
+  push:
+    branches: [main]
+    paths: [x]
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+jobs:
+  plain:
+    runs-on: [self-hosted, crux]
+    steps:
+      - run: echo hi
+YML
+  expect "main's pushes, schedules and dispatches may" "exit 0" "$(check "$WORK/wf")"
+
+  fixture <<'YML'
+on: push
+jobs:
+  plain:
+    runs-on: [self-hosted, crux]
+    steps:
+      - run: echo hi
+YML
+  expect "a push to any branch may not" \
+    "w.yml plain.runs-on may take a trusted runner
+exit 0" "$(check "$WORK/wf")"
+
+  fixture <<'YML'
+on:
+  push:
+    paths: [docs/**]
+jobs:
+  plain:
+    runs-on: [self-hosted, crux]
+    steps:
+      - run: echo hi
+YML
+  expect "a push filtered only by paths may not" \
+    "w.yml plain.runs-on may take a trusted runner
+exit 0" "$(check "$WORK/wf")"
+
+  fixture <<'YML'
+on:
+  push: {}
+jobs:
+  plain:
+    runs-on: [self-hosted, crux]
+    steps:
+      - run: echo hi
+YML
+  expect "an unfiltered push may not" \
+    "w.yml plain.runs-on may take a trusted runner
+exit 0" "$(check "$WORK/wf")"
 }
 
 exit "$FAILED"

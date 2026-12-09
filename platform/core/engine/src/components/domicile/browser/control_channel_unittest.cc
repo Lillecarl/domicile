@@ -28,8 +28,10 @@
 #include "base/time/time.h"
 #include "components/domicile/browser/desk_faults.h"
 #include "components/domicile/browser/desk_pointer_hiding.h"
+#include "components/domicile/browser/desk_serial.h"
 #include "components/domicile/browser/line_framer.h"
 #include "components/domicile/browser/shell_swap.h"
+#include "components/domicile/browser/shortcut_registry.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
@@ -80,13 +82,20 @@ class FakeClient : public mojom::ControlChannelClient {
                    bool client_frame,
                    mojom::WindowOwnerPtr owner,
                    const std::string& toplevel_id,
-                   uint32_t frame) override {
+                   uint32_t frame,
+                   const std::string& transient_for,
+                   bool already_open,
+                   uint64_t serial) override {
+    serials_.push_back(serial);
     heard_.push_back(base::StringPrintf(
-        "appeared %s as %s %s %s %gx%g%s%s%s%s", app_id.c_str(),
+        "appeared %s as %s %s %s %gx%g%s%s%s%s%s%s", app_id.c_str(),
         toplevel_id.c_str(), title.c_str(), desktop_id.c_str(), width, height,
         dialog ? " dialog" : "",
         client_frame ? " client_frame" : "", Owned(owner).c_str(),
-        frame ? base::StringPrintf(" frame %u", frame).c_str() : ""));
+        frame ? base::StringPrintf(" frame %u", frame).c_str() : "",
+        transient_for.empty() ? ""
+                              : (" for " + transient_for).c_str(),
+        already_open ? " already_open" : ""));
   }
 
   // The owner as " owner pid/uid/gid/inode", then its sandbox as
@@ -126,7 +135,8 @@ class FakeClient : public mojom::ControlChannelClient {
     }
     heard_.push_back(heard);
   }
-  void AppClosed(const std::string& app_id) override {
+  void AppClosed(const std::string& app_id, uint64_t serial) override {
+    serials_.push_back(serial);
     heard_.push_back("closed " + app_id);
   }
   void AppCursor(const std::string& app_id,
@@ -194,10 +204,13 @@ class FakeClient : public mojom::ControlChannelClient {
     }
     heard_.push_back(heard);
   }
-  void ShortcutPressed(mojom::ShortcutPtr) override {}
+  void ShortcutPressed(mojom::ShortcutPtr shortcut, uint64_t serial) override {
+    heard_.push_back("shortcut " + base::NumberToString(shortcut->keycode) +
+                     " after " + base::NumberToString(serial));
+  }
   void ShortcutReleased(mojom::ShortcutPtr) override {}
-  void GesturePerformed(mojom::GesturePtr) override {}
-  void ModifierTapped(mojom::TapModifier, base::TimeDelta) override {}
+  void GesturePerformed(mojom::GesturePtr, uint64_t) override {}
+  void ModifierTapped(mojom::TapModifier, base::TimeDelta, uint64_t) override {}
   void Modifiers(bool, bool, bool, bool) override {}
   void Displays(std::vector<mojom::DisplayInfoPtr> displays) override {
     for (const auto& display : displays) {
@@ -246,6 +259,12 @@ class FakeClient : public mojom::ControlChannelClient {
                          bool) override {}
   void ShellConfig(const std::string&) override {}
   void FocusChanged(const std::string&) override {}
+  void WindowKeyDelivered(const std::string& app_id) override {
+    heard_.push_back("key delivered " + app_id);
+  }
+  void FocusRefused(const std::string& app_id) override {
+    heard_.push_back("focus refused " + app_id);
+  }
   void FocusRequested(const std::string&) override {}
   void System(const std::string& message) override {
     heard_.push_back("system " + message);
@@ -260,6 +279,8 @@ class FakeClient : public mojom::ControlChannelClient {
   }
 
   std::vector<std::string> heard_;
+  // The serials of the windows that appeared and closed, in order.
+  std::vector<uint64_t> serials_;
   base::test::TestFuture<void> locked_;
   base::test::TestFuture<void> replaced_;
 
@@ -399,6 +420,46 @@ TEST_F(ControlChannelTest, AWindowReachesThePageWithItsSizeAndHints) {
             (std::vector<std::string>{
                 "appeared app-1 as t1 pinentry  400x300 dialog client_frame "
                 "owner 7/1000/1000/none",
+                "locked false"}));
+}
+
+// A dialog whose client named its parent before drawing is announced with it,
+// so the page places it by its parent from the first sight of it.
+TEST_F(ControlChannelTest, ADialogReachesThePageWithItsParent) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  Say("{\"type\":\"app_appeared\",\"app_id\":\"app-2\",\"toplevel_id\":"
+      "\"t2\",\"title\":null,\"desktop_id\":null,\"size\":[240.0,236.0],"
+      "\"dialog\":true,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000},"
+      "\"transient_for\":\"app-1\"}\n"
+      "{\"type\":\"locked\",\"locked\":false}\n");
+  EXPECT_TRUE(client_.locked_.Wait());
+
+  EXPECT_EQ(client_.heard_,
+            (std::vector<std::string>{
+                "appeared app-2 as t2   240x236 dialog owner 7/1000/1000/none "
+                "for app-1",
+                "locked false"}));
+}
+
+// A window open before the page said hello reaches it as one open already,
+// so a shell does not take it for a window that opened.
+TEST_F(ControlChannelTest, AWindowHeardOfAgainReachesThePageAsOpenAlready) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  Say("{\"type\":\"app_appeared\",\"app_id\":\"app-1\",\"toplevel_id\":"
+      "\"t1\",\"title\":null,\"desktop_id\":null,\"size\":[400.0,300.0],"
+      "\"dialog\":false,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000},"
+      "\"already_open\":true}\n"
+      "{\"type\":\"locked\",\"locked\":false}\n");
+  EXPECT_TRUE(client_.locked_.Wait());
+
+  EXPECT_EQ(client_.heard_,
+            (std::vector<std::string>{
+                "appeared app-1 as t1   400x300 owner 7/1000/1000/none "
+                "already_open",
                 "locked false"}));
 }
 
@@ -804,6 +865,338 @@ TEST_F(ControlChannelTest, TheBrowserProfilesReachTheBrowserWithThePage) {
   SetBrowserProfilesSink(BrowserProfilesSink());
 }
 
+// The shell page's focus owner hears the lock with the page it came for, so
+// it can take the keys from a browser window's page before one hears the
+// passphrase.
+TEST_F(ControlChannelTest, TheLockReachesTheBrowserWithThePage) {
+  base::test::TestFuture<Page, bool> heard;
+  SetDeskLockedSink(heard.GetRepeatingCallback<const Page&, bool>());
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  Say("{\"type\":\"locked\",\"locked\":true}\n");
+
+  const auto [page, locked] = heard.Take();
+  EXPECT_EQ(page, Page{});
+  EXPECT_TRUE(locked);
+  EXPECT_TRUE(client_.locked_.Wait());
+  SetDeskLockedSink(DeskLockedSink());
+}
+
+// The desk's focus owner holds which window has the keys, in the browser, so
+// it hears every word that moves them: the shell's own asks, the compositor's
+// moves, an inhibitor, and a window closing, with the frame whose channel
+// heard it.
+TEST_F(ControlChannelTest, WhatMovesTheKeysReachesTheBrowserWithThePage) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page& page, const DeskFocusLine& line) {
+        EXPECT_EQ(page, Page{});
+        heard.push_back(line);
+      }));
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1", 3);
+  control_->FocusChrome(5);
+  control_.FlushForTesting();
+
+  Say("{\"type\":\"focus_changed\",\"app_id\":\"app-2\"}\n"
+      "{\"type\":\"focus_changed\"}\n"
+      "{\"type\":\"app_inhibits_shortcuts\",\"app_id\":\"app-2\","
+      "\"inhibits\":true}\n"
+      "{\"type\":\"app_closed\",\"app_id\":\"app-2\"}\n"
+      "{\"type\":\"locked\",\"locked\":false}\n");
+  EXPECT_TRUE(client_.locked_.Wait());
+
+  using Kind = DeskFocusLine::Kind;
+  ASSERT_EQ(client_.serials_.size(), 1u);
+  EXPECT_EQ(heard,
+            (std::vector<DeskFocusLine>{
+                {.kind = Kind::kRequested, .window = "app-1", .serial = 3},
+                {.kind = Kind::kRequested, .serial = 5},
+                {.kind = Kind::kCompositorFocused, .window = "app-2"},
+                {.kind = Kind::kCompositorFocused},
+                {.kind = Kind::kInhibits, .window = "app-2", .inhibits = true},
+                {.kind = Kind::kClosed, .window = "app-2"},
+                {.kind = Kind::kShellEvent, .serial = client_.serials_[0]},
+            }));
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// A window that opens or closes is an input the page may answer by asking for
+// the keys: it reaches the page numbered, and the owner holds the keys after
+// it. One heard of again on hello is none.
+TEST_F(ControlChannelTest, AWindowThatOpensOrClosesIsAnEventForTheKeys) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  Say("{\"type\":\"app_appeared\",\"app_id\":\"app-1\",\"toplevel_id\":"
+      "\"t1\",\"title\":null,\"desktop_id\":null,\"size\":[400.0,300.0],"
+      "\"dialog\":false,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000},"
+      "\"already_open\":true}\n"
+      "{\"type\":\"app_appeared\",\"app_id\":\"app-2\",\"toplevel_id\":"
+      "\"t2\",\"title\":null,\"desktop_id\":null,\"size\":[400.0,300.0],"
+      "\"dialog\":false,\"client_frame\":false,"
+      "\"owner\":{\"pid\":7,\"uid\":1000,\"gid\":1000}}\n"
+      "{\"type\":\"app_closed\",\"app_id\":\"app-1\"}\n"
+      "{\"type\":\"locked\",\"locked\":false}\n");
+  EXPECT_TRUE(client_.locked_.Wait());
+
+  ASSERT_EQ(client_.serials_.size(), 3u);
+  EXPECT_EQ(client_.serials_[0], 0u);
+  EXPECT_NE(client_.serials_[1], 0u);
+  EXPECT_GT(client_.serials_[2], client_.serials_[1]);
+  using Kind = DeskFocusLine::Kind;
+  EXPECT_EQ(heard,
+            (std::vector<DeskFocusLine>{
+                {.kind = Kind::kShellEvent, .serial = client_.serials_[1]},
+                {.kind = Kind::kClosed, .window = "app-1"},
+                {.kind = Kind::kShellEvent, .serial = client_.serials_[2]},
+            }));
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// The page says it handled an event, after the asks it made for it.
+TEST_F(ControlChannelTest, ThePageSaysItHandledAnEventAfterItsAsks) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1", 12);
+  control_->EventHandled(12);
+  control_.FlushForTesting();
+
+  using Kind = DeskFocusLine::Kind;
+  EXPECT_EQ(heard,
+            (std::vector<DeskFocusLine>{
+                {.kind = Kind::kRequested, .window = "app-1", .serial = 12},
+                {.kind = Kind::kEventHandled, .serial = 12},
+            }));
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// A chord no page hears is handled at once, so the keys after it go.
+TEST_F(ControlChannelTest, AChordNoPageHearsIsHandled) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->GrabShortcut(mojom::Shortcut::New(30, false, true, false, false),
+                         /*while_inhibited=*/false);
+  control_.FlushForTesting();
+
+  DeskSerial::Set(9);
+  ASSERT_TRUE(ShortcutRegistry::Get().Press(
+      Chord{.keycode = 30, .ctrl = true}, Page{}));
+  base::RunLoop().RunUntilIdle();
+
+  using Kind = DeskFocusLine::Kind;
+  ASSERT_FALSE(heard.empty());
+  EXPECT_EQ(heard.back(),
+            (DeskFocusLine{.kind = Kind::kEventHandled, .serial = 9}));
+  DeskSerial::Set(0);
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// The owner hears of a claimed chord while the key goes, before the key after
+// it can: it holds that key for the page's answer.
+TEST_F(ControlChannelTest, AClaimedChordReachesTheOwnerBeforePressReturns) {
+  control_->SetClient(client_.BindRemote());
+  control_->GrabShortcut(mojom::Shortcut::New(30, false, true, false, false),
+                         /*while_inhibited=*/false);
+  control_.FlushForTesting();
+
+  std::vector<Page> claimed;
+  ShortcutRegistry::Get().SetClaimedSink(base::BindLambdaForTesting(
+      [&](const Page& page) { claimed.push_back(page); }));
+  ASSERT_TRUE(ShortcutRegistry::Get().Press(
+      Chord{.keycode = 30, .ctrl = true}, Page{}));
+  EXPECT_EQ(claimed, (std::vector<Page>{Page{}}));
+  ASSERT_FALSE(ShortcutRegistry::Get().Press(Chord{.keycode = 31}, Page{}));
+  EXPECT_EQ(claimed.size(), 1u);
+  ShortcutRegistry::Get().SetClaimedSink(ShortcutRegistry::ClaimedSink());
+  base::RunLoop().RunUntilIdle();
+}
+
+// The owner decides the shell's asks for the keyboard by the input they
+// follow, and sends what it grants itself: the channel sends none of them.
+TEST_F(ControlChannelTest, TheShellsAskForTheKeysGoesToTheOwnerOnly) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1", 7);
+  control_->FocusChrome(8);
+  control_->SyncFrames();
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(), kHello);
+  EXPECT_EQ(Heard(), R"({"type":"sync_frames"})");
+  EXPECT_EQ(heard.size(), 2u);
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// With no owner to decide, the shell's ask reaches the compositor as it is.
+TEST_F(ControlChannelTest, WithNoOwnerTheShellsAskReachesTheCompositor) {
+  control_->SetClient(client_.BindRemote());
+  control_->FocusApp("app-1", 7);
+  control_->FocusChrome(8);
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(), kHello);
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","type":"focus_app"})");
+  EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
+}
+
+// An ask the owner refused reaches the page, which hears that the keyboard
+// did not move.
+TEST_F(ControlChannelTest, ARefusedAskReachesThePage) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->TellFocusRefused("app-1");
+  channel->TellFocusRefused("");
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(client_.heard_, (std::vector<std::string>{"focus refused app-1",
+                                                      "focus refused "}));
+}
+
+// A chord the browser matched reaches the page with the serial of the newest
+// input when it matched, not when the page hears it: a press numbered in
+// between must not count as one the page handled before its next ask.
+TEST_F(ControlChannelTest, AChordReachesThePageWithTheSerialItWasMatchedAt) {
+  control_->SetClient(client_.BindRemote());
+  control_->GrabShortcut(mojom::Shortcut::New(30, false, true, false, false),
+                         /*while_inhibited=*/false);
+  control_.FlushForTesting();
+
+  DeskSerial::Set(9);
+  ASSERT_TRUE(ShortcutRegistry::Get().Press(
+      Chord{.keycode = 30, .ctrl = true}, Page{}));
+  DeskSerial::Set(10);
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(client_.heard_, (std::vector<std::string>{"shortcut 30 after 9"}));
+  DeskSerial::Set(0);
+}
+
+// The owner sends a window's keys and focus from the browser, through the
+// channel of the page it owns, so they reach the compositor in input order.
+TEST_F(ControlChannelTest, ThePagesChannelIsFoundByItsPage) {
+  ASSERT_NE(ControlChannel::ForPage(Page{}), nullptr);
+  EXPECT_EQ(ControlChannel::ForPage(Page{.process = 1, .frame = 2}), nullptr);
+  control_.reset();
+  base::RunLoop().RunUntilIdle();
+  EXPECT_EQ(ControlChannel::ForPage(Page{}), nullptr);
+}
+
+// The owner decided the focus it sends, so it does not hear it back as the
+// shell's ask.
+TEST_F(ControlChannelTest, TheOwnersFocusReachesTheCompositorOnly) {
+  std::vector<DeskFocusLine> heard;
+  SetDeskFocusSink(base::BindLambdaForTesting(
+      [&](const Page&, const DeskFocusLine& line) { heard.push_back(line); }));
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->SendFocus("app-1");
+  channel->SendKey("app-1", 30, true);
+  channel->SendFocus("");
+
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","type":"focus_app"})");
+  EXPECT_EQ(Heard(), R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+  EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
+  EXPECT_TRUE(heard.empty());
+  SetDeskFocusSink(DeskFocusSink());
+}
+
+// A key that waits for a mark reaches the compositor after the pointer input
+// the page sent before it said the mark, and so does every send behind it.
+TEST_F(ControlChannelTest, AKeyWaitsForTheMarkOfThePointerInputBeforeIt) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel::QueueFromOwner(
+      Page{}, 1, base::BindOnce([](ControlChannel* channel) {
+        channel->SendKey("app-1", 30, true);
+      }));
+  ControlChannel::QueueFromOwner(
+      Page{}, 0, base::BindOnce([](ControlChannel* channel) {
+        channel->SendFocus("");
+      }));
+  ControlChannel::TakeOwnerSends(Page{});
+  control_->PointerButton("app-1", 272, false);
+  control_->InputMark(1);
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","button":272,"pressed":false,)"
+            R"("type":"pointer_button"})");
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+  EXPECT_EQ(Heard(), R"({"type":"focus_chrome"})");
+}
+
+// A page that never says its mark holds the keys for a second only.
+TEST_F(ControlChannelTest, AKeyWhoseMarkNeverComesGoesInTime) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel::QueueFromOwner(
+      Page{}, 7, base::BindOnce([](ControlChannel* channel) {
+        channel->SendKey("app-1", 30, true);
+      }));
+  ControlChannel::TakeOwnerSends(Page{});
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","keycode":30,"pressed":true,"type":"key"})");
+}
+
+// The page's messages run as they arrive, ahead of a task posted before them:
+// a key the owner queued before the release reached the page goes before the
+// release the page forwards, though the task that would take it has not run.
+TEST_F(ControlChannelTest, AQueuedKeyGoesBeforeThePagesNextMessage) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+  EXPECT_EQ(Heard(), kHello);
+
+  ControlChannel::QueueFromOwner(
+      Page{}, 0, base::BindOnce([](ControlChannel* channel) {
+        channel->SendKey("app-1", 30, false);
+      }));
+  control_->PointerButton("app-1", 272, false);
+  control_.FlushForTesting();
+
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","keycode":30,"pressed":false,"type":"key"})");
+  EXPECT_EQ(Heard(),
+            R"({"app_id":"app-1","button":272,"pressed":false,)"
+            R"("type":"pointer_button"})");
+}
+
+// The owner sends a window's keys from the browser, so the page hears from it
+// that the window got one: `domicile-key-delivered` on the window's `<app>`.
+TEST_F(ControlChannelTest, AKeyTheOwnerDeliveredReachesThePage) {
+  control_->SetClient(client_.BindRemote());
+  control_.FlushForTesting();
+
+  ControlChannel* channel = ControlChannel::ForPage(Page{});
+  ASSERT_NE(channel, nullptr);
+  channel->TellKeyDelivered("app-1");
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(client_.heard_,
+            (std::vector<std::string>{"key delivered app-1"}));
+}
+
 // A compositor that exits takes its windows and the page's system calls with
 // it. The page hears each window close and each call end, then dials the next
 // compositor and hears that it changed. See "A compositor restart" in
@@ -860,7 +1253,7 @@ TEST_F(ControlChannelTest, APageLineWithNoCompositorUpReachesTheNextOne) {
   EXPECT_EQ(Heard(), kHello);
 
   compositor_.reset();
-  control_->FocusChrome();
+  control_->FocusChrome(0);
   control_.FlushForTesting();
   AcceptTheNextCompositor();
 
@@ -889,7 +1282,7 @@ TEST_F(ControlChannelTest, WhetherTheShellRanReachesTheBrowserOnly) {
 
   control_->ShellFailed("7", "the shell's Shell threw: TypeError");
   control_->ShellRan("7");
-  control_->FocusChrome();
+  control_->FocusChrome(0);
   control_.FlushForTesting();
 
   EXPECT_EQ(*heard,

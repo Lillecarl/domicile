@@ -1,0 +1,271 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: the shell asks for the keys with the serial of the newest input it handled
+
+The desk's focus owner refuses a shell's ask for the keys that a newer
+press made stale, as a Wayland compositor refuses an activation token
+older than the last click. It needs to know which inputs the shell had
+handled when it asked.
+
+- A press on the shell carries the serial the owner gave it to the
+  renderer: ui::LatencyInfo::domicile_press (patch 0324) crosses in the
+  LatencyInfo mojo struct. Unnumbered events carry 0.
+- Every input carries the newest serial the owner had given when it
+  joined the targeter's queue (ui::LatencyInfo::domicile_serial, set in
+  RenderWidgetTargeter::FindTargetAndDispatch). A press on a <webview>
+  guest never reaches the shell's renderer. Without this, the shell's
+  ask from a hover after that press was refused as older than it, and
+  the keys typed next were lost.
+- WidgetBaseInputHandler records the newest serial it handled before
+  the page's handlers run (DomicileHandledSerial). The shell's
+  DomicileHost asks for the keys with it.
+
+Pages without an owner number nothing and behave as upstream.
+---
+ components/input/render_widget_host_view_input.cc                             |  4 ++++
+ components/input/render_widget_host_view_input.h                              |  3 +++
+ components/input/render_widget_targeter.cc                                    |  6 +++++-
+ content/browser/renderer_host/render_widget_host_view_base.cc                 |  4 ++++
+ content/browser/renderer_host/render_widget_host_view_base.h                  |  1 +
+ third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc | 15 +++++++++++++++
+ third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h  |  6 ++++++
+ ui/latency/latency_info.h                                                     | 16 ++++++++++++----
+ ui/latency/mojom/latency_info.mojom                                           |  4 ++++
+ ui/latency/mojom/latency_info_mojom_traits.cc                                 | 16 ++++++++++++++++
+ ui/latency/mojom/latency_info_mojom_traits.h                                  |  2 ++
+ 11 files changed, 72 insertions(+), 5 deletions(-)
+
+diff --git a/components/input/render_widget_host_view_input.cc b/components/input/render_widget_host_view_input.cc
+index f4e157b..ca63282 100644
+--- a/components/input/render_widget_host_view_input.cc
++++ b/components/input/render_widget_host_view_input.cc
+@@ -264,6 +264,10 @@ void RenderWidgetHostViewInput::StopFling() {
+ std::unique_ptr<RenderWidgetHostViewInput::DomicilePressTicket>
+ RenderWidgetHostViewInput::DomicilePressStarted() {
+   return nullptr;
++}
++
++uint64_t RenderWidgetHostViewInput::DomicileInputSerial() {
++  return 0;
+ }
+ 
+ void RenderWidgetHostViewInput::StopFlingingIfNecessary(
+diff --git a/components/input/render_widget_host_view_input.h b/components/input/render_widget_host_view_input.h
+index 86112ef..6fc1552 100644
+--- a/components/input/render_widget_host_view_input.h
++++ b/components/input/render_widget_host_view_input.h
+@@ -298,6 +298,9 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostViewInput
+                         const gfx::PointF& at) = 0;
+   };
+   virtual std::unique_ptr<DomicilePressTicket> DomicilePressStarted();
++  // Domicile: the newest serial the page's focus owner gave an input, or 0
++  // when nothing owns the page's focus.
++  virtual uint64_t DomicileInputSerial();
+ 
+   // Stops flinging if a GSU event with momentum phase is sent to the renderer
+   // but not consumed.
+diff --git a/components/input/render_widget_targeter.cc b/components/input/render_widget_targeter.cc
+index a7b64a6..2890e83 100644
+--- a/components/input/render_widget_targeter.cc
++++ b/components/input/render_widget_targeter.cc
+@@ -177,7 +177,11 @@ void RenderWidgetTargeter::FindTargetAndDispatch(
+       return;
+   }
+ 
+-  TargetingRequest request(root_view->GetInputWeakPtr(), event, latency);
++  // Domicile: each input says which inputs the desk had numbered when it
++  // joined this queue, so an ask its handlers make is not older than them.
++  ui::LatencyInfo stamped(latency);
++  stamped.set_domicile_serial(root_view->DomicileInputSerial());
++  TargetingRequest request(root_view->GetInputWeakPtr(), event, stamped);
+   // Domicile: a press moves the focus only once its target is known, and keys
+   // wait for it. Presses resolve in the order they start, as this queue does.
+   if (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
+diff --git a/content/browser/renderer_host/render_widget_host_view_base.cc b/content/browser/renderer_host/render_widget_host_view_base.cc
+index 6ea9760..7ca5fef 100644
+--- a/content/browser/renderer_host/render_widget_host_view_base.cc
++++ b/content/browser/renderer_host/render_widget_host_view_base.cc
+@@ -482,6 +482,10 @@ RenderWidgetHostViewBase::DomicilePressStarted() {
+   return StartDomicilePress(host());
+ }
+ 
++uint64_t RenderWidgetHostViewBase::DomicileInputSerial() {
++  return content::DomicileInputSerial(host());
++}
++
+ bool RenderWidgetHostViewBase::
+     GetIsPointerLockedUnadjustedMovementForTesting() {
+   return false;
+diff --git a/content/browser/renderer_host/render_widget_host_view_base.h b/content/browser/renderer_host/render_widget_host_view_base.h
+index 3eee0cf..9397661 100644
+--- a/content/browser/renderer_host/render_widget_host_view_base.h
++++ b/content/browser/renderer_host/render_widget_host_view_base.h
+@@ -179,6 +179,7 @@ class CONTENT_EXPORT RenderWidgetHostViewBase
+   void OnAutoscrollTargetResolved(bool success) override;
+   const viz::DisplayHitTestQueryMap& GetDisplayHitTestQuery() const override;
+   std::unique_ptr<DomicilePressTicket> DomicilePressStarted() override;
++  uint64_t DomicileInputSerial() override;
+ 
+   float GetDeviceScaleFactor() const final;
+   bool IsPointerLocked() override;
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
+index ffc6bdb..1cb3b69 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
++++ b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.cc
+@@ -7,6 +7,7 @@
+ #include <stddef.h>
+ #include <stdint.h>
+ 
++#include <algorithm>
+ #include <utility>
+ 
+ #include "base/memory/raw_ptr.h"
+@@ -124,6 +125,9 @@ bool IsTouchStartOrMove(const WebInputEvent& event) {
+   }
+ }
+ 
++// Domicile: see WidgetBaseInputHandler::DomicileHandledSerial.
++uint64_t g_domicile_handled_serial = 0;
++
+ }  // namespace
+ 
+ // This class should be placed on the stack when handling an input event. It
+@@ -243,6 +247,12 @@ void WidgetBaseInputHandler::HandleInputEvent(
+     std::unique_ptr<cc::EventMetrics> metrics,
+     HandledEventCallback callback) {
+   const WebInputEvent& input_event = coalesced_event.Event();
++  // Domicile: before the page's handlers run, so an ask they make counts this
++  // input as handled.
++  g_domicile_handled_serial =
++      std::max({g_domicile_handled_serial,
++                coalesced_event.latency_info().domicile_press(),
++                coalesced_event.latency_info().domicile_serial()});
+ 
+   // Keep a WeakPtr to this WidgetBaseInputHandler to detect if executing the
+   // input event destroyed the associated RenderWidget (and this handler).
+@@ -667,6 +677,11 @@ bool WidgetBaseInputHandler::DidChangeCursor(const ui::Cursor& cursor) {
+   return true;
+ }
+ 
++// static
++uint64_t WidgetBaseInputHandler::DomicileHandledSerial() {
++  return g_domicile_handled_serial;
++}
++
+ void WidgetBaseInputHandler::DomicilePressAnswered(bool takes,
+                                                    const String& window) {
+   if (!handling_input_state_ || handling_input_state_->domicile_press()) {
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
+index f24b600..e65ac2a 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
++++ b/third_party/blink/renderer/platform/widget/input/widget_base_input_handler.h
+@@ -84,6 +84,12 @@ class PLATFORM_EXPORT WidgetBaseInputHandler {
+   // core/html/domicile/domicile_focus_policy.h.
+   void DomicilePressAnswered(bool takes, const String& window);
+ 
++  // Domicile: the newest press serial this process handled, or 0. One for the
++  // process: the browser numbers every desk's inputs from one counter. Main
++  // thread, as all widget input is. The shell asks for the keys with it, so
++  // the browser can refuse an ask that a newer press made stale.
++  static uint64_t DomicileHandledSerial();
++
+   // Process the new cursor and returns true if it has changed from the last
+   // cursor.
+   bool DidChangeCursor(const ui::Cursor& cursor);
+diff --git a/ui/latency/latency_info.h b/ui/latency/latency_info.h
+index 06a37e3..79a4625 100644
+--- a/ui/latency/latency_info.h
++++ b/ui/latency/latency_info.h
+@@ -176,12 +176,19 @@ class LatencyInfo {
+   void set_gesture_scroll_id(int64_t id) { gesture_scroll_id_ = id; }
+   int64_t touch_trace_id() const { return touch_trace_id_; }
+   void set_touch_trace_id(int64_t id) { touch_trace_id_ = id; }
+-  // Domicile: the number the desk's focus owner gave this press, which waits
+-  // for its renderer's answer, or 0. In the browser only: it stays on the
+-  // browser's copy of the event, which its ack carries back, and is never sent
+-  // to a renderer. See content/public/browser/domicile_focus_owner.h.
++  // Domicile: the serial the desk's focus owner gave this press, which waits
++  // for its renderer's answer, or 0. The browser's copy of the event keeps it
++  // for the ack. The renderer reads it as the newest input it handled, and the
++  // shell asks for the keys with it. See
++  // content/public/browser/domicile_focus_owner.h.
+   uint64_t domicile_press() const { return domicile_press_; }
+   void set_domicile_press(uint64_t press) { domicile_press_ = press; }
++  // Domicile: the newest serial the desk's focus owner had given any input
++  // when this one joined the targeter's queue, or 0. The renderer reads it
++  // as handled too, so an ask a hover makes counts the presses before the
++  // hover, the ones another page took included.
++  uint64_t domicile_serial() const { return domicile_serial_; }
++  void set_domicile_serial(uint64_t serial) { domicile_serial_ = serial; }
+ 
+  private:
+   void AddLatencyNumberWithTimestampImpl(LatencyComponentType component,
+@@ -211,6 +218,7 @@ class LatencyInfo {
+   // gesture_scroll_id_.
+   int64_t touch_trace_id_ = 0;
+   uint64_t domicile_press_ = 0;
++  uint64_t domicile_serial_ = 0;
+ 
+ #if BUILDFLAG(USE_BLINK)
+   friend struct IPC::ParamTraits<ui::LatencyInfo>;
+diff --git a/ui/latency/mojom/latency_info.mojom b/ui/latency/mojom/latency_info.mojom
+index 08f2d31..87342c8 100644
+--- a/ui/latency/mojom/latency_info.mojom
++++ b/ui/latency/mojom/latency_info.mojom
+@@ -53,4 +53,8 @@ struct LatencyInfo {
+   int64 gesture_scroll_id;
+   // optional: only valid on Touch events.
+   int64 touch_trace_id;
++  // Domicile: see LatencyInfo::domicile_press.
++  uint64 domicile_press;
++  // Domicile: see LatencyInfo::domicile_serial.
++  uint64 domicile_serial;
+ };
+diff --git a/ui/latency/mojom/latency_info_mojom_traits.cc b/ui/latency/mojom/latency_info_mojom_traits.cc
+index 4f05533..0649ade 100644
+--- a/ui/latency/mojom/latency_info_mojom_traits.cc
++++ b/ui/latency/mojom/latency_info_mojom_traits.cc
+@@ -55,6 +55,20 @@ StructTraits<ui::mojom::LatencyInfoDataView, ui::LatencyInfo>::touch_trace_id(
+ }
+ 
+ // static
++uint64_t
++StructTraits<ui::mojom::LatencyInfoDataView, ui::LatencyInfo>::domicile_press(
++    const ui::LatencyInfo& info) {
++  return info.domicile_press();
++}
++
++// static
++uint64_t
++StructTraits<ui::mojom::LatencyInfoDataView, ui::LatencyInfo>::domicile_serial(
++    const ui::LatencyInfo& info) {
++  return info.domicile_serial();
++}
++
++// static
+ bool StructTraits<ui::mojom::LatencyInfoDataView, ui::LatencyInfo>::Read(
+     ui::mojom::LatencyInfoDataView data,
+     ui::LatencyInfo* out) {
+@@ -66,6 +80,8 @@ bool StructTraits<ui::mojom::LatencyInfoDataView, ui::LatencyInfo>::Read(
+   out->terminated_ = data.terminated();
+   out->gesture_scroll_id_ = data.gesture_scroll_id();
+   out->touch_trace_id_ = data.touch_trace_id();
++  out->set_domicile_press(data.domicile_press());
++  out->set_domicile_serial(data.domicile_serial());
+ 
+   return true;
+ }
+diff --git a/ui/latency/mojom/latency_info_mojom_traits.h b/ui/latency/mojom/latency_info_mojom_traits.h
+index aa7d26f..72f8c83 100644
+--- a/ui/latency/mojom/latency_info_mojom_traits.h
++++ b/ui/latency/mojom/latency_info_mojom_traits.h
+@@ -51,6 +51,8 @@ struct COMPONENT_EXPORT(LATENCY_SHARED_MOJOM_TRAITS)
+   static bool terminated(const ui::LatencyInfo& info);
+   static int64_t gesture_scroll_id(const ui::LatencyInfo& info);
+   static int64_t touch_trace_id(const ui::LatencyInfo& info);
++  static uint64_t domicile_press(const ui::LatencyInfo& info);
++  static uint64_t domicile_serial(const ui::LatencyInfo& info);
+   static bool Read(ui::mojom::LatencyInfoDataView data, ui::LatencyInfo* out);
+ };
+ 

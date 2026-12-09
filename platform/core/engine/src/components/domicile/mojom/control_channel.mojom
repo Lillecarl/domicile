@@ -416,8 +416,16 @@ interface ControlChannel {
   ReplyToNotification(uint32 id, string text);
 
   // Which window has the keyboard. FocusChrome takes it back to the page.
-  FocusApp(string app_id);
-  FocusChrome();
+  // `serial` is the newest input the page handled before it asked. The desk's
+  // focus owner refuses the ask when a press after that input moved the focus.
+  FocusApp(string app_id, uint64 serial);
+  FocusChrome(uint64 serial);
+
+  // The page handled the event with `serial`: a shortcut, or a window that
+  // appeared or closed. Sent after the event's listeners returned, so a
+  // FocusApp or FocusChrome they made comes before it. The desk's keys after
+  // the event wait for it, so they go where the page sent the focus.
+  EventHandled(uint64 serial);
 
   // The page renders `<app frame>`, so the compositor may sync frames until
   // the page starts again. Without it, a page that sets `frame` some other
@@ -500,7 +508,10 @@ interface ControlChannel {
   // A key combination to route to the page rather than to whichever client
   // has focus. It stops in the browser process, in ShortcutRegistry, which
   // `WebViewGuest::PreHandleKeyboardEvent` matches a guest's keys against.
-  GrabShortcut(Shortcut shortcut);
+  // Under a window's shortcuts inhibitor it is the window's key unless
+  // `while_inhibited`. A second grab sets that anew: the page sends what its
+  // grabs of the key add up to.
+  GrabShortcut(Shortcut shortcut, bool while_inhibited);
 
   // This page no longer wants `shortcut`. See ShortcutRegistry::Ungrab.
   UngrabShortcut(Shortcut shortcut);
@@ -523,12 +534,6 @@ interface ControlChannel {
 
   // This page no longer wants taps of `modifier`.
   UngrabModifierTap(TapModifier modifier);
-
-  // Whether the window with this page's keyboard holds a shortcuts
-  // inhibitor. Its grabbed gestures and modifier taps then go to the window,
-  // as its grabbed chords go to it as keys. Sent when it changes. See
-  // DeskGestures::SetInhibited and DeskModifierTaps::SetInhibited.
-  KeyboardWindowInhibitsShortcuts(bool inhibits);
 
   // Put the cursor where the page says, in the page's own coordinates.
   //
@@ -571,9 +576,9 @@ interface ControlChannel {
   ShellRan(string serial);
   ShellFailed(string serial, string why);
 
-  // Input forwarding. Coordinates are surface-local and keycodes are evdev,
-  // because that is what a Wayland client expects to be handed.
-  Key(string app_id, uint32 keycode, bool pressed);
+  // Input forwarding. Coordinates are surface-local, because that is what a
+  // Wayland client expects to be handed. A window's keys go from the browser,
+  // through the desk's focus owner, never from the page.
   // `moved` is false for the move aura synthesizes under a still pointer
   // after a window changes, which the compositor does not count as somebody
   // at the desk.
@@ -594,6 +599,11 @@ interface ControlChannel {
   Touch(string app_id, Touch touch);
   PointerAxis(string app_id, double dx, double dy, int32 v120_x, int32 v120_y,
               PointerAxisSource source, bool stop_x, bool stop_y);
+  // The page handled every input the browser sent its widget before it asked
+  // for `mark` (blink.mojom.WidgetInputHandler.DomicileInputMark), so every
+  // Pointer*/Touch message that input made came before this. The browser
+  // holds a key for a window until it hears the mark the key waits for.
+  InputMark(uint64 mark);
 };
 
 // What a client asked the pointer to do over its window
@@ -621,10 +631,17 @@ interface ControlChannelClient {
   // `owner` is null when the compositor named none. `toplevel_id` is the
   // window's identifier on ext-foreign-toplevel-list-v1, which capture tools
   // name it by. `frame` is the window's synced frame, above 0 only for a
-  // window that appeared before this page.
+  // window that appeared before this page. `transient_for` is the window it is
+  // a dialog for, empty for none: one named before the first frame comes here,
+  // not in a later AppTransientFor, so the page places the dialog by it.
+  // `already_open`: the window was open before this page said hello, so the
+  // page hears of it again and not of a window that opened. `serial` numbers
+  // the opening as an input (DeskSerial), 0 for one already open: the page's
+  // next FocusApp counts it handled, and the page says EventHandled after it.
   AppAppeared(string app_id, string title, string desktop_id, double width,
               double height, bool dialog, bool client_frame,
-              WindowOwner? owner, string toplevel_id, uint32 frame);
+              WindowOwner? owner, string toplevel_id, uint32 frame,
+              string transient_for, bool already_open, uint64 serial);
 
   AppResized(string app_id, double width, double height);
 
@@ -640,7 +657,8 @@ interface ControlChannelClient {
   PopupPlaced(string app_id, string parent_app_id, double x, double y,
               double width, double height, bool grab,
               array<AppFrame> frames);
-  AppClosed(string app_id);
+  // `serial` as AppAppeared's.
+  AppClosed(string app_id, uint64 serial);
 
   // The cursor a client asked for over its own surface. `image` is one it
   // drew itself, shown instead of `cursor`.
@@ -692,7 +710,11 @@ interface ControlChannelClient {
   //
   // A chord claimed by the shell is matched in the browser process by
   // ShortcutRegistry and never crosses the compositor's socket at all.
-  ShortcutPressed(Shortcut shortcut);
+  //
+  // `serial` is the desk's newest input when the browser matched the chord
+  // (DeskSerial). The page's next FocusApp or FocusChrome counts it handled,
+  // as each message below with a serial. The page says EventHandled after it.
+  ShortcutPressed(Shortcut shortcut, uint64 serial);
 
   // A key came up in a `<webview>` guest of this page: `keycode` is the key
   // and the modifiers are those still held. Sent only for a claimed chord's
@@ -702,11 +724,12 @@ interface ControlChannelClient {
   // A phase of a touchpad gesture this page grabbed. Like a shortcut, matched
   // in the browser process (DeskGestures) and never on the compositor's
   // socket.
-  GesturePerformed(Gesture gesture);
+  GesturePerformed(Gesture gesture, uint64 serial);
 
   // `modifier` was tapped alone, held `held`, and this page grabbed it.
   // Matched in the browser process (DeskModifierTaps), like a gesture.
-  ModifierTapped(TapModifier modifier, mojo_base.mojom.TimeDelta held);
+  ModifierTapped(TapModifier modifier, mojo_base.mojom.TimeDelta held,
+                 uint64 serial);
 
   // The seat's modifier state. One seat, outliving every window, which is why
   // a dropped key release latches modifiers into clients that never saw it.
@@ -878,6 +901,18 @@ interface ControlChannelClient {
 
   // Focus moved, including to the chrome itself, in which case app_id is empty.
   FocusChanged(string app_id);
+
+  // The browser sent `app_id`'s window a key press that types: the desk's
+  // focus owner holds the keyboard for that window. The page dispatches
+  // `domicile-key-delivered` on its `<app>`. Names no key, so typed text stays
+  // the window's.
+  WindowKeyDelivered(string app_id);
+
+  // The desk's focus owner refused the page's FocusApp for `app_id`, or its
+  // FocusChrome (empty): a press newer than the ask moved the focus, the
+  // desk is locked, or the window closed. The keys stay where the owner put
+  // them.
+  FocusRefused(string app_id);
 
   // A client asked for the keyboard and has not been given it. The shell
   // decides: the compositor forwards the request with the seat where it was,

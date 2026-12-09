@@ -17,8 +17,10 @@
 #include "ui/base/ime/domicile/desk_input_method.h"
 #include "ui/base/ime/linux/linux_input_method_context.h"
 #include "ui/base/ime/text_input_client.h"
+#include "ui/events/base_event_utils.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/dom/dom_code.h"
+#include "ui/events/keycodes/dom/dom_key.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/events/ozone/layout/scoped_keyboard_layout_engine.h"
 #include "ui/events/ozone/layout/stub/stub_keyboard_layout_engine.h"
@@ -187,6 +189,27 @@ TEST_F(DrmInputMethodTest, AKeyAnotherProgramTypedReachesTheFocusedField) {
   EXPECT_EQ(redispatched_[0]->code(), DomCode::US_A);
   EXPECT_EQ(redispatched_[0]->key_code(), VKEY_A);
   EXPECT_TRUE(DrmInputMethod::IsPassed(*redispatched_[0]));
+}
+
+// With no desk input method, Chromium composes a dead key and the letter
+// after it into one character, as on Wayland.
+TEST_F(DrmInputMethodTest, ADeadKeyAndALetterComposeWithNoInputMethod) {
+  Focus();
+  KeyEvent acute(EventType::kKeyPressed, VKEY_OEM_6, DomCode::BRACKET_RIGHT,
+                 EF_NONE, DomKey::DeadKeyFromCombiningCharacter(0x0301),
+                 EventTimeForNow());
+  EXPECT_TRUE(context_->DispatchKeyEvent(acute));
+  KeyEvent e(EventType::kKeyPressed, VKEY_E, DomCode::US_E, EF_NONE,
+             DomKey::FromCharacter('e'), EventTimeForNow());
+  EXPECT_TRUE(context_->DispatchKeyEvent(e));
+  EXPECT_TRUE(keys_.empty());
+  EXPECT_EQ(delegate_.heard,
+            (std::vector<std::string>{"preedit start", "preedit \xc2\xb4 {1,1}",
+                                      "commit \xc3\xa9"}));
+
+  KeyEvent plain(EventType::kKeyPressed, VKEY_E, DomCode::US_E, EF_NONE,
+                 DomKey::FromCharacter('e'), EventTimeForNow());
+  EXPECT_FALSE(context_->DispatchKeyEvent(plain)) << "no dead key before it";
 }
 
 TEST_F(DrmInputMethodTest, APreeditShowsAndACommitReplacesIt) {

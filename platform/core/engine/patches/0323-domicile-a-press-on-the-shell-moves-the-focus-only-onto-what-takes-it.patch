@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a press on the shell moves the focus only onto what takes it
+
+The shell page's focus owner (patch 0322) moved the focus on every press
+on the shell. So a press on Reload, a bar button or the background took
+the keys from a browser window's page, and a touch that began a scroll
+took them at its start. Blink then moved the focus off the shell's own
+text field too, which the lock screen undid with a timer.
+
+Now a press on the shell moves the focus only when it lands on an
+element that takes it: a text field, an editable region's root, an
+`<app>`, or an element marked `domicile-focus="takes"`.
+`domicile-focus="keeps"` stops an element taking it; the nearest
+element that decides, at or above the one pressed, decides.
+
+- MouseEventManager::HandleMouseFocus asks DomicileFocusTaker in the
+  shell's document, and leaves the focus alone when nothing takes it.
+  It also gives the answer to the browser: patch 0324 carries it on the
+  press's ack, and the owner holds the keys typed after the press until
+  then. So what is drawn on top decides, as Blink's own hit test sees
+  it: a menu drawn over a window keeps the focus.
+- FocusDocumentView leaves the focus alone on the same condition. It
+  focuses the shell's frame on a press, and the browser follows that by
+  focusing the shell's page.
+
+Pages other than the shell's behave as upstream.
+---
+ third_party/blink/renderer/core/html/build.gni               |  2 ++
+ third_party/blink/renderer/core/input/mouse_event_manager.cc | 20 ++++++++++++++++++++
+ 2 files changed, 22 insertions(+)
+
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index 09b964c..928e17e 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -122,6 +122,8 @@ blink_core_sources_html = [
+   "domicile/domicile_prompt_event.h",
+   "domicile/domicile_identity_event.cc",
+   "domicile/domicile_identity_event.h",
++  "domicile/domicile_focus_policy.cc",
++  "domicile/domicile_focus_policy.h",
+   "domicile/html_app_element.cc",
+   "domicile/html_app_element.h",
+   "domicile/html_web_view_element.cc",
+diff --git a/third_party/blink/renderer/core/input/mouse_event_manager.cc b/third_party/blink/renderer/core/input/mouse_event_manager.cc
+index 72f48bc..e860eb9 100644
+--- a/third_party/blink/renderer/core/input/mouse_event_manager.cc
++++ b/third_party/blink/renderer/core/input/mouse_event_manager.cc
+@@ -31,6 +31,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
++#include "third_party/blink/renderer/core/html/domicile/domicile_focus_policy.h"
+ #include "third_party/blink/renderer/core/html/forms/html_label_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/html_dialog_element.h"
+@@ -584,6 +585,18 @@ WebInputEventResult MouseEventManager::HandleMouseFocus(
+   // The layout needs to be up to date to determine if an element is focusable.
+   frame_->GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kFocus);
+ 
++  // Domicile's engine fork: in the shell a press moves the focus only when it
++  // lands on an element that takes it. The browser waits for this answer,
++  // which rides on the press's ack, before it moves the focus or sends the
++  // keys typed after the press. See domicile_focus_policy.h.
++  if (DomicileFocusPolicyApplies(*frame_)) {
++    Element* taker = DomicileFocusTaker(element_under_mouse_);
++    DomicileAnswerPress(*frame_, taker);
++    if (!taker) {
++      return WebInputEventResult::kNotHandled;
++    }
++  }
++
+   Element* element = element_under_mouse_;
+   while (element) {
+     if (element->IsMouseFocusable() && element->IsFocusedElementInDocument()) {
+@@ -852,6 +865,13 @@ void MouseEventManager::FocusDocumentView() {
+   Page* page = frame_->GetPage();
+   if (!page)
+     return;
++  // Domicile's engine fork: focusing the shell's frame tells the browser to
++  // focus the shell's page, which a press that keeps the focus must not do.
++  // See HandleMouseFocus.
++  if (DomicileFocusPolicyApplies(*frame_) &&
++      !DomicileFocusTaker(element_under_mouse_)) {
++    return;
++  }
+   page->GetFocusController().FocusDocumentView(frame_);
+ }
+ 

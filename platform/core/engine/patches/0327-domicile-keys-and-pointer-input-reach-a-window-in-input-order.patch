@@ -1,0 +1,425 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: keys and pointer input reach a window in input order
+
+A press, its release and the keys typed right after them could reach a
+window out of order. Two causes:
+
+- A key waited only for a press still being targeted. The release
+  queued behind that press in RenderWidgetTargeter went after the key.
+  A pointer event never waited for a key the focus owner held.
+- A native window's keys leave from the browser (patch 0325), but its
+  pointer input leaves from the shell's renderer, which forwards it
+  from <app>. The key had no wait for that.
+
+The fix makes one sequence of the shell page's input:
+
+- RenderWidgetTargeter::DomicileFence. A key from aura or DevTools
+  joins the targeter's queue (content/browser/domicile:
+  DomicileKeyGoesNow, DomicileKeyInTurn). It runs after every pointer
+  event before it went to its widget. Every request after it waits
+  until the focus owner sent the key.
+- blink.mojom.WidgetInputHandler.DomicileInputMark. The browser asks
+  the shell's renderer for a mark after the pointer input before a key
+  for a window. The renderer's main thread handles the ask after that
+  input, and the page says the mark on its own channel, after the
+  pointer messages that input made (AppInputClient::InputMark). The
+  channel holds the key until it hears the mark.
+
+Pages without a focus owner behave as upstream.
+---
+ components/input/render_input_router.cc                                       |  3 +++
+ components/input/render_widget_host_input_event_router.cc                     |  5 +++++
+ components/input/render_widget_host_input_event_router.h                      |  3 +++
+ components/input/render_widget_targeter.cc                                    | 43 +++++++++++++++++++++++++++++++++++--------
+ components/input/render_widget_targeter.h                                     | 19 +++++++++++++++++++
+ content/browser/devtools/protocol/input_handler.cc                            | 22 ++++++++++------------
+ content/browser/renderer_host/render_widget_host_view_aura.cc                 | 17 +++++++++--------
+ content/test/mock_widget_input_handler.h                                      |  1 +
+ third_party/blink/public/mojom/input/input_handler.mojom                      |  7 +++++++
+ third_party/blink/renderer/core/frame/web_frame_widget_impl.cc                |  9 +++++++++
+ third_party/blink/renderer/core/frame/web_frame_widget_impl.h                 |  2 ++
+ third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.cc | 13 +++++++++++++
+ third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.h  |  1 +
+ third_party/blink/renderer/platform/widget/widget_base_client.h               |  3 +++
+ 14 files changed, 120 insertions(+), 28 deletions(-)
+
+diff --git a/components/input/render_input_router.cc b/components/input/render_input_router.cc
+index fe196db..72d8256 100644
+--- a/components/input/render_input_router.cc
++++ b/components/input/render_input_router.cc
+@@ -106,6 +106,9 @@ class UnboundWidgetInputHandler : public blink::mojom::WidgetInputHandler {
+     DLOG(WARNING) << "Input request on unbound interface";
+   }
+   void PingMainThread(PingMainThreadCallback callback) override {
++    DLOG(WARNING) << "Input request on unbound interface";
++  }
++  void DomicileInputMark(uint64_t mark) override {
+     DLOG(WARNING) << "Input request on unbound interface";
+   }
+ #if BUILDFLAG(IS_ANDROID)
+diff --git a/components/input/render_widget_host_input_event_router.cc b/components/input/render_widget_host_input_event_router.cc
+index 2764450..e3600a6 100644
+--- a/components/input/render_widget_host_input_event_router.cc
++++ b/components/input/render_widget_host_input_event_router.cc
+@@ -354,6 +354,11 @@ void RenderWidgetHostInputEventRouter::TouchscreenPinchState::DidStopPinch() {
+ 
+ bool RenderWidgetHostInputEventRouter::HasEventsPendingDispatch() const {
+   return event_targeter_->HasEventsPendingDispatch();
++}
++
++void RenderWidgetHostInputEventRouter::DomicileFence(
++    base::OnceCallback<void(base::OnceClosure)> fence) {
++  event_targeter_->DomicileFence(std::move(fence));
+ }
+ 
+ size_t RenderWidgetHostInputEventRouter::TouchEventAckQueueLengthForTesting()
+diff --git a/components/input/render_widget_host_input_event_router.h b/components/input/render_widget_host_input_event_router.h
+index 3bce465..2bcbbd5 100644
+--- a/components/input/render_widget_host_input_event_router.h
++++ b/components/input/render_widget_host_input_event_router.h
+@@ -245,6 +245,9 @@ class COMPONENT_EXPORT(INPUT) RenderWidgetHostInputEventRouter final
+       const std::vector<viz::AggregatedHitTestRegion>& hit_test_data) override;
+ 
+   bool HasEventsPendingDispatch() const;
++
++  // Domicile: see RenderWidgetTargeter::DomicileFence.
++  void DomicileFence(base::OnceCallback<void(base::OnceClosure)> fence);
+ 
+   size_t TouchEventAckQueueLengthForTesting() const;
+   size_t RegisteredViewCountForTesting() const;
+diff --git a/components/input/render_widget_targeter.cc b/components/input/render_widget_targeter.cc
+index 2890e83..a52ddb9 100644
+--- a/components/input/render_widget_targeter.cc
++++ b/components/input/render_widget_targeter.cc
+@@ -90,6 +90,10 @@ RenderWidgetTargeter::TargetingRequest::TargetingRequest(
+ }
+ 
+ RenderWidgetTargeter::TargetingRequest::TargetingRequest(
++    base::OnceCallback<void(base::OnceClosure)> fence)
++    : domicile_fence(std::move(fence)) {}
++
++RenderWidgetTargeter::TargetingRequest::TargetingRequest(
+     TargetingRequest&& request) = default;
+ 
+ RenderWidgetTargeter::TargetingRequest& RenderWidgetTargeter::TargetingRequest::
+@@ -263,9 +267,31 @@ void RenderWidgetTargeter::FoundRegisteredTarget(
+               request);
+ }
+ 
++void RenderWidgetTargeter::DomicileFence(
++    base::OnceCallback<void(base::OnceClosure)> fence) {
++  ResolveTargetingRequest(TargetingRequest(std::move(fence)));
++}
++
++void RenderWidgetTargeter::DomicileFenceDone() {
++  domicile_fenced_ = false;
++  if (!domicile_fence_running_) {
++    FlushEventQueue();
++  }
++}
++
+ void RenderWidgetTargeter::ResolveTargetingRequest(TargetingRequest request) {
+-  if (request_in_flight_) {
++  if (request_in_flight_ || domicile_fenced_) {
+     requests_.push_back(std::move(request));
++    return;
++  }
++
++  if (request.domicile_fence) {
++    domicile_fenced_ = true;
++    domicile_fence_running_ = true;
++    std::move(request.domicile_fence)
++        .Run(base::BindOnce(&RenderWidgetTargeter::DomicileFenceDone,
++                            weak_ptr_factory_.GetWeakPtr()));
++    domicile_fence_running_ = false;
+     return;
+   }
+ 
+@@ -370,7 +396,7 @@ void RenderWidgetTargeter::ViewWillBeDestroyed(
+ }
+ 
+ bool RenderWidgetTargeter::HasEventsPendingDispatch() const {
+-  return request_in_flight_ || !requests_.empty();
++  return request_in_flight_ || domicile_fenced_ || !requests_.empty();
+ }
+ 
+ RenderWidgetTargeter::AutoscrollStatus
+@@ -483,7 +509,7 @@ void RenderWidgetTargeter::FlushEventQueue() {
+   if (is_flushing_) {
+     return;
+   }
+-  if (request_in_flight_ || requests_.empty()) {
++  if (request_in_flight_ || domicile_fenced_ || requests_.empty()) {
+     delegate_->SetEventsBeingFlushed(false);
+     return;
+   }
+@@ -494,15 +520,16 @@ void RenderWidgetTargeter::FlushEventQueue() {
+       MaybePreventNestedFlush();
+ 
+   bool events_being_flushed = false;
+-  while (!request_in_flight_ && !requests_.empty()) {
++  while (!request_in_flight_ && !domicile_fenced_ && !requests_.empty()) {
+     auto request = std::move(requests_.front());
+     requests_.pop_front();
+     // The root-view has gone away. Ignore web input events, run any point
+     // targeting callback with nullptr so callers do not hang, and process the
+-    // next queued entry.
+-    if (!request.GetRootView() ||
+-        (!request.GetRootView()->GetViewRenderInputRouter() &&
+-         flush_queue_on_dropped_request_)) {
++    // next queued entry. A fence has no root view, and always runs.
++    if (!request.domicile_fence &&
++        (!request.GetRootView() ||
++         (!request.GetRootView()->GetViewRenderInputRouter() &&
++          flush_queue_on_dropped_request_))) {
+       if (!request.IsWebInputEventRequest() &&
+           flush_queue_on_dropped_request_) {
+         request.RunCallback(nullptr, std::nullopt);
+diff --git a/components/input/render_widget_targeter.h b/components/input/render_widget_targeter.h
+index 6bd8676..b565596 100644
+--- a/components/input/render_widget_targeter.h
++++ b/components/input/render_widget_targeter.h
+@@ -120,6 +120,12 @@ class RenderWidgetTargeter final {
+ 
+   void ViewWillBeDestroyed(RenderWidgetHostViewInput* view);
+ 
++  // Domicile: runs `fence` in the queue's order, once every request before it
++  // went to its target. Every request after it waits until `fence` runs the
++  // closure it is given, which it may do at once. A key goes through here, so
++  // it neither overtakes a pointer event nor is overtaken by one.
++  void DomicileFence(base::OnceCallback<void(base::OnceClosure)> fence);
++
+   bool HasEventsPendingDispatch() const;
+ 
+   void set_async_hit_test_timeout_delay_for_testing(
+@@ -149,6 +155,9 @@ class RenderWidgetTargeter final {
+     TargetingRequest(base::WeakPtr<RenderWidgetHostViewInput>,
+                      const gfx::PointF&,
+                      RenderWidgetHostAtPointCallback);
++    // Domicile: a fence. See DomicileFence.
++    explicit TargetingRequest(
++        base::OnceCallback<void(base::OnceClosure)> fence);
+     TargetingRequest(TargetingRequest&& request);
+     TargetingRequest& operator=(TargetingRequest&& other);
+ 
+@@ -172,6 +181,8 @@ class RenderWidgetTargeter final {
+     // RenderWidgetHostViewInput::DomicilePressStarted.
+     std::unique_ptr<RenderWidgetHostViewInput::DomicilePressTicket>
+         domicile_press;
++    // Domicile: set for a fence, which targets nothing.
++    base::OnceCallback<void(base::OnceClosure)> domicile_fence;
+ 
+    private:
+     base::WeakPtr<RenderWidgetHostViewInput> root_view;
+@@ -204,6 +215,9 @@ class RenderWidgetTargeter final {
+                              TargetingRequest* request);
+ 
+   void ResolveTargetingRequest(TargetingRequest);
++
++  // Domicile: the fence that holds the queue ran its closure.
++  void DomicileFenceDone();
+ 
+   // Attempts to target and dispatch all events in the queue. It stops if it has
+   // to query a client, or if the queue becomes empty. Re-entrant calls while a
+@@ -269,6 +283,11 @@ class RenderWidgetTargeter final {
+   }
+ 
+   std::optional<TargetingRequest> request_in_flight_;
++  // Domicile: a fence ran and has not let the queue go yet.
++  bool domicile_fenced_ = false;
++  // Domicile: a fence is running, so its closure lets the queue go to the
++  // loop that ran it rather than flushing the queue itself.
++  bool domicile_fence_running_ = false;
+   uint32_t last_request_id_ = 0;
+   std::deque<TargetingRequest> requests_;
+   bool is_flushing_ = false;
+diff --git a/content/browser/devtools/protocol/input_handler.cc b/content/browser/devtools/protocol/input_handler.cc
+index ee4f1c8..52d3eba 100644
+--- a/content/browser/devtools/protocol/input_handler.cc
++++ b/content/browser/devtools/protocol/input_handler.cc
+@@ -1360,18 +1360,16 @@ void InputHandler::DispatchKeyEvent(
+     return;
+   }
+ 
+-  // Domicile: a key for a page with an owner of its focus waits for a press
+-  // still being targeted, as a person's key does in RenderWidgetHostViewAura.
+-  if (!DomicileInnerPageOf(host_) && !host_->GetParent()) {
+-    DomicileFocusOwner* owner =
+-        DomicileFocusOwnerFor(host_->GetRenderWidgetHost());
+-    if (owner && owner->KeyMustWait()) {
+-      owner->HoldKey(base::BindOnce(&InputHandler::DomicileDispatchKeyEvent,
+-                                    weak_factory_.GetWeakPtr(),
+-                                    std::move(event), std::move(commands),
+-                                    std::move(callback)));
+-      return;
+-    }
++  // Domicile: a key for a page with an owner of its focus goes in input
++  // order, as a person's key does in RenderWidgetHostViewAura.
++  if (!DomicileInnerPageOf(host_) && !host_->GetParent() &&
++      !DomicileKeyGoesNow(host_->GetRenderWidgetHost())) {
++    DomicileKeyInTurn(
++        host_->GetRenderWidgetHost(),
++        base::BindOnce(&InputHandler::DomicileDispatchKeyEvent,
++                       weak_factory_.GetWeakPtr(), std::move(event),
++                       std::move(commands), std::move(callback)));
++    return;
+   }
+   DomicileDispatchKeyEvent(std::move(event), std::move(commands),
+                            std::move(callback));
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
+index e6b013e..7d088b3 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
+@@ -3890,14 +3890,15 @@ void RenderWidgetHostViewAura::ForwardKeyboardEventWithLatencyInfo(
+     const input::NativeWebKeyboardEvent& event,
+     const ui::LatencyInfo& latency,
+     bool* update_event) {
+-  // Domicile: a key waits for a press still being targeted, so it cannot go
+-  // to the focus the press is about to move. A copy owns a copy of the native
+-  // event. See content/public/browser/domicile_focus_owner.h.
+-  DomicileFocusOwner* owner = DomicileFocusOwnerFor(host());
+-  if (owner && owner->KeyMustWait()) {
+-    owner->HoldKey(base::BindOnce(
+-        &RenderWidgetHostViewAura::DomicileForwardKeyboardEvent,
+-        weak_ptr_factory_.GetWeakPtr(), event, latency, nullptr));
++  // Domicile: a key goes in input order, after the pointer events before it
++  // and the presses they moved the focus with. A copy owns a copy of the
++  // native event. See content/public/browser/domicile_focus_owner.h.
++  if (!DomicileKeyGoesNow(host())) {
++    DomicileKeyInTurn(
++        host(),
++        base::BindOnce(&RenderWidgetHostViewAura::DomicileForwardKeyboardEvent,
++                       weak_ptr_factory_.GetWeakPtr(), event, latency,
++                       nullptr));
+     return;
+   }
+   DomicileForwardKeyboardEvent(event, latency, update_event);
+diff --git a/content/test/mock_widget_input_handler.h b/content/test/mock_widget_input_handler.h
+index 5a1f998..4e66dab 100644
+--- a/content/test/mock_widget_input_handler.h
++++ b/content/test/mock_widget_input_handler.h
+@@ -312,6 +312,7 @@ class MockWidgetInputHandler : public blink::mojom::WidgetInputHandler {
+       std::unique_ptr<blink::WebCoalescedInputEvent> event) override;
+   void WaitForInputProcessed(WaitForInputProcessedCallback callback) override;
+   void PingMainThread(PingMainThreadCallback callback) override;
++  void DomicileInputMark(uint64_t mark) override {}
+ #if BUILDFLAG(IS_ANDROID)
+   void AttachSynchronousCompositor(
+       mojo::PendingRemote<blink::mojom::SynchronousCompositorControlHost>
+diff --git a/third_party/blink/public/mojom/input/input_handler.mojom b/third_party/blink/public/mojom/input/input_handler.mojom
+index 0e93ad5..589c716 100644
+--- a/third_party/blink/public/mojom/input/input_handler.mojom
++++ b/third_party/blink/public/mojom/input/input_handler.mojom
+@@ -632,6 +632,13 @@ interface WidgetInputHandler {
+   // detection.
+   PingMainThread() => ();
+ 
++  // Domicile: the desk shell's page says `mark` to the browser on its own
++  // channel once its main thread handled every input sent before this. A
++  // native window's output from that input goes to the compositor on that
++  // channel, so a key the browser holds until it hears `mark` reaches the
++  // window after it.
++  DomicileInputMark(uint64 mark);
++
+   // Attach the synchronous compositor interface. This method only
+   // should be called for Android WebView.
+   [EnableIf=is_android]
+diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+index e8f31da..e0f1fa1 100644
+--- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
++++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+@@ -134,6 +134,7 @@
+ #include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
+ #include "third_party/blink/renderer/core/html/anchor_element_viewport_position_tracker.h"
+ #include "third_party/blink/renderer/core/html/canvas/html_canvas_element.h"
++#include "third_party/blink/renderer/core/html/domicile/html_app_element.h"
+ #include "third_party/blink/renderer/core/html/forms/text_control_element.h"
+ #include "third_party/blink/renderer/core/html/html_element.h"
+ #include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
+@@ -4985,6 +4986,14 @@ void WebFrameWidgetImpl::DomicilePressAnswered(bool takes,
+   widget_base_->input_handler().DomicilePressAnswered(takes, window);
+ }
+ 
++void WebFrameWidgetImpl::DomicileInputMark(uint64_t mark) {
++  LocalDOMWindow* window = LocalRootImpl()->GetFrame()->DomWindow();
++  AppInputClient* client = window ? AppInputClient::From(*window) : nullptr;
++  if (client) {
++    client->InputMark(mark);
++  }
++}
++
+ void WebFrameWidgetImpl::SetPanAction(mojom::blink::PanAction pan_action) {
+   if (!widget_base_->widget_input_handler_manager()) {
+     return;
+diff --git a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+index c858cfa..85cd2fc 100644
+--- a/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
++++ b/third_party/blink/renderer/core/frame/web_frame_widget_impl.h
+@@ -734,6 +734,8 @@ class CORE_EXPORT WebFrameWidgetImpl
+   void ProcessTouchAction(WebTouchAction touch_action);
+   // Domicile: see WidgetBaseInputHandler::DomicilePressAnswered.
+   void DomicilePressAnswered(bool takes, const String& window);
++  // WidgetBaseClient:
++  void DomicileInputMark(uint64_t mark) override;
+   void SetPanAction(mojom::blink::PanAction pan_action);
+ 
+   // Called to update whether low latency input mode is enabled or not.
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.cc b/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.cc
+index 1162a2d..416004f 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.cc
++++ b/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.cc
+@@ -26,6 +26,7 @@
+ #include "third_party/blink/renderer/platform/widget/input/frame_widget_input_handler_impl.h"
+ #include "third_party/blink/renderer/platform/widget/input/widget_input_handler_manager.h"
+ #include "third_party/blink/renderer/platform/widget/widget_base.h"
++#include "third_party/blink/renderer/platform/widget/widget_base_client.h"
+ 
+ namespace blink {
+ 
+@@ -237,6 +238,18 @@ void WidgetInputHandlerImpl::WaitForInputProcessed(
+                      weak_ptr_factory_.GetWeakPtr()));
+ }
+ 
++void WidgetInputHandlerImpl::DomicileInputMark(uint64_t mark) {
++  // Queued behind the events this pipe carried before it, which reached the
++  // main thread's queue as they arrived.
++  RunOnMainThread(base::BindOnce(
++      [](base::WeakPtr<WidgetBase> widget, uint64_t mark) {
++        if (widget) {
++          widget->client()->DomicileInputMark(mark);
++        }
++      },
++      widget_, mark));
++}
++
+ void WidgetInputHandlerImpl::PingMainThread(PingMainThreadCallback callback) {
+   // TODO(470910193): Avoid use of GetCurrentDefault() in Blink.
+   auto main_thread_task = base::BindOnce(
+diff --git a/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.h b/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.h
+index ef39b16..9a4c047 100644
+--- a/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.h
++++ b/third_party/blink/renderer/platform/widget/input/widget_input_handler_impl.h
+@@ -78,6 +78,7 @@ class WidgetInputHandlerImpl : public mojom::blink::WidgetInputHandler {
+       std::unique_ptr<WebCoalescedInputEvent>) override;
+   void WaitForInputProcessed(WaitForInputProcessedCallback callback) override;
+   void PingMainThread(PingMainThreadCallback callback) override;
++  void DomicileInputMark(uint64_t mark) override;
+ #if BUILDFLAG(IS_ANDROID)
+   void AttachSynchronousCompositor(
+       mojo::PendingRemote<mojom::blink::SynchronousCompositorControlHost>
+diff --git a/third_party/blink/renderer/platform/widget/widget_base_client.h b/third_party/blink/renderer/platform/widget/widget_base_client.h
+index d59538a..dcff4d1 100644
+--- a/third_party/blink/renderer/platform/widget/widget_base_client.h
++++ b/third_party/blink/renderer/platform/widget/widget_base_client.h
+@@ -39,6 +39,9 @@ class WebMouseEvent;
+ // will need to implement.
+ class WidgetBaseClient {
+  public:
++  // Domicile: see mojom::WidgetInputHandler::DomicileInputMark.
++  virtual void DomicileInputMark(uint64_t mark) {}
++
+   // Called when a compositing update is first requested.
+   virtual void OnCommitRequested() {}
+ 

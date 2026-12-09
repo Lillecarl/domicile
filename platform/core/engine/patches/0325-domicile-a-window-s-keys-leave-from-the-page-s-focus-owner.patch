@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: domicile CI <ci@domicile.invalid>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] domicile: a window's keys leave from the page's focus owner
+
+A native window's keys went through the shell's renderer, which sent
+them on to the compositor for the window it last focused. A key typed
+right after a press on a page could still reach that window, because the
+renderer learned of the press too late.
+
+The page's focus owner (patch 0322) now sees each key once the presses
+ahead of it settled, and before content sends it to a widget. It takes a
+key for the window that holds the keyboard and sends it itself, so the
+window hears exactly the keys typed while it had the focus. Keys from
+DevTools take the same path.
+---
+ content/browser/devtools/protocol/input_handler.cc            | 11 +++++++++++
+ content/browser/renderer_host/render_widget_host_view_aura.cc |  6 ++++++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/content/browser/devtools/protocol/input_handler.cc b/content/browser/devtools/protocol/input_handler.cc
+index 2f5cb2d..ee4f1c8 100644
+--- a/content/browser/devtools/protocol/input_handler.cc
++++ b/content/browser/devtools/protocol/input_handler.cc
+@@ -1384,6 +1384,17 @@ void InputHandler::DomicileDispatchKeyEvent(
+   if (!host_ || !host_->GetRenderWidgetHost()) {
+     callback->sendFailure(Response::InternalError());
+     return;
++  }
++
++  // Domicile: a native window's key leaves from the owner, as a person's does
++  // in RenderWidgetHostViewAura.
++  if (!DomicileInnerPageOf(host_) && !host_->GetParent()) {
++    DomicileFocusOwner* owner =
++        DomicileFocusOwnerFor(host_->GetRenderWidgetHost());
++    if (owner && owner->TakeKey(event)) {
++      callback->sendSuccess();
++      return;
++    }
+   }
+ 
+   RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
+diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
+index 5ed3af5..e6b013e 100644
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
+@@ -3907,6 +3907,12 @@ void RenderWidgetHostViewAura::DomicileForwardKeyboardEvent(
+     const input::NativeWebKeyboardEvent& event,
+     const ui::LatencyInfo& latency,
+     bool* update_event) {
++  // Domicile: a native window's key leaves from the owner, which decided who
++  // has the keyboard only now that the presses ahead of the key settled.
++  if (DomicileFocusOwner* owner = DomicileFocusOwnerFor(host());
++      owner && owner->TakeKey(event)) {
++    return;
++  }
+   RenderWidgetHostImpl* target_host = host();
+ 
+   // If there are multiple widgets on the page (such as when there are

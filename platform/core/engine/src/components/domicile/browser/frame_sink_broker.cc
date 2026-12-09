@@ -130,8 +130,14 @@ void FrameSinkBroker::SetProducerGoneCallback(base::RepeatingClosure callback) {
   producer_gone_ = std::move(callback);
 }
 
-uint64_t FrameSinkBroker::NewEmbedRequester() {
-  return next_embed_requester_++;
+uint64_t FrameSinkBroker::NewEmbedRequester(const Page& page) {
+  const uint64_t requester = next_embed_requester_++;
+  requester_pages_[requester] = page;
+  return requester;
+}
+
+void FrameSinkBroker::SetLeftPageCallback(LeftPageCallback callback) {
+  left_page_ = std::move(callback);
 }
 
 void FrameSinkBroker::Embed(uint64_t requester,
@@ -142,6 +148,14 @@ void FrameSinkBroker::Embed(uint64_t requester,
                             double scale,
                             double zoom,
                             EmbedCallback callback) {
+  // Counted before the window's client connects: a page shows a window with
+  // no sink yet as much as one with a sink.
+  auto [shows, inserted] = requester_apps_.try_emplace(requester, app_id);
+  if (!inserted && shows->second != app_id) {
+    const std::string before = std::exchange(shows->second, app_id);
+    UpdatePagesShowing(before);
+  }
+  UpdatePagesShowing(app_id);
   // Sent before the page heard its compositor went away.
   if (disconnected_embed_tokens_.contains(local_surface_id.embed_token())) {
     VLOG(1) << "domicile: an embed of app " << app_id
@@ -179,6 +193,13 @@ void FrameSinkBroker::DropEmbeds(uint64_t requester) {
     return embed.requester == requester;
   });
   hidden_requesters_.erase(requester);
+  if (auto shows = requester_apps_.find(requester);
+      shows != requester_apps_.end()) {
+    const std::string app_id = shows->second;
+    requester_apps_.erase(shows);
+    UpdatePagesShowing(app_id);
+  }
+  requester_pages_.erase(requester);
   auto embedded = embedded_by_.find(requester);
   if (embedded == embedded_by_.end()) {
     return;
@@ -193,6 +214,10 @@ void FrameSinkBroker::SetShown(uint64_t requester, bool shown) {
     hidden_requesters_.erase(requester);
   } else {
     hidden_requesters_.insert(requester);
+  }
+  if (auto shows = requester_apps_.find(requester);
+      shows != requester_apps_.end()) {
+    UpdatePagesShowing(shows->second);
   }
   auto embedded = embedded_by_.find(requester);
   if (embedded != embedded_by_.end()) {
@@ -223,6 +248,38 @@ void FrameSinkBroker::UpdateShown(const viz::FrameSinkId& frame_sink_id) {
            !hidden_requesters_.contains(entry.first);
   });
   sink->second->SetShown(shown);
+}
+
+void FrameSinkBroker::UpdatePagesShowing(const std::string& app_id) {
+  std::vector<Page> pages;
+  for (const auto& [requester, shown_app] : requester_apps_) {
+    if (shown_app != app_id || hidden_requesters_.contains(requester)) {
+      continue;
+    }
+    auto page = requester_pages_.find(requester);
+    const Page in = page == requester_pages_.end() ? Page() : page->second;
+    if (!std::ranges::contains(pages, in)) {
+      pages.push_back(in);
+    }
+  }
+  std::vector<Page> left;
+  if (auto before = shown_in_.find(app_id); before != shown_in_.end()) {
+    for (const Page& page : before->second) {
+      if (!std::ranges::contains(pages, page)) {
+        left.push_back(page);
+      }
+    }
+  }
+  if (pages.empty()) {
+    shown_in_.erase(app_id);
+  } else {
+    shown_in_[app_id] = std::move(pages);
+  }
+  if (left_page_) {
+    for (const Page& page : left) {
+      left_page_.Run(page, app_id);
+    }
+  }
 }
 
 void FrameSinkBroker::CreateFrameSink(

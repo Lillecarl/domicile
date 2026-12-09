@@ -103,7 +103,7 @@ run().catch((error: unknown) => {
   "app/package.json": `{"name": "app", "type": "module"}`,
   "app/source.mjs": `export function source() { return import.meta.resolve ? import("./x.js") : import.meta.url; }`,
   "loose.ts": `console.log(Object.isFrozen(Array.prototype));`,
-  "outside.mjs": `await new Promise((resolve) => setTimeout(resolve, 1)); export const outside = Object.isFrozen(Array.prototype) ? "frozen" : "loose";`,
+  "outside.mjs": `import { Buffer } from "node:buffer"; await new Promise((resolve) => setTimeout(resolve, 1)); Buffer.poolSize = 8 * 1024; export const outside = Object.isFrozen(Array.prototype) ? "frozen" : "loose";`,
 };
 
 /** Modules whose loading differs between Bun's ES modules and CommonJS. */
@@ -215,7 +215,7 @@ describe("runSandboxed", () => {
     });
   });
 
-  it("loads a module outside the graph, such as an Electron app's main, as Bun does", async () => {
+  it("loads a module outside the graph, such as an Electron app's main, as Bun does: one that sets Buffer.poolSize, as VSCodium's does", async () => {
     const root = await tree(APP);
     const { stderr, stdout } = await runSandboxed(root, "app/main.ts", [
       join(root, "outside.mjs"),

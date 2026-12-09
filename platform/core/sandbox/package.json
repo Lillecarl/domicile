@@ -161,6 +161,12 @@
         },
         "why": "Test only: runs a fixed test script, before and after defuse, to check its value is the same."
       },
+      "Object.defineProperty(Buffer, \"poolSize\", { configurable: true, enumerable: true, get: () => +poolSize, set: (value: unknown) => { poolSize = Number(value); }, })": {
+        "files": {
+          "src/run-graph.ts": 1
+        },
+        "why": "Before lockdown, makes Buffer.poolSize an accessor that keeps the number set, since SES freezes Buffer and VSCodium's main sets it. Bun allocates without a pool; its one reader, a streams helper, uses it only as a copy threshold. It runs no code and loads nothing."
+      },
       "Object.defineProperty(Function.prototype, \"toString\", { configurable: true, // A method, so it has the name and no prototype, as the original. value: { toString(this: unknown) { return Reflect.apply(original, this, []) .replaceAll(`${HIDDEN}___meta`, \"import.meta\") .replaceAll(`${HIDDEN}import(`, \"import(\"); }, }.toString, writable: true, })": {
         "files": {
           "src/run-graph.ts": 1

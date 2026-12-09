@@ -75,6 +75,7 @@ export const runSandboxed = (
       writesAll(ownStderr()),
     );
     showSourceAsWritten();
+    keepPoolSizeAssignable();
     // biome-ignore lint/correctness/noUndeclaredVariables: a global of ses, imported above
     lockdown(LOCKDOWN_OPTIONS);
     new Sandbox(
@@ -204,6 +205,25 @@ const showSourceAsWritten = () => {
       },
     }.toString,
     writable: true,
+  });
+};
+
+/**
+ * Keeps `Buffer.poolSize` assignable once lockdown freezes `Buffer`, which SES
+ * hardens as a host intrinsic: VSCodium's main sets it. Bun allocates without
+ * a pool; its one reader, a streams helper, uses it only as a copy threshold.
+ * Kept as a number, so the gate can tell the getter returns data.
+ * Runs before lockdown.
+ */
+const keepPoolSizeAssignable = () => {
+  let poolSize = Number(Buffer.poolSize);
+  Object.defineProperty(Buffer, "poolSize", {
+    configurable: true,
+    enumerable: true,
+    get: () => +poolSize,
+    set: (value: unknown) => {
+      poolSize = Number(value);
+    },
   });
 };
 

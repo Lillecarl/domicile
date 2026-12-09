@@ -116,6 +116,22 @@ import { checkPortal } from "@domicile-desktop/system-network/portal";
 
 See [SHELL-SYSTEM-ACCESS.md](/docs/SHELL-SYSTEM-ACCESS.md).
 
+## Across locks
+
+```ts
+import { watchAcrossLocks } from "@domicile-desktop/system-network/across-locks";
+import { watchNetwork } from "@domicile-desktop/system-network/network";
+
+const stop = watchAcrossLocks(domicile, (onNetwork) => watchNetwork(domicile, onNetwork))(show);
+```
+
+The compositor refuses the network service's calls while the desktop is
+locked ([LOCK.md](/docs/LOCK.md)). A watch whose read was refused reads again
+only on the service's next signal, which can come long after the unlock or
+never. `watchAcrossLocks(domicile, start)` starts the watch again at each
+unlock. The React hooks wrap `watchNetwork`, `watchAddresses` and
+`watchWifi` with it; a shell on another framework wraps the same ones.
+
 ## React
 
 `@domicile-desktop/system-network/react`, for a shell on

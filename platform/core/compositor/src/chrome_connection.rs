@@ -21,7 +21,7 @@ use domicile_protocol::{
 use tracing::{debug, error, info, warn};
 
 use crate::agent_seats::AgentStep;
-use crate::chrome_hub::{broadcast_focus_request, Chrome, ChromeHub};
+use crate::chrome_hub::{broadcast_focus_change, broadcast_focus_request, Chrome, ChromeHub};
 use crate::client_requests::ClientRequest;
 use crate::config_overrides::ConfigChange;
 use crate::configured_displays::Answer;
@@ -996,14 +996,7 @@ fn read_chrome_messages(
         };
         // Any message may have moved focus, so check once here instead of
         // keeping a per-message list in sync with the protocol.
-        //
-        // Broadcast, because focus belongs to the whole desktop and
-        // [`Windows::focus_change`] reports each change once. Drop the guard
-        // before broadcasting; the Wayland thread needs the lock.
-        let moved = hub.host.lock().unwrap().windows.focus_change();
-        for message in moved {
-            hub.broadcast(message);
-        }
+        broadcast_focus_change(hub);
         if !write_responses(hub, writer, responses) {
             return;
         }

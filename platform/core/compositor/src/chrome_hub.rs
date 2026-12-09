@@ -314,15 +314,38 @@ impl ChromeHub {
 /// Broadcast because [`Windows::focus_change`] reports each change once, and a
 /// chrome that misses it shows the wrong window as active.
 pub fn broadcast_focus_decision(hub: &ChromeHub, decision: ChromeMessage) {
-    let moved = {
-        let mut host = hub.host.lock().unwrap();
-        let mut ready = true;
-        let _ = apply_chrome_message(&mut host, &mut ready, decision);
-        host.windows.focus_change()
-    };
+    let mut host = hub.host.lock().unwrap();
+    let mut ready = true;
+    let _ = apply_chrome_message(&mut host, &mut ready, decision);
+    // Queued under the lock: see broadcast_focus_change_after.
+    for message in host.windows.focus_change() {
+        hub.broadcast(message);
+    }
+}
+
+/// Tell every chrome where the focus is now, if it moved since they last heard.
+///
+/// Broadcast, because focus belongs to the whole desktop and
+/// [`Windows::focus_change`] reports each change once.
+pub fn broadcast_focus_change(hub: &ChromeHub) {
+    broadcast_focus_change_after(hub, || {});
+}
+
+/// [`broadcast_focus_change`], running `meanwhile` between reading the change
+/// and queuing it: where a test closes the window.
+///
+/// Queues under the `host` lock, as every focus and close report does. Queued
+/// after the lock drops, a focus report can follow the close of the window it
+/// names, and the shell marks a closed window active. A queue never waits, so
+/// holding the lock costs nothing.
+fn broadcast_focus_change_after(hub: &ChromeHub, meanwhile: impl FnOnce()) {
+    let mut host = hub.host.lock().unwrap();
+    let moved = host.windows.focus_change();
+    meanwhile();
     for message in moved {
         hub.broadcast(message);
     }
+    drop(host);
 }
 
 /// Tell every chrome that a client asked for keyboard focus, without granting
@@ -344,12 +367,11 @@ pub fn broadcast_focus_request(hub: &ChromeHub, app_id: &str) {
 /// focus to the chrome, so a shell that wants to focus another window can
 /// answer after it and have the last word.
 pub fn broadcast_closed(hub: &ChromeHub, app_id: &str) {
-    let (closed, focus) = {
-        let mut host = hub.host.lock().unwrap();
-        let closed = host.windows.app_closed(app_id);
-        // After the close, because closing the focused window moves focus.
-        (closed, host.windows.focus_change())
-    };
+    let mut host = hub.host.lock().unwrap();
+    let closed = host.windows.app_closed(app_id);
+    // After the close, because closing the focused window moves focus. Queued
+    // under the lock: see broadcast_focus_change_after.
+    let focus = host.windows.focus_change();
     for message in closed.into_iter().chain(focus) {
         hub.broadcast(message);
     }
@@ -498,12 +520,13 @@ mod tests {
 
     use super::fixture::{drawn, hub_with_an_app, queued};
     use super::{
-        announce_open_apps, broadcast_closed, broadcast_focus_decision, broadcast_focus_request,
-        ChromeHub,
+        announce_open_apps, broadcast_closed, broadcast_focus_change_after,
+        broadcast_focus_decision, broadcast_focus_request, ChromeHub,
     };
     use crate::client_requests::ClientRequest;
     use crate::outbound::Outbound;
     use crate::portals::Portals;
+    use domicile_host::ipc::apply_chrome_message;
 
     #[test]
     fn a_theme_the_shell_picked_reaches_every_page_on_the_desk() {
@@ -695,6 +718,56 @@ mod tests {
                 HostMessage::FocusChanged { app_id: None },
             ]
         );
+    }
+
+    #[test]
+    fn a_window_closing_while_a_page_focuses_it_is_never_reported_focused_after_its_close() {
+        // A page's focus_app races the window's close: the connection thread
+        // reports the focus while the Wayland thread reports the close. A
+        // report of the focus queued after the close leaves the shell marking a
+        // closed window active, and nothing corrects it.
+        let (hub, outbound, app_id) = hub_with_an_app();
+        let _ = queued_now(&outbound);
+        let mut ready = true;
+        let _ = apply_chrome_message(
+            &mut hub.host.lock().unwrap(),
+            &mut ready,
+            ChromeMessage::FocusApp {
+                app_id: app_id.clone(),
+            },
+        );
+
+        std::thread::scope(|threads| {
+            broadcast_focus_change_after(&hub, || {
+                threads.spawn(|| broadcast_closed(&hub, &app_id));
+                // Long enough for the close to finish if nothing holds it.
+                std::thread::sleep(Duration::from_millis(200));
+            });
+        });
+
+        let said = queued_now(&outbound);
+        let closed = said
+            .iter()
+            .position(|message| matches!(message, HostMessage::AppClosed { .. }))
+            .expect("the close is reported");
+        assert!(
+            !said[closed..].iter().any(|message| matches!(
+                message,
+                HostMessage::FocusChanged { app_id: Some(focused) } if *focused == app_id
+            )),
+            "the window is reported focused after its close: {said:?}"
+        );
+    }
+
+    /// The messages already queued, with no wait for more.
+    fn queued_now(outbound: &crate::outbound::OutboundReceiver) -> Vec<HostMessage> {
+        let mut seen = Vec::new();
+        while let Some(Some(Outbound::Message(message))) =
+            outbound.recv_until(Duration::from_millis(1))
+        {
+            seen.push(message);
+        }
+        seen
     }
 
     #[test]

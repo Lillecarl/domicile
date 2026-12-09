@@ -56,9 +56,9 @@ describe("parseHostMessage", () => {
     ).toThrow();
   });
 
-  it("normalizes a missing app title and desktop id to undefined", () => {
+  it("normalizes a missing app title, desktop id and parent to undefined", () => {
     const message = parseHostMessage(
-      '{"type":"app_appeared","app_id":"term","title":null,"desktop_id":null,"size":[640,480],"dialog":true,"client_frame":false,"owner":{"pid":7,"uid":1000,"gid":1000,"pidfd_inode":null,"sandbox":null},"toplevel_id":"Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa"}',
+      '{"type":"app_appeared","app_id":"term","title":null,"desktop_id":null,"size":[640,480],"dialog":true,"client_frame":false,"owner":{"pid":7,"uid":1000,"gid":1000,"pidfd_inode":null,"sandbox":null},"toplevel_id":"Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa","transient_for":null}',
     );
     expect(message).toStrictEqual({
       app_id: "term",
@@ -75,6 +75,7 @@ describe("parseHostMessage", () => {
       size: [640, 480],
       title: undefined,
       toplevel_id: "Vb1vFz0gXrYJ8Kq2sLmN4tPw6dHc9eRa",
+      transient_for: undefined,
       type: "app_appeared",
     });
   });

@@ -915,6 +915,19 @@ pub enum HostMessage {
         /// `docs/architecture/WINDOW-COMPOSITING.md#synced-frames`.
         #[serde(default, skip_serializing_if = "is_frame_zero")]
         frame: u32,
+        /// The window this one is a dialog for, when the client set one
+        /// before drawing (`xdg_toplevel.set_parent`). Here and not in a
+        /// [`HostMessage::AppTransientFor`] after this message: a chrome hears
+        /// each message on its own, and would place the dialog before it
+        /// heard of the parent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transient_for: Option<String>,
+        /// The window was open before the chrome said `hello`: the chrome
+        /// hears of it again, as a page that started again does, and not of
+        /// a window that opened. A shell that focuses new windows leaves it
+        /// alone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        already_open: bool,
     },
 
     /// Each browser window's identifier on `ext-foreign-toplevel-list-v1`, by
@@ -1035,8 +1048,8 @@ pub enum HostMessage {
     /// The window a toplevel is a dialog for (`xdg_toplevel.set_parent`), or
     /// `None` for none, sent whenever it changes.
     ///
-    /// Sent right after [`HostMessage::AppAppeared`] when set before the first
-    /// frame. When the parent closes, its children take its own parent, as
+    /// One set before the first frame comes in [`HostMessage::AppAppeared`]
+    /// instead. When the parent closes, its children take its own parent, as
     /// xdg-shell says.
     AppTransientFor {
         app_id: String,
@@ -2216,6 +2229,10 @@ pub enum PointerButton {
     Left,
     Right,
     Middle,
+    /// The side button a browser goes back with.
+    Back,
+    /// The side button a browser goes forward with.
+    Forward,
 }
 
 /// A rectangle of the desktop, in logical pixels.

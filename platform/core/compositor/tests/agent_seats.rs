@@ -1679,6 +1679,32 @@ fn a_window_an_agent_starts_is_held_by_it_from_the_start() {
     assert_eq!(as_the_agent(&compositor, session, tap("a")), None);
 }
 
+/// A shell that starts again hears each agent's seat before the windows open
+/// then, so it hears an agent's window held as it hears of it, as at the
+/// window's first frame.
+#[test]
+fn a_shell_that_starts_again_hears_an_agents_window_held_before_it_hears_of_it() {
+    let compositor = Compositor::started_with(ONE_DISPLAY);
+    let mut desk = two_windows(&compositor);
+    let (_held, session) = an_agent_let_in(&compositor, &mut desk.chrome);
+    assert_eq!(the_agent_starts(&compositor, session, "started"), None);
+    told_seat(&mut desk.chrome, session, |seat| seat.focused.is_some());
+
+    let mut again = compositor.chrome();
+    let first = again
+        .wait_for(|message| {
+            matches!(
+                message,
+                HostMessage::AppAppeared { title: Some(t), .. } if t == "started"
+            ) || matches!(message, HostMessage::Seats { seats } if !seats.is_empty())
+        })
+        .expect("the shell that started again hears of the agent's window");
+    assert!(
+        matches!(first, HostMessage::Seats { .. }),
+        "the shell heard of the agent's window before it was held: {first:?}"
+    );
+}
+
 /// Agent session `session`'s seat as the shell was last told it, once
 /// `until` holds for it.
 fn told_seat(

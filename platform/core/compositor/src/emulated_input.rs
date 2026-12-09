@@ -97,6 +97,8 @@ fn code(button: PointerButton) -> u32 {
         PointerButton::Left => 0x110,
         PointerButton::Right => 0x111,
         PointerButton::Middle => 0x112,
+        PointerButton::Back => 0x113,
+        PointerButton::Forward => 0x114,
     }
 }
 

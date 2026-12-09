@@ -137,7 +137,7 @@ pub enum CliError {
     NotAnAgentSession { said: String },
     #[error(
         "{said} is not something pointer does: click, double-click, \
-         right-click or middle-click. To hold the button while moving, use \
+         right-click, middle-click, back-click or forward-click. To hold the button while moving, use \
          drag."
     )]
     NotAPointerAction { said: String },
@@ -1473,6 +1473,8 @@ fn pointer_action(word: &str) -> Option<Vec<EmulatedInput>> {
         "double-click" => Some([click(PointerButton::Left), click(PointerButton::Left)].concat()),
         "right-click" => Some(click(PointerButton::Right)),
         "middle-click" => Some(click(PointerButton::Middle)),
+        "back-click" => Some(click(PointerButton::Back)),
+        "forward-click" => Some(click(PointerButton::Forward)),
         _ => None,
     }
 }
